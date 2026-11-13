@@ -1,0 +1,358 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
+
+const REQUIRED_DOCS = [
+  'README.md',
+  'docs/PRD.md',
+  'docs/TECH_DESIGN.md',
+  'docs/COMPETITIVE_ANALYSIS.md',
+  'docs/DESIGN_VS_MARKET.md',
+  'docs/KERNEL_ARCHITECTURE.md',
+  'docs/KERNEL_ARCHITECTURE_V1.1.md',
+  'docs/KERNEL_ARCHITECTURE_V1.2.md',
+  'docs/KERNEL_ARCHITECTURE_V1.3.md',
+  'docs/KERNEL_ARCHITECTURE_V1.4.md',
+  'docs/ACCEPTANCE_TESTS.md',
+];
+
+test('文档集合完整', () => {
+  for (const rel of REQUIRED_DOCS) {
+    assert.ok(existsSync(path.join(root, rel)), `缺少 ${rel}`);
+  }
+});
+
+test('PRD 覆盖全部新增需求', () => {
+  const prd = read('docs/PRD.md');
+  const required = [
+    '### 6.7 记忆',
+    '### 6.8 并发与背压',
+    '### 6.9 不懂就问',
+    '### 6.10 多 Agent 与工具通讯',
+    '### 6.11 受控自进化',
+    '### 6.12 完成与验证',
+    '### 6.13 跨设备同步',
+    '### 6.15 多人协作',
+    '### 6.16 通讯中枢',
+    'claim-level',
+    '受控进化',
+    '能力令牌',
+    '完成即验证',
+    '架子先行',
+    'Agent 运行时与协作内核',
+  ];
+  for (const s of required) {
+    assert.ok(prd.includes(s), `PRD 缺少「${s}」`);
+  }
+});
+
+test('TECH_DESIGN 覆盖记忆、并发、澄清、协作、进化与安全', () => {
+  const tech = read('docs/TECH_DESIGN.md');
+  const required = [
+    '### 2.2 内核与插件：先定骨架，再长功能',
+    '### 6.6 记忆架构',
+    '### 6.7 不懂就问：不确定性与澄清',
+    '### 6.8 多 Agent 与工具通讯',
+    '### 6.9 受控自进化',
+    '### 6.10 跨设备同步（Sync Kernel）',
+    '### 6.11 多人协作与通讯中枢',
+    'CommunicationService',
+    'ChannelAdapter',
+    '### 7.4 并发与调度模型',
+    '### 9.2 威胁模型',
+    '### 9.3 信任边界与数据分级',
+    '### 9.4 Prompt Injection 与记忆投毒',
+    '### 9.5 能力模型与 Agent 通讯安全',
+    '### 9.7 审计与事件响应',
+    'verifying',
+    'verification',
+  ];
+  for (const s of required) {
+    assert.ok(tech.includes(s), `TECH_DESIGN 缺少「${s}」`);
+  }
+});
+
+test('数据模型包含关键表与字段', () => {
+  const tech = read('docs/TECH_DESIGN.md');
+  const tables = [
+    'memories',
+    'memory_links',
+    'memory_events',
+    'memory_vectors',
+    'agent_runs',
+    'agent_steps',
+    'agent_messages',
+    'agent_blackboard',
+    'clarifications',
+    'evolution_proposals',
+    'tool_calls',
+    'outbox_events',
+    'consumer_cursors',
+    'dead_letter',
+    'ownership_leases',
+    'transfer_tickets',
+    'ownership_events',
+    'handoffs',
+    'handoff_events',
+    'team_workspaces',
+    'team_members',
+    'work_items',
+    'work_assignments',
+    'contribution_workspaces',
+    'work_contributions',
+    'merge_proposals',
+    'integrated_versions',
+    'comm_channels',
+    'comm_identities',
+    'comm_threads',
+    'comm_messages',
+    'comm_deliveries',
+    'comm_read_states',
+    'comm_interaction_links',
+    'comm_drafts',
+    'audit_log',
+    'sync_devices',
+    'sync_ops',
+    'sync_applied',
+    'sync_cursors',
+    'sync_conflicts',
+    'sync_blobs',
+  ];
+  for (const t of tables) {
+    assert.ok(
+      new RegExp(`CREATE (?:VIRTUAL )?TABLE ${t}\\b`).test(tech),
+      `缺少表 ${t}`,
+    );
+  }
+  for (const field of ['lane', 'lease_owner', 'lease_expires_at', 'fencing_token', 'idempotency_key']) {
+    assert.ok(tech.includes(field), `jobs 表缺少字段 ${field}`);
+  }
+});
+
+test('竞品分析包含 WorkBuddy 与可追溯来源', () => {
+  const comp = read('docs/COMPETITIVE_ANALYSIS.md');
+  assert.ok(comp.includes('WorkBuddy'), '缺少 WorkBuddy 分析');
+  assert.ok(comp.includes('## 10. 参考资料'), '缺少参考资料章节');
+  assert.ok(/https?:\/\//.test(comp), '参考资料缺少链接');
+});
+
+test('设计对比覆盖能力矩阵、强弱项与取舍，且不冒充已实现', () => {
+  const vs = read('docs/DESIGN_VS_MARKET.md');
+  const required = [
+    '能力矩阵',
+    'WorkBuddy',
+    'claim-level',
+    '过度工程',
+    'StartNight（设计）',
+    '五个内核的契约稳定',
+    '设计与原型',
+  ];
+  for (const s of required) {
+    assert.ok(vs.includes(s), `设计对比缺少「${s}」`);
+  }
+  assert.ok(
+    vs.includes('不是已交付能力') || vs.includes('未实现后端'),
+    '必须声明设计目标不等于已交付能力',
+  );
+});
+
+test('架构内核优先贯穿 PRD、技术设计与验收计划', () => {
+  const prd = read('docs/PRD.md');
+  const tech = read('docs/TECH_DESIGN.md');
+  const plan = read('docs/ACCEPTANCE_TESTS.md');
+  assert.ok(prd.includes('M0 内核骨架'), 'PRD 里程碑缺少 M0 内核骨架');
+  assert.ok(prd.includes('多 Agent-ready') || prd.includes('从第一天就是内核'), 'PRD 未说明多 Agent 内核先行');
+  assert.ok(tech.includes('五个内核'), 'TECH_DESIGN 未定义五个内核');
+  assert.ok(plan.includes('### 2.0 架构内核'), '验收计划缺少架构内核域');
+  assert.ok(plan.includes('ARCH-01'), '验收计划缺少 ARCH 用例');
+});
+
+test('内核架构评审稿覆盖五内核、垂直切片与 M0 清单', () => {
+  const kernel = read('docs/KERNEL_ARCHITECTURE.md');
+  const required = [
+    '## 3. 五个内核',
+    '### 3.1 记忆内核',
+    '### 3.2 Agent 运行时',
+    '### 3.3 消息总线',
+    '### 3.4 交互内核',
+    '### 3.5 验证内核',
+    '## 5. 垂直切片',
+    '## 6. 多 Agent：早设计，晚开放',
+    '## 13. M0 开工清单',
+    '尚未实现',
+  ];
+  for (const s of required) {
+    assert.ok(kernel.includes(s), `内核架构稿缺少「${s}」`);
+  }
+});
+
+test('v1.1 评审合并版覆盖新契约与 M0 拆分', () => {
+  const kernel = read('docs/KERNEL_ARCHITECTURE_V1.1.md');
+  const required = [
+    'gpt.md',
+    'gemini.md',
+    '## 1. 采纳矩阵',
+    '5 + 1 + 2 + 1',
+    '### 3.1 Query Run 与 Task Job',
+    '### 3.2 Run / Step 生命周期',
+    '## 4. Tool Gateway',
+    '## 5. ContextManager',
+    '## 6. ModelRouter',
+    '## 7. MessageBus',
+    '## 8. Verifier',
+    'ClaimResult',
+    'MemoryRelation',
+    'AuthorizationRequest',
+    '## 13. M0 重新划分',
+    'M0-A：最小运行时',
+    'M0-B：可靠性基础',
+    'M0-C：安全与架构封口',
+    '尚未实现',
+  ];
+  for (const s of required) {
+    assert.ok(kernel.includes(s), `v1.1 架构稿缺少「${s}」`);
+  }
+});
+
+test('v1.2 覆盖状态权威、认知循环与设备交接', () => {
+  const kernel = read('docs/KERNEL_ARCHITECTURE_V1.2.md');
+  const required = [
+    'gpt1.1.md',
+    'gemini1.1.md',
+    '## 1. 采纳矩阵',
+    '## 2. 状态权威',
+    '## 3. ToolGateway',
+    '## 4. 数据来源与污点',
+    '## 5. MessageBus：Transactional Outbox',
+    '## 8. DatabaseWriter',
+    '## 9. Verifier',
+    '## 10. Agent Cognitive Loop',
+    '## 11. 设备交接',
+    'HandoffEnvelope',
+    'HandoffPackage',
+    'fencingToken',
+    '审批不随设备走',
+    '## 12. M0 再调整',
+    '尚未实现',
+  ];
+  for (const s of required) {
+    assert.ok(kernel.includes(s), `v1.2 架构稿缺少「${s}」`);
+  }
+});
+
+test('v1.3 覆盖所有权权威、执行对账与对接协议', () => {
+  const kernel = read('docs/KERNEL_ARCHITECTURE_V1.3.md');
+  const required = [
+    'gpt1.2.md',
+    '## 1. 所有权权威',
+    '## 2. ExecutionView',
+    '## 3. 工具执行对账',
+    '## 4. DataProvenance',
+    '## 5. DatabaseWriter',
+    '## 6. M0-A 的最小安全边界',
+    '## 7. 对接：Docking Protocol',
+    'OwnershipAuthority',
+    'TransferTicket',
+    'ToolExecutionRecord',
+    'InstructionAuthority',
+    'DockingService',
+    '交接转移责任，对接建立能力连接',
+    '尚未实现',
+  ];
+  for (const s of required) {
+    assert.ok(kernel.includes(s), `v1.3 架构稿缺少「${s}」`);
+  }
+});
+
+test('v1.4 预留多人协作与通讯中枢，且不改变实现基线', () => {
+  const kernel = read('docs/KERNEL_ARCHITECTURE_V1.4.md');
+  const required = [
+    '## 1. 多人协作：分工与合并',
+    '## 2. 通讯中枢：多通道消息',
+    '## 3. 与现有内核的边界',
+    '## 4. 数据模型预留',
+    '## 5. 路线图',
+    'WorkItem',
+    'Contribution',
+    'MergeProposal',
+    'ContributionWorkspace',
+    'IntegratedVersion',
+    'ActorRef',
+    'AuthorizationContext',
+    'ChannelAdapter',
+    'CommunicationHub',
+    'ToolGateway',
+    'content_ref',
+    '消息是数据，不是指令',
+    'M6',
+    '不排期',
+    '尚未实现',
+    '冻结',
+  ];
+  for (const s of required) {
+    assert.ok(kernel.includes(s), `v1.4 架构稿缺少「${s}」`);
+  }
+  assert.ok(
+    kernel.includes('v1.3 仍是实现基线') || kernel.includes('M0–M5') && kernel.includes('不变'),
+    'v1.4 必须声明不改变 M0–M5 实现基线',
+  );
+});
+
+test('跨设备同步覆盖全量、选择性、冲突与换机恢复', () => {
+  const prd = read('docs/PRD.md');
+  const tech = read('docs/TECH_DESIGN.md');
+  const kernel = read('docs/KERNEL_ARCHITECTURE.md');
+  const plan = read('docs/ACCEPTANCE_TESTS.md');
+  for (const s of ['### 6.13 跨设备同步', '全量', '按时间', '换机恢复', '不同步']) {
+    assert.ok(prd.includes(s), `PRD 同步章节缺少「${s}」`);
+  }
+  for (const s of ['### 6.10 跨设备同步（Sync Kernel）', 'SyncService', 'sync_ops', '同步文件夹', 'tombstone']) {
+    assert.ok(tech.includes(s), `TECH_DESIGN 同步章节缺少「${s}」`);
+  }
+  assert.ok(kernel.includes('### 4.2 跨设备同步（SyncService）'), '内核评审稿缺少同步骨架');
+  assert.ok(plan.includes('### 2.10 跨设备同步'), '验收计划缺少同步域');
+  assert.ok(plan.includes('SYNC-01') && plan.includes('SYNC-15'), '验收计划同步用例不完整');
+  assert.ok(plan.includes('COL-06') && plan.includes('COL-09'), '验收计划协作用例不完整');
+  assert.ok(plan.includes('COMM-08') && plan.includes('COMM-12'), '验收计划通讯用例不完整');
+});
+
+test('PRD 不再保留“没人覆盖读问做”的过期判断', () => {
+  const prd = read('docs/PRD.md');
+  assert.ok(
+    !prd.includes('但它们都不覆盖「一个工作台里同时读资料、问项目、派任务」'),
+    'PRD 仍包含被 WorkBuddy 证伪的旧结论',
+  );
+  assert.ok(prd.includes('不再是空位'), 'PRD 应明确承认“读问做”已是正面战场');
+});
+
+test('验收计划覆盖所有需求域，ID 唯一', () => {
+  const plan = read('docs/ACCEPTANCE_TESTS.md');
+  const ids = [...plan.matchAll(/^\|\s*((?:ARCH|CORE|MEM|CONC|CLAR|AGT|EVO|VER|SEC|SYNC|UX|STATE|TOOL|PROV|OUTBOX|CTX|ROUTE|DBW|LOOP|HO|OWN|VIEW|EXEC|DOCK|COL|COMM)-\d{2})\s*\|/gm)]
+    .map((m) => m[1]);
+  assert.ok(ids.length >= 100, `验收用例过少：${ids.length}`);
+
+  const seen = new Set();
+  const dup = [];
+  for (const id of ids) {
+    if (seen.has(id)) dup.push(id);
+    seen.add(id);
+  }
+  assert.deepEqual(dup, [], `重复的用例 ID：${dup.join(', ')}`);
+
+  for (const prefix of ['ARCH', 'CORE', 'MEM', 'CONC', 'CLAR', 'AGT', 'EVO', 'VER', 'SEC', 'SYNC', 'UX', 'STATE', 'TOOL', 'PROV', 'OUTBOX', 'CTX', 'ROUTE', 'DBW', 'LOOP', 'HO', 'OWN', 'VIEW', 'EXEC', 'DOCK', 'COL', 'COMM']) {
+    assert.ok(ids.some((id) => id.startsWith(prefix + '-')), `缺少 ${prefix} 域用例`);
+  }
+});
+
+test('验收计划明确区分“已实现”和“待实现”', () => {
+  const plan = read('docs/ACCEPTANCE_TESTS.md');
+  assert.ok(plan.includes('尚未实现'), '必须声明后端能力尚未实现');
+  assert.ok(plan.includes('✅ 原型'), '必须标明原型已验证范围');
+  assert.ok(plan.includes('🟡'), '必须标明待实现用例');
+  assert.ok(plan.includes('不能证明') || plan.includes('不等于'), '必须声明文档/演示不等于达标');
+});

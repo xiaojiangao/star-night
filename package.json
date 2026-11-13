@@ -1,0 +1,12 @@
+{
+  "name": "startnight",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "StartNight — 本地优先、证据优先的项目工作台（设计文档 + 交互原型）",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:docs": "node --test tests/docs.test.mjs",
+    "test:prototype": "node --test tests/prototype.test.mjs"
+  }
+}
