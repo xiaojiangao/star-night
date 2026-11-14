@@ -64,42 +64,56 @@ function normalizeExclude(value) {
   return normalizeRel(String(value ?? '').trim()).replace(/\/+$/, '').toLowerCase();
 }
 
-const DEFAULT_EXCLUDE_NAMES = new Set([
-  '_setup_tmp', 'tmp', 'temp',
-  'test', 'tests', '__tests__', 'fixture', 'fixtures',
-]);
-const DEFAULT_ARTIFACT_PATTERN = /(^|[-_])evidence([-_]|$)/i;
+const DEFAULT_EXCLUDE_NAMES = new Set(['_setup_tmp', 'tmp', 'temp']);
 
-function isDefaultArtifactPath(relPath) {
-  return normalizeRel(relPath).split('/').some((part) => (
-    DEFAULT_EXCLUDE_NAMES.has(part.toLowerCase()) || DEFAULT_ARTIFACT_PATTERN.test(part)
-  ));
+function exclusionFor(relPath, scope = {}) {
+  const rel = normalizeRel(relPath).toLowerCase();
+  const prefixes = scope.excludes ?? [];
+  const prefix = prefixes.find((item) => rel === item || rel.startsWith(`${item}/`));
+  if (prefix) {
+    return { excluded: true, reason: `用户 Scope 排除前缀：${prefix}` };
+  }
+  const names = new Set((scope.excludeNames ?? []).map((name) => String(name).toLowerCase()));
+  const named = normalizeRel(relPath).split('/').find((part) => names.has(part.toLowerCase()));
+  if (named) {
+    return { excluded: true, reason: `用户 Scope 排除目录名：${named}` };
+  }
+  if (scope.includeDefaultExcludes !== false) {
+    const part = normalizeRel(relPath).split('/').find((item) => DEFAULT_EXCLUDE_NAMES.has(item.toLowerCase()));
+    if (part) {
+      return { excluded: true, reason: `默认排除临时目录：${part}` };
+    }
+  }
+  return { excluded: false, reason: null };
 }
 
 function isExcluded(relPath, scope = {}) {
-  const rel = normalizeRel(relPath).toLowerCase();
-  const prefixes = scope.excludes ?? [];
-  if (prefixes.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`))) return true;
-  const names = new Set((scope.excludeNames ?? []).map((name) => String(name).toLowerCase()));
-  if (names.size && normalizeRel(relPath).split('/').some((part) => names.has(part.toLowerCase()))) {
-    return true;
-  }
-  return scope.includeDefaultExcludes !== false && isDefaultArtifactPath(relPath);
+  return exclusionFor(relPath, scope).excluded;
 }
 
-function walk(root, scope = {}) {
+/**
+ * Physical scan only. Scope exclusions are evaluated later so the service can
+ * report "filesystem found / scope allowed / scope excluded" separately.
+ */
+function scan(root) {
   const files = [];
+  const errors = [];
   const visit = (dir, prefix) => {
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      errors.push({
+        path: prefix || '.',
+        code: err.code ?? 'READ_ERROR',
+        message: err.message,
+      });
       return;
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (isIgnoredRelPath(rel) || isExcluded(rel, scope)) continue;
+      if (isIgnoredRelPath(rel)) continue;
       const abs = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
@@ -110,7 +124,12 @@ function walk(root, scope = {}) {
       let stat;
       try {
         stat = statSync(abs);
-      } catch {
+      } catch (err) {
+        errors.push({
+          path: rel,
+          code: err.code ?? 'STAT_ERROR',
+          message: err.message,
+        });
         continue;
       }
       files.push({
@@ -124,7 +143,11 @@ function walk(root, scope = {}) {
     }
   };
   visit(root, '');
-  return files;
+  return {
+    files,
+    errors,
+    scanComplete: errors.length === 0,
+  };
 }
 
 /**
@@ -139,6 +162,7 @@ export class FileDiscoveryService {
     root,
     collectionId = null,
     hash = true,
+    scanner = scan,
   }) {
     if (!db) throw new FileDiscoveryError('DB_REQUIRED', '文件发现需要数据库连接。');
     this.db = db;
@@ -146,6 +170,7 @@ export class FileDiscoveryService {
     this.root = path.resolve(root);
     this.collectionId = collectionId || projectId;
     this.hash = hash;
+    this.scanner = scanner;
     this._snapshot = null;
     this._scope = null;
   }
@@ -252,9 +277,10 @@ export class FileDiscoveryService {
     }, registryRow);
   }
 
-  _evaluate(file, registryRow) {
+  _evaluate(file, registryRow, scope = this._loadScope()) {
     const ext = file.ext;
     const indexable = isIndexable(ext);
+    const exclusion = exclusionFor(file.relPath, scope);
     let status = 'NOT_INDEXED';
     let reason = indexable ? '尚未建立内容索引' : `当前索引器不支持 ${ext || '无扩展名'} 格式`;
     let diskHash = null;
@@ -310,11 +336,15 @@ export class FileDiscoveryService {
       collectionId: registryRow?.collection_id ?? this.collectionId,
       status,
       reason,
+      inScope: !exclusion.excluded,
+      excluded: exclusion.excluded,
+      excludeReason: exclusion.reason,
     };
   }
 
-  _deleted(row) {
+  _deleted(row, scope = this._loadScope()) {
     const rel = normalizeRel(row.display_path || row.rel_path);
+    const exclusion = exclusionFor(rel, scope);
     return {
       path: rel,
       canonicalPath: rel,
@@ -334,37 +364,77 @@ export class FileDiscoveryService {
       collectionId: row.collection_id ?? this.collectionId,
       status: 'DELETED',
       reason: '文件已从磁盘删除，旧索引不能作为当前证据',
+      inScope: !exclusion.excluded,
+      excluded: exclusion.excluded,
+      excludeReason: exclusion.reason,
     };
   }
 
   snapshot() {
     if (this._snapshot) return this._snapshot;
     const registry = this._registry();
-    const diskFiles = walk(this.root, this._loadScope());
+    const scope = this._loadScope();
+    const scanned = this.scanner(this.root);
     const seen = new Set();
-    const files = diskFiles.map((file) => {
+    const files = scanned.files.map((file) => {
       const rel = normalizeRel(file.relPath);
       seen.add(rel.toLowerCase());
-      return this._evaluate(file, registry.get(rel) ?? registry.get(file.relPath));
+      return this._evaluate(file, registry.get(rel) ?? registry.get(file.relPath), scope);
     });
     const deleted = [];
     for (const row of registry.values()) {
       const rel = normalizeRel(row.display_path || row.rel_path);
-      if (!seen.has(rel.toLowerCase())) deleted.push(this._deleted(row));
+      if (!seen.has(rel.toLowerCase())) deleted.push(this._deleted(row, scope));
     }
-    this._snapshot = { root: this.root, files, deleted, scannedAt: Date.now() };
+    const inScope = files.filter((file) => file.inScope);
+    const excluded = files.filter((file) => !file.inScope);
+    this._snapshot = {
+      root: this.root,
+      files,
+      inScope,
+      excluded,
+      deleted,
+      scanComplete: scanned.scanComplete,
+      scanErrors: scanned.errors,
+      scannedAt: Date.now(),
+    };
     return this._snapshot;
   }
 
-  inventory({ extensions = null, includeDeleted = false } = {}) {
+  inventory({ extensions = null, includeDeleted = false, includeExcluded = false } = {}) {
     const snapshot = this.snapshot();
     const wanted = extensions
       ? new Set([...extensions].map((ext) => (ext.startsWith('.') ? ext : `.${ext}`).toLowerCase()))
       : null;
+    const source = includeExcluded
+      ? snapshot.files
+      : snapshot.inScope;
     const files = wanted
-      ? snapshot.files.filter((file) => wanted.has(file.ext))
-      : snapshot.files;
-    return includeDeleted ? [...files, ...snapshot.deleted] : files;
+      ? source.filter((file) => wanted.has(file.ext))
+      : source;
+    if (!includeDeleted) return files;
+    const deleted = wanted
+      ? snapshot.deleted.filter((file) => wanted.has(file.ext))
+      : snapshot.deleted;
+    return [...files, ...deleted.filter((file) => includeExcluded || file.inScope)];
+  }
+
+  inventoryStats({ extensions = null } = {}) {
+    const snapshot = this.snapshot();
+    const wanted = extensions
+      ? new Set([...extensions].map((ext) => (ext.startsWith('.') ? ext : `.${ext}`).toLowerCase()))
+      : null;
+    const matches = (file) => !wanted || wanted.has(file.ext);
+    const filesystem = snapshot.files.filter(matches).length;
+    const inScope = snapshot.inScope.filter(matches).length;
+    const excluded = snapshot.excluded.filter(matches).length;
+    return {
+      filesystem,
+      inScope,
+      excluded,
+      scanComplete: snapshot.scanComplete,
+      scanErrors: snapshot.scanErrors,
+    };
   }
 
   list(extensions = null) {
@@ -372,7 +442,7 @@ export class FileDiscoveryService {
   }
 
   count() {
-    return this.snapshot().files.length;
+    return this.snapshot().inScope.length;
   }
 
   get(relPath) {
@@ -389,7 +459,7 @@ export class FileDiscoveryService {
 
   findByName(name) {
     const resolved = this.resolveCandidates(name);
-    return resolved.status === 'resolved' ? resolved.file : null;
+    return resolved.status === 'found' ? resolved.file : null;
   }
 
   /**
@@ -398,47 +468,178 @@ export class FileDiscoveryService {
    */
   resolveCandidates(name, { preferredPath = null } = {}) {
     const raw = normalizeRel(name);
-    if (!raw) return { status: 'not_found', candidates: [] };
-
-    const exact = this.get(raw);
-    if (exact) return { status: 'resolved', file: exact, candidates: [exact], resolution: 'exact-path' };
-
-    const wanted = raw.replace(/^.*\//, '').toLowerCase();
+    if (!raw) return { status: 'not_found', candidates: [], filesystemCandidates: 0, inScopeCandidates: 0, excludedCandidates: 0 };
     const scope = this._loadScope();
-    const matches = walk(this.root, scope).filter(
+    const scanned = this.scanner(this.root);
+    const physical = scanned.files;
+    const explicitPath = raw.includes('/') || raw.includes('\\');
+
+    // Exact relative path: read-only scope extension is allowed because the
+    // user explicitly named the path; the workspace root boundary still holds.
+    if (explicitPath) {
+      const abs = path.resolve(this.root, raw);
+      const relative = path.relative(this.root, abs);
+      if (relative.startsWith('..') || path.isAbsolute(relative)) {
+        return {
+          status: 'access_denied',
+          target: raw,
+          candidates: [],
+          filesystemCandidates: 0,
+          inScopeCandidates: 0,
+          excludedCandidates: 0,
+          reason: '目标路径超出授权 Workspace。',
+          scanComplete: scanned.scanComplete,
+        };
+      }
+      const exactFile = physical.find((file) => normalizeRel(file.relPath).toLowerCase() === raw.toLowerCase());
+      if (exactFile) {
+        const evaluated = this._evaluate(exactFile, this._row(exactFile.relPath), scope);
+        return {
+          status: 'found',
+          file: evaluated,
+          candidates: [evaluated],
+          resolution: evaluated.excluded ? 'explicit-path-scope-extension' : 'exact-path',
+          scopeExtended: evaluated.excluded,
+          filesystemCandidates: 1,
+          inScopeCandidates: evaluated.excluded ? 0 : 1,
+          excludedCandidates: evaluated.excluded ? 1 : 0,
+          scanComplete: scanned.scanComplete,
+          scanErrors: scanned.errors,
+        };
+      }
+      const row = this._row(raw);
+      if (row && !existsSync(abs)) {
+        const deleted = this._deleted(row, scope);
+        return {
+          status: 'not_found',
+          file: deleted,
+          candidates: [deleted],
+          resolution: 'deleted',
+          filesystemCandidates: 0,
+          inScopeCandidates: 0,
+          excludedCandidates: 0,
+          scanComplete: scanned.scanComplete,
+          scanErrors: scanned.errors,
+        };
+      }
+      if (!scanned.scanComplete) {
+        return {
+          status: 'scan_incomplete',
+          target: raw,
+          candidates: [],
+          filesystemCandidates: 0,
+          inScopeCandidates: 0,
+          excludedCandidates: 0,
+          reason: '无法完成文件扫描，不能确认文件是否存在。',
+          scanComplete: false,
+          scanErrors: scanned.errors,
+        };
+      }
+      return {
+        status: 'not_found',
+        target: raw,
+        candidates: [],
+        filesystemCandidates: 0,
+        inScopeCandidates: 0,
+        excludedCandidates: 0,
+        scanComplete: true,
+      };
+    }
+
+    const wanted = raw.toLowerCase();
+    const matches = physical.filter(
       (file) => file.relPath.split('/').pop().toLowerCase() === wanted,
     );
-    const candidates = matches.map((file) => this._evaluate(file, this._row(file.relPath)));
-    const deleted = this._deletedCandidates(wanted)
-      .filter((file) => !candidates.some((item) => item.path === file.path));
-    const all = [...candidates, ...deleted];
+    const all = matches.map((file) => this._evaluate(file, this._row(file.relPath), scope));
+    const deleted = this._deletedCandidates(wanted, scope)
+      .filter((file) => !all.some((item) => item.path === file.path));
+    const inScope = all.filter((file) => file.inScope);
+    const excluded = all.filter((file) => !file.inScope);
+    const candidates = [...all, ...deleted];
 
     if (preferredPath) {
       const preferred = normalizeRel(preferredPath).toLowerCase();
-      const preferredMatch = all.filter((file) => file.path.toLowerCase() === preferred);
+      const preferredMatch = inScope.filter((file) => file.path.toLowerCase() === preferred);
       if (preferredMatch.length === 1) {
         return {
-          status: 'resolved',
+          status: 'found',
           file: preferredMatch[0],
-          candidates: all,
+          candidates,
+          inScopeCandidates: inScope,
+          excludedCandidates: excluded,
           resolution: 'active-file-context',
+          filesystemCandidates: all.length + deleted.length,
+          scanComplete: scanned.scanComplete,
+          scanErrors: scanned.errors,
         };
       }
     }
 
-    if (all.length === 0) return { status: 'not_found', candidates: [] };
-    if (all.length === 1) {
-      return { status: 'resolved', file: all[0], candidates: all, resolution: 'unique-name' };
+    if (inScope.length === 1) {
+      return {
+        status: 'found',
+        file: inScope[0],
+        candidates,
+        inScopeCandidates: inScope,
+        excludedCandidates: excluded,
+        resolution: 'unique-name',
+        filesystemCandidates: all.length + deleted.length,
+        scanComplete: scanned.scanComplete,
+        scanErrors: scanned.errors,
+      };
+    }
+    if (inScope.length > 1) {
+      return {
+        status: 'ambiguous',
+        file: null,
+        candidates: inScope.slice(0, 20),
+        inScopeCandidates: inScope,
+        excludedCandidates: excluded,
+        candidateCount: inScope.length,
+        filesystemCandidates: all.length + deleted.length,
+        scanComplete: scanned.scanComplete,
+        scanErrors: scanned.errors,
+      };
+    }
+    if (excluded.length) {
+      return {
+        status: 'out_of_scope',
+        file: null,
+        target: raw,
+        candidates: excluded.slice(0, 20),
+        inScopeCandidates: [],
+        excludedCandidates: excluded,
+        candidateCount: excluded.length,
+        filesystemCandidates: all.length + deleted.length,
+        scanComplete: scanned.scanComplete,
+        scanErrors: scanned.errors,
+      };
+    }
+    if (!scanned.scanComplete) {
+      return {
+        status: 'scan_incomplete',
+        target: raw,
+        candidates: [],
+        inScopeCandidates: [],
+        excludedCandidates: [],
+        filesystemCandidates: all.length,
+        scanComplete: false,
+        scanErrors: scanned.errors,
+      };
     }
     return {
-      status: 'ambiguous',
-      file: null,
-      candidates: all.slice(0, 20),
-      candidateCount: all.length,
+      status: 'not_found',
+      target: raw,
+      candidates: deleted,
+      inScopeCandidates: [],
+      excludedCandidates: [],
+      filesystemCandidates: deleted.length,
+      scanComplete: true,
+      scanErrors: scanned.errors,
     };
   }
 
-  _deletedCandidates(basename) {
+  _deletedCandidates(basename, scope = this._loadScope()) {
     const rows = this.db.prepare(`
       SELECT f.*, (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
       FROM files f
@@ -449,8 +650,7 @@ export class FileDiscoveryService {
     return rows
       .filter((row) => normalizeRel(row.display_path || row.rel_path).split('/').pop().toLowerCase() === basename)
       .filter((row) => !existsSync(path.join(this.root, normalizeRel(row.display_path || row.rel_path))))
-      .filter((row) => !isExcluded(normalizeRel(row.display_path || row.rel_path), this._loadScope()))
-      .map((row) => this._deleted(row));
+      .map((row) => this._deleted(row, scope));
   }
 
   invalidate() {

@@ -79,6 +79,30 @@ test('ROUTER-002：Scope 排除规则可见且不硬编码证据目录', () => {
   }
 });
 
+test('ROUTER-003：扫描不完整时不得返回 NOT_FOUND', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-scan-'));
+  const project = openProject(root);
+  try {
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      scanner: () => ({
+        files: [],
+        errors: [{ path: 'locked', code: 'EACCES', message: 'access denied' }],
+        scanComplete: false,
+      }),
+    });
+    const resolution = discovery.resolveCandidates('missing.md');
+    assert.equal(resolution.status, 'scan_incomplete');
+    assert.equal(resolution.scanComplete, false);
+    assert.equal(discovery.snapshot().scanComplete, false);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('P0-3：修改与删除在 Discovery 中分别标记 MODIFIED / DELETED', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-state-'));
   writeFileSync(path.join(root, 't.md'), '# T\n\nOLD-MARKER\n');

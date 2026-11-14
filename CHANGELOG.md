@@ -24,6 +24,9 @@ All notable changes to StartNight are documented in this file.
 - 验证拆分为目标绑定、来源有效性、引用完整性、回答支持四维。
 - 运行时身份返回 provider/configured/request/server-reported 字段；结论三态按结构化结果计算。
 - Trace 记录 Router 决策与工具调用。
+- 文件发现区分文件系统候选、Scope 允许与 Scope 排除；文件存在但被排除时返回 OUT_OF_SCOPE，不再误报 NOT_FOUND。
+- 默认 Scope 只排除临时目录；test/fixtures/evidence 由用户配置决定。
+- 显式完整路径可受控扩展 Scope 读取；扫描不完整时返回 SCAN_INCOMPLETE。
 - 自签名 Windows 便携版与 NSIS 安装包；发布签名脚本。
 
 ### Changed

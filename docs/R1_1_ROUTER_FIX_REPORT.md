@@ -16,7 +16,7 @@
 - 运行时元数据拆分 provider/configured/request/server reported；结论三态由结构化结果计算。
 - Trace 通过 loop events 记录 router/tool 调用。
 
-自动化：**198/198** 通过，`npm run arch:lint` 通过。  
+自动化：**198/198** 通过（ROUTER-002 阶段；含 ROUTER-003 当前为 **200/200**），`npm run arch:lint` 通过。  
 真实验收：Mock 7 项 + 真实 DeepSeek 2 项通过；真实文件读取证据见附录。
 
 ## 1. 阶段 A：Router Contract
@@ -62,7 +62,8 @@ Trace 使用 `loop_events` 记录：
 `FileDiscoveryService` 新增：
 
 - `scope()` 返回 `root / collectionId / excludes / excludeNames / includeDefaultExcludes / includeUnindexed / configPath`。
-- 默认排除：`_setup_tmp`、`tmp`、`temp`、`test`、`tests`、`__tests__`、`fixture`、`fixtures`、`*evidence*`。
+- 初始默认排除：`_setup_tmp`、`tmp`、`temp`、`test`、`tests`、`__tests__`、`fixture`、`fixtures`、`*evidence*`。  
+  **该规则已在 ROUTER-003 修正**：目录名不再默认代表内容用途；当前默认只排除 `_setup_tmp/tmp/temp`，见 `docs/R1_1_SCOPE_FIX_REPORT.md`。
 - 可通过 `.startnight/scope.json` 调整：
 
 ```json
@@ -171,7 +172,7 @@ Trace 使用 `loop_events` 记录：
 ## 8. 已知限制
 
 - `.doc/.docx/.xls/.xlsx` 仍只做发现与明确 `UNSUPPORTED_FORMAT`，没有解析器。
-- Scope 默认排除 `test/tests/fixtures`；如果用户把业务文档放在这些目录，需要关闭默认排除或显式加入。规则在回答和 `scope()` 中可见、可调整。
+- Scope 默认只排除明确临时目录；`test/tests/fixtures/evidence` 由用户 Scope 配置决定，见 `docs/R1_1_SCOPE_FIX_REPORT.md`。
 - `answerSupport` 仍是确定性启发式（文件名、唯一标识、主题词重合），不是语义裁判。
 - 同名文件消歧目前要求完整相对路径，尚未提供 UI 点选候选（API 已返回候选）。
 - 真实 DeepSeek 的服务端实际部署模型版本仍不可得，按 UNKNOWN 处理。

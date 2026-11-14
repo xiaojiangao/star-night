@@ -66,6 +66,9 @@ function runStatusFor(verification) {
     case 'verified': return 'completed';
     case 'not_found': return 'not_found';
     case 'ambiguous': return 'partial';
+    case 'out_of_scope': return 'partial';
+    case 'scan_incomplete': return 'partial';
+    case 'access_denied': return 'partial';
     case 'partial': return 'partial';
     default: return 'failed';
   }
@@ -138,18 +141,23 @@ function formatScope(scope) {
   return `范围：${scope.root}${excludes}`;
 }
 
-function formatInventoryAnswer(files, { extensions = null, countOnly = false, scope = null } = {}) {
+function formatInventoryAnswer(files, {
+  extensions = null, countOnly = false, scope = null, stats = null,
+} = {}) {
   const label = inventoryLabel(extensions);
   const gap = /^[A-Za-z]/.test(label) ? ' ' : '';
   const scopeText = scope ? `${formatScope(scope)}\n\n` : '';
+  const countsText = stats
+    ? `文件系统发现：${stats.filesystem}；Scope 允许：${stats.inScope}；Scope 排除：${stats.excluded}。\n`
+    : '';
   if (countOnly) {
     const indexed = files.filter((file) => file.status === 'CURRENT').length;
     const notIndexed = files.filter((file) => !file.exists || file.status === 'NOT_INDEXED').length;
-    return `${scopeText}项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
+    return `${scopeText}${countsText}项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
       + (files.length ? '\n\n' + files.map((file) => `- ${file.path}（${file.status}）`).join('\n') : '');
   }
-  if (!files.length) return `${scopeText}项目内没有找到${gap}${label}。`;
-  return `${scopeText}项目内共 ${files.length} 个${gap}${label}：\n\n`
+  if (!files.length) return `${scopeText}${countsText}项目内没有找到${gap}${label}。`;
+  return `${scopeText}${countsText}项目内共 ${files.length} 个${gap}${label}：\n\n`
     + files.map((file) => {
       const state = file.status === 'CURRENT'
         ? `已索引，${file.chunkCount} 个 Chunk`
@@ -172,13 +180,45 @@ function formatFileMetadata(file, scope = null) {
   ].join('\n');
 }
 
-function formatAmbiguous(target, candidates) {
+function formatAmbiguous(target, resolution) {
+  const candidates = resolution.inScopeCandidates ?? resolution.candidates ?? [];
+  const excluded = resolution.excludedCandidates ?? [];
   return [
-    `找到 ${candidates.length} 个与 ${target} 同名的文件，无法确定目标，未读取任何文件：`,
+    `找到 ${candidates.length} 个可访问的 ${target} 同名文件，无法确定目标，未读取任何文件：`,
     '',
     ...candidates.map((file) => `- ${file.path}（${file.format}；${file.status}）`),
+    ...(excluded.length
+      ? ['', `另有 ${excluded.length} 个同名文件被 Scope 排除：`, ...excluded.map((file) => `- ${file.path}（${file.excludeReason}）`)]
+      : []),
     '',
     '请使用完整相对路径重试。',
+  ].join('\n');
+}
+
+function formatOutOfScope(target, resolution, scope) {
+  const excluded = resolution.excludedCandidates ?? resolution.candidates ?? [];
+  return [
+    formatScope(scope),
+    '',
+    `文件存在，但不在当前 Scope：${target}`,
+    '',
+    `文件系统发现：${resolution.filesystemCandidates ?? excluded.length}；Scope 允许：0；Scope 排除：${excluded.length}。`,
+    '',
+    ...excluded.map((file) => `- ${file.path}（${file.excludeReason || file.status}）`),
+    '',
+    '处理：请提供完整相对路径，或调整 .startnight/scope.json 后重试。',
+  ].join('\n');
+}
+
+function formatScanIncomplete(target, resolution, scope) {
+  const errors = resolution.scanErrors ?? [];
+  return [
+    formatScope(scope),
+    '',
+    `无法确认 ${target} 是否存在：文件扫描不完整（SCAN_INCOMPLETE）。`,
+    ...errors.slice(0, 5).map((error) => `- ${error.path}: ${error.code}`),
+    '',
+    '请检查目录权限后重试，不能据此判断文件不存在。',
   ].join('\n');
 }
 
@@ -456,10 +496,12 @@ export async function ask({
 
     if (fileDiscovery && intent.kind === 'file-enumeration') {
       const files = fileDiscovery.inventory({ extensions: intent.extensions });
+      const stats = fileDiscovery.inventoryStats({ extensions: intent.extensions });
       const answer = formatInventoryAnswer(files, {
         extensions: intent.extensions,
         countOnly: intent.countOnly,
         scope,
+        stats,
       });
       recordLoopEvent(db, {
         projectId,
@@ -471,7 +513,7 @@ export async function ask({
         payload: {
           tool: 'FileDiscovery',
           args: { extensions: intent.extensions, countOnly: intent.countOnly },
-          result: { count: files.length, scope },
+          result: { count: files.length, stats, scope },
         },
       });
       return await finishDeterministic({
@@ -507,29 +549,87 @@ export async function ask({
       });
       if (resolution.status === 'ambiguous') {
         return await finishDeterministic({
-          answer: formatAmbiguous(intent.fileName, resolution.candidates),
+          answer: formatAmbiguous(intent.fileName, resolution),
           verification: deterministicVerification(
             'file-resolution',
             'ambiguous',
-            [`${resolution.candidateCount} 个同名文件，未选择目标。`],
+            [`${resolution.candidateCount} 个可访问同名文件，未选择目标。`],
             {
               status: 'ambiguous',
               target: intent.fileName,
               evidenceFiles: [],
-              reason: `存在 ${resolution.candidateCount} 个同名文件，未读取任何目标。`,
+              reason: `存在 ${resolution.candidateCount} 个可访问同名文件，未读取任何目标。`,
             },
           ),
           extra: {
             intent: intent.kind,
             target: intent.fileName,
-            candidates: resolution.candidates.map((file) => file.path),
+            candidates: (resolution.inScopeCandidates ?? resolution.candidates).map((file) => file.path),
+            excludedCandidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
             scope,
           },
+        });
+      }
+      if (resolution.status === 'out_of_scope') {
+        return await finishDeterministic({
+          answer: formatOutOfScope(intent.fileName, resolution, scope),
+          verification: deterministicVerification(
+            'file-resolution',
+            'out_of_scope',
+            ['文件存在，但被 Scope 排除；未读取。'],
+            {
+              status: 'out_of_scope',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: '目标文件存在，但不在当前 Scope。',
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
+            scope,
+          },
+        });
+      }
+      if (resolution.status === 'scan_incomplete') {
+        return await finishDeterministic({
+          answer: formatScanIncomplete(intent.fileName, resolution, scope),
+          verification: deterministicVerification(
+            'file-resolution',
+            'scan_incomplete',
+            ['文件扫描不完整，不能确认目标是否存在。'],
+            {
+              status: 'unknown',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: '扫描不完整。',
+            },
+          ),
+          extra: { intent: intent.kind, target: intent.fileName, scope },
+        });
+      }
+      if (resolution.status === 'access_denied') {
+        return await finishDeterministic({
+          answer: `${formatScope(scope)}\n\n拒绝访问：${intent.fileName} 超出授权 Workspace。`,
+          verification: deterministicVerification(
+            'file-resolution',
+            'access_denied',
+            [resolution.reason],
+            {
+              status: 'invalid',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: resolution.reason,
+            },
+          ),
+          extra: { intent: intent.kind, target: intent.fileName, scope },
         });
       }
       searched.resolution = resolution.resolution ?? null;
       const file = resolution.file;
       if (file) searched.target = file.path;
+      if (resolution.scopeExtended) searched.scopeExtended = true;
       if (!file) {
         return await finishDeterministic({
           answer: `${formatScope(scope)}\n\n文件不存在：${intent.fileName}`,
@@ -589,29 +689,87 @@ export async function ask({
       });
       if (resolution.status === 'ambiguous') {
         return await finishDeterministic({
-          answer: formatAmbiguous(intent.fileName, resolution.candidates),
+          answer: formatAmbiguous(intent.fileName, resolution),
           verification: deterministicVerification(
             'file-resolution',
             'ambiguous',
-            [`${resolution.candidateCount} 个同名文件，未读取任何目标。`],
+            [`${resolution.candidateCount} 个可访问同名文件，未读取任何目标。`],
             {
               status: 'ambiguous',
               target: intent.fileName,
               evidenceFiles: [],
-              reason: `存在 ${resolution.candidateCount} 个同名文件，未读取任何目标。`,
+              reason: `存在 ${resolution.candidateCount} 个可访问同名文件，未读取任何目标。`,
             },
           ),
           extra: {
             intent: intent.kind,
             target: intent.fileName,
-            candidates: resolution.candidates.map((file) => file.path),
+            candidates: (resolution.inScopeCandidates ?? resolution.candidates).map((file) => file.path),
+            excludedCandidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
             scope,
           },
+        });
+      }
+      if (resolution.status === 'out_of_scope') {
+        return await finishDeterministic({
+          answer: formatOutOfScope(intent.fileName, resolution, scope),
+          verification: deterministicVerification(
+            'file-resolution',
+            'out_of_scope',
+            ['文件存在，但被 Scope 排除；未读取。'],
+            {
+              status: 'out_of_scope',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: '目标文件存在，但不在当前 Scope。',
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
+            scope,
+          },
+        });
+      }
+      if (resolution.status === 'scan_incomplete') {
+        return await finishDeterministic({
+          answer: formatScanIncomplete(intent.fileName, resolution, scope),
+          verification: deterministicVerification(
+            'file-resolution',
+            'scan_incomplete',
+            ['文件扫描不完整，不能确认目标是否存在。'],
+            {
+              status: 'unknown',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: '扫描不完整。',
+            },
+          ),
+          extra: { intent: intent.kind, target: intent.fileName, scope },
+        });
+      }
+      if (resolution.status === 'access_denied') {
+        return await finishDeterministic({
+          answer: `${formatScope(scope)}\n\n拒绝访问：${intent.fileName} 超出授权 Workspace。`,
+          verification: deterministicVerification(
+            'file-resolution',
+            'access_denied',
+            [resolution.reason],
+            {
+              status: 'invalid',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: resolution.reason,
+            },
+          ),
+          extra: { intent: intent.kind, target: intent.fileName, scope },
         });
       }
       searched.resolution = resolution.resolution ?? null;
       const file = resolution.file;
       if (file) searched.target = file.path;
+      if (resolution.scopeExtended) searched.scopeExtended = true;
       if (!file || !file.exists) {
         return await finishDeterministic({
           answer: file

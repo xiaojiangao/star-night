@@ -277,6 +277,9 @@ export const VERIFY_LABELS: Record<string, string> = {
   failed: '未通过验证',
   not_found: '证据不足',
   ambiguous: '需要消歧',
+  out_of_scope: '超出 Scope',
+  scan_incomplete: '扫描不完整',
+  access_denied: '无权访问',
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {
