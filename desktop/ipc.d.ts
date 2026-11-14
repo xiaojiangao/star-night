@@ -21,6 +21,7 @@ export interface StartNightBridge {
   minimize(): Promise<boolean>;
   toggleMaximize(): Promise<boolean>;
   close(): Promise<boolean>;
+  onMenuAction(handler: (action: string) => void): () => void;
 }
 
 declare global {

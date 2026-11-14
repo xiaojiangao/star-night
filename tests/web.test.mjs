@@ -214,6 +214,29 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   );
   await evaluate('document.querySelector("#memoryDialog").close()');
 
+  // "记住：..." in chat writes a memory without calling the model.
+  await evaluate(`(() => {
+    const input = document.querySelector('#composerInput');
+    input.value = '记住：支付回调统一使用 HMAC-SHA256。';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#sendBtn').click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate(`[...document.querySelectorAll('.msg.assistant .msg-body')]
+      .some((node) => node.textContent.includes('已记住'))`),
+    8000,
+    80,
+  );
+  await evaluate('document.querySelector("[data-msg-action=open-memory]").click()');
+  await waitFor(
+    () => evaluate(`document.querySelector('#memoryDialog').open
+      && document.querySelector('#memoryList').textContent.includes('HMAC-SHA256')`),
+    8000,
+    80,
+  );
+  await evaluate('document.querySelector("#memoryDialog").close()');
+
   // Clicking a citation opens the source and highlights the cited block.
   await evaluate('document.querySelector(".msg.assistant .cite[data-file]").click()');
   await waitFor(

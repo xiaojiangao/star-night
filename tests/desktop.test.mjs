@@ -73,12 +73,16 @@ test('Electron 外壳具备隔离、最小 preload 与 typed IPC 声明', () => 
   assert.match(main, /ipcMain\.handle\('window:toggleMaximize'/);
   assert.match(main, /ipcMain\.handle\('window:close'/);
   assert.match(main, /assertTrusted/);
+  assert.match(main, /Menu\.setApplicationMenu/);
+  assert.match(main, /requestSingleInstanceLock/);
+  assert.match(main, /webContents\.send\('menu:action'/);
 
   assert.match(preload, /contextBridge\.exposeInMainWorld\('startnight'/);
+  assert.match(preload, /ipcRenderer\.on\('menu:action'/);
   assert.match(preload, /chooseFolder: \(\) => ipcRenderer\.invoke\('dialog:chooseFolder'\)/);
   assert.match(preload, /minimize: \(\) => ipcRenderer\.invoke\('window:minimize'\)/);
   assert.doesNotMatch(preload, /require\('node:fs'\)/);
-  assert.doesNotMatch(preload, /ipcRenderer\.on\b/);
+  assert.doesNotMatch(preload, /ipcRenderer\.on\(['"](?!menu:action)/);
 
   assert.match(types, /interface StartNightBridge/);
   assert.match(types, /chooseFolder\(\): Promise<ChooseFolderResult>/);

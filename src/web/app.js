@@ -688,7 +688,26 @@ function emptyPreview() {
     </div>`;
 }
 
-function renderLineView(content, locator) {
+const CODE_PATTERN = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(import|from|export|default|const|let|var|function|return|if|else|for|of|in|while|new|throw|try|catch|class|extends|implements|interface|type|public|private|readonly|async|await|yield|switch|case|break|continue|typeof|instanceof|this|super|static|get|set|delete|void|enum|namespace|declare|require|module|package)\b|\b(\d+(?:\.\d+)?)\b/g;
+
+function highlightCodeLine(line) {
+  CODE_PATTERN.lastIndex = 0;
+  let html = '';
+  let last = 0;
+  let match;
+  while ((match = CODE_PATTERN.exec(line))) {
+    html += escapeHtml(line.slice(last, match.index));
+    const className = match[1]
+      ? 'tok-com'
+      : match[2] ? 'tok-str' : match[3] ? 'tok-key' : 'tok-num';
+    html += `<span class="${className}">${escapeHtml(match[0])}</span>`;
+    last = match.index + match[0].length;
+  }
+  html += escapeHtml(line.slice(last));
+  return html || ' ';
+}
+
+function renderLineView(content, locator, kind = 'text') {
   const lines = content.split('\n');
   const { start, end } = parseLocator(locator);
   const LIMIT = 3000;
@@ -709,7 +728,7 @@ function renderLineView(content, locator) {
     rows.push(`
       <div class="sn-line${hit ? ' hit' : ''}" data-line="${lineNo}">
         <span class="sn-no">${lineNo}</span>
-        <span class="sn-text">${escapeHtml(lines[i]) || ' '}</span>
+        <span class="sn-text">${kind === 'code' ? highlightCodeLine(lines[i]) : (escapeHtml(lines[i]) || ' ')}</span>
       </div>`);
   }
   let head = '';
@@ -902,7 +921,7 @@ function renderPreview({ keepScroll = false } = {}) {
       .map((row, rowIndex) => `<tr>${row.map((cell) => `<${rowIndex === 0 ? 'th' : 'td'}>${escapeHtml(cell)}</${rowIndex === 0 ? 'th' : 'td'}>`).join('')}</tr>`)
       .join('')}</tbody></table></div></div>`;
   } else {
-    body = renderLineView(cached.content || '', cached.locator);
+    body = renderLineView(cached.content || '', cached.locator, kind);
   }
 
   el.previewViewport.innerHTML = docHeader(rel) + body;
@@ -1006,6 +1025,24 @@ function renderAssistantMessage(message) {
         </div>
       </div>`;
   }
+  if (message.status === 'memory') {
+    return `
+      <div class="msg assistant" data-msg-id="${escapeHtml(message.id)}">
+        <div class="avatar">${icon('logo')}</div>
+        <div class="msg-main">
+          <div class="msg-meta">
+            <strong>StartNight</strong><span class="dot">·</span>
+            <span>项目记忆</span>
+            <span class="verify-badge verified">已写入</span>
+          </div>
+          <div class="msg-body"><p>已记住：</p><blockquote>${escapeHtml(message.content || '')}</blockquote></div>
+          <div class="msg-actions">
+            <button class="action-btn" type="button" data-msg-action="open-memory">${icon('book')}查看记忆</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
   if (message.status === 'stopped') {
     return `
       <div class="msg assistant" data-msg-id="${escapeHtml(message.id)}">
@@ -1273,12 +1310,71 @@ async function requestAskStream(payload, onDelta, attempt = 0, signal = null) {
   return result;
 }
 
+function parseRememberIntent(text) {
+  const patterns = [
+    /^(?:请)?记住[:：,，\s]+([\s\S]+)$/,
+    /^remember(?: that)?[:,]?\s+([\s\S]+)$/i,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match && match[1].trim()) return match[1].trim();
+  }
+  return null;
+}
+
+async function rememberFromChat(original, content) {
+  try {
+    const data = await api('/api/memory', {
+      method: 'POST',
+      body: JSON.stringify({
+        root: state.root,
+        action: 'remember',
+        content,
+        type: 'fact',
+        supersedeExisting: true,
+      }),
+    });
+    state.messages.push({
+      id: `u${Date.now()}`,
+      role: 'user',
+      text: original,
+      quote: null,
+      time: timeNow(),
+    });
+    state.messages.push({
+      id: `m${Date.now()}`,
+      role: 'assistant',
+      status: 'memory',
+      content: data.memory.content,
+      conflict: Boolean(data.conflict),
+      time: timeNow(),
+    });
+    renderChat();
+    toast(
+      data.conflict ? '已记住并替换同主题旧结论' : '已写入项目记忆',
+      '下一次提问会作为记忆注入。',
+      'success',
+    );
+  } catch (err) {
+    toast('记忆写入失败', err.message, 'warn');
+  }
+}
+
 async function sendMessage(rawText, { quote = null } = {}) {
   const text = String(rawText ?? '').trim();
   if ((!text && !quote) || state.askBusy) return;
   if (!state.root) {
     toast('先打开一个项目', '', 'warn');
     openRootDialog();
+    return;
+  }
+
+  const remembered = parseRememberIntent(text);
+  if (remembered && !quote) {
+    el.composerInput.value = '';
+    el.composerInput.style.height = 'auto';
+    updateSendState();
+    await rememberFromChat(text, remembered);
     return;
   }
 
@@ -2101,6 +2197,10 @@ el.messages.addEventListener('click', (event) => {
     openTrace(action.dataset.run);
     return;
   }
+  if (action.dataset.msgAction === 'open-memory') {
+    openMemoryDialog();
+    return;
+  }
   if (action.dataset.msgAction === 'remember') {
     const message = state.messages.find((item) => item.id === action.dataset.msgId);
     const answer = message?.result?.answer;
@@ -2308,6 +2408,14 @@ if (window.startnight?.isDesktop) {
   document.getElementById('winMin')?.addEventListener('click', () => window.startnight.minimize());
   document.getElementById('winMax')?.addEventListener('click', () => window.startnight.toggleMaximize());
   document.getElementById('winClose')?.addEventListener('click', () => window.startnight.close());
+  window.startnight.onMenuAction?.((action) => {
+    if (action === 'open-project') openRootDialog();
+    else if (action === 'update-index') startIndex();
+    else if (action === 'open-palette') openPalette();
+    else if (action === 'new-chat') newChat();
+    else if (action === 'toggle-theme') toggleTheme();
+    else if (action === 'open-drawer') toggleDrawer(true);
+  });
 }
 el.chatSubtitle.textContent = '打开项目后基于本地资料回答';
 el.modelName.textContent = modelLabel();

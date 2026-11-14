@@ -13,6 +13,11 @@ const api = Object.freeze({
   minimize: () => ipcRenderer.invoke('window:minimize'),
   toggleMaximize: () => ipcRenderer.invoke('window:toggleMaximize'),
   close: () => ipcRenderer.invoke('window:close'),
+  onMenuAction: (handler) => {
+    const listener = (_event, action) => handler(action);
+    ipcRenderer.on('menu:action', listener);
+    return () => ipcRenderer.removeListener('menu:action', listener);
+  },
 });
 
 contextBridge.exposeInMainWorld('startnight', api);

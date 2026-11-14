@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,6 +65,75 @@ function registerIpc() {
   });
 }
 
+function sendMenuAction(action) {
+  mainWindow?.webContents.send('menu:action', action);
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '打开项目…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => sendMenuAction('open-project'),
+        },
+        {
+          label: '更新索引',
+          accelerator: 'CmdOrCtrl+Shift+R',
+          click: () => sendMenuAction('update-index'),
+        },
+        { type: 'separator' },
+        { role: 'reload', label: '重新加载' },
+        { role: 'quit', label: '退出' },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        { label: '命令面板', accelerator: 'CmdOrCtrl+K', click: () => sendMenuAction('open-palette') },
+        { label: '新会话', accelerator: 'CmdOrCtrl+N', click: () => sendMenuAction('new-chat') },
+        { label: '切换主题', accelerator: 'CmdOrCtrl+Shift+L', click: () => sendMenuAction('toggle-theme') },
+        { label: '任务队列', accelerator: 'CmdOrCtrl+Shift+T', click: () => sendMenuAction('open-drawer') },
+        { type: 'separator' },
+        { role: 'toggleDevTools', label: '开发者工具' },
+        { role: 'resetZoom', label: '实际大小' },
+        { role: 'zoomIn', label: '放大' },
+        { role: 'zoomOut', label: '缩小' },
+        { role: 'togglefullscreen', label: '全屏' },
+      ],
+    },
+    {
+      label: '帮助',
+      submenu: [
+        {
+          label: '关于 StartNight',
+          click: () => dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'StartNight',
+            message: `StartNight ${pkg.version}`,
+            detail: `Electron ${process.versions.electron} · Node ${process.versions.node}\n本地优先、证据优先的 AI 工作台`,
+          }),
+        },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 async function createWindow() {
   serverInfo = await startServer({ port: 0 });
   trustedOrigin = `http://127.0.0.1:${serverInfo.port}`;
@@ -92,21 +161,35 @@ async function createWindow() {
     mainWindow = null;
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  buildMenu();
 
   await mainWindow.loadURL(`${trustedOrigin}/`);
 }
 
-app.whenReady().then(async () => {
-  registerIpc();
-  await createWindow();
+const gotLock = app.requestSingleInstanceLock();
 
-  app.on('activate', async () => {
-    if (BrowserWindow.getAllWindows().length === 0) await createWindow();
-  });
-}).catch((err) => {
-  console.error(`StartNight 桌面端启动失败：${err.message}`);
+if (!gotLock) {
   app.quit();
-});
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.whenReady().then(async () => {
+    registerIpc();
+    await createWindow();
+
+    app.on('activate', async () => {
+      if (BrowserWindow.getAllWindows().length === 0) await createWindow();
+    });
+  }).catch((err) => {
+    console.error(`StartNight 桌面端启动失败：${err.message}`);
+    app.quit();
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

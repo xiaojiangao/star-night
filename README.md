@@ -85,12 +85,13 @@ open prototype/index.html
 
 - 按 PRD §5.1 与 `prototype/` 还原：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签预览、右侧对话（上下文 chips / 引用 / 证据包）、底部状态栏。
 - 任务抽屉展示后台索引进度与最近 Run；命令面板（`Ctrl K` / `Ctrl P`）可打开文件或执行命令。
-- 预览支持 Markdown 渲染、代码/文本行号、CSV 表格、PDF 文本页；引用回跳会高亮对应行或页。
+- 预览支持 Markdown 渲染、代码/文本行号、CSV 表格、PDF 文本页；代码预览带轻量语法高亮；引用回跳会高亮对应行或页。
 - 划词工具条支持问 AI / 解释 / 翻译 / 总结；选中内容以引用卡片进入对话。
 - 深色 / 浅色主题，模型与 Provider 切换，最近会话可回看 Trace。
 - 页面刷新或重启后，最近会话从 Run 日志恢复；「新会话」用时间戳切分，不会删除历史。
 - 命令面板里的「项目记忆…」可保存、启用、忽略、归档跨会话结论；回答会显示本次注入了哪些记忆。
 - 回答操作里的「记住」会把该回答填入记忆对话框，确认或编辑后保存，不会静默写入。
+- 在对话里输入「记住：支付回调统一用 HMAC-SHA256」会直接写入项目记忆（仍可在记忆面板编辑/归档），不会调用模型。
 - 「项目规则」按钮打开 `.startnight/rules.md` 编辑器，保存后注入每次问答的 System Prompt。
 - 流式回答进行中，发送按钮变为「停止」；已生成的片段保留，Run 标记为 cancelled。
 - 索引任务写入 `jobs` 表；服务重启后遗留的 running 任务会标为 interrupted，UI 提示重新索引。
@@ -120,6 +121,8 @@ open prototype/index.html
 - `webPreferences`：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
 - preload 通过 `contextBridge` 暴露最小 API：`getInfo()`、`chooseFolder()`、`minimize()`、`toggleMaximize()`、`close()`；IPC handler 校验 sender origin。
 - 桌面端「打开项目」可直接调用系统文件夹选择器；浏览器端保留路径输入。
+- 原生菜单与快捷键：打开项目 `Ctrl+O`、命令面板 `Ctrl+K`、新会话 `Ctrl+N`、切换主题 `Ctrl+Shift+L`、任务队列 `Ctrl+Shift+T`。
+- 单实例锁：再次启动会聚焦已有窗口，不会开第二个应用实例。
 - React 渲染层迁移与打包（安装包 / 自动更新 / 签名）尚未完成。
 
 ### 记忆与单 Agent
