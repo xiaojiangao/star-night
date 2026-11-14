@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { buildHandoffEnvelope } from './handoff-envelope.js';
 import { listIndexedFiles } from './indexer.js';
 import { createMemoryService } from './memory-service.js';
 import { getTrace, listRuns } from './trace.js';
@@ -237,6 +238,9 @@ export function exportProject({
     },
     sensitiveExcluded,
     handoff,
+    envelope: handoff ? buildHandoffEnvelope({
+      db, projectId, root, handoff,
+    }) : null,
   };
 }
 
@@ -265,6 +269,17 @@ export function importProject({
     runsSkipped: Array.isArray(packageData.runs) ? packageData.runs.length : 0,
     documentsSeen: Array.isArray(packageData.documents) ? packageData.documents.length : 0,
     manifest: null,
+    handoffEnvelope: packageData.envelope
+      ? {
+        kind: packageData.envelope.kind,
+        version: packageData.envelope.version,
+        pendingApprovals: packageData.envelope.pendingApprovals?.length ?? 0,
+        sideEffects: packageData.envelope.sideEffects?.length ?? 0,
+        evidence: packageData.envelope.evidence?.length ?? 0,
+        approvalPolicy: packageData.envelope.approvalPolicy,
+        sideEffectPolicy: packageData.envelope.sideEffectPolicy,
+      }
+      : null,
   };
 
   if (packageData.manifest) {

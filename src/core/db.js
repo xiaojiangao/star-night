@@ -643,6 +643,29 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 25,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_tombstones (
+          project_id  TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id   TEXT NOT NULL,
+          deleted_at  INTEGER NOT NULL,
+          device_id   TEXT,
+          PRIMARY KEY (project_id, entity_type, entity_id)
+        );
+        CREATE TABLE IF NOT EXISTS sync_devices (
+          project_id  TEXT NOT NULL,
+          device_id   TEXT NOT NULL,
+          status      TEXT NOT NULL DEFAULT 'active',
+          created_at  INTEGER NOT NULL,
+          revoked_at  INTEGER,
+          PRIMARY KEY (project_id, device_id)
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

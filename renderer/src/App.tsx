@@ -1189,6 +1189,14 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              {result.clarify.preview?.status === 'ready' && (
+                <p className="sn-note">
+                  已先完成可逆检索：找到 {result.clarify.preview.evidenceCount} 条证据
+                  {result.clarify.preview.files.length
+                    ? `（${result.clarify.preview.files.join('、')}）`
+                    : ''}。等待确认后继续。
+                </p>
+              )}
               {result.clarify.kind === 'ambiguous' && (
                 <p className="sn-note">不回答也行：会按推荐项继续，并在结果里标注假设。</p>
               )}

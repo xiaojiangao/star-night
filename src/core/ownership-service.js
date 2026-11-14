@@ -197,6 +197,16 @@ export class OwnershipService {
     targetDeviceId,
     ttlMs = 10 * 60_000,
   } = {}) {
+    const inFlight = this.db.prepare(`
+      SELECT COUNT(*) AS count FROM tool_calls
+      WHERE project_id = ? AND status = 'executing'
+    `).get(this.projectId).count;
+    if (inFlight > 0) {
+      throw new OwnershipError(
+        'TOOL_IN_FLIGHT',
+        `有 ${inFlight} 个工具正在执行，完成或取消后才能安全交接。`,
+      );
+    }
     this.freeze({ deviceId, token });
     const ticket = this.createTicket({
       sourceDeviceId: deviceId,

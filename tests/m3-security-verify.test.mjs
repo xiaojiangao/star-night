@@ -9,6 +9,7 @@ import { extractClaims } from '../src/core/claims.js';
 import { createDefaultContextManager } from '../src/core/context-manager.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createJobService } from '../src/core/job-service.js';
+import { pluginPermissionSummary, verifyPluginManifest } from '../src/core/plugin-manifest.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
 import { indexProject } from '../src/core/indexer.js';
 import { exportProject, verifyHandoffContext } from '../src/core/transfer-service.js';
@@ -285,4 +286,29 @@ test('VER-04/06/07：验收失败可修复重试，验收证据随任务导出�
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+test('SEC-07：插件清单必须固定 hash 与白名单权限，禁止静默升级/直读 DB', () => {
+  const hash = 'a'.repeat(64);
+  const verified = verifyPluginManifest({
+    id: 'preview',
+    version: '1.0.0',
+    hash,
+    permissions: ['read:knowledge', 'ui:panel'],
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.silentUpgrade, false);
+  assert.equal(pluginPermissionSummary({ id: 'x', version: '1', hash, permissions: [] }), '无敏感权限');
+  assert.throws(
+    () => verifyPluginManifest({ id: 'x', version: '1', hash: 'bad', permissions: [] }),
+    /sha256/,
+  );
+  assert.throws(
+    () => verifyPluginManifest({ id: 'x', version: '1', hash, permissions: ['db:direct'] }),
+    /不能申请/,
+  );
+  assert.throws(
+    () => verifyPluginManifest({ id: 'x', version: '1', hash, permissions: ['exec:shell'] }),
+    /不能申请/,
+  );
 });

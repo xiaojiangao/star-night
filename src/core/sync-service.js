@@ -1,10 +1,94 @@
-import { createHash } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  scryptSync,
+} from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { tokenize } from './text.js';
 
 export const SYNC_SCHEMA_VERSION = 1;
+
+export function markSyncTombstone({
+  db, projectId, entityType, entityId, deviceId = null,
+} = {}) {
+  if (!entityType || !entityId) {
+    throw new SyncError('TOMBSTONE_REQUIRED', '删除标记需要 entityType / entityId。');
+  }
+  db.prepare(`
+    INSERT INTO sync_tombstones (project_id, entity_type, entity_id, deleted_at, device_id)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(project_id, entity_type, entity_id) DO UPDATE SET
+      deleted_at = excluded.deleted_at,
+      device_id = excluded.device_id
+  `).run(projectId, entityType, entityId, Date.now(), deviceId);
+  return { entityType, entityId, deletedAt: Date.now() };
+}
+
+export function revokeSyncDevice({ db, projectId, deviceId } = {}) {
+  if (!deviceId) throw new SyncError('DEVICE_REQUIRED', '需要 deviceId。');
+  db.prepare(`
+    INSERT INTO sync_devices (project_id, device_id, status, created_at, revoked_at)
+    VALUES (?, ?, 'revoked', ?, ?)
+    ON CONFLICT(project_id, device_id) DO UPDATE SET
+      status = 'revoked',
+      revoked_at = excluded.revoked_at
+  `).run(projectId, deviceId, Date.now(), Date.now());
+  return { deviceId, status: 'revoked' };
+}
+
+export function isSyncDeviceRevoked({ db, projectId, deviceId }) {
+  if (!deviceId) return false;
+  const row = db.prepare(
+    'SELECT status FROM sync_devices WHERE project_id = ? AND device_id = ?',
+  ).get(projectId, deviceId);
+  return row?.status === 'revoked';
+}
+
+/**
+ * SYNC-11: optional end-to-end encryption for the whole package. The
+ * passphrase never leaves the caller; the output contains no plaintext.
+ */
+export function encryptSyncPackage(packageData, passphrase) {
+  if (!passphrase) throw new SyncError('PASSPHRASE_REQUIRED', '加密同步需要口令。');
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const key = scryptSync(String(passphrase), salt, 32);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const plaintext = Buffer.from(JSON.stringify(packageData), 'utf8');
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  return {
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    kind: 'startnight.sync.encrypted',
+    algorithm: 'aes-256-gcm',
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    ciphertext: ciphertext.toString('base64'),
+  };
+}
+
+export function decryptSyncPackage(envelope, passphrase) {
+  if (!passphrase) throw new SyncError('PASSPHRASE_REQUIRED', '解密同步需要口令。');
+  const salt = Buffer.from(envelope.salt, 'base64');
+  const iv = Buffer.from(envelope.iv, 'base64');
+  const tag = Buffer.from(envelope.tag, 'base64');
+  const key = scryptSync(String(passphrase), salt, 32);
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
+      decipher.final(),
+    ]);
+    return JSON.parse(plaintext.toString('utf8'));
+  } catch {
+    throw new SyncError('DECRYPT_FAILED', '同步包解密失败：口令错误或内容被篡改。');
+  }
+}
 
 export class SyncError extends Error {
   constructor(code, message) {
@@ -148,6 +232,7 @@ export function exportProjectSync({
   root,
   recentDays = null,
   entity = null,
+  deviceId = null,
 } = {}) {
   if (!db) throw new SyncError('DB_REQUIRED', '同步导出需要数据库连接。');
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
@@ -232,6 +317,15 @@ export function exportProjectSync({
     artifacts: files.length,
   };
 
+  const tombstones = db.prepare(`
+    SELECT entity_type, entity_id, deleted_at, device_id FROM sync_tombstones
+    WHERE project_id = ? ORDER BY deleted_at ASC
+  `).all(projectId).map((row) => ({
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    deletedAt: row.deleted_at,
+    deviceId: row.device_id,
+  }));
   const selection = {
     mode: entity ? 'entity' : recentDays ? 'recent' : 'full',
     entity,
@@ -242,6 +336,7 @@ export function exportProjectSync({
       runs: runs.length,
       jobs: jobs.length,
       files: files.length,
+      tombstones: tombstones.length,
     },
   };
   const payload = {
@@ -249,6 +344,8 @@ export function exportProjectSync({
     kind: 'startnight.sync',
     scope: 'project',
     selection,
+    deviceId,
+    tombstones,
     project: { name: project.name },
     rules,
     memories,
@@ -289,6 +386,8 @@ export function importProjectSync({
   root,
   packageData,
   policy = 'conflict',
+  deviceId = null,
+  resurrect = false,
 } = {}) {
   if (!db) throw new SyncError('DB_REQUIRED', '同步导入需要数据库连接。');
   if (!packageData || typeof packageData !== 'object') {
@@ -306,6 +405,12 @@ export function importProjectSync({
       throw new SyncError('PACKAGE_DIGEST', '同步包校验失败，内容可能被修改。');
     }
   }
+  if (deviceId && isSyncDeviceRevoked({ db, projectId, deviceId })) {
+    throw new SyncError('DEVICE_REVOKED', '该设备已被吊销，不能导入同步包。');
+  }
+  const tombstones = new Set(
+    (packageData.tombstones ?? []).map((item) => `${item.entityType}:${item.entityId}`),
+  );
 
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new SyncError('PROJECT_NOT_FOUND', '找不到目标项目。');
@@ -319,6 +424,7 @@ export function importProjectSync({
     artifacts: 0,
     rulesWritten: false,
     conflicts: 0,
+    tombstoneSkipped: 0,
   };
 
   db.exec('BEGIN');
@@ -329,6 +435,10 @@ export function importProjectSync({
     }
 
     for (const memory of packageData.memories ?? []) {
+      if (!resurrect && tombstones.has(`memory:${memory.id}`)) {
+        result.tombstoneSkipped += 1;
+        continue;
+      }
       const existing = db.prepare(`
         SELECT content, status, updated_at FROM memories WHERE id = ? AND project_id = ?
       `).get(memory.id, projectId);
@@ -412,6 +522,10 @@ export function importProjectSync({
 
     for (const item of packageData.runs ?? []) {
       const run = item.run ?? {};
+      if (!resurrect && tombstones.has(`run:${run.id}`)) {
+        result.tombstoneSkipped += 1;
+        continue;
+      }
       const existingRun = db.prepare(`
         SELECT answer, status, verification FROM runs WHERE id = ? AND project_id = ?
       `).get(run.id, projectId);
@@ -526,6 +640,10 @@ export function importProjectSync({
 
     for (const job of packageData.jobs ?? []) {
       const now = Date.now();
+      if (!resurrect && tombstones.has(`job:${job.id}`)) {
+        result.tombstoneSkipped += 1;
+        continue;
+      }
       const existingJob = db.prepare(`
         SELECT status, verification, attempts FROM jobs WHERE id = ? AND project_id = ?
       `).get(job.id, projectId);

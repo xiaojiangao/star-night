@@ -10,6 +10,14 @@ const SENSITIVE = [
   /(?:api[_-]?key|password|passwd|secret|token)\s*[:=]\s*\S+/i,
 ];
 
+const ROUTES = {
+  supervisor: new Set(['researcher', 'operator', 'reviewer', 'blackboard']),
+  researcher: new Set(['supervisor', 'blackboard']),
+  operator: new Set(['supervisor', 'blackboard']),
+  reviewer: new Set(['supervisor', 'blackboard']),
+  blackboard: new Set(['supervisor']),
+};
+
 const INTENTS = {
   'task.request': {
     required: { goal: 'string', question: 'string' },
@@ -59,6 +67,14 @@ export function validateAgentMessage(message = {}) {
   }
   if (!AGENTS.has(message.from) || !AGENTS.has(message.to)) {
     throw new AgentProtocolError('MESSAGE_AGENT', '消息的 from/to 不是已注册 Agent。');
+  }
+  if (!ROUTES[message.from]?.has(message.to)) {
+    // SEC-09: experts report to the Supervisor, never directly to each other
+    // or by granting another agent a capability.
+    throw new AgentProtocolError(
+      'MESSAGE_ROUTE',
+      `不允许 ${message.from} → ${message.to} 的直连消息。`,
+    );
   }
   if (!KINDS.has(message.kind)) {
     throw new AgentProtocolError('MESSAGE_KIND', `未知消息类型：${message.kind}`);

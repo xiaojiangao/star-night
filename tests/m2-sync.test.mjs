@@ -17,7 +17,14 @@ import { MessageBus } from '../src/core/message-bus.js';
 import { enqueueOutboxEvent } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
-import { exportProjectSync, importProjectSync } from '../src/core/sync-service.js';
+import {
+  decryptSyncPackage,
+  encryptSyncPackage,
+  exportProjectSync,
+  importProjectSync,
+  markSyncTombstone,
+  revokeSyncDevice,
+} from '../src/core/sync-service.js';
 
 function makeProject(prefix) {
   const root = mkdtempSync(path.join(os.tmpdir(), `startnight-${prefix}-`));
@@ -263,6 +270,94 @@ test('SYNC-07：冲突进入 sync_conflicts，不静默覆盖；remote-wins 才�
     });
     assert.equal(forced.conflicts, 0);
     assert.equal(targetMemory.get(item.memory.id).content, '支付回调改用 RSA 验签。');
+  } finally {
+    cleanup(source);
+    cleanup(target);
+  }
+});
+
+test('SYNC-08/11/12：删除不复活、同步包加密、吊销设备拒绝导入', async () => {
+  const source = makeProject('sync08-src');
+  const target = makeProject('sync08-dst');
+  try {
+    const memory = createMemoryService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    const item = memory.propose({
+      content: '支付回调统一使用 HMAC-SHA256。',
+      type: 'decision',
+      memKey: '支付回调验签',
+    });
+    memory.activate(item.memory.id);
+    const pkg = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      deviceId: 'device-a',
+    });
+    markSyncTombstone({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      entityType: 'memory',
+      entityId: item.memory.id,
+      deviceId: 'device-a',
+    });
+    const deletedPkg = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+    });
+    assert.equal(deletedPkg.tombstones.length, 1);
+    const skipped = importProjectSync({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: deletedPkg,
+    });
+    assert.equal(skipped.tombstoneSkipped, 1);
+    assert.equal(
+      createMemoryService({ db: target.project.db, projectId: target.project.projectId })
+        .get(item.memory.id),
+      null,
+    );
+    const resurrected = importProjectSync({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: deletedPkg,
+      resurrect: true,
+    });
+    assert.equal(resurrected.tombstoneSkipped, 0);
+    assert.ok(createMemoryService({
+      db: target.project.db,
+      projectId: target.project.projectId,
+    }).get(item.memory.id));
+
+    const envelope = encryptSyncPackage(pkg, 'correct horse');
+    assert.equal(envelope.kind, 'startnight.sync.encrypted');
+    assert.doesNotMatch(JSON.stringify(envelope), /HMAC-SHA256/);
+    assert.equal(decryptSyncPackage(envelope, 'correct horse').digest, pkg.digest);
+    assert.throws(
+      () => decryptSyncPackage(envelope, 'wrong pass'),
+      /解密失败/,
+    );
+
+    revokeSyncDevice({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      deviceId: 'device-b',
+    });
+    assert.throws(
+      () => importProjectSync({
+        db: target.project.db,
+        projectId: target.project.projectId,
+        root: target.root,
+        packageData: pkg,
+        deviceId: 'device-b',
+      }),
+      /吊销/,
+    );
   } finally {
     cleanup(source);
     cleanup(target);

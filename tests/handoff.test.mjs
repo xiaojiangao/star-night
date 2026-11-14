@@ -14,6 +14,8 @@ import path from 'node:path';
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
 import { createMemoryService } from '../src/core/memory-service.js';
+import { MockProvider } from '../src/core/provider.js';
+import { ask } from '../src/core/runtime.js';
 import { OwnershipError, OwnershipService } from '../src/core/ownership-service.js';
 import { ToolDeniedError, createToolGateway } from '../src/core/tool-gateway.js';
 import { exportProject, importProject } from '../src/core/transfer-service.js';
@@ -228,5 +230,102 @@ test('OWN-03：ToolGateway 写操作执行前校验所有权与 fencing', async 
     assert.match(denied.error, /所有权校验失败/);
   } finally {
     cleanup({ root, project });
+  }
+});
+
+test('HO-02/05/06/08/14：交接信封完整、审批不继承、副作用不重放', async () => {
+  const source = makeProject('handoff-env-src');
+  const target = makeProject('handoff-env-dst');
+  try {
+    indexProject({ db: source.project.db, projectId: source.project.projectId, root: source.root });
+    const memory = createMemoryService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    const item = memory.propose({
+      content: '支付回调统一使用 HMAC-SHA256。',
+      type: 'decision',
+      memKey: '支付回调验签',
+    });
+    memory.activate(item.memory.id);
+    await ask({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+    });
+
+    const gateway = createToolGateway({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      allowWrite: true,
+    });
+    gateway.createApproval('file.write', { path: 'docs/pending.md', content: 'x' });
+    const approved = gateway.createApproval('file.write', { path: 'docs/done.md', content: 'done' });
+    gateway.approve(approved.id, approved.token);
+    await gateway.execute(
+      'file.write',
+      { path: 'docs/done.md', content: 'done' },
+      { approvalId: approved.id },
+    );
+
+    const sourceOwnership = new OwnershipService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    sourceOwnership.acquire({ deviceId: 'device-a', ttlMs: 60_000 });
+    const handoff = sourceOwnership.prepareHandoff({
+      deviceId: 'device-a',
+      token: 1,
+      targetDeviceId: 'device-b',
+    });
+    const pkg = exportProject({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      includeRuns: true,
+      handoff,
+    });
+    const envelope = pkg.envelope;
+    assert.equal(envelope.kind, 'startnight.handoff.envelope');
+    assert.equal(envelope.version, 1);
+    assert.equal(envelope.source, 'device-a');
+    assert.equal(envelope.target, 'device-b');
+    assert.ok(envelope.briefing.recentRuns.length >= 1);
+    assert.ok(envelope.context.documents.length >= 1);
+    assert.ok(envelope.evidence.length >= 1);
+    assert.ok(envelope.pendingApprovals.length >= 1);
+    assert.ok(envelope.sideEffects.some((item) => item.tool === 'file.write'));
+    assert.equal(envelope.pendingApprovals[0].approvalHash, undefined);
+    assert.equal(envelope.approvalPolicy, 'reconfirm');
+    assert.equal(envelope.sideEffectPolicy, 'never-replay');
+    assert.doesNotMatch(JSON.stringify(envelope), /approval_hash|ticketToken/);
+
+    const targetOwnership = new OwnershipService({
+      db: target.project.db,
+      projectId: target.project.projectId,
+    });
+    targetOwnership.acceptHandoff({ handoff, deviceId: 'device-b' });
+    const imported = importProject({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: pkg,
+    });
+    assert.equal(imported.handoffEnvelope.pendingApprovals, envelope.pendingApprovals.length);
+    assert.equal(imported.handoffEnvelope.sideEffects, envelope.sideEffects.length);
+    assert.equal(imported.handoffEnvelope.approvalPolicy, 'reconfirm');
+    assert.equal(
+      target.project.db.prepare(
+        'SELECT COUNT(*) AS count FROM tool_calls WHERE project_id = ?',
+      ).get(target.project.projectId).count,
+      0,
+      '目标端不能继承审批或重放已完成副作用',
+    );
+  } finally {
+    cleanup(source);
+    cleanup(target);
   }
 });

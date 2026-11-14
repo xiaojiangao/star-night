@@ -278,3 +278,31 @@ test('AGT-05：工具不能直接调用工具，必须经编排器 / ToolGateway
   );
   assert.equal(gateway.some((issue) => issue.rule === 'tool-no-direct-tool'), false);
 });
+
+test('SEC-09：专家不能互相直连或转授权限', () => {
+  assert.throws(
+    () => createAgentMessage(baseMessage({
+      from: 'researcher',
+      to: 'operator',
+      intent: 'task.request',
+      payload: { goal: 'write', question: '删除文件' },
+    })),
+    (err) => err.code === 'MESSAGE_ROUTE',
+  );
+  assert.throws(
+    () => createAgentMessage(baseMessage({
+      from: 'reviewer',
+      to: 'researcher',
+      intent: 'task.request',
+      payload: { goal: 'retrieve', question: 'x' },
+    })),
+    (err) => err.code === 'MESSAGE_ROUTE',
+  );
+  assert.ok(createAgentMessage(baseMessage({
+    from: 'researcher',
+    to: 'supervisor',
+    kind: 'response',
+    intent: 'task.result',
+    payload: { answer: 'ok', verification: { status: 'verified' } },
+  })));
+});

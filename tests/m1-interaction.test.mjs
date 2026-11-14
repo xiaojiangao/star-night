@@ -42,6 +42,8 @@ test('ARCH-07：澄清卡落库，刷新后仍可恢复；回答后不再重复�
     assert.equal(first.data.runId, null);
     assert.equal(first.data.clarify.kind, 'ambiguous');
     assert.ok(first.data.clarify.options.length >= 2);
+    assert.ok(first.data.clarify.preview, '等待确认期间应完成可逆检索');
+    assert.ok(['ready', 'unavailable'].includes(first.data.clarify.preview.status));
 
     const session = await requestJson(
       `${base}/api/session?root=${encodeURIComponent(root)}&since=0`,

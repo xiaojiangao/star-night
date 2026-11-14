@@ -110,6 +110,7 @@ export interface ClarificationCard {
   blocking?: boolean;
   allowsDefault?: boolean;
   assumption?: string;
+  preview?: { status: string; evidenceCount: number; files: string[] };
 }
 
 export interface AskResult {

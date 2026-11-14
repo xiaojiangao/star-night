@@ -31,16 +31,27 @@ import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createProjectStore } from './core/project-store.js';
 import { createProjectWatcher } from './core/project-watcher.js';
+import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
 import {
   SyncError,
+  decryptSyncPackage,
+  encryptSyncPackage,
   exportProjectSync,
   importProjectSync,
+  isSyncDeviceRevoked,
+  markSyncTombstone,
+  revokeSyncDevice,
 } from './core/sync-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
-import { exportProject, importProject, verifyHandoffContext } from './core/transfer-service.js';
+import {
+  exportProject,
+  importProject,
+  verifyHandoffContext,
+  verifyManifest,
+} from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
@@ -755,6 +766,25 @@ function resolveClarification({ root, body, question }) {
   if (card) {
     const project = projects.acquire(root);
     try {
+      // CLAR-03: while waiting for an answer, do the reversible part now —
+      // retrieve the candidate evidence and show what is already available.
+      if (card.kind === 'ambiguous') {
+        try {
+          const preview = searchKnowledge(project.db, {
+            query: question,
+            projectId: project.projectId,
+            limit: 3,
+            collectionIds: Array.isArray(body.collections) ? body.collections : null,
+          });
+          card.preview = {
+            status: 'ready',
+            evidenceCount: preview.length,
+            files: [...new Set(preview.map((item) => item.file))].slice(0, 5),
+          };
+        } catch {
+          card.preview = { status: 'unavailable', evidenceCount: 0, files: [] };
+        }
+      }
       project.db.prepare(`
         INSERT OR REPLACE INTO clarifications
           (id, project_id, question, card, kind, status, created_at)
@@ -1513,6 +1543,121 @@ async function handleKill(req, res) {
   });
 }
 
+async function handleSyncEncrypt(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const packageData = exportProjectSync({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      recentDays: Number(body.recentDays) || null,
+      deviceId: body.deviceId ? String(body.deviceId) : null,
+    });
+    return sendJson(res, 200, encryptSyncPackage(packageData, body.passphrase));
+  } catch (err) {
+    if (err instanceof SyncError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncTombstone(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = markSyncTombstone({
+      db: project.db,
+      projectId: project.projectId,
+      entityType: String(body.entityType || ''),
+      entityId: String(body.entityId || ''),
+      deviceId: body.deviceId ? String(body.deviceId) : null,
+    });
+    new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.tombstone', result);
+    return sendJson(res, 200, { ok: true, ...result });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncDevice(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const deviceId = String(body.deviceId || '');
+    if (!deviceId) throw new HttpError(400, '缺少 deviceId。');
+    const result = revokeSyncDevice({
+      db: project.db,
+      projectId: project.projectId,
+      deviceId,
+    });
+    new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.device-revoked', result);
+    return sendJson(res, 200, {
+      ok: true,
+      ...result,
+      revoked: isSyncDeviceRevoked({
+        db: project.db,
+        projectId: project.projectId,
+        deviceId,
+      }),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleSyncManifest(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const pkg = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: false,
+    });
+    return sendJson(res, 200, {
+      root,
+      schemaVersion: pkg.manifest.schemaVersion,
+      manifest: pkg.manifest,
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncRestore(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const manifest = body.manifest;
+  if (!manifest || typeof manifest !== 'object') {
+    throw new HttpError(400, '缺少 manifest。');
+  }
+  const project = projects.acquire(root);
+  try {
+    const verification = verifyManifest({ root, manifest });
+    new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.restore-check', {
+      total: verification.total,
+      matched: verification.matched,
+      missing: verification.missing.length,
+      drifted: verification.drifted.length,
+    });
+    return sendJson(res, 200, {
+      root,
+      verification,
+      // Source files are optional; existing quotes stay visible even when the
+      // source is missing, so the UI can still show historical evidence.
+      requiresReindex: verification.missing.length > 0 || verification.drifted.length > 0,
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleSyncConflicts(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -1711,12 +1856,18 @@ function handleSyncExport(url, res) {
     }
     const type = url.searchParams.get('type');
     const id = url.searchParams.get('id');
+    new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.export', {
+      type: type || null,
+      id: id || null,
+      recentDays: Number(url.searchParams.get('recentDays')) || null,
+    });
     return sendJson(res, 200, exportProjectSync({
       db: project.db,
       projectId: project.projectId,
       root,
       recentDays: Number(url.searchParams.get('recentDays')) || null,
       entity: type && id ? { type, id } : null,
+      deviceId: url.searchParams.get('deviceId') || null,
     }));
   } catch (err) {
     if (err instanceof SyncError) throw new HttpError(400, err.message);
@@ -1729,7 +1880,15 @@ function handleSyncExport(url, res) {
 async function handleSyncImport(url, req, res) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
-  const packageData = body.package ?? body.data;
+  let packageData = body.package ?? body.data;
+  if (packageData?.kind === 'startnight.sync.encrypted') {
+    try {
+      packageData = decryptSyncPackage(packageData, body.passphrase);
+    } catch (err) {
+      if (err instanceof SyncError) throw new HttpError(400, err.message);
+      throw err;
+    }
+  }
   const project = projects.acquire(root);
   try {
     const result = importProjectSync({
@@ -1738,7 +1897,18 @@ async function handleSyncImport(url, req, res) {
       root,
       packageData,
       policy: body.policy === 'remote-wins' ? 'remote-wins' : 'conflict',
+      deviceId: body.deviceId ? String(body.deviceId) : null,
+      resurrect: body.resurrect === true,
     });
+    new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.import', {
+      conflicts: result.conflicts,
+      tombstoneSkipped: result.tombstoneSkipped,
+    });
+    if (result.conflicts > 0) {
+      new AuditLog({ db: project.db, projectId: project.projectId }).append('sync.conflict', {
+        conflicts: result.conflicts,
+      });
+    }
     const after = exportProjectSync({
       db: project.db,
       projectId: project.projectId,
@@ -1995,6 +2165,21 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/encrypt') {
+    return handleSyncEncrypt(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/tombstone') {
+    return handleSyncTombstone(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/device/revoke') {
+    return handleSyncDevice(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/sync/manifest') {
+    return handleSyncManifest(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/restore') {
+    return handleSyncRestore(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
