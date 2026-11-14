@@ -51,7 +51,12 @@
     "test:view": "node --no-warnings --test tests/execution-view.test.mjs",
     "test:fault": "node --no-warnings --test tests/fault-injection.test.mjs",
     "test:m1": "node --no-warnings --test tests/m1-retrieval.test.mjs",
-    "test:interaction": "node --no-warnings --test tests/m1-interaction.test.mjs"
+    "test:interaction": "node --no-warnings --test tests/m1-interaction.test.mjs",
+    "test:m2-agents": "node --no-warnings --test tests/m2-agents.test.mjs",
+    "test:m2-concurrency": "node --no-warnings --test tests/m2-concurrency.test.mjs",
+    "test:m2-memory": "node --no-warnings --test tests/m2-memory.test.mjs",
+    "test:m2-sync": "node --no-warnings --test tests/m2-sync.test.mjs",
+    "test:m2-accuracy": "node --no-warnings --test tests/m2-accuracy.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

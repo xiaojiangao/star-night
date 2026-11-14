@@ -278,7 +278,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 113/113：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 128/128：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -296,6 +296,11 @@ npm run test:view    # VIEW-01/02 ExecutionView 缺口、待收敛与重放
 npm run test:fault   # 故障注入：写失败审计、verifying 中断恢复
 npm run test:m1      # M1 混合检索、集合、claim 三态、澄清、去重/版本/冲突、manifest、egress、loop
 npm run test:interaction # ARCH-07 澄清卡持久化与会话恢复
+npm run test:m2-agents # AGT-01～08 多 Agent 拓扑、预算、仲裁、污点、死锁
+npm run test:m2-concurrency # CONC-04/05/08 Provider 限流、队列上限与单写者并发
+npm run test:m2-memory # MEM-02/07 自动提取门槛与 scope/敏感隔离
+npm run test:m2-sync   # SYNC-06/09 无索引同步包与断网续传
+npm run test:m2-accuracy # CORE-04 引用准确率 ≥ 90%
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
 npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚

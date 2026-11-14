@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
@@ -22,6 +23,7 @@ import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
+import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
 import { createRoleRegistry } from './core/roles.js';
@@ -1507,6 +1509,91 @@ async function handleCollectionsIndex(url, req, res) {
   }
 }
 
+async function handleAgentRun(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
+  let route;
+  try {
+    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = modelRouter.create(route);
+  const project = projects.acquire(root);
+  try {
+    const indexing = ensureIndexed({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (indexing && indexing.state === 'running') {
+      return sendJson(res, 202, {
+        pending: true,
+        message: '项目正在建立索引，完成后会自动重试。',
+        job: publicJob(indexing),
+      });
+    }
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+    const memoryService = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    bus.relayPending();
+    const result = await project.lanes.run('interaction', () => runMultiAgent({
+      db: project.db,
+      projectId: project.projectId,
+      question,
+      provider,
+      model,
+      knowledge,
+      memoryService,
+      messageBus: bus,
+      systemRules: readRules(root),
+      collections: Array.isArray(body.collections) ? body.collections : null,
+      budgetLimits: body.budget && typeof body.budget === 'object' ? body.budget : {},
+      signal: null,
+    }));
+    return sendJson(res, 200, { ...result, model });
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleAgentTrace(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const runId = url.searchParams.get('runId');
+  if (!runId) throw new HttpError(400, '缺少 runId。');
+  const project = projects.acquire(root);
+  try {
+    const replay = replayAgentRun(project.db, runId);
+    if (!replay.messages.length) throw new HttpError(404, '找不到多 Agent 运行。');
+    const agentRun = project.db.prepare(
+      'SELECT * FROM agent_runs WHERE id = ? AND project_id = ?',
+    ).get(runId, project.projectId);
+    return sendJson(res, 200, { root, replay, agentRun });
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleSyncExport(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const requested = url.searchParams.get('projectId');
@@ -1796,6 +1883,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agents/run') {
+    return handleAgentRun(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/agents/trace') {
+    return handleAgentTrace(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/collections') {
     return handleCollectionsGet(url, res);

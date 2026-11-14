@@ -1,3 +1,7 @@
+const READ_ONLY = {
+  read: true, write: false, execute: false, spawn: false,
+};
+
 export const DEFAULT_ROLES = {
   query: {
     name: 'query',
@@ -6,6 +10,48 @@ export const DEFAULT_ROLES = {
     maxMemories: 6,
     maxToolCalls: 0,
     systemRules: '',
+    capabilities: READ_ONLY,
+    tools: ['file.read'],
+  },
+  supervisor: {
+    name: 'supervisor',
+    label: 'Supervisor',
+    maxSteps: 8,
+    maxMemories: 6,
+    maxToolCalls: 0,
+    systemRules: '你是主管：拆分任务、控制预算、仲裁分歧，只输出最终结论。',
+    capabilities: { read: true, write: false, execute: false, spawn: true },
+    tools: [],
+  },
+  researcher: {
+    name: 'researcher',
+    label: 'Researcher',
+    maxSteps: 6,
+    maxMemories: 6,
+    maxToolCalls: 0,
+    systemRules: '你是研究员：只检索与整理证据，不写入、不执行命令。',
+    capabilities: READ_ONLY,
+    tools: ['file.read'],
+  },
+  operator: {
+    name: 'operator',
+    label: 'Operator',
+    maxSteps: 6,
+    maxMemories: 4,
+    maxToolCalls: 2,
+    systemRules: '你是操作员：可以提出文件修改，但写入必须经用户审批；不执行命令。',
+    capabilities: { read: true, write: true, execute: false, spawn: false },
+    tools: ['file.read', 'file.write'],
+  },
+  reviewer: {
+    name: 'reviewer',
+    label: 'Reviewer',
+    maxSteps: 4,
+    maxMemories: 0,
+    maxToolCalls: 0,
+    systemRules: '你是审核员：只检查结论与证据，不生成新内容，不调用工具修改任何东西。',
+    capabilities: READ_ONLY,
+    tools: ['file.read'],
   },
 };
 
@@ -27,6 +73,13 @@ export class RoleRegistry {
       maxMemories: Number(definition.maxMemories) || 6,
       maxToolCalls: Number(definition.maxToolCalls) || 0,
       systemRules: String(definition.systemRules || ''),
+      capabilities: {
+        read: definition.capabilities?.read === true,
+        write: definition.capabilities?.write === true,
+        execute: definition.capabilities?.execute === true,
+        spawn: definition.capabilities?.spawn === true,
+      },
+      tools: Array.isArray(definition.tools) ? definition.tools.map(String) : [],
     });
     return this.get(definition.name);
   }
@@ -41,6 +94,14 @@ export class RoleRegistry {
 
   list() {
     return [...this.roles.values()];
+  }
+
+  assertCapability(name, capability) {
+    const role = this.get(name);
+    if (!role.capabilities[capability]) {
+      throw new Error(`角色 ${name} 没有 ${capability} 能力。`);
+    }
+    return true;
   }
 }
 

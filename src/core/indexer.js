@@ -237,7 +237,10 @@ function upsertFile(db, projectId, file, { hash, status, error = null, existing 
     status,
     error,
   );
-  return id;
+  const row = db.prepare(
+    'SELECT id FROM files WHERE project_id = ? AND rel_path = ?',
+  ).get(projectId, file.relPath);
+  return row?.id ?? id;
 }
 
 function insertChunks(db, fileId, chunks) {

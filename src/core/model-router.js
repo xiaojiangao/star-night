@@ -1,4 +1,5 @@
 import { createProvider } from './provider.js';
+import { createResilientProvider } from './provider-limiter.js';
 
 const PROVIDERS = {
   mock: { locality: 'local', label: 'Mock（离线）' },
@@ -26,9 +27,11 @@ export class ModelRouter {
   constructor({
     defaultModel = process.env.STARTNIGHT_MODEL || 'qwen3:30b-a3b',
     localOnly = true,
+    resilience = {},
   } = {}) {
     this.defaultModel = defaultModel;
     this.localOnly = localOnly;
+    this.resilience = resilience;
   }
 
   listProviders() {
@@ -99,11 +102,11 @@ export class ModelRouter {
     const resolved = route?.provider ? route : this.route(route);
     return {
       ...resolved,
-      client: createProvider({
+      client: createResilientProvider(createProvider({
         provider: resolved.provider,
         model: resolved.model,
         ...options,
-      }),
+      }), this.resilience),
     };
   }
 }

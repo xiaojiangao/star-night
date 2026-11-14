@@ -134,6 +134,7 @@ export class MemoryService {
     type = 'fact',
     scope = 'project',
     memKey = null,
+    chatId = null,
     sourceType = 'user_explicit',
     sourceChunkId = null,
     confidence = 0.8,
@@ -211,11 +212,11 @@ export class MemoryService {
     withTransaction(this.db, () => {
       this.db.prepare(`
         INSERT INTO memories
-          (id, scope, project_id, type, mem_key, content, confidence, importance,
+          (id, scope, project_id, chat_id, type, mem_key, content, confidence, importance,
            sensitivity, taint, status, source_type, source_chunk_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
       `).run(
-        id, scope, this.projectId, type, key, text,
+        id, scope, this.projectId, chatId, type, key, text,
         normalizedConfidence, normalizedImportance,
         sensitivity, memoryTaint, sourceType, sourceChunkId, now, now,
       );
@@ -332,17 +333,35 @@ export class MemoryService {
     return rows.map((row) => this._row(row));
   }
 
-  retrieve(query, { limit = 6 } = {}) {
+  retrieve(query, {
+    limit = 6,
+    scopes = ['project', 'global'],
+    sessionId = null,
+    includeSensitive = false,
+  } = {}) {
     const ftsQuery = buildFtsQuery(query);
     if (!ftsQuery) return [];
+    const allowedScopes = scopes.filter((scope) => (
+      ['project', 'global', 'session'].includes(scope)
+      && (scope !== 'session' || sessionId)
+    ));
+    if (!allowedScopes.length) return [];
+    const scopeSql = allowedScopes.map(() => '?').join(',');
+    const sessionSql = allowedScopes.includes('session')
+      ? "AND (m.scope != 'session' OR m.chat_id = ?)"
+      : '';
+    const params = [ftsQuery, this.projectId, ...allowedScopes];
+    if (sessionSql) params.push(sessionId);
+    params.push(Math.max(limit * 5, 20));
     const rows = this.db.prepare(`
       SELECT m.*, bm25(memories_fts) AS bm25_score
       FROM memories_fts
       JOIN memories m ON m.id = memories_fts.memory_id
       WHERE memories_fts MATCH ? AND m.project_id = ? AND m.status = 'active'
+        AND m.scope IN (${scopeSql}) ${sessionSql}
       ORDER BY bm25(memories_fts)
       LIMIT ?
-    `).all(ftsQuery, this.projectId, Math.max(limit * 5, 20));
+    `).all(...params);
 
     const now = Date.now();
     const ranked = rows
@@ -356,14 +375,17 @@ export class MemoryService {
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
 
-    if (ranked.length) {
+    const visible = includeSensitive
+      ? ranked
+      : ranked.filter((row) => row.sensitivity !== 'sensitive');
+    if (visible.length) {
       const mark = this.db.prepare(
         'UPDATE memories SET last_used_at = ?, use_count = use_count + 1 WHERE id = ?',
       );
-      for (const row of ranked) mark.run(now, row.id);
+      for (const row of visible) mark.run(now, row.id);
     }
 
-    return ranked.map((row) => this._row(row));
+    return visible.map((row) => this._row(row));
   }
 
   exportJsonl() {

@@ -1,6 +1,7 @@
 import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
+import { extractMemories } from './memory-extraction.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
@@ -333,6 +334,15 @@ export async function ask({
       citations: verification.citations,
       verification,
     });
+    const extractedMemories = memoryService
+      ? extractMemories({
+        memoryService,
+        question,
+        answer: expanded.answer,
+        citations: verification.citations,
+        taint: runTaint,
+      })
+      : [];
     recordLoopEvent(db, {
       projectId,
       runId,
@@ -363,6 +373,7 @@ export async function ask({
       claims,
       claimSummary: claimSummary(claims),
       assumption,
+      extractedMemories,
       evidence: publicEvidence(evidence),
       usage: generated.usage ?? null,
       searched,

@@ -37,13 +37,14 @@
 - 写入调度：`write-scheduler` 每项目串行执行，interaction 通道优先并记录排队/执行 p95；索引任务写入全部经后台通道。
 - 通道调度：`lane-scheduler` 限制 index=1、batch=2，interaction 即时执行；交互进行中不接纳新的索引任务。
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
+- M2 多 Agent 与并发：Supervisor + Researcher + Reviewer 受控拓扑，结构化消息 Schema/密钥拒绝、黑板乐观锁、预算（3 专家 / 8 轮 / 50 消息 / 12 工具）、Reviewer challenge 与最多 2 轮仲裁、等待图死锁检测、污点保真、工具不直连 lint、角色最小能力；Provider 统一限流/退避/熔断；100 并发写入单写者；1000 队列上限；memory scope/session/敏感隔离与自动提取；无索引同步包与断网幂等续传；引用准确率 fixture ≥90%。`POST /api/agents/run` / `GET /api/agents/trace`。
 - M1 记忆与交互：本地混合检索（BM25 + 本地向量）、claim 三态、澄清卡（歧义/高风险/已知规则不问，最多连续 2 次）、集合隔离与跨集合检索、重复内容折叠、版本优先最新、冲突并列、源删除/更新后的引用与记忆失效、manifest 重建校验、egress_log、loop_event 与预算 partial、澄清卡持久化恢复。
 - M0-C 安全：审批令牌绑定 callId/argsHash/身份/设备/有效期；写操作前拒绝越界与符号链接；不可信来源不能自动提升为 fact/decision，taint 随记忆 / 同步 / 交接传播；总线事件按 event_key 幂等；ExecutionView 暴露缺口与待收敛；工具 unknown 结果先对账；通道/写入队列有上限与公平调度。
 - 所有权：项目 lease + fencing token；冻结 / ticket / 接受 / 过期 / release / 重复 accept 幂等（OWN-02）；离线交接 `POST /api/handoff/export` 冻结源并出 ticket，目标 `POST /api/import` 先 accept 再导入；ToolGateway 的 `file.write` / `net.fetch` 执行前校验 fencing（OWN-01/03 工具入口）。
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **113/113 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **128/128 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -141,7 +142,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1 记忆与交互：基本完成**。已落地混合检索、claim-level 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial。剩余：CLAR-03 的“等待时继续可逆工作”、MEM-02 自动提取、MEM-07 作用域/云端隐私细化、KB-03 全量抽检、语义向量升级。已补：默认假设落库、连续提问上限、提问疲劳、memory JSONL 往返、500 条检索预算。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。剩余：CLAR-03 的“等待时继续可逆工作”、KB-03 1000 文件全量抽检、语义向量升级、M3 交接/同步冲突/导出等。
 
 ## 尚未完成 / 有意不做
 

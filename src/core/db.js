@@ -563,6 +563,39 @@ const MIGRATIONS = [
       ensureColumn(db, 'runs', 'assumption', 'TEXT');
     },
   },
+  {
+    version: 21,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS agent_messages (
+          id          TEXT PRIMARY KEY,
+          run_id      TEXT NOT NULL,
+          trace_id    TEXT NOT NULL,
+          from_agent  TEXT NOT NULL,
+          to_agent    TEXT NOT NULL,
+          kind        TEXT NOT NULL,
+          intent      TEXT NOT NULL,
+          payload     TEXT NOT NULL,
+          evidence    TEXT,
+          confidence  REAL,
+          taint       TEXT NOT NULL DEFAULT 'trusted',
+          provenance  TEXT,
+          created_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_messages_run
+          ON agent_messages(run_id, created_at);
+        CREATE TABLE IF NOT EXISTS agent_blackboard (
+          run_id     TEXT NOT NULL,
+          key        TEXT NOT NULL,
+          value      TEXT NOT NULL,
+          version    INTEGER NOT NULL DEFAULT 1,
+          updated_by TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (run_id, key)
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

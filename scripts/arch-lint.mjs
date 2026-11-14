@@ -25,6 +25,12 @@ const RULES = [
     message: 'ROUTE-02：Agent / Verifier / Memory 不能自行初始化 Provider，只能经 ModelRouter。',
   },
   {
+    name: 'tool-no-direct-tool',
+    pattern: /\bexecute\(\s*['\"](?:file|net)\./,
+    allow: ['src/core/tool-gateway.js'],
+    message: 'AGT-05：工具之间不能直接调用，必须由编排器经 ToolGateway 组合。',
+  },
+  {
     name: 'plugin-boundary',
     pattern: /from\s+['"][^'"]*(?:\/plugins?\/|\/plugin-host|\/mcp\/)[^'"]*['"]/,
     allow: [],
@@ -46,7 +52,7 @@ const RULES = [
   {
     name: 'state-authority-agent-runs',
     pattern: /UPDATE\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js', 'src/core/db.js', 'src/core/resume-service.js'],
+    allow: ['src/core/agent-runtime.js', 'src/core/db.js', 'src/core/resume-service.js', 'src/core/multi-agent.js'],
     message: 'Agent Run 状态只能由 agent-runtime.js（或启动恢复 / 续跑）转换。',
   },
   {
@@ -82,7 +88,7 @@ const RULES = [
   {
     name: 'write-authority-agent-runs',
     pattern: /INSERT\s+INTO\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js', 'src/core/resume-service.js'],
+    allow: ['src/core/agent-runtime.js', 'src/core/resume-service.js', 'src/core/multi-agent.js'],
     message: 'Agent Run 写入必须经过 AgentRuntime / 续跑服务。',
   },
   {
