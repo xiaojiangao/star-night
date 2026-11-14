@@ -4,6 +4,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import DockingDialog from './DockingDialog';
 import {
   api,
   requestAskStream,
@@ -15,6 +16,8 @@ import {
   type IndexJob,
   type JobVerification,
   type KnowledgeCollection,
+  type DockCapability,
+  type DockSession,
   type ProviderProfile,
   type ProviderProfiles,
   type ProjectFile,
@@ -194,6 +197,11 @@ export default function App() {
   });
   const [profileHint, setProfileHint] = useState('');
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [docks, setDocks] = useState<DockSession[]>([]);
+  const [selectedDockId, setSelectedDockId] = useState('');
+  const [dockHint, setDockHint] = useState('');
+  const [dockResult, setDockResult] = useState('');
   const [settingsModelHint, setSettingsModelHint] = useState('未检测');
   const [settingsEnv, setSettingsEnv] = useState('浏览器工作台');
   const [importBusy, setImportBusy] = useState(false);
@@ -773,6 +781,119 @@ export default function App() {
       } catch {
         setSettingsTools([]);
       }
+    }
+  }
+
+  function humanizeError(message: string) {
+    if (/429|rate limit|限流/i.test(message)) return `${message}
+建议：稍后重试，或切换到其他 Provider。`;
+    if (/APPROVAL|审批/i.test(message)) return `${message}
+建议：在审批界面确认后重试。`;
+    if (/L3|零出站|egress|出站/i.test(message)) return `${message}
+建议：改用本地 Provider，或降低数据分级。`;
+    if (/队列已满|queue/i.test(message)) return `${message}
+建议：等待后台任务完成，或降低并发。`;
+    if (/CLOUD_NOT_CONFIGURED|未配置|API Key|Key/i.test(message)) return `${message}
+建议：到设置 → Provider 配置中检查模型与密钥。`;
+    if (/timeout|超时/i.test(message)) return `${message}
+建议：检查网络/本地模型状态，或重试。`;
+    return message;
+  }
+
+  async function loadDocks() {
+    if (!root) return;
+    try {
+      const data = await api<{ docks: DockSession[] }>(`/api/docks?root=${encodeURIComponent(root)}`);
+      setDocks(data.docks || []);
+      const current = data.docks?.find((item) => item.id === selectedDockId) || data.docks?.[0];
+      if (current) setSelectedDockId(current.id);
+    } catch (err) {
+      setDockHint((err as Error).message);
+    }
+  }
+
+  async function dockAction(action: string, dockId: string, extra: Record<string, unknown> = {}) {
+    if (!root) return;
+    setDockHint('处理中…');
+    try {
+      const data = await api<any>('/api/docks', {
+        method: 'POST',
+        body: JSON.stringify({ root, action, dockId, ...extra }),
+      });
+      setDockHint(action === 'authorize' && data.token ? '已授权；令牌只在本机使用。' : '完成');
+      await loadDocks();
+    } catch (err) {
+      setDockHint((err as Error).message);
+    }
+  }
+
+  async function registerDock(form: {
+    kind: string; name: string; endpoint: string; identity: string; trust: string;
+    capability: string; risk: string; dataClassification: string; approval: string;
+  }) {
+    if (!root) return;
+    setDockHint('注册中…');
+    try {
+      await api('/api/docks', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          action: 'register',
+          kind: form.kind,
+          name: form.name,
+          endpoint: form.endpoint,
+          identity: form.identity,
+          trust: form.trust,
+          capabilities: [{
+            name: form.capability,
+            version: '1.0.0',
+            description: `${form.name} 的 ${form.capability}`,
+            inputSchema: { type: 'object' },
+            outputSchema: { type: 'object' },
+            risk: form.risk,
+            dataClassification: form.dataClassification,
+            approval: form.approval,
+          }],
+        }),
+      });
+      setDockHint('已注册；请按顺序验证 → 协商 → 授权。');
+      await loadDocks();
+    } catch (err) {
+      setDockHint((err as Error).message);
+    }
+  }
+
+  async function invokeDock(input: {
+    dockId: string; capability: string; args: string; approvalId: string; approvedEgress: boolean;
+  }) {
+    const dock = docks.find((item) => item.id === input.dockId);
+    if (!dock) return;
+    setDockHint('调用中…');
+    setDockResult('');
+    try {
+      let args = {};
+      try {
+        args = JSON.parse(input.args || '{}');
+      } catch {
+        throw new Error('参数不是合法 JSON。');
+      }
+      const result = await api<any>('/api/docks', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          action: 'invoke',
+          dockId: dock.id,
+          capability: input.capability,
+          args,
+          approvalId: input.approvalId || null,
+          approvedEgress: input.approvedEgress,
+        }),
+      });
+      setDockResult(JSON.stringify(result, null, 2));
+      setDockHint('调用完成；外部结果标记为 data / untrusted。');
+      await loadDocks();
+    } catch (err) {
+      setDockHint(humanizeError((err as Error).message));
     }
   }
 
@@ -1526,6 +1647,7 @@ export default function App() {
               <button className="rail-btn" type="button" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
             </div>
             <div className="rail-group rail-bottom">
+              <button className="rail-btn" id="dockBtn" type="button" title="对接中心" onClick={() => setDockOpen(true)}><Icon name="layers" /></button>
               <button className="rail-btn" id="settingsBtn" type="button" title="设置" onClick={openSettings}><Icon name="settings" /></button>
               <div className="rail-avatar" title="本地索引">SN</div>
             </div>
@@ -2106,6 +2228,18 @@ export default function App() {
       ) : (
         <div className="palette-backdrop" id="paletteBackdrop" />
       )}
+
+      <DockingDialog
+        open={dockOpen}
+        onClose={() => setDockOpen(false)}
+        docks={docks}
+        hint={dockHint}
+        result={dockResult}
+        onRefresh={loadDocks}
+        onAction={dockAction}
+        onRegister={registerDock}
+        onInvoke={invokeDock}
+      />
 
       <dialog className="sn-dialog" id="settingsDialog" ref={settingsDialogRef} onClose={() => setSettingsOpen(false)}>
         <div className="sn-dialog-head">

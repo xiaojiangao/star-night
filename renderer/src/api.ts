@@ -130,6 +130,36 @@ export interface AskResult {
   message?: string;
 }
 
+export interface DockCapability {
+  name: string;
+  version?: string;
+  description?: string;
+  risk: 'low' | 'medium' | 'high' | 'critical';
+  dataClassification: 'L0' | 'L1' | 'L2' | 'L3';
+  approval?: 'none' | 'per_call' | 'session';
+  idempotency?: 'none' | 'key' | 'query';
+  reconciliation?: string;
+  compensation?: string;
+  inputSchema?: unknown;
+  outputSchema?: unknown;
+}
+
+export interface DockSession {
+  id: string;
+  kind: 'tool' | 'agent' | 'workspace' | 'service';
+  name: string;
+  endpoint?: string | null;
+  identity?: string | null;
+  trust: string;
+  status: string;
+  contract?: Record<string, unknown>;
+  capabilities: DockCapability[];
+  scopes: string[];
+  lastError?: string | null;
+  authorizedAt?: number | null;
+  expiresAt?: number | null;
+}
+
 export interface ProviderProfile {
   id: string;
   name: string;

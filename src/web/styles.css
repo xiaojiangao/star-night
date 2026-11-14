@@ -1431,6 +1431,25 @@ html.reduce-motion *::after {
 .sn-dialog-body .field > span { display: block; font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
 .sn-dialog-body .help-text { margin: 4px 0 0; }
 .sn-model-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; }
+.sn-dock-layout { display: grid; grid-template-columns: 220px 1fr; gap: 10px; margin-top: 8px; }
+.sn-dock-list { display: flex; flex-direction: column; gap: 5px; max-height: 260px; overflow: auto; }
+.sn-dock-card { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--bg-elev); color: var(--text-2); padding: 7px 8px; cursor: pointer; }
+.sn-dock-card.active { border-color: var(--accent-border); background: var(--accent-soft); }
+.sn-dock-card strong { font-size: 11px; color: var(--text-1); }
+.sn-dock-card span { font-size: 9px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-dock-detail { min-width: 0; border: 1px solid var(--border-soft); border-radius: 8px; padding: 8px; background: var(--bg-elev); }
+.sn-dock-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.sn-dock-scopes { font-size: 9.5px; color: var(--text-3); margin-bottom: 6px; }
+.sn-dock-cap { border-top: 1px solid var(--border-soft); padding: 6px 0; }
+.sn-dock-cap-head { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-2); }
+.sn-dock-cap-head strong { color: var(--text-1); font-weight: 500; }
+.sn-risk { font-size: 9px; border: 1px solid var(--border-soft); border-radius: 99px; padding: 0 5px; }
+.sn-risk.high, .sn-risk.critical { color: var(--red); border-color: rgba(239,107,107,.4); }
+.sn-risk.medium { color: var(--yellow); }
+.sn-dock-cap-desc { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+.sn-dock-invoke { display: grid; gap: 5px; border-top: 1px solid var(--border-soft); padding-top: 7px; margin-top: 6px; }
+.sn-check-line { display: flex; gap: 5px; align-items: center; font-size: 10px; color: var(--text-2); }
+.sn-dock-register { margin-top: 10px; border-top: 1px solid var(--border-soft); padding-top: 8px; }
 .sn-provider-manager { margin-top: 12px; border-top: 1px solid var(--border-soft); padding-top: 10px; }
 .sn-provider-title { font-size: 11px; color: var(--text-1); margin-bottom: 6px; display: flex; gap: 6px; align-items: center; }
 .sn-badge-warn { font-size: 9px; color: var(--orange); border: 1px solid rgba(245,166,91,.4); border-radius: 99px; padding: 0 5px; }

@@ -39,6 +39,7 @@
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
 - M4 Provider 配置：本机 `~/.startnight/providers.json`（0600）支持多个 profile、默认选择、编辑/删除、密钥脱敏；API Key/Auth Token 用 AES-256-GCM 加密，主密钥单独存 `provider.key`（0600，可用 `STARTNIGHT_PROVIDER_KEY` 注入）；环境变量作为只读 profile 兜底；设置页首次使用自动打开配置。
 - M4 Provider：DeepSeek 已接通（Anthropic 兼容端点，Bearer；OpenAI 兼容直连需 `DEEPSEEK_API_KEY`）；Anthropic 与 OpenAI 兼容均用原生 fetch（无新增依赖），请求/响应/SSE/错误码在 `src/core/providers/` 隔离；`ModelRouter` 支持三 Provider + Mock，云端需显式配置，L2 需确认、L3 拒绝；设置页可选 Provider。
+- M4 对接 UI：工作台「对接中心」支持注册、能力卡、验证/协商/授权/撤销、L2 确认与测试调用；错误消息按 429/超时/审批/出站/队列满给建议。
 - M4 对接：DockingService 生命周期、能力卡、最小授权/有效期/撤销、L2 逐次确认与 L3 零出站、外部内容 authority=data、隐式交接拒绝、工作区只同步/交接、外部记忆候选；`GET/POST /api/docks`。
 - M3 验证与同步：Job 验收失败可 `requestRepair` 重试、任务详情显示验收项、验收证据随任务导出、partial 不进 done；最近 7 天/单实体（run/job 依赖闭包）同步；冲突写入 `sync_conflicts`，默认不覆盖，`remote-wins` 才覆盖。
 - M3 安全与验证：L2 出站逐次审批、Prompt/工具审计密钥脱敏、审计 hash 链启动校验与导出、Kill switch 撤销审批/终止运行、Job `verify_spec` 类型化验收、claim 四类型与推断标注、交接 context contentHash 校验。
@@ -147,7 +148,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：对接中心 UI、导出可打开、全局划词、可选直连、UX-04/05，以及 KB-03 1000 文件全量抽检与语义向量升级。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：导出可打开、全局划词、可选局域网直连、UX-04 可访问性，以及 KB-03 1000 文件全量抽检与语义向量升级。
 
 ## 尚未完成 / 有意不做
 
