@@ -1,7 +1,7 @@
 import {
   app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain,
 } from 'electron';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -142,7 +142,13 @@ function buildMenu() {
 }
 
 async function createWindow() {
-  serverInfo = await startServer({ port: 0 });
+  // Never use the install directory (process.cwd()) as the default project:
+  // scanning the packaged app would hash hundreds of MB of binaries on first
+  // launch. Use a dedicated empty workspace until the user opens a project.
+  const defaultRoot = process.env.STARTNIGHT_PROJECT_ROOT
+    || path.join(app.getPath('documents'), 'StartNight');
+  mkdirSync(defaultRoot, { recursive: true });
+  serverInfo = await startServer({ port: 0, root: defaultRoot });
   trustedOrigin = `http://127.0.0.1:${serverInfo.port}`;
 
   mainWindow = new BrowserWindow({

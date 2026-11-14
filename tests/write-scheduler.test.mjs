@@ -45,6 +45,30 @@ test('DBW-02：交互写入插到后台索引写入之前，尾延迟可观测',
   }
 });
 
+test('DBW-02：后台写入队列满时施加背压，不静默丢弃索引写入或完成标记', async () => {
+  const scheduler = createWriteScheduler({ maxQueue: 2 });
+  const order = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  try {
+    const first = scheduler.background(async () => {
+      await gate;
+      order.push(1);
+    });
+    const second = scheduler.background(() => order.push(2));
+    const third = scheduler.background(() => order.push(3));
+    const doneMarker = scheduler.background(() => order.push('done'));
+
+    release();
+    await Promise.all([first, second, third, doneMarker]);
+    assert.deepEqual(order, [1, 2, 3, 'done'], '队列满时不能丢弃后台写入');
+    await scheduler.idle();
+    assert.equal(scheduler.metrics().queued, 0);
+  } finally {
+    scheduler.close();
+  }
+});
+
 test('DBW-02：同一写入调度器串行执行，前一个任务失败不阻塞后续任务', async () => {
   const scheduler = createWriteScheduler();
   const seen = [];

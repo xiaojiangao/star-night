@@ -27,6 +27,7 @@ export class WriteScheduler {
     this.sampleLimit = sampleLimit;
     this.maxQueue = maxQueue;
     this.queues = { interaction: [], index: [] };
+    this.capacityWaiters = [];
     this.running = false;
     this.closed = false;
     this.completed = 0;
@@ -38,12 +39,17 @@ export class WriteScheduler {
     this.idleWaiters = [];
   }
 
-  submit(lane, fn) {
+  submit(lane, fn, { waitForCapacity = false } = {}) {
     if (!LANES.includes(lane)) throw new Error(`未知写入通道：${lane}`);
     if (typeof fn !== 'function') throw new Error('写入任务必须是函数。');
     if (this.closed) return Promise.reject(new Error('写入调度器已关闭。'));
     if (this.queues.interaction.length + this.queues.index.length >= this.maxQueue) {
-      return Promise.reject(new Error(`写入队列已满（${this.maxQueue}）。`));
+      if (!waitForCapacity) {
+        return Promise.reject(new Error(`写入队列已满（${this.maxQueue}）。`));
+      }
+      return new Promise((resolve, reject) => {
+        this.capacityWaiters.push({ lane, fn, resolve, reject });
+      });
     }
     return new Promise((resolve, reject) => {
       this.queues[lane].push({
@@ -62,9 +68,13 @@ export class WriteScheduler {
     return this.submit('interaction', fn);
   }
 
-  /** Background index/batch writes. */
+  /**
+   * Background index/batch writes. Backpressure is mandatory here: dropping a
+   * file write would silently lose indexed files and can also drop the final
+   * `done` marker, leaving the job "running" forever.
+   */
   background(fn) {
-    return this.submit('index', fn);
+    return this.submit('index', fn, { waitForCapacity: true });
   }
 
   idle() {
@@ -108,11 +118,29 @@ export class WriteScheduler {
     for (const lane of LANES) {
       for (const task of this.queues[lane].splice(0)) task.reject(error);
     }
+    for (const waiter of this.capacityWaiters.splice(0)) waiter.reject(error);
     this._resolveIdle();
   }
 
   _queued() {
-    return this.queues.interaction.length + this.queues.index.length > 0;
+    return this.queues.interaction.length + this.queues.index.length
+      + this.capacityWaiters.length > 0;
+  }
+
+  _admitCapacityWaiters() {
+    while (
+      this.capacityWaiters.length
+      && this.queues.interaction.length + this.queues.index.length < this.maxQueue
+    ) {
+      const waiter = this.capacityWaiters.shift();
+      this.queues[waiter.lane].push({
+        lane: waiter.lane,
+        fn: waiter.fn,
+        resolve: waiter.resolve,
+        reject: waiter.reject,
+        enqueuedAt: this.now(),
+      });
+    }
   }
 
   _pump() {
@@ -143,6 +171,7 @@ export class WriteScheduler {
           this._resolveIdle();
           return;
         }
+        this._admitCapacityWaiters();
         if (this.queues.interaction.length) {
           queueMicrotask(() => this._pump());
         } else if (this.queues.index.length) {
