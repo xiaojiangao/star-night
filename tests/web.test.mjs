@@ -202,6 +202,18 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   assert.equal(answerState.hasTrace, true);
   assert.equal(answerState.memoryUsed, true, '回答应展示本次使用的记忆');
 
+  // "记住" opens the memory dialog prefilled with the answer.
+  await evaluate('document.querySelector("[data-msg-action=remember]").click()');
+  await waitFor(
+    () => evaluate(`
+      document.querySelector('#memoryDialog').open
+      && document.querySelector('#memoryContent').value.length > 0
+    `),
+    5000,
+    50,
+  );
+  await evaluate('document.querySelector("#memoryDialog").close()');
+
   // Clicking a citation opens the source and highlights the cited block.
   await evaluate('document.querySelector(".msg.assistant .cite[data-file]").click()');
   await waitFor(

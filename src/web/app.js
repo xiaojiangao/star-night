@@ -127,6 +127,8 @@ const state = {
   askAbort: null,
   indexJob: null,
   indexPoll: null,
+  idlePoll: null,
+  projectSignature: '',
   indexPolls: 0,
   models: [],
   collapsed: new Set(),
@@ -291,10 +293,26 @@ async function openRoot(root, { quiet = false } = {}) {
 }
 
 function applyProject(project) {
+  const signature = JSON.stringify({
+    root: project.root,
+    counts: project.counts,
+    runs: (project.runs || []).map((run) => `${run.id}:${run.status}`),
+    latestJob: project.latestJob
+      ? `${project.latestJob.id}:${project.latestJob.state}`
+      : null,
+  });
+  const changed = signature !== state.projectSignature;
+  state.projectSignature = signature;
   state.project = project;
   state.files = project.files || [];
   state.runs = project.runs || [];
   state.indexJob = project.indexJob || project.latestJob || null;
+
+  if (!changed) {
+    renderIndexCard();
+    renderStatus();
+    return;
+  }
   renderProject();
   renderTree();
   renderTabs();
@@ -323,6 +341,9 @@ async function refreshStatus({ quiet = false } = {}) {
     applyProject(project);
     if (previousJob?.state === 'running' && project.indexJob?.state !== 'running') {
       state.cache.clear();
+    }
+    if (project.indexJob?.state === 'running' && !state.indexPoll) {
+      pollIndex();
     }
     return project;
   } catch (err) {
@@ -458,7 +479,7 @@ function renderIndexCard() {
   el.indexSub.textContent = running
     ? (progress.file ? `正在解析 ${progress.file}` : '正在遍历项目文件…')
     : counts.files
-      ? `${counts.chunks} 个片段 · 本地 FTS5 · 后台更新`
+      ? `${counts.chunks} 个片段 · 本地 FTS5 · 文件改动自动更新`
       : (state.root ? '点击「更新索引」开始' : '打开文件夹后建立本地索引');
   el.indexNote.textContent = running
     ? '后台索引中，可继续提问'
@@ -1073,6 +1094,7 @@ function renderAssistantMessage(message) {
         ${memoriesUsed}
         <div class="msg-actions">
           <button class="action-btn" type="button" data-msg-action="trace" data-run="${escapeHtml(result.runId)}">${icon('history')}Trace</button>
+          <button class="action-btn" type="button" data-msg-action="remember" data-msg-id="${escapeHtml(message.id)}">${icon('book')}记住</button>
           <button class="action-btn" type="button" data-msg-action="copy" data-msg-id="${escapeHtml(message.id)}">${icon('copy')}复制</button>
           <span class="msg-time">${escapeHtml(message.time || '')}</span>
         </div>
@@ -1374,12 +1396,18 @@ async function loadMemories() {
   }
 }
 
-function openMemoryDialog() {
+function openMemoryDialog(prefill = '', type = 'decision') {
   if (!state.root) {
     toast('先打开一个项目', '', 'warn');
     return;
   }
-  el.memoryHint.textContent = '';
+  el.memoryHint.textContent = prefill
+    ? '已把这条回答填入记忆，请确认或编辑后保存；记忆不是原文引用。'
+    : '';
+  el.memoryContent.value = prefill;
+  el.memoryType.value = ['decision', 'fact', 'preference', 'glossary', 'outcome'].includes(type)
+    ? type
+    : 'decision';
   loadMemories();
   if (!el.memoryDialog.open) el.memoryDialog.showModal();
   el.memoryContent.focus();
@@ -2072,6 +2100,12 @@ el.messages.addEventListener('click', (event) => {
     openTrace(action.dataset.run);
     return;
   }
+  if (action.dataset.msgAction === 'remember') {
+    const message = state.messages.find((item) => item.id === action.dataset.msgId);
+    const answer = message?.result?.answer;
+    if (answer) openMemoryDialog(answer.slice(0, 1500), 'outcome');
+    return;
+  }
   if (action.dataset.msgAction === 'copy') {
     const message = state.messages.find((item) => item.id === action.dataset.msgId);
     const text = message?.result?.answer;
@@ -2286,6 +2320,10 @@ renderDrawer();
 renderTabs();
 updateSendState();
 loadModels();
+state.idlePoll = setInterval(async () => {
+  if (!state.root || state.askBusy || document.hidden || state.indexPoll) return;
+  await refreshStatus({ quiet: true });
+}, 8000);
 
 if (state.root) {
   openRoot(state.root, { quiet: true });

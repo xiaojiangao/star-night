@@ -48,6 +48,22 @@ export function isIndexable(ext) {
   return classifyExt(ext) !== null;
 }
 
+const IGNORE_FILE_PATTERNS = [/\.swp$/i, /~$/, /^4913$/, /\.tmp$/i];
+
+/**
+ * Shared by the folder walker and the file watcher so both agree on what is
+ * project content versus tooling noise.
+ */
+export function isIgnoredRelPath(relPath) {
+  const normalized = String(relPath ?? '').replace(/\\/g, '/');
+  if (!normalized) return true;
+  const parts = normalized.split('/').filter(Boolean);
+  if (!parts.length) return true;
+  const name = parts[parts.length - 1];
+  if (IGNORE_FILE_PATTERNS.some((pattern) => pattern.test(name))) return true;
+  return parts.some((part) => part.startsWith('.') || IGNORE_DIRS.has(part));
+}
+
 function toRelPath(root, absPath) {
   return path.relative(root, absPath).split(path.sep).join('/');
 }

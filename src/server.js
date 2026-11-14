@@ -20,6 +20,7 @@ import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { createMessageBus } from './core/message-bus.js';
+import { createProjectWatcher } from './core/project-watcher.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
@@ -319,6 +320,20 @@ function countsFor(db, projectId) {
   return { files, chunks };
 }
 
+function ensureWatcher(context, root, projectId) {
+  if (!context?.watch || !projectId) return;
+  if (context.watchers.has(root)) return;
+  const watcher = createProjectWatcher({
+    root,
+    debounceMs: context.watchDebounceMs,
+    onChange: () => {
+      if (indexJobs.get(root)?.state === 'running') return;
+      startIndexJob(root, projectId);
+    },
+  });
+  if (watcher) context.watchers.set(root, watcher);
+}
+
 function summary(db, projectId, root, dbPath = null) {
   reconcileStaleJobs(db, projectId, root);
   const { files, chunks } = countsFor(db, projectId);
@@ -385,30 +400,33 @@ function toolErrorToHttp(err) {
   return err;
 }
 
-async function handleStatus(url, res) {
+async function handleStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = openProject(root);
   try {
+    ensureWatcher(context, root, project.projectId);
     return sendJson(res, 200, summary(project.db, project.projectId, root, project.dbPath));
   } finally {
     closeProject(project);
   }
 }
 
-async function handleIndex(url, req, res) {
+async function handleIndex(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = openProject(root);
   const projectId = project.projectId;
   closeProject(project);
+  ensureWatcher(context, root, projectId);
   const job = startIndexJob(root, projectId);
   return sendJson(res, 202, { job: publicJob(job) });
 }
 
-function handleIndexStatus(url, res) {
+function handleIndexStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = openProject(root);
   try {
+    ensureWatcher(context, root, project.projectId);
     reconcileStaleJobs(project.db, project.projectId, root);
     const job = indexJobs.get(root);
     if (job) {
@@ -889,11 +907,11 @@ function serveStatic(pathname, res) {
   return true;
 }
 
-async function route(req, res) {
+async function route(req, res, context) {
   const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
 
   if (req.method === 'GET' && url.pathname === '/api/status') {
-    return handleStatus(url, res);
+    return handleStatus(url, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/models') {
     return handleModels(url, res);
@@ -926,10 +944,10 @@ async function route(req, res) {
     return handleTools(url, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/index') {
-    return handleIndex(url, req, res);
+    return handleIndex(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/index/status') {
-    return handleIndexStatus(url, res);
+    return handleIndexStatus(url, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/index/cancel') {
     return handleIndexCancel(url, req, res);
@@ -946,9 +964,14 @@ async function route(req, res) {
   throw new HttpError(404, 'Not found');
 }
 
-export function createServer() {
-  return http.createServer((req, res) => {
-    route(req, res).catch((err) => {
+export function createServer({ watch = false, watchDebounceMs = 1200 } = {}) {
+  const context = {
+    watch,
+    watchDebounceMs,
+    watchers: new Map(),
+  };
+  const server = http.createServer((req, res) => {
+    route(req, res, context).catch((err) => {
       const status = err instanceof HttpError ? err.status : 500;
       if (status >= 500) console.error(err);
       if (res.headersSent) {
@@ -958,10 +981,15 @@ export function createServer() {
       sendJson(res, status, { error: err.message });
     });
   });
+  server.on('close', () => {
+    for (const watcher of context.watchers.values()) watcher.close();
+    context.watchers.clear();
+  });
+  return server;
 }
 
-export function startServer({ port = DEFAULT_PORT, root = process.cwd() } = {}) {
-  const server = createServer();
+export function startServer({ port = DEFAULT_PORT, root = process.cwd(), watch = true } = {}) {
+  const server = createServer({ watch });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {

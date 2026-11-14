@@ -90,6 +90,7 @@ open prototype/index.html
 - 深色 / 浅色主题，模型与 Provider 切换，最近会话可回看 Trace。
 - 页面刷新或重启后，最近会话从 Run 日志恢复；「新会话」用时间戳切分，不会删除历史。
 - 命令面板里的「项目记忆…」可保存、启用、忽略、归档跨会话结论；回答会显示本次注入了哪些记忆。
+- 回答操作里的「记住」会把该回答填入记忆对话框，确认或编辑后保存，不会静默写入。
 - 「项目规则」按钮打开 `.startnight/rules.md` 编辑器，保存后注入每次问答的 System Prompt。
 - 流式回答进行中，发送按钮变为「停止」；已生成的片段保留，Run 标记为 cancelled。
 - 索引任务写入 `jobs` 表；服务重启后遗留的 running 任务会标为 interrupted，UI 提示重新索引。
@@ -133,7 +134,8 @@ open prototype/index.html
 - Markdown 按标题与长度分片；PDF 按页分片并保留页码
 - 每个片段保存 `chunkId`、文件、行号/页码、正文与 token 数
 - 索引在 Worker 中后台执行，可查看进度、可取消；已提交的文件会保留，下次继续
-- 1000 文件混合项目自动化（md / 代码 / CSV / 文本）：首次索引、取消后恢复、单文件增量、带引用提问全流程约 2.5s（本机测试环境）
+- 打开项目后启动文件监听：源文件改动经防抖自动触发增量索引；`.git`、`node_modules`、`.startnight` 与编辑器临时文件被忽略
+- 1000 文件混合项目自动化（md / 代码 / CSV / 文本 / PDF）：首次索引、取消后恢复、单文件增量、带引用提问全流程约 2.5s（本机测试环境）
 
 ### 检索
 
@@ -243,13 +245,14 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 49/49：文档 18 + 原型 5 + 核心 7 + 契约 12 + 桌面 3 + 规模 2 + HTTP 1 + Web 1
+npm test              # 51/51：文档 18 + 原型 5 + 核心 7 + 契约 12 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
+npm run test:watch    # 文件监听触发增量索引、忽略目录与临时文件
 npm run test:api      # 索引 / 提问 / Trace / 文件回跳 / 路径限制 / 工具边界
 npm run test:web      # 真实浏览器走完 UI 全链路
 ```
@@ -260,6 +263,7 @@ npm run test:web      # 真实浏览器走完 UI 全链路
 - 契约测试：工作区路径越界、写入审批与令牌失效、网络拒绝、证据预算裁剪、云端路由拒绝、知识库检索与审计、MessageBus 事件顺序、会话恢复、记忆去重/冲突/敏感拒绝、单 Agent 预算与记忆注入、流式增量与中途停止。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。
+- 监听测试：文件改动自动触发增量索引；隐藏目录、`node_modules` 与编辑器临时文件不会触发。
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
