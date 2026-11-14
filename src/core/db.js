@@ -292,6 +292,51 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 5,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS ownership_leases (
+          project_id      TEXT PRIMARY KEY,
+          owner_device_id TEXT NOT NULL,
+          fencing_token   INTEGER NOT NULL DEFAULT 1,
+          status          TEXT NOT NULL DEFAULT 'active',
+          expires_at      INTEGER NOT NULL,
+          updated_at      INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS ownership_events (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id    TEXT NOT NULL,
+          action        TEXT NOT NULL,
+          device_id     TEXT,
+          fencing_token INTEGER,
+          detail        TEXT,
+          created_at    INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_ownership_events
+          ON ownership_events(project_id, id);
+
+        CREATE TABLE IF NOT EXISTS transfer_tickets (
+          id               TEXT PRIMARY KEY,
+          project_id       TEXT NOT NULL,
+          source_device_id TEXT NOT NULL,
+          target_device_id TEXT NOT NULL,
+          status           TEXT NOT NULL,
+          ticket_hash      TEXT NOT NULL,
+          fencing_token    INTEGER NOT NULL,
+          created_at       INTEGER NOT NULL,
+          expires_at       INTEGER NOT NULL,
+          accepted_at      INTEGER,
+          released_at      INTEGER
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_transfer_tickets
+          ON transfer_tickets(project_id, status);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

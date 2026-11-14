@@ -105,6 +105,12 @@ const RULES = [
     message: '应用进程必须通过项目级 DatabaseWriter（project-store）打开数据库。',
   },
   {
+    name: 'write-authority-ownership',
+    pattern: /(?:INSERTs+INTO|UPDATE)s+(?:ownership_leases|ownership_events|transfer_tickets)/i,
+    allow: ['src/core/ownership-service.js'],
+    message: '所有权 / ticket 只能由 OwnershipService 写入。',
+  },
+  {
     name: 'write-authority-sync-ops',
     pattern: /(?:INSERT\s+INTO|UPDATE)\s+sync_ops\b/i,
     allow: ['src/core/sync-outbox.js'],
