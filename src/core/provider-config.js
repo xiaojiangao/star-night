@@ -1,4 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -48,6 +53,7 @@ function sanitize(profile) {
     hasKey: Boolean(apiKey),
     hasAuthToken: Boolean(authToken),
     keyMasked: apiKey ? `••••${apiKey.slice(-4)}` : null,
+    keyError: profile.keyError ?? null,
   };
 }
 
@@ -103,10 +109,85 @@ function normalizeProfile(input = {}, existing = null) {
  * outside the repository and never enter project export/sync packages.
  */
 export class ProviderConfigStore {
-  constructor({ filePath = defaultConfigPath(), env = process.env } = {}) {
+  constructor({
+    filePath = defaultConfigPath(),
+    keyPath = null,
+    env = process.env,
+    masterKey = null,
+  } = {}) {
     this.filePath = filePath;
+    this.keyPath = keyPath || path.join(path.dirname(filePath), 'provider.key');
     this.env = env;
+    this.masterKey = masterKey
+      ? (Buffer.isBuffer(masterKey) ? masterKey : Buffer.from(String(masterKey), 'base64'))
+      : this._loadMasterKey();
     this.config = this._load();
+    if (this.config.needsMigration) {
+      delete this.config.needsMigration;
+      this._persist();
+    }
+  }
+
+  _loadMasterKey() {
+    if (this.env.STARTNIGHT_PROVIDER_KEY) {
+      const key = Buffer.from(this.env.STARTNIGHT_PROVIDER_KEY, 'base64');
+      if (key.length === 32) return key;
+      throw new ProviderConfigError(
+        'PROVIDER_KEY_FILE',
+        'STARTNIGHT_PROVIDER_KEY 必须是 32 字节 base64。',
+      );
+    }
+    if (existsSync(this.keyPath)) {
+      const key = Buffer.from(readFileSync(this.keyPath, 'utf8').trim(), 'base64');
+      if (key.length !== 32) {
+        throw new ProviderConfigError('PROVIDER_KEY_FILE', '本机 Provider 主密钥损坏。');
+      }
+      return key;
+    }
+    const key = randomBytes(32);
+    const dir = path.dirname(this.keyPath);
+    mkdirSync(dir, { recursive: true });
+    const temp = `${this.keyPath}.${process.pid}.tmp`;
+    writeFileSync(temp, `${key.toString('base64')}\n`, { encoding: 'utf8', mode: 0o600 });
+    try {
+      chmodSync(temp, 0o600);
+    } catch {
+      // Windows may ignore POSIX modes.
+    }
+    renameSync(temp, this.keyPath);
+    return key;
+  }
+
+  _encodeSecret(value) {
+    if (!value) return null;
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.masterKey, iv);
+    const data = Buffer.concat([cipher.update(String(value), 'utf8'), cipher.final()]);
+    return {
+      v: 1,
+      iv: iv.toString('base64'),
+      tag: cipher.getAuthTag().toString('base64'),
+      data: data.toString('base64'),
+    };
+  }
+
+  _decodeSecret(encrypted) {
+    if (!encrypted) return { value: '', error: null };
+    try {
+      const decipher = createDecipheriv(
+        'aes-256-gcm',
+        this.masterKey,
+        Buffer.from(encrypted.iv, 'base64'),
+      );
+      decipher.setAuthTag(Buffer.from(encrypted.tag, 'base64'));
+      const value = Buffer.concat([
+        decipher.update(Buffer.from(encrypted.data, 'base64')),
+        decipher.final(),
+      ]).toString('utf8');
+      return { value, error: null };
+    } catch {
+      return { value: '', error: 'KEY_DECRYPT_FAILED' };
+    }
   }
 
   _load() {
@@ -114,10 +195,29 @@ export class ProviderConfigStore {
     try {
       const parsed = JSON.parse(readFileSync(this.filePath, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return emptyConfig();
+      let needsMigration = false;
+      const profiles = (Array.isArray(parsed.profiles) ? parsed.profiles : []).map((row) => {
+        const key = row.apiKeyEnc
+          ? this._decodeSecret(row.apiKeyEnc)
+          : { value: row.apiKey || '', error: null };
+        const token = row.authTokenEnc
+          ? this._decodeSecret(row.authTokenEnc)
+          : { value: row.authToken || '', error: null };
+        if (!row.apiKeyEnc && row.apiKey) needsMigration = true;
+        if (!row.authTokenEnc && row.authToken) needsMigration = true;
+        const { apiKeyEnc, authTokenEnc, apiKey, authToken, ...rest } = row;
+        return {
+          ...rest,
+          apiKey: key.value,
+          authToken: token.value,
+          keyError: key.error || token.error || null,
+        };
+      });
       return {
-        version: Number(parsed.version) || 1,
+        version: Math.max(2, Number(parsed.version) || 1),
         defaultProfileId: parsed.defaultProfileId ?? null,
-        profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+        profiles,
+        needsMigration,
       };
     } catch {
       return emptyConfig();
@@ -127,8 +227,21 @@ export class ProviderConfigStore {
   _persist() {
     const dir = path.dirname(this.filePath);
     mkdirSync(dir, { recursive: true });
+    const profiles = this.config.profiles.map((profile) => {
+      const { apiKey, authToken, keyError, ...rest } = profile;
+      return {
+        ...rest,
+        apiKeyEnc: this._encodeSecret(apiKey),
+        authTokenEnc: this._encodeSecret(authToken),
+      };
+    });
+    const serialized = {
+      version: 2,
+      defaultProfileId: this.config.defaultProfileId,
+      profiles,
+    };
     const temp = `${this.filePath}.${process.pid}.tmp`;
-    writeFileSync(temp, `${JSON.stringify(this.config, null, 2)}\n`, {
+    writeFileSync(temp, `${JSON.stringify(serialized, null, 2)}\n`, {
       encoding: 'utf8',
       mode: 0o600,
     });

@@ -2182,6 +2182,7 @@ export default function App() {
                     <strong>{item.name}</strong>
                     <span>{item.provider} · {item.model}{item.baseUrl ? ` · ${item.baseUrl}` : ''}</span>
                     {item.hasKey && <em>{item.keyMasked}</em>}
+                    {item.keyError && <em className="sn-bad">密钥无法解密，请重新填写</em>}
                   </button>
                   {!item.builtin && (
                     <>

@@ -71,7 +71,14 @@ test('M4：Provider 配置支持多个 profile、默认选择、密钥脱敏与�
     assert.equal(store.resolve(deepseek.id).apiKey, 'sk-test-deepseek');
 
     const raw = readFileSync(path.join(dir, 'providers.json'), 'utf8');
-    assert.match(raw, /sk-test-deepseek/);
+    assert.doesNotMatch(raw, /sk-test-deepseek/, '密钥不能明文落盘');
+    assert.match(raw, /apiKeyEnc/);
+    assert.ok(existsSync(path.join(dir, 'provider.key')), '主密钥单独存放');
+    const reopened = new ProviderConfigStore({
+      filePath: path.join(dir, 'providers.json'),
+      env: {},
+    });
+    assert.equal(reopened.resolve(deepseek.id).apiKey, 'sk-test-deepseek');
 
     store.remove(local2.id);
     assert.equal(store.list().profiles.some((item) => item.id === local2.id), false);
@@ -140,6 +147,33 @@ test('M4：环境变量可作为只读 Provider profile，不写入配置文件'
     assert.equal(envProfile.model, 'deepseek-chat');
     assert.equal(store.resolve('env-deepseek').authToken, 'env-token');
     assert.equal(existsSync(filePath), false, '环境变量 profile 不落盘');
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('M4：Provider 主密钥丢失/不匹配时不明文回退，标记解密失败', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'startnight-provider-key-'));
+  try {
+    const filePath = path.join(dir, 'providers.json');
+    const keyPath = path.join(dir, 'provider.key');
+    const store = new ProviderConfigStore({ filePath, keyPath, env: {} });
+    const saved = store.save({
+      name: 'DeepSeek',
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      apiKey: 'sk-secret-value',
+    });
+    const wrong = new ProviderConfigStore({
+      filePath,
+      keyPath: path.join(dir, 'other.key'),
+      env: {},
+    });
+    const profile = wrong.list().profiles.find((item) => item.id === saved.id);
+    assert.equal(profile.configured, false);
+    assert.equal(profile.keyError, 'KEY_DECRYPT_FAILED');
+    assert.equal(wrong.resolve(saved.id).apiKey, '');
+    assert.doesNotMatch(readFileSync(filePath, 'utf8'), /sk-secret-value/);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
