@@ -239,7 +239,7 @@ function startIndexJob(root, projectId = null) {
   }
 
   const failJob = (error) => {
-    if (job.state !== 'running') return;
+    if (job.state !== 'running' || job.doneReceived) return;
     job.state = 'error';
     job.error = error;
     job.finishedAt = Date.now();
@@ -259,6 +259,21 @@ function startIndexJob(root, projectId = null) {
   });
   job.worker = worker;
 
+  // DBW-02: every file write goes through the project write scheduler. Index
+  // writes yield between files, so an interaction write submitted by an HTTP
+  // handler jumps the queue instead of waiting for the whole batch.
+  const scheduleIndexWrite = (fn) => {
+    if (!job.projectRef?.writes) {
+      try {
+        fn();
+      } catch {
+        // A single file write failure must not abort the job.
+      }
+      return null;
+    }
+    return job.projectRef.writes.background(fn).catch(() => {});
+  };
+
   worker.on('message', (message) => {
     if (message.type === 'progress') {
       job.progress = message.progress;
@@ -272,8 +287,9 @@ function startIndexJob(root, projectId = null) {
     }
 
     if (message.type === 'skipped') {
-      job.stats.skipped += 1;
-      if (job.db && projectId) {
+      scheduleIndexWrite(() => {
+        job.stats.skipped += 1;
+        if (!job.db || !projectId) return;
         try {
           writeSkippedFile({
             db: job.db,
@@ -285,54 +301,57 @@ function startIndexJob(root, projectId = null) {
         } catch {
           // A single file write failure must not abort the job.
         }
-      }
+      });
       return;
     }
 
     if (message.type === 'indexed') {
-      try {
-        if (job.db && projectId) {
-          writeParsedFile({
-            db: job.db,
-            projectId,
-            file: message.file,
-            hash: message.hash,
-            chunks: message.chunks,
-            existing: job.existingByRel.get(message.file.relPath),
-          });
-        }
-        job.stats.indexed += 1;
-        job.stats.chunks += message.chunks.length;
-        job.existingByRel.set(message.file.relPath, {
-          rel_path: message.file.relPath,
-          hash: message.hash,
-          index_status: 'ready',
-        });
-      } catch (err) {
-        job.stats.errors += 1;
-        job.stats.errorDetails.push({ file: message.file.relPath, error: err.message });
-        if (job.db && projectId) {
-          try {
-            writeParseError({
+      scheduleIndexWrite(() => {
+        try {
+          if (job.db && projectId) {
+            writeParsedFile({
               db: job.db,
               projectId,
               file: message.file,
               hash: message.hash,
-              error: err.message,
+              chunks: message.chunks,
               existing: job.existingByRel.get(message.file.relPath),
             });
-          } catch {
-            // Best-effort error marker.
+          }
+          job.stats.indexed += 1;
+          job.stats.chunks += message.chunks.length;
+          job.existingByRel.set(message.file.relPath, {
+            rel_path: message.file.relPath,
+            hash: message.hash,
+            index_status: 'ready',
+          });
+        } catch (err) {
+          job.stats.errors += 1;
+          job.stats.errorDetails.push({ file: message.file.relPath, error: err.message });
+          if (job.db && projectId) {
+            try {
+              writeParseError({
+                db: job.db,
+                projectId,
+                file: message.file,
+                hash: message.hash,
+                error: err.message,
+                existing: job.existingByRel.get(message.file.relPath),
+              });
+            } catch {
+              // Best-effort error marker.
+            }
           }
         }
-      }
+      });
       return;
     }
 
     if (message.type === 'parse-error') {
-      job.stats.errors += 1;
-      job.stats.errorDetails.push({ file: message.file.relPath, error: message.error });
-      if (job.db && projectId) {
+      scheduleIndexWrite(() => {
+        job.stats.errors += 1;
+        job.stats.errorDetails.push({ file: message.file.relPath, error: message.error });
+        if (!job.db || !projectId) return;
         try {
           writeParseError({
             db: job.db,
@@ -345,40 +364,43 @@ function startIndexJob(root, projectId = null) {
         } catch {
           // Best-effort error marker.
         }
-      }
+      });
       return;
     }
 
     if (message.type === 'done') {
-      job.stats = { ...message.stats };
-      job.stats.removed = 0;
-      if (job.db && projectId) {
+      job.doneReceived = true;
+      scheduleIndexWrite(() => {
+        job.stats = { ...message.stats };
+        job.stats.removed = 0;
+        if (job.db && projectId) {
+          try {
+            job.stats.removed = removeMissingFiles({
+              db: job.db,
+              projectId,
+              seen: new Set(message.seen),
+            });
+          } catch {
+            // Removal is best-effort; next index retries.
+          }
+        }
+        job.progress = {
+          index: job.stats.files,
+          total: job.stats.files,
+          file: null,
+        };
+        job.state = 'done';
+        job.finishedAt = Date.now();
         try {
-          job.stats.removed = removeMissingFiles({
-            db: job.db,
-            projectId,
-            seen: new Set(message.seen),
-          });
+          if (job.db && job.dbId) {
+            createJobService({ db: job.db, projectId: job.projectId })
+              .complete(job.dbId, { result: job.stats });
+          }
         } catch {
-          // Removal is best-effort; next index retries.
+          // Best-effort persistence.
         }
-      }
-      job.progress = {
-        index: job.stats.files,
-        total: job.stats.files,
-        file: null,
-      };
-      job.state = 'done';
-      job.finishedAt = Date.now();
-      try {
-        if (job.db && job.dbId) {
-          createJobService({ db: job.db, projectId: job.projectId })
-            .complete(job.dbId, { result: job.stats });
-        }
-      } catch {
-        // Best-effort persistence.
-      }
-      closeJobDb(job);
+        closeJobDb(job);
+      });
       return;
     }
 
@@ -390,6 +412,7 @@ function startIndexJob(root, projectId = null) {
   worker.on('error', (err) => failJob(err.message));
 
   worker.on('exit', (code) => {
+    if (job.doneReceived) return;
     failJob(`索引进程退出（code ${code}）`);
   });
 
@@ -975,7 +998,7 @@ async function handleMemoryWrite(url, req, res) {
       projectId: project.projectId,
     });
     const action = body.action || 'remember';
-    const payload = withIdempotency({
+    const payload = await project.writes.interactive(() => withIdempotency({
       db: project.db,
       projectId: project.projectId,
       requestId: body.requestId ? String(body.requestId) : null,
@@ -1014,7 +1037,7 @@ async function handleMemoryWrite(url, req, res) {
         return { memory: service.forget(body.id) };
       }
       throw new HttpError(400, `未知记忆操作：${action}`);
-    });
+    }));
 
     return sendJson(res, 200, payload);
   } catch (err) {
@@ -1100,6 +1123,7 @@ function handleObservability(url, res) {
       events,
       toolCalls,
       memories,
+      writes: project.writes?.metrics() ?? null,
     });
   } finally {
     projects.release(project);

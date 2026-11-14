@@ -43,7 +43,8 @@
     "test:ownership": "node --no-warnings --test tests/ownership.test.mjs",
     "test:resume": "node --no-warnings --test tests/resume.test.mjs",
     "test:idempotency": "node --no-warnings --test tests/idempotency.test.mjs",
-    "test:handoff": "node --no-warnings --test tests/handoff.test.mjs"
+    "test:handoff": "node --no-warnings --test tests/handoff.test.mjs",
+    "test:scheduler": "node --no-warnings --test tests/write-scheduler.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

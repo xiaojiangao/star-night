@@ -1,4 +1,5 @@
 import { closeProject, openProject } from './db.js';
+import { createWriteScheduler } from './write-scheduler.js';
 
 /**
  * One DatabaseWriter connection per project root. Request handlers acquire a
@@ -13,6 +14,7 @@ export function createProjectStore() {
     if (!project) {
       project = openProject(root);
       project.refs = 0;
+      project.writes = createWriteScheduler();
       cache.set(root, project);
     }
     return project;
@@ -30,13 +32,17 @@ export function createProjectStore() {
   }
 
   function closeAll() {
-    for (const project of cache.values()) closeProject(project);
+    for (const project of cache.values()) {
+      project.writes?.close();
+      closeProject(project);
+    }
     cache.clear();
   }
 
   function closeIdle() {
     for (const [root, project] of cache.entries()) {
       if ((project.refs || 0) > 0) continue;
+      project.writes?.close();
       closeProject(project);
       cache.delete(root);
     }

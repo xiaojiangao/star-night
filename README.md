@@ -278,7 +278,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 79/79：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 2 + 迁移恢复 1 + Outbox 1 + 同步 1 + 所有权 2 + 交接 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 81/81：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 迁移恢复 1 + Outbox 1 + 同步 1 + 所有权 2 + 交接 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -288,6 +288,7 @@ npm run test:arch     # 架构边界 lint（SQLite / Provider / 渲染层）
 npm run test:state    # STATE-01 状态转换权威与 ToolGateway / Memory 拒绝非法转换
 npm run test:jobs     # ARCH-05 任务图依赖、级联取消、超时与幂等
 npm run test:dbw      # DBW-01 项目级单写者连接复用与空闲回收
+npm run test:scheduler # DBW-02 交互优先写入、后台让出事件循环与等待延迟指标
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
 npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚
