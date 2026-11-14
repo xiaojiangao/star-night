@@ -1,0 +1,2046 @@
+import {
+  useEffect, useMemo, useRef, useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+
+import {
+  api,
+  requestAskStream,
+  type AskResult,
+  type Evidence,
+  type FileContent,
+  type IndexJob,
+  type ProjectFile,
+  type ProjectSummary,
+  type RunRow,
+} from './api';
+import {
+  FILE_TYPE_LABEL,
+  VERIFY_LABELS,
+  basename,
+  escapeHtml,
+  formatBytes,
+  formatLocator,
+  formatTime,
+  highlightCodeLine,
+  iconClass,
+  iconFor,
+  kindOf,
+  linkifyCitations,
+  parseLocator,
+  renderLineRows,
+  renderMarkdown,
+  renderPdf,
+  renderTable,
+} from './pure';
+
+type Quote = { text: string; file: string; locator?: string };
+type MessageStatus = 'loading' | 'done' | 'error' | 'stopped' | 'memory';
+type Message = {
+  id: string;
+  role: 'user' | 'assistant';
+  text?: string;
+  quote?: Quote | null;
+  time?: string;
+  status?: MessageStatus;
+  streamText?: string;
+  result?: AskResult;
+  error?: string;
+  note?: string;
+  content?: string;
+};
+type Cached = FileContent & { locator?: string };
+type Toast = { id: number; title: string; desc?: string; type?: string };
+type Recent = { root: string; name: string };
+type TreeNode = { folders: Map<string, TreeNode>; files: ProjectFile[] };
+
+const MEMORY_STATUS_LABELS: Record<string, string> = {
+  active: '已启用',
+  proposed: '待确认',
+  rejected: '已忽略',
+  archived: '已归档',
+  superseded: '已替代',
+  needs_review: '待复核',
+};
+
+function Icon({ name, className = '' }: { name: string; className?: string }) {
+  return <svg className={className}><use href={`#i-${name}`} /></svg>;
+}
+
+function projectInitial(name?: string) {
+  return String(name || 'SN').slice(0, 2).toUpperCase();
+}
+
+function timeNow() {
+  const date = new Date();
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function uid(prefix: string) {
+  return `${prefix}${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function loadRecent(): Recent[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('startnight.recent') || '[]');
+    return Array.isArray(raw) ? raw.filter((item) => item?.root).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+function buildTree(files: ProjectFile[]): TreeNode {
+  const root: TreeNode = { folders: new Map(), files: [] };
+  for (const file of files) {
+    const parts = file.rel_path.split('/');
+    let node = root;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const name = parts[i];
+      if (!node.folders.has(name)) node.folders.set(name, { folders: new Map(), files: [] });
+      node = node.folders.get(name)!;
+    }
+    node.files.push(file);
+  }
+  return root;
+}
+
+function parseRemember(text: string): string | null {
+  const patterns = [
+    /^(?:请)?记住[:：,，\s]+([\s\S]+)$/,
+    /^remember(?: that)?[:,]?\s+([\s\S]+)$/i,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  return null;
+}
+
+export default function App() {
+  const [root, setRoot] = useState(() => localStorage.getItem('startnight.root') || '');
+  const [project, setProject] = useState<ProjectSummary | null>(null);
+  const [indexJob, setIndexJob] = useState<IndexJob | null>(null);
+  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [cache, setCache] = useState<Record<string, Cached>>({});
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [provider, setProvider] = useState(() => localStorage.getItem('startnight.provider') || 'ollama');
+  const [model, setModel] = useState(() => localStorage.getItem('startnight.model') || 'qwen3:30b-a3b');
+  const [models, setModels] = useState<string[]>([]);
+  const [mode, setMode] = useState<'auto' | 'file'>('auto');
+  const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [composer, setComposer] = useState('');
+  const [treeQuery, setTreeQuery] = useState('');
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [paletteContent, setPaletteContent] = useState<Evidence[]>([]);
+  const [rootDialogOpen, setRootDialogOpen] = useState(false);
+  const rootInputRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<Recent[]>(loadRecent);
+  const [traceRunId, setTraceRunId] = useState<string | null>(null);
+  const [trace, setTrace] = useState<any>(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'dark');
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [selection, setSelection] = useState<(Quote & { rect: DOMRect }) | null>(null);
+  const [modelMenu, setModelMenu] = useState<{ open: boolean; x: number; y: number }>({ open: false, x: 0, y: 0 });
+  const [desktop, setDesktop] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memories, setMemories] = useState<any[]>([]);
+  const [memoryContent, setMemoryContent] = useState('');
+  const [memoryType, setMemoryType] = useState('decision');
+  const [memoryHint, setMemoryHint] = useState('');
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesContent, setRulesContent] = useState('');
+  const [rulesHint, setRulesHint] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsProvider, setSettingsProvider] = useState(provider);
+  const [settingsModel, setSettingsModel] = useState(model);
+  const [settingsTools, setSettingsTools] = useState<any[]>([]);
+  const [settingsModelHint, setSettingsModelHint] = useState('未检测');
+  const [settingsEnv, setSettingsEnv] = useState('浏览器工作台');
+  const [importBusy, setImportBusy] = useState(false);
+
+  const previewRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const rootDialogRef = useRef<HTMLDialogElement>(null);
+  const traceDialogRef = useRef<HTMLDialogElement>(null);
+  const memoryDialogRef = useRef<HTMLDialogElement>(null);
+  const rulesDialogRef = useRef<HTMLDialogElement>(null);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const paletteInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  const openedRef = useRef(false);
+
+  const files = project?.files || [];
+  const runs = project?.runs || [];
+  const counts = project?.counts || { files: 0, ready: 0, chunks: 0 };
+
+  function pushToast(title: string, desc = '', type = 'info') {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, title, desc, type }]);
+    setTimeout(() => setToasts((prev) => prev.filter((item) => item.id !== id)), 4200);
+  }
+
+  function rememberRecent(data: ProjectSummary) {
+    const next = [
+      { root: data.root, name: data.name },
+      ...recent.filter((item) => item.root !== data.root),
+    ].slice(0, 8);
+    setRecent(next);
+    localStorage.setItem('startnight.recent', JSON.stringify(next));
+  }
+
+  function applySummary(data: ProjectSummary) {
+    setProject(data);
+    setIndexJob((prev) => data.indexJob || data.latestJob || prev);
+  }
+
+  async function refreshStatus(quiet = false) {
+    if (!root) return null;
+    try {
+      const data = await api<ProjectSummary>(`/api/status?root=${encodeURIComponent(root)}`);
+      applySummary(data);
+      return data;
+    } catch (err) {
+      if (!quiet) pushToast('读取项目失败', (err as Error).message, 'warn');
+      return null;
+    }
+  }
+
+  async function loadSession(path: string, same: boolean) {
+    if (same && messages.length) return;
+    const since = Number(localStorage.getItem(`startnight.since:${path}`) || 0);
+    try {
+      const data = await api<{ runs: any[] }>(
+        `/api/session?root=${encodeURIComponent(path)}&since=${since}&limit=10`,
+      );
+      if (!data.runs?.length) return;
+      const restored: Message[] = [];
+      for (const run of data.runs) {
+        restored.push({
+          id: `u-${run.id}`, role: 'user', text: run.question, time: formatTime(run.startedAt),
+        });
+        if (run.answer) {
+          restored.push({
+            id: `a-${run.id}`,
+            role: 'assistant',
+            status: 'done',
+            time: formatTime(run.finishedAt || run.startedAt),
+            result: {
+              runId: run.id,
+              answer: run.answer,
+              verification: run.verification || { status: 'failed', reasons: [] },
+              citations: [],
+              evidence: [],
+              model: run.model,
+            },
+          });
+        }
+      }
+      setMessages(restored);
+    } catch {
+      // best effort
+    }
+  }
+
+  async function startIndex(path = root) {
+    if (!path) {
+      openRootDialog();
+      return;
+    }
+    try {
+      const data = await api<{ job: IndexJob }>('/api/index', {
+        method: 'POST',
+        body: JSON.stringify({ root: path }),
+      });
+      setIndexJob(data.job);
+      pushToast('索引已开始', '解析与写入在后台进行，对话不受影响。');
+    } catch (err) {
+      pushToast('索引启动失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function cancelIndex() {
+    if (!root) return;
+    try {
+      const data = await api<{ job: IndexJob }>('/api/index/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ root }),
+      });
+      setIndexJob(data.job);
+      pushToast('索引已取消', '已提交的文件会保留。', 'warn');
+      await refreshStatus(true);
+    } catch (err) {
+      pushToast('取消失败', (err as Error).message, 'warn');
+    }
+  }
+
+  function openRootDialog() {
+    if (rootInputRef.current) rootInputRef.current.value = root;
+    setRootDialogOpen(true);
+  }
+
+  async function openRoot(path: string, quiet = false) {
+    try {
+      const data = await api<ProjectSummary>(`/api/status?root=${encodeURIComponent(path)}`);
+      const same = data.root === root;
+      setRoot(data.root);
+      localStorage.setItem('startnight.root', data.root);
+      setProject(data);
+      setIndexJob(data.indexJob || data.latestJob || null);
+      if (!same) {
+        setMessages([]);
+        setOpenTabs([]);
+        setActiveTab(null);
+        setCache({});
+      }
+      rememberRecent(data);
+      setRootDialogOpen(false);
+      if (!quiet) pushToast('已打开项目', data.name, 'success');
+      if (data.counts.files === 0 && data.indexJob?.state !== 'running') {
+        await startIndex(data.root);
+      } else if (data.indexJob?.state === 'running') {
+        setIndexJob(data.indexJob);
+      }
+      await loadSession(data.root, same);
+    } catch (err) {
+      pushToast('打开失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function openFile(rel: string, locator = '') {
+    if (!rel) return;
+    setOpenTabs((prev) => (prev.includes(rel) ? prev : [...prev, rel]));
+    setActiveTab(rel);
+    if (cache[rel]) {
+      setCache((prev) => ({ ...prev, [rel]: { ...prev[rel], locator } }));
+      return;
+    }
+    try {
+      const data = await api<FileContent>(
+        `/api/file?root=${encodeURIComponent(root)}&file=${encodeURIComponent(rel)}`,
+      );
+      setCache((prev) => ({ ...prev, [rel]: { ...data, locator } }));
+    } catch (err) {
+      setCache((prev) => ({
+        ...prev,
+        [rel]: { type: 'text', error: (err as Error).message, locator },
+      }));
+    }
+  }
+
+  function closeTab(rel: string) {
+    setOpenTabs((prev) => {
+      const next = prev.filter((item) => item !== rel);
+      if (activeTab === rel) setActiveTab(next[next.length - 1] || null);
+      return next;
+    });
+  }
+
+  async function waitForIndex() {
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      const data = await api<{ job: IndexJob }>(
+        `/api/index/status?root=${encodeURIComponent(root)}`,
+      );
+      setIndexJob(data.job);
+      if (!data.job || data.job.state === 'idle' || data.job.state === 'done') {
+        await refreshStatus(true);
+        return;
+      }
+      if (data.job.state === 'error') throw new Error(data.job.error || '索引失败');
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    throw new Error('索引耗时过长，请稍后在任务队列查看。');
+  }
+
+  async function send(rawText: string, quoteArg: Quote | null = null) {
+    const text = rawText.trim();
+    if ((!text && !quoteArg) || busyRef.current) return;
+    if (!root) {
+      openRootDialog();
+      return;
+    }
+
+    const remembered = quoteArg ? null : parseRemember(text);
+    if (remembered) {
+      try {
+        const data = await api<{ memory: { content: string }; conflict: boolean }>('/api/memory', {
+          method: 'POST',
+          body: JSON.stringify({
+            root, action: 'remember', content: remembered, type: 'fact', supersedeExisting: true,
+          }),
+        });
+        setMessages((prev) => [
+          ...prev,
+          { id: uid('u'), role: 'user', text, time: timeNow() },
+          {
+            id: uid('m'),
+            role: 'assistant',
+            status: 'memory',
+            content: data.memory.content,
+            time: timeNow(),
+          },
+        ]);
+        setComposer('');
+        pushToast(data.conflict ? '已记住并替换同主题旧结论' : '已写入项目记忆', '', 'success');
+      } catch (err) {
+        pushToast('记忆写入失败', (err as Error).message, 'warn');
+      }
+      return;
+    }
+
+    const history = messages
+      .filter((message) => message.role === 'user' || message.result?.answer)
+      .slice(-6)
+      .map((message) => ({
+        role: message.role,
+        content: message.role === 'user' ? message.text : message.result?.answer,
+      }));
+
+    const assistantId = uid('a');
+    setMessages((prev) => [
+      ...prev,
+      { id: uid('u'), role: 'user', text, quote: quoteArg, time: timeNow() },
+      { id: assistantId, role: 'assistant', status: 'loading', streamText: '', time: timeNow() },
+    ]);
+    setPendingQuote(null);
+    setComposer('');
+    setBusy(true);
+    busyRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const payload: Record<string, unknown> = {
+      root,
+      question: quoteArg ? `我选中了这段内容：\n“${quoteArg.text}”\n\n${text}` : text,
+      provider,
+      model: provider === 'mock' ? 'mock' : model,
+      history,
+    };
+    if (mode === 'file' && activeTab) payload.file = activeTab;
+
+    const updateAssistant = (patch: Partial<Message>) => {
+      setMessages((prev) => prev.map((message) => (
+        message.id === assistantId ? { ...message, ...patch } : message
+      )));
+    };
+
+    try {
+      const result = await requestAskStream(
+        payload,
+        (delta) => {
+          setMessages((prev) => prev.map((message) => (
+            message.id === assistantId
+              ? { ...message, streamText: `${message.streamText || ''}${delta}` }
+              : message
+          )));
+        },
+        async (message) => {
+          updateAssistant({ note: message });
+          await waitForIndex();
+        },
+        controller.signal,
+      );
+      updateAssistant({ status: 'done', result, time: timeNow() });
+      await refreshStatus(true);
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        updateAssistant({ status: 'stopped', error: '已停止生成' });
+      } else {
+        updateAssistant({ status: 'error', error: (err as Error).message });
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      abortRef.current = null;
+    }
+  }
+
+  function newChat() {
+    setMessages([]);
+    setPendingQuote(null);
+    const since = Date.now();
+    localStorage.setItem(`startnight.since:${root}`, String(since));
+  }
+
+  async function openTrace(runId: string) {
+    setTraceRunId(runId);
+    setTrace(null);
+    try {
+      const data = await api(`/api/trace?root=${encodeURIComponent(root)}&runId=${encodeURIComponent(runId)}`);
+      setTrace(data);
+    } catch (err) {
+      setTrace({ error: (err as Error).message });
+    }
+  }
+
+  async function loadMemories() {
+    if (!root) return;
+    try {
+      const data = await api<{ memories: any[] }>(`/api/memory?root=${encodeURIComponent(root)}&status=all`);
+      setMemories(data.memories || []);
+    } catch (err) {
+      setMemoryHint((err as Error).message);
+    }
+  }
+
+  function openMemoryDialog(prefill = '', type = 'decision') {
+    if (!root) {
+      pushToast('先打开一个项目', '', 'warn');
+      return;
+    }
+    setMemoryContent(prefill);
+    setMemoryType(['decision', 'fact', 'preference', 'glossary', 'outcome'].includes(type) ? type : 'decision');
+    setMemoryHint(prefill ? '已把这条回答填入记忆，请确认或编辑后保存。' : '');
+    setMemoryOpen(true);
+    void loadMemories();
+  }
+
+  async function saveMemory() {
+    if (!root || !memoryContent.trim()) {
+      setMemoryHint('内容不能为空。');
+      return;
+    }
+    try {
+      const data = await api<{ memory: any; conflict: boolean }>('/api/memory', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          action: 'remember',
+          content: memoryContent.trim(),
+          type: memoryType,
+          supersedeExisting: true,
+        }),
+      });
+      setMemoryContent('');
+      setMemoryHint(data.conflict ? '已保存并替换同主题旧记忆。' : '已保存并启用。');
+      await loadMemories();
+      pushToast('记忆已保存', '下一次提问会作为记忆注入。', 'success');
+    } catch (err) {
+      setMemoryHint((err as Error).message);
+    }
+  }
+
+  async function memoryAction(action: string, id: string) {
+    try {
+      await api('/api/memory', {
+        method: 'POST',
+        body: JSON.stringify({ root, action, id }),
+      });
+      await loadMemories();
+      pushToast(action === 'forget' ? '记忆已归档' : '记忆已更新');
+    } catch (err) {
+      pushToast('操作失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function openRulesDialog() {
+    if (!root) {
+      pushToast('先打开一个项目', '', 'warn');
+      return;
+    }
+    setRulesHint('加载中…');
+    setRulesOpen(true);
+    try {
+      const data = await api<{ content: string; exists: boolean }>(`/api/rules?root=${encodeURIComponent(root)}`);
+      setRulesContent(data.content || '');
+      setRulesHint(data.exists ? '规则会注入每次问答的 System Prompt。' : '还没有规则，保存后会创建 .startnight/rules.md。');
+    } catch (err) {
+      setRulesHint((err as Error).message);
+    }
+  }
+
+  async function saveRules() {
+    try {
+      const data = await api<{ bytes: number }>('/api/rules', {
+        method: 'POST',
+        body: JSON.stringify({ root, content: rulesContent }),
+      });
+      setRulesHint(`已保存 ${data.bytes} 字节，下一次提问生效。`);
+      pushToast('项目规则已保存', '.startnight/rules.md', 'success');
+    } catch (err) {
+      setRulesHint((err as Error).message);
+    }
+  }
+
+  async function openSettings() {
+    setSettingsProvider(provider);
+    setSettingsModel(model);
+    setSettingsModelHint('未检测');
+    setSettingsOpen(true);
+    if (window.startnight?.isDesktop) {
+      try {
+        const info = await window.startnight.getInfo();
+        setSettingsEnv(`Electron ${info.electronVersion} · Chrome ${info.chromeVersion}`);
+      } catch {
+        setSettingsEnv('Electron（信息不可用）');
+      }
+    } else {
+      setSettingsEnv('浏览器工作台');
+    }
+    if (root) {
+      try {
+        const data = await api<{ tools: any[] }>(`/api/tools?root=${encodeURIComponent(root)}`);
+        setSettingsTools(data.tools || []);
+      } catch {
+        setSettingsTools([]);
+      }
+    }
+  }
+
+  async function saveSettings() {
+    setProvider(settingsProvider);
+    setModel(settingsModel);
+    localStorage.setItem('startnight.provider', settingsProvider);
+    localStorage.setItem('startnight.model', settingsModel);
+    setSettingsOpen(false);
+    pushToast('设置已保存', settingsProvider === 'mock' ? '使用离线 Mock' : `使用 ${settingsModel}`, 'success');
+  }
+
+  async function exportData() {
+    if (!root) {
+      pushToast('先打开一个项目', '', 'warn');
+      return;
+    }
+    try {
+      const data = await api<any>(`/api/export?root=${encodeURIComponent(root)}`);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `startnight-${project?.name || 'project'}.json`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast('导出完成', `${data.memories.length} 条记忆 · ${data.runs.length} 条 Run`, 'success');
+    } catch (err) {
+      pushToast('导出失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function handleImportFile(file: File) {
+    if (!root) return;
+    setImportBusy(true);
+    try {
+      const packageData = JSON.parse(await file.text());
+      const result = await api<any>('/api/import', {
+        method: 'POST',
+        body: JSON.stringify({ root, package: packageData }),
+      });
+      pushToast(
+        '导入完成',
+        `记忆 ${result.memoriesImported} 条（重复 ${result.memoriesDuplicate}，冲突 ${result.memoriesConflict}）· 规则 ${result.rulesWritten ? '已写入' : '未变'}`,
+        'success',
+      );
+      await refreshStatus(true);
+      if (memoryOpen) await loadMemories();
+    } catch (err) {
+      pushToast('导入失败', (err as Error).message, 'warn');
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  function openModelMenu(event: ReactMouseEvent<HTMLElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setModelMenu({ open: true, x: Math.max(8, rect.right - 240), y: rect.bottom + 6 });
+  }
+
+  // Initial load, theme, desktop bridge, shortcuts.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('startnight.theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    api<{ models: string[] }>('/api/models')
+      .then((data) => setModels(data.models || []))
+      .catch(() => setModels([]));
+    if (window.startnight?.isDesktop) {
+      setDesktop(true);
+      const unsubscribe = window.startnight.onMenuAction((action) => {
+        if (action === 'open-project') openRootDialog();
+        else if (action === 'update-index') startIndex();
+        else if (action === 'open-palette') setPaletteOpen(true);
+        else if (action === 'new-chat') newChat();
+        else if (action === 'toggle-theme') setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+        else if (action === 'open-drawer') setDrawerOpen(true);
+      });
+      return unsubscribe;
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (openedRef.current) return;
+    openedRef.current = true;
+    if (root) openRoot(root, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!root || indexJob?.state !== 'running') return undefined;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const data = await api<{ job: IndexJob }>(
+          `/api/index/status?root=${encodeURIComponent(root)}`,
+        );
+        if (cancelled) return;
+        if (data.job.state !== 'running') {
+          // Refresh the summary *before* leaving the running state: changing
+          // indexJob re-runs this effect and would cancel the pending summary.
+          try {
+            const summary = await api<ProjectSummary>(
+              `/api/status?root=${encodeURIComponent(root)}`,
+            );
+            if (!cancelled) applySummary(summary);
+          } catch {
+            // The idle poll will retry the summary.
+          }
+        }
+        if (!cancelled) setIndexJob(data.job);
+      } catch {
+        // retry on next tick
+      }
+    };
+    const timer = setInterval(tick, 600);
+    tick();
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, indexJob?.state]);
+
+  useEffect(() => {
+    if (!root) return undefined;
+    const timer = setInterval(async () => {
+      if (document.hidden || busyRef.current) return;
+      try {
+        const data = await api<ProjectSummary>(`/api/status?root=${encodeURIComponent(root)}`);
+        applySummary(data);
+      } catch {
+        // ignore
+      }
+    }, 8000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  useEffect(() => {
+    if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [messages]);
+
+  useEffect(() => {
+    if (rootDialogOpen) rootDialogRef.current?.showModal();
+    else rootDialogRef.current?.close();
+  }, [rootDialogOpen]);
+
+  useEffect(() => {
+    if (traceRunId) traceDialogRef.current?.showModal();
+    else traceDialogRef.current?.close();
+  }, [traceRunId]);
+
+  useEffect(() => {
+    if (memoryOpen) memoryDialogRef.current?.showModal();
+    else memoryDialogRef.current?.close();
+  }, [memoryOpen]);
+
+  useEffect(() => {
+    if (rulesOpen) rulesDialogRef.current?.showModal();
+    else rulesDialogRef.current?.close();
+  }, [rulesOpen]);
+
+  useEffect(() => {
+    if (settingsOpen) settingsDialogRef.current?.showModal();
+    else settingsDialogRef.current?.close();
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (paletteOpen) {
+      setTimeout(() => paletteInputRef.current?.focus(), 0);
+    } else {
+      setPaletteQuery('');
+      setPaletteContent([]);
+    }
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    if (!paletteOpen || !root || paletteQuery.trim().length < 2) {
+      setPaletteContent([]);
+      return undefined;
+    }
+    const query = paletteQuery.trim();
+    const timer = setTimeout(async () => {
+      try {
+        const data = await api<{ results: Evidence[] }>(
+          `/api/search?root=${encodeURIComponent(root)}&q=${encodeURIComponent(query)}&limit=8`,
+        );
+        setPaletteContent(data.results || []);
+      } catch {
+        setPaletteContent([]);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [paletteOpen, paletteQuery, root]);
+
+  useEffect(() => {
+    if (!modelMenu.open) return undefined;
+    const close = () => setModelMenu({ open: false, x: 0, y: 0 });
+    const timer = setTimeout(() => document.addEventListener('click', close), 0);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', close);
+    };
+  }, [modelMenu.open]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen(true);
+      } else if (mod && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        setPaletteOpen(true);
+      } else if (mod && event.shiftKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        setDrawerOpen((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        setSelection(null);
+        setModelMenu((prev) => ({ ...prev, open: false }));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Preview highlight for Markdown blocks.
+  useEffect(() => {
+    const container = previewRef.current;
+    if (!container) return;
+    container.querySelectorAll('.md-hit').forEach((node) => node.classList.remove('md-hit'));
+    const data = activeTab ? cache[activeTab] : null;
+    const { start, end } = parseLocator(data?.locator);
+    if (start) {
+      container.querySelectorAll('[data-line][data-end]').forEach((block) => {
+        const blockStart = Number(block.getAttribute('data-line'));
+        const blockEnd = Number(block.getAttribute('data-end') || blockStart);
+        if (blockEnd >= start && blockStart <= (end || start)) block.classList.add('md-hit');
+      });
+    }
+    const hit = container.querySelector('.md-hit, .hit');
+    hit?.scrollIntoView({ block: 'center' });
+  }, [activeTab, cache]);
+
+  const activeData = activeTab ? cache[activeTab] : null;
+  const kind = activeTab ? kindOf(activeTab) : 'text';
+
+  const tree = useMemo(() => buildTree(files), [files]);
+
+  const commands = [
+    { id: 'index', title: '更新索引', desc: '后台解析项目', icon: 'refresh', run: () => startIndex() },
+    { id: 'project', title: '打开项目文件夹', desc: '切换当前项目', icon: 'folder-open', run: () => openRootDialog() },
+    { id: 'new-chat', title: '新建会话', desc: '清空当前对话', icon: 'plus', run: newChat },
+    { id: 'theme', title: '切换主题', desc: '深色 / 浅色', icon: theme === 'dark' ? 'moon' : 'sun', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+    { id: 'drawer', title: '任务队列', desc: '索引任务与最近会话', icon: 'tasks', run: () => setDrawerOpen(true) },
+    { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
+    { id: 'rules', title: '项目规则…', desc: '编辑 .startnight/rules.md', icon: 'lock', run: () => openRulesDialog() },
+    { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单', icon: 'download', run: () => exportData() },
+    { id: 'import', title: '导入项目资料…', desc: '恢复规则与记忆', icon: 'download', run: () => importFileRef.current?.click() },
+    { id: 'settings', title: '设置', desc: '模型、存储与工具边界', icon: 'settings', run: () => openSettings() },
+  ];
+
+  const paletteItems = useMemo(() => {
+    const query = paletteQuery.trim().toLowerCase();
+    const commandItems = commands
+      .filter((command) => !query || command.title.toLowerCase().includes(query) || command.desc.includes(query))
+      .map((command) => ({ type: 'command' as const, ...command }));
+    const contentItems = paletteContent.map((item) => ({
+      type: 'content' as const,
+      ...item,
+      title: item.quote,
+      desc: `${item.file}:${item.locator}`,
+    }));
+    const fileItems = files
+      .filter((file) => !query || file.rel_path.toLowerCase().includes(query))
+      .slice(0, query ? 40 : 24)
+      .map((file) => ({ type: 'file' as const, rel: file.rel_path, title: basename(file.rel_path), desc: file.rel_path }));
+    return [...commandItems, ...contentItems, ...fileItems];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteQuery, paletteContent, files, theme]);
+
+  function runPaletteItem(item: (typeof paletteItems)[number] | undefined) {
+    if (!item) return;
+    setPaletteOpen(false);
+    if (item.type === 'command') item.run();
+    else if (item.type === 'content') openFile(item.file, item.locator);
+    else openFile(item.rel);
+  }
+
+  function renderTreeNodes(node: TreeNode, depth: number, prefix: string): ReactNode {
+    const folders = [...node.folders.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    return (
+      <>
+        {folders.map(([name, child]) => {
+          const path = prefix ? `${prefix}/${name}` : name;
+          const open = !collapsed.has(path);
+          return (
+            <div className={`tree-node${open ? ' open' : ''}`} key={`dir-${path}`}>
+              <div
+                className="tree-row"
+                data-folder={path}
+                style={{ paddingLeft: `${6 + depth * 12}px` }}
+                onClick={() => {
+                  setCollapsed((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(path)) next.delete(path);
+                    else next.add(path);
+                    return next;
+                  });
+                }}
+              >
+                <Icon name="chevron-right" className="tree-chev" />
+                <Icon name="folder" className="tree-icon folder" />
+                <span className="tree-name">{name}</span>
+              </div>
+              <div className="tree-children">{renderTreeNodes(child, depth + 1, path)}</div>
+            </div>
+          );
+        })}
+        {[...node.files].sort((a, b) => a.rel_path.localeCompare(b.rel_path)).map((file) => (
+          <div
+            className={`tree-row${activeTab === file.rel_path ? ' active' : ''}`}
+            data-file={file.rel_path}
+            key={file.rel_path}
+            style={{ paddingLeft: `${8 + depth * 12}px` }}
+            title={file.rel_path}
+            onClick={() => openFile(file.rel_path)}
+          >
+            <span style={{ width: 12 }} />
+            <Icon name={iconFor(file.rel_path)} className={`tree-icon ${iconClass(file.rel_path)}`} />
+            <span className="tree-name">{basename(file.rel_path)}</span>
+          </div>
+        ))}
+      </>
+    );
+  }
+
+  const treeHtml = treeQuery.trim()
+    ? files
+      .filter((file) => file.rel_path.toLowerCase().includes(treeQuery.trim().toLowerCase()))
+      .map((file) => (
+        <div className="tree-row" data-file={file.rel_path} key={file.rel_path} title={file.rel_path} onClick={() => openFile(file.rel_path)}>
+          <span style={{ width: 12 }} />
+          <Icon name={iconFor(file.rel_path)} className={`tree-icon ${iconClass(file.rel_path)}`} />
+          <span className="tree-name">
+            {basename(file.rel_path)}
+            <span className="tree-path">{file.rel_path}</span>
+          </span>
+        </div>
+      ))
+    : renderTreeNodes(tree, 0, '');
+
+  function messageHtml(result: AskResult) {
+    return linkifyCitations(renderMarkdown(result.answer));
+  }
+
+  function renderMessage(message: Message) {
+    if (message.role === 'user') {
+      return (
+        <div className="msg user" key={message.id}>
+          <div className="user-bubble">
+            {message.quote && (
+              <div className="quote-card">
+                <div className="q-head">
+                  <Icon name="file-text" />
+                  <span>{message.quote.file}</span>
+                  {message.quote.locator && <span>·</span>}
+                  {message.quote.locator && <span>{message.quote.locator}</span>}
+                </div>
+                <div className="q-text">{message.quote.text}</div>
+              </div>
+            )}
+            {message.text && <div className="user-text">{message.text}</div>}
+          </div>
+        </div>
+      );
+    }
+
+    if (message.status === 'memory') {
+      return (
+        <div className="msg assistant" key={message.id} data-msg-id={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta">
+              <strong>StartNight</strong><span className="dot">·</span><span>项目记忆</span>
+              <span className="verify-badge verified">已写入</span>
+            </div>
+            <div className="msg-body"><p>已记住：</p><blockquote>{message.content}</blockquote></div>
+            <div className="msg-actions">
+              <button className="action-btn" type="button" data-msg-action="open-memory">
+                <Icon name="book" />查看记忆
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (message.status === 'stopped') {
+      return (
+        <div className="msg assistant" key={message.id} data-msg-id={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta">
+              <strong>StartNight</strong><span className="dot">·</span>
+              <span className="verify-badge stopped">已停止</span>
+            </div>
+            <div className="msg-body">{message.streamText}</div>
+            <p className="sn-note">已停止生成；本次 Run 标记为 cancelled。</p>
+          </div>
+        </div>
+      );
+    }
+
+    if (message.status === 'error') {
+      return (
+        <div className="msg assistant" key={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta"><strong>StartNight</strong><span className="dot">·</span><span className="sn-bad">请求失败</span></div>
+            <div className="msg-body"><p>{message.error}</p></div>
+          </div>
+        </div>
+      );
+    }
+
+    if (message.status === 'loading' && !message.result) {
+      return (
+        <div className="msg assistant" key={message.id} data-msg-id={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta"><strong>StartNight</strong><span className="dot">·</span><span>{provider === 'mock' ? 'Mock（离线）' : model}</span></div>
+            {message.streamText
+              ? <div className="msg-body streaming">{message.streamText}</div>
+              : <div className="msg-body"><div className="typing"><i /><i /><i /></div>{message.note && <p className="sn-note">{message.note}</p>}</div>}
+          </div>
+        </div>
+      );
+    }
+
+    const result = message.result;
+    if (!result) return null;
+    const status = result.verification?.status || 'failed';
+    const cited = (result.citations || [])
+      .map((citation) => result.evidence.find((item) => item.evidenceId === citation.evidenceId))
+      .filter(Boolean) as Evidence[];
+    return (
+      <div className="msg assistant" key={message.id} data-msg-id={message.id}>
+        <div className="avatar"><Icon name="logo" /></div>
+        <div className="msg-main">
+          <div className="msg-meta">
+            <strong>StartNight</strong><span className="dot">·</span>
+            <span>{result.model || provider}</span><span className="dot">·</span>
+            <span>{message.time}</span>
+            <span className={`verify-badge ${status}`}>{VERIFY_LABELS[status] || status}</span>
+          </div>
+          <div className="msg-body" dangerouslySetInnerHTML={{ __html: messageHtml(result) }} />
+          {status === 'not_found' && (
+            <div className="sn-suggestions">
+              <button
+                className="sn-suggestion"
+                type="button"
+                data-suggestion="keywords"
+                data-msg-id={message.id}
+              >
+                换个关键词
+              </button>
+              <button className="sn-suggestion" type="button" data-suggestion="project-scope">改为项目范围重试</button>
+              <button className="sn-suggestion" type="button" data-suggestion="reindex">更新索引</button>
+            </div>
+          )}
+          {cited.length > 0 && (
+            <div className="citations">
+              {cited.map((item) => (
+                <button
+                  className="cite"
+                  type="button"
+                  key={item.evidenceId}
+                  data-file={item.file}
+                  data-locator={item.locator}
+                  title="点击打开原文"
+                >
+                  <Icon name="file-text" />
+                  <span>{item.file}:{item.locator}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {result.evidence.length > 0 && (
+            <details className="sn-evidence">
+              <summary>证据包 · {result.evidence.length} 条（逐字核验）</summary>
+              {result.evidence.map((item) => {
+                const citation = result.citations.find((entry) => entry.evidenceId === item.evidenceId);
+                return (
+                  <div className="sn-evidence-item" key={item.evidenceId}>
+                    <div className="sn-evidence-head">
+                      <strong>[{item.evidenceId}]</strong>
+                      <button className="cite" type="button" data-file={item.file} data-locator={item.locator}>
+                        <Icon name="file-text" />
+                        <span>{item.file}:{item.locator}</span>
+                      </button>
+                      <span className={citation?.supported ? 'sn-ok' : 'sn-bad'}>
+                        {citation?.supported ? '✓ 已核验' : '未引用'}
+                      </span>
+                      {item.injection?.suspicious && <span className="sn-injection">⚠ 疑似注入</span>}
+                    </div>
+                    <div className="sn-evidence-quote">{item.quote}</div>
+                  </div>
+                );
+              })}
+            </details>
+          )}
+          {(result.memories || []).length > 0 && (
+            <details className="sn-evidence sn-memory-used">
+              <summary>本次使用记忆 · {result.memories!.length} 条（结论，不是原文）</summary>
+              {result.memories!.map((memory) => (
+                <div className="sn-evidence-item" key={memory.id}>
+                  <div className="sn-evidence-head"><span className="sn-memory-type">{memory.type}</span></div>
+                  <div className="sn-evidence-quote">{memory.content}</div>
+                </div>
+              ))}
+            </details>
+          )}
+          <div className="msg-actions">
+            <button className="action-btn" type="button" data-msg-action="trace" data-action="trace" data-run={result.runId}>
+              <Icon name="history" />Trace
+            </button>
+            <button
+              className="action-btn"
+              type="button"
+              data-msg-action="remember"
+              data-msg-id={message.id}
+            >
+              <Icon name="book" />记住
+            </button>
+            <button
+              className="action-btn"
+              type="button"
+              data-msg-action="copy"
+              data-action="copy"
+              data-msg-id={message.id}
+            >
+              <Icon name="copy" />复制
+            </button>
+            <span className="msg-time">{message.time}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function submitComposer() {
+    if (busy) {
+      abortRef.current?.abort();
+      return;
+    }
+    void send(composer, pendingQuote);
+  }
+
+  return (
+    <>
+      <div className="app">
+        <header className="titlebar">
+          <div className="brand">
+            <span className="brand-mark"><Icon name="logo" /></span>
+            <span className="brand-name">StartNight</span>
+            <span className="brand-badge">{desktop ? 'DESKTOP · M0-A' : 'REACT · M0-A'}</span>
+          </div>
+          <div className="titlebar-divider" />
+          <button className="titlebar-project" id="projectSwitchBtn" type="button" onClick={() => openRootDialog()}>
+            {project?.name || '未打开项目'}
+          </button>
+          <button className="command-trigger" id="commandTrigger" type="button" onClick={() => setPaletteOpen(true)}>
+            <Icon name="search" />
+            <span>搜索文件或向 AI 提问…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <div className="titlebar-right">
+            <button className="icon-btn titlebar-btn" type="button" onClick={() => setDrawerOpen(true)} title="任务队列">
+              <Icon name="tasks" />
+              {indexJob?.state === 'running' && <span className="badge">1</span>}
+            </button>
+            <button className="icon-btn titlebar-btn" id="themeBtn" type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="切换主题">
+              <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
+            </button>
+            <div className="titlebar-divider" />
+            <div className="win-controls" title="桌面端生效">
+              <button type="button" onClick={() => window.startnight?.minimize()} disabled={!desktop}>—</button>
+              <button type="button" onClick={() => window.startnight?.toggleMaximize()} disabled={!desktop}>▢</button>
+              <button type="button" className="win-close" onClick={() => window.startnight?.close()} disabled={!desktop}>×</button>
+            </div>
+          </div>
+        </header>
+
+        <div className="workspace">
+          <nav className="rail">
+            <div className="rail-group">
+              <button className="rail-btn active" type="button" title="工作区"><Icon name="layers" /></button>
+              <button className="rail-btn" type="button" title="打开项目" onClick={() => openRootDialog()}><Icon name="folder" /></button>
+              <button className="rail-btn" type="button" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
+              <button className="rail-btn" type="button" title="待办（M1）" onClick={() => pushToast('尚未开放', '待办将在 M1 开放', 'warn')}><Icon name="todo" /></button>
+              <button className="rail-btn" type="button" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
+            </div>
+            <div className="rail-group rail-bottom">
+              <button className="rail-btn" id="settingsBtn" type="button" title="设置" onClick={openSettings}><Icon name="settings" /></button>
+              <div className="rail-avatar" title="本地索引">SN</div>
+            </div>
+          </nav>
+
+          <aside className="sidebar">
+            <div className="sidebar-head">
+              <button className="project-switcher" type="button" onClick={() => openRootDialog()}>
+                <span className="project-avatar">{projectInitial(project?.name)}</span>
+                <span className="project-switcher-text">
+                  <strong>{project?.name || '未打开项目'}</strong>
+                  <small>{project?.root || '选择本地文件夹开始'}</small>
+                </span>
+                <Icon name="chevron-down" className="chev" />
+              </button>
+              <button className="icon-btn" type="button" onClick={() => openRootDialog()}><Icon name="plus" /></button>
+            </div>
+            <div className="sidebar-search">
+              <Icon name="search" />
+              <input
+                id="fileSearch"
+                value={treeQuery}
+                onChange={(event) => setTreeQuery(event.target.value)}
+                placeholder="搜索项目文件"
+                spellCheck={false}
+              />
+              <kbd>Ctrl P</kbd>
+            </div>
+            <div className="index-card">
+              <div className="index-card-top">
+                <span className={`status-dot ${indexJob?.state === 'running' ? 'busy' : counts.files ? 'ok' : ''}`} />
+                <span id="indexLabel">
+                  {indexJob?.state === 'running'
+                    ? `索引中 ${indexJob.progress?.index || 0}/${indexJob.progress?.total || 0}`
+                    : counts.files ? `已索引 ${counts.ready}/${counts.files} 个文件` : '尚未索引'}
+                </span>
+                <span className="index-pct" id="indexPct">{counts.files && indexJob?.state !== 'running' ? '100%' : ''}</span>
+              </div>
+              <div className="index-track">
+                <span
+                  id="indexBar"
+                  style={{
+                    width: `${indexJob?.state === 'running'
+                      ? (indexJob.progress?.total ? Math.round(((indexJob.progress.index || 0) / indexJob.progress.total) * 100) : 0)
+                      : counts.files ? 100 : 0}%`,
+                  }}
+                />
+              </div>
+              <div className="index-sub" id="indexSub">
+                {indexJob?.state === 'running'
+                  ? (indexJob.progress?.file || '正在遍历项目文件…')
+                  : counts.files ? `${counts.chunks} 个片段 · 本地 FTS5 · 文件改动自动更新` : '打开文件夹后建立本地索引'}
+              </div>
+              <div className="sn-index-actions">
+                <button className="mini-btn" id="indexBtn" type="button" onClick={() => (indexJob?.state === 'running' ? cancelIndex() : startIndex())}>
+                  {indexJob?.state === 'running' ? '取消索引' : '更新索引'}
+                </button>
+                <span className="sn-index-note">本地 FTS5</span>
+              </div>
+            </div>
+            <div className="tree-head">
+              <span>文件</span>
+              <div className="tree-head-actions">
+                <button className="mini-btn" type="button" onClick={() => setCollapsed(new Set())} title="展开全部">+</button>
+                <button className="mini-btn" type="button" onClick={() => setPaletteOpen(true)} title="打开文件"><Icon name="folder-open" /></button>
+              </div>
+            </div>
+            <div className="file-tree" id="fileTree">
+              {files.length === 0
+                ? <div className="empty-small sn-tree-empty">{root ? '还没有可索引的文本 / 代码 / PDF 文件。' : '还没有打开项目'}</div>
+                : treeHtml}
+            </div>
+            <div className="sidebar-footer">
+              <button className="sidebar-footer-btn" type="button" onClick={openRulesDialog}>
+                <Icon name="lock" />
+                <span>项目规则</span>
+                <span className="footer-hint">.startnight/rules.md</span>
+              </button>
+              <div className="storage-line">
+                <span>{counts.files ? `本地存储 · ${counts.files} 文件 · ${counts.chunks} 片段` : '本地存储 · 未索引'}</span>
+                <span className={`status-dot ${counts.files ? 'ok' : ''}`} />
+              </div>
+            </div>
+          </aside>
+
+          <main className="center">
+            <div className="tabs" id="tabs">
+              {openTabs.map((rel) => (
+                <div className={`tab${activeTab === rel ? ' active' : ''}`} data-tab={rel} key={rel} title={rel} onClick={() => openFile(rel)}>
+                  <Icon name={iconFor(rel)} className={iconClass(rel)} />
+                  <span className="tab-name">{basename(rel)}</span>
+                  <button
+                    className="tab-close"
+                    type="button"
+                    data-tab-close={rel}
+                    title="关闭"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      closeTab(rel);
+                    }}
+                  >
+                    <Icon name="x" />
+                  </button>
+                </div>
+              ))}
+              <button className="icon-btn tab-plus" type="button" title="打开文件" onClick={() => setPaletteOpen(true)}><Icon name="plus" /></button>
+            </div>
+            <div className="preview-toolbar" id="previewToolbar">
+              {activeTab && (
+                <>
+                  <div className="breadcrumb">
+                    <Icon name="folder" />
+                    {activeTab.split('/').slice(0, -1).map((part) => (
+                      <span key={part}><span className="crumb">{part}</span><span className="sep">/</span></span>
+                    ))}
+                    <span className="crumb current">{basename(activeTab)}</span>
+                  </div>
+                  <div className="toolbar-actions">
+                    <button className="icon-btn" type="button" title="重新读取" onClick={() => {
+                      setCache((prev) => {
+                        const next = { ...prev };
+                        if (activeTab) delete next[activeTab];
+                        return next;
+                      });
+                      void openFile(activeTab);
+                    }}>
+                      <Icon name="refresh" />
+                    </button>
+                    <button className="icon-btn" type="button" title="复制路径" onClick={() => navigator.clipboard.writeText(activeTab)}><Icon name="copy" /></button>
+                  </div>
+                </>
+              )}
+            </div>
+            <div
+              className="preview-viewport"
+              id="previewViewport"
+              ref={previewRef}
+              onScroll={() => setSelection(null)}
+              onMouseUp={() => {
+                setTimeout(() => {
+                  const sel = window.getSelection();
+                  const text = sel?.toString().trim();
+                  if (!sel || !text || text.length < 2 || !sel.anchorNode || !previewRef.current?.contains(sel.anchorNode) || !activeTab) {
+                    setSelection(null);
+                    return;
+                  }
+                  const range = sel.getRangeAt(0);
+                  const rect = range.getBoundingClientRect();
+                  const node = range.startContainer.nodeType === 1
+                    ? range.startContainer as HTMLElement
+                    : range.startContainer.parentElement;
+                  const line = node?.closest('[data-line]') as HTMLElement | null;
+                  const page = node?.closest('[data-page]') as HTMLElement | null;
+                  const locator = page ? `p${page.dataset.page}` : line?.dataset.line || '';
+                  setSelection({
+                    text: text.slice(0, 2000),
+                    file: activeTab,
+                    locator,
+                    rect,
+                  });
+                }, 0);
+              }}
+            >
+              {!activeTab && (
+                <div className="empty-state sn-empty-state">
+                  <div className="empty-logo"><Icon name="logo" /></div>
+                  <h2>打开一个文件，或直接在右侧提问</h2>
+                  <p>StartNight 只索引你选择的本地项目；回答会带文件名与行号 / 页码，点击即可回到原文。</p>
+                  <div className="empty-actions">
+                    <button className="btn-primary" type="button" onClick={() => openRootDialog()}>
+                      <Icon name="folder-open" />打开项目文件夹
+                    </button>
+                    <button className="btn-ghost" type="button" onClick={() => setPaletteOpen(true)}>
+                      <Icon name="search" />搜索文件
+                    </button>
+                  </div>
+                </div>
+              )}
+              {activeTab && activeData?.error && (
+                <div className="empty-state"><h2>无法预览</h2><p>{activeData.error}</p></div>
+              )}
+              {activeTab && activeData && !activeData.error && (
+                <>
+                  <div className="doc-header">
+                    <div className={`doc-icon ${iconClass(activeTab)}`}><Icon name={iconFor(activeTab)} /></div>
+                    <div className="doc-heading">
+                      <h1>{basename(activeTab)}</h1>
+                      <div className="doc-meta">
+                        <span>{activeTab}</span><span className="dot">·</span>
+                        <span>{formatBytes(files.find((file) => file.rel_path === activeTab)?.size)}</span><span className="dot">·</span>
+                        <span>{FILE_TYPE_LABEL[kind]}</span>
+                      </div>
+                    </div>
+                    <div className="doc-actions">
+                      <button className="btn-ghost" type="button" onClick={() => {
+                        setMode('file');
+                        composerRef.current?.focus();
+                      }}>
+                        <Icon name="sparkles" />问全文
+                      </button>
+                    </div>
+                  </div>
+                  {kind === 'md' && (
+                    <article className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(activeData.content || '') }} />
+                  )}
+                  {kind === 'pdf' && (
+                    <div dangerouslySetInnerHTML={{ __html: renderPdf(activeData.pages || [], activeData.locator) }} />
+                  )}
+                  {kind === 'table' && (
+                    <div dangerouslySetInnerHTML={{ __html: renderTable(activeData.content || '', activeTab.endsWith('.tsv') ? 'tsv' : 'csv') }} />
+                  )}
+                  {(kind === 'code' || kind === 'text') && (
+                    <div dangerouslySetInnerHTML={{ __html: renderLineRows(activeData.content || '', activeData.locator, kind) }} />
+                  )}
+                </>
+              )}
+            </div>
+          </main>
+
+          <aside className="chat-panel">
+            <header className="chat-head">
+              <div className="chat-title">
+                <span className="ai-avatar"><Icon name="logo" /></span>
+                <div>
+                  <strong>AI 助手</strong>
+                  <small>
+                    {mode === 'file' && activeTab
+                      ? `基于 ${basename(activeTab)}`
+                      : project ? `项目 · ${project.name}` : '打开项目后基于本地资料回答'}
+                  </small>
+                </div>
+              </div>
+              <div className="chat-head-actions">
+                <button className="model-pill" id="modelPill" type="button" onClick={openModelMenu}>
+                  <Icon name="sparkles" />
+                  <span>{provider === 'mock' ? 'Mock（离线）' : model}</span>
+                  <Icon name="chevron-down" className="chev" />
+                </button>
+                <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
+                <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
+              </div>
+            </header>
+
+            <div className="context-chips">
+              {project && <span className="chip project"><Icon name="layers" /><span>{project.name}</span></span>}
+              {mode === 'file' && activeTab
+                ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
+                : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
+              {pendingQuote && (
+                <span className="chip selection"><Icon name="align" /><span>选中 {pendingQuote.text.length} 字</span></span>
+              )}
+            </div>
+
+            <div className="messages" id="messages" ref={messagesRef} onClick={(event) => {
+              const target = event.target as HTMLElement;
+              const cite = target.closest('.cite[data-file]') as HTMLElement | null;
+              if (cite) {
+                openFile(cite.dataset.file!, cite.dataset.locator || '');
+                return;
+              }
+              const suggestion = target.closest('[data-suggestion]') as HTMLElement | null;
+              if (suggestion) {
+                const message = messages.find((item) => item.id === suggestion.dataset.msgId);
+                const keywords = message?.result?.searched?.keywords || [];
+                if (suggestion.dataset.suggestion === 'keywords') {
+                  setComposer(keywords.join(' '));
+                  composerRef.current?.focus();
+                } else if (suggestion.dataset.suggestion === 'project-scope') {
+                  setMode('auto');
+                  composerRef.current?.focus();
+                } else if (suggestion.dataset.suggestion === 'reindex') {
+                  void startIndex();
+                }
+                return;
+              }
+              const action = target.closest('[data-msg-action], [data-action]') as HTMLElement | null;
+              if (!action) return;
+              const kind = action.dataset.msgAction || action.dataset.action;
+              if (kind === 'trace') void openTrace(action.dataset.run!);
+              if (kind === 'remember') {
+                const message = messages.find((item) => item.id === action.dataset.msgId);
+                if (message?.result?.answer) openMemoryDialog(message.result.answer.slice(0, 1500), 'outcome');
+              }
+              if (kind === 'open-memory') openMemoryDialog();
+              if (kind === 'copy') {
+                const message = messages.find((item) => item.id === action.dataset.msgId);
+                if (message?.result?.answer) {
+                  navigator.clipboard.writeText(message.result.answer).then(() => pushToast('回答已复制。'));
+                }
+              }
+            }}>
+              {messages.length === 0
+                ? <div className="empty-chat"><Icon name="logo" /><div>开始一段新对话</div></div>
+                : messages.map(renderMessage)}
+            </div>
+
+            <div className="composer-wrap">
+              <div className="composer">
+                <textarea
+                  id="composerInput"
+                  ref={composerRef}
+                  rows={2}
+                  value={composer}
+                  placeholder={mode === 'file' && activeTab ? `针对 ${basename(activeTab)} 提问…` : '输入问题，或选中文件内容后提问…'}
+                  spellCheck={false}
+                  onChange={(event) => setComposer(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      submitComposer();
+                    }
+                  }}
+                />
+                <div className="composer-bar">
+                  <div className="composer-left">
+                    <button className="icon-btn sm" type="button" title="附件（M1）" onClick={() => pushToast('附件将在 M1 开放', '', 'warn')}><Icon name="paperclip" /></button>
+                    <button
+                      className="mode-pill"
+                      type="button"
+                      onClick={() => setMode((prev) => (prev === 'auto' ? (activeTab ? 'file' : 'auto') : 'auto'))}
+                    >
+                      <span>{mode === 'file' ? '文件' : '项目'}</span>
+                      <Icon name="chevron-down" className="chev" />
+                    </button>
+                  </div>
+                  <div className="composer-right">
+                    <span className="token-hint">证据优先</span>
+                    <button className="send-btn" id="sendBtn" type="button" onClick={submitComposer} title={busy ? '停止生成' : '发送'}>
+                      <Icon name={busy ? 'x' : 'arrow-up'} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="composer-hint">
+                <span>Enter 发送 · Shift+Enter 换行</span>
+                <span className="privacy-hint"><Icon name="lock" /> 本地优先</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <footer className="statusbar">
+          <div className="status-left">
+            <button className="status-item" type="button" onClick={() => setDrawerOpen(true)}>
+              <span className={`status-dot ${indexJob?.state === 'running' ? 'busy' : counts.files ? 'ok' : ''}`} />
+              <span id="statusIndex">
+                {indexJob?.state === 'running'
+                  ? `索引中 · ${indexJob.progress?.index || 0}/${indexJob.progress?.total || 0}`
+                  : counts.files ? `索引就绪 · ${counts.files} 文件 · ${counts.chunks} 片段` : '暂无项目'}
+              </span>
+            </button>
+            <span className="status-sep" />
+            <span className="status-item"><Icon name="tasks" /><span>{indexJob?.state === 'running' ? '1 个任务运行中' : '队列空闲'}</span></span>
+            <span className="status-sep" />
+            <span className="status-item muted"><Icon name="lock" /> 数据不出本机</span>
+          </div>
+          <div className="status-right">
+            <button className="status-item" type="button" onClick={openModelMenu}>
+              <Icon name="cpu" />
+              <span id="statusModel">{provider === 'mock' ? 'Mock（离线）' : model}</span>
+            </button>
+            <span className="status-sep" />
+            <span className="status-item muted">v0.1.0-react</span>
+          </div>
+        </footer>
+      </div>
+
+      {selection && (
+        <div
+          id="selectionToolbar"
+          className="selection-toolbar show"
+          style={{
+            left: Math.max(8, selection.rect.left + selection.rect.width / 2 - 160),
+            top: Math.max(8, selection.rect.top - 72),
+          }}
+        >
+          <div className="st-selection"><span>已选 {selection.text.length} 字</span><span className="st-locator">{selection.locator ? `${selection.file}:${selection.locator}` : selection.file}</span></div>
+          <div className="st-actions">
+            <button className="st-primary" type="button" data-sel="ask" onClick={() => {
+              setPendingQuote({ text: selection.text, file: selection.file, locator: selection.locator });
+              setSelection(null);
+              composerRef.current?.focus();
+            }}><Icon name="sparkles" />问 AI</button>
+            <button type="button" data-sel="explain" onClick={() => {
+              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              setSelection(null);
+              void send('请解释这段内容。', quote);
+            }}><Icon name="bulb" />解释</button>
+            <button type="button" data-sel="translate" onClick={() => {
+              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              setSelection(null);
+              void send('请翻译这段内容。', quote);
+            }}><Icon name="translate" />翻译</button>
+            <button type="button" data-sel="summarize" onClick={() => {
+              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              setSelection(null);
+              void send('请总结这段内容的要点。', quote);
+            }}><Icon name="align" />总结</button>
+          </div>
+        </div>
+      )}
+
+      <div className={`drawer${drawerOpen ? ' open' : ''}`} id="taskDrawer" aria-hidden={!drawerOpen}>
+        <div className="drawer-grip" />
+        <header className="drawer-head">
+          <div className="drawer-title"><Icon name="tasks" /><strong>任务队列 · 最近会话</strong><span className="count-chip">{indexJob?.state === 'running' ? 1 : 0}</span></div>
+          <div className="drawer-summary">
+            <span className="summary-chip">{counts.files} 文件</span>
+            <span className="summary-chip">{counts.chunks} 片段</span>
+          </div>
+          <div className="drawer-actions">
+            <button className="btn-ghost" type="button" onClick={() => (indexJob?.state === 'running' ? cancelIndex() : startIndex())}>
+              <Icon name="refresh" />{indexJob?.state === 'running' ? '取消索引' : '更新索引'}
+            </button>
+            <button className="icon-btn" type="button" onClick={() => setDrawerOpen(false)}><Icon name="chevron-down" /></button>
+          </div>
+        </header>
+        <div className="job-list">
+          <div className="sn-job-list">
+            <div className="sn-drawer-section">索引任务</div>
+            <div className="sn-queue-card">
+              <div className="sn-queue-head">
+                <span className={`status-dot ${indexJob?.state === 'running' ? 'busy' : indexJob?.state === 'error' ? 'warn' : 'ok'}`} />
+                <strong>{indexJob?.state === 'running' ? '索引中' : indexJob?.state === 'done' ? '已完成' : indexJob?.state || '空闲'}</strong>
+                {indexJob?.stats && <span className="sn-run-meta">{indexJob.stats.files} 文件 / {indexJob.stats.chunks} 片段</span>}
+              </div>
+            </div>
+            <div className="sn-drawer-section">最近会话</div>
+            {runs.length === 0
+              ? <div className="empty-small">还没有提问记录</div>
+              : runs.map((run: RunRow) => (
+                <button className="sn-run-row" type="button" key={run.id} onClick={() => { setDrawerOpen(false); void openTrace(run.id); }}>
+                  <span className="sn-run-q">{run.question}</span>
+                  <span className="sn-run-meta">{formatTime(run.started_at)}</span>
+                  <span className={`sn-run-state ${run.status}`}>{run.status}</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      </div>
+
+      {pendingQuote && (
+        <div id="pendingQuote">
+          <div className="pending-quote">
+            <div className="pq-main">
+              <div className="pq-head">
+                <Icon name="file-text" />
+                <span>{pendingQuote.file}</span>
+                {pendingQuote.locator && <span>·</span>}
+                {pendingQuote.locator && <span>{pendingQuote.locator}</span>}
+              </div>
+              <div className="pq-text">{pendingQuote.text}</div>
+            </div>
+            <button className="icon-btn sm" type="button" onClick={() => setPendingQuote(null)} title="移除"><Icon name="x" /></button>
+          </div>
+        </div>
+      )}
+
+      {paletteOpen ? (
+        <div className="palette-backdrop open" id="paletteBackdrop" onClick={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}>
+          <div className="palette" role="dialog">
+            <div className="palette-search">
+              <Icon name="search" />
+              <input
+                id="paletteInput"
+                ref={paletteInputRef}
+                value={paletteQuery}
+                placeholder="输入文件名、正文或命令…"
+                spellCheck={false}
+                onChange={(event) => { setPaletteQuery(event.target.value); setPaletteIndex(0); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setPaletteIndex((prev) => Math.min(prev + 1, paletteItems.length - 1));
+                  } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setPaletteIndex((prev) => Math.max(0, prev - 1));
+                  } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    runPaletteItem(paletteItems[paletteIndex]);
+                  } else if (event.key === 'Escape') {
+                    setPaletteOpen(false);
+                  }
+                }}
+              />
+              <kbd>Esc</kbd>
+            </div>
+            <div className="palette-results">
+              {paletteItems.length === 0 && <div className="palette-empty">没有匹配项</div>}
+              {(['command', 'content', 'file'] as const).map((type) => {
+                const items = paletteItems.filter((item) => item.type === type);
+                if (!items.length) return null;
+                const label = type === 'command' ? '命令' : type === 'content' ? '内容' : '文件';
+                return (
+                  <div key={type}>
+                    <div className="palette-group">{label}</div>
+                    {items.map((item) => {
+                      const index = paletteItems.indexOf(item);
+                      const iconName = item.type === 'file'
+                        ? iconFor(item.rel)
+                        : item.type === 'content' ? 'search' : item.icon;
+                      return (
+                        <button
+                          className={`palette-item${index === paletteIndex ? ' selected' : ''}`}
+                          type="button"
+                          key={`${type}-${index}`}
+                          data-kind={item.type}
+                          onMouseEnter={() => setPaletteIndex(index)}
+                          onClick={() => runPaletteItem(item)}
+                        >
+                          <span className="pi-icon"><Icon name={iconName} /></span>
+                          <span className="pi-main">
+                            <span className="pi-title">{item.title}</span>
+                            <span className="pi-desc">{item.desc}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="palette-foot">
+              <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+              <span><kbd>↵</kbd> 执行</span>
+              <span><kbd>Esc</kbd> 关闭</span>
+              <span className="palette-brand"><Icon name="logo" /> StartNight</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="palette-backdrop" id="paletteBackdrop" />
+      )}
+
+      <dialog className="sn-dialog" id="settingsDialog" ref={settingsDialogRef} onClose={() => setSettingsOpen(false)}>
+        <div className="sn-dialog-head">
+          <strong>设置</strong>
+          <button className="icon-btn" type="button" onClick={() => setSettingsOpen(false)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body">
+          <label className="field">
+            <span>模型来源</span>
+            <select className="input" id="settingsProvider" value={settingsProvider} onChange={(event) => setSettingsProvider(event.target.value)}>
+              <option value="ollama">Ollama（本地）</option>
+              <option value="mock">Mock（离线演示）</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>模型</span>
+            <input
+              className="input"
+              id="settingsModel"
+              value={settingsModel}
+              disabled={settingsProvider === 'mock'}
+              onChange={(event) => setSettingsModel(event.target.value)}
+            />
+          </label>
+          <div className="sn-model-row">
+            <button className="btn-ghost sm" type="button" onClick={async () => {
+              setSettingsModelHint('检测中…');
+              try {
+                const data = await api<{ models: string[] }>('/api/models');
+                setSettingsModelHint(data.models.length ? `找到 ${data.models.length} 个：${data.models.join('、')}` : '未连接 Ollama');
+              } catch {
+                setSettingsModelHint('未连接 Ollama');
+              }
+            }}>
+              <Icon name="refresh" />检测本地模型
+            </button>
+            <span className="help-text">{settingsModelHint}</span>
+          </div>
+          <div className="sn-settings-facts">
+            <div>项目：<code>{project?.root || '未打开'}</code></div>
+            <div>索引：<code>{counts.files} 文件 / {counts.chunks} 片段</code></div>
+            <div>数据库：<code>{project?.dbPath || '.startnight/startnight.db'}</code></div>
+            <div>运行环境：<code>{settingsEnv}</code></div>
+            <div>说明：索引与会话只写入项目下的 <code>.startnight/</code>；默认只读。</div>
+          </div>
+          <div className="sn-tools-facts">
+            <div className="sn-tools-title">工具边界（ToolGateway · M0-A）</div>
+            {settingsTools.map((tool) => (
+              <div className="sn-tool-row" key={tool.name}>
+                <code>{tool.name}</code>
+                <span className={`sn-tool-policy ${tool.policy}`}>
+                  {tool.policy === 'allow' ? '允许' : tool.policy === 'ask' ? '需审批' : '拒绝'}
+                </span>
+                <span className="sn-tool-desc">{tool.description}</span>
+              </div>
+            ))}
+            {settingsTools.length === 0 && <div className="empty-small">打开项目后显示工具策略。</div>}
+          </div>
+        </div>
+        <div className="sn-dialog-foot">
+          <button className="btn-ghost" type="button" onClick={() => setSettingsOpen(false)}>取消</button>
+          <button className="btn-primary" id="settingsSaveBtn" type="button" onClick={saveSettings}>保存</button>
+        </div>
+      </dialog>
+
+      <input
+        type="file"
+        id="importFile"
+        ref={importFileRef}
+        accept=".json,application/json"
+        hidden
+        disabled={importBusy}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void handleImportFile(file);
+        }}
+      />
+
+      <dialog className="sn-dialog" id="memoryDialog" ref={memoryDialogRef} onCancel={() => setMemoryOpen(false)} onClose={() => setMemoryOpen(false)}>
+        <div className="sn-dialog-head">
+          <strong>项目记忆</strong>
+          <button className="icon-btn" type="button" onClick={() => setMemoryOpen(false)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body">
+          <label className="field">
+            <span>记住一条项目结论（用户显式写入）</span>
+            <textarea
+              className="input sn-memory-input"
+              id="memoryContent"
+              rows={3}
+              value={memoryContent}
+              onChange={(event) => setMemoryContent(event.target.value)}
+              placeholder="例如：支付回调统一用 HMAC-SHA256，签名头是 X-Signature。"
+            />
+          </label>
+          <div className="sn-model-row">
+            <select className="input sn-memory-type" id="memoryType" value={memoryType} onChange={(event) => setMemoryType(event.target.value)}>
+              <option value="decision">决策</option>
+              <option value="fact">事实</option>
+              <option value="preference">偏好</option>
+              <option value="glossary">术语</option>
+              <option value="outcome">任务结果</option>
+            </select>
+            <button className="btn-primary sm" id="memorySaveBtn" type="button" onClick={saveMemory}>保存并启用</button>
+            <span className="help-text" id="memoryHint">{memoryHint}</span>
+          </div>
+          <div className="sn-memory-list" id="memoryList">
+            {memories.length === 0
+              ? <div className="empty-small">还没有记忆。保存一条后，下一次回答会优先参考它。</div>
+              : memories.map((memory) => (
+                <div className="sn-memory-row" key={memory.id}>
+                  <div className="sn-memory-head">
+                    <span className={`sn-memory-status ${memory.status}`}>{MEMORY_STATUS_LABELS[memory.status] || memory.status}</span>
+                    <span className="sn-memory-type">{memory.type}</span>
+                    <span className="sn-run-meta">{formatTime(memory.updatedAt)}</span>
+                  </div>
+                  <div className="sn-memory-content">{memory.content}</div>
+                  <div className="sn-memory-actions">
+                    {memory.status === 'proposed' && (
+                      <>
+                        <button className="mini-btn" type="button" title="启用" onClick={() => memoryAction('activate', memory.id)}><Icon name="check" /></button>
+                        <button className="mini-btn" type="button" title="忽略" onClick={() => memoryAction('reject', memory.id)}><Icon name="x" /></button>
+                      </>
+                    )}
+                    {memory.status === 'active' && (
+                      <button className="mini-btn" type="button" title="归档" onClick={() => memoryAction('forget', memory.id)}><Icon name="trash" /></button>
+                    )}
+                  </div>
+                </div>
+              ))}
+          </div>
+          <div className="sn-tools-note">记忆是结论，不是原文；与证据冲突时以证据为准。</div>
+        </div>
+        <div className="sn-dialog-foot">
+          <button className="btn-ghost" type="button" onClick={() => setMemoryOpen(false)}>关闭</button>
+        </div>
+      </dialog>
+
+      <dialog className="sn-dialog" id="rulesDialog" ref={rulesDialogRef} onCancel={() => setRulesOpen(false)} onClose={() => setRulesOpen(false)}>
+        <div className="sn-dialog-head">
+          <strong>项目规则 · <code>.startnight/rules.md</code></strong>
+          <button className="icon-btn" type="button" onClick={() => setRulesOpen(false)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body">
+          <label className="field">
+            <span>给这个项目的长期约定（会注入每次问答的 System Prompt）</span>
+            <textarea
+              className="input sn-memory-input"
+              rows={10}
+              value={rulesContent}
+              onChange={(event) => setRulesContent(event.target.value)}
+              placeholder="例如：统一使用中文回答；支付相关结论必须引用 docs/payments.md。"
+            />
+          </label>
+          <p className="help-text" id="rulesHint">{rulesHint}</p>
+        </div>
+        <div className="sn-dialog-foot">
+          <button className="btn-ghost" type="button" onClick={() => setRulesOpen(false)}>取消</button>
+          <button className="btn-primary" type="button" onClick={saveRules}>保存规则</button>
+        </div>
+      </dialog>
+
+      <dialog className="sn-dialog" id="rootDialog" ref={rootDialogRef} onCancel={() => setRootDialogOpen(false)} onClose={() => setRootDialogOpen(false)}>
+        <div className="sn-dialog-head">
+          <strong>打开本地项目文件夹</strong>
+          <button className="icon-btn" type="button" onClick={() => setRootDialogOpen(false)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body">
+          <label className="field">
+            <span>文件夹绝对路径</span>
+            <span className="sn-root-row">
+              <input
+                className="input"
+                id="rootInput"
+                ref={rootInputRef}
+                defaultValue={root}
+                placeholder="例如 D:\workspaces\my-project"
+                spellCheck={false}
+              />
+              {desktop && (
+                <button className="btn-ghost" type="button" onClick={async () => {
+                  const result = await window.startnight?.chooseFolder();
+                  if (result?.path) {
+                    if (rootInputRef.current) rootInputRef.current.value = result.path;
+                    await openRoot(result.path);
+                  }
+                }}>浏览…</button>
+              )}
+            </span>
+          </label>
+          <p className="help-text">
+            StartNight 只读取该目录下的文本、代码与 PDF，并在 <code>.startnight/</code> 建立本地索引；
+            不写项目文件、不访问外网。默认只读。
+          </p>
+          {recent.length > 0 && (
+            <div className="sn-recent-projects" id="recentProjects">
+              <div className="sn-recent-title">最近项目</div>
+              {recent.map((item) => (
+                <button className="sn-recent-project" type="button" key={item.root} onClick={() => openRoot(item.root)}>
+                  <span className="project-avatar">{projectInitial(item.name)}</span>
+                  <span className="sn-recent-main">
+                    <span className="sn-recent-name">{item.name}</span>
+                    <span className="sn-recent-path">{item.root}</span>
+                  </span>
+                  <span
+                    className="sn-recent-remove"
+                    title="从列表移除"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const next = recent.filter((entry) => entry.root !== item.root);
+                      setRecent(next);
+                      localStorage.setItem('startnight.recent', JSON.stringify(next));
+                    }}
+                  >
+                    <Icon name="x" />
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="sn-dialog-foot">
+          <button className="btn-ghost" type="button" onClick={() => setRootDialogOpen(false)}>取消</button>
+          <button className="btn-primary" id="rootOpenBtn" type="button" onClick={() => openRoot(rootInputRef.current?.value || '')}>
+            <Icon name="folder-open" />打开并后台索引
+          </button>
+        </div>
+      </dialog>
+
+      <dialog className="sn-dialog wide" id="traceDialog" ref={traceDialogRef} onCancel={() => setTraceRunId(null)} onClose={() => setTraceRunId(null)}>
+        <div className="sn-dialog-head">
+          <strong>Run Trace</strong>
+          <button className="icon-btn" type="button" onClick={() => setTraceRunId(null)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body" id="traceBody">
+          {!trace && <div className="loading-line"><span className="spinner" />正在读取 Trace…</div>}
+          {trace?.error && <div className="empty-small sn-bad">{trace.error}</div>}
+          {trace && !trace.error && (
+            <>
+              <div className="sn-trace-summary">
+                <span className="sn-trace-chip">{trace.run.status}</span>
+                <span className="sn-trace-chip">{trace.run.model || ''}</span>
+              </div>
+              <p className="sn-note">{trace.run.question}</p>
+              {trace.steps.map((step: any) => (
+                <details className="sn-trace-step" key={step.id}>
+                  <summary><strong>{step.kind}</strong><span>#{step.ordinal}</span></summary>
+                  <pre className="sn-trace-pre">{JSON.stringify({ input: step.input, output: step.output }, null, 2)}</pre>
+                </details>
+              ))}
+            </>
+          )}
+        </div>
+      </dialog>
+
+      {modelMenu.open && (
+        <div className="popover open" id="popover" style={{ left: modelMenu.x, top: modelMenu.y }} onClick={(event) => event.stopPropagation()}>
+          <div className="pop-label">模型来源</div>
+          <button className="pop-item" type="button" data-provider="ollama" onClick={() => {
+            setProvider('ollama');
+            localStorage.setItem('startnight.provider', 'ollama');
+            setModelMenu({ open: false, x: 0, y: 0 });
+          }}>
+            <span className="pop-icon"><Icon name="cpu" /></span>
+            <span className="pop-main"><span className="pop-title">Ollama · 本地</span></span>
+          </button>
+          <button className="pop-item" type="button" data-provider="mock" onClick={() => {
+            setProvider('mock');
+            localStorage.setItem('startnight.provider', 'mock');
+            setModelMenu({ open: false, x: 0, y: 0 });
+          }}>
+            <span className="pop-icon"><Icon name="sparkles" /></span>
+            <span className="pop-main"><span className="pop-title">Mock · 离线</span></span>
+          </button>
+          <div className="pop-sep" />
+          <div className="pop-label">本地模型</div>
+          {models.map((item) => (
+            <button className="pop-item" type="button" key={item} data-model={item} onClick={() => {
+              setProvider('ollama');
+              setModel(item);
+              localStorage.setItem('startnight.provider', 'ollama');
+              localStorage.setItem('startnight.model', item);
+              setModelMenu({ open: false, x: 0, y: 0 });
+            }}>
+              <span className="pop-icon"><Icon name="cpu" /></span>
+              <span className="pop-main"><span className="pop-title">{item}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="toasts">
+        {toasts.map((toast) => (
+          <div className="toast" key={toast.id}>
+            <span className={`toast-icon ${toast.type || 'info'}`}><Icon name={toast.type === 'success' ? 'check-circle' : toast.type === 'warn' ? 'alert' : 'sparkles'} /></span>
+            <div className="toast-main">
+              <div className="toast-title">{toast.title}</div>
+              {toast.desc && <div className="toast-desc">{toast.desc}</div>}
+            </div>
+            <button className="toast-close" type="button" onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}><Icon name="x" /></button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

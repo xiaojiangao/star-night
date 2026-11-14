@@ -26,7 +26,8 @@
 - 项目导出/导入：规则、记忆、Run 轨迹、文档清单；默认排除敏感记忆与绝对路径，导入去重。CLI：`export` / `import`。
 - 打开项目对话框记录最近 8 个项目；「未找到」提供换关键词/项目范围/更新索引三个快捷动作。
 - 安全层：PolicyEngine / EgressPolicy 显式化；文件证据带 `authority=file`、`trust=untrusted-content`；注入检测（忽略指令/上传密钥/执行命令）降权 30% 并在 Prompt/UI 标注。
-- 测试：`npm test` → **57/57 通过**（文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1）。
+- React 19 + TypeScript + Vite 渲染层已落地并设为默认 `/`；旧渲染层保留在 `/legacy`。`npm start` / `npm run desktop` 会先构建渲染层。
+- 测试：`npm test` → **58/58 通过**（文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -58,7 +59,8 @@ src/core/agent-runtime.js 单 Agent：预算、agent_runs、契约编排
 src/core/runtime.js    提问垂直切片编排
 src/cli.js             index / ask / runs / trace / doctor
 src/server.js          本地 HTTP API + 静态外壳
-src/web/               PRD §5.1 工作台：三栏、标签预览、划词、证据包、Trace、任务抽屉
+renderer/              React 19 + TypeScript + Vite：三栏、预览、流式对话、记忆/规则/设置、搜索
+src/web/               旧渲染层与共享样式；React 构建输出在 src/web/react/（gitignored）
 desktop/main.js        Electron 主进程：本地服务 + 窗口 + typed IPC
 desktop/preload.cjs    最小 contextBridge（getInfo / chooseFolder）
 desktop/ipc.js         IPC 纯函数：文件夹归一化、origin 校验、应用信息
@@ -117,8 +119,8 @@ node --no-warnings src/cli.js trace <runId> .
 ## 下一步（按优先级）
 
 1. **M0-A 收口**
-   - React 渲染层迁移与桌面打包 / 签名（Electron 壳与 typed IPC 已落地，渲染层仍是现有工作台代码）。
-   - 完整 Interaction 状态机（流式、澄清、轮次恢复）属于 M1；自动记忆提取与会话摘要同理。
+   - 桌面安装包 / 自动更新 / 签名；ARCH-01/03/04/05/06/08/09、STATE-01、CTX-03、DBW-01 等门禁条目补齐。
+   - 完整 Interaction 状态机（澄清、断线续传）属于 M1；自动记忆提取与会话摘要同理。
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性**：DatabaseWriter 单写者、Job 状态机、Run/Step 检查点、状态回放、崩溃恢复、Transactional Outbox、`sync_ops`、所有权 ticket 骨架。
@@ -127,7 +129,7 @@ node --no-warnings src/cli.js trace <runId> .
 
 ## 尚未完成 / 有意不做
 
-- React 渲染层迁移、桌面安装包 / 自动更新 / 签名。
+- 桌面安装包 / 自动更新 / 签名。
 - 完整 Interaction 状态机、自动记忆提取、多 Agent 拓扑。
 - 向量检索、OCR、Office 解析、1000 文件样本中的 PDF 与 UI 端计时。
 - 完整 PolicyEngine（M0-C）、外部工具对接、云端 Provider。

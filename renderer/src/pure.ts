@@ -1,0 +1,283 @@
+const MD_EXT = new Set(['md', 'markdown', 'mdx']);
+const TEXT_EXT = new Set(['txt', 'log', 'rst', 'adoc', 'org', 'tex']);
+const CODE_EXT = new Set([
+  'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'svelte', 'astro',
+  'json', 'jsonc', 'yaml', 'yml', 'toml', 'ini', 'conf', 'css', 'scss', 'less',
+  'html', 'htm', 'xml', 'svg', 'sql', 'py', 'go', 'rs', 'java', 'kt', 'kts',
+  'c', 'h', 'cpp', 'hpp', 'cc', 'cs', 'rb', 'php', 'swift', 'sh', 'bash',
+  'zsh', 'ps1', 'lua', 'gradle', 'proto',
+]);
+const TABLE_EXT = new Set(['csv', 'tsv']);
+const PDF_EXT = new Set(['pdf']);
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char] as string));
+}
+
+export function basename(rel: string): string {
+  return rel.split('/').pop() || rel;
+}
+
+export function extOf(rel: string): string {
+  const name = basename(rel);
+  const index = name.lastIndexOf('.');
+  return index >= 0 ? name.slice(index + 1).toLowerCase() : '';
+}
+
+export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf';
+
+export function kindOf(rel: string): FileKind {
+  const ext = extOf(rel);
+  if (MD_EXT.has(ext)) return 'md';
+  if (TABLE_EXT.has(ext)) return 'table';
+  if (PDF_EXT.has(ext)) return 'pdf';
+  if (CODE_EXT.has(ext)) return 'code';
+  if (TEXT_EXT.has(ext)) return 'text';
+  return 'text';
+}
+
+export function iconFor(rel: string): string {
+  return {
+    md: 'file-text', table: 'table', pdf: 'pdf', code: 'code', text: 'file-text',
+  }[kindOf(rel)] || 'file';
+}
+
+export function iconClass(rel: string): string {
+  return {
+    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', code: 'ft-code', text: '',
+  }[kindOf(rel)] || '';
+}
+
+export function formatBytes(size: number | undefined): string {
+  if (!Number.isFinite(size)) return '';
+  if (size! < 1024) return `${size} B`;
+  if (size! < 1024 * 1024) return `${(size! / 1024).toFixed(1)} KB`;
+  return `${(size! / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function formatTime(ms?: number | null): string {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function parseLocator(locator?: string | null): { page: number | null; start: number | null; end: number | null } {
+  if (!locator) return { page: null, start: null, end: null };
+  const page = /^p(\d+)$/.exec(locator);
+  if (page) return { page: Number(page[1]), start: null, end: null };
+  const range = /^(\d+)-(\d+)$/.exec(locator);
+  if (range) return { page: null, start: Number(range[1]), end: Number(range[2]) };
+  const single = /^(\d+)$/.exec(locator);
+  if (single) return { page: null, start: Number(single[1]), end: Number(single[1]) };
+  return { page: null, start: null, end: null };
+}
+
+export function formatLocator(locator?: string | null): string {
+  if (!locator) return '';
+  if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
+  return `第 ${locator.replace('-', '–')} 行`;
+}
+
+export function renderInlineMarkdown(text: string): string {
+  let html = escapeHtml(text);
+  const codes: string[] = [];
+  html = html.replace(/`([^`]+)`/g, (_match, code: string) => {
+    codes.push(code);
+    return `\u0000${codes.length - 1}\u0000`;
+  });
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  html = html.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_m, label: string, href: string) => (
+    `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`
+  ));
+  html = html.replace(/\u0000(\d+)\u0000/g, (_m, index: string) => (
+    `<code>${escapeHtml(codes[Number(index)])}</code>`
+  ));
+  return html;
+}
+
+export function renderMarkdown(text: string): string {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const lineNo = i + 1;
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    const fence = /^\s*(```|~~~)/.exec(line);
+    if (fence) {
+      const marker = fence[1];
+      const start = lineNo;
+      i += 1;
+      const buffer: string[] = [];
+      while (i < lines.length && !lines[i].trim().startsWith(marker)) {
+        buffer.push(lines[i]);
+        i += 1;
+      }
+      i += 1;
+      out.push(`<pre data-line="${start}" data-end="${start + buffer.length + 1}"><code>${escapeHtml(buffer.join('\n'))}</code></pre>`);
+      continue;
+    }
+
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      out.push(`<h${level} data-line="${lineNo}" data-end="${lineNo}">${renderInlineMarkdown(heading[2])}</h${level}>`);
+      i += 1;
+      continue;
+    }
+
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      out.push(`<hr data-line="${lineNo}" data-end="${lineNo}">`);
+      i += 1;
+      continue;
+    }
+
+    if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const start = lineNo;
+      const split = (row: string) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|');
+      const header = split(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) {
+        rows.push(split(lines[i]));
+        i += 1;
+      }
+      out.push(`<table data-line="${start}" data-end="${start + rows.length + 1}">
+        <thead><tr>${header.map((cell) => `<th>${renderInlineMarkdown(cell.trim())}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell.trim())}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>`);
+      continue;
+    }
+
+    if (/^\s*>\s?/.test(line)) {
+      const start = lineNo;
+      const buffer: string[] = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        buffer.push(lines[i].replace(/^\s*>\s?/, ''));
+        i += 1;
+      }
+      out.push(`<blockquote data-line="${start}" data-end="${start + buffer.length - 1}"><p>${buffer.map(renderInlineMarkdown).join('<br>')}</p></blockquote>`);
+      continue;
+    }
+
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const ordered = /^\s*\d+/.test(line);
+      const start = lineNo;
+      const items: string[] = [];
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+        i += 1;
+      }
+      const tag = ordered ? 'ol' : 'ul';
+      out.push(`<${tag} data-line="${start}" data-end="${start + items.length - 1}">${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</${tag}>`);
+      continue;
+    }
+
+    const start = lineNo;
+    const buffer: string[] = [];
+    while (
+      i < lines.length
+      && lines[i].trim()
+      && !/^\s*(#{1,6}\s|```|~~~|\||>\s?|([-*+]|\d+[.)])\s+)/.test(lines[i])
+      && !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i])
+    ) {
+      buffer.push(lines[i]);
+      i += 1;
+    }
+    if (!buffer.length) {
+      buffer.push(lines[i]);
+      i += 1;
+    }
+    out.push(`<p data-line="${start}" data-end="${start + buffer.length - 1}">${buffer.map(renderInlineMarkdown).join('<br>')}</p>`);
+  }
+  return out.join('\n');
+}
+
+const CODE_PATTERN = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(import|from|export|default|const|let|var|function|return|if|else|for|of|in|while|new|throw|try|catch|class|extends|implements|interface|type|public|private|readonly|async|await|yield|switch|case|break|continue|typeof|instanceof|this|super|static|get|set|delete|void|enum|namespace|declare|require|module|package)\b|\b(\d+(?:\.\d+)?)\b/g;
+
+export function highlightCodeLine(line: string): string {
+  CODE_PATTERN.lastIndex = 0;
+  let html = '';
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CODE_PATTERN.exec(line))) {
+    html += escapeHtml(line.slice(last, match.index));
+    const className = match[1]
+      ? 'tok-com'
+      : match[2] ? 'tok-str' : match[3] ? 'tok-key' : 'tok-num';
+    html += `<span class="${className}">${escapeHtml(match[0])}</span>`;
+    last = match.index + match[0].length;
+  }
+  html += escapeHtml(line.slice(last));
+  return html || ' ';
+}
+
+export function renderLineRows(content: string, locator?: string | null, kind: FileKind = 'text'): string {
+  const lines = content.split('\n');
+  const { start, end } = parseLocator(locator);
+  const LIMIT = 3000;
+  let from = 0;
+  let to = lines.length;
+  if (lines.length > LIMIT) {
+    if (start) {
+      from = Math.max(0, start - 150);
+      to = Math.min(lines.length, (end || start) + 150);
+    } else {
+      to = LIMIT;
+    }
+  }
+  const rows: string[] = [];
+  for (let i = from; i < to; i += 1) {
+    const lineNo = i + 1;
+    const hit = start && lineNo >= start && lineNo <= (end || start);
+    const text = kind === 'code' ? highlightCodeLine(lines[i]) : (escapeHtml(lines[i]) || ' ');
+    rows.push(`<div class="sn-line${hit ? ' hit' : ''}" data-line="${lineNo}"><span class="sn-no">${lineNo}</span><span class="sn-text">${text}</span></div>`);
+  }
+  const head = from > 0 ? `<div class="sn-truncated">上文还有 ${from} 行未显示。</div>` : '';
+  const tail = to < lines.length ? `<div class="sn-truncated">下文还有 ${lines.length - to} 行未显示。</div>` : '';
+  return `<div class="sn-code">${head}${rows.join('')}${tail}</div>`;
+}
+
+export function renderTable(content: string, ext: string): string {
+  const delimiter = ext === 'tsv' ? '\t' : ',';
+  const rows = content.split('\n').filter(Boolean).slice(0, 400)
+    .map((line) => line.split(delimiter).map((cell) => cell.trim()));
+  return `<div class="table-shell"><div class="table-scroll"><table class="data-table"><tbody>${rows
+    .map((row, index) => `<tr>${row.map((cell) => `<${index === 0 ? 'th' : 'td'}>${escapeHtml(cell)}</${index === 0 ? 'th' : 'td'}>`).join('')}</tr>`)
+    .join('')}</tbody></table></div></div>`;
+}
+
+export function renderPdf(pages: { page: number; text: string }[], locator?: string | null): string {
+  const { page } = parseLocator(locator);
+  return pages.map((item) => `
+    <section class="sn-pdf-page${page === item.page ? ' hit' : ''}" data-page="${item.page}">
+      <div class="sn-page-no">第 ${item.page} 页</div>
+      <div class="sn-pdf-text">${escapeHtml(item.text.trim())}</div>
+    </section>`).join('');
+}
+
+export function linkifyCitations(html: string): string {
+  return html.replace(/\[([^[\]<>]+?):(p\d+|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
+    if (/^E\d+$/.test(file)) return match;
+    return `<button class="cite" type="button" data-file="${escapeHtml(file)}" data-locator="${escapeHtml(locator)}" title="打开原文">${file}:${locator}</button>`;
+  });
+}
+
+export const VERIFY_LABELS: Record<string, string> = {
+  verified: '已验证',
+  partial: '部分验证',
+  failed: '未通过验证',
+  not_found: '证据不足',
+};
+
+export const FILE_TYPE_LABEL: Record<FileKind, string> = {
+  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', text: '文本',
+};

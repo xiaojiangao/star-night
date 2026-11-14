@@ -13,11 +13,11 @@
 | L0 文档契约 | `docs/*.md` | ✅ 可自动验证 | 章节、数据表、需求覆盖、过期结论检查 |
 | L1 原型交互 | `prototype/` | ✅ 可自动验证 | 无控制台错误、预览、划词、引用、任务抽屉、主题 |
 | L2 单元 | 分块 / 检索 / 引用 / 验证 / 记忆 / 调度 | 🟡 部分实现 | M0-A 的分块、FTS、引用展开、逐字核验、四个契约、显式记忆与单 Agent 已覆盖；自动记忆提取与调度未实现 |
-| L3 集成 | SQLite / Provider Mock / Web 外壳 / 队列 / Agent / 双设备同步 | 🟡 部分实现 | M0-A 的 SQLite、Ollama/Mock、本地 HTTP、后台索引 Worker、持久化 jobs、三栏工作台、ToolGateway 审计与 Electron 主进程 / typed IPC 已跑通；暂停/恢复、单写者与同步未实现 |
+| L3 集成 | SQLite / Provider Mock / Web 外壳 / 队列 / Agent / 双设备同步 | 🟡 部分实现 | M0-A 的 SQLite、Ollama/Mock、本地 HTTP、后台索引 Worker、持久化 jobs、React 19 工作台、ToolGateway 审计与 Electron 主进程 / typed IPC 已跑通；暂停/恢复、单写者与同步未实现 |
 | L4 E2E | 真实项目全流程 | ⬜ 待实现 | 需要打包后的应用 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0-A 最小运行时**（`src/`：SQLite FTS5 + Ollama/Mock + 后台索引 Worker + 按 PRD §5.1 还原的本地工作台 + Electron 主进程 / typed IPC + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 + Memory 内核 + 单 Agent）。M0-A 已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 L2/L3 自动化测试。ToolGateway 已具备白名单、工作区路径限制、写入审批令牌、外网默认关闭与 `tool_calls` 审计；PolicyEngine / EgressPolicy、来源标注与注入检测已落地；索引可取消、任务持久化并在重启后标记 interrupted；1000 文件含 PDF 的规模与 UI 计时已通过；会话可从 Run 日志恢复；回答支持 SSE 流式与中途停止；显式记忆可保存、去重、冲突提示、检索注入与导出。React 渲染层迁移、桌面打包 / 签名、完整 Interaction 状态机（澄清 / 断线续传）、自动记忆提取与多 Agent 仍未完成。并发、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0-A 最小运行时**（`src/` + `renderer/`：SQLite FTS5 + Ollama/Mock + 后台索引 Worker + React 19 / TypeScript / Vite 工作台 + Electron 主进程 / typed IPC + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 + Memory 内核 + 单 Agent）。M0-A 已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 L2/L3 自动化测试。ToolGateway 已具备白名单、工作区路径限制、写入审批令牌、外网默认关闭与 `tool_calls` 审计；PolicyEngine / EgressPolicy、来源标注与注入检测已落地；索引可取消、任务持久化并在重启后标记 interrupted；1000 文件含 PDF 的规模与 UI 计时已通过；会话可从 Run 日志恢复；回答支持 SSE 流式与中途停止；显式记忆可保存、去重、冲突提示、检索注入与导出。React 渲染层已设为默认（旧渲染层保留在 `/legacy`）；桌面打包 / 签名、完整 Interaction 状态机（澄清 / 断线续传）、自动记忆提取与多 Agent 仍未完成。并发、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -374,7 +374,7 @@ npm run test:quality
 | M5 | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
 | M6（预留，不排期） | COL-01～09、COMM-01～12 仅做设计评审；不进入 v0.1 门禁，不承诺实现时间 |
 
-> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs`）。Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核与单 Agent 已落地；React 渲染层迁移、桌面打包与 KB-01 的 PDF/UI 计时仍未完成，因此 M0-A 整条门禁**不标绿**。
+> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核与单 Agent 已落地；桌面打包 / 签名、ARCH/DBW 门禁条目仍未完成，因此 M0-A 整条门禁**不标绿**。
 
 ## 6. 验收证据
 

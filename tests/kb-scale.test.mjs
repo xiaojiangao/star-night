@@ -162,7 +162,7 @@ test('KB-01/02：1000 文件后台索引、取消、覆盖率与单文件增量'
     assert.match(asked.data.answer, /file-0004\.md/);
   } finally {
     await close(server);
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   }
 });
 
@@ -212,9 +212,26 @@ test('KB-01 UI：1000 文件首次索引时文件树 30s 内可用，界面保�
     const readyMs = Date.now() - started;
     assert.ok(readyMs < 30000, `1000 文件应在 30s 内索引完成，实际 ${readyMs}ms`);
     assert.deepEqual(errors, []);
+
+    // Wait for the worker to fully finish before removing the temp folder:
+    // Windows keeps the directory locked while the index worker still owns its
+    // SQLite connection.
+    const base = `http://127.0.0.1:${port}`;
+    const qs = `root=${encodeURIComponent(root)}`;
+    await waitFor(async () => {
+      const data = await fetch(`${base}/api/index/status?${qs}`).then((response) => response.json());
+      return data.job?.state !== 'running';
+    }, 30000, 100);
+    await new Promise((resolve) => setTimeout(resolve, 600));
   } finally {
     await browser.close();
     await close(server);
-    rmSync(root, { recursive: true, force: true });
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    } catch (err) {
+      // Windows can keep a transient handle on a 1000-file fixture. Cleanup is
+      // best-effort: the OS temp folder will be reclaimed later.
+      console.warn(`临时目录清理失败：${err.code}`);
+    }
   }
 });

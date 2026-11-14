@@ -1,0 +1,167 @@
+export interface ProjectFile {
+  rel_path: string;
+  ext: string;
+  size: number;
+  mtime: number;
+  index_status: string;
+  index_error: string | null;
+  chunk_count: number;
+}
+
+export interface RunRow {
+  id: string;
+  question: string;
+  model: string;
+  status: string;
+  started_at: number;
+  finished_at: number | null;
+}
+
+export interface IndexJob {
+  state: string;
+  progress?: { index?: number; total?: number; file?: string | null };
+  stats?: {
+    files: number;
+    chunks: number;
+    errors: number;
+    indexed: number;
+    skipped: number;
+    removed: number;
+  } | null;
+  error?: string | null;
+  startedAt?: number;
+  finishedAt?: number | null;
+}
+
+export interface ProjectSummary {
+  root: string;
+  name: string;
+  dbPath?: string;
+  rules?: boolean;
+  counts: { files: number; ready: number; chunks: number };
+  indexJob: IndexJob | null;
+  latestJob: IndexJob | null;
+  files: ProjectFile[];
+  runs: RunRow[];
+}
+
+export interface Evidence {
+  evidenceId: string;
+  chunkId: string;
+  file: string;
+  locator: string;
+  page?: number | null;
+  startLine?: number | null;
+  endLine?: number | null;
+  heading?: string | null;
+  quote: string;
+  rank?: number;
+  injection?: { suspicious: boolean; matches: { id: string; excerpt: string }[] } | null;
+  provenance?: { trust?: string } | null;
+}
+
+export interface Citation {
+  evidenceId: string;
+  chunkId: string;
+  file: string;
+  locator: string;
+  quote: string;
+  supported: boolean;
+  reason?: string | null;
+}
+
+export interface AskResult {
+  runId: string;
+  answer: string;
+  citations: Citation[];
+  verification: { status: string; reasons?: string[] };
+  evidence: Evidence[];
+  model?: string;
+  memories?: { id: string; type: string; content: string }[];
+  searched?: { scope: string; keywords: string[] };
+  pending?: boolean;
+  message?: string;
+}
+
+export interface FileContent {
+  type: 'text' | 'pdf';
+  content?: string;
+  pages?: { page: number; text: string }[];
+  error?: string;
+}
+
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    headers: { 'content-type': 'application/json' },
+    ...options,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((data as { error?: string }).error || `请求失败（HTTP ${response.status}）`);
+  }
+  return data as T;
+}
+
+export async function requestAskStream(
+  payload: Record<string, unknown>,
+  onToken: (delta: string) => void,
+  onPending: (message: string) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<AskResult> {
+  const response = await fetch('/api/ask/stream', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const type = response.headers.get('content-type') || '';
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error || `请求失败（HTTP ${response.status}）`);
+  }
+  if (!type.includes('text/event-stream')) {
+    const data = await response.json().catch(() => ({}));
+    if ((data as { pending?: boolean }).pending) {
+      await onPending((data as { message?: string }).message || '正在建立索引…');
+      return requestAskStream(payload, onToken, onPending, signal);
+    }
+    return data as AskResult;
+  }
+
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let result: AskResult | null = null;
+  let failure: string | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let separator = buffer.indexOf('\n\n');
+    while (separator >= 0) {
+      const block = buffer.slice(0, separator);
+      buffer = buffer.slice(separator + 2);
+      separator = buffer.indexOf('\n\n');
+      let event = 'message';
+      const dataLines: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) continue;
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(dataLines.join('\n'));
+      } catch {
+        continue;
+      }
+      if (event === 'token') onToken(String(parsed.delta || ''));
+      else if (event === 'done') result = parsed as unknown as AskResult;
+      else if (event === 'error') failure = String(parsed.error || '生成失败');
+    }
+  }
+  if (failure) throw new Error(failure);
+  if (!result) throw new Error('流式回答未正常结束。');
+  return result;
+}

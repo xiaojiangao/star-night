@@ -12,11 +12,18 @@
 
 ### 1. M0-A 本地问答（真实索引与模型）
 
-要求 Node 24+（使用内置 `node:sqlite`）。运行时没有业务依赖；只有桌面壳需要安装 Electron。
+要求 Node 24+（使用内置 `node:sqlite`）。渲染层是 React 19 + TypeScript + Vite；首次运行需要安装开发依赖。
 
 ```bash
+npm install             # React/Vite 构建链 + Electron
 npm run doctor          # 检查 FTS5 与 Ollama
-npm start               # 启动本地 Web 工作台：http://127.0.0.1:4173
+npm start               # 构建 React 渲染层并启动：http://127.0.0.1:4173
+```
+
+`npm start` 会先 `build:renderer`，然后由本地服务把 React 工作台挂在 `/`。旧渲染层保留在 `/legacy`，没有安装依赖时可用：
+
+```bash
+npm run start:legacy    # 零依赖启动旧工作台
 ```
 
 桌面端（Electron 45 + 原生文件夹选择 + typed IPC）：
@@ -26,7 +33,7 @@ npm install             # 只安装 Electron 开发依赖
 npm run desktop
 ```
 
-桌面端由主进程启动同一个本地 HTTP 服务，窗口通过 `contextIsolation + sandbox` 加载工作台；preload 只暴露 `getInfo`、`chooseFolder` 与最小化 / 最大化 / 关闭五个 IPC 通道。渲染层仍是现有工作台代码，React 迁移未完成。
+桌面端由主进程启动同一个本地 HTTP 服务，窗口通过 `contextIsolation + sandbox` 加载 React 工作台；preload 只暴露 `getInfo`、`chooseFolder`、最小化 / 最大化 / 关闭与菜单事件。`npm run desktop` 会先构建渲染层。
 
 > 选 Electron 45 而不是最低要求的 33：Electron 33 内置 Node 20，没有 `node:sqlite`；45 内置 Node 24，可直接复用现有 SQLite/FTS5 运行时。设计与架构契约不变。
 
@@ -124,13 +131,14 @@ open prototype/index.html
 
 ### 桌面壳与 IPC
 
+- 前端：React 19 + TypeScript + Vite（`renderer/`），构建输出 `src/web/react/`，默认挂在 `/`；旧渲染层保留在 `/legacy`。
 - Electron 主进程启动本地服务（随机 loopback 端口），窗口只加载该 origin。
 - `webPreferences`：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
 - preload 通过 `contextBridge` 暴露最小 API：`getInfo()`、`chooseFolder()`、`minimize()`、`toggleMaximize()`、`close()`；IPC handler 校验 sender origin。
 - 桌面端「打开项目」可直接调用系统文件夹选择器；浏览器端保留路径输入。
 - 原生菜单与快捷键：打开项目 `Ctrl+O`、命令面板 `Ctrl+K`、新会话 `Ctrl+N`、切换主题 `Ctrl+Shift+L`、任务队列 `Ctrl+Shift+T`。
 - 单实例锁：再次启动会聚焦已有窗口，不会开第二个应用实例。
-- React 渲染层迁移与打包（安装包 / 自动更新 / 签名）尚未完成。
+- 桌面安装包 / 自动更新 / 签名尚未完成。
 
 ### 记忆与单 Agent
 
@@ -260,7 +268,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 57/57：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
+npm test              # 58/58：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -271,7 +279,9 @@ npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
 npm run test:watch    # 文件监听触发增量索引、忽略目录与临时文件
 npm run test:api      # 索引 / 提问 / Trace / 文件回跳 / 路径限制 / 工具边界
-npm run test:web      # 真实浏览器走完 UI 全链路
+npm run test:web      # 真实浏览器走完 React 工作台全链路
+npm run test:react    # React 路由 /react 的独立核心链路
+npm run build:renderer # 构建 React 渲染层
 ```
 
 - 文档契约检查：必需文档、关键章节、数据表字段、需求覆盖、过期结论。
@@ -286,7 +296,7 @@ npm run test:web      # 真实浏览器走完 UI 全链路
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复与 Electron 桌面壳 + typed IPC，但不代表完整 M0-A 门禁已经全绿。渲染层仍是现有工作台代码，尚未迁移到 React；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
+> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复，但不代表完整 M0-A 门禁已经全绿（ARCH/DBW 等条目仍为 🟡）。安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 
@@ -340,6 +350,7 @@ startnight/
 │  ├─ api.test.mjs              # 本地 HTTP API
 │  ├─ web.test.mjs              # 浏览器 UI 全链路
 │  └─ helpers/browser.mjs       # Edge/Chrome CDP 启动与等待
+├─ renderer/                    # React 19 + TypeScript + Vite 渲染层
 ├─ desktop/                     # Electron 主进程、preload、typed IPC 与测试辅助
 ├─ prototype/                   # 可点击交互原型（纯 HTML/JS）
 └─ package.json                 # 运行时零业务依赖；Electron 仅桌面端 devDependency
@@ -349,7 +360,7 @@ startnight/
 
 实现基线是 `docs/KERNEL_ARCHITECTURE_V1.3.md`；`docs/KERNEL_ARCHITECTURE_V1.4.md` 只预留多人协作与通讯中枢、已冻结，不改变 M0–M5：
 
-1. **M0-A 收口**：React 渲染层迁移、桌面打包与签名、PDF 样本与 UI 计时补齐、KB-01～04 完整验收。
+1. **M0-A 收口**：桌面安装包 / 自动更新 / 签名；ARCH/DBW 门禁条目补齐；KB-01～04 保持绿。
 2. **M0-B 可靠性**：全系统唯一 `DatabaseWriter`、Job 状态机、完整 Run/Step 检查点、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架。
 3. **M0-C 安全封口**：PolicyEngine、执行入口授权、`DataProvenance`、`EgressPolicy`、消息幂等、架构 lint、故障注入。
 4. **M1 记忆与交互**：向量/混合检索、claim-level 证据、记忆关系 / 反馈 / 删除语义、澄清、会话状态机与流式引用。

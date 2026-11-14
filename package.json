@@ -23,9 +23,23 @@
     "desktop": "electron desktop/main.js",
     "test:watch": "node --no-warnings --test tests/watcher.test.mjs",
     "test:security": "node --no-warnings --test tests/security.test.mjs",
-    "test:transfer": "node --no-warnings --test tests/transfer.test.mjs"
+    "test:transfer": "node --no-warnings --test tests/transfer.test.mjs",
+    "build:renderer": "vite build",
+    "dev:renderer": "vite",
+    "pretest": "npm run build:renderer",
+    "test:react": "node --no-warnings --test tests/react.test.mjs",
+    "prestart": "npm run build:renderer",
+    "predesktop": "npm run build:renderer",
+    "start:legacy": "node --no-warnings src/server.js"
   },
   "devDependencies": {
-    "electron": "^45.3.2"
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
   }
 }

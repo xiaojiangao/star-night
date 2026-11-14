@@ -69,6 +69,19 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
     return;
   }
   const { evaluate, errors } = browser;
+  const setTextValue = async (selector, value) => {
+    await evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(selector)});
+      const proto = field instanceof window.HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  };
 
   const layout = await evaluate(`(() => ({
     rail: !!document.querySelector('.rail'),
@@ -123,10 +136,16 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await evaluate('document.querySelector("#rootDialog").close()');
 
   // Content search in the command palette opens the cited location.
+  await evaluate('document.querySelector("#commandTrigger").click()');
+  await waitFor(
+    () => evaluate('!!document.querySelector("#paletteInput")'),
+    5000,
+    50,
+  );
   await evaluate(`(() => {
-    document.querySelector('#commandTrigger').click();
     const input = document.querySelector('#paletteInput');
-    input.value = '支付回调';
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '支付回调');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
   })()`);
@@ -181,20 +200,33 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await waitFor(() => evaluate('document.querySelector("#statusModel").textContent.includes("Mock")'), 5000, 50);
 
   // Save a project memory through the palette → memory dialog.
+  await evaluate('document.querySelector("#commandTrigger").click()');
+  await waitFor(
+    () => evaluate(`[...document.querySelectorAll('.palette-item')]
+      .some((node) => node.textContent.includes('项目记忆'))`),
+    5000,
+    50,
+  );
   await evaluate(`(() => {
-    document.querySelector('#commandTrigger').click();
     const item = [...document.querySelectorAll('.palette-item')]
       .find((node) => node.textContent.includes('项目记忆'));
-    item?.click();
-    return !!item;
+    item.click();
+    return true;
   })()`);
   await waitFor(() => evaluate('document.querySelector("#memoryDialog").open'), 5000, 50);
   await evaluate(`(() => {
-    document.querySelector('#memoryContent').value = '项目约定：支付回调验签使用 HMAC-SHA256。';
-    document.querySelector('#memoryType').value = 'decision';
-    document.querySelector('#memorySaveBtn').click();
+    const textarea = document.querySelector('#memoryContent');
+    const textSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    textSetter.call(textarea, '项目约定：支付回调验签使用 HMAC-SHA256。');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    const select = document.querySelector('#memoryType');
+    const selectSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+    selectSetter.call(select, 'decision');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   })()`);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  await evaluate('document.querySelector("#memorySaveBtn").click()');
   await waitFor(
     () => evaluate('document.querySelectorAll("#memoryList .sn-memory-row").length >= 1'),
     8000,
@@ -202,13 +234,8 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   );
   await evaluate('document.querySelector("#memoryDialog").close()');
 
-  await evaluate(`(() => {
-    const input = document.querySelector('#composerInput');
-    input.value = '支付回调怎么验签？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#sendBtn').click();
-    return true;
-  })()`);
+  await setTextValue('#composerInput', '支付回调怎么验签？');
+  await evaluate('document.querySelector("#sendBtn").click()');
 
   await waitFor(
     () => evaluate('!!document.querySelector(".verify-badge.verified")'),
@@ -247,13 +274,8 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await evaluate('document.querySelector("#memoryDialog").close()');
 
   // "记住：..." in chat writes a memory without calling the model.
-  await evaluate(`(() => {
-    const input = document.querySelector('#composerInput');
-    input.value = '记住：支付回调统一使用 HMAC-SHA256。';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#sendBtn').click();
-    return true;
-  })()`);
+  await setTextValue('#composerInput', '记住：支付回调统一使用 HMAC-SHA256。');
+  await evaluate('document.querySelector("#sendBtn").click()');
   await waitFor(
     () => evaluate(`[...document.querySelectorAll('.msg.assistant .msg-body')]
       .some((node) => node.textContent.includes('已记住'))`),
@@ -270,29 +292,22 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await evaluate('document.querySelector("#memoryDialog").close()');
 
   // A not-found answer offers retry actions with the searched keywords.
-  await evaluate(`(() => {
-    const input = document.querySelector('#composerInput');
-    input.value = '量子引力在火星上的测量结果是什么？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#sendBtn').click();
-    return true;
-  })()`);
+  await setTextValue('#composerInput', '量子引力在火星上的测量结果是什么？');
+  await evaluate('document.querySelector("#sendBtn").click()');
   await waitFor(
     () => evaluate('!!document.querySelector(".sn-suggestions")'),
     15000,
     100,
   );
-  const keywordValue = await evaluate(`(() => {
-    document.querySelector('.sn-suggestions [data-suggestion=keywords]').click();
-    return document.querySelector('#composerInput').value;
-  })()`);
+  await evaluate('document.querySelector(".sn-suggestions [data-suggestion=keywords]").click()');
+  await waitFor(
+    () => evaluate('(document.querySelector("#composerInput").value || "").trim().length > 0'),
+    3000,
+    50,
+  );
+  const keywordValue = await evaluate('document.querySelector("#composerInput").value');
   assert.ok(keywordValue.trim().length > 0, '“换个关键词”应填入检索词');
-  await evaluate(`(() => {
-    const input = document.querySelector('#composerInput');
-    input.value = '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  })()`);
+  await setTextValue('#composerInput', '');
 
   // Clicking a citation opens the source and highlights the cited block.
   await evaluate('document.querySelector(".msg.assistant .cite[data-file]").click()');

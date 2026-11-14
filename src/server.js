@@ -28,6 +28,7 @@ import { exportProject, importProject } from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
+const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
 const modelRouter = createDefaultRouter();
@@ -204,6 +205,16 @@ function updateJobRow(db, job, { status, progress, stats, error } = {}) {
   }
 }
 
+function closeJobDb(job) {
+  if (!job.db) return;
+  try {
+    job.db.close();
+  } catch {
+    // already closed
+  }
+  job.db = null;
+}
+
 function startIndexJob(root, projectId = null) {
   const running = indexJobs.get(root);
   if (running?.state === 'running') return running;
@@ -260,6 +271,7 @@ function startIndexJob(root, projectId = null) {
         progress: job.progress,
         stats: job.stats,
       });
+      closeJobDb(job);
       return;
     }
     if (message.type === 'error') {
@@ -267,6 +279,7 @@ function startIndexJob(root, projectId = null) {
       job.error = message.error;
       job.finishedAt = Date.now();
       updateJobRow(job.db, job, { status: 'error', error: job.error });
+      closeJobDb(job);
     }
   });
 
@@ -285,14 +298,7 @@ function startIndexJob(root, projectId = null) {
       job.finishedAt = Date.now();
       updateJobRow(job.db, job, { status: 'error', error: job.error });
     }
-    if (job.db) {
-      try {
-        job.db.close();
-      } catch {
-        // already closed
-      }
-      job.db = null;
-    }
+    closeJobDb(job);
   });
 
   return job;
@@ -457,14 +463,7 @@ async function handleIndexCancel(url, req, res) {
     // Worker may have already exited between the state check and terminate().
   }
   job.worker = null;
-  if (job.db) {
-    try {
-      job.db.close();
-    } catch {
-      // already closed
-    }
-    job.db = null;
-  }
+  closeJobDb(job);
   return sendJson(res, 200, { job: publicJob(job) });
 }
 
@@ -968,11 +967,50 @@ async function handleModels(url, res) {
 
 const STATIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/legacy', ['index.html', 'text/html; charset=utf-8']],
+  ['/legacy/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
 ]);
+
+const ASSET_TYPES = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8',
+};
+
+function serveReact(pathname, res) {
+  if (pathname === '/' || pathname === '/react' || pathname === '/react/') {
+    const file = path.join(REACT_DIR, 'index.html');
+    if (!existsSync(file)) return false;
+    const body = readFileSync(file);
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-length': body.length,
+      'cache-control': 'no-store',
+    });
+    res.end(body);
+    return true;
+  }
+  if (!pathname.startsWith('/react/assets/')) return false;
+  const relative = pathname.slice('/react/'.length);
+  const absolute = path.resolve(REACT_DIR, relative);
+  const prefix = REACT_DIR.endsWith(path.sep) ? REACT_DIR : `${REACT_DIR}${path.sep}`;
+  if (!absolute.startsWith(prefix) || !existsSync(absolute)) return false;
+  const body = readFileSync(absolute);
+  res.writeHead(200, {
+    'content-type': ASSET_TYPES[path.extname(absolute).toLowerCase()] || 'application/octet-stream',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+  return true;
+}
 
 function serveStatic(pathname, res) {
   const entry = STATIC_FILES.get(pathname);
@@ -1047,6 +1085,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/ask/stream') {
     return handleAskStream(url, req, res);
+  }
+  if (req.method === 'GET' && serveReact(url.pathname, res)) {
+    return undefined;
   }
   if (req.method === 'GET' && serveStatic(url.pathname, res)) {
     return undefined;
