@@ -71,6 +71,7 @@ const PROVIDER_DEFAULTS: Record<string, string> = {
   ollama: 'qwen3:30b-a3b',
   anthropic: 'claude-opus-5-5',
   openai: 'gpt-4o-mini',
+  deepseek: 'deepseek-chat',
 };
 
 const MEMORY_STATUS_LABELS: Record<string, string> = {
@@ -234,6 +235,27 @@ export default function App() {
       return null;
     }
   }
+
+  useEffect(() => {
+    if (localStorage.getItem('startnight.provider')) return;
+    let cancelled = false;
+    api<{ providers: { name: string; label: string; configured: boolean; defaultModel?: string }[] }>('/api/providers')
+      .then((data) => {
+        if (cancelled) return;
+        const preferred = data.providers.find((item) => (
+          item.configured && (item.name === 'deepseek' || /DeepSeek/i.test(item.label))
+        ));
+        if (preferred) {
+          setProvider(preferred.name);
+          setSettingsProvider(preferred.name);
+          const nextModel = preferred.defaultModel || 'deepseek-chat';
+          setModel(nextModel);
+          setSettingsModel(nextModel);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!root) return;
@@ -2008,8 +2030,9 @@ export default function App() {
             >
               <option value="ollama">Ollama（本地）</option>
               <option value="mock">Mock（离线演示）</option>
-              <option value="anthropic">Anthropic Claude（云端，需 API Key）</option>
+              <option value="anthropic">Anthropic Claude / DeepSeek（兼容端点）</option>
               <option value="openai">OpenAI 兼容 / 本地 vLLM（需 Base URL 或 Key）</option>
+              <option value="deepseek">DeepSeek（DeepSeek API）</option>
             </select>
           </label>
           <label className="field">
@@ -2038,7 +2061,8 @@ export default function App() {
           </div>
           <p className="help-text">
             云端密钥只从服务端环境变量读取（<code>ANTHROPIC_API_KEY</code> /
-            <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code>），不会写入浏览器或项目数据库。
+            <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code> /
+            <code>DEEPSEEK_API_KEY</code>），不会写入浏览器或项目数据库。
           </p>
           <div className="sn-settings-facts">
             <div>项目：<code>{project?.root || '未打开'}</code></div>

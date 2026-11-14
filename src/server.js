@@ -71,13 +71,19 @@ const modelRouter = createDefaultRouter({
   localOnly: false,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
   anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL || '',
+  anthropicAuthToken: process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
+    || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
+      ? process.env.ANTHROPIC_AUTH_TOKEN || ''
+      : ''),
   openaiApiKey: process.env.OPENAI_API_KEY || '',
   openaiBaseUrl: process.env.OPENAI_BASE_URL || '',
+  deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
+  deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || '',
 });
 const roleRegistry = createRoleRegistry();
 const projects = createProjectStore();
 
-const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai']);
+const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai', 'deepseek']);
 
 function providerNameFor(value) {
   const name = String(value || 'ollama');

@@ -59,6 +59,7 @@ export class OpenAICompatibleTransport {
     timeoutMs = 180_000,
     maxTokens = 8000,
     fetchImpl = fetch,
+    providerName = 'openai',
   } = {}) {
     this.apiKey = apiKey;
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
@@ -66,7 +67,7 @@ export class OpenAICompatibleTransport {
     this.timeoutMs = timeoutMs;
     this.maxTokens = maxTokens;
     this.fetchImpl = fetchImpl;
-    this.name = 'openai';
+    this.name = providerName;
   }
 
   headers() {
@@ -86,9 +87,10 @@ export class OpenAICompatibleTransport {
       fetchImpl: this.fetchImpl,
       timeoutMs: this.timeoutMs,
       signal,
-      provider: 'openai',
+      provider: this.name,
     });
-    return parseOpenAIResponse(data);
+    const parsed = parseOpenAIResponse(data);
+    return { ...parsed, usage: { ...parsed.usage, provider: this.name } };
   }
 
   async *generateStream({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {
@@ -105,9 +107,9 @@ export class OpenAICompatibleTransport {
       fetchImpl: this.fetchImpl,
       timeoutMs: this.timeoutMs,
       signal,
-      provider: 'openai',
+      provider: this.name,
     });
-    let usage = { provider: 'openai', model: model || this.model };
+    let usage = { provider: this.name, model: model || this.model };
     for await (const event of readSseJson(response)) {
       const choice = event.choices?.[0];
       const delta = choice?.delta?.content;

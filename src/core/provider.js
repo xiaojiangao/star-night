@@ -246,9 +246,9 @@ export class AnthropicProvider {
 }
 
 export class OpenAICompatibleProvider {
-  constructor(options = {}) {
-    this.transport = new OpenAICompatibleTransport(options);
-    this.name = 'openai';
+  constructor({ providerName = 'openai', ...options } = {}) {
+    this.transport = new OpenAICompatibleTransport({ providerName, ...options });
+    this.name = providerName;
     this.model = this.transport.model;
   }
 
@@ -269,6 +269,7 @@ export function createProvider({
   model,
   timeoutMs,
   apiKey,
+  authToken,
   fetchImpl,
   maxTokens,
 } = {}) {
@@ -278,15 +279,26 @@ export function createProvider({
   }
   if (provider === 'anthropic') {
     return new AnthropicProvider({
-      baseUrl, model, timeoutMs, apiKey, fetchImpl, maxTokens,
+      baseUrl, model, timeoutMs, apiKey, authToken, fetchImpl, maxTokens,
     });
   }
   if (provider === 'openai') {
     return new OpenAICompatibleProvider({
-      baseUrl, model, timeoutMs, apiKey, fetchImpl, maxTokens,
+      baseUrl, model, timeoutMs, apiKey, authToken, fetchImpl, maxTokens,
     });
   }
-  throw new Error(`未知的 provider：${provider}（支持 mock / ollama / anthropic / openai）`);
+  if (provider === 'deepseek') {
+    return new OpenAICompatibleProvider({
+      providerName: 'deepseek',
+      baseUrl: baseUrl || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+      apiKey: apiKey || process.env.DEEPSEEK_API_KEY || '',
+      model: model || process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+      timeoutMs,
+      fetchImpl,
+      maxTokens,
+    });
+  }
+  throw new Error(`未知的 provider：${provider}（支持 mock / ollama / anthropic / openai / deepseek）`);
 }
 
 export async function listOllamaModels({ baseUrl = process.env.OLLAMA_HOST || DEFAULT_OLLAMA } = {}) {

@@ -80,7 +80,7 @@ test('M4：Anthropic 原生 fetch 请求/响应映射与错误分类', async () 
     (err) => err.code === 'PROVIDER_RATE_LIMIT' && err.status === 429,
   );
 
-  const noKey = new AnthropicTransport({ apiKey: '' });
+  const noKey = new AnthropicTransport({ apiKey: '', authToken: '' });
   await assert.rejects(
     () => noKey.generate({ prompt }),
     (err) => err.code === 'PROVIDER_AUTH',
@@ -161,6 +161,8 @@ test('M4：Provider 工厂与三 Provider 路由', async () => {
 
   const router = new ModelRouter({
     anthropicApiKey: 'k',
+    anthropicBaseUrl: 'https://api.anthropic.com',
+    anthropicModel: 'claude-opus-5-5',
     openaiApiKey: 'k2',
     localOnly: false,
   });
@@ -184,10 +186,92 @@ test('M4：Provider 工厂与三 Provider 路由', async () => {
   });
   assert.equal(localOpenAI.route({ provider: 'openai' }).locality, 'local');
   assert.throws(
-    () => new ModelRouter({ localOnly: false }).route({ provider: 'anthropic' }),
+    () => new ModelRouter({
+      localOnly: false,
+      anthropicApiKey: '',
+      anthropicAuthToken: '',
+      anthropicBaseUrl: '',
+    }).route({ provider: 'anthropic' }),
     (err) => err.code === 'CLOUD_NOT_CONFIGURED',
   );
   assert.ok(router.listProviders().find((item) => item.name === 'anthropic').configured);
   const { client } = router.create(claude);
   assert.equal(client.name, 'anthropic');
+});
+
+test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-chat', async () => {
+  let captured = null;
+  const provider = createProvider({
+    provider: 'deepseek',
+    apiKey: 'ds-key',
+    fetchImpl: async (url, init) => {
+      captured = { url, init };
+      return jsonResponse({
+        model: 'deepseek-chat',
+        choices: [{ message: { content: 'DeepSeek 回答。' } }],
+        usage: { prompt_tokens: 4, completion_tokens: 2 },
+      });
+    },
+  });
+  assert.equal(provider.name, 'deepseek');
+  const result = await provider.generate({
+    prompt,
+    evidence: [],
+  });
+  assert.equal(result.text, 'DeepSeek 回答。');
+  assert.equal(result.usage.provider, 'deepseek');
+  assert.equal(captured.url, 'https://api.deepseek.com/chat/completions');
+  assert.equal(captured.init.headers.authorization, 'Bearer ds-key');
+  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-chat');
+
+  const router = new ModelRouter({ deepseekApiKey: 'ds-key', localOnly: false });
+  const route = router.route({ provider: 'deepseek', confirmed: true });
+  assert.equal(route.provider, 'deepseek');
+  assert.equal(route.model, 'deepseek-chat');
+  assert.equal(route.locality, 'cloud');
+  assert.throws(
+    () => router.route({ provider: 'deepseek', sensitivity: 'L2' }),
+    (err) => err.code === 'CONFIRM_REQUIRED',
+  );
+  assert.throws(
+    () => new ModelRouter({ localOnly: false }).route({ provider: 'deepseek' }),
+    (err) => err.code === 'CLOUD_NOT_CONFIGURED',
+  );
+});
+
+test('M4：DeepSeek Anthropic 兼容端点使用 Bearer，模型自动归一', async () => {
+  let captured = null;
+  const transport = new AnthropicTransport({
+    baseUrl: 'https://api.deepseek.com/anthropic',
+    authToken: 'deepseek-token',
+    fetchImpl: async (url, init) => {
+      captured = { url, init };
+      return jsonResponse({
+        model: 'deepseek-chat',
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: 'ok' }],
+      });
+    },
+  });
+  assert.equal(transport.model, 'deepseek-chat');
+  await transport.generate({ prompt });
+  assert.equal(captured.url, 'https://api.deepseek.com/anthropic/v1/messages');
+  assert.equal(captured.init.headers.authorization, 'Bearer deepseek-token');
+  assert.equal(captured.init.headers['x-api-key'], undefined);
+  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-chat');
+
+  const router = new ModelRouter({
+    anthropicBaseUrl: 'https://api.deepseek.com/anthropic',
+    anthropicAuthToken: 'deepseek-token',
+    localOnly: false,
+  });
+  const route = router.route({
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    confirmed: true,
+  });
+  assert.equal(route.model, 'deepseek-chat');
+  const info = router.listProviders().find((item) => item.name === 'anthropic');
+  assert.equal(info.configured, true);
+  assert.match(info.label, /DeepSeek/);
 });

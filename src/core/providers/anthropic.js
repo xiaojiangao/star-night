@@ -66,29 +66,39 @@ export class AnthropicTransport {
   constructor({
     apiKey = process.env.ANTHROPIC_API_KEY || '',
     baseUrl = process.env.ANTHROPIC_BASE_URL || ANTHROPIC_BASE_URL,
-    model = process.env.STARTNIGHT_ANTHROPIC_MODEL || DEFAULT_ANTHROPIC_MODEL,
+    model = process.env.STARTNIGHT_ANTHROPIC_MODEL || '',
     timeoutMs = 180_000,
     maxTokens = 16000,
+    authToken = process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
+      || process.env.ANTHROPIC_AUTH_TOKEN
+      || '',
     fetchImpl = fetch,
   } = {}) {
     this.apiKey = apiKey;
+    this.authToken = authToken;
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
-    this.model = model;
+    this.model = model || (this.baseUrl.includes('deepseek')
+      ? 'deepseek-chat'
+      : DEFAULT_ANTHROPIC_MODEL);
     this.timeoutMs = timeoutMs;
     this.maxTokens = maxTokens;
     this.fetchImpl = fetchImpl;
     this.name = 'anthropic';
   }
 
+  hasCredentials() {
+    return Boolean(this.apiKey || this.authToken);
+  }
+
   headers() {
-    return {
-      'x-api-key': this.apiKey,
-      'anthropic-version': ANTHROPIC_VERSION,
-    };
+    const headers = { 'anthropic-version': ANTHROPIC_VERSION };
+    if (this.apiKey) headers['x-api-key'] = this.apiKey;
+    else if (this.authToken) headers.authorization = `Bearer ${this.authToken}`;
+    return headers;
   }
 
   async generate({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {
-    if (!this.apiKey) {
+    if (!this.hasCredentials()) {
       throw new ProviderHttpError('PROVIDER_AUTH', '缺少 ANTHROPIC_API_KEY。', {
         provider: 'anthropic',
       });
@@ -111,7 +121,7 @@ export class AnthropicTransport {
   }
 
   async *generateStream({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {
-    if (!this.apiKey) {
+    if (!this.hasCredentials()) {
       throw new ProviderHttpError('PROVIDER_AUTH', '缺少 ANTHROPIC_API_KEY。', {
         provider: 'anthropic',
       });

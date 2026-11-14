@@ -6,6 +6,7 @@ const PROVIDERS = {
   ollama: { locality: 'local', label: 'Ollama（本机）' },
   anthropic: { locality: 'cloud', label: 'Anthropic Claude' },
   openai: { locality: 'cloud', label: 'OpenAI 兼容' },
+  deepseek: { locality: 'cloud', label: 'DeepSeek' },
 };
 
 const LOOPBACK = /^(?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i;
@@ -26,23 +27,37 @@ export class RouterError extends Error {
 export class ModelRouter {
   constructor({
     defaultModel = process.env.STARTNIGHT_MODEL || 'qwen3:30b-a3b',
-    anthropicModel = process.env.STARTNIGHT_ANTHROPIC_MODEL || 'claude-opus-5-5',
+    anthropicModel = process.env.STARTNIGHT_ANTHROPIC_MODEL
+      || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
+        ? 'deepseek-chat'
+        : 'claude-opus-5-5'),
     openaiModel = process.env.STARTNIGHT_OPENAI_MODEL || 'gpt-4o-mini',
     anthropicApiKey = process.env.ANTHROPIC_API_KEY || '',
     anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL || '',
+    anthropicAuthToken = process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
+      || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
+        ? process.env.ANTHROPIC_AUTH_TOKEN || ''
+        : ''),
     openaiApiKey = process.env.OPENAI_API_KEY || '',
     openaiBaseUrl = process.env.OPENAI_BASE_URL || '',
+    deepseekApiKey = process.env.DEEPSEEK_API_KEY || '',
+    deepseekBaseUrl = process.env.DEEPSEEK_BASE_URL || '',
+    deepseekModel = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
     localOnly = true,
     resilience = {},
-    fetchImpl = null,
+    fetchImpl = undefined,
   } = {}) {
     this.defaultModel = defaultModel;
     this.anthropicModel = anthropicModel;
     this.openaiModel = openaiModel;
     this.anthropicApiKey = anthropicApiKey;
     this.anthropicBaseUrl = anthropicBaseUrl;
+    this.anthropicAuthToken = anthropicAuthToken;
     this.openaiApiKey = openaiApiKey;
     this.openaiBaseUrl = openaiBaseUrl;
+    this.deepseekApiKey = deepseekApiKey;
+    this.deepseekBaseUrl = deepseekBaseUrl;
+    this.deepseekModel = deepseekModel;
     this.localOnly = localOnly;
     this.resilience = resilience;
     this.fetchImpl = fetchImpl;
@@ -55,10 +70,19 @@ export class ModelRouter {
       return { ...base, locality: 'local', configured: true };
     }
     if (name === 'anthropic') {
-      return { ...base, configured: Boolean(this.anthropicApiKey) };
+      return {
+        ...base,
+        label: this.anthropicBaseUrl.includes('deepseek')
+          ? 'DeepSeek（Anthropic 兼容）'
+          : base.label,
+        configured: Boolean(this.anthropicApiKey || this.anthropicAuthToken),
+      };
     }
     if (name === 'openai') {
       return { ...base, configured: Boolean(this.openaiApiKey || this.openaiBaseUrl) };
+    }
+    if (name === 'deepseek') {
+      return { ...base, configured: Boolean(this.deepseekApiKey) };
     }
     return { ...base, configured: true };
   }
@@ -70,6 +94,13 @@ export class ModelRouter {
         name,
         locality: info.locality,
         label: info.label,
+        defaultModel: name === 'anthropic'
+          ? this.anthropicModel
+          : name === 'openai'
+            ? this.openaiModel
+            : name === 'deepseek'
+              ? this.deepseekModel
+              : name === 'mock' ? 'mock' : this.defaultModel,
         configured: info.configured,
         available: info.configured,
       };
@@ -124,18 +155,30 @@ export class ModelRouter {
       throw new RouterError('CONFIRM_REQUIRED', 'L2 数据使用云端模型需要确认范围与目标。');
     }
 
+    let chosenModel = model;
+    if (
+      name === 'anthropic'
+      && this.anthropicBaseUrl.includes('deepseek')
+      && chosenModel
+      && !String(chosenModel).startsWith('deepseek')
+    ) {
+      // A Claude model id does not exist on DeepSeek's compatible endpoint.
+      chosenModel = null;
+    }
     const modelDefault = name === 'mock'
       ? 'mock'
       : name === 'anthropic'
         ? this.anthropicModel
         : name === 'openai'
           ? this.openaiModel
-          : this.defaultModel;
+          : name === 'deepseek'
+            ? this.deepseekModel
+            : this.defaultModel;
 
     return {
       task,
       provider: name,
-      model: model || modelDefault,
+      model: chosenModel || modelDefault,
       locality: info.locality,
       sensitivity,
       reason: name === 'mock'
@@ -155,11 +198,18 @@ export class ModelRouter {
         model: resolved.model,
         apiKey: resolved.provider === 'anthropic'
           ? this.anthropicApiKey
-          : resolved.provider === 'openai' ? this.openaiApiKey : undefined,
+          : resolved.provider === 'openai'
+            ? this.openaiApiKey
+            : resolved.provider === 'deepseek' ? this.deepseekApiKey : undefined,
+        authToken: resolved.provider === 'anthropic'
+          ? this.anthropicAuthToken || undefined
+          : undefined,
         baseUrl: resolved.provider === 'anthropic'
           ? this.anthropicBaseUrl || undefined
-          : resolved.provider === 'openai' ? this.openaiBaseUrl || undefined : undefined,
-        fetchImpl: this.fetchImpl,
+          : resolved.provider === 'openai'
+            ? this.openaiBaseUrl || undefined
+            : resolved.provider === 'deepseek' ? this.deepseekBaseUrl || undefined : undefined,
+        fetchImpl: this.fetchImpl || undefined,
         ...options,
       }), this.resilience),
     };
