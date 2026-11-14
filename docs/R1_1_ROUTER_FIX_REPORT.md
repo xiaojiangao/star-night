@@ -16,7 +16,7 @@
 - 运行时元数据拆分 provider/configured/request/server reported；结论三态由结构化结果计算。
 - Trace 通过 loop events 记录 router/tool 调用。
 
-自动化：**198/198** 通过（ROUTER-002 阶段；含 ROUTER-003 当前为 **200/200**），`npm run arch:lint` 通过。  
+自动化：**198/198** 通过（ROUTER-002 阶段；含 ROUTER-003/004 当前为 **203/203**），`npm run arch:lint` 通过。  
 真实验收：Mock 7 项 + 真实 DeepSeek 2 项通过；真实文件读取证据见附录。
 
 ## 1. 阶段 A：Router Contract

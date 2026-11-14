@@ -34,6 +34,7 @@ export class AgentRuntime {
     projectId,
     knowledge = null,
     fileDiscovery = null,
+    pendingStore = null,
     memoryService = null,
     contextManager = createDefaultContextManager(),
     messageBus = new MessageBus(),
@@ -46,6 +47,7 @@ export class AgentRuntime {
     this.projectId = projectId;
     this.knowledge = knowledge;
     this.fileDiscovery = fileDiscovery;
+    this.pendingStore = pendingStore;
     this.memoryService = memoryService;
     this.contextManager = contextManager;
     this.messageBus = messageBus;
@@ -65,6 +67,7 @@ export class AgentRuntime {
     assumption = null,
     scopeLabel = '当前项目',
     history = [],
+    sessionId = null,
     role = this.defaultRole,
     stream = false,
     onToken = null,
@@ -115,6 +118,8 @@ export class AgentRuntime {
         history,
         knowledge: this.knowledge,
         fileDiscovery: this.fileDiscovery,
+        pendingStore: this.pendingStore,
+        sessionId,
         memoryService: this.memoryService,
         contextManager: this.contextManager,
         messageBus: this.messageBus,

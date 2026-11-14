@@ -280,6 +280,7 @@ export const VERIFY_LABELS: Record<string, string> = {
   out_of_scope: '超出 Scope',
   scan_incomplete: '扫描不完整',
   access_denied: '无权访问',
+  cancelled: '已取消',
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {

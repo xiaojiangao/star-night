@@ -1561,6 +1561,7 @@ html.reduce-motion *::after {
 .verify-badge.not_found { color: var(--orange); border-color: rgba(245, 166, 91, 0.42); background: var(--orange-soft); }
 .verify-badge.ambiguous, .verify-badge.out_of_scope, .verify-badge.scan_incomplete { color: var(--yellow); border-color: rgba(232, 196, 107, 0.4); background: rgba(232, 196, 107, 0.1); }
 .verify-badge.access_denied { color: var(--red); border-color: rgba(239, 107, 107, 0.42); background: var(--red-soft); }
+.verify-badge.cancelled { color: var(--text-2); border-color: var(--border-strong); background: var(--bg-hover); }
 .verify-detail { margin-left: 6px; font-size: 9px; color: var(--text-3); white-space: nowrap; }
 .sn-scope-line { font-size: 9px; color: var(--text-3); margin: 2px 0 4px; overflow-wrap: anywhere; }
 

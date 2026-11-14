@@ -163,7 +163,7 @@ Windows 下无法稳定用 ACL 制造权限拒绝；使用注入 scanner 的自�
 
 ## 7. 回归
 
-- `npm test`：**200/200**
+- `npm test`：**200/200**（ROUTER-003 阶段；含 ROUTER-004 当前为 **203/203**）
 - `npm run arch:lint`：通过
 - 新增/更新：
   - `tests/router-002.test.mjs`：OUT_OF_SCOPE、控制式 Scope 扩展、歧义

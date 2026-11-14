@@ -6,6 +6,7 @@ import { extractMemories } from './memory-extraction.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
+import { parseDisambiguationReply } from './pending-disambiguation.js';
 import { search } from './retrieval.js';
 import { extractPhrases, snippetFor } from './text.js';
 import {
@@ -69,6 +70,7 @@ function runStatusFor(verification) {
     case 'out_of_scope': return 'partial';
     case 'scan_incomplete': return 'partial';
     case 'access_denied': return 'partial';
+    case 'cancelled': return 'partial';
     case 'partial': return 'partial';
     default: return 'failed';
   }
@@ -291,6 +293,8 @@ export async function ask({
   history = [],
   knowledge = null,
   fileDiscovery = null,
+  pendingStore = null,
+  sessionId = null,
   memoryService = null,
   contextManager = createDefaultContextManager(),
   messageBus = new MessageBus(),
@@ -439,6 +443,7 @@ export async function ask({
       scope: searched.workspaceScope ?? null,
       target: targetFile ?? searched.target ?? null,
       candidates: extra.candidates ?? [],
+      pendingDisambiguation: extra.pendingDisambiguation ?? null,
       runtimeMetadata,
     };
   };
@@ -446,18 +451,218 @@ export async function ask({
   let evidence = [];
   let sourceValidity = null;
   let targetFile = null;
+  let supportQuestion = question;
+  let answerQuestion = question;
 
   try {
-    const intent = fileDiscovery
+    const scope = fileDiscovery?.scope() ?? null;
+    if (scope) searched.workspaceScope = scope;
+    let forcedIntent = null;
+    const pending = fileDiscovery && pendingStore && sessionId
+      ? pendingStore.get(projectId, sessionId)
+      : null;
+
+    if (pending) {
+      searched.intent = 'conversational-reference';
+      const reply = parseDisambiguationReply(question, pending.candidates);
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'input',
+        to: 'route',
+        reason: 'conversational_reference',
+        payload: {
+          pendingId: pending.id,
+          reply: reply.kind,
+          index: reply.index ?? null,
+          path: reply.path ?? null,
+          candidateCount: pending.candidates.length,
+        },
+      });
+      if (reply.kind === 'other') {
+        pendingStore.cancel(projectId, sessionId);
+      } else if (reply.kind === 'cancel' || reply.kind === 'restart') {
+        pendingStore.cancel(projectId, sessionId);
+        return await finishDeterministic({
+          answer: reply.kind === 'cancel'
+            ? '已取消本次文件选择。'
+            : '已结束本次消歧；请重新描述要读取的文件。',
+          verification: deterministicVerification(
+            'pending-disambiguation',
+            'cancelled',
+            [reply.kind === 'cancel' ? '用户取消待消歧任务。' : '用户要求重新选择文件。'],
+          ),
+          extra: { intent: 'conversational-reference', pendingStatus: reply.kind === 'cancel' ? 'CANCELLED' : 'RESTARTED' },
+        });
+      } else if (reply.kind === 'path-ambiguous') {
+        return await finishDeterministic({
+          answer: `你给出的路径匹配多个候选：\n\n${reply.paths.map((item) => `- ${item}`).join('\n')}\n\n请给出更完整的相对路径。`,
+          verification: deterministicVerification(
+            'pending-disambiguation',
+            'ambiguous',
+            ['路径后缀匹配多个候选。'],
+            {
+              status: 'ambiguous',
+              target: pending.target,
+              evidenceFiles: [],
+              reason: '路径后缀匹配多个候选。',
+            },
+          ),
+          extra: { intent: 'conversational-reference', candidates: reply.paths },
+        });
+      } else {
+        let selected = null;
+        let referenceIndex = null;
+        if (reply.kind === 'ordinal') {
+          referenceIndex = reply.index;
+          if (reply.index < 1 || reply.index > pending.candidates.length) {
+            return await finishDeterministic({
+              answer: `候选只有 ${pending.candidates.length} 个，无法选择第 ${reply.index} 个。\n\n`
+                + pending.candidates.map((item) => `${item.index}. ${item.path}`).join('\n'),
+              verification: deterministicVerification(
+                'pending-disambiguation',
+                'ambiguous',
+                ['选择的序号超出候选范围。'],
+                {
+                  status: 'ambiguous',
+                  target: pending.target,
+                  evidenceFiles: [],
+                  reason: '选择的序号超出候选范围。',
+                },
+              ),
+              extra: { intent: 'conversational-reference', candidates: pending.candidates.map((item) => item.path) },
+            });
+          }
+          selected = pending.candidates[reply.index - 1];
+        } else if (reply.kind === 'path') {
+          selected = pending.candidates.find((item) => item.path === reply.path);
+          referenceIndex = selected?.index ?? null;
+        }
+
+        if (selected) {
+          const revalidated = fileDiscovery.resolveCandidates(selected.path, { allowScopeExtension: false });
+          pendingStore.resolve(projectId, sessionId);
+          recordLoopEvent(db, {
+            projectId,
+            runId,
+            step: ordinal,
+            from: 'input',
+            to: 'route',
+            reason: 'conversational_reference_resolution',
+            payload: {
+              pendingId: pending.id,
+              reference: referenceIndex ? 'ordinal' : 'path',
+              resolvedCandidate: referenceIndex,
+              target: selected.path,
+              scopeRevalidation: revalidated.status,
+            },
+          });
+          if (revalidated.status === 'found' && revalidated.file?.exists) {
+            forcedIntent = {
+              kind: 'file-content',
+              fileName: revalidated.file.path,
+              target: revalidated.file.path,
+              sourceKind: 'filesystem',
+              confidence: 'high',
+            };
+            supportQuestion = pending.question || question;
+            answerQuestion = pending.question || question;
+            searched.pendingResolution = {
+              pendingId: pending.id,
+              index: referenceIndex,
+              path: revalidated.file.path,
+              scopeRevalidation: 'passed',
+            };
+          } else {
+            const fresh = fileDiscovery.resolveCandidates(pending.target);
+            if (fresh.status === 'ambiguous') {
+              const nextPending = pendingStore.set({
+                projectId,
+                sessionId,
+                intent: 'file-content',
+                target: pending.target,
+                candidates: fresh.inScopeCandidates,
+                question,
+              });
+              return await finishDeterministic({
+                answer: `${formatAmbiguous(pending.target, fresh)}\n\n候选已变化，请重新选择。`,
+                verification: deterministicVerification(
+                  'pending-disambiguation',
+                  'ambiguous',
+                  ['目标候选已变化，重新消歧。'],
+                  {
+                    status: 'ambiguous',
+                    target: pending.target,
+                    evidenceFiles: [],
+                    reason: '候选状态变化，重新消歧。',
+                  },
+                ),
+                extra: { intent: 'conversational-reference', candidates: fresh.inScopeCandidates.map((item) => item.path), pendingDisambiguation: nextPending },
+              });
+            }
+            if (fresh.status === 'out_of_scope') {
+              return await finishDeterministic({
+                answer: formatOutOfScope(pending.target, fresh, scope),
+                verification: deterministicVerification(
+                  'pending-disambiguation',
+                  'out_of_scope',
+                  ['Scope 已变化，候选不再可访问。'],
+                  {
+                    status: 'out_of_scope',
+                    target: pending.target,
+                    evidenceFiles: [],
+                    reason: 'Scope 已变化。',
+                  },
+                ),
+                extra: { intent: 'conversational-reference', target: pending.target },
+              });
+            }
+            if (fresh.status === 'scan_incomplete') {
+              return await finishDeterministic({
+                answer: formatScanIncomplete(pending.target, fresh, scope),
+                verification: deterministicVerification(
+                  'pending-disambiguation',
+                  'scan_incomplete',
+                  ['重新校验时扫描不完整。'],
+                  {
+                    status: 'unknown',
+                    target: pending.target,
+                    evidenceFiles: [],
+                    reason: '扫描不完整。',
+                  },
+                ),
+                extra: { intent: 'conversational-reference', target: pending.target },
+              });
+            }
+            return await finishDeterministic({
+              answer: `目标 ${selected.path} 已不可用（${revalidated.status}），未读取旧文件。`,
+              verification: deterministicVerification(
+                'pending-disambiguation',
+                'not_found',
+                ['候选在读取前失效，未按旧序号读取。'],
+                {
+                  status: 'invalid',
+                  target: selected.path,
+                  evidenceFiles: [],
+                  reason: '候选在读取前失效。',
+                },
+              ),
+              extra: { intent: 'conversational-reference', target: selected.path },
+            });
+          }
+        }
+      }
+    }
+
+    const intent = forcedIntent ?? (fileDiscovery
       ? classifyQuestion(question, { fileName: filePath })
-      : { kind: 'knowledge' };
+      : { kind: 'knowledge' });
     searched.intent = intent.kind;
     if (intent.target) {
       searched.target = intent.target;
       if (intent.kind === 'knowledge') targetFile = intent.target;
     }
-    const scope = fileDiscovery?.scope() ?? null;
-    if (scope) searched.workspaceScope = scope;
     recordLoopEvent(db, {
       projectId,
       runId,
@@ -548,6 +753,16 @@ export async function ask({
         },
       });
       if (resolution.status === 'ambiguous') {
+        const pendingDisambiguation = pendingStore && sessionId
+          ? pendingStore.set({
+            projectId,
+            sessionId,
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: resolution.inScopeCandidates ?? resolution.candidates,
+            question,
+          })
+          : null;
         return await finishDeterministic({
           answer: formatAmbiguous(intent.fileName, resolution),
           verification: deterministicVerification(
@@ -566,6 +781,7 @@ export async function ask({
             target: intent.fileName,
             candidates: (resolution.inScopeCandidates ?? resolution.candidates).map((file) => file.path),
             excludedCandidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
+            pendingDisambiguation,
             scope,
           },
         });
@@ -688,6 +904,16 @@ export async function ask({
         },
       });
       if (resolution.status === 'ambiguous') {
+        const pendingDisambiguation = pendingStore && sessionId
+          ? pendingStore.set({
+            projectId,
+            sessionId,
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: resolution.inScopeCandidates ?? resolution.candidates,
+            question,
+          })
+          : null;
         return await finishDeterministic({
           answer: formatAmbiguous(intent.fileName, resolution),
           verification: deterministicVerification(
@@ -706,6 +932,7 @@ export async function ask({
             target: intent.fileName,
             candidates: (resolution.inScopeCandidates ?? resolution.candidates).map((file) => file.path),
             excludedCandidates: (resolution.excludedCandidates ?? []).map((file) => file.path),
+            pendingDisambiguation,
             scope,
           },
         });
@@ -1048,7 +1275,7 @@ export async function ask({
         historyTurns: history.length,
       },
       () => contextManager.assemble({
-        question,
+        question: answerQuestion,
         evidence,
         memories,
         rules: systemRules,
@@ -1065,7 +1292,7 @@ export async function ask({
           let text = '';
           let usage = null;
           for await (const chunk of provider.generateStream({
-            question, evidence, model, prompt, signal,
+            question: answerQuestion, evidence, model, prompt, signal,
           })) {
             const delta = typeof chunk === 'string' ? chunk : chunk?.delta;
             if (delta) {
@@ -1076,7 +1303,7 @@ export async function ask({
           }
           return { text, usage };
         }
-        return provider.generate({ question, evidence, model, prompt });
+        return provider.generate({ question: answerQuestion, evidence, model, prompt });
       },
     );
 
@@ -1099,7 +1326,7 @@ export async function ask({
         evidence,
         citations: expanded.citations,
         unresolved: expanded.unresolved,
-        question,
+        question: supportQuestion,
         target: targetFile,
         sourceValidity,
       }),
@@ -1161,6 +1388,7 @@ export async function ask({
       intent: searched.intent,
       scope: searched.workspaceScope ?? null,
       target: targetFile ?? searched.target ?? null,
+      pendingDisambiguation: null,
       runtimeMetadata,
       memories: memories.map((memory) => ({
         id: memory.id,

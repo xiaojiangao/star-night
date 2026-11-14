@@ -155,9 +155,21 @@ export interface AskResult {
   evidence: Evidence[];
   model?: string;
   memories?: { id: string; type: string; content: string }[];
-  searched?: { scope: string; keywords: string[] };
   pending?: boolean;
   message?: string;
+  pendingDisambiguation?: {
+    id: string;
+    status: string;
+    target: string;
+    candidates: Array<{ index: number; path: string; status: string }>;
+    expiresAt: number;
+  } | null;
+  searched?: {
+    scope: string;
+    keywords: string[];
+    scopeExtended?: boolean;
+    pendingResolution?: { pendingId: string; index: number; path: string };
+  };
 }
 
 export interface TodoItem {

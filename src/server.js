@@ -35,6 +35,7 @@ import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { createFileDiscoveryService } from './core/file-discovery.js';
 import { classifyQuestion } from './core/intent-router.js';
+import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
 import { parseXlsx } from './core/xlsx.js';
 import {
   LAN_ALLOWED_PREFIXES,
@@ -113,6 +114,7 @@ const modelRouter = createDefaultRouter({
 });
 const roleRegistry = createRoleRegistry();
 const projects = createProjectStore();
+const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
 
@@ -922,6 +924,7 @@ async function handleAsk(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
+  const sessionId = body.sessionId ? String(body.sessionId).slice(0, 200) : null;
 
   const clarified = resolveClarification({ root, body, question });
   if (clarified.card) {
@@ -941,8 +944,12 @@ async function handleAsk(url, req, res) {
   const project = projects.acquire(root);
   try {
     const intent = classifyQuestion(question, { fileName: body.file ? String(body.file) : null });
+    const pendingReply = sessionId
+      ? pendingDisambiguations.match(project.projectId, sessionId, question)
+      : null;
     const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
-      .includes(intent.kind);
+      .includes(intent.kind)
+      || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {
       const indexing = ensureIndexed({
         db: project.db,
@@ -997,6 +1004,7 @@ async function handleAsk(url, req, res) {
       projectId: project.projectId,
       knowledge,
       fileDiscovery,
+      pendingStore: pendingDisambiguations,
       memoryService,
       messageBus,
     });
@@ -1012,6 +1020,7 @@ async function handleAsk(url, req, res) {
       systemRules: readRules(root),
       history,
       role: resolveRole(body.role),
+      sessionId,
       scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
     }));
     return sendJson(res, 200, {
@@ -1028,6 +1037,7 @@ async function handleAskStream(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
+  const sessionId = body.sessionId ? String(body.sessionId).slice(0, 200) : null;
 
   const clarified = resolveClarification({ root, body, question });
   if (clarified.card) {
@@ -1047,8 +1057,12 @@ async function handleAskStream(url, req, res) {
   const project = projects.acquire(root);
   try {
     const intent = classifyQuestion(question, { fileName: body.file ? String(body.file) : null });
+    const pendingReply = sessionId
+      ? pendingDisambiguations.match(project.projectId, sessionId, question)
+      : null;
     const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
-      .includes(intent.kind);
+      .includes(intent.kind)
+      || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {
       const indexing = ensureIndexed({
         db: project.db,
@@ -1095,6 +1109,7 @@ async function handleAskStream(url, req, res) {
       projectId: project.projectId,
       knowledge,
       fileDiscovery,
+      pendingStore: pendingDisambiguations,
       memoryService,
       messageBus,
     });
@@ -1140,6 +1155,7 @@ async function handleAskStream(url, req, res) {
         systemRules: readRules(root),
         history,
         role: resolveRole(body.role),
+        sessionId,
         scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
         stream: true,
         signal: controller.signal,

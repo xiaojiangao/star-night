@@ -210,7 +210,7 @@ export class FileDiscoveryService {
       excludes: [...new Set(excludes)],
       excludeNames: [...new Set(excludeNames)],
       includeDefaultExcludes,
-      defaultExcludeNames: [...DEFAULT_EXCLUDE_NAMES, '*evidence*'],
+      defaultExcludeNames: [...DEFAULT_EXCLUDE_NAMES],
       includeUnindexed: true,
       configPath,
     };
@@ -466,7 +466,7 @@ export class FileDiscoveryService {
    * Resolve a user-supplied filename without guessing. Exact relative paths
    * win; a unique basename is safe; multiple matches are returned as candidates.
    */
-  resolveCandidates(name, { preferredPath = null } = {}) {
+  resolveCandidates(name, { preferredPath = null, allowScopeExtension = true } = {}) {
     const raw = normalizeRel(name);
     if (!raw) return { status: 'not_found', candidates: [], filesystemCandidates: 0, inScopeCandidates: 0, excludedCandidates: 0 };
     const scope = this._loadScope();
@@ -494,6 +494,20 @@ export class FileDiscoveryService {
       const exactFile = physical.find((file) => normalizeRel(file.relPath).toLowerCase() === raw.toLowerCase());
       if (exactFile) {
         const evaluated = this._evaluate(exactFile, this._row(exactFile.relPath), scope);
+        if (evaluated.excluded && !allowScopeExtension) {
+          return {
+            status: 'out_of_scope',
+            file: null,
+            target: raw,
+            candidates: [evaluated],
+            inScopeCandidates: [],
+            excludedCandidates: [evaluated],
+            candidateCount: 1,
+            filesystemCandidates: 1,
+            scanComplete: scanned.scanComplete,
+            scanErrors: scanned.errors,
+          };
+        }
         return {
           status: 'found',
           file: evaluated,

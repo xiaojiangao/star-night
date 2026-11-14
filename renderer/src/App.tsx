@@ -181,6 +181,7 @@ export default function App() {
   const [traceRunId, setTraceRunId] = useState<string | null>(null);
   const [trace, setTrace] = useState<any>(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'dark');
+  const [sessionId, setSessionId] = useState(() => uid('s'));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [selection, setSelection] = useState<(Quote & { rect: DOMRect }) | null>(null);
   const [modelMenu, setModelMenu] = useState<{ open: boolean; x: number; y: number }>({ open: false, x: 0, y: 0 });
@@ -618,6 +619,7 @@ export default function App() {
         setOpenTabs([]);
         setActiveTab(null);
         setCache({});
+        setSessionId(uid('s'));
       }
       rememberRecent(data);
       setRootDialogOpen(false);
@@ -753,6 +755,7 @@ export default function App() {
       provider,
       profileId: profileId || undefined,
       model: provider === 'mock' ? 'mock' : model,
+      sessionId,
       history,
     };
     if (mode === 'file' && activeTab) payload.file = activeTab;
@@ -824,6 +827,7 @@ export default function App() {
   function newChat() {
     setMessages([]);
     setPendingQuote(null);
+    setSessionId(uid('s'));
     const since = Date.now();
     localStorage.setItem(`startnight.since:${root}`, String(since));
   }

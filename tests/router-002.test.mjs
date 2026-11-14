@@ -48,6 +48,8 @@ test('ROUTER-003：被 Scope 排除的文件返回 OUT_OF_SCOPE，而不是 NOT_
     assert.equal(outOfScope.verification.dimensions.targetBinding.status !== 'invalid', true);
     assert.match(outOfScope.answer, /文件系统发现：1；Scope 允许：0；Scope 排除：1/);
     assert.match(outOfScope.answer, /_setup_tmp\/t\.md/);
+    assert.doesNotMatch(outOfScope.answer, /\*evidence\*/);
+    assert.deepEqual(outOfScope.scope.defaultExcludeNames, ['_setup_tmp', 'tmp', 'temp']);
     assert.equal(outOfScope.evidence.length, 0);
 
     const explicit = await ask(base, root, '_setup_tmp/t.md写了什么？');

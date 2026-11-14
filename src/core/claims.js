@@ -54,7 +54,7 @@ export function extractClaims({
   const text = String(answer ?? '');
   if (!text.trim()) return [];
   const deterministic = sourceKind
-    && ['runtime-metadata', 'file-inventory', 'file-metadata', 'file-resolution', 'file-content']
+    && ['runtime-metadata', 'file-inventory', 'file-metadata', 'file-resolution', 'file-content', 'pending-disambiguation']
       .includes(sourceKind);
   const fileDeterministic = sourceKind
     && ['file-inventory', 'file-metadata', 'file-resolution', 'file-content'].includes(sourceKind);
