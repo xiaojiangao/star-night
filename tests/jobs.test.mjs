@@ -130,3 +130,45 @@ test('ARCH-05：任务图依赖、失败/取消级联、超时、幂等与状态
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('CORE-05：任务入队、暂停、继续、重试与失败恢复', () => {
+  const root = makeProject();
+  const project = openProject(root);
+  try {
+    const jobs = createJobService({ db: project.db, projectId: project.projectId });
+    const queued = jobs.create({ kind: 'batch', lane: 'batch' }).job;
+    assert.equal(queued.status, 'queued');
+    assert.equal(jobs.pause(queued.id).status, 'paused');
+    assert.equal(jobs.resume(queued.id).status, 'queued');
+    jobs.start(queued.id);
+    jobs.fail(queued.id, { error: 'boom' });
+    const retried = jobs.retry(queued.id);
+    assert.equal(retried.status, 'queued');
+    assert.equal(retried.attempts, 2);
+    assert.equal(retried.error, null);
+    assert.equal(jobs.get(queued.id).status, 'queued');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('STATE-03：Job state_version 冲突拒绝写入', () => {
+  const root = makeProject();
+  const project = openProject(root);
+  try {
+    const jobs = createJobService({ db: project.db, projectId: project.projectId });
+    const job = jobs.create({ kind: 'batch' }).job;
+    assert.equal(job.stateVersion, 1);
+    const paused = jobs.pause(job.id, { expectedVersion: 1 });
+    assert.equal(paused.stateVersion, 2);
+    assert.throws(
+      () => jobs.resume(job.id, { expectedVersion: 1 }),
+      /VERSION_CONFLICT/,
+    );
+    assert.equal(jobs.resume(job.id, { expectedVersion: 2 }).status, 'queued');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

@@ -89,12 +89,23 @@ function rowView(row) {
  * controlled handler. Every external result is data with untrusted provenance.
  */
 export class DockingService {
-  constructor({ db, projectId, invokeHandler = null, egressLog = true }) {
+  constructor({
+    db,
+    projectId,
+    invokeHandler = null,
+    egressLog = true,
+    ownership = null,
+    deviceId = null,
+    fencingToken = null,
+  }) {
     if (!db) throw new Error('DockingService 需要数据库连接。');
     this.db = db;
     this.projectId = projectId;
     this.invokeHandler = invokeHandler;
     this.egressLog = egressLog;
+    this.ownership = ownership;
+    this.deviceId = deviceId;
+    this.fencingToken = fencingToken;
   }
 
   register({
@@ -230,6 +241,16 @@ export class DockingService {
     if (!card) throw new DockError('DOCK_CAPABILITY', `能力卡不存在：${capability}`);
     if (dock.kind === 'workspace') {
       throw new DockError('DOCK_WORKSPACE', '工作区对接不直接调用能力；请使用同步或交接。');
+    }
+    if (this.ownership) {
+      try {
+        this.ownership.assertFencing({
+          deviceId: this.deviceId,
+          token: this.fencingToken,
+        });
+      } catch (err) {
+        throw new DockError('OWNERSHIP_FENCED', `所有权校验失败：${err.message}`);
+      }
     }
     if (/handoff|takeover|transfer-ownership/i.test(capability)) {
       throw new DockError('DOCK_IMPLICIT_HANDOFF', '外部 Agent 不能隐式接手任务，必须走 Handoff。');

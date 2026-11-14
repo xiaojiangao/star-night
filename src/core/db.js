@@ -751,6 +751,47 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 29,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS todos (
+          id           TEXT PRIMARY KEY,
+          project_id   TEXT NOT NULL,
+          title        TEXT NOT NULL,
+          notes        TEXT,
+          status       TEXT NOT NULL DEFAULT 'open',
+          priority     INTEGER NOT NULL DEFAULT 1,
+          due_at       INTEGER,
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL,
+          completed_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_todos_project
+          ON todos(project_id, status, due_at);
+        CREATE TABLE IF NOT EXISTS reminders (
+          id           TEXT PRIMARY KEY,
+          project_id   TEXT NOT NULL,
+          todo_id      TEXT,
+          title        TEXT NOT NULL,
+          due_at       INTEGER NOT NULL,
+          status       TEXT NOT NULL DEFAULT 'pending',
+          notified_at  INTEGER,
+          created_at   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_reminders_due
+          ON reminders(project_id, status, due_at);
+      `);
+    },
+  },
+  {
+    version: 30,
+    up(db) {
+      ensureColumn(db, 'jobs', 'state_version', 'INTEGER NOT NULL DEFAULT 1');
+      ensureColumn(db, 'todos', 'state_version', 'INTEGER NOT NULL DEFAULT 1');
+      ensureColumn(db, 'tool_calls', 'state_version', 'INTEGER NOT NULL DEFAULT 1');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

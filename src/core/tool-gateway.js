@@ -20,6 +20,26 @@ const MAX_READ_BYTES = 5 * 1024 * 1024;
 const MAX_WRITE_BYTES = 2 * 1024 * 1024;
 const APPROVAL_TTL_MS = 5 * 60 * 1000;
 
+export function executionState(status) {
+  switch (status) {
+    case 'awaiting_approval':
+    case 'approved':
+      return 'not_started';
+    case 'executing':
+      return 'in_flight';
+    case 'succeeded':
+      return 'confirmed_succeeded';
+    case 'failed':
+      return 'confirmed_failed';
+    case 'unknown':
+      return 'unknown';
+    case 'denied':
+      return 'denied';
+    default:
+      return 'unknown';
+  }
+}
+
 const SPECS = {
   'file.read': {
     description: '读取工作区内的文本 / 代码 / PDF 文件',
@@ -224,7 +244,10 @@ export class ToolGateway {
       WHERE project_id = ?
       ORDER BY created_at DESC
       LIMIT ?
-    `).all(this.projectId, limit);
+    `).all(this.projectId, limit).map((row) => ({
+      ...row,
+      execution_state: executionState(row.status),
+    }));
   }
 
   async readFile(relPath, { runId = null, traceId = null } = {}) {
@@ -430,6 +453,43 @@ export class ToolGateway {
       throw new ToolError('TOOL_RESULT_SCHEMA', 'file.write 返回值不符合 schema。');
     }
     return result;
+  }
+
+  /**
+   * TOOL-04: submitting for approval returns immediately and does not occupy
+   * an execution slot. `resume` continues after the user approves.
+   */
+  submit(tool, args = {}, options = {}) {
+    return this.createApproval(tool, args, options);
+  }
+
+  async resume(approvalId, {
+    tool,
+    args = {},
+    runId = null,
+    traceId = null,
+    identity = null,
+    deviceId = null,
+  } = {}) {
+    if (!tool) {
+      const row = this.db.prepare(
+        'SELECT tool FROM tool_calls WHERE id = ? AND project_id = ?',
+      ).get(approvalId, this.projectId);
+      if (!row) throw new ToolError('APPROVAL_NOT_FOUND', '找不到审批请求。');
+      tool = row.tool;
+    }
+    return this.execute(tool, args, {
+      approvalId, runId, traceId, identity, deviceId,
+    });
+  }
+
+  pendingApprovals(limit = 50) {
+    return this.db.prepare(`
+      SELECT id, tool, args_redacted, risk, status, created_at, expires_at
+      FROM tool_calls
+      WHERE project_id = ? AND status IN ('awaiting_approval', 'approved')
+      ORDER BY created_at DESC LIMIT ?
+    `).all(this.projectId, limit);
   }
 
   createApproval(tool, args = {}, {

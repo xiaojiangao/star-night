@@ -39,6 +39,7 @@
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
 - M4 Provider 配置：本机 `~/.startnight/providers.json`（0600）支持多个 profile、默认选择、编辑/删除、密钥脱敏；API Key/Auth Token 用 AES-256-GCM 加密，主密钥单独存 `provider.key`（0600，可用 `STARTNIGHT_PROVIDER_KEY` 注入）；环境变量作为只读 profile 兜底；设置页首次使用自动打开配置。
 - M4 Provider：DeepSeek 已接通（Anthropic 兼容端点，Bearer；OpenAI 兼容直连需 `DEEPSEEK_API_KEY`）；Anthropic 与 OpenAI 兼容均用原生 fetch（无新增依赖），请求/响应/SSE/错误码在 `src/core/providers/` 隔离；`ModelRouter` 支持三 Provider + Mock，云端需显式配置，L2 需确认、L3 拒绝；设置页可选 Provider。
+- 任务/待办：Job 支持 queued/paused/running/retry 与 state_version 冲突；待办/提醒 API 与 UI，错过提醒聚合；ToolGateway 异步审批 submit/resume；执行状态映射；Docking ownership 校验与设置页所有权展示。
 - M5 进化：`evolution_proposals` + `EvolutionService`；提案必须有来源样本/diff/回归评测；低风险可自动部署并可回滚，中高风险必须批准；shadow 指标回退 >5% 自动回滚；UI「受控自进化」中心。
 - 语义检索：`createEmbedder` 支持 hash / Ollama bge-m3 / OpenAI-compatible embeddings；查询时懒嵌入缺失 chunk，BM25 + 向量混合，无 FTS 命中可按语义阈值召回；embedding 失败自动回退哈希向量。
 - M4 XLSX 预览：原生 ZIP/XML 解析首个工作表为 CSV 表格，`/api/file` 返回 `type=table`，不引入 xlsx 依赖。
@@ -56,7 +57,7 @@
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **168/168 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 19 + M5 2 + 语义 2 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **174/174 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 19 + M5 2 + 语义 2 + 任务/待办/审批 6 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 

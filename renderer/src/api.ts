@@ -130,6 +130,26 @@ export interface AskResult {
   message?: string;
 }
 
+export interface TodoItem {
+  id: string;
+  title: string;
+  notes?: string | null;
+  status: 'open' | 'done';
+  priority: number;
+  dueAt?: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ReminderItem {
+  id: string;
+  todoId?: string | null;
+  title: string;
+  dueAt: number;
+  status: string;
+  notifiedAt?: number | null;
+}
+
 export interface EvolutionProposal {
   id: string;
   kind: string;

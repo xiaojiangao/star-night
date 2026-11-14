@@ -6,6 +6,7 @@ import {
 
 import DockingDialog from './DockingDialog';
 import EvolutionDialog from './EvolutionDialog';
+import TodoDialog from './TodoDialog';
 import {
   api,
   requestAskStream,
@@ -20,6 +21,8 @@ import {
   type DockCapability,
   type DockSession,
   type EvolutionProposal,
+  type TodoItem,
+  type ReminderItem,
   type ProviderProfile,
   type ProviderProfiles,
   type ProjectFile,
@@ -147,6 +150,7 @@ export default function App() {
   const [root, setRoot] = useState(() => localStorage.getItem('startnight.root') || '');
   const [project, setProject] = useState<ProjectSummary | null>(null);
   const [indexJob, setIndexJob] = useState<IndexJob | null>(null);
+  const [jobs, setJobs] = useState<any[]>([]);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Cached>>({});
@@ -199,12 +203,18 @@ export default function App() {
   });
   const [profileHint, setProfileHint] = useState('');
   const [lanInfo, setLanInfo] = useState<any>(null);
+  const [ownershipInfo, setOwnershipInfo] = useState<any>(null);
   const [lanVisible, setLanVisible] = useState(false);
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
   const [dockOpen, setDockOpen] = useState(false);
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [proposals, setProposals] = useState<EvolutionProposal[]>([]);
   const [evolutionHint, setEvolutionHint] = useState('');
+  const [todoOpen, setTodoOpen] = useState(false);
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [reminders, setReminders] = useState<ReminderItem[]>([]);
+  const [dueReminders, setDueReminders] = useState<ReminderItem[]>([]);
+  const [todoHint, setTodoHint] = useState('');
   const [docks, setDocks] = useState<DockSession[]>([]);
   const [selectedDockId, setSelectedDockId] = useState('');
   const [dockHint, setDockHint] = useState('');
@@ -302,6 +312,97 @@ export default function App() {
       await loadEvolution();
     } catch (err) {
       setEvolutionHint((err as Error).message);
+    }
+  }
+
+  async function loadJobs() {
+    if (!root) return;
+    try {
+      const data = await api<{ jobs: any[] }>(`/api/jobs?root=${encodeURIComponent(root)}`);
+      setJobs(data.jobs || []);
+    } catch {
+      setJobs([]);
+    }
+  }
+
+  async function jobAction(action: string, id: string) {
+    if (!root) return;
+    try {
+      await api('/api/jobs', {
+        method: 'POST',
+        body: JSON.stringify({ root, action, id }),
+      });
+      await loadJobs();
+      await refreshStatus(true);
+      pushToast('任务已更新', action, 'success');
+    } catch (err) {
+      pushToast('任务操作失败', humanizeError((err as Error).message), 'warn');
+    }
+  }
+
+  async function loadTodos({ notify = true } = {}) {
+    if (!root) return;
+    try {
+      const data = await api<{
+        todos: TodoItem[];
+        reminders: ReminderItem[];
+        due: ReminderItem[];
+      }>(`/api/todos?root=${encodeURIComponent(root)}&due=1`);
+      setTodos(data.todos || []);
+      setReminders(data.reminders || []);
+      setDueReminders(data.due || []);
+      if (notify && data.due?.length) {
+        const titles = data.due.map((item) => item.title).slice(0, 4).join('、');
+        pushToast(
+          `待办提醒 · ${data.due.length}`,
+          data.due.length > 4 ? `${titles}…` : titles,
+          'warn',
+        );
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification('StartNight 待办提醒', { body: titles });
+          }
+        } catch {
+          // Browser notifications are optional.
+        }
+        await api('/api/todos', {
+          method: 'POST',
+          body: JSON.stringify({
+            root,
+            action: 'acknowledge',
+            ids: data.due.map((item) => item.id),
+          }),
+        });
+      }
+    } catch (err) {
+      setTodoHint((err as Error).message);
+    }
+  }
+
+  async function todoAction(action: string, extra: Record<string, unknown> = {}) {
+    if (!root) return;
+    try {
+      await api('/api/todos', {
+        method: 'POST',
+        body: JSON.stringify({ root, action, ...extra }),
+      });
+      setTodoHint('已更新');
+      await loadTodos({ notify: false });
+    } catch (err) {
+      setTodoHint((err as Error).message);
+    }
+  }
+
+  async function loadOwnership() {
+    if (!root) {
+      setOwnershipInfo(null);
+      return;
+    }
+    try {
+      const data = await api<any>(`/api/ownership?root=${encodeURIComponent(root)}`);
+      setOwnershipInfo(data);
+    } catch {
+      setOwnershipInfo(null);
     }
   }
 
@@ -1233,6 +1334,19 @@ export default function App() {
   }, [rulesOpen]);
 
   useEffect(() => {
+    if (!root) return undefined;
+    void loadTodos();
+    const timer = setInterval(() => void loadTodos(), 60_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  useEffect(() => {
+    if (drawerOpen) void loadJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (settingsOpen) settingsDialogRef.current?.showModal();
     else settingsDialogRef.current?.close();
   }, [settingsOpen]);
@@ -1743,7 +1857,7 @@ export default function App() {
               <button className="rail-btn active" type="button" aria-label="工作区" title="工作区"><Icon name="layers" /></button>
               <button className="rail-btn" type="button" aria-label="打开项目" title="打开项目" onClick={() => openRootDialog()}><Icon name="folder" /></button>
               <button className="rail-btn" type="button" aria-label="任务队列" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
-              <button className="rail-btn" type="button" aria-label="待办（M1）" title="待办（M1）" onClick={() => pushToast('尚未开放', '待办将在 M1 开放', 'warn')}><Icon name="todo" /></button>
+              <button className="rail-btn" type="button" aria-label="待办与提醒" title="待办与提醒" onClick={() => setTodoOpen(true)}><Icon name="todo" />{dueReminders.length > 0 && <span className="badge">{dueReminders.length}</span>}</button>
               <button className="rail-btn" type="button" aria-label="知识库（M1）" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
             </div>
             <div className="rail-group rail-bottom">
@@ -2223,6 +2337,25 @@ export default function App() {
                 </details>
               )}
             </div>
+            <div className="sn-drawer-section">后台任务</div>
+            <div className="sn-job-rows">
+              {jobs.length === 0 && <div className="empty-small">队列为空</div>}
+              {jobs.slice(0, 12).map((job) => (
+                <div className="sn-job-row" key={job.id}>
+                  <div className="sn-job-main">
+                    <strong>{job.kind}</strong>
+                    <span>{job.lane} · {job.status} · 尝试 {job.attempts}</span>
+                    {job.error && <em className="sn-bad">{job.error}</em>}
+                  </div>
+                  <div className="sn-job-actions">
+                    {job.status === 'queued' && <button className="mini-btn" type="button" onClick={() => jobAction('pause', job.id)}>暂停</button>}
+                    {job.status === 'paused' && <button className="mini-btn" type="button" onClick={() => jobAction('resume', job.id)}>继续</button>}
+                    {['error', 'cancelled', 'interrupted'].includes(job.status) && <button className="mini-btn" type="button" onClick={() => jobAction('retry', job.id)}>重试</button>}
+                    {!['done', 'cancelled'].includes(job.status) && <button className="mini-btn" type="button" onClick={() => jobAction('cancel', job.id)}>取消</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
             <div className="sn-drawer-section">最近会话</div>
             {runs.length === 0
               ? <div className="empty-small">还没有提问记录</div>
@@ -2330,6 +2463,17 @@ export default function App() {
         <div className="palette-backdrop" id="paletteBackdrop" />
       )}
 
+      <TodoDialog
+        open={todoOpen}
+        onClose={() => setTodoOpen(false)}
+        todos={todos}
+        reminders={reminders}
+        due={dueReminders}
+        hint={todoHint}
+        onRefresh={() => loadTodos({ notify: false })}
+        onAction={todoAction}
+      />
+
       <EvolutionDialog
         open={evolutionOpen}
         onClose={() => setEvolutionOpen(false)}
@@ -2411,6 +2555,31 @@ export default function App() {
             <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code> /
             <code>DEEPSEEK_API_KEY</code>），不会写入浏览器或项目数据库。
           </p>
+          <div className="sn-ownership-box">
+            <div className="sn-provider-title">所有权与交接</div>
+            {ownershipInfo?.lease ? (
+              <>
+                <div className="sn-ownership-row">
+                  <span className={`sn-own-dot ${ownershipInfo.lease.status}`} />
+                  <strong>{ownershipInfo.lease.ownerDeviceId}</strong>
+                  <span>{ownershipInfo.lease.status}</span>
+                  <span>fencing {ownershipInfo.lease.fencingToken}</span>
+                </div>
+                <p className="help-text">
+                  {ownershipInfo.lease.status === 'frozen'
+                    ? '源设备已冻结：交接完成前不能继续写入；目标设备凭 ticket 接受后才成为唯一所有者。'
+                    : '同一时间只有一个活跃所有者。离线交接不是强一致；其他设备只能只读或等待交接。'}
+                  {ownershipInfo.lease.expiresAt
+                    ? ` 租约到期：${new Date(ownershipInfo.lease.expiresAt).toLocaleString()}。`
+                    : ''}
+                </p>
+              </>
+            ) : (
+              <p className="help-text">
+                当前项目尚未声明所有者；不会假装多设备强一致。需要交接时再建立 lease。
+              </p>
+            )}
+          </div>
           <div className="sn-lan-box">
             <div className="sn-provider-title">局域网直连</div>
             {lanInfo?.enabled ? (

@@ -205,3 +205,37 @@ test('DOCK-07/10/11/12：隐式交接拒绝、撤销失效、工作区只同步/
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('OWN-03：DockingService 在配置 ownership 时拒绝旧 fencing token', async () => {
+  const { root, project } = makeProject();
+  try {
+    const dock = createDockingService({
+      db: project.db,
+      projectId: project.projectId,
+      invokeHandler: async () => ({ answer: 'ok' }),
+      ownership: {
+        assertFencing({ deviceId, token }) {
+          if (deviceId !== 'device-a' || Number(token) !== 2) {
+            throw new Error('fencing token 已失效。');
+          }
+        },
+      },
+      deviceId: 'device-b',
+      fencingToken: 2,
+    });
+    const session = dock.register({
+      kind: 'tool', name: '外部工具', identity: 'k', trust: 'verified',
+      capabilities: [card({ name: 'echo', dataClassification: 'L1', approval: 'none' })],
+    });
+    dock.verify(session.id);
+    dock.negotiate(session.id, { scopes: ['echo'] });
+    dock.authorize(session.id, { scopes: ['echo'], ttlMs: 60_000 });
+    await assert.rejects(
+      () => dock.invoke(session.id, { capability: 'echo', args: {} }),
+      /所有权校验失败/,
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

@@ -358,3 +358,55 @@ test('SEC-12：工具超时、结果 schema 与并发上限', async () => {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('EXEC-01：工具调用执行状态映射 not_started / in_flight / confirmed_* / unknown', async () => {
+  const { root, project } = makeProject();
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      allowWrite: true,
+    });
+    const approval = gateway.createApproval('file.write', { path: 'docs/x.md', content: 'x' });
+    assert.equal(gateway.listCalls(10)[0].execution_state, 'not_started');
+    gateway.approve(approval.id, approval.token);
+    await gateway.execute('file.write', { path: 'docs/x.md', content: 'x' }, { approvalId: approval.id });
+    assert.ok(gateway.listCalls(10).some((call) => call.execution_state === 'confirmed_succeeded'));
+    project.db.prepare("UPDATE tool_calls SET status = 'unknown' WHERE id = ?").run(approval.id);
+    assert.ok(gateway.listCalls(10).some((call) => call.execution_state === 'unknown'));
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('TOOL-04：submit 等待审批不占执行槽位，approve 后 resume 继续', async () => {
+  const { root, project } = makeProject();
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      allowWrite: true,
+      maxConcurrent: 1,
+    });
+    const approval = gateway.submit('file.write', { path: 'docs/async.md', content: 'ok' });
+    assert.equal(gateway.activeTools, 0);
+    assert.equal(gateway.pendingApprovals().length, 1);
+    await assert.rejects(
+      () => gateway.resume(approval.id, { tool: 'file.write', args: { path: 'docs/async.md', content: 'ok' } }),
+      /尚未批准|审批/,
+    );
+    gateway.approve(approval.id, approval.token);
+    const result = await gateway.resume(approval.id, {
+      tool: 'file.write',
+      args: { path: 'docs/async.md', content: 'ok' },
+    });
+    assert.equal(result.status, 'succeeded');
+    assert.equal(gateway.activeTools, 0);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

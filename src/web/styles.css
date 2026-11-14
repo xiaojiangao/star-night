@@ -1581,6 +1581,13 @@ html.reduce-motion *::after {
 .sn-check.ok > span:first-child { color: var(--green); }
 .sn-check.bad > span:first-child { color: var(--red); }
 .sn-check strong { font-weight: 500; color: var(--text-1); }
+.sn-job-rows { display: flex; flex-direction: column; gap: 4px; }
+.sn-job-row { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border-soft); border-radius: 7px; padding: 6px 8px; background: var(--bg-elev); }
+.sn-job-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sn-job-main strong { font-size: 10.5px; color: var(--text-1); font-weight: 500; }
+.sn-job-main span { font-size: 9px; color: var(--text-3); }
+.sn-job-main em { font-size: 9px; font-style: normal; }
+.sn-job-actions { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
 .sn-queue-card { padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-elev); margin-bottom: 8px; }
 .sn-queue-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
 .sn-queue-track { height: 4px; border-radius: 2px; background: var(--bg-elev-2); margin: 8px 0 4px; overflow: hidden; }

@@ -48,6 +48,7 @@ import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import { TodoError, createTodoService } from './core/todo-service.js';
 import {
   SyncTransferError,
   completeSyncTransfer,
@@ -65,7 +66,12 @@ import {
   markSyncTombstone,
   revokeSyncDevice,
 } from './core/sync-service.js';
-import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
+import {
+  ToolDeniedError,
+  ToolError,
+  createToolGateway,
+  executionState,
+} from './core/tool-gateway.js';
 import {
   exportProject,
   importProject,
@@ -1386,7 +1392,10 @@ function handleObservability(url, res) {
       FROM tool_calls
       WHERE project_id = ? AND run_id = ?
       ORDER BY created_at ASC
-    `).all(project.projectId, runId);
+    `).all(project.projectId, runId).map((row) => ({
+      ...row,
+      executionState: executionState(row.status),
+    }));
 
     const promptStep = trace.steps.find((step) => step.kind === 'prompt');
     const memoryIds = promptStep?.input?.memoryIds || [];
@@ -1964,6 +1973,140 @@ function handleLanPing(url, req, res) {
     lan: true,
     version: process.env.npm_package_version || null,
   });
+}
+
+function todoFor(project) {
+  return createTodoService({ db: project.db, projectId: project.projectId });
+}
+
+function handleTodosGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = todoFor(project);
+    const dueOnly = url.searchParams.get('due') === '1';
+    return sendJson(res, 200, {
+      root,
+      todos: service.list({ status: url.searchParams.get('status') || null }),
+      reminders: service.reminders({ status: 'pending' }),
+      due: dueOnly ? service.due() : [],
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleTodosWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = todoFor(project);
+    const action = String(body.action || '');
+    if (action === 'create') {
+      return sendJson(res, 200, {
+        todo: service.create({
+          title: body.title,
+          notes: body.notes,
+          priority: body.priority,
+          dueAt: body.dueAt,
+          reminderAt: body.reminderAt,
+        }),
+      });
+    }
+    if (action === 'update') return sendJson(res, 200, { todo: service.update(body.id, body) });
+    if (action === 'complete') return sendJson(res, 200, { todo: service.complete(body.id) });
+    if (action === 'reopen') return sendJson(res, 200, { todo: service.reopen(body.id) });
+    if (action === 'remove') return sendJson(res, 200, service.remove(body.id));
+    if (action === 'reminder') {
+      return sendJson(res, 200, {
+        reminder: service.createReminder({
+          todoId: body.todoId || null,
+          title: body.title,
+          dueAt: body.dueAt,
+        }),
+      });
+    }
+    if (action === 'acknowledge') {
+      return sendJson(res, 200, {
+        acknowledged: service.acknowledge(Array.isArray(body.ids) ? body.ids : []),
+      });
+    }
+    throw new HttpError(400, `未知待办操作：${action}`);
+  } catch (err) {
+    if (err instanceof TodoError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleJobsGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const status = url.searchParams.get('status');
+    const jobs = createJobService({ db: project.db, projectId: project.projectId })
+      .list({ status: status || null, limit: 200 });
+    return sendJson(res, 200, { root, jobs });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleJobsWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const jobs = createJobService({ db: project.db, projectId: project.projectId });
+    const action = String(body.action || '');
+    if (action === 'enqueue') {
+      const created = jobs.create({
+        kind: String(body.kind || 'batch'),
+        lane: String(body.lane || 'batch'),
+        payload: body.payload || {},
+        deps: Array.isArray(body.deps) ? body.deps : [],
+        timeoutMs: Number(body.timeoutMs) || null,
+        idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey) : null,
+      });
+      return sendJson(res, 200, created);
+    }
+    const id = String(body.id || '');
+    const options = body.expectedVersion != null
+      ? { expectedVersion: Number(body.expectedVersion) }
+      : {};
+    if (action === 'pause') return sendJson(res, 200, { job: jobs.pause(id, options) });
+    if (action === 'resume') return sendJson(res, 200, { job: jobs.resume(id, options) });
+    if (action === 'retry') return sendJson(res, 200, { job: jobs.retry(id, options) });
+    if (action === 'cancel') {
+      const current = indexJobs.get(root);
+      if (current?.dbId === id && current.state === 'running') {
+        current.state = 'cancelled';
+        current.finishedAt = Date.now();
+        try {
+          jobs.cancel(id);
+        } catch {
+          // best effort
+        }
+        try {
+          await current.worker?.terminate();
+        } catch {
+          // worker may already be gone
+        }
+        current.worker = null;
+        const release = current.releaseSlot;
+        current.releaseSlot = null;
+        release?.();
+        closeJobDb(current);
+        return sendJson(res, 200, { job: jobs.get(id) });
+      }
+      return sendJson(res, 200, { job: jobs.cancel(id) });
+    }
+    throw new HttpError(400, `未知任务操作：${action}`);
+  } finally {
+    projects.release(project);
+  }
 }
 
 function handleAudit(url, res) {
@@ -2613,6 +2756,18 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/todos') {
+    return handleTodosGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/todos') {
+    return handleTodosWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/jobs') {
+    return handleJobsGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/jobs') {
+    return handleJobsWrite(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/evolution') {
     return handleEvolutionGet(url, res);

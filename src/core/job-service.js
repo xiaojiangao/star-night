@@ -28,6 +28,7 @@ function rowToJob(row) {
     verifySpec: parseJson(row.verify_spec, null),
     error: row.error,
     attempts: row.attempts,
+    stateVersion: row.state_version,
     createdAt: row.created_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
@@ -228,6 +229,36 @@ export class JobService {
     return job;
   }
 
+  pause(id, options = {}) {
+    return this.transition(id, 'paused', {}, options);
+  }
+
+  resume(id, options = {}) {
+    return this.transition(id, 'queued', {}, options);
+  }
+
+  /**
+   * CORE-05: retry puts a failed/cancelled/interrupted job back in the queue
+   * with a new attempt; it never replays side effects itself.
+   */
+  retry(id, { expectedVersion = null } = {}) {
+    const job = this.get(id);
+    if (!job) throw new Error(`找不到 Job：${id}`);
+    if (expectedVersion != null && Number(expectedVersion) !== Number(job.stateVersion)) {
+      throw new Error(
+        `VERSION_CONFLICT：Job ${id} 期望版本 ${expectedVersion}，当前 ${job.stateVersion}。`,
+      );
+    }
+    assertTransition('job', job.status, 'queued');
+    this.db.prepare(`
+      UPDATE jobs
+      SET status = 'queued', attempts = attempts + 1, error = NULL,
+          finished_at = NULL, updated_at = ?, state_version = state_version + 1
+      WHERE id = ? AND project_id = ?
+    `).run(Date.now(), id, this.projectId);
+    return this.get(id);
+  }
+
   cancel(id, { error = '任务已取消' } = {}) {
     const job = this.get(id);
     if (!job) throw new Error(`找不到 Job：${id}`);
@@ -271,9 +302,14 @@ export class JobService {
     return running.length + verifying.length;
   }
 
-  transition(id, status, fields = {}) {
+  transition(id, status, fields = {}, { expectedVersion = null } = {}) {
     const job = this.get(id);
     if (!job) throw new Error(`找不到 Job：${id}`);
+    if (expectedVersion != null && Number(expectedVersion) !== Number(job.stateVersion)) {
+      throw new Error(
+        `VERSION_CONFLICT：Job ${id} 期望版本 ${expectedVersion}，当前 ${job.stateVersion}。`,
+      );
+    }
     assertTransition('job', job.status, status);
 
     const terminal = TERMINAL.has(status);
@@ -286,7 +322,8 @@ export class JobService {
           error = ?,
           started_at = COALESCE(?, started_at),
           finished_at = ?,
-          updated_at = ?
+          updated_at = ?,
+          state_version = state_version + 1
       WHERE id = ? AND project_id = ? AND status = ?
     `).run(
       status,
