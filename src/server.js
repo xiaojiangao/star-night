@@ -16,6 +16,7 @@ import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
+import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
@@ -954,39 +955,46 @@ async function handleMemoryWrite(url, req, res) {
       projectId: project.projectId,
     });
     const action = body.action || 'remember';
-    let payload;
-
-    if (action === 'remember' || action === 'propose') {
-      const proposed = service.propose({
-        content: body.content,
-        type: body.type,
-        scope: body.scope,
-        memKey: body.memKey,
-        sourceType: body.sourceType || 'user_explicit',
-        sourceChunkId: body.sourceChunkId,
-        confidence: body.confidence,
-        importance: body.importance,
-        sensitivity: body.sensitivity,
-      });
-      const activated = body.activate !== false
-        ? service.activate(proposed.memory.id, {
-          supersedeExisting: Boolean(body.supersedeExisting),
-        })
-        : proposed.memory;
-      payload = { ...proposed, memory: activated };
-    } else if (action === 'activate') {
-      payload = {
-        memory: service.activate(body.id, {
-          supersedeExisting: Boolean(body.supersedeExisting),
-        }),
-      };
-    } else if (action === 'reject') {
-      payload = { memory: service.reject(body.id) };
-    } else if (action === 'forget') {
-      payload = { memory: service.forget(body.id) };
-    } else {
+    const payload = withIdempotency({
+      db: project.db,
+      projectId: project.projectId,
+      requestId: body.requestId ? String(body.requestId) : null,
+      operation: `memory:${action}`,
+    }, () => {
+      if (action === 'remember' || action === 'propose') {
+        const proposed = service.propose({
+          content: body.content,
+          type: body.type,
+          scope: body.scope,
+          memKey: body.memKey,
+          sourceType: body.sourceType || 'user_explicit',
+          sourceChunkId: body.sourceChunkId,
+          confidence: body.confidence,
+          importance: body.importance,
+          sensitivity: body.sensitivity,
+        });
+        const activated = body.activate !== false
+          ? service.activate(proposed.memory.id, {
+            supersedeExisting: Boolean(body.supersedeExisting),
+          })
+          : proposed.memory;
+        return { ...proposed, memory: activated };
+      }
+      if (action === 'activate') {
+        return {
+          memory: service.activate(body.id, {
+            supersedeExisting: Boolean(body.supersedeExisting),
+          }),
+        };
+      }
+      if (action === 'reject') {
+        return { memory: service.reject(body.id) };
+      }
+      if (action === 'forget') {
+        return { memory: service.forget(body.id) };
+      }
       throw new HttpError(400, `未知记忆操作：${action}`);
-    }
+    });
 
     return sendJson(res, 200, payload);
   } catch (err) {

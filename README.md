@@ -155,6 +155,7 @@ open prototype/index.html
 - **同步就绪写入**：记忆写入与 `sync_ops` 同一事务提交，`seq` 单调；sync op 写入失败时实体写入回滚，不会出现“实体写了、op 丢了”。
 - **所有权 ticket**：项目级 lease + fencing token；交接前源设备冻结，目标凭 ticket 接受，token 递增后旧设备与旧 token 写入被拒绝。
 - **检查点续跑**：Step 保存检索证据与 Prompt 检查点；模型失败或进程中断后可从检查点恢复，不必重新索引/检索。`POST /api/resume` 与 Trace 弹窗的「从检查点恢复」已接通。
+- **写入幂等**：写请求可携带 `requestId`；同一 id 重试返回首次结果，不重复写入；同一 id 复用于不同操作会被拒绝。
 - 自动记忆提取、会话摘要、向量召回属于 M0-B / M1，尚未实现。
 
 ### 索引
@@ -277,7 +278,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 75/75：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + Outbox 1 + 同步 1 + 所有权 2 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 76/76：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 2 + 迁移恢复 1 + Outbox 1 + 同步 1 + 所有权 2 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -292,6 +293,7 @@ npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚
 npm run test:ownership # 所有权 lease、冻结、ticket 交接、过期与 fencing
 npm run test:resume   # Run/Step 检查点，模型失败后从 Prompt 检查点续跑
+npm run test:idempotency # DBW-03 requestId 写入幂等
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
@@ -313,6 +315,7 @@ npm run build:renderer # 构建 React 渲染层
 - 迁移/恢复测试：schema 版本只应用一次；重启后 running 的 Run / Agent Run / Job 分别标为 interrupted / failed / interrupted。
 - Outbox 测试：事件入队、顺序投递、重复 relay 不重复消费、订阅失败保留 pending 并重试、崩溃后补发、`run.finished` 与 Run 状态同事务。
 - 续跑测试：模型失败后 Run 标记 error；从 retrieve/prompt 检查点恢复并重新生成/验证；无检查点拒绝恢复；重复恢复已完成的 Run 被拒绝。
+- 幂等测试：同一 requestId 只执行一次写函数；重试返回首次结果；不同操作复用 requestId 被拒绝；无 requestId 保持非幂等。
 - 写入权威：`INSERT INTO memories / runs / agent_runs / jobs / tool_calls / bus_events` 只能出现在各自权威模块。
 - 选区版本：文件 hash/mtime 随选区提交；源文件变化后旧的划词引用返回 409，不会静默使用。
 - 运行观测：`GET /api/observability?runId=` 聚合 Run/Step/Citation、Agent 状态与预算、总线事件、工具调用与使用的记忆；Trace 弹窗直接展示。

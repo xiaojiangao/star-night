@@ -346,6 +346,21 @@ const MIGRATIONS = [
       ensureColumn(db, 'steps', 'checkpoint', 'TEXT');
     },
   },
+  {
+    version: 7,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS write_requests (
+          project_id TEXT NOT NULL,
+          request_id TEXT NOT NULL,
+          operation  TEXT,
+          result     TEXT,
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (project_id, request_id)
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

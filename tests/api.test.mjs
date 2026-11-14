@@ -218,6 +218,32 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
       (memory) => memory.id === memoryCreated.data.memory.id,
     ));
 
+    const idempotentBody = {
+      root,
+      requestId: 'api-memory-1',
+      action: 'remember',
+      content: '幂等 API 写入：支付回调统一使用 HMAC-SHA256。',
+      type: 'fact',
+    };
+    const memoryFirst = await requestJson(`${base}/api/memory`, {
+      method: 'POST',
+      body: JSON.stringify(idempotentBody),
+    });
+    const memoryRetry = await requestJson(`${base}/api/memory`, {
+      method: 'POST',
+      body: JSON.stringify(idempotentBody),
+    });
+    assert.equal(memoryRetry.data.memory.id, memoryFirst.data.memory.id);
+    assert.equal(memoryRetry.data.idempotentReplay, true);
+    const idempotentList = await requestJson(`${base}/api/memory?${qs}&status=all`);
+    assert.equal(
+      idempotentList.data.memories.filter(
+        (memory) => memory.content.includes('幂等 API 写入'),
+      ).length,
+      1,
+      '同一 requestId 重试不能重复写入',
+    );
+
     const memoryForgotten = await requestJson(`${base}/api/memory`, {
       method: 'POST',
       body: JSON.stringify({
