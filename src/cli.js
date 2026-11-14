@@ -15,6 +15,7 @@ import {
   verifyProjectBackup,
 } from './core/backup-service.js';
 import { checkFts5, closeProject, openProject } from './core/db.js';
+import { checkForUpdate } from './core/update-verifier.js';
 import { indexProject, listIndexedFiles } from './core/indexer.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { createMemoryService } from './core/memory-service.js';
@@ -42,6 +43,7 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
   node src/cli.js backup [文件夹] [--output 备份目录]
   node src/cli.js backup-verify <备份目录>
   node src/cli.js restore <备份目录> <目标目录> [--force]
+  node src/cli.js update-verify <manifest.json> [安装包.exe] [--thumbprint 指纹] [--current 0.1.0] [--json]
   node src/cli.js doctor
 
 说明：
@@ -69,6 +71,8 @@ function parseArgs(argv) {
     else if (arg === '--no-runs') flags.noRuns = true;
     else if (arg === '--include-sensitive') flags.includeSensitive = true;
     else if (arg === '--force') flags.force = true;
+    else if (arg === '--thumbprint') flags.thumbprint = argv[++i];
+    else if (arg === '--current') flags.current = argv[++i];
     else if (arg === '--limit') flags.limit = Number(argv[++i]);
     else if (arg === '--help' || arg === '-h') flags.help = true;
     else positionals.push(arg);
@@ -496,6 +500,48 @@ async function commandRestore(positionals, flags) {
   return 0;
 }
 
+function currentAppVersion() {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  } catch {
+    return '0.1.0';
+  }
+}
+
+async function commandUpdateVerify(positionals, flags) {
+  const [manifestFile, artifactFile] = positionals;
+  if (!manifestFile) {
+    console.error('用法：node src/cli.js update-verify <manifest.json> [安装包.exe] [--thumbprint 指纹]');
+    return 2;
+  }
+  const thumbprints = flags.thumbprint
+    ? [flags.thumbprint]
+    : String(process.env.STARTNIGHT_UPDATE_THUMBPRINT || '').split(',').filter(Boolean);
+  const result = checkForUpdate({
+    manifestFile: path.resolve(manifestFile),
+    artifactFile: artifactFile ? path.resolve(artifactFile) : null,
+    currentVersion: flags.current || currentAppVersion(),
+    trustedThumbprints: thumbprints,
+  });
+  if (flags.json) {
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+  if (!result.updateAvailable) {
+    console.log(`已是最新版本：${result.currentVersion}（manifest ${result.latestVersion}）`);
+    return 0;
+  }
+  console.log(`发现新版本：${result.currentVersion} → ${result.latestVersion}`);
+  console.log(`安装包：${result.installer.name} · ${result.installer.bytes} 字节`);
+  console.log(`SHA-256：${result.installer.sha256}`);
+  if (result.verified) {
+    console.log(`校验通过：发布者指纹 ${result.verified.thumbprint}`);
+  } else {
+    console.log('尚未校验安装包；提供安装包路径与受信任指纹后才会执行签名校验。');
+  }
+  return 0;
+}
+
 async function main() {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const command = positionals.shift();
@@ -513,6 +559,7 @@ async function main() {
     case 'backup': return commandBackup(positionals, flags);
     case 'backup-verify': return commandBackupVerify(positionals);
     case 'restore': return commandRestore(positionals, flags);
+    case 'update-verify': return commandUpdateVerify(positionals, flags);
     case 'trace': return commandTrace(positionals);
     case 'doctor': return commandDoctor();
     default:

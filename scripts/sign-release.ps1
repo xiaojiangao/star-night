@@ -40,6 +40,10 @@ $portable = Get-ChildItem (Join-Path (Get-Location) 'release') -Filter 'StartNig
   Sort-Object LastWriteTime -Descending |
   Select-Object -First 1
 if ($portable) { $targets += $portable.FullName }
+$setup = Get-ChildItem (Join-Path (Get-Location) 'release') -Filter 'StartNight-*-setup.exe' -ErrorAction SilentlyContinue |
+  Sort-Object LastWriteTime -Descending |
+  Select-Object -First 1
+if ($setup) { $targets += $setup.FullName }
 $unpacked = Join-Path (Get-Location) 'release\win-unpacked\StartNight.exe'
 if (Test-Path $unpacked) { $targets += $unpacked }
 

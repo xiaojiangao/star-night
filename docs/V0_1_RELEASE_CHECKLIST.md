@@ -54,12 +54,13 @@ npm run arch:lint
 npm run test:personal-collection
 npm run test:semantic
 npm run test:backup
+npm run test:update
 ```
 
 通过标准：
 
 - [x] 全部通过
-- [x] 183/183（本机测试，不代表真实环境验收）
+- [x] 186/186（本机测试，不代表真实环境验收）
 
 ## 2. 真实环境门禁（当前未通过）
 
@@ -109,18 +110,18 @@ npm run test:backup
 |---|---|---|
 | 便携版构建 | ✅ | `npm run dist` |
 | 自签名开发证书 | ✅ | `scripts/sign-release.ps1`；本机 `Valid` |
-| 自签名产物 | ✅ | portable + win-unpacked 已签名 |
-| 本机签名验证 | ✅ | `Get-AuthenticodeSignature` → `Valid` |
-| 自签名证书指纹 | ⬜ | 发布手册记录 SHA-256/指纹；用户可核对 |
-| 首次信任流程 | ⬜ | 陌生机器明确提示未受信；导入 `.cer` 后验证者正确 |
+| 自签名产物 | ✅ | portable + setup + win-unpacked + setup 内应用均签名 |
+| 本机签名验证 | ✅ | `scripts/verify-release.ps1`；`ALL_ARTIFACTS_VERIFIED` |
+| 自签名证书指纹 | ✅ | `796A6788B504519270B1D980F6616C53320395B9`；写入 `docs/V0_1_INSTALL_AND_TRUST.md` |
+| 首次信任流程 | ⬜ | 文档已写；陌生机器实际导入与验证未做 |
 | 证书更新流程 | ⬜ | 新旧指纹切换有提示；旧指纹不静默接受 |
-| 更新包签名验证 | ⬜ | 合法更新通过；未签名 / 篡改 / 错误指纹拒绝 |
+| 更新包签名验证 | ✅ | 真实签名 setup 通过；篡改/错误指纹拒绝；`tests/update-verifier.test.mjs` |
 | 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
-| 安装包（NSIS/MSI） | ⬜ | 安装 / 卸载 / 覆盖安装 |
-| 自动更新 | ⬜ | stable / beta 通道；失败回滚 |
-| 版本信息 | ⬜ | 应用、安装包、CHANGELOG 一致 |
-| 变更记录 | ⬜ | `CHANGELOG.md` |
-| 构建产物 hash | ⬜ | 记录 SHA-256 |
+| 安装包（NSIS/MSI） | 🟡 | NSIS 已构建并本机静默安装到 `D:\StartNight`；干净虚拟机安装/卸载/覆盖升级未做 |
+| 自动更新 | ⬜ | 仅提供更新包校验 CLI；下载、静默安装与失败回滚未实现 |
+| 版本信息 | ✅ | 应用、安装包、CHANGELOG 均为 0.1.0 |
+| 变更记录 | ✅ | `CHANGELOG.md` |
+| 构建产物 hash | ✅ | `R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |
 | 干净 Windows 安装验收 | ⬜ | 独立机器/虚拟机 |
 
 > **公共 CA 签名不是强制门禁**。v0.1 接受自签名，但必须完成指纹校验、首次信任、证书更新、更新包签名验证、拒绝不可信更新，并在其他机器验证导入证书后的安装/更新。

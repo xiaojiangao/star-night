@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to StartNight are documented in this file.
+
+## [0.1.0] — 2026-11-14
+
+### Added
+
+- 本地项目文件夹索引、检索、引用回跳、声明级核验与 Trace。
+- React 三栏工作台：文件树、预览、对话、任务队列、设置、命令面板。
+- Memory / AgentRuntime / MessageBus / Interaction / Verifier 内核。
+- 单 Agent 与受控 Supervisor / Researcher / Reviewer。
+- Provider profile：Mock、Ollama、DeepSeek；Anthropic / OpenAI-compatible 实验性接入。
+- 本地 FTS5 检索与可选 embedding（默认 `hash`，可显式启用 bge-m3 / OpenAI-compatible）。
+- 知识库集合：项目集合默认检索；个人集合显示但默认不参与检索、导出与同步。
+- 跨设备同步包、局域网直连、所有权 lease 与设备交接。
+- Docking（通用 HTTP 工具 / Agent）、受控自进化、任务、待办、提醒、审计与 Kill switch。
+- 数据库备份 / 校验 / 恢复到新目录；恢复失败与迁移失败自动回滚。
+- 自签名 Windows 便携版与 NSIS 安装包；发布签名脚本。
+
+### Changed
+
+- v0.1 功能冻结：不引入 MCP / A2A / M6，不预建空模块。
+- 云端模型与云端 embedding 默认不启用；Provider 密钥只保存在本机加密配置。
+- 个人集合默认隔离：全局搜索、问答、导出、同步均只使用项目集合。
+- 备份不包含源文件、Provider 密钥或外部个人集合源文件。
+
+### Fixed
+
+- Electron 升级到 45，恢复 `node:sqlite` 可用性。
+- 健康检查缺少 schema 版本导入导致的 500。
+- 个人集合默认导出/同步泄漏。
+- 设置面板首次自动选择云端模型的问题。
+- 迁移失败时数据库可能停留在半迁移状态（现为自动恢复迁移前快照）。
+
+### Known issues
+
+- 真实 1000+ 文件项目与 bge-m3 的发布级证据仍待补。
+- Anthropic / OpenAI-compatible 缺凭证场景记 BLOCKED，不属 v0.1 承诺范围。
+- 1GiB 同步传输峰值内存随文件近似线性增长；低内存机器表现待评估。
+- 自签名证书需手动导入信任；首次信任、证书更新与更新包签名校验流程仍在完善。
+- 备份未加密、无自动定时策略；备份目录应按敏感数据保护。
+- 完整 WCAG 人工审计未完成。

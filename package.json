@@ -31,7 +31,7 @@
     "prestart": "npm run build:renderer",
     "predesktop": "npm run build:renderer",
     "start:legacy": "node --no-warnings src/server.js",
-    "dist": "npm run build:renderer && electron-builder --win portable --x64",
+    "dist": "npm run build:renderer && electron-builder --win --x64",
     "arch:lint": "node scripts/arch-lint.mjs .",
     "test:arch": "node --no-warnings --test tests/architecture.test.mjs",
     "test:state": "node --no-warnings --test tests/state.test.mjs",
@@ -71,8 +71,10 @@
     "test:health": "node --no-warnings --test tests/health.test.mjs",
     "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs",
     "test:backup": "node --no-warnings --test tests/backup.test.mjs tests/backup-api.test.mjs",
+    "test:update": "node --no-warnings --test tests/update-verifier.test.mjs",
     "sign:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1",
-    "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal"
+    "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal",
+    "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
@@ -97,6 +99,7 @@
       "desktop/**/*",
       "src/**/*",
       "package.json",
+      "CHANGELOG.md",
       "!src/web/react/**/*.map",
       "!**/*.test.mjs"
     ],
@@ -107,12 +110,26 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
-      ],
-      "artifactName": "StartNight-${version}-portable.${ext}"
+      ]
     },
     "portable": {
       "artifactName": "StartNight-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "StartNight-${version}-setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
     }
   },
   "author": "xiaojiangao"
