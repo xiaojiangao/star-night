@@ -1431,6 +1431,20 @@ html.reduce-motion *::after {
 .sn-dialog-body .field > span { display: block; font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
 .sn-dialog-body .help-text { margin: 4px 0 0; }
 .sn-model-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; }
+.sn-provider-manager { margin-top: 12px; border-top: 1px solid var(--border-soft); padding-top: 10px; }
+.sn-provider-title { font-size: 11px; color: var(--text-1); margin-bottom: 6px; display: flex; gap: 6px; align-items: center; }
+.sn-badge-warn { font-size: 9px; color: var(--orange); border: 1px solid rgba(245,166,91,.4); border-radius: 99px; padding: 0 5px; }
+.sn-provider-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }
+.sn-provider-row { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border-soft); border-radius: 6px; padding: 4px 6px; }
+.sn-provider-row.active { border-color: var(--accent-border); background: var(--accent-soft); }
+.sn-provider-pick { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: transparent; border: 0; color: var(--text-2); text-align: left; cursor: pointer; padding: 2px; }
+.sn-provider-pick strong { font-size: 10.5px; color: var(--text-1); font-weight: 500; }
+.sn-provider-pick span { font-size: 9px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sn-provider-pick em { font-style: normal; font-size: 9px; color: var(--text-3); }
+.sn-provider-builtin { font-size: 9px; color: var(--text-3); }
+.sn-provider-form { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+.sn-provider-form .input { font-size: 10px; min-height: 26px; }
+.sn-provider-form .help-text { grid-column: 1 / -1; }
 .sn-settings-facts {
   margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border-soft);
   font-size: 11px; color: var(--text-3); line-height: 1.9;

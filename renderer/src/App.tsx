@@ -15,6 +15,8 @@ import {
   type IndexJob,
   type JobVerification,
   type KnowledgeCollection,
+  type ProviderProfile,
+  type ProviderProfiles,
   type ProjectFile,
   type ProjectSummary,
   type RunRow,
@@ -146,6 +148,10 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [provider, setProvider] = useState(() => localStorage.getItem('startnight.provider') || 'ollama');
   const [model, setModel] = useState(() => localStorage.getItem('startnight.model') || 'qwen3:30b-a3b');
+  const [profileId, setProfileId] = useState(() => localStorage.getItem('startnight.profileId') || '');
+  const [profiles, setProfiles] = useState<ProviderProfile[]>([]);
+  const [defaultProfileId, setDefaultProfileId] = useState('');
+  const [providersInitialized, setProvidersInitialized] = useState(true);
   const [models, setModels] = useState<string[]>([]);
   const [mode, setMode] = useState<'auto' | 'file'>('auto');
   const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
@@ -181,6 +187,12 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsProvider, setSettingsProvider] = useState(provider);
   const [settingsModel, setSettingsModel] = useState(model);
+  const [settingsProfileId, setSettingsProfileId] = useState(profileId);
+  const [profileForm, setProfileForm] = useState({
+    id: '', name: '', provider: 'deepseek', model: 'deepseek-chat',
+    baseUrl: '', apiKey: '', authToken: '',
+  });
+  const [profileHint, setProfileHint] = useState('');
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
   const [settingsModelHint, setSettingsModelHint] = useState('未检测');
   const [settingsEnv, setSettingsEnv] = useState('浏览器工作台');
@@ -236,25 +248,40 @@ export default function App() {
     }
   }
 
+  async function refreshProviders() {
+    try {
+      const data = await api<ProviderProfiles>('/api/providers');
+      setProfiles(data.profiles || []);
+      setDefaultProfileId(data.defaultProfileId || '');
+      setProvidersInitialized(data.initialized !== false);
+      const stored = localStorage.getItem('startnight.profileId') || '';
+      const chosen = data.profiles.find((item) => item.id === stored)
+        || data.profiles.find((item) => item.configured && /DeepSeek/i.test(item.name))
+        || data.profiles.find((item) => item.id === data.defaultProfileId)
+        || data.profiles.find((item) => item.id === profileId)
+        || data.profiles.find((item) => item.provider !== 'mock' && item.configured)
+        || data.profiles[0];
+      if (chosen) {
+        setProfileId(chosen.id);
+        setSettingsProfileId(chosen.id);
+        setProvider(chosen.provider);
+        setSettingsProvider(chosen.provider);
+        setModel(chosen.model);
+        setSettingsModel(chosen.model);
+      }
+      if (data.initialized === false && !stored) {
+        setProfileHint('首次使用：请先添加或选择一个模型 Provider。');
+        setSettingsOpen(true);
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
   useEffect(() => {
-    if (localStorage.getItem('startnight.provider')) return;
-    let cancelled = false;
-    api<{ providers: { name: string; label: string; configured: boolean; defaultModel?: string }[] }>('/api/providers')
-      .then((data) => {
-        if (cancelled) return;
-        const preferred = data.providers.find((item) => (
-          item.configured && (item.name === 'deepseek' || /DeepSeek/i.test(item.label))
-        ));
-        if (preferred) {
-          setProvider(preferred.name);
-          setSettingsProvider(preferred.name);
-          const nextModel = preferred.defaultModel || 'deepseek-chat';
-          setModel(nextModel);
-          setSettingsModel(nextModel);
-        }
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    void refreshProviders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -528,6 +555,7 @@ export default function App() {
       root,
       question: quoteArg ? `我选中了这段内容：\n“${quoteArg.text}”\n\n${text}` : text,
       provider,
+      profileId: profileId || undefined,
       model: provider === 'mock' ? 'mock' : model,
       history,
     };
@@ -749,12 +777,83 @@ export default function App() {
   }
 
   async function saveSettings() {
-    setProvider(settingsProvider);
+    const chosen = profiles.find((item) => item.id === settingsProfileId);
+    const nextProvider = chosen?.provider || settingsProvider;
+    setProvider(nextProvider);
     setModel(settingsModel);
-    localStorage.setItem('startnight.provider', settingsProvider);
+    setProfileId(settingsProfileId);
+    localStorage.setItem('startnight.provider', nextProvider);
     localStorage.setItem('startnight.model', settingsModel);
+    if (settingsProfileId) localStorage.setItem('startnight.profileId', settingsProfileId);
+    else localStorage.removeItem('startnight.profileId');
     setSettingsOpen(false);
-    pushToast('设置已保存', settingsProvider === 'mock' ? '使用离线 Mock' : `使用 ${settingsModel}`, 'success');
+    pushToast('设置已保存', `${chosen?.name || nextProvider} · ${settingsModel}`, 'success');
+  }
+
+  async function saveProviderProfile() {
+    setProfileHint('保存中…');
+    try {
+      const data = await api<ProviderProfiles & { ok: boolean }>('/api/providers/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'save',
+          profile: {
+            id: profileForm.id || undefined,
+            name: profileForm.name,
+            provider: profileForm.provider,
+            model: profileForm.model,
+            baseUrl: profileForm.baseUrl,
+            apiKey: profileForm.apiKey || undefined,
+            authToken: profileForm.authToken || undefined,
+          },
+        }),
+      });
+      setProfiles(data.profiles || []);
+      setDefaultProfileId(data.defaultProfileId || '');
+      setProvidersInitialized(data.initialized !== false);
+      const saved = data.profiles?.find((item) => (
+        item.name === profileForm.name && item.provider === profileForm.provider
+      ));
+      if (saved) {
+        setSettingsProfileId(saved.id);
+        setProfileId(saved.id);
+        setSettingsProvider(saved.provider);
+        setProvider(saved.provider);
+        setSettingsModel(saved.model);
+        setModel(saved.model);
+      }
+      setProfileForm({ id: '', name: '', provider: 'deepseek', model: 'deepseek-chat', baseUrl: '', apiKey: '', authToken: '' });
+      setProfileHint('已保存；API Key 只保存在本机配置，不会进入项目或同步包。');
+    } catch (err) {
+      setProfileHint((err as Error).message);
+    }
+  }
+
+  async function removeProviderProfile(id: string) {
+    try {
+      const data = await api<ProviderProfiles>('/api/providers/config', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'remove', id }),
+      });
+      setProfiles(data.profiles || []);
+      setDefaultProfileId(data.defaultProfileId || '');
+      await refreshProviders();
+    } catch (err) {
+      setProfileHint((err as Error).message);
+    }
+  }
+
+  async function makeDefaultProfile(id: string) {
+    try {
+      const data = await api<ProviderProfiles>('/api/providers/config', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'default', id }),
+      });
+      setDefaultProfileId(data.defaultProfileId || '');
+      await refreshProviders();
+    } catch (err) {
+      setProfileHint((err as Error).message);
+    }
   }
 
   async function exportData() {
@@ -2019,20 +2118,23 @@ export default function App() {
             <select
               className="input"
               id="settingsProvider"
-              value={settingsProvider}
+              value={settingsProfileId}
               onChange={(event) => {
                 const next = event.target.value;
-                setSettingsProvider(next);
-                if (!settingsModel || Object.values(PROVIDER_DEFAULTS).includes(settingsModel)) {
-                  setSettingsModel(PROVIDER_DEFAULTS[next] || '');
+                setSettingsProfileId(next);
+                const chosen = profiles.find((item) => item.id === next);
+                if (chosen) {
+                  setSettingsProvider(chosen.provider);
+                  setSettingsModel(chosen.model);
                 }
               }}
             >
-              <option value="ollama">Ollama（本地）</option>
-              <option value="mock">Mock（离线演示）</option>
-              <option value="anthropic">Anthropic Claude / DeepSeek（兼容端点）</option>
-              <option value="openai">OpenAI 兼容 / 本地 vLLM（需 Base URL 或 Key）</option>
-              <option value="deepseek">DeepSeek（DeepSeek API）</option>
+              {profiles.map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.name} · {item.provider} · {item.model}
+                  {item.configured ? '' : '（未配置）'}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">
@@ -2064,6 +2166,83 @@ export default function App() {
             <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code> /
             <code>DEEPSEEK_API_KEY</code>），不会写入浏览器或项目数据库。
           </p>
+          <div className="sn-provider-manager">
+            <div className="sn-provider-title">
+              Provider 配置
+              {!providersInitialized && <span className="sn-badge-warn">首次配置</span>}
+            </div>
+            <div className="sn-provider-list">
+              {profiles.map((item) => (
+                <div className={`sn-provider-row${item.id === settingsProfileId ? ' active' : ''}`} key={item.id}>
+                  <button className="sn-provider-pick" type="button" onClick={() => {
+                    setSettingsProfileId(item.id);
+                    setSettingsProvider(item.provider);
+                    setSettingsModel(item.model);
+                  }}>
+                    <strong>{item.name}</strong>
+                    <span>{item.provider} · {item.model}{item.baseUrl ? ` · ${item.baseUrl}` : ''}</span>
+                    {item.hasKey && <em>{item.keyMasked}</em>}
+                  </button>
+                  {!item.builtin && (
+                    <>
+                      <button className="mini-btn" type="button" title="编辑" onClick={() => setProfileForm({
+                        id: item.id,
+                        name: item.name,
+                        provider: item.provider,
+                        model: item.model,
+                        baseUrl: item.baseUrl || '',
+                        apiKey: '',
+                        authToken: '',
+                      })}>编辑</button>
+                      <button className="mini-btn" type="button" title="设为默认" onClick={() => makeDefaultProfile(item.id)}>
+                        {item.id === defaultProfileId ? '默认' : '设默认'}
+                      </button>
+                      <button className="mini-btn" type="button" title="删除" onClick={() => removeProviderProfile(item.id)}>删除</button>
+                    </>
+                  )}
+                  {item.builtin && <span className="sn-provider-builtin">内置</span>}
+                </div>
+              ))}
+            </div>
+            <div className="sn-provider-form">
+              <input className="input" placeholder="名称，例如 DeepSeek 生产" value={profileForm.name}
+                onChange={(event) => setProfileForm((prev) => ({ ...prev, name: event.target.value }))} />
+              <select className="input" value={profileForm.provider}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setProfileForm((prev) => ({
+                    ...prev,
+                    provider: next,
+                    model: next === 'deepseek' ? 'deepseek-chat'
+                      : next === 'anthropic' ? 'claude-opus-5-5'
+                        : next === 'openai' ? 'gpt-4o-mini'
+                          : next === 'mock' ? 'mock' : 'qwen3:30b-a3b',
+                  }));
+                }}>
+                <option value="deepseek">DeepSeek（OpenAI 兼容）</option>
+                <option value="anthropic">Anthropic / 兼容端点</option>
+                <option value="openai">OpenAI 兼容</option>
+                <option value="ollama">Ollama</option>
+                <option value="mock">Mock</option>
+              </select>
+              <input className="input" placeholder="模型，例如 deepseek-chat" value={profileForm.model}
+                onChange={(event) => setProfileForm((prev) => ({ ...prev, model: event.target.value }))} />
+              <input className="input" placeholder="Base URL（可选）" value={profileForm.baseUrl}
+                onChange={(event) => setProfileForm((prev) => ({ ...prev, baseUrl: event.target.value }))} />
+              <input className="input" type="password" placeholder="API Key（只存本机）" value={profileForm.apiKey}
+                onChange={(event) => setProfileForm((prev) => ({ ...prev, apiKey: event.target.value }))} />
+              <input className="input" type="password" placeholder="Auth Token（兼容端点可选）" value={profileForm.authToken}
+                onChange={(event) => setProfileForm((prev) => ({ ...prev, authToken: event.target.value }))} />
+              <button className="btn-primary sm" type="button" onClick={saveProviderProfile}>
+                <Icon name="plus" />保存 Provider
+              </button>
+              <span className="help-text">{profileHint}</span>
+            </div>
+            <p className="help-text">
+              配置保存在本机 <code>~/.startnight/providers.json</code>（权限 0600），
+              不进入项目数据库、导出包或同步；环境变量仍可作为兜底。
+            </p>
+          </div>
           <div className="sn-settings-facts">
             <div>项目：<code>{project?.root || '未打开'}</code></div>
             <div>索引：<code>{counts.files} 文件 / {counts.chunks} 片段</code></div>

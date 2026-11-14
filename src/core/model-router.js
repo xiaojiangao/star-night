@@ -46,6 +46,7 @@ export class ModelRouter {
     localOnly = true,
     resilience = {},
     fetchImpl = undefined,
+    profileStore = null,
   } = {}) {
     this.defaultModel = defaultModel;
     this.anthropicModel = anthropicModel;
@@ -61,6 +62,7 @@ export class ModelRouter {
     this.localOnly = localOnly;
     this.resilience = resilience;
     this.fetchImpl = fetchImpl;
+    this.profileStore = profileStore;
   }
 
   providerInfo(name) {
@@ -87,6 +89,14 @@ export class ModelRouter {
     return { ...base, configured: true };
   }
 
+  listProfiles() {
+    return this.profileStore ? this.profileStore.list() : {
+      initialized: false,
+      defaultProfileId: null,
+      profiles: [],
+    };
+  }
+
   listProviders() {
     return Object.keys(PROVIDERS).map((name) => {
       const info = this.providerInfo(name);
@@ -110,6 +120,7 @@ export class ModelRouter {
   route({
     task = 'chat',
     provider = 'ollama',
+    profileId = null,
     model = null,
     sensitivity = 'L1',
     confirmed = false,
@@ -131,8 +142,37 @@ export class ModelRouter {
       }
     }
 
-    const name = String(provider || 'ollama');
-    const info = this.providerInfo(name);
+    const profile = profileId && this.profileStore
+      ? this.profileStore.resolve(profileId)
+      : null;
+    if (profileId && this.profileStore && !profile) {
+      throw new RouterError('UNKNOWN_PROFILE', `找不到 Provider 配置：${profileId}`);
+    }
+    const name = String(profile?.provider || provider || 'ollama');
+    const baseInfo = PROVIDERS[name];
+    if (!baseInfo) {
+      throw new RouterError(
+        'UNKNOWN_PROVIDER',
+        `未知 Provider：${name}（支持 mock / ollama / anthropic / openai / deepseek）`,
+      );
+    }
+    let info = this.providerInfo(name);
+    if (profile) {
+      const local = profile.provider === 'mock'
+        || profile.provider === 'ollama'
+        || (profile.baseUrl && LOOPBACK.test(profile.baseUrl));
+      info = {
+        ...baseInfo,
+        locality: local ? 'local' : 'cloud',
+        label: profile.name || baseInfo.label,
+        configured: Boolean(
+          profile.provider === 'mock'
+          || profile.provider === 'ollama'
+          || profile.apiKey
+          || profile.authToken,
+        ),
+      };
+    }
     if (!info) {
       throw new RouterError(
         'UNKNOWN_PROVIDER',
@@ -165,9 +205,11 @@ export class ModelRouter {
       // A Claude model id does not exist on DeepSeek's compatible endpoint.
       chosenModel = null;
     }
-    const modelDefault = name === 'mock'
-      ? 'mock'
-      : name === 'anthropic'
+    const modelDefault = profile
+      ? profile.model
+      : name === 'mock'
+        ? 'mock'
+        : name === 'anthropic'
         ? this.anthropicModel
         : name === 'openai'
           ? this.openaiModel
@@ -177,6 +219,7 @@ export class ModelRouter {
 
     return {
       task,
+      profileId: profile?.id ?? null,
       provider: name,
       model: chosenModel || modelDefault,
       locality: info.locality,
@@ -191,11 +234,17 @@ export class ModelRouter {
 
   create(route, options = {}) {
     const resolved = route?.provider ? route : this.route(route);
-    return {
-      ...resolved,
-      client: createResilientProvider(createProvider({
-        provider: resolved.provider,
-        model: resolved.model,
+    const profile = resolved.profileId && this.profileStore
+      ? this.profileStore.resolve(resolved.profileId)
+      : null;
+    const credentials = profile
+      ? {
+        apiKey: profile.apiKey,
+        authToken: profile.authToken,
+        baseUrl: profile.baseUrl || undefined,
+        model: profile.model,
+      }
+      : {
         apiKey: resolved.provider === 'anthropic'
           ? this.anthropicApiKey
           : resolved.provider === 'openai'
@@ -209,8 +258,14 @@ export class ModelRouter {
           : resolved.provider === 'openai'
             ? this.openaiBaseUrl || undefined
             : resolved.provider === 'deepseek' ? this.deepseekBaseUrl || undefined : undefined,
-        fetchImpl: this.fetchImpl || undefined,
+      };
+    return {
+      ...resolved,
+      client: createResilientProvider(createProvider({
+        provider: resolved.provider,
+        ...credentials,
         ...options,
+        fetchImpl: options.fetchImpl || this.fetchImpl || undefined,
       }), this.resilience),
     };
   }

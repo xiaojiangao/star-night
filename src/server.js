@@ -29,6 +29,7 @@ import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
+import { ProviderConfigError, createProviderConfigStore } from './core/provider-config.js';
 import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createProjectStore } from './core/project-store.js';
@@ -67,8 +68,10 @@ const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
+const providerConfig = createProviderConfigStore();
 const modelRouter = createDefaultRouter({
   localOnly: false,
+  profileStore: providerConfig,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
   anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL || '',
   anthropicAuthToken: process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
@@ -94,9 +97,16 @@ function providerNameFor(value) {
 }
 
 function routeFor(body) {
+  const profileId = body.profileId
+    ? String(body.profileId)
+    : (!body.provider ? modelRouter.listProfiles().defaultProfileId : null);
+  const provider = body.provider
+    ? providerNameFor(body.provider)
+    : (profileId ? 'ollama' : 'ollama');
   return modelRouter.route({
     task: 'chat',
-    provider: providerNameFor(body.provider),
+    provider,
+    profileId,
     model: body.model,
     sensitivity: String(body.sensitivity || 'L1'),
     confirmed: body.confirmed === true,
@@ -1942,6 +1952,22 @@ async function handleDocksWrite(url, req, res) {
   }
 }
 
+async function handleProviderConfig(url, req, res) {
+  const body = await readJson(req);
+  try {
+    const action = String(body.action || 'save');
+    let result;
+    if (action === 'save') result = providerConfig.save(body.profile || body);
+    else if (action === 'remove') result = providerConfig.remove(String(body.id || ''));
+    else if (action === 'default') result = providerConfig.setDefault(String(body.id || ''));
+    else throw new HttpError(400, `未知 Provider 配置操作：${action}`);
+    return sendJson(res, 200, { ok: true, ...result, ...providerConfig.list() });
+  } catch (err) {
+    if (err instanceof ProviderConfigError) throw new HttpError(400, err.message);
+    throw err;
+  }
+}
+
 function handleCollectionsGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2495,7 +2521,16 @@ async function route(req, res, context) {
     return handleFile(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/providers') {
-    return sendJson(res, 200, { providers: modelRouter.listProviders() });
+    return sendJson(res, 200, {
+      ...modelRouter.listProfiles(),
+      providers: modelRouter.listProviders(),
+    });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/providers/config') {
+    return sendJson(res, 200, modelRouter.listProfiles());
+  }
+  if (req.method === 'POST' && url.pathname === '/api/providers/config') {
+    return handleProviderConfig(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/tools') {
     return handleTools(url, res);

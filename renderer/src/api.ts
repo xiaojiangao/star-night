@@ -130,6 +130,26 @@ export interface AskResult {
   message?: string;
 }
 
+export interface ProviderProfile {
+  id: string;
+  name: string;
+  provider: 'mock' | 'ollama' | 'anthropic' | 'openai' | 'deepseek';
+  model: string;
+  baseUrl?: string;
+  configured: boolean;
+  builtin?: boolean;
+  hasKey?: boolean;
+  hasAuthToken?: boolean;
+  keyMasked?: string | null;
+}
+
+export interface ProviderProfiles {
+  initialized: boolean;
+  defaultProfileId: string | null;
+  profiles: ProviderProfile[];
+  providers?: { name: string; label: string; configured: boolean; defaultModel?: string }[];
+}
+
 export interface KnowledgeCollection {
   id: string;
   name: string;
