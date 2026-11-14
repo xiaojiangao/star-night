@@ -1,6 +1,8 @@
 const CITATION_MARKER = /\[([^[\]]+?):(p\d+|\d+(?:-\d+)?)\]/g;
 const UNKNOWN_HINTS = /未找到|无法确认|没有找到|资料中没有|不确定|不知道|无法判断/;
 const INFERRED_HINTS = /推断|推测|可能|大概|估计|应当|也许|或许/;
+const RECOMMEND_HINTS = /建议|应该|推荐|最好|可以考虑/;
+const PREDICT_HINTS = /预计|预测|将会|未来|趋势/;
 
 function splitSentences(text) {
   const sentences = [];
@@ -80,8 +82,15 @@ export function extractClaims({ answer, citations = [], verification = null } = 
       status = 'inferred';
     }
 
+    let type = 'inference';
+    if (PREDICT_HINTS.test(claimText)) type = 'prediction';
+    else if (RECOMMEND_HINTS.test(claimText)) type = 'recommendation';
+    else if (status === 'confirmed' && !INFERRED_HINTS.test(claimText)) type = 'fact';
+    if (type === 'fact' && status !== 'confirmed') type = 'inference';
+
     claims.push({
       text: claimText,
+      type,
       status,
       support,
       citations: matched.map((citation) => ({

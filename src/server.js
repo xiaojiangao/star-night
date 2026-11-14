@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import { AuditLog, exportAuditLog } from './core/audit-log.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -39,7 +40,7 @@ import {
   importProjectSync,
 } from './core/sync-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
-import { exportProject, importProject } from './core/transfer-service.js';
+import { exportProject, importProject, verifyHandoffContext } from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
@@ -124,6 +125,7 @@ function resolveRoot(input) {
  * connection so the request thread never blocks on parsing a folder.
  */
 const indexJobs = new Map();
+const activeControllers = new Set();
 
 function publicJob(job) {
   if (!job) return null;
@@ -220,7 +222,7 @@ function indexVerification(stats) {
   ];
   const passed = checks.every((check) => check.passed);
   return {
-    kind: 'index',
+    kind: 'index-coverage',
     passed,
     outcome: passed ? 'done' : 'partial',
     checks,
@@ -968,6 +970,7 @@ async function handleAskStream(url, req, res) {
     });
 
     const controller = new AbortController();
+    activeControllers.add(controller);
     let closed = false;
     res.on('close', () => {
       if (!res.writableEnded) {
@@ -1002,6 +1005,7 @@ async function handleAskStream(url, req, res) {
     } catch (err) {
       if (!closed) send('error', { error: err.message });
     } finally {
+      activeControllers.delete(controller);
       releaseInteraction();
       if (!res.writableEnded) res.end();
     }
@@ -1103,6 +1107,9 @@ async function handleImport(url, req, res) {
       root,
       ...result,
       handoff: ownershipResult,
+      context: packageData.context
+        ? verifyHandoffContext({ root, context: packageData.context })
+        : null,
     });
   } finally {
     projects.release(project);
@@ -1437,6 +1444,83 @@ async function handleHandoffExport(url, req, res) {
     return sendJson(res, 200, packageData);
   } catch (err) {
     throw ownershipErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleKill(req, res) {
+  let aborted = 0;
+  for (const controller of activeControllers) {
+    try {
+      controller.abort();
+      aborted += 1;
+    } catch {
+      // already aborted
+    }
+  }
+  activeControllers.clear();
+
+  let indexCancelled = 0;
+  for (const job of indexJobs.values()) {
+    if (job.state !== 'running') continue;
+    job.state = 'cancelled';
+    job.finishedAt = Date.now();
+    try {
+      if (job.db && job.dbId) {
+        createJobService({ db: job.db, projectId: job.projectId }).cancel(job.dbId);
+      }
+    } catch {
+      // best effort
+    }
+    try {
+      await job.worker?.terminate();
+    } catch {
+      // already exited
+    }
+    job.worker = null;
+    const release = job.releaseSlot;
+    job.releaseSlot = null;
+    release?.();
+    closeJobDb(job);
+    indexCancelled += 1;
+  }
+
+  let approvalsRevoked = 0;
+  for (const root of projects.roots()) {
+    const project = projects.acquire(root);
+    try {
+      const gateway = createToolGateway({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+      });
+      approvalsRevoked += gateway.revokeApprovals();
+      new AuditLog({ db: project.db, projectId: project.projectId })
+        .append('kill-switch', { approvalsRevoked });
+    } catch {
+      // one project failing must not block the kill switch
+    } finally {
+      projects.release(project);
+    }
+  }
+
+  return sendJson(res, 200, {
+    ok: true,
+    abortedRuns: aborted,
+    cancelledIndexJobs: indexCancelled,
+    revokedApprovals: approvalsRevoked,
+  });
+}
+
+function handleAudit(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    return sendJson(res, 200, {
+      root,
+      ...exportAuditLog(project.db, project.projectId),
+    });
   } finally {
     projects.release(project);
   }
@@ -1883,6 +1967,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/audit') {
+    return handleAudit(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/kill') {
+    return handleKill(req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/agents/run') {
     return handleAgentRun(url, req, res);

@@ -69,10 +69,13 @@ export class PolicyEngine {
         host: String(args.host ?? args.url ?? ''),
         sensitivity,
       });
+      // SEC-05: L3 never leaves; L2 is allowed only with per-request approval.
+      const needsConfirmation = egress.allowed && sensitivity === 'L2';
       return {
-        policy: egress.allowed ? 'allow' : 'deny',
-        reason: egress.reason,
+        policy: egress.allowed ? (needsConfirmation ? 'ask' : 'allow') : 'deny',
+        reason: needsConfirmation ? 'L2 数据出站需要逐次确认。' : egress.reason,
         rule: egress.rule,
+        needsConfirmation,
         risk: spec?.risk,
       };
     }

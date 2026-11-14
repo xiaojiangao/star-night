@@ -512,12 +512,19 @@ test('KB-09：L3 零出站，出站决策写入 egress_log', async () => {
     assert.equal(denied.rule, 'l3-no-egress');
     assert.equal(denied.sensitivity, 'L3');
 
+    const l2Args = {
+      url: 'https://api.local/data',
+      host: 'api.local',
+      sensitivity: 'L2',
+    };
     await assert.rejects(
-      () => gateway.execute('net.fetch', {
-        url: 'https://api.local/data',
-        host: 'api.local',
-        sensitivity: 'L2',
-      }),
+      () => gateway.execute('net.fetch', l2Args),
+      /审批|APPROVAL/,
+    );
+    const approval = gateway.createApproval('net.fetch', l2Args);
+    gateway.approve(approval.id, approval.token);
+    await assert.rejects(
+      () => gateway.execute('net.fetch', l2Args, { approvalId: approval.id }),
       /未开放|NOT_IMPLEMENTED/,
     );
     const allowed = project.db.prepare(`

@@ -12,6 +12,37 @@ function fileHash(pathValue) {
   return createHash('sha256').update(readFileSync(pathValue)).digest('hex');
 }
 
+function textHash(value) {
+  return createHash('sha256').update(String(value ?? '')).digest('hex');
+}
+
+/**
+ * CTX-04: handoff context is tied to content hashes. The target must verify
+ * them before trusting the transferred working set.
+ */
+export function verifyHandoffContext({ root, context } = {}) {
+  const result = { valid: true, stale: [], missing: [], checked: 0 };
+  for (const document of context?.documents ?? []) {
+    result.checked += 1;
+    const absolute = path.join(root, document.path);
+    if (!existsSync(absolute)) {
+      result.missing.push(document.path);
+      result.valid = false;
+      continue;
+    }
+    try {
+      if (document.hash && fileHash(absolute) !== document.hash) {
+        result.stale.push(document.path);
+        result.valid = false;
+      }
+    } catch {
+      result.missing.push(document.path);
+      result.valid = false;
+    }
+  }
+  return result;
+}
+
 function buildManifest({ db, projectId, root }) {
   const collections = db.prepare(`
     SELECT id, name, kind, sensitivity FROM kb_collections
@@ -148,6 +179,12 @@ export function exportProject({
     memories: memories.map(memoryForExport),
     runs,
     documents,
+    context: {
+      documents: documents
+        .filter((document) => !document.path.startsWith('__collections__/'))
+        .map((document) => ({ path: document.path, hash: document.hash })),
+      rulesHash: textHash(rules),
+    },
     sensitiveExcluded,
     handoff,
   };

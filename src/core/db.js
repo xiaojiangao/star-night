@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
+
+import { verifyAuditChain } from './audit-log.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -222,6 +224,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   created_at   INTEGER NOT NULL,
   started_at   INTEGER,
   verification TEXT,
+  verify_spec  TEXT,
   finished_at  INTEGER,
   updated_at   INTEGER NOT NULL
 );
@@ -596,6 +599,30 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 22,
+    up(db) {
+      ensureColumn(db, 'jobs', 'verify_spec', 'TEXT');
+    },
+  },
+  {
+    version: 23,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_log (
+          seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id  TEXT NOT NULL,
+          action      TEXT NOT NULL,
+          payload     TEXT,
+          prev_hash   TEXT,
+          hash        TEXT NOT NULL,
+          created_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_project
+          ON audit_log(project_id, seq);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -709,7 +736,13 @@ export function openProject(rootInput) {
   }
   recoverInterruptedState(db, projectId);
   ensureProjectCollection(db, projectId, root);
-  return { db, projectId, dbPath, root, stateDir };
+  let audit = { valid: true, count: 0, brokenAt: null, reason: null };
+  try {
+    audit = verifyAuditChain(db, projectId);
+  } catch {
+    audit = { valid: false, count: 0, brokenAt: null, reason: '审计链不可读' };
+  }
+  return { db, projectId, dbPath, root, stateDir, audit };
 }
 
 export function now() {

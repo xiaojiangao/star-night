@@ -25,6 +25,7 @@ function rowToJob(row) {
     progress: parseJson(row.progress, null),
     result: parseJson(row.result, null),
     verification: parseJson(row.verification, null),
+    verifySpec: parseJson(row.verify_spec, null),
     error: row.error,
     attempts: row.attempts,
     createdAt: row.created_at,
@@ -34,6 +35,33 @@ function rowToJob(row) {
 }
 
 const TERMINAL = new Set(['done', 'partial', 'failed', 'error', 'cancelled', 'interrupted']);
+
+const VERIFY_SPECS = {
+  index: {
+    kind: 'index-coverage',
+    checks: ['coverage', 'parse-errors'],
+    requireEvidence: true,
+  },
+  export: {
+    kind: 'artifact-readable',
+    checks: ['opens', 'hash'],
+    requireEvidence: true,
+  },
+  batch: {
+    kind: 'batch-result',
+    checks: ['result-present'],
+    requireEvidence: false,
+  },
+  default: {
+    kind: 'generic',
+    checks: ['result-present'],
+    requireEvidence: false,
+  },
+};
+
+function defaultVerifySpec(kind) {
+  return { ...(VERIFY_SPECS[kind] ?? VERIFY_SPECS.default) };
+}
 
 /**
  * Task graph / job lifecycle contract. Indexing is the first real user; the
@@ -54,6 +82,7 @@ export class JobService {
     deps = [],
     timeoutMs = null,
     idempotencyKey = null,
+    verifySpec = null,
     status = 'queued',
   } = {}) {
     if (!kind) throw new Error('Job 需要 kind。');
@@ -78,11 +107,12 @@ export class JobService {
 
     const id = randomUUID();
     const now = Date.now();
+    const resolvedSpec = verifySpec ?? defaultVerifySpec(kind);
     this.db.prepare(`
       INSERT INTO jobs
         (id, project_id, kind, lane, status, payload, deps, timeout_ms,
-         idempotency_key, attempts, created_at, started_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+         idempotency_key, verify_spec, attempts, created_at, started_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
     `).run(
       id,
       this.projectId,
@@ -93,6 +123,7 @@ export class JobService {
       JSON.stringify(deps),
       timeoutMs,
       idempotencyKey,
+      JSON.stringify(resolvedSpec),
       now,
       status === 'running' ? now : null,
       now,
@@ -151,6 +182,11 @@ export class JobService {
       || !Array.isArray(verification.checks)
     ) {
       throw new Error('VERIFICATION_REQUIRED：任务完成必须附带 verification 记录。');
+    }
+    const job = this.get(id);
+    const spec = job?.verifySpec;
+    if (spec?.kind && verification.kind && verification.kind !== spec.kind) {
+      throw new Error(`VERIFICATION_KIND：期望 ${spec.kind}，收到 ${verification.kind}。`);
     }
     const status = verification.passed
       ? 'done'

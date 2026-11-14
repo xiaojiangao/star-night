@@ -9,9 +9,11 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import { AuditLog } from './audit-log.js';
 import { extractPdfPages } from './indexer.js';
 import { createPolicyEngine } from './policy-engine.js';
 import { fileProvenance } from './provenance.js';
+import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 
 const MAX_READ_BYTES = 5 * 1024 * 1024;
@@ -91,8 +93,11 @@ function redactArgs(args) {
   for (const [key, value] of Object.entries(args || {})) {
     if (/key|token|secret|password/i.test(key)) {
       redacted[key] = '***';
-    } else if (typeof value === 'string' && value.length > 200) {
-      redacted[key] = `${value.slice(0, 200)}…(${value.length} chars)`;
+    } else if (typeof value === 'string') {
+      const masked = redactSecrets(value);
+      redacted[key] = masked.length > 200
+        ? `${masked.slice(0, 200)}…(${masked.length} chars)`
+        : masked;
     } else {
       redacted[key] = value;
     }
@@ -412,6 +417,16 @@ export class ToolGateway {
     return { id: approvalId, status: 'approved', expiresAt: now + this.approvalTtlMs };
   }
 
+  /** SEC-10: revoke every pending/approved approval for this project. */
+  revokeApprovals() {
+    const result = this.db.prepare(`
+      UPDATE tool_calls
+      SET status = 'denied', decision = 'denied', error = ?, finished_at = ?
+      WHERE project_id = ? AND status IN ('awaiting_approval', 'approved')
+    `).run('Kill switch 撤销了临时能力', Date.now(), this.projectId);
+    return Number(result.changes || 0);
+  }
+
   deny(approvalId) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
@@ -620,6 +635,15 @@ export class ToolGateway {
     });
     this.db.prepare('UPDATE tool_calls SET error = ?, finished_at = ? WHERE id = ?')
       .run(error ?? null, Date.now(), id);
+    this._audit('tool.denied', { tool, policy, decision, error });
+  }
+
+  _audit(action, payload) {
+    try {
+      new AuditLog({ db: this.db, projectId: this.projectId }).append(action, payload);
+    } catch {
+      // Audit must not change execution semantics.
+    }
   }
 
   _insertCall({
@@ -652,6 +676,15 @@ export class ToolGateway {
       reconcileHash,
       startedAt,
     );
+    if (tool !== 'file.read') {
+      this._audit('tool.call', {
+        callId: id,
+        tool,
+        status,
+        policy,
+        args: JSON.parse(redactArgs(args)),
+      });
+    }
   }
 
   _finish(callId, { status, resultHash = null, error = null, durationMs = null, taint = null }) {
@@ -661,6 +694,7 @@ export class ToolGateway {
       SET status = ?, result_hash = ?, error = ?, duration_ms = ?, taint = ?, finished_at = ?
       WHERE id = ? AND status = 'executing'
     `).run(status, resultHash, error, durationMs, taint, Date.now(), callId);
+    this._audit('tool.result', { callId, status, error, durationMs });
   }
 
   _resultDigest(result) {
