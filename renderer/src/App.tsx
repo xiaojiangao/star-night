@@ -1087,6 +1087,10 @@ export default function App() {
 
   async function saveSettings() {
     const chosen = profiles.find((item) => item.id === settingsProfileId);
+    if (chosen && chosen.configured === false) {
+      pushToast('模型来源未配置', '先在下方 Provider 配置中填入 API Key 并保存。', 'warn');
+      return;
+    }
     const nextProvider = chosen?.provider || settingsProvider;
     setProvider(nextProvider);
     setModel(settingsModel);
@@ -2644,6 +2648,18 @@ export default function App() {
                 if (chosen) {
                   setSettingsProvider(chosen.provider);
                   setSettingsModel(chosen.model);
+                  if (chosen.provider === 'deepseek' && !chosen.configured) {
+                    setProfileForm({
+                      id: '',
+                      name: 'DeepSeek',
+                      provider: 'deepseek',
+                      model: chosen.model || 'deepseek-chat',
+                      baseUrl: chosen.baseUrl || 'https://api.deepseek.com',
+                      apiKey: '',
+                      authToken: '',
+                    });
+                    setSettingsModelHint('在下方填入 DeepSeek API Key 并保存，然后选择保存后的来源。');
+                  }
                 }
               }}
             >

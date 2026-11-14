@@ -10,7 +10,7 @@ All notable changes to StartNight are documented in this file.
 - React 三栏工作台：文件树、预览、对话、任务队列、设置、命令面板。
 - Memory / AgentRuntime / MessageBus / Interaction / Verifier 内核。
 - 单 Agent 与受控 Supervisor / Researcher / Reviewer。
-- Provider profile：Mock、Ollama、DeepSeek；Anthropic / OpenAI-compatible 实验性接入。
+- Provider profile：Mock、Ollama、DeepSeek 直连；Anthropic / OpenAI-compatible 实验性接入。
 - 本地 FTS5 检索与可选 embedding（默认 `hash`，可显式启用 bge-m3 / OpenAI-compatible）。
 - 知识库集合：项目集合默认检索；个人集合显示但默认不参与检索、导出与同步。
 - 跨设备同步包、局域网直连、所有权 lease 与设备交接。

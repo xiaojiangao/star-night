@@ -26,6 +26,10 @@ test('M4：Provider 配置支持多个 profile、默认选择、密钥脱敏与�
     assert.equal(initial.initialized, false);
     assert.ok(initial.profiles.some((item) => item.id === 'mock'));
     assert.ok(initial.profiles.some((item) => item.id === 'ollama'));
+    const builtinDeepseek = initial.profiles.find((item) => item.id === 'deepseek');
+    assert.ok(builtinDeepseek, '模型来源应包含内置 DeepSeek');
+    assert.equal(builtinDeepseek.provider, 'deepseek');
+    assert.equal(builtinDeepseek.configured, false, '没有 Key 时应标记未配置');
 
     const deepseek = store.save({
       name: 'DeepSeek 生产',
@@ -147,6 +151,31 @@ test('M4：环境变量可作为只读 Provider profile，不写入配置文件'
     assert.equal(envProfile.model, 'deepseek-chat');
     assert.equal(store.resolve('env-deepseek').authToken, 'env-token');
     assert.equal(existsSync(filePath), false, '环境变量 profile 不落盘');
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('M4：内置 DeepSeek 可用环境变量 Key，且不写入配置文件', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'startnight-provider-deepseek-'));
+  try {
+    const filePath = path.join(dir, 'providers.json');
+    const store = new ProviderConfigStore({
+      filePath,
+      env: { DEEPSEEK_API_KEY: 'sk-env-deepseek', STARTNIGHT_DEEPSEEK_MODEL: 'deepseek-chat' },
+    });
+    const profile = store.list().profiles.find((item) => item.id === 'deepseek');
+    assert.ok(profile);
+    assert.equal(profile.configured, true);
+    assert.equal(profile.hasKey, true);
+    assert.equal(profile.keyMasked.endsWith('seek'), true);
+    assert.equal(store.resolve('deepseek').apiKey, 'sk-env-deepseek');
+
+    const router = new ModelRouter({ localOnly: false, profileStore: store });
+    const route = router.route({ profileId: 'deepseek', confirmed: true });
+    assert.equal(route.provider, 'deepseek');
+    assert.equal(route.model, 'deepseek-chat');
+    assert.equal(existsSync(filePath), false, '环境变量 Key 不落盘');
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

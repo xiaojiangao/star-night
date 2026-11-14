@@ -345,6 +345,19 @@ export class ProviderConfigStore {
         builtin: true,
         hasKey: false,
       },
+      {
+        id: 'deepseek',
+        name: 'DeepSeek 直连（需 API Key）',
+        provider: 'deepseek',
+        model: this.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+        baseUrl: this.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+        configured: Boolean(this.env.DEEPSEEK_API_KEY),
+        builtin: true,
+        hasKey: Boolean(this.env.DEEPSEEK_API_KEY),
+        keyMasked: this.env.DEEPSEEK_API_KEY
+          ? `••••${this.env.DEEPSEEK_API_KEY.slice(-4)}`
+          : null,
+      },
     ];
   }
 
@@ -360,6 +373,17 @@ export class ProviderConfigStore {
         provider: 'ollama',
         model: this.env.STARTNIGHT_MODEL || 'qwen3:30b-a3b',
         baseUrl: envOllamaBase(this.env),
+      };
+    }
+    if (id === 'deepseek') {
+      return {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        provider: 'deepseek',
+        model: this.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+        baseUrl: this.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+        apiKey: this.env.DEEPSEEK_API_KEY || '',
+        authToken: '',
       };
     }
     const envProfile = this._envProfiles().find((item) => item.id === id);
