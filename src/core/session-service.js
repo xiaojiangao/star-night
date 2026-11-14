@@ -41,6 +41,20 @@ export class SessionService {
     }));
   }
 
+  pendingClarifications({ limit = 5 } = {}) {
+    return this.db.prepare(`
+      SELECT * FROM clarifications
+      WHERE project_id = ? AND status = 'pending'
+      ORDER BY created_at DESC LIMIT ?
+    `).all(this.projectId, limit).map((row) => ({
+      id: row.id,
+      question: row.question,
+      card: parseJson(row.card),
+      status: row.status,
+      createdAt: row.created_at,
+    })).reverse();
+  }
+
   count() {
     return this.db.prepare(
       'SELECT COUNT(*) AS count FROM runs WHERE project_id = ?',

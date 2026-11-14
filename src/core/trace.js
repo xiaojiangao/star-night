@@ -89,6 +89,7 @@ export function finishRun(db, {
   status,
   answer = null,
   verification = null,
+  claims = null,
 }) {
   const run = getRun(db, runId);
   if (!run) throw new Error(`找不到 Run：${runId}`);
@@ -99,9 +100,9 @@ export function finishRun(db, {
   }
   db.prepare(`
     UPDATE runs
-    SET status = ?, answer = ?, verification = ?, finished_at = ?
+    SET status = ?, answer = ?, verification = ?, claims = ?, finished_at = ?
     WHERE id = ? AND status = 'running'
-  `).run(status, answer, safeJson(verification), Date.now(), runId);
+  `).run(status, answer, safeJson(verification), safeJson(claims), Date.now(), runId);
 }
 
 /** Reopen an interrupted/failed Run for checkpoint-based resume. */
@@ -112,7 +113,7 @@ export function reopenRun(db, runId) {
   db.prepare(`
     UPDATE runs
     SET status = 'running', resume_count = COALESCE(resume_count, 0) + 1,
-        answer = NULL, verification = NULL, finished_at = NULL
+        answer = NULL, verification = NULL, claims = NULL, finished_at = NULL
     WHERE id = ? AND status = ?
   `).run(runId, run.status);
   return getRun(db, runId);
@@ -120,6 +121,42 @@ export function reopenRun(db, runId) {
 
 export function getRun(db, runId) {
   return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+}
+
+/**
+ * KB-08 / KB-07: citations are immutable history, but their source can vanish
+ * or change. Mark them instead of silently serving a stale quote.
+ */
+export function markCitationsSource(db, {
+  projectId,
+  filePath,
+  reason,
+}) {
+  const result = db.prepare(`
+    UPDATE citations
+    SET supported = 0,
+        reason = ?
+    WHERE file_path = ? AND run_id IN (
+      SELECT id FROM runs WHERE project_id = ?
+    )
+  `).run(reason, filePath, projectId);
+  return Number(result.changes || 0);
+}
+
+export function markCitationsSourceDeleted(db, { projectId, filePath }) {
+  return markCitationsSource(db, {
+    projectId,
+    filePath,
+    reason: '来源已删除',
+  });
+}
+
+export function markCitationsSourceChanged(db, { projectId, filePath }) {
+  return markCitationsSource(db, {
+    projectId,
+    filePath,
+    reason: '来源已更新（旧版本引用）',
+  });
 }
 
 export function getTrace(db, runId) {
@@ -140,6 +177,7 @@ export function getTrace(db, runId) {
     run: {
       ...run,
       verification: parseJson(run.verification),
+      claims: parseJson(run.claims),
       verifySpec: parseJson(run.verify_spec),
     },
     steps,

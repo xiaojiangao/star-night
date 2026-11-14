@@ -58,6 +58,11 @@ export interface Evidence {
   rank?: number;
   injection?: { suspicious: boolean; matches: { id: string; excerpt: string }[] } | null;
   provenance?: { trust?: string } | null;
+  sources?: { file: string; locator: string; chunkId: string }[];
+  dedupedCount?: number;
+  conflictsWith?: string[];
+  version?: string | null;
+  staleVersion?: boolean;
 }
 
 export interface Citation {
@@ -70,10 +75,40 @@ export interface Citation {
   reason?: string | null;
 }
 
+export interface Claim {
+  text: string;
+  status: 'confirmed' | 'inferred' | 'unknown';
+  support: 'supported' | 'contradicted' | 'not_found';
+  citations: { evidenceId?: string | null; file: string; locator: string; quote: string; supported: boolean }[];
+}
+
+export interface ClarificationOption {
+  id: string;
+  label: string;
+  value: string;
+  recommended?: boolean;
+  default?: boolean;
+  confirmHighRisk?: boolean;
+}
+
+export interface ClarificationCard {
+  id: string;
+  kind: 'ambiguous' | 'high-risk' | 'limit';
+  originalQuestion?: string;
+  question: string;
+  options: ClarificationOption[];
+  blocking?: boolean;
+  allowsDefault?: boolean;
+  assumption?: string;
+}
+
 export interface AskResult {
   runId: string;
+  clarify?: ClarificationCard | null;
   answer: string;
   citations: Citation[];
+  claims?: Claim[];
+  claimSummary?: { confirmed: number; inferred: number; unknown: number };
   verification: { status: string; reasons?: string[] };
   evidence: Evidence[];
   model?: string;

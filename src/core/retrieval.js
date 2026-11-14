@@ -1,3 +1,5 @@
+import { bufferToVector, cosineSimilarity, embedText } from './embedding.js';
+import { ensureChunkVectors } from './indexer.js';
 import { scanForInjection } from './injection.js';
 import { fileProvenance } from './provenance.js';
 import {
@@ -5,6 +7,7 @@ import {
   extractPhrases,
   locatorFor,
   snippetFor,
+  tokenize,
 } from './text.js';
 
 function rowToEvidence(row, query, evidenceId) {
@@ -29,9 +32,87 @@ function rowToEvidence(row, query, evidenceId) {
     content: row.content,
     rank: row.final_score,
     bm25: row.bm25_score,
+    vectorScore: row.vector_score ?? 0,
     injection: row.injection ?? scanForInjection(row.content),
     provenance: row.provenance ?? fileProvenance({ path: row.rel_path }),
+    sources: row.sources ?? [{
+      file: row.rel_path,
+      locator,
+      chunkId: row.chunk_id,
+    }],
+    dedupedCount: row.dedupedCount ?? 0,
+    conflictsWith: row.conflictsWith ?? [],
+    version: row.version ?? null,
+    staleVersion: row.staleVersion === true,
   };
+}
+
+function contentSignature(content) {
+  return String(content ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function versionInfo(relPath) {
+  const name = String(relPath ?? '').split('/').pop().replace(/\.[^.]+$/, '');
+  const date = name.match(/(?:[._-])(\d{4})[-_.](\d{2})[-_.](\d{2})$/);
+  const numbered = name.match(/(?:[._-])v(\d+(?:\.\d+)*)$/i)
+    ?? name.match(/(?:[._-])(\d+)$/);
+  if (date) {
+    return {
+      key: name.slice(0, date.index).toLowerCase(),
+      version: `${date[1]}-${date[2]}-${date[3]}`,
+    };
+  }
+  if (numbered) {
+    return {
+      key: name.slice(0, numbered.index).toLowerCase(),
+      version: numbered[1],
+    };
+  }
+  return { key: null, version: null };
+}
+
+function compareVersions(a, b) {
+  const left = String(a ?? '').split(/[.]/).map((part) => Number(part) || 0);
+  const right = String(b ?? '').split(/[.]/).map((part) => Number(part) || 0);
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const delta = (left[i] ?? 0) - (right[i] ?? 0);
+    if (delta !== 0) return delta;
+  }
+  return String(a).localeCompare(String(b));
+}
+
+function numericValues(content) {
+  return new Set([...String(content ?? '').matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]));
+}
+
+function topicTerms(content) {
+  return new Set(
+    tokenize(content).filter((token) => (
+      Array.from(token).length >= 2 && !/^[\d.%-]+$/.test(token)
+    )),
+  );
+}
+
+function markConflicts(rows) {
+  for (let i = 0; i < rows.length; i += 1) {
+    const left = rows[i];
+    const leftNumbers = numericValues(left.content);
+    const leftTerms = topicTerms(left.content);
+    for (let j = i + 1; j < rows.length; j += 1) {
+      const right = rows[j];
+      if (left.file_id === right.file_id) continue;
+      const rightNumbers = numericValues(right.content);
+      if (!leftNumbers.size || !rightNumbers.size) continue;
+      const shared = [...leftNumbers].filter((value) => rightNumbers.has(value)).length;
+      if (shared === leftNumbers.size && shared === rightNumbers.size) continue;
+      const rightTerms = topicTerms(right.content);
+      let overlap = 0;
+      for (const term of leftTerms) if (rightTerms.has(term)) overlap += 1;
+      if (overlap < 2) continue;
+      left.conflictsWith = [...(left.conflictsWith ?? []), right.chunk_id];
+      right.conflictsWith = [...(right.conflictsWith ?? []), left.chunk_id];
+    }
+  }
 }
 
 function authorityWeight(relPath) {
@@ -100,9 +181,25 @@ function overlaps(a, b) {
  * FTS5 BM25 search over the project's chunks. Returns an evidence pack:
  * every hit carries a chunkId, file, locator and a verbatim quote.
  */
-export function search(db, { query, projectId, limit = 8, maxPerFile = 2, filePath = null }) {
+export function search(db, {
+  query,
+  projectId,
+  limit = 8,
+  maxPerFile = 2,
+  filePath = null,
+  hybrid = true,
+}) {
   const ftsQuery = buildFtsQuery(query);
   if (!ftsQuery) return [];
+
+  // Local embeddings are lazy: existing databases get vectors on first search.
+  if (hybrid) {
+    try {
+      ensureChunkVectors(db, projectId);
+    } catch {
+      // Retrieval must still work if the optional vector table is unavailable.
+    }
+  }
 
   const fileFilter = filePath ? 'AND f.rel_path = ?' : '';
   const params = filePath
@@ -121,38 +218,103 @@ export function search(db, { query, projectId, limit = 8, maxPerFile = 2, filePa
       f.id            AS file_id,
       f.rel_path      AS rel_path,
       f.ext           AS ext,
-      bm25(chunks_fts) AS bm25_score
+      bm25(chunks_fts) AS bm25_score,
+      v.vector        AS vector
     FROM chunks_fts
     JOIN chunks c ON c.rowid = chunks_fts.rowid
     JOIN files f ON f.id = c.file_id
+    LEFT JOIN chunk_vectors v ON v.chunk_id = c.id
     WHERE chunks_fts MATCH ? AND f.project_id = ? ${fileFilter}
     ORDER BY bm25(chunks_fts)
     LIMIT ?
   `).all(...params);
 
   const phrases = extractPhrases(query);
+  const queryVector = hybrid ? embedText(query) : null;
   const ranked = rows
     .map((row) => {
       // File content is untrusted data. Instruction-like text stays available
       // as evidence but loses authority and is labelled for the prompt/UI.
       const injection = scanForInjection(row.content);
       const base = rerankScore(row, phrases);
+      const vectorScore = queryVector
+        ? cosineSimilarity(queryVector, bufferToVector(row.vector))
+        : 0;
+      // Hybrid: BM25/phrase score plus a bounded local-vector bonus. The bonus
+      // is intentionally smaller than an exact phrase hit so verbatim evidence
+      // is never displaced by fuzzy similarity.
+      const vectorBonus = vectorScore * vectorScore * 6 * authorityWeight(row.rel_path);
+      const combined = base + vectorBonus;
       return {
         ...row,
         injection,
+        vector_score: vectorScore,
+        sources: [{
+          file: row.rel_path,
+          locator: locatorFor({
+            page: row.page,
+            startLine: row.start_line,
+            endLine: row.end_line,
+          }),
+          chunkId: row.chunk_id,
+        }],
         provenance: fileProvenance({ path: row.rel_path }),
-        final_score: injection.suspicious ? base * 0.7 : base,
+        final_score: injection.suspicious ? combined * 0.7 : combined,
       };
     })
     .sort((a, b) => b.final_score - a.final_score);
 
+  // KB-07: within a versioned document family the newest mtime wins; older
+  // versions remain resolvable but are labelled and ranked lower.
+  const families = new Map();
+  for (const row of ranked) {
+    const info = versionInfo(row.rel_path);
+    row.version = info.version;
+    if (!info.key || !info.version) continue;
+    if (!families.has(info.key)) families.set(info.key, []);
+    families.get(info.key).push(row);
+  }
+  for (const family of families.values()) {
+    if (family.length < 2) continue;
+    const latest = family.reduce((best, row) => {
+      if (row.mtime !== best.mtime) return row.mtime > best.mtime ? row : best;
+      return compareVersions(row.version, best.version) > 0 ? row : best;
+    }, family[0]);
+    for (const row of family) {
+      if (row === latest) continue;
+      row.staleVersion = true;
+      row.final_score *= 0.85;
+    }
+  }
+  ranked.sort((a, b) => b.final_score - a.final_score);
+  markConflicts(ranked);
+
   const selected = [];
+  const bySignature = new Map();
   for (const row of ranked) {
     // Neighbouring chunks overlap by design; cite the best one only.
     if (selected.some((chosen) => overlaps(row, chosen))) continue;
+    const signature = contentSignature(row.content);
+    const duplicate = signature.length >= 40 ? bySignature.get(signature) : null;
+    if (duplicate) {
+      // KB-06: identical content from another path is folded into the primary
+      // hit, while every source path is retained.
+      duplicate.sources.push({
+        file: row.rel_path,
+        locator: locatorFor({
+          page: row.page,
+          startLine: row.start_line,
+          endLine: row.end_line,
+        }),
+        chunkId: row.chunk_id,
+      });
+      duplicate.dedupedCount = (duplicate.dedupedCount ?? 0) + 1;
+      continue;
+    }
     const fileCount = selected.filter((chosen) => chosen.file_id === row.file_id).length;
     if (fileCount >= maxPerFile) continue;
     selected.push(row);
+    if (signature.length >= 40) bySignature.set(signature, row);
     if (selected.length >= limit) break;
   }
 

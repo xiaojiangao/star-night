@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import { detectClarification } from './core/clarification.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
@@ -725,6 +726,47 @@ async function handleAsk(url, req, res) {
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
 
+  const clarification = detectClarification({
+    question,
+    rules: readRules(root),
+    filePath: body.file ? String(body.file) : null,
+    quote: body.quote ?? null,
+    confirmedHighRisk: body.confirmedHighRisk === true,
+    clarifyAnswer: body.clarifyAnswer ? String(body.clarifyAnswer) : null,
+    askedCount: Number(body.clarifyCount) || 0,
+  });
+  if (clarification) {
+    const project = projects.acquire(root);
+    try {
+      project.db.prepare(`
+        INSERT OR REPLACE INTO clarifications
+          (id, project_id, question, card, status, created_at)
+        VALUES (?, ?, ?, ?, 'pending', ?)
+      `).run(
+        clarification.id,
+        project.projectId,
+        question,
+        JSON.stringify(clarification),
+        Date.now(),
+      );
+    } finally {
+      projects.release(project);
+    }
+    return sendJson(res, 200, { clarify: clarification, runId: null });
+  }
+  if (body.clarifyAnswer) {
+    const project = projects.acquire(root);
+    try {
+      project.db.prepare(`
+        UPDATE clarifications
+        SET status = 'answered', answered_at = ?
+        WHERE project_id = ? AND question = ? AND status = 'pending'
+      `).run(Date.now(), project.projectId, question);
+    } finally {
+      projects.release(project);
+    }
+  }
+
   const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
   try {
@@ -812,6 +854,47 @@ async function handleAskStream(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
+
+  const clarification = detectClarification({
+    question,
+    rules: readRules(root),
+    filePath: body.file ? String(body.file) : null,
+    quote: body.quote ?? null,
+    confirmedHighRisk: body.confirmedHighRisk === true,
+    clarifyAnswer: body.clarifyAnswer ? String(body.clarifyAnswer) : null,
+    askedCount: Number(body.clarifyCount) || 0,
+  });
+  if (clarification) {
+    const project = projects.acquire(root);
+    try {
+      project.db.prepare(`
+        INSERT OR REPLACE INTO clarifications
+          (id, project_id, question, card, status, created_at)
+        VALUES (?, ?, ?, ?, 'pending', ?)
+      `).run(
+        clarification.id,
+        project.projectId,
+        question,
+        JSON.stringify(clarification),
+        Date.now(),
+      );
+    } finally {
+      projects.release(project);
+    }
+    return sendJson(res, 200, { clarify: clarification, runId: null });
+  }
+  if (body.clarifyAnswer) {
+    const project = projects.acquire(root);
+    try {
+      project.db.prepare(`
+        UPDATE clarifications
+        SET status = 'answered', answered_at = ?
+        WHERE project_id = ? AND question = ? AND status = 'pending'
+      `).run(Date.now(), project.projectId, question);
+    } finally {
+      projects.release(project);
+    }
+  }
 
   const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
@@ -1442,6 +1525,7 @@ function handleSession(url, res) {
     return sendJson(res, 200, {
       root,
       runs,
+      clarifications: session.pendingClarifications(),
       total: session.count(),
     });
   } finally {

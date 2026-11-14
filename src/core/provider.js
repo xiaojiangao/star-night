@@ -36,11 +36,19 @@ export class MockProvider {
     if (!evidence.length) {
       return { text: '未找到：当前项目中没有与问题匹配的资料。', usage: { provider: 'mock' } };
     }
-    const top = evidence[0];
+    const picked = [];
+    const seenFiles = new Set();
+    for (const item of evidence) {
+      if (seenFiles.has(item.file)) continue;
+      seenFiles.add(item.file);
+      picked.push(item);
+      if (picked.length >= 3) break;
+    }
+    if (!picked.length) picked.push(evidence[0]);
     return {
       text: [
         '根据检索到的资料：',
-        `${top.quote} [E1]`,
+        ...picked.map((item) => `${item.quote} [${item.evidenceId}]`),
         '',
         '（当前为离线 Mock 模型，只展示索引、引用与验证链路；接入 Ollama 后由真实模型归纳回答。）',
       ].join('\n'),

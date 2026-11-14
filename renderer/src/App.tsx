@@ -8,6 +8,8 @@ import {
   api,
   requestAskStream,
   type AskResult,
+  type ClarificationCard,
+  type ClarificationOption,
   type Evidence,
   type FileContent,
   type IndexJob,
@@ -226,10 +228,13 @@ export default function App() {
     if (same && messages.length) return;
     const since = Number(localStorage.getItem(`startnight.since:${path}`) || 0);
     try {
-      const data = await api<{ runs: any[] }>(
+      const data = await api<{
+        runs: any[];
+        clarifications?: { id: string; question: string; card: ClarificationCard }[];
+      }>(
         `/api/session?root=${encodeURIComponent(path)}&since=${since}&limit=10`,
       );
-      if (!data.runs?.length) return;
+      if (!data.runs?.length && !data.clarifications?.length) return;
       const restored: Message[] = [];
       for (const run of data.runs) {
         restored.push({
@@ -244,13 +249,44 @@ export default function App() {
             result: {
               runId: run.id,
               answer: run.answer,
+              claims: run.claims || [],
               verification: run.verification || { status: 'failed', reasons: [] },
               citations: [],
               evidence: [],
               model: run.model,
             },
           });
+        } else if (['running', 'interrupted', 'error', 'cancelled'].includes(run.status)) {
+          restored.push({
+            id: `a-${run.id}`,
+            role: 'assistant',
+            status: 'error',
+            time: formatTime(run.finishedAt || run.startedAt),
+            error: `上次运行未完成（${run.status}）。可在 Trace 中查看或从检查点恢复。`,
+          });
         }
+      }
+      for (const item of data.clarifications || []) {
+        restored.push({
+          id: `u-${item.id}`,
+          role: 'user',
+          text: item.question,
+          time: formatTime(item.createdAt),
+        });
+        restored.push({
+          id: `a-${item.id}`,
+          role: 'assistant',
+          status: 'done',
+          time: formatTime(item.createdAt),
+          result: {
+            runId: '',
+            answer: '',
+            citations: [],
+            evidence: [],
+            verification: { status: 'pending', reasons: [] },
+            clarify: item.card,
+          },
+        });
       }
       setMessages(restored);
     } catch {
@@ -368,7 +404,11 @@ export default function App() {
     throw new Error('索引耗时过长，请稍后在任务队列查看。');
   }
 
-  async function send(rawText: string, quoteArg: Quote | null = null) {
+  async function send(
+    rawText: string,
+    quoteArg: Quote | null = null,
+    clarifyArg: { clarifyAnswer?: string; confirmedHighRisk?: boolean; clarifyCount?: number } | null = null,
+  ) {
     const text = rawText.trim();
     if ((!text && !quoteArg) || busyRef.current) return;
     if (!root) {
@@ -434,6 +474,9 @@ export default function App() {
     };
     if (mode === 'file' && activeTab) payload.file = activeTab;
     if (quoteArg) payload.quote = quoteArg;
+    if (clarifyArg?.clarifyAnswer) payload.clarifyAnswer = clarifyArg.clarifyAnswer;
+    if (clarifyArg?.confirmedHighRisk) payload.confirmedHighRisk = true;
+    if (clarifyArg?.clarifyCount) payload.clarifyCount = clarifyArg.clarifyCount;
 
     const updateAssistant = (patch: Partial<Message>) => {
       setMessages((prev) => prev.map((message) => (
@@ -470,6 +513,22 @@ export default function App() {
       setBusy(false);
       abortRef.current = null;
     }
+  }
+
+  function answerClarification(card: ClarificationCard, choice: ClarificationOption) {
+    if (card.kind === 'high-risk' && choice.id === 'cancel') {
+      pushToast('已取消', '高风险操作没有执行', 'warn');
+      return;
+    }
+    const nextQuestion = card.kind === 'high-risk' || card.kind === 'limit'
+      ? (card.originalQuestion || choice.value)
+      : choice.value;
+    const asked = messages.filter((message) => message.result?.clarify).length + 1;
+    void send(nextQuestion, null, {
+      clarifyAnswer: choice.id,
+      confirmedHighRisk: choice.confirmHighRisk === true,
+      clarifyCount: asked,
+    });
   }
 
   function newChat() {
@@ -1069,6 +1128,38 @@ export default function App() {
 
     const result = message.result;
     if (!result) return null;
+    if (result.clarify) {
+      return (
+        <div className="msg assistant" key={message.id} data-msg-id={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta">
+              <strong>StartNight</strong><span className="dot">·</span>
+              <span className="verify-badge partial">{result.clarify.kind === 'high-risk' ? '等待确认' : '需要澄清'}</span>
+            </div>
+            <div className="sn-clarify">
+              <div className="sn-clarify-q">{result.clarify.question}</div>
+              <div className="sn-clarify-options">
+                {result.clarify.options.map((choice) => (
+                  <button
+                    className={`sn-clarify-option${choice.recommended ? ' recommended' : ''}`}
+                    type="button"
+                    key={choice.id}
+                    data-clarify-option={choice.id}
+                    onClick={() => answerClarification(result.clarify!, choice)}
+                  >
+                    {choice.label}{choice.recommended ? ' · 推荐' : ''}
+                  </button>
+                ))}
+              </div>
+              {result.clarify.kind === 'ambiguous' && (
+                <p className="sn-note">不回答也行：会按推荐项继续，并在结果里标注假设。</p>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
     const status = result.verification?.status || 'failed';
     const cited = (result.citations || [])
       .map((citation) => result.evidence.find((item) => item.evidenceId === citation.evidenceId))
@@ -1084,6 +1175,25 @@ export default function App() {
             <span className={`verify-badge ${status}`}>{VERIFY_LABELS[status] || status}</span>
           </div>
           <div className="msg-body" dangerouslySetInnerHTML={{ __html: messageHtml(result) }} />
+          {(result.claims || []).length > 0 && (
+            <details className="sn-claims">
+              <summary>
+                结论三态 · 已确认 {result.claimSummary?.confirmed ?? 0}
+                {' · '}推断 {result.claimSummary?.inferred ?? 0}
+                {' · '}未知 {result.claimSummary?.unknown ?? 0}
+              </summary>
+              <div className="sn-claims-list">
+                {result.claims!.map((claim, index) => (
+                  <div className={`sn-claim ${claim.status}`} key={`${message.id}-claim-${index}`}>
+                    <span className={`sn-claim-badge ${claim.status}`}>
+                      {claim.status === 'confirmed' ? '已确认' : claim.status === 'inferred' ? '推断' : '未知'}
+                    </span>
+                    <span className="sn-claim-text">{claim.text}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
           {status === 'not_found' && (
             <div className="sn-suggestions">
               <button
@@ -1132,8 +1242,18 @@ export default function App() {
                         {citation?.supported ? '✓ 已核验' : '未引用'}
                       </span>
                       {item.injection?.suspicious && <span className="sn-injection">⚠ 疑似注入</span>}
+                      {(item.dedupedCount ?? 0) > 0 && (
+                        <span className="sn-ok">副本已折叠 ×{item.dedupedCount}</span>
+                      )}
+                      {item.staleVersion && <span className="sn-bad">旧版本</span>}
+                      {(item.conflictsWith ?? []).length > 0 && <span className="sn-bad">⚠ 与其他来源冲突</span>}
                     </div>
                     <div className="sn-evidence-quote">{item.quote}</div>
+                    {(item.sources ?? []).length > 1 && (
+                      <div className="sn-evidence-sources">
+                        来源：{(item.sources ?? []).map((source) => `${source.file}:${source.locator}`).join(' · ')}
+                      </div>
+                    )}
                   </div>
                 );
               })}

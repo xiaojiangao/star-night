@@ -50,6 +50,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
   tokenize = 'unicode61'
 );
 
+CREATE TABLE IF NOT EXISTS chunk_vectors (
+  chunk_id   TEXT PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+  model      TEXT NOT NULL,
+  dim        INTEGER NOT NULL,
+  vector     BLOB NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS runs (
   id           TEXT PRIMARY KEY,
   project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -60,6 +68,7 @@ CREATE TABLE IF NOT EXISTS runs (
   resume_count INTEGER DEFAULT 0,
   answer       TEXT,
   verification TEXT,
+  claims       TEXT,
   started_at   INTEGER NOT NULL,
   finished_at  INTEGER
 );
@@ -153,6 +162,14 @@ CREATE TABLE IF NOT EXISTS memory_links (
   to_id    TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
   relation TEXT NOT NULL,
   PRIMARY KEY (from_id, to_id, relation)
+);
+
+CREATE TABLE IF NOT EXISTS memory_sources (
+  memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_ref  TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (memory_id, source_type, source_ref)
 );
 
 CREATE TABLE IF NOT EXISTS memory_events (
@@ -400,6 +417,58 @@ const MIGRATIONS = [
         CREATE UNIQUE INDEX IF NOT EXISTS idx_bus_events_key
           ON bus_events(project_id, event_key)
           WHERE event_key IS NOT NULL
+      `);
+    },
+  },
+  {
+    version: 13,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chunk_vectors (
+          chunk_id   TEXT PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+          model      TEXT NOT NULL,
+          dim        INTEGER NOT NULL,
+          vector     BLOB NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 14,
+    up(db) {
+      ensureColumn(db, 'runs', 'claims', 'TEXT');
+    },
+  },
+  {
+    version: 15,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS memory_sources (
+          memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+          source_type TEXT NOT NULL,
+          source_ref  TEXT NOT NULL DEFAULT '',
+          created_at  INTEGER NOT NULL,
+          PRIMARY KEY (memory_id, source_type, source_ref)
+        );
+      `);
+    },
+  },
+  {
+    version: 16,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS clarifications (
+          id          TEXT PRIMARY KEY,
+          project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          question    TEXT NOT NULL,
+          card        TEXT NOT NULL,
+          status      TEXT NOT NULL DEFAULT 'pending',
+          created_at  INTEGER NOT NULL,
+          answered_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_clarifications_pending
+          ON clarifications(project_id, status, created_at);
       `);
     },
   },

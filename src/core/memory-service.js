@@ -42,6 +42,38 @@ function hash(value) {
   return createHash('sha256').update(String(value ?? '')).digest('hex');
 }
 
+function significantTokens(value) {
+  return new Set(
+    tokenize(value).filter((token) => /^[a-z0-9][a-z0-9_.-]*$/i.test(token) && token.length >= 2),
+  );
+}
+
+function characterSet(value) {
+  return new Set(
+    String(value ?? '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ''),
+  );
+}
+
+function isSimilar(a, b) {
+  // Different concrete values (HMAC vs RSA, 5s vs 30s) must stay a conflict,
+  // never be silently merged as "similar wording".
+  const sigLeft = significantTokens(a);
+  const sigRight = significantTokens(b);
+  for (const token of sigLeft) if (!sigRight.has(token)) return false;
+  for (const token of sigRight) if (!sigLeft.has(token)) return false;
+
+  const left = characterSet(a);
+  const right = characterSet(b);
+  if (!left.size || !right.size) return false;
+  let intersection = 0;
+  for (const char of left) if (right.has(char)) intersection += 1;
+  const containment = intersection / Math.min(left.size, right.size);
+  return containment >= 0.75;
+}
+
 function normalizeContent(value) {
   return String(value ?? '')
     .normalize('NFKC')
@@ -149,14 +181,32 @@ export class MemoryService {
       LIMIT 1
     `).get(this.projectId, scope, key);
 
+    const normalizedConfidence = Math.min(Math.max(Number(confidence) || 0.8, 0), 1);
+    const normalizedImportance = Math.max(Number(importance) || 1, 1);
+
     if (existing && normalizeContent(existing.content) === text) {
-      return { memory: this._row(existing), duplicate: true, conflict: false };
+      this._addSource(existing.id, sourceType, sourceChunkId);
+      return { memory: this.get(existing.id), duplicate: true, conflict: false };
+    }
+    if (existing && existing.type === type && isSimilar(existing.content, text)) {
+      this._addSource(existing.id, sourceType, sourceChunkId);
+      this.db.prepare(`
+        UPDATE memories
+        SET confidence = MAX(confidence, ?), importance = MAX(importance, ?), updated_at = ?
+        WHERE id = ?
+      `).run(normalizedConfidence, normalizedImportance, Date.now(), existing.id);
+      this._syncMemory(this.get(existing.id));
+      return {
+        memory: this.get(existing.id),
+        duplicate: false,
+        merged: true,
+        conflict: false,
+        mergedInto: existing.id,
+      };
     }
 
     const id = randomUUID();
     const now = Date.now();
-    const normalizedConfidence = Math.min(Math.max(Number(confidence) || 0.8, 0), 1);
-    const normalizedImportance = Math.max(Number(importance) || 1, 1);
 
     withTransaction(this.db, () => {
       this.db.prepare(`
@@ -171,6 +221,7 @@ export class MemoryService {
       );
       this._index(id, text, key);
       this._event(id, 'propose', 'user', null, hash(text));
+      this._addSource(id, sourceType, sourceChunkId);
 
       if (existing) {
         this.db.prepare(`
@@ -332,6 +383,50 @@ export class MemoryService {
     return row;
   }
 
+  _addSource(memoryId, sourceType, sourceRef = null) {
+    this.db.prepare(`
+      INSERT OR IGNORE INTO memory_sources (memory_id, source_type, source_ref, created_at)
+      VALUES (?, ?, ?, ?)
+    `).run(memoryId, sourceType || 'unknown', sourceRef || '', Date.now());
+  }
+
+  /**
+   * KB-08 / MEM-05: evidence disappeared or changed, so conclusions that cited
+   * it can no longer be treated as facts. The row is kept for review.
+   */
+  markNeedsReviewByChunkIds(chunkIds = []) {
+    const ids = [...new Set(chunkIds.filter(Boolean))];
+    if (!ids.length) return 0;
+    const rows = this.db.prepare(`
+      SELECT * FROM memories
+      WHERE project_id = ? AND status IN ('active', 'proposed')
+        AND source_chunk_id IN (${ids.map(() => '?').join(',')})
+    `).all(this.projectId, ...ids);
+    let changed = 0;
+    for (const row of rows) {
+      assertTransition('memory', row.status, 'needs_review');
+      this.db.prepare(`
+        UPDATE memories SET status = 'needs_review', updated_at = ? WHERE id = ?
+      `).run(Date.now(), row.id);
+      this._event(row.id, 'needs_review', 'system', hash(row.content), hash(row.content), 'source_missing');
+      this._syncMemory(this.get(row.id));
+      changed += 1;
+    }
+    return changed;
+  }
+
+  sources(memoryId) {
+    return this.db.prepare(`
+      SELECT source_type, source_ref, created_at
+      FROM memory_sources WHERE memory_id = ?
+      ORDER BY created_at ASC
+    `).all(memoryId).map((row) => ({
+      sourceType: row.source_type,
+      sourceRef: row.source_ref,
+      createdAt: row.created_at,
+    }));
+  }
+
   _index(id, content, key) {
     const tokens = tokenize(`${content} ${key}`).join(' ');
     this.db.prepare(
@@ -358,6 +453,9 @@ export class MemoryService {
       importance: row.importance,
       sensitivity: row.sensitivity,
       taint: row.taint ?? 'trusted',
+      sourceCount: this.db.prepare(
+        'SELECT COUNT(*) AS count FROM memory_sources WHERE memory_id = ?',
+      ).get(row.id).count,
       status: row.status,
       sourceType: row.source_type,
       sourceChunkId: row.source_chunk_id,

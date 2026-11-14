@@ -7,6 +7,14 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import {
+  EMBEDDING_DIM,
+  EMBEDDING_MODEL,
+  embedText,
+  vectorToBuffer,
+} from './embedding.js';
+import { createMemoryService } from './memory-service.js';
+import { markCitationsSourceChanged, markCitationsSourceDeleted } from './trace.js';
 import { chunkText, tokenize } from './text.js';
 
 const MARKDOWN_EXT = new Set(['.md', '.markdown', '.mdx']);
@@ -170,9 +178,13 @@ export function parseContent({ absPath, category, buffer }) {
 }
 
 function deleteChunksForFile(db, fileId) {
-  const rows = db.prepare('SELECT rowid FROM chunks WHERE file_id = ?').all(fileId);
+  const rows = db.prepare('SELECT id, rowid FROM chunks WHERE file_id = ?').all(fileId);
   const deleteFts = db.prepare('DELETE FROM chunks_fts WHERE rowid = ?');
-  for (const row of rows) deleteFts.run(row.rowid);
+  const deleteVector = db.prepare('DELETE FROM chunk_vectors WHERE chunk_id = ?');
+  for (const row of rows) {
+    deleteFts.run(row.rowid);
+    deleteVector.run(row.id);
+  }
   db.prepare('DELETE FROM chunks WHERE file_id = ?').run(fileId);
 }
 
@@ -221,6 +233,10 @@ function insertChunks(db, fileId, chunks) {
   const insertFts = db.prepare(
     'INSERT INTO chunks_fts (rowid, chunk_id, tokens) VALUES (?, ?, ?)',
   );
+  const insertVector = db.prepare(`
+    INSERT INTO chunk_vectors (chunk_id, model, dim, vector, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
 
   for (const chunk of chunks) {
     const id = randomUUID();
@@ -238,7 +254,54 @@ function insertChunks(db, fileId, chunks) {
       tokens.length,
     );
     insertFts.run(result.lastInsertRowid, id, tokens.join(' '));
+    insertVector.run(
+      id,
+      EMBEDDING_MODEL,
+      EMBEDDING_DIM,
+      vectorToBuffer(embedText(chunk.content)),
+      Date.now(),
+    );
   }
+}
+
+/**
+ * Chunks indexed before vectors existed (or imported from an older database)
+ * are embedded lazily. Index can always be rebuilt; vectors are local-only.
+ */
+export function ensureChunkVectors(db, projectId) {
+  const rows = db.prepare(`
+    SELECT c.id, c.content
+    FROM chunks c
+    JOIN files f ON f.id = c.file_id
+    LEFT JOIN chunk_vectors v ON v.chunk_id = c.id
+    WHERE f.project_id = ? AND v.chunk_id IS NULL
+  `).all(projectId);
+  if (!rows.length) return 0;
+  const insert = db.prepare(`
+    INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, dim, vector, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  db.exec('BEGIN');
+  try {
+    for (const row of rows) {
+      insert.run(
+        row.id,
+        EMBEDDING_MODEL,
+        EMBEDDING_DIM,
+        vectorToBuffer(embedText(row.content)),
+        Date.now(),
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+  return rows.length;
 }
 
 export function maxBytesFor(category) {
@@ -276,6 +339,17 @@ export function writeParsedFile({
     status: 'indexing',
     existing,
   });
+  if (existing?.hash && existing.hash !== hash) {
+    try {
+      markCitationsSourceChanged(db, { projectId, filePath: file.relPath });
+      const oldChunks = db.prepare('SELECT id FROM chunks WHERE file_id = ?').all(fileId);
+      createMemoryService({ db, projectId }).markNeedsReviewByChunkIds(
+        oldChunks.map((row) => row.id),
+      );
+    } catch {
+      // Citation / memory invalidation must not block re-indexing.
+    }
+  }
   try {
     db.exec('BEGIN');
     deleteChunksForFile(db, fileId);
@@ -329,6 +403,15 @@ export function removeMissingFiles({ db, projectId, seen }) {
   let removed = 0;
   for (const row of rows) {
     if (seen.has(row.rel_path)) continue;
+    const chunkIds = db.prepare('SELECT id FROM chunks WHERE file_id = ?').all(row.id);
+    try {
+      markCitationsSourceDeleted(db, { projectId, filePath: row.rel_path });
+      createMemoryService({ db, projectId }).markNeedsReviewByChunkIds(
+        chunkIds.map((chunk) => chunk.id),
+      );
+    } catch {
+      // Invalidation is best-effort; deletion still proceeds.
+    }
     db.exec('BEGIN');
     try {
       deleteChunksForFile(db, row.id);

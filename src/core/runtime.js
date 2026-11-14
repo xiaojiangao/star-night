@@ -1,4 +1,5 @@
 import { expandEvidenceMarkers } from './citations.js';
+import { claimSummary, extractClaims } from './claims.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
@@ -106,12 +107,12 @@ export async function ask({
 
   messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
-  const finishWithEvent = ({ status, answer, verification, payload }) => {
+  const finishWithEvent = ({ status, answer, verification, claims = null, payload }) => {
     let committed = false;
     try {
       withTransaction(db, () => {
         finishRun(db, {
-          runId, status, answer, verification,
+          runId, status, answer, verification, claims,
         });
         enqueueOutboxEvent(db, {
           projectId,
@@ -186,10 +187,12 @@ export async function ask({
       const answer = `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
       const verification = verifyAnswer({ answer, evidence: [], citations: [] });
       await step('verify', { evidenceCount: 0, searched }, () => verification);
+      const claims = extractClaims({ answer, citations: [], verification });
       finishWithEvent({
         status: 'not_found',
         answer,
         verification,
+        claims,
         payload: {
           runId, status: 'not_found', citations: 0, taint: runTaint,
         },
@@ -199,6 +202,8 @@ export async function ask({
         answer,
         citations: [],
         verification,
+        claims,
+        claimSummary: claimSummary(claims),
         evidence: [],
         searched,
         memories: [],
@@ -271,11 +276,17 @@ export async function ask({
       addCitation(db, { runId, citation });
     }
 
+    const claims = extractClaims({
+      answer: expanded.answer,
+      citations: verification.citations,
+      verification,
+    });
     const status = runStatusFor(verification);
     finishWithEvent({
       status,
       answer: expanded.answer,
       verification,
+      claims,
       payload: {
         runId, status, citations: verification.citations.length, taint: runTaint,
       },
@@ -286,6 +297,8 @@ export async function ask({
       answer: expanded.answer,
       citations: verification.citations,
       verification,
+      claims,
+      claimSummary: claimSummary(claims),
       evidence: publicEvidence(evidence),
       usage: generated.usage ?? null,
       searched,
