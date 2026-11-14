@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   attempts     INTEGER DEFAULT 1,
   created_at   INTEGER NOT NULL,
   started_at   INTEGER,
+  verification TEXT,
   finished_at  INTEGER,
   updated_at   INTEGER NOT NULL
 );
@@ -361,6 +362,12 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 8,
+    up(db) {
+      ensureColumn(db, 'jobs', 'verification', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -418,7 +425,7 @@ export function recoverInterruptedState(db, projectId) {
   const jobResult = db.prepare(`
     UPDATE jobs
     SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
-    WHERE project_id = ? AND status = 'running'
+    WHERE project_id = ? AND status IN ('running', 'verifying')
   `).run('服务重启，任务未完成', now, now, projectId);
   return {
     runs: Number(runResult.changes || 0),

@@ -39,6 +39,7 @@
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
 - 所有权：项目 lease + fencing token；冻结 / ticket / 接受 / 过期 / release / 重复 accept 幂等（OWN-02）；离线交接 `POST /api/handoff/export` 冻结源并出 ticket，目标 `POST /api/import` 先 accept 再导入；ToolGateway 的 `file.write` / `net.fetch` 执行前校验 fencing（OWN-01/03 工具入口）。
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
+- 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
 - 测试：`npm test` → **86/86 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 3 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
@@ -136,7 +137,7 @@ node --no-warnings src/cli.js trace <runId> .
    - 完整 Interaction 状态机（澄清、断线续传）属于 M1；自动记忆提取与会话摘要同理。
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
-2. **M0-B 可靠性**：DatabaseWriter、Job 状态机、迁移/恢复、Outbox、`sync_ops`、所有权 ticket 骨架、Run 检查点续跑、写入幂等已完成；交互写入优先：项目写入调度器（DBW-02）把记忆写入放在 interaction 通道，索引逐文件写入走 index 通道并在文件间让出事件循环；`/api/observability` 暴露排队与 p95 等待/执行延迟。通道调度（CONC-01/02）：interaction 不排队，index 1 槽、batch 2 槽，交互活跃时不接纳新索引任务；`/api/observability` 返回 lanes 指标。设备间同步（SYNC-02/03）：`GET /api/sync/export` 导出单项目快照（不含 SQLite / chunk / embedding / 绝对路径），`POST /api/sync/import` 校验 digest 后按实体 id 幂等导入；项目 / 会话 / 记忆 / 任务 / 产物计数与 hash 一致，依赖闭包完整。还差 Task Job `verifying → done`。OWN-03 的 DockingService（M6）尚无对应实现。
+2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口**：基础 PolicyEngine / EgressPolicy / DataProvenance / 注入检测已落地；还差执行入口授权、污点传播、消息幂等、架构 lint、故障注入。
 4. **M1**：向量/混合检索、claim-level 证据、记忆契约、澄清、会话状态机、流式引用。
 

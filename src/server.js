@@ -129,6 +129,7 @@ function publicJob(job) {
     state: job.state,
     progress: job.progress,
     stats: job.stats,
+    verification: job.verification ?? null,
     error: job.error,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
@@ -152,6 +153,7 @@ function jobFromRow(row) {
     state: row.status,
     progress: parseJson(row.progress),
     stats: parseJson(row.result),
+    verification: parseJson(row.verification),
     error: row.error,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
@@ -188,6 +190,47 @@ function closeJobDb(job) {
     job.projectRef = null;
   }
   job.db = null;
+}
+
+/**
+ * VER-03: index jobs are verified by coverage and parse errors, not by the
+ * worker reporting success. A job with too many unreadable files ends partial.
+ */
+function indexVerification(stats) {
+  const total = Number(stats.files) || 0;
+  const covered = Number(stats.indexed || 0)
+    + Number(stats.skipped || 0)
+    + Number(stats.errors || 0);
+  const coverage = total ? covered / total : 1;
+  const checks = [
+    {
+      name: 'coverage',
+      passed: coverage >= 0.95,
+      detail: `${covered}/${total} 个文件已处理（${Math.round(coverage * 100)}%）`,
+    },
+    {
+      name: 'parse-errors',
+      passed: Number(stats.errors) === 0,
+      detail: `${Number(stats.errors) || 0} 个文件解析失败`,
+    },
+  ];
+  const passed = checks.every((check) => check.passed);
+  return {
+    kind: 'index',
+    passed,
+    outcome: passed ? 'done' : 'partial',
+    checks,
+    evidence: {
+      files: total,
+      indexed: Number(stats.indexed) || 0,
+      skipped: Number(stats.skipped) || 0,
+      errors: Number(stats.errors) || 0,
+      removed: Number(stats.removed) || 0,
+      chunks: Number(stats.chunks) || 0,
+      durationMs: Number(stats.durationMs) || 0,
+    },
+    verifiedAt: Date.now(),
+  };
 }
 
 function startIndexJob(root, projectId = null) {
@@ -406,8 +449,10 @@ function startIndexJob(root, projectId = null) {
         job.finishedAt = Date.now();
         try {
           if (job.db && job.dbId) {
+            const verification = indexVerification(job.stats);
+            job.verification = verification;
             createJobService({ db: job.db, projectId: job.projectId })
-              .complete(job.dbId, { result: job.stats });
+              .complete(job.dbId, { result: job.stats, verification });
           }
         } catch {
           // Best-effort persistence.

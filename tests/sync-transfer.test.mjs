@@ -64,7 +64,10 @@ async function seed({ root, project }) {
   const jobs = createJobService({ db: project.db, projectId: project.projectId });
   const parent = jobs.create({ kind: 'batch', lane: 'batch', payload: { step: 1 } });
   jobs.start(parent.job.id);
-  jobs.complete(parent.job.id, { result: { ok: true } });
+  jobs.complete(parent.job.id, {
+    result: { ok: true },
+    verification: { passed: true, checks: [{ name: 'batch', passed: true }] },
+  });
   jobs.create({ kind: 'batch', lane: 'batch', payload: { step: 2 }, deps: [parent.job.id] });
   return { memory, parentId: parent.job.id };
 }

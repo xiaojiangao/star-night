@@ -17,7 +17,11 @@ const TRANSITIONS = {
   },
   job: {
     queued: ['running', 'cancelled'],
-    running: ['done', 'error', 'cancelled', 'interrupted'],
+    running: ['verifying', 'error', 'cancelled', 'interrupted'],
+    // VER-01: done is only reachable through verifying with a verification
+    // record. Failed verification can go back to running for a repair attempt
+    // or settle as partial / failed.
+    verifying: ['done', 'partial', 'failed', 'running', 'cancelled', 'error', 'interrupted'],
     interrupted: ['running'],
   },
   tool_call: {

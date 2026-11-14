@@ -24,6 +24,7 @@ function rowToJob(row) {
     idempotencyKey: row.idempotency_key,
     progress: parseJson(row.progress, null),
     result: parseJson(row.result, null),
+    verification: parseJson(row.verification, null),
     error: row.error,
     attempts: row.attempts,
     createdAt: row.created_at,
@@ -32,7 +33,7 @@ function rowToJob(row) {
   };
 }
 
-const TERMINAL = new Set(['done', 'error', 'cancelled', 'interrupted']);
+const TERMINAL = new Set(['done', 'partial', 'failed', 'error', 'cancelled', 'interrupted']);
 
 /**
  * Task graph / job lifecycle contract. Indexing is the first real user; the
@@ -132,8 +133,37 @@ export class JobService {
     return this.transition(id, 'running', { startedAt: Date.now() });
   }
 
-  complete(id, { result = null } = {}) {
-    return this.transition(id, 'done', { result: JSON.stringify(result) });
+  /** running → verifying. No job may go from running straight to done. */
+  beginVerification(id) {
+    return this.transition(id, 'verifying');
+  }
+
+  /**
+   * VER-01/02: finish verification with an explicit record. `passed` decides
+   * done vs partial/failed; a missing record is always rejected. Verification
+   * must be produced by an independent step, never by the model's self-report.
+   */
+  finishVerification(id, { verification = null, result = null } = {}) {
+    if (
+      !verification
+      || typeof verification !== 'object'
+      || typeof verification.passed !== 'boolean'
+      || !Array.isArray(verification.checks)
+    ) {
+      throw new Error('VERIFICATION_REQUIRED：任务完成必须附带 verification 记录。');
+    }
+    const status = verification.passed
+      ? 'done'
+      : (verification.outcome === 'partial' ? 'partial' : 'failed');
+    return this.transition(id, status, {
+      result: JSON.stringify(result),
+      verification: JSON.stringify(verification),
+    });
+  }
+
+  complete(id, { result = null, verification = null } = {}) {
+    this.beginVerification(id);
+    return this.finishVerification(id, { result, verification });
   }
 
   fail(id, { error = '任务失败' } = {}) {
@@ -178,10 +208,11 @@ export class JobService {
 
   markStale({ error = '服务重启，任务未完成' } = {}) {
     const running = this.list({ status: 'running', limit: 1000 });
-    for (const job of running) {
+    const verifying = this.list({ status: 'verifying', limit: 1000 });
+    for (const job of [...running, ...verifying]) {
       this.transition(job.id, 'interrupted', { error });
     }
-    return running.length;
+    return running.length + verifying.length;
   }
 
   transition(id, status, fields = {}) {
@@ -195,6 +226,7 @@ export class JobService {
       SET status = ?,
           progress = COALESCE(?, progress),
           result = COALESCE(?, result),
+          verification = COALESCE(?, verification),
           error = ?,
           started_at = COALESCE(?, started_at),
           finished_at = ?,
@@ -204,6 +236,7 @@ export class JobService {
       status,
       fields.progress ?? null,
       fields.result ?? null,
+      fields.verification ?? null,
       fields.error ?? null,
       fields.startedAt ?? null,
       terminal ? Date.now() : null,
