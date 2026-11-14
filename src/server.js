@@ -72,6 +72,7 @@ import {
   createToolGateway,
   executionState,
 } from './core/tool-gateway.js';
+import { SCHEMA_VERSION } from './core/db.js';
 import {
   exportProject,
   importProject,
@@ -85,6 +86,7 @@ const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
+const APP_VERSION = process.env.npm_package_version || '0.1.0';
 const providerConfig = createProviderConfigStore();
 const modelRouter = createDefaultRouter({
   localOnly: false,
@@ -2041,6 +2043,22 @@ async function handleTodosWrite(url, req, res) {
   }
 }
 
+function handleHealth(url, res) {
+  return sendJson(res, 200, {
+    ok: true,
+    name: 'StartNight',
+    version: APP_VERSION,
+    schemaVersion: SCHEMA_VERSION,
+    uptimeSec: Math.round(process.uptime()),
+    providers: modelRouter.listProviders().map((provider) => ({
+      name: provider.name,
+      locality: provider.locality,
+      configured: provider.configured,
+    })),
+    lan: Boolean(activeLan),
+  });
+}
+
 function handleJobsGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2757,6 +2775,9 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
   }
+  if (req.method === 'GET' && url.pathname === '/api/health') {
+    return handleHealth(url, res);
+  }
   if (req.method === 'GET' && url.pathname === '/api/todos') {
     return handleTodosGet(url, res);
   }
@@ -2934,6 +2955,49 @@ export function createServer({
     // server releases the ones that are no longer in use.
     projects.closeIdle();
   });
+
+  let shuttingDown = false;
+  server.shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    for (const controller of activeControllers) {
+      try {
+        controller.abort();
+      } catch {
+        // already aborted
+      }
+    }
+    activeControllers.clear();
+    for (const job of indexJobs.values()) {
+      if (job.state !== 'running') continue;
+      job.state = 'cancelled';
+      job.finishedAt = Date.now();
+      try {
+        await job.worker?.terminate();
+      } catch {
+        // already exited
+      }
+      job.worker = null;
+      const release = job.releaseSlot;
+      job.releaseSlot = null;
+      release?.();
+      closeJobDb(job);
+    }
+    await Promise.allSettled([
+      new Promise((resolve) => server.close(resolve)),
+      ...(server.lanServer
+        ? [new Promise((resolve) => {
+          try {
+            server.lanServer.close(resolve);
+          } catch {
+            resolve();
+          }
+        })]
+        : []),
+    ]);
+    projects.closeAll();
+  };
+
   activeLan = lanToken ? { token: lanToken, port: null, urls: [] } : null;
   return server;
 }
@@ -2959,6 +3023,7 @@ export function startServer({
           port: primaryPort,
           root: defaultProjectRoot,
           lan: false,
+          shutdown: () => server.shutdown(),
         });
         return;
       }
@@ -2979,6 +3044,7 @@ export function startServer({
           lanPort: actualLanPort,
           lanToken,
           lanUrls: activeLan.urls,
+          shutdown: () => server.shutdown(),
         });
       });
     });
@@ -3014,9 +3080,18 @@ if (isMain) {
     }
     console.log(`默认项目：${root}`);
     console.log('按 Ctrl+C 停止。');
-    process.on('SIGINT', () => {
-      server.close(() => process.exit(0));
-    });
+    let stopping = false;
+    const stop = async () => {
+      if (stopping) return;
+      stopping = true;
+      try {
+        await server.shutdown?.();
+      } finally {
+        process.exit(0);
+      }
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
   }).catch((err) => {
     console.error(`启动失败：${err.message}`);
     process.exitCode = 1;
