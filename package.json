@@ -21,7 +21,8 @@
     "memory": "node --no-warnings src/cli.js memory",
     "test:desktop": "node --no-warnings --test tests/desktop.test.mjs",
     "desktop": "electron desktop/main.js",
-    "test:watch": "node --no-warnings --test tests/watcher.test.mjs"
+    "test:watch": "node --no-warnings --test tests/watcher.test.mjs",
+    "test:security": "node --no-warnings --test tests/security.test.mjs"
   },
   "devDependencies": {
     "electron": "^45.3.2"

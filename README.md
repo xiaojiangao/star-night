@@ -104,10 +104,14 @@ open prototype/index.html
 | **ModelRouter** | 本地 / Mock 路由、任务类型校验、云端 Provider 明确拒绝、L3 不出站 | 同上 |
 | **KnowledgeService** | 项目集合的索引、统计、检索、文档列表与受控原文读取 | 同上 |
 | **MessageBus** | Run / Step 生命周期事件（`run.started` → `step.completed` → `run.finished`） | 同上 |
+| **PolicyEngine / EgressPolicy** | 工具白名单、写入默认关闭、外网默认关闭、主机白名单、L3 零出站 | `tests/security.test.mjs` |
+| **DataProvenance** | 文件证据标记 `authority=file`、`trust=untrusted-content`；文件内容不能自封为系统指令 | 同上 |
+| **注入检测** | 识别“忽略之前指令 / 上传密钥 / 执行命令”等文本，降权并在 Prompt 与 UI 标注 | 同上 |
 
 - 文件读取经过 ToolGateway，结果标记为 `untrusted-content` 并写入审计。
 - 文件写入默认拒绝；即使启用也必须先取得可过期的审批令牌，参数变化会使令牌失效。
-- `net.fetch` 默认拒绝；M0-A 不提供外部网络工具。
+- `net.fetch` 默认拒绝；EgressPolicy 对 L3 数据强制零出站，主机需显式白名单。
+- 检索会扫描注入模式（忽略指令、上传密钥、执行命令等）：片段仍作为证据保留，但降权 30%，Prompt 加警告，UI 显示「疑似注入」。
 - 设置面板的「工具边界」会显示当前策略与最近调用。
 
 ### 桌面壳与 IPC
@@ -245,11 +249,12 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 51/51：文档 18 + 原型 5 + 核心 7 + 契约 12 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
+npm test              # 56/56：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus
+npm run test:security # PolicyEngine / EgressPolicy / 来源标注 / 注入检测
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
 npm run test:watch    # 文件监听触发增量索引、忽略目录与临时文件
@@ -261,13 +266,14 @@ npm run test:web      # 真实浏览器走完 UI 全链路
 - 原型冒烟检查：文件树、Markdown / 代码 / 表格 / PDF / 图片预览、划词工具条、引用回跳、任务抽屉、主题切换、控制台错误。
 - M0-A 核心测试：中文分块与 FTS 命中、带引用回答、未找到、增量替换与删除、伪造引用拒绝、多引用展开。
 - 契约测试：工作区路径越界、写入审批与令牌失效、网络拒绝、证据预算裁剪、云端路由拒绝、知识库检索与审计、MessageBus 事件顺序、会话恢复、记忆去重/冲突/敏感拒绝、单 Agent 预算与记忆注入、流式增量与中途停止。
+- 安全测试：注入模式识别、EgressPolicy 默认关闭/L3 零出站/主机白名单、PolicyEngine 写入与网络策略、疑似注入片段降权与 Prompt/UI 标注。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。
 - 监听测试：文件改动自动触发增量索引；隐藏目录、`node_modules` 与编辑器临时文件不会触发。
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 ToolGateway 最小权限、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复与 Electron 桌面壳 + typed IPC，但不代表完整 M0-A 门禁已经全绿。渲染层仍是现有工作台代码，尚未迁移到 React；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
+> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复与 Electron 桌面壳 + typed IPC，但不代表完整 M0-A 门禁已经全绿。渲染层仍是现有工作台代码，尚未迁移到 React；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 
@@ -289,6 +295,10 @@ startnight/
 │  │  ├─ model-router.js # 本地 / Mock 路由、隐私与任务校验
 │  │  ├─ knowledge-service.js # 项目集合：索引 / 检索 / 文档 / 原文
 │  │  ├─ tool-gateway.js # 白名单、路径限制、写审批、外网关闭、审计
+│  │  ├─ policy-engine.js # PolicyEngine / EgressPolicy
+│  │  ├─ provenance.js  # 来源、信任、分级、authority
+│  │  ├─ injection.js   # 指令性文本检测与降权依据
+│  │  ├─ project-watcher.js # 文件改动监听与防抖
 │  │  ├─ message-bus.js # Run / Step 生命周期事件
 │  │  ├─ session-service.js # Interaction：按 Run 日志恢复最近会话
 │  │  ├─ memory-service.js # Memory：显式记忆、去重、冲突、检索、导出

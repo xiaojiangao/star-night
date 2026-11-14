@@ -1561,3 +1561,9 @@ body.desktop .win-controls button { opacity: .55; }
 
 .verify-badge.stopped { color: var(--text-2); border-color: var(--border-strong); background: var(--bg-hover); }
 .sn-run-state.cancelled { color: var(--text-3); border-color: var(--border-strong); }
+
+.sn-injection {
+  padding: 0 5px; border-radius: 99px; font-size: 9px;
+  color: var(--orange); border: 1px solid rgba(245, 166, 91, 0.45);
+  background: var(--orange-soft);
+}

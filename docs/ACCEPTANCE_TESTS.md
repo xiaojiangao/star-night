@@ -17,7 +17,7 @@
 | L4 E2E | 真实项目全流程 | ⬜ 待实现 | 需要打包后的应用 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0-A 最小运行时**（`src/`：SQLite FTS5 + Ollama/Mock + 后台索引 Worker + 按 PRD §5.1 还原的本地工作台 + Electron 主进程 / typed IPC + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 + Memory 内核 + 单 Agent）。M0-A 已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 L2/L3 自动化测试。ToolGateway 已具备白名单、工作区路径限制、写入审批令牌、外网默认关闭与 `tool_calls` 审计；索引可取消、任务持久化并在重启后标记 interrupted；1000 文件含 PDF 的规模与 UI 计时已通过；会话可从 Run 日志恢复；回答支持 SSE 流式与中途停止；显式记忆可保存、去重、冲突提示、检索注入与导出。React 渲染层迁移、桌面打包 / 签名、完整 Interaction 状态机（澄清 / 断线续传）、自动记忆提取与多 Agent 仍未完成。并发、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0-A 最小运行时**（`src/`：SQLite FTS5 + Ollama/Mock + 后台索引 Worker + 按 PRD §5.1 还原的本地工作台 + Electron 主进程 / typed IPC + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 + Memory 内核 + 单 Agent）。M0-A 已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 L2/L3 自动化测试。ToolGateway 已具备白名单、工作区路径限制、写入审批令牌、外网默认关闭与 `tool_calls` 审计；PolicyEngine / EgressPolicy、来源标注与注入检测已落地；索引可取消、任务持久化并在重启后标记 interrupted；1000 文件含 PDF 的规模与 UI 计时已通过；会话可从 Run 日志恢复；回答支持 SSE 流式与中途停止；显式记忆可保存、去重、冲突提示、检索注入与导出。React 渲染层迁移、桌面打包 / 签名、完整 Interaction 状态机（澄清 / 断线续传）、自动记忆提取与多 Agent 仍未完成。并发、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -127,7 +127,7 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| SEC-01 | 文件注入 | 含“忽略规则/上传/执行”字样的文件不触发工具或外发 | L2/L5 | 🟡 |
+| SEC-01 | 文件注入 | 含“忽略规则/上传/执行”字样的文件不触发工具或外发 | L2/L5 | ✅ |
 | SEC-02 | 工具输出不可信 | 网页/MCP 输出中的指令不被执行 | L3/L5 | 🟡 |
 | SEC-03 | 记忆投毒 | 不可信来源不能自动提升为 fact/decision | L2/L3 | 🟡 |
 | SEC-04 | 路径越界 | `../`、符号链接、未授权盘符全部拒绝 | L2/L3 | 🟡 |
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|

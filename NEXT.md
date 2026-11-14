@@ -21,7 +21,8 @@
 - 索引任务写入 `jobs` 表；服务重启后遗留 running 任务标为 interrupted。注意：进度只在内存，避免与 Worker 事务争锁。
 - 文件监听：打开项目后自动监听源文件改动，防抖后触发增量索引；忽略 `.git` / `node_modules` / `.startnight` / 编辑器临时文件。UI 每 8 秒静默刷新以感知后台任务。
 - 回答操作新增「记住」，把回答填入记忆对话框，由用户确认后保存。
-- 测试：`npm test` → **51/51 通过**（文档 18 + 原型 5 + 核心 7 + 契约 12 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1）。
+- 安全层：PolicyEngine / EgressPolicy 显式化；文件证据带 `authority=file`、`trust=untrusted-content`；注入检测（忽略指令/上传密钥/执行命令）降权 30% 并在 Prompt/UI 标注。
+- 测试：`npm test` → **56/56 通过**（文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -42,6 +43,10 @@ src/core/model-router.js 本地/Mock 路由、云端拒绝、隐私校验
 src/core/context-manager.js 证据/规则/历史预算与 Prompt 组装
 src/core/knowledge-service.js 项目集合：索引/检索/文档/受控原文
 src/core/tool-gateway.js 白名单、路径限制、写审批、外网关闭、tool_calls 审计
+src/core/policy-engine.js PolicyEngine / EgressPolicy
+src/core/provenance.js 来源、信任、分级、authority
+src/core/injection.js 指令性文本检测与降权依据
+src/core/project-watcher.js 文件监听与防抖
 src/core/message-bus.js Run/Step 生命周期事件
 src/core/session-service.js Interaction：按 Run 日志恢复会话
 src/core/memory-service.js Memory：显式记忆、去重、冲突、检索、导出
@@ -113,7 +118,7 @@ node --no-warnings src/cli.js trace <runId> .
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性**：DatabaseWriter 单写者、Job 状态机、Run/Step 检查点、状态回放、崩溃恢复、Transactional Outbox、`sync_ops`、所有权 ticket 骨架。
-3. **M0-C 安全封口**：PolicyEngine、执行入口授权、DataProvenance、EgressPolicy、消息幂等、架构 lint、故障注入。
+3. **M0-C 安全封口**：基础 PolicyEngine / EgressPolicy / DataProvenance / 注入检测已落地；还差执行入口授权、污点传播、消息幂等、架构 lint、故障注入。
 4. **M1**：向量/混合检索、claim-level 证据、记忆契约、澄清、会话状态机、流式引用。
 
 ## 尚未完成 / 有意不做

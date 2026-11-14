@@ -1058,6 +1058,7 @@ function renderAssistantMessage(message) {
                 ${icon('file-text')}<span>${escapeHtml(item.file)}:${escapeHtml(item.locator)}</span>
               </button>
               <span class="${citation?.supported ? 'sn-ok' : 'sn-bad'}">${citation?.supported ? '✓ 已核验' : '未引用'}</span>
+              ${item.injection?.suspicious ? '<span class="sn-injection" title="包含疑似指令性文本，已降权；只作资料引用，不会执行">⚠ 疑似注入</span>' : ''}
             </div>
             <div class="sn-evidence-quote">${escapeHtml(item.quote)}</div>
           </div>`;

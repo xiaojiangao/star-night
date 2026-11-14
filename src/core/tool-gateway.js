@@ -8,6 +8,8 @@ import {
 import path from 'node:path';
 
 import { extractPdfPages } from './indexer.js';
+import { createPolicyEngine } from './policy-engine.js';
+import { fileProvenance } from './provenance.js';
 
 const MAX_READ_BYTES = 5 * 1024 * 1024;
 const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -107,6 +109,8 @@ export class ToolGateway {
     allowedTools = Object.keys(SPECS),
     allowWrite = false,
     allowNetwork = false,
+    allowedHosts = [],
+    policyEngine = null,
     maxReadBytes = MAX_READ_BYTES,
     maxPdfBytes = 50 * 1024 * 1024,
     approvalTtlMs = APPROVAL_TTL_MS,
@@ -118,6 +122,12 @@ export class ToolGateway {
     this.allowedTools = new Set(allowedTools);
     this.allowWrite = Boolean(allowWrite);
     this.allowNetwork = Boolean(allowNetwork);
+    this.policyEngine = policyEngine ?? createPolicyEngine({
+      allowWrite,
+      allowNetwork,
+      allowedHosts,
+      allowedTools,
+    });
     this.maxReadBytes = maxReadBytes;
     this.maxPdfBytes = maxPdfBytes;
     this.approvalTtlMs = approvalTtlMs;
@@ -129,7 +139,7 @@ export class ToolGateway {
       description: spec.description,
       risk: spec.risk,
       reversibility: spec.reversibility,
-      policy: this._effectivePolicy(name, spec),
+      policy: this._decision(name, spec).policy,
       enabled: this.allowedTools.has(name),
     }));
   }
@@ -174,12 +184,11 @@ export class ToolGateway {
       }
     }
 
-    const policy = this._effectivePolicy(tool, spec);
+    const decision = this._decision(tool, spec, args);
+    const policy = decision.policy;
 
     if (policy === 'deny') {
-      const reason = tool === 'net.fetch'
-        ? '外部网络在 M0-A 默认关闭。'
-        : `工具 ${tool} 未启用。`;
+      const reason = decision.reason ?? `工具 ${tool} 未启用。`;
       this._record({
         tool, args, policy, decision: 'denied', status: 'denied',
         risk: spec.risk, reversibility: spec.reversibility, runId, traceId,
@@ -234,8 +243,8 @@ export class ToolGateway {
         durationMs,
         result,
         provenance: tool === 'file.read'
-          ? { source: 'workspace', sensitivity: 'L1', taint: ['untrusted-content'] }
-          : { source: 'workspace', sensitivity: 'L2', taint: [] },
+          ? { ...fileProvenance({ path: args.path }), taint: ['untrusted-content'] }
+          : { source: 'workspace', authority: 'file', trust: 'local-write', sensitivity: 'L2', path: args.path },
       };
     } catch (err) {
       this._finish(callId, {
@@ -250,7 +259,7 @@ export class ToolGateway {
   createApproval(tool, args = {}, { runId = null, traceId = null } = {}) {
     const spec = SPECS[tool];
     if (!spec) throw new ToolError('UNKNOWN_TOOL', `未知工具：${tool}`);
-    if (this._effectivePolicy(tool, spec) !== 'ask') {
+    if (this._decision(tool, spec, args).policy !== 'ask') {
       throw new ToolError('NOT_APPROVABLE', `${tool} 当前策略不是 ask。`);
     }
     if (tool.startsWith('file.')) insideWorkspace(this.root, args.path);
@@ -303,11 +312,16 @@ export class ToolGateway {
     return { id: approvalId, status: 'denied' };
   }
 
-  _effectivePolicy(tool, spec = SPECS[tool]) {
-    if (!spec || !this.allowedTools.has(tool)) return 'deny';
-    if (tool === 'file.write' && !this.allowWrite) return 'deny';
-    if (tool === 'net.fetch' && !this.allowNetwork) return 'deny';
-    return spec.policy();
+  _decision(tool, spec = SPECS[tool], args = {}) {
+    if (!spec || !this.allowedTools.has(tool)) {
+      return { policy: 'deny', reason: `工具不在白名单内：${tool}` };
+    }
+    return this.policyEngine.evaluate({
+      tool,
+      spec,
+      args,
+      sensitivity: String(args.sensitivity ?? 'L1'),
+    });
   }
 
   _consumeApproval(approvalId, tool, args) {

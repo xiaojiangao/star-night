@@ -24,6 +24,8 @@ function publicEvidence(evidence) {
     quote: item.quote,
     rank: item.rank,
     collectionId: item.collectionId,
+    injection: item.injection ?? null,
+    provenance: item.provenance ?? null,
   }));
 }
 

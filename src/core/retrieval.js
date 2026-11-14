@@ -1,3 +1,5 @@
+import { scanForInjection } from './injection.js';
+import { fileProvenance } from './provenance.js';
 import {
   buildFtsQuery,
   extractPhrases,
@@ -27,6 +29,8 @@ function rowToEvidence(row, query, evidenceId) {
     content: row.content,
     rank: row.final_score,
     bm25: row.bm25_score,
+    injection: row.injection ?? scanForInjection(row.content),
+    provenance: row.provenance ?? fileProvenance({ path: row.rel_path }),
   };
 }
 
@@ -128,7 +132,18 @@ export function search(db, { query, projectId, limit = 8, maxPerFile = 2, filePa
 
   const phrases = extractPhrases(query);
   const ranked = rows
-    .map((row) => ({ ...row, final_score: rerankScore(row, phrases) }))
+    .map((row) => {
+      // File content is untrusted data. Instruction-like text stays available
+      // as evidence but loses authority and is labelled for the prompt/UI.
+      const injection = scanForInjection(row.content);
+      const base = rerankScore(row, phrases);
+      return {
+        ...row,
+        injection,
+        provenance: fileProvenance({ path: row.rel_path }),
+        final_score: injection.suspicious ? base * 0.7 : base,
+      };
+    })
     .sort((a, b) => b.final_score - a.final_score);
 
   const selected = [];
