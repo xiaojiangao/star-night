@@ -141,7 +141,9 @@ open prototype/index.html
 - 桌面端「打开项目」可直接调用系统文件夹选择器；浏览器端保留路径输入。
 - 原生菜单与快捷键：打开项目 `Ctrl+O`、命令面板 `Ctrl+K`、新会话 `Ctrl+N`、切换主题 `Ctrl+Shift+L`、任务队列 `Ctrl+Shift+T`。
 - 单实例锁：再次启动会聚焦已有窗口，不会开第二个应用实例。
-- 打包：`npm run dist` 生成未签名便携版 `release/StartNight-0.1.0-portable.exe`（asar 关闭、默认图标；安装包 / 自动更新 / 签名尚未完成）。
+- 打包：`npm run dist` 生成便携版 `release/StartNight-0.1.0-portable.exe`（asar 关闭、默认图标）。
+- 自签名（开发用）：`npm run sign:release` 使用本机 `CN=StartNight Dev` 证书签名最新便携版与 `win-unpacked/StartNight.exe`；`npm run sign:release:local` 同时在当前用户 Root / TrustedPublisher 信任该证书。
+- 自签名证书只在本机验证为 `Valid`；其他机器需手动导入 `%USERPROFILE%\.startnight\certs\startnight-dev.cer`，它不是公共信任证书。安装包 / 自动更新 / 公共受信签名仍未完成。
 
 ### 记忆与单 Agent
 

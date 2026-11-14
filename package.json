@@ -69,7 +69,9 @@
     "test:m5-evolution": "node --no-warnings --test tests/m5-evolution.test.mjs",
     "test:todos": "node --no-warnings --test tests/todos.test.mjs",
     "test:health": "node --no-warnings --test tests/health.test.mjs",
-    "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs"
+    "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs",
+    "sign:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1",
+    "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
