@@ -15,6 +15,7 @@ import { createKnowledgeService } from './core/knowledge-service.js';
 import { createMemoryService } from './core/memory-service.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createDefaultRouter } from './core/model-router.js';
+import { createRoleRegistry } from './core/roles.js';
 import { listOllamaModels } from './core/provider.js';
 import { createToolGateway } from './core/tool-gateway.js';
 import { getTrace, listRuns } from './core/trace.js';
@@ -53,6 +54,7 @@ function parseArgs(argv) {
     else if (arg === '--model') flags.model = argv[++i];
     else if (arg === '--provider') flags.provider = argv[++i];
     else if (arg === '--type') flags.type = argv[++i];
+    else if (arg === '--role') flags.role = argv[++i];
     else if (arg === '--key') flags.key = argv[++i];
     else if (arg === '--output') flags.output = argv[++i];
     else if (arg === '--no-runs') flags.noRuns = true;
@@ -174,12 +176,21 @@ async function commandAsk(positionals, flags) {
       }),
     });
 
+    const role = flags.role || 'query';
+    try {
+      createRoleRegistry().get(role);
+    } catch (err) {
+      console.error(err.message);
+      return 2;
+    }
+
     const result = await agent.run({
       question,
       provider,
       model,
       limit: Number.isFinite(flags.limit) ? flags.limit : 8,
       systemRules: readProjectRules(root),
+      role,
       scopeLabel: `项目 ${path.basename(root)}`,
     });
 

@@ -147,6 +147,8 @@ open prototype/index.html
 - **注入**：检索按相关性 × 类型权重 × 置信度 × 新鲜度排序，最多 6 条、约 1200 字；以 `[记忆 M1]` 标注，和 `[资料]` 明确区分，不伪装成文件引用。
 - **安全**：疑似密钥、私钥、身份证号直接拒绝写入；敏感记忆不进入云端（M0-A 本身也没有云端 Provider）。
 - **单 Agent**：`AgentRuntime` 以有界预算执行一次 Query Run，记录 `agent_runs`（步骤数、记忆数、状态），复用同一套 Knowledge / Context / Model / Verifier 契约。
+- **角色配置**：`src/core/roles.js` 定义角色预算与附加规则；新增角色只改配置，不改编排代码。
+- **任务图**：`JobService` 支持依赖、失败/取消级联、超时回收与幂等键；索引任务已走同一套 Job 生命周期。
 - 自动记忆提取、会话摘要、向量召回属于 M0-B / M1，尚未实现。
 
 ### 索引
@@ -269,7 +271,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 65/65：文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 状态 3 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 67/67：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -277,6 +279,7 @@ npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeS
 npm run test:security # PolicyEngine / EgressPolicy / 来源标注 / 注入检测
 npm run test:arch     # 架构边界 lint（SQLite / Provider / 渲染层）
 npm run test:state    # STATE-01 状态转换权威与 ToolGateway / Memory 拒绝非法转换
+npm run test:jobs     # ARCH-05 任务图依赖、级联取消、超时与幂等
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
@@ -305,7 +308,7 @@ npm run build:renderer # 构建 React 渲染层
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复，但不代表完整 M0-A 门禁已经全绿（ARCH/DBW 等条目仍为 🟡）。便携版已可打包；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
+> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、角色配置、任务图、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复。M0-A 门禁只剩 **DBW-01 单写者 DatabaseWriter**；便携版已可打包；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 
@@ -335,6 +338,9 @@ startnight/
 │  │  ├─ session-service.js # Interaction：按 Run 日志恢复最近会话
 │  │  ├─ memory-service.js # Memory：显式记忆、去重、冲突、检索、导出
 │  │  ├─ agent-runtime.js # 单 Agent：预算、agent_runs、契约编排
+│  │  ├─ roles.js       # 角色注册与预算配置
+│  │  ├─ job-service.js # 任务图：依赖、级联取消、超时、幂等
+│  │  ├─ state-machine.js # 实体状态转换权威
 │  │  └─ runtime.js     # 提问垂直切片编排
 │  ├─ cli.js            # index / ask / runs / trace / doctor
 │  ├─ server.js         # 本地 HTTP API + 静态外壳

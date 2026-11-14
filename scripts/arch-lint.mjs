@@ -40,8 +40,8 @@ const RULES = [
   {
     name: 'state-authority-jobs',
     pattern: /UPDATE\s+jobs\b/i,
-    allow: ['src/server.js'],
-    message: 'Job 状态只能由组合根 server.js 转换。',
+    allow: ['src/server.js', 'src/core/job-service.js'],
+    message: 'Job 状态只能由 JobService / 组合根 server.js 转换。',
   },
   {
     name: 'state-authority-tool-calls',
@@ -76,8 +76,8 @@ const RULES = [
   {
     name: 'write-authority-jobs',
     pattern: /INSERT\s+INTO\s+jobs\b/i,
-    allow: ['src/server.js'],
-    message: 'Job 写入必须经过组合根。',
+    allow: ['src/server.js', 'src/core/job-service.js'],
+    message: 'Job 写入必须经过 JobService / 组合根。',
   },
   {
     name: 'write-authority-tool-calls',

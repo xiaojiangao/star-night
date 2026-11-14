@@ -1,0 +1,221 @@
+import { randomUUID } from 'node:crypto';
+
+import { assertTransition } from './state-machine.js';
+
+function parseJson(value, fallback) {
+  if (value == null) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function rowToJob(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    kind: row.kind,
+    lane: row.lane,
+    status: row.status,
+    payload: parseJson(row.payload, {}),
+    deps: parseJson(row.deps, []),
+    timeoutMs: row.timeout_ms,
+    idempotencyKey: row.idempotency_key,
+    progress: parseJson(row.progress, null),
+    result: parseJson(row.result, null),
+    error: row.error,
+    attempts: row.attempts,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+const TERMINAL = new Set(['done', 'error', 'cancelled', 'interrupted']);
+
+/**
+ * Task graph / job lifecycle contract. Indexing is the first real user; the
+ * same service supports dependencies, timeouts, cancellation cascades and
+ * idempotency keys for future background work.
+ */
+export class JobService {
+  constructor({ db, projectId }) {
+    if (!db) throw new Error('JobService 需要数据库连接。');
+    this.db = db;
+    this.projectId = projectId;
+  }
+
+  create({
+    kind,
+    lane = 'default',
+    payload = {},
+    deps = [],
+    timeoutMs = null,
+    idempotencyKey = null,
+    status = 'queued',
+  } = {}) {
+    if (!kind) throw new Error('Job 需要 kind。');
+    if (!['queued', 'running'].includes(status)) {
+      throw new Error(`Job 初始状态只能是 queued / running，收到 ${status}`);
+    }
+
+    if (idempotencyKey) {
+      const existing = this.db.prepare(`
+        SELECT * FROM jobs
+        WHERE project_id = ? AND idempotency_key = ?
+      `).get(this.projectId, idempotencyKey);
+      if (existing) return { job: rowToJob(existing), duplicate: true };
+    }
+
+    for (const dep of deps) {
+      const row = this.db.prepare(
+        'SELECT id FROM jobs WHERE id = ? AND project_id = ?',
+      ).get(dep, this.projectId);
+      if (!row) throw new Error(`依赖的 Job 不存在：${dep}`);
+    }
+
+    const id = randomUUID();
+    const now = Date.now();
+    this.db.prepare(`
+      INSERT INTO jobs
+        (id, project_id, kind, lane, status, payload, deps, timeout_ms,
+         idempotency_key, attempts, created_at, started_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+    `).run(
+      id,
+      this.projectId,
+      kind,
+      lane,
+      status,
+      JSON.stringify(payload),
+      JSON.stringify(deps),
+      timeoutMs,
+      idempotencyKey,
+      now,
+      status === 'running' ? now : null,
+      now,
+    );
+    return { job: this.get(id), duplicate: false };
+  }
+
+  get(id) {
+    const row = this.db.prepare(
+      'SELECT * FROM jobs WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    return rowToJob(row);
+  }
+
+  list({ status = null, limit = 200 } = {}) {
+    const rows = status
+      ? this.db.prepare(`
+          SELECT * FROM jobs WHERE project_id = ? AND status = ?
+          ORDER BY created_at ASC LIMIT ?
+        `).all(this.projectId, status, limit)
+      : this.db.prepare(`
+          SELECT * FROM jobs WHERE project_id = ?
+          ORDER BY created_at ASC LIMIT ?
+        `).all(this.projectId, limit);
+    return rows.map(rowToJob);
+  }
+
+  ready() {
+    const all = this.list({ limit: 1000 });
+    const byId = new Map(all.map((job) => [job.id, job]));
+    return all.filter((job) => (
+      job.status === 'queued'
+      && job.deps.every((dep) => byId.get(dep)?.status === 'done')
+    ));
+  }
+
+  start(id) {
+    return this.transition(id, 'running', { startedAt: Date.now() });
+  }
+
+  complete(id, { result = null } = {}) {
+    return this.transition(id, 'done', { result: JSON.stringify(result) });
+  }
+
+  fail(id, { error = '任务失败' } = {}) {
+    const job = this.transition(id, 'error', { error });
+    this.cancelDependents(id, error);
+    return job;
+  }
+
+  cancel(id, { error = '任务已取消' } = {}) {
+    const job = this.get(id);
+    if (!job) throw new Error(`找不到 Job：${id}`);
+    let updated = job;
+    if (!TERMINAL.has(job.status)) {
+      updated = this.transition(id, 'cancelled', { error });
+    }
+    this.cancelDependents(id, error);
+    return updated;
+  }
+
+  cancelDependents(id, reason = '依赖任务未完成') {
+    const all = this.list({ limit: 1000 });
+    for (const job of all) {
+      if (!job.deps.includes(id) || TERMINAL.has(job.status)) continue;
+      const updated = this.transition(job.id, 'cancelled', { error: reason });
+      this.cancelDependents(updated.id, reason);
+    }
+  }
+
+  /** Reap running jobs whose declared timeout has elapsed. */
+  reapTimeouts(now = Date.now()) {
+    const expired = [];
+    const running = this.list({ status: 'running', limit: 1000 });
+    for (const job of running) {
+      if (!job.timeoutMs || !job.startedAt) continue;
+      if (job.startedAt + job.timeoutMs > now) continue;
+      this.transition(job.id, 'error', { error: `任务超时（${job.timeoutMs}ms）` });
+      this.cancelDependents(job.id, '依赖任务超时');
+      expired.push(job.id);
+    }
+    return expired;
+  }
+
+  markStale({ error = '服务重启，任务未完成' } = {}) {
+    const running = this.list({ status: 'running', limit: 1000 });
+    for (const job of running) {
+      this.transition(job.id, 'interrupted', { error });
+    }
+    return running.length;
+  }
+
+  transition(id, status, fields = {}) {
+    const job = this.get(id);
+    if (!job) throw new Error(`找不到 Job：${id}`);
+    assertTransition('job', job.status, status);
+
+    const terminal = TERMINAL.has(status);
+    this.db.prepare(`
+      UPDATE jobs
+      SET status = ?,
+          progress = COALESCE(?, progress),
+          result = COALESCE(?, result),
+          error = ?,
+          started_at = COALESCE(?, started_at),
+          finished_at = ?,
+          updated_at = ?
+      WHERE id = ? AND project_id = ? AND status = ?
+    `).run(
+      status,
+      fields.progress ?? null,
+      fields.result ?? null,
+      fields.error ?? null,
+      fields.startedAt ?? null,
+      terminal ? Date.now() : null,
+      Date.now(),
+      id,
+      this.projectId,
+      job.status,
+    );
+    return this.get(id);
+  }
+}
+
+export function createJobService(options) {
+  return new JobService(options);
+}

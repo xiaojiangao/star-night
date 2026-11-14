@@ -16,9 +16,11 @@ import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { closeProject, openProject } from './core/db.js';
+import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
+import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createProjectWatcher } from './core/project-watcher.js';
 import { listOllamaModels } from './core/provider.js';
@@ -32,6 +34,17 @@ const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
 const modelRouter = createDefaultRouter();
+const roleRegistry = createRoleRegistry();
+
+function resolveRole(value) {
+  const role = String(value || 'query');
+  try {
+    roleRegistry.get(role);
+  } catch (err) {
+    throw new HttpError(400, err.message);
+  }
+  return role;
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -152,55 +165,10 @@ function latestIndexJob(db, projectId) {
  */
 function reconcileStaleJobs(db, projectId, root) {
   if (indexJobs.get(root)?.state === 'running') return;
-  const now = Date.now();
-  db.prepare(`
-    UPDATE jobs
-    SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
-    WHERE project_id = ? AND kind = 'index' AND status = 'running'
-  `).run('服务重启，任务未完成', now, now, projectId);
-}
-
-function persistJob(db, projectId, job) {
-  if (!db || !projectId) return;
   try {
-    db.prepare(`
-      INSERT INTO jobs
-        (id, project_id, kind, lane, status, payload, progress, attempts, created_at, started_at, updated_at)
-      VALUES (?, ?, 'index', 'index', 'running', ?, ?, 1, ?, ?, ?)
-    `).run(
-      job.id,
-      projectId,
-      JSON.stringify({ root: job.root }),
-      JSON.stringify(job.progress),
-      job.startedAt,
-      job.startedAt,
-      job.startedAt,
-    );
+    createJobService({ db, projectId }).markStale();
   } catch {
-    // Persistence is best-effort; indexing must still run.
-  }
-}
-
-function updateJobRow(db, job, { status, progress, stats, error } = {}) {
-  if (!db || !job.dbId) return;
-  try {
-    db.prepare(`
-      UPDATE jobs
-      SET status = ?, progress = ?, result = ?, error = ?, finished_at = ?, updated_at = ?
-      WHERE id = ? AND status = 'running'
-    `).run(
-      status ?? job.state,
-      JSON.stringify(progress ?? job.progress),
-      stats ? JSON.stringify(stats) : null,
-      error ?? job.error ?? null,
-      ['done', 'error', 'cancelled', 'interrupted'].includes(status ?? job.state)
-        ? Date.now()
-        : null,
-      Date.now(),
-      job.dbId,
-    );
-  } catch {
-    // Best-effort persistence.
+    // Best-effort reconciliation.
   }
 }
 
@@ -236,10 +204,19 @@ function startIndexJob(root, projectId = null) {
   if (projectId) {
     try {
       job.db = openProject(root).db;
-      job.dbId = job.id;
-      persistJob(job.db, projectId, job);
+      const service = createJobService({ db: job.db, projectId });
+      service.markStale();
+      const created = service.create({
+        kind: 'index',
+        lane: 'index',
+        payload: { root },
+        status: 'running',
+      });
+      job.id = created.job.id;
+      job.dbId = created.job.id;
     } catch {
       job.db = null;
+      job.dbId = null;
     }
   }
 
@@ -265,11 +242,14 @@ function startIndexJob(root, projectId = null) {
         file: null,
       };
       job.finishedAt = Date.now();
-      updateJobRow(job.db, job, {
-        status: 'done',
-        progress: job.progress,
-        stats: job.stats,
-      });
+      try {
+        if (job.db && job.dbId) {
+          createJobService({ db: job.db, projectId: job.projectId })
+            .complete(job.dbId, { result: job.stats });
+        }
+      } catch {
+        // Best-effort persistence.
+      }
       closeJobDb(job);
       return;
     }
@@ -277,7 +257,14 @@ function startIndexJob(root, projectId = null) {
       job.state = 'error';
       job.error = message.error;
       job.finishedAt = Date.now();
-      updateJobRow(job.db, job, { status: 'error', error: job.error });
+      try {
+        if (job.db && job.dbId) {
+          createJobService({ db: job.db, projectId: job.projectId })
+            .fail(job.dbId, { error: job.error });
+        }
+      } catch {
+        // Best-effort persistence.
+      }
       closeJobDb(job);
     }
   });
@@ -287,7 +274,14 @@ function startIndexJob(root, projectId = null) {
     job.state = 'error';
     job.error = err.message;
     job.finishedAt = Date.now();
-    updateJobRow(job.db, job, { status: 'error', error: job.error });
+    try {
+      if (job.db && job.dbId) {
+        createJobService({ db: job.db, projectId: job.projectId })
+          .fail(job.dbId, { error: job.error });
+      }
+    } catch {
+      // Best-effort persistence.
+    }
   });
 
   worker.on('exit', (code) => {
@@ -295,7 +289,14 @@ function startIndexJob(root, projectId = null) {
       job.state = 'error';
       job.error = `索引进程退出（code ${code}）`;
       job.finishedAt = Date.now();
-      updateJobRow(job.db, job, { status: 'error', error: job.error });
+      try {
+        if (job.db && job.dbId) {
+          createJobService({ db: job.db, projectId: job.projectId })
+            .fail(job.dbId, { error: job.error });
+        }
+      } catch {
+        // Best-effort persistence.
+      }
     }
     closeJobDb(job);
   });
@@ -499,7 +500,14 @@ async function handleIndexCancel(url, req, res) {
   job.state = 'cancelled';
   job.finishedAt = Date.now();
   job.error = null;
-  updateJobRow(job.db, job, { status: 'cancelled' });
+  try {
+    if (job.db && job.dbId) {
+      createJobService({ db: job.db, projectId: job.projectId })
+        .cancel(job.dbId);
+    }
+  } catch {
+    // Best-effort persistence.
+  }
   try {
     await job.worker?.terminate();
   } catch {
@@ -585,6 +593,7 @@ async function handleAsk(url, req, res) {
       filePath,
       systemRules: readRules(root),
       history,
+      role: resolveRole(body.role),
       scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
     });
     return sendJson(res, 200, {
@@ -691,6 +700,7 @@ async function handleAskStream(url, req, res) {
         filePath,
         systemRules: readRules(root),
         history,
+        role: resolveRole(body.role),
         scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
         stream: true,
         signal: controller.signal,

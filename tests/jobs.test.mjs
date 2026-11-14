@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createJobService } from '../src/core/job-service.js';
+
+function makeProject() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-jobs-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
+  return root;
+}
+
+test('ARCH-05：任务图依赖、失败/取消级联、超时、幂等与状态权威', () => {
+  const root = makeProject();
+  const project = openProject(root);
+  try {
+    const jobs = createJobService({ db: project.db, projectId: project.projectId });
+
+    const a = jobs.create({ kind: 'test', payload: { name: 'A' } }).job;
+    const b = jobs.create({ kind: 'test', payload: { name: 'B' }, deps: [a.id] }).job;
+    const c = jobs.create({ kind: 'test', payload: { name: 'C' }, deps: [b.id] }).job;
+    assert.deepEqual(jobs.ready().map((job) => job.id), [a.id]);
+
+    // 幂等键：重复创建返回同一个 Job。
+    const first = jobs.create({ kind: 'idem', idempotencyKey: 'same-key' });
+    const second = jobs.create({ kind: 'idem', idempotencyKey: 'same-key' });
+    assert.equal(second.duplicate, true);
+    assert.equal(second.job.id, first.job.id);
+    jobs.start(first.job.id);
+    jobs.complete(first.job.id);
+
+    // 未开始的 queued Job 不能直接完成。
+    assert.throws(
+      () => jobs.complete(a.id, { result: {} }),
+      /不能从 queued/,
+    );
+
+    jobs.start(a.id);
+    assert.deepEqual(jobs.ready().map((job) => job.id), []);
+    jobs.complete(a.id, { result: { ok: true } });
+    assert.deepEqual(jobs.ready().map((job) => job.id), [b.id]);
+
+    jobs.start(b.id);
+    jobs.fail(b.id, { error: 'B failed' });
+    assert.equal(jobs.get(b.id).status, 'error');
+    assert.equal(jobs.get(c.id).status, 'cancelled', '失败必须级联取消依赖任务');
+
+    // 依赖不存在时拒绝创建。
+    assert.throws(
+      () => jobs.create({ kind: 'test', deps: ['missing'] }),
+      /依赖的 Job 不存在/,
+    );
+
+    // 超时回收并级联取消依赖。
+    const slow = jobs.create({
+      kind: 'slow',
+      status: 'running',
+      timeoutMs: 5,
+    }).job;
+    const afterSlow = jobs.create({ kind: 'after', deps: [slow.id] }).job;
+    const expired = jobs.reapTimeouts(Date.now() + 10);
+    assert.deepEqual(expired, [slow.id]);
+    assert.equal(jobs.get(slow.id).status, 'error');
+    assert.equal(jobs.get(afterSlow.id).status, 'cancelled');
+
+    // 取消级联。
+    const d = jobs.create({ kind: 'd' }).job;
+    const e = jobs.create({ kind: 'e', deps: [d.id] }).job;
+    jobs.cancel(d.id);
+    assert.equal(jobs.get(d.id).status, 'cancelled');
+    assert.equal(jobs.get(e.id).status, 'cancelled');
+
+    // 重启回收 running → interrupted。
+    const running = jobs.create({ kind: 'running', status: 'running' }).job;
+    assert.equal(jobs.markStale(), 1);
+    assert.equal(jobs.get(running.id).status, 'interrupted');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

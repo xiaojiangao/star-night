@@ -17,6 +17,7 @@ import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { createMemoryService } from '../src/core/memory-service.js';
 import { createMessageBus } from '../src/core/message-bus.js';
 import { createDefaultRouter } from '../src/core/model-router.js';
+import { createRoleRegistry } from '../src/core/roles.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask, askStream } from '../src/core/runtime.js';
 import { createSessionService } from '../src/core/session-service.js';
@@ -515,6 +516,70 @@ test('流式回答可停止：AbortError 将 Run 标记为 cancelled', async () 
     ).get();
     assert.equal(run.status, 'cancelled');
     assert.equal(run.answer, null);
+  });
+});
+
+test('ARCH-04：角色配置驱动单 Agent，不改编排器代码', async () => {
+  await withProject(async ({ root, project }) => {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+    const roles = createRoleRegistry({
+      fast: {
+        name: 'fast',
+        label: 'Fast Agent',
+        maxSteps: 2,
+        maxMemories: 1,
+        systemRules: '这是 fast 角色规则。',
+      },
+    });
+
+    class CapturingProvider extends MockProvider {
+      async generate(options) {
+        this.captured = options.prompt;
+        return super.generate(options);
+      }
+    }
+    const provider = new CapturingProvider();
+    const agent = createAgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      knowledge,
+      roles,
+      defaultRole: 'fast',
+    });
+
+    const result = await agent.run({
+      question: '支付回调怎么验签？',
+      provider,
+      model: 'mock',
+    });
+    assert.equal(result.role, 'fast');
+    assert.equal(result.agentStatus, 'partial', '4 步超过角色的 2 步预算');
+    assert.equal(result.budget.maxSteps, 2);
+    assert.match(provider.captured.system, /fast 角色规则/);
+
+    const runs = agent.listRuns();
+    assert.equal(runs[0].rootAgent, 'fast');
+
+    await assert.rejects(
+      () => agent.run({
+        question: '支付回调怎么验签？',
+        provider: new MockProvider(),
+        model: 'mock',
+        role: 'missing',
+      }),
+      /未知角色/,
+    );
   });
 });
 

@@ -34,7 +34,8 @@
     "dist": "npm run build:renderer && electron-builder --win portable --x64",
     "arch:lint": "node scripts/arch-lint.mjs .",
     "test:arch": "node --no-warnings --test tests/architecture.test.mjs",
-    "test:state": "node --no-warnings --test tests/state.test.mjs"
+    "test:state": "node --no-warnings --test tests/state.test.mjs",
+    "test:jobs": "node --no-warnings --test tests/jobs.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

@@ -189,6 +189,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   lane         TEXT NOT NULL DEFAULT 'index',
   status       TEXT NOT NULL,
   payload      TEXT,
+  deps         TEXT,
+  timeout_ms   INTEGER,
+  idempotency_key TEXT,
   progress     TEXT,
   result       TEXT,
   error        TEXT,
@@ -240,6 +243,18 @@ export function openProject(rootInput) {
   db.exec(SCHEMA);
   ensureColumn(db, 'runs', 'verify_spec', 'TEXT');
   ensureColumn(db, 'agent_runs', 'verify_spec', 'TEXT');
+  ensureColumn(db, 'jobs', 'deps', 'TEXT');
+  ensureColumn(db, 'jobs', 'timeout_ms', 'INTEGER');
+  ensureColumn(db, 'jobs', 'idempotency_key', 'TEXT');
+  try {
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency
+        ON jobs(project_id, idempotency_key)
+        WHERE idempotency_key IS NOT NULL
+    `);
+  } catch {
+    // Older databases already contain duplicates; keep running without it.
+  }
 
   const existing = db.prepare('SELECT id FROM projects WHERE root = ?').get(root);
   let projectId;

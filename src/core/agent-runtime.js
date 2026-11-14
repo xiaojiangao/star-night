@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
+import { createRoleRegistry } from './roles.js';
 import { assertTransition } from './state-machine.js';
 
 const STATUS_MAP = {
@@ -35,7 +36,9 @@ export class AgentRuntime {
     memoryService = null,
     contextManager = createDefaultContextManager(),
     messageBus = new MessageBus(),
-    budget = { maxSteps: 8, maxMemories: 6, maxToolCalls: 0 },
+    roles = createRoleRegistry(),
+    defaultRole = 'query',
+    budget = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -44,7 +47,9 @@ export class AgentRuntime {
     this.memoryService = memoryService;
     this.contextManager = contextManager;
     this.messageBus = messageBus;
-    this.budget = budget;
+    this.roles = roles;
+    this.defaultRole = defaultRole;
+    this.budgetOverride = budget;
   }
 
   async run({
@@ -56,25 +61,37 @@ export class AgentRuntime {
     filePath = null,
     scopeLabel = '当前项目',
     history = [],
+    role = this.defaultRole,
     stream = false,
     onToken = null,
     signal = null,
   }) {
+    const roleSpec = this.roles.get(role);
+    const budget = this.budgetOverride ?? {
+      maxSteps: roleSpec.maxSteps,
+      maxMemories: roleSpec.maxMemories,
+      maxToolCalls: roleSpec.maxToolCalls,
+    };
+    const combinedRules = [roleSpec.systemRules, systemRules]
+      .filter(Boolean)
+      .join('\n\n');
+
     const agentRunId = randomUUID();
     const startedAt = Date.now();
     this.db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, verify_spec, budget, created_at)
-      VALUES (?, ?, 'query', 'running', ?, ?, ?)
+      VALUES (?, ?, ?, 'running', ?, ?, ?)
     `).run(
       agentRunId,
       this.projectId,
+      roleSpec.name,
       JSON.stringify({
         kind: 'citation-support',
         requireSupported: true,
         requireQuoteInSource: true,
       }),
-      JSON.stringify(this.budget),
+      JSON.stringify(budget),
       startedAt,
     );
 
@@ -86,7 +103,7 @@ export class AgentRuntime {
         provider,
         model,
         limit,
-        systemRules,
+        systemRules: combinedRules,
         filePath,
         scopeLabel,
         history,
@@ -105,7 +122,7 @@ export class AgentRuntime {
         toolCalls: 0,
       };
       const status = STATUS_MAP[result.verification?.status] || 'failed';
-      const finalStatus = used.steps > this.budget.maxSteps ? 'partial' : status;
+      const finalStatus = used.steps > budget.maxSteps ? 'partial' : status;
       assertTransition('agent_run', 'running', finalStatus);
 
       this.db.prepare(`
@@ -118,7 +135,8 @@ export class AgentRuntime {
         ...result,
         agentRunId,
         agentStatus: finalStatus,
-        budget: this.budget,
+        role: roleSpec.name,
+        budget,
         used,
       };
     } catch (err) {
