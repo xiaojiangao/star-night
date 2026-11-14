@@ -203,7 +203,9 @@ export async function ask({
       'retrieve',
       { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
       () => (knowledge
-        ? knowledge.search({ query: question, limit, filePath, collectionIds: collections })
+        ? (knowledge.searchAsync
+          ? knowledge.searchAsync({ query: question, limit, filePath, collectionIds: collections })
+          : knowledge.search({ query: question, limit, filePath, collectionIds: collections }))
         : search(db, { query: question, projectId, limit, filePath })),
     );
 

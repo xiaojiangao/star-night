@@ -45,19 +45,105 @@ export function embedText(input) {
 }
 
 export function vectorToBuffer(vector) {
-  return Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength);
+  const values = vector instanceof Float32Array ? vector : Float32Array.from(vector ?? []);
+  return Buffer.from(values.buffer, values.byteOffset, values.byteLength);
 }
 
-export function bufferToVector(buffer) {
+export function bufferToVector(buffer, dim = EMBEDDING_DIM) {
   if (!buffer) return null;
   const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
-  if (bytes.byteLength !== EMBEDDING_DIM * 4) return null;
-  return new Float32Array(bytes.buffer, bytes.byteOffset, EMBEDDING_DIM);
+  if (bytes.byteLength !== dim * 4) return null;
+  return new Float32Array(bytes.buffer, bytes.byteOffset, dim);
 }
 
 export function cosineSimilarity(a, b) {
   if (!a || !b) return 0;
+  const length = Math.min(a.length, b.length);
   let dot = 0;
-  for (let i = 0; i < EMBEDDING_DIM; i += 1) dot += a[i] * b[i];
+  for (let i = 0; i < length; i += 1) dot += a[i] * b[i];
   return Math.max(0, Math.min(1, dot));
+}
+
+function normalize(vector) {
+  const values = Float32Array.from(vector ?? []);
+  let norm = 0;
+  for (let i = 0; i < values.length; i += 1) norm += values[i] * values[i];
+  norm = Math.sqrt(norm);
+  if (norm > 0) for (let i = 0; i < values.length; i += 1) values[i] /= norm;
+  return values;
+}
+
+/**
+ * Pluggable embedder. The hash model stays the zero-network default; local
+ * Ollama (bge-m3) or an OpenAI-compatible `/embeddings` endpoint can be
+ * enabled without changing the retrieval contract or stored schema.
+ */
+export function createEmbedder({
+  provider = process.env.STARTNIGHT_EMBEDDING || 'hash',
+  model = process.env.STARTNIGHT_EMBEDDING_MODEL || '',
+  baseUrl = process.env.STARTNIGHT_EMBEDDING_BASE_URL || '',
+  apiKey = process.env.STARTNIGHT_EMBEDDING_API_KEY || '',
+  fetchImpl = fetch,
+  batchSize = 32,
+} = {}) {
+  if (provider === 'hash') {
+    return {
+      provider: 'hash',
+      model: EMBEDDING_MODEL,
+      dim: EMBEDDING_DIM,
+      batchSize,
+      async embedMany(texts) {
+        return texts.map((text) => embedText(text));
+      },
+    };
+  }
+  if (provider === 'ollama') {
+    const targetModel = model || 'bge-m3';
+    const base = (baseUrl || process.env.OLLAMA_HOST || 'http://127.0.0.1:11434')
+      .replace(/\/+$/, '');
+    return {
+      provider: 'ollama',
+      model: `ollama:${targetModel}`,
+      dim: null,
+      batchSize,
+      async embedMany(texts) {
+        const response = await fetchImpl(`${base}/api/embed`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model: targetModel, input: texts }),
+          signal: AbortSignal.timeout(120_000),
+        });
+        if (!response.ok) throw new Error(`Ollama embed HTTP ${response.status}`);
+        const data = await response.json();
+        const vectors = data.embeddings ?? [];
+        return vectors.map((vector) => normalize(vector));
+      },
+    };
+  }
+  if (provider === 'openai') {
+    const targetModel = model || 'text-embedding-3-small';
+    const base = (baseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1')
+      .replace(/\/+$/, '');
+    return {
+      provider: 'openai',
+      model: `openai:${targetModel}`,
+      dim: null,
+      batchSize,
+      async embedMany(texts) {
+        const response = await fetchImpl(`${base}/embeddings`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+          },
+          body: JSON.stringify({ model: targetModel, input: texts }),
+          signal: AbortSignal.timeout(120_000),
+        });
+        if (!response.ok) throw new Error(`Embedding HTTP ${response.status}`);
+        const data = await response.json();
+        return (data.data ?? []).map((item) => normalize(item.embedding));
+      },
+    };
+  }
+  throw new Error(`未知 embedding provider：${provider}`);
 }

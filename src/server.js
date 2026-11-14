@@ -1105,7 +1105,7 @@ async function handleAskStream(url, req, res) {
   }
 }
 
-function handleSearch(url, res) {
+async function handleSearch(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const query = String(url.searchParams.get('q') ?? '').trim();
   if (query.length < 2) throw new HttpError(400, '搜索词至少需要 2 个字符。');
@@ -1118,7 +1118,7 @@ function handleSearch(url, res) {
       projectId: project.projectId,
       root,
     });
-    const results = knowledge.search({ query, limit }).map((item) => ({
+    const results = (await knowledge.searchAsync({ query, limit })).map((item) => ({
       chunkId: item.chunkId,
       file: item.file,
       locator: item.locator,

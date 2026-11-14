@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
+import { createEmbedder } from './embedding.js';
 import { indexProject, listIndexedFiles } from './indexer.js';
-import { search } from './retrieval.js';
+import { search, searchAsync } from './retrieval.js';
 import { createToolGateway } from './tool-gateway.js';
 
 export class KnowledgeError extends Error {
@@ -21,12 +22,13 @@ const COLLECTION_KINDS = new Set(['project', 'personal', 'topic', 'session']);
  * collections are explicitly selected and never searched by default.
  */
 export class KnowledgeService {
-  constructor({ db, projectId, root, gateway = null }) {
+  constructor({ db, projectId, root, gateway = null, embedder = null }) {
     if (!db) throw new Error('KnowledgeService 需要数据库连接。');
     this.db = db;
     this.projectId = projectId;
     this.root = path.resolve(root);
     this.gateway = gateway;
+    this.embedder = embedder || createEmbedder();
     this.collection = {
       id: projectId,
       kind: 'project',
@@ -190,6 +192,44 @@ export class KnowledgeService {
       maxPerFile,
       collectionIds: selected,
     }).map((item) => ({
+      ...item,
+      collectionId: item.collectionId ?? this.projectId,
+      collectionName: item.collectionName ?? (item.collectionId === this.projectId
+        ? path.basename(this.root)
+        : this.getCollection(item.collectionId)?.name ?? null),
+    }));
+  }
+
+  async searchAsync({
+    query, limit = 8, filePath = null, maxPerFile = 2, collectionIds = null,
+  } = {}) {
+    const selected = this._selectedCollections(collectionIds);
+    const results = await searchAsync(this.db, {
+      query,
+      projectId: this.projectId,
+      limit,
+      filePath,
+      maxPerFile,
+      collectionIds: selected,
+      embedder: this.embedder,
+    });
+    return this._annotateCollections(results);
+  }
+
+  _selectedCollections(collectionIds) {
+    const selected = Array.isArray(collectionIds) && collectionIds.length
+      ? [...new Set(collectionIds.map(String))]
+      : [this.projectId];
+    for (const id of selected) {
+      if (!this.getCollection(id)) {
+        throw new KnowledgeError('COLLECTION_NOT_FOUND', `集合不存在：${id}`);
+      }
+    }
+    return selected;
+  }
+
+  _annotateCollections(results) {
+    return results.map((item) => ({
       ...item,
       collectionId: item.collectionId ?? this.projectId,
       collectionName: item.collectionName ?? (item.collectionId === this.projectId

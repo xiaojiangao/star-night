@@ -1,4 +1,10 @@
-import { bufferToVector, cosineSimilarity, embedText } from './embedding.js';
+import {
+  bufferToVector,
+  cosineSimilarity,
+  createEmbedder,
+  embedText,
+  vectorToBuffer,
+} from './embedding.js';
 import { ensureChunkVectors } from './indexer.js';
 import { scanForInjection } from './injection.js';
 import { fileProvenance } from './provenance.js';
@@ -183,6 +189,64 @@ function overlaps(a, b) {
  * FTS5 BM25 search over the project's chunks. Returns an evidence pack:
  * every hit carries a chunkId, file, locator and a verbatim quote.
  */
+function finalizeEvidence(ranked, { query, limit, maxPerFile }) {
+  // KB-07: within a versioned document family the newest mtime wins; older
+    // versions remain resolvable but are labelled and ranked lower.
+    const families = new Map();
+    for (const row of ranked) {
+      const info = versionInfo(row.rel_path);
+      row.version = info.version;
+      if (!info.key || !info.version) continue;
+      if (!families.has(info.key)) families.set(info.key, []);
+      families.get(info.key).push(row);
+    }
+    for (const family of families.values()) {
+      if (family.length < 2) continue;
+      const latest = family.reduce((best, row) => {
+        if (row.mtime !== best.mtime) return row.mtime > best.mtime ? row : best;
+        return compareVersions(row.version, best.version) > 0 ? row : best;
+      }, family[0]);
+      for (const row of family) {
+        if (row === latest) continue;
+        row.staleVersion = true;
+        row.final_score *= 0.85;
+      }
+    }
+    ranked.sort((a, b) => b.final_score - a.final_score);
+    markConflicts(ranked);
+
+    const selected = [];
+    const bySignature = new Map();
+    for (const row of ranked) {
+      // Neighbouring chunks overlap by design; cite the best one only.
+      if (selected.some((chosen) => overlaps(row, chosen))) continue;
+      const signature = contentSignature(row.content);
+      const duplicate = signature.length >= 40 ? bySignature.get(signature) : null;
+      if (duplicate) {
+        // KB-06: identical content from another path is folded into the primary
+        // hit, while every source path is retained.
+        duplicate.sources.push({
+          file: row.rel_path,
+          locator: locatorFor({
+            page: row.page,
+            startLine: row.start_line,
+            endLine: row.end_line,
+          }),
+          chunkId: row.chunk_id,
+        });
+        duplicate.dedupedCount = (duplicate.dedupedCount ?? 0) + 1;
+        continue;
+      }
+      const fileCount = selected.filter((chosen) => chosen.file_id === row.file_id).length;
+      if (fileCount >= maxPerFile) continue;
+      selected.push(row);
+      if (signature.length >= 40) bySignature.set(signature, row);
+      if (selected.length >= limit) break;
+    }
+
+    return selected.map((row, index) => rowToEvidence(row, query, `E${index + 1}`));
+}
+
 export function search(db, {
   query,
   projectId,
@@ -280,61 +344,190 @@ export function search(db, {
     })
     .sort((a, b) => b.final_score - a.final_score);
 
-  // KB-07: within a versioned document family the newest mtime wins; older
-  // versions remain resolvable but are labelled and ranked lower.
-  const families = new Map();
-  for (const row of ranked) {
-    const info = versionInfo(row.rel_path);
-    row.version = info.version;
-    if (!info.key || !info.version) continue;
-    if (!families.has(info.key)) families.set(info.key, []);
-    families.get(info.key).push(row);
-  }
-  for (const family of families.values()) {
-    if (family.length < 2) continue;
-    const latest = family.reduce((best, row) => {
-      if (row.mtime !== best.mtime) return row.mtime > best.mtime ? row : best;
-      return compareVersions(row.version, best.version) > 0 ? row : best;
-    }, family[0]);
-    for (const row of family) {
-      if (row === latest) continue;
-      row.staleVersion = true;
-      row.final_score *= 0.85;
+  return finalizeEvidence(ranked, { query, limit, maxPerFile });
+}
+
+
+async function ensureSemanticVectors(db, projectId, embedder) {
+  if (!embedder || embedder.provider === 'hash') return;
+  const missing = db.prepare(`
+    SELECT c.id, c.content
+    FROM chunks c
+    JOIN files f ON f.id = c.file_id
+    LEFT JOIN chunk_vectors v ON v.chunk_id = c.id AND v.model = ?
+    WHERE f.project_id = ? AND v.chunk_id IS NULL
+    ORDER BY c.rowid
+  `).all(embedder.model, projectId);
+  if (!missing.length) return;
+  const insert = db.prepare(`
+    INSERT OR REPLACE INTO chunk_vectors (chunk_id, model, dim, vector, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  for (let offset = 0; offset < missing.length; offset += embedder.batchSize) {
+    const batch = missing.slice(offset, offset + embedder.batchSize);
+    const vectors = await embedder.embedMany(batch.map((row) => row.content));
+    db.exec('BEGIN');
+    try {
+      for (let index = 0; index < batch.length; index += 1) {
+        const vector = vectors[index];
+        if (!vector?.length) continue;
+        insert.run(
+          batch[index].id,
+          embedder.model,
+          vector.length,
+          vectorToBuffer(vector),
+          Date.now(),
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
     }
+  }
+}
+
+/**
+ * Semantic path used only when a remote/local embedding model is configured.
+ * It lazily embeds missing chunks, then combines BM25 with vector similarity
+ * and can add vector-only candidates above a conservative threshold.
+ */
+export async function searchAsync(db, {
+  query,
+  projectId,
+  limit = 8,
+  maxPerFile = 2,
+  filePath = null,
+  collectionIds = null,
+  embedder = null,
+  vectorThreshold = 0.28,
+} = {}) {
+  const model = embedder || createEmbedder();
+  if (model.provider === 'hash') {
+    return search(db, {
+      query, projectId, limit, maxPerFile, filePath, collectionIds,
+    });
+  }
+  let queryVector;
+  try {
+    const [vector] = await model.embedMany([query]);
+    if (!vector?.length) throw new Error('empty embedding');
+    queryVector = vector;
+    await ensureSemanticVectors(db, projectId, { ...model, dim: vector.length });
+  } catch {
+    return search(db, {
+      query, projectId, limit, maxPerFile, filePath, collectionIds,
+    });
+  }
+
+  const ftsQuery = buildFtsQuery(query);
+  const phrases = extractPhrases(query);
+  const fileFilter = filePath ? 'AND COALESCE(f.display_path, f.rel_path) = ?' : '';
+  const ids = Array.isArray(collectionIds) && collectionIds.length
+    ? collectionIds.map(String)
+    : null;
+  const collectionFilter = ids
+    ? `AND f.collection_id IN (${ids.map(() => '?').join(',')})`
+    : '';
+  const baseParams = [projectId, ...(filePath ? [filePath] : []), ...(ids ?? [])];
+  const vectorParams = [
+    projectId,
+    model.model,
+    ...(filePath ? [filePath] : []),
+    ...(ids ?? []),
+  ];
+
+  const candidates = db.prepare(`
+    SELECT
+      c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
+      c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
+      c.content AS content, f.id AS file_id,
+      COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
+      f.collection_id AS collection_id, col.name AS collection_name,
+      NULL AS bm25_score, v.vector AS vector, v.dim AS vector_dim
+    FROM chunk_vectors v
+    JOIN chunks c ON c.id = v.chunk_id
+    JOIN files f ON f.id = c.file_id
+    LEFT JOIN kb_collections col ON col.id = f.collection_id
+    WHERE f.project_id = ? AND v.model = ? ${fileFilter} ${collectionFilter}
+    ORDER BY c.rowid
+    LIMIT 20000
+  `).all(...vectorParams);
+
+  const byChunk = new Map();
+  for (const row of candidates) {
+    const vector = bufferToVector(row.vector, row.vector_dim || queryVector.length);
+    const vectorScore = cosineSimilarity(queryVector, vector);
+    byChunk.set(row.chunk_id, {
+      ...row,
+      vector_score: vectorScore,
+      vector_only: true,
+      final_score: 0,
+    });
+  }
+
+  const ftsRows = ftsQuery ? db.prepare(`
+    SELECT
+      c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
+      c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
+      c.content AS content, f.id AS file_id,
+      COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
+      f.collection_id AS collection_id, col.name AS collection_name,
+      bm25(chunks_fts) AS bm25_score
+    FROM chunks_fts
+    JOIN chunks c ON c.rowid = chunks_fts.rowid
+    JOIN files f ON f.id = c.file_id
+    LEFT JOIN kb_collections col ON col.id = f.collection_id
+    WHERE chunks_fts MATCH ? AND f.project_id = ? ${fileFilter} ${collectionFilter}
+    ORDER BY bm25(chunks_fts)
+    LIMIT ?
+  `).all(ftsQuery, ...baseParams, Math.max(limit * 12, limit)) : [];
+
+  const ranked = [];
+  const seen = new Set();
+  for (const row of ftsRows) {
+    const vectorEntry = byChunk.get(row.chunk_id);
+    const vectorScore = vectorEntry?.vector_score ?? 0;
+    const base = rerankScore(row, phrases);
+    const combined = base + vectorScore * vectorScore * 10 * authorityWeight(row.rel_path);
+    const injection = scanForInjection(row.content);
+    seen.add(row.chunk_id);
+    ranked.push({
+      ...row,
+      injection,
+      vector_score: vectorScore,
+      vector_dim: vectorEntry?.vector_dim,
+      sources: [{
+        file: row.rel_path,
+        locator: locatorFor({ page: row.page, startLine: row.start_line, endLine: row.end_line }),
+        chunkId: row.chunk_id,
+      }],
+      provenance: fileProvenance({ path: row.rel_path }),
+      final_score: injection.suspicious ? combined * 0.7 : combined,
+    });
+  }
+  for (const row of byChunk.values()) {
+    if (seen.has(row.chunk_id) || row.vector_score < vectorThreshold) continue;
+    const injection = scanForInjection(row.content);
+    const combined = row.vector_score * row.vector_score * 10 * authorityWeight(row.rel_path);
+    ranked.push({
+      ...row,
+      injection,
+      sources: [{
+        file: row.rel_path,
+        locator: locatorFor({ page: row.page, startLine: row.start_line, endLine: row.end_line }),
+        chunkId: row.chunk_id,
+      }],
+      provenance: fileProvenance({ path: row.rel_path }),
+      final_score: injection.suspicious ? combined * 0.7 : combined,
+    });
   }
   ranked.sort((a, b) => b.final_score - a.final_score);
-  markConflicts(ranked);
-
-  const selected = [];
-  const bySignature = new Map();
-  for (const row of ranked) {
-    // Neighbouring chunks overlap by design; cite the best one only.
-    if (selected.some((chosen) => overlaps(row, chosen))) continue;
-    const signature = contentSignature(row.content);
-    const duplicate = signature.length >= 40 ? bySignature.get(signature) : null;
-    if (duplicate) {
-      // KB-06: identical content from another path is folded into the primary
-      // hit, while every source path is retained.
-      duplicate.sources.push({
-        file: row.rel_path,
-        locator: locatorFor({
-          page: row.page,
-          startLine: row.start_line,
-          endLine: row.end_line,
-        }),
-        chunkId: row.chunk_id,
-      });
-      duplicate.dedupedCount = (duplicate.dedupedCount ?? 0) + 1;
-      continue;
-    }
-    const fileCount = selected.filter((chosen) => chosen.file_id === row.file_id).length;
-    if (fileCount >= maxPerFile) continue;
-    selected.push(row);
-    if (signature.length >= 40) bySignature.set(signature, row);
-    if (selected.length >= limit) break;
-  }
-
-  return selected.map((row, index) => rowToEvidence(row, query, `E${index + 1}`));
+  return finalizeEvidence(ranked, { query, limit, maxPerFile });
 }
 
 export const searchProject = search;
