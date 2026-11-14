@@ -35,6 +35,8 @@ function rowToEvidence(row, query, evidenceId) {
     vectorScore: row.vector_score ?? 0,
     injection: row.injection ?? scanForInjection(row.content),
     provenance: row.provenance ?? fileProvenance({ path: row.rel_path }),
+    collectionId: row.collection_id ?? null,
+    collectionName: row.collection_name ?? null,
     sources: row.sources ?? [{
       file: row.rel_path,
       locator,
@@ -187,6 +189,7 @@ export function search(db, {
   limit = 8,
   maxPerFile = 2,
   filePath = null,
+  collectionIds = null,
   hybrid = true,
 }) {
   const ftsQuery = buildFtsQuery(query);
@@ -201,10 +204,20 @@ export function search(db, {
     }
   }
 
-  const fileFilter = filePath ? 'AND f.rel_path = ?' : '';
-  const params = filePath
-    ? [ftsQuery, projectId, filePath, Math.max(limit * 12, limit)]
-    : [ftsQuery, projectId, Math.max(limit * 12, limit)];
+  const fileFilter = filePath ? 'AND COALESCE(f.display_path, f.rel_path) = ?' : '';
+  const ids = Array.isArray(collectionIds) && collectionIds.length
+    ? collectionIds.map(String)
+    : null;
+  const collectionFilter = ids
+    ? `AND f.collection_id IN (${ids.map(() => '?').join(',')})`
+    : '';
+  const params = [
+    ftsQuery,
+    projectId,
+    ...(filePath ? [filePath] : []),
+    ...(ids ?? []),
+    Math.max(limit * 12, limit),
+  ];
 
   const rows = db.prepare(`
     SELECT
@@ -216,15 +229,18 @@ export function search(db, {
       c.page          AS page,
       c.content       AS content,
       f.id            AS file_id,
-      f.rel_path      AS rel_path,
+      COALESCE(f.display_path, f.rel_path) AS rel_path,
       f.ext           AS ext,
+      f.collection_id AS collection_id,
+      col.name        AS collection_name,
       bm25(chunks_fts) AS bm25_score,
       v.vector        AS vector
     FROM chunks_fts
     JOIN chunks c ON c.rowid = chunks_fts.rowid
     JOIN files f ON f.id = c.file_id
+    LEFT JOIN kb_collections col ON col.id = f.collection_id
     LEFT JOIN chunk_vectors v ON v.chunk_id = c.id
-    WHERE chunks_fts MATCH ? AND f.project_id = ? ${fileFilter}
+    WHERE chunks_fts MATCH ? AND f.project_id = ? ${fileFilter} ${collectionFilter}
     ORDER BY bm25(chunks_fts)
     LIMIT ?
   `).all(...params);

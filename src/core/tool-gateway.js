@@ -252,6 +252,15 @@ export class ToolGateway {
 
     const decision = this._decision(tool, spec, args);
     const policy = decision.policy;
+    if (tool === 'net.fetch') {
+      this._logEgress({
+        host: String(args.host ?? args.url ?? ''),
+        sensitivity: String(args.classification ?? args.sensitivity ?? 'L1'),
+        allowed: policy !== 'deny',
+        rule: decision.rule ?? null,
+        reason: decision.reason ?? null,
+      });
+    }
 
     if (policy === 'deny') {
       const reason = decision.reason ?? `工具 ${tool} 未启用。`;
@@ -477,6 +486,26 @@ export class ToolGateway {
         : '目标文件内容与执行请求不一致或不可读取。',
       path: pathValue,
     };
+  }
+
+  _logEgress({ host, sensitivity, allowed, rule, reason }) {
+    try {
+      this.db.prepare(`
+        INSERT INTO egress_log
+          (project_id, tool, host, sensitivity, allowed, rule, reason, created_at)
+        VALUES (?, 'net.fetch', ?, ?, ?, ?, ?, ?)
+      `).run(
+        this.projectId,
+        host || null,
+        sensitivity || null,
+        allowed ? 1 : 0,
+        rule,
+        reason,
+        Date.now(),
+      );
+    } catch {
+      // Audit must not turn a policy denial into a crash.
+    }
   }
 
   _decision(tool, spec = SPECS[tool], args = {}) {

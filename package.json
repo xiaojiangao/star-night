@@ -49,7 +49,9 @@
     "test:sync-transfer": "node --no-warnings --test tests/sync-transfer.test.mjs",
     "test:m0c": "node --no-warnings --test tests/m0c-security.test.mjs",
     "test:view": "node --no-warnings --test tests/execution-view.test.mjs",
-    "test:fault": "node --no-warnings --test tests/fault-injection.test.mjs"
+    "test:fault": "node --no-warnings --test tests/fault-injection.test.mjs",
+    "test:m1": "node --no-warnings --test tests/m1-retrieval.test.mjs",
+    "test:interaction": "node --no-warnings --test tests/m1-interaction.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

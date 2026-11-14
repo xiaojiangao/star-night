@@ -118,6 +118,15 @@ export interface AskResult {
   message?: string;
 }
 
+export interface KnowledgeCollection {
+  id: string;
+  name: string;
+  kind: 'project' | 'personal' | 'topic' | 'session';
+  sensitivity: string;
+  documentCount?: number;
+  chunkCount?: number;
+}
+
 export interface FileContent {
   type: 'text' | 'pdf';
   content?: string;

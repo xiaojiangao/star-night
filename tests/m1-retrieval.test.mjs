@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -13,11 +14,15 @@ import { claimSummary, extractClaims } from '../src/core/claims.js';
 import { detectClarification } from '../src/core/clarification.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
+import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { createMemoryService } from '../src/core/memory-service.js';
+import { createToolGateway } from '../src/core/tool-gateway.js';
+import { lintSource } from '../scripts/arch-lint.mjs';
 import { MockProvider } from '../src/core/provider.js';
 import { search } from '../src/core/retrieval.js';
 import { ask } from '../src/core/runtime.js';
 import { getTrace } from '../src/core/trace.js';
+import { exportProject, importProject } from '../src/core/transfer-service.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-m1-'));
@@ -366,4 +371,212 @@ test('CORE-04：项目问答跨文件引用至少 2 个文件，无依据明确�
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+test('KB-05：跨集合检索只覆盖用户勾选范围，回答标注集合', async () => {
+  const { root, project } = makeProject();
+  const personalRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-personal-'));
+  mkdirSync(path.join(personalRoot, 'notes'), { recursive: true });
+  writeFileSync(
+    path.join(personalRoot, 'notes', 'secret.md'),
+    '# 个人笔记\n\n火星基地的氧气配额是每人每天 3 升。\n',
+  );
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const personal = knowledge.createCollection({
+      name: '个人资料',
+      kind: 'personal',
+      root: personalRoot,
+    });
+    knowledge.indexCollection(personal.id);
+    assert.equal(knowledge.collections().length, 2);
+
+    const projectOnly = knowledge.search({
+      query: '火星基地氧气配额',
+      collectionIds: [project.projectId],
+    });
+    assert.equal(projectOnly.length, 0, '未勾选的个人集合不能进入检索');
+
+    const both = knowledge.search({
+      query: '火星基地氧气配额',
+      collectionIds: [project.projectId, personal.id],
+    });
+    assert.ok(both.length >= 1);
+    assert.ok(both.some((item) => item.collectionId === personal.id));
+    assert.equal(both[0].collectionName, '个人资料');
+    assert.equal(both[0].file, 'notes/secret.md');
+
+    const hidden = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '火星基地的氧气配额是多少？',
+      provider: new MockProvider(),
+      model: 'mock',
+      knowledge,
+      collections: [project.projectId],
+    });
+    assert.equal(hidden.verification.status, 'not_found');
+
+    const visible = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '火星基地的氧气配额是多少？',
+      provider: new MockProvider(),
+      model: 'mock',
+      knowledge,
+      collections: [project.projectId, personal.id],
+    });
+    assert.equal(visible.verification.status, 'verified');
+    assert.ok(visible.citations.some((citation) => citation.file === 'notes/secret.md'));
+    assert.ok(visible.evidence.some((item) => item.collectionName === '个人资料'));
+
+    const document = await knowledge.readDocument('notes/secret.md', {
+      collectionId: personal.id,
+    });
+    assert.match(document.buffer.toString('utf8'), /3 升/);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(personalRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('KB-10：manifest 导出重建校验，缺失源与 hash 漂移分别标记', () => {
+  const source = makeProject();
+  const target = mkdtempSync(path.join(os.tmpdir(), 'startnight-manifest-dst-'));
+  const targetProject = openProject(target);
+  try {
+    indexProject({ db: source.project.db, projectId: source.project.projectId, root: source.root });
+    const pkg = exportProject({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      includeRuns: false,
+    });
+    assert.ok(pkg.manifest.documents.length >= 2);
+    assert.ok(pkg.manifest.collections.some((item) => item.kind === 'project'));
+
+    mkdirSync(path.join(target, 'docs'), { recursive: true });
+    writeFileSync(
+      path.join(target, 'docs', 'auth.md'),
+      readFileSync(path.join(source.root, 'docs', 'auth.md')),
+    );
+    writeFileSync(path.join(target, 'docs', 'retry.md'), 'changed content\n');
+    // auth.md 一致；retry.md 漂移；无 third.md 缺失。
+    const imported = importProject({
+      db: targetProject.db,
+      projectId: targetProject.projectId,
+      root: target,
+      packageData: pkg,
+    });
+    assert.equal(imported.manifest.total >= 2, true);
+    assert.equal(imported.manifest.matched, 1);
+    assert.ok(imported.manifest.drifted.includes('docs/retry.md'));
+    assert.equal(imported.manifest.missing.length, 0);
+  } finally {
+    closeProject(source.project);
+    closeProject(targetProject);
+    rmSync(source.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('KB-09：L3 零出站，出站决策写入 egress_log', async () => {
+  const { root, project } = makeProject();
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      allowNetwork: true,
+      allowedHosts: ['api.local'],
+    });
+    await assert.rejects(
+      () => gateway.execute('net.fetch', {
+        url: 'https://api.local/data',
+        host: 'api.local',
+        sensitivity: 'L3',
+      }),
+      /L3|零出站/,
+    );
+    const denied = project.db.prepare(`
+      SELECT * FROM egress_log WHERE project_id = ? ORDER BY id DESC LIMIT 1
+    `).get(project.projectId);
+    assert.equal(denied.allowed, 0);
+    assert.equal(denied.rule, 'l3-no-egress');
+    assert.equal(denied.sensitivity, 'L3');
+
+    await assert.rejects(
+      () => gateway.execute('net.fetch', {
+        url: 'https://api.local/data',
+        host: 'api.local',
+        sensitivity: 'L2',
+      }),
+      /未开放|NOT_IMPLEMENTED/,
+    );
+    const allowed = project.db.prepare(`
+      SELECT * FROM egress_log WHERE project_id = ? ORDER BY id DESC LIMIT 1
+    `).get(project.projectId);
+    assert.equal(allowed.allowed, 1);
+    assert.equal(allowed.rule, 'host-allowed');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('LOOP-01/02：查询走短路循环，预算耗尽退出为 partial 且可回放', async () => {
+  const { root, project } = makeProject();
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const normal = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+    });
+    const trace = getTrace(project.db, normal.runId);
+    assert.ok(trace.loops.length >= 2);
+    assert.ok(trace.loops.some((event) => event.to === 'generate'));
+    assert.ok(trace.loops.some((event) => event.to === 'verify'));
+    assert.ok(trace.loops.some((event) => event.to === 'done'));
+
+    const limited = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+      maxSteps: 1,
+    });
+    assert.equal(limited.partial, true);
+    assert.equal(limited.verification.status, 'partial');
+    const run = project.db.prepare('SELECT status FROM runs WHERE id = ?').get(limited.runId);
+    assert.equal(run.status, 'partial');
+    const loops = getTrace(project.db, limited.runId).loops;
+    assert.ok(loops.some((event) => event.to === 'budget-exhausted'));
+    assert.ok(loops.some((event) => event.to === 'partial'));
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('KB-11：插件/MCP 不能直读 SQLite 或文件系统，只能走受控入口', () => {
+  const problems = lintSource(
+    'plugins/mcp-demo.js',
+    "import { openProject } from '../src/core/db.js';\nconst p = openProject('.');\n",
+  );
+  assert.ok(problems.some((item) => item.rule === 'open-project-through-store'));
+  const write = lintSource(
+    'plugins/mcp-write.js',
+    "db.exec(\"INSERT INTO memories (id) VALUES ('x')\");\n",
+  );
+  assert.ok(write.some((item) => item.rule === 'write-authority-memories'));
 });

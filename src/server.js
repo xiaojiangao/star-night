@@ -352,7 +352,7 @@ function startIndexJob(root, projectId = null) {
           writeSkippedFile({
             db: job.db,
             projectId,
-            file: message.file,
+            file: { ...message.file, collectionId: projectId, displayPath: message.file.relPath },
             error: message.error,
             existing: job.existingByRel.get(message.file.relPath),
           });
@@ -370,7 +370,7 @@ function startIndexJob(root, projectId = null) {
             writeParsedFile({
               db: job.db,
               projectId,
-              file: message.file,
+              file: { ...message.file, collectionId: projectId, displayPath: message.file.relPath },
               hash: message.hash,
               chunks: message.chunks,
               existing: job.existingByRel.get(message.file.relPath),
@@ -391,7 +391,7 @@ function startIndexJob(root, projectId = null) {
               writeParseError({
                 db: job.db,
                 projectId,
-                file: message.file,
+                file: { ...message.file, collectionId: projectId, displayPath: message.file.relPath },
                 hash: message.hash,
                 error: err.message,
                 existing: job.existingByRel.get(message.file.relPath),
@@ -414,7 +414,7 @@ function startIndexJob(root, projectId = null) {
           writeParseError({
             db: job.db,
             projectId,
-            file: message.file,
+            file: { ...message.file, collectionId: projectId, displayPath: message.file.relPath },
             hash: message.hash,
             error: message.error,
             existing: job.existingByRel.get(message.file.relPath),
@@ -835,6 +835,7 @@ async function handleAsk(url, req, res) {
       model,
       limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
       filePath,
+      collections: Array.isArray(body.collections) ? body.collections : null,
       systemRules: readRules(root),
       history,
       role: resolveRole(body.role),
@@ -985,6 +986,7 @@ async function handleAskStream(url, req, res) {
         model,
         limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
         filePath,
+        collections: Array.isArray(body.collections) ? body.collections : null,
         systemRules: readRules(root),
         history,
         role: resolveRole(body.role),
@@ -1437,6 +1439,73 @@ async function handleHandoffExport(url, req, res) {
   }
 }
 
+function handleCollectionsGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    return sendJson(res, 200, {
+      root,
+      collections: knowledge.collections(),
+      stats: knowledge.stats(),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleCollectionsWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const collection = knowledge.createCollection({
+      name: body.name,
+      kind: body.kind || 'personal',
+      sensitivity: body.sensitivity || 'L1',
+      folder: undefined,
+      root: body.folder || null,
+    });
+    return sendJson(res, 200, { collection });
+  } catch (err) {
+    if (err.name === 'KnowledgeError') throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleCollectionsIndex(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const collectionId = String(body.collectionId || '');
+  if (!collectionId) throw new HttpError(400, '缺少 collectionId。');
+  const project = projects.acquire(root);
+  try {
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const stats = await project.lanes.run('index', () => knowledge.indexCollection(collectionId));
+    return sendJson(res, 200, { root, collectionId, stats });
+  } catch (err) {
+    if (err.name === 'KnowledgeError') throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleSyncExport(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const requested = url.searchParams.get('projectId');
@@ -1570,7 +1639,9 @@ async function handleFile(url, res) {
 
     let document;
     try {
-      document = await knowledge.readDocument(relPath);
+      document = await knowledge.readDocument(relPath, {
+        collectionId: url.searchParams.get('collectionId') || null,
+      });
     } catch (err) {
       throw toolErrorToHttp(err);
     }
@@ -1724,6 +1795,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/collections') {
+    return handleCollectionsGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/collections') {
+    return handleCollectionsWrite(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/collections/index') {
+    return handleCollectionsIndex(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/sync/export') {
     return handleSyncExport(url, res);

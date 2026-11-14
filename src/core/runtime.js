@@ -1,5 +1,6 @@
 import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
+import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
@@ -26,6 +27,12 @@ function publicEvidence(evidence) {
     quote: item.quote,
     rank: item.rank,
     collectionId: item.collectionId,
+    collectionName: item.collectionName ?? null,
+    sources: item.sources ?? null,
+    dedupedCount: item.dedupedCount ?? 0,
+    conflictsWith: item.conflictsWith ?? [],
+    version: item.version ?? null,
+    staleVersion: item.staleVersion === true,
     injection: item.injection ?? null,
     provenance: item.provenance ?? null,
   }));
@@ -81,6 +88,7 @@ export async function ask({
   limit = 8,
   systemRules = '',
   filePath = null,
+  collections = null,
   scopeLabel = '当前项目',
   keywords = null,
   history = [],
@@ -91,6 +99,7 @@ export async function ask({
   stream = false,
   onToken = null,
   signal = null,
+  maxSteps = null,
 }) {
   if (!provider) throw new Error('ask() 需要一个 provider（ollama 或 mock）。');
   const verifySpec = {
@@ -103,7 +112,12 @@ export async function ask({
   });
   let ordinal = 0;
   let runTaint = 'trusted';
-  const searched = { scope: scopeLabel, filePath, keywords: searchKeywords(question, keywords) };
+  const searched = {
+    scope: scopeLabel,
+    filePath,
+    collections,
+    keywords: searchKeywords(question, keywords),
+  };
 
   messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
@@ -133,6 +147,19 @@ export async function ask({
   };
 
   const step = async (kind, input, fn) => {
+    if (maxSteps && ordinal >= maxSteps) {
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'running',
+        to: 'budget-exhausted',
+        reason: `步骤预算 ${maxSteps} 已耗尽`,
+        budgetUsed: ordinal,
+        budgetLimit: maxSteps,
+      });
+      throw new BudgetExceededError(`步骤预算 ${maxSteps} 已耗尽，停止并返回 partial。`);
+    }
     const startedAt = Date.now();
     try {
       const output = await fn();
@@ -172,13 +199,24 @@ export async function ask({
       'retrieve',
       { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
       () => (knowledge
-        ? knowledge.search({ query: question, limit, filePath })
+        ? knowledge.search({ query: question, limit, filePath, collectionIds: collections })
         : search(db, { query: question, projectId, limit, filePath })),
     );
 
     runTaint = evidence.some((item) => item.provenance?.trust === 'untrusted-content')
       ? 'mixed'
       : 'trusted';
+    recordLoopEvent(db, {
+      projectId,
+      runId,
+      step: ordinal,
+      from: 'retrieve',
+      to: 'generate',
+      reason: 'query-short-circuit',
+      budgetUsed: ordinal,
+      budgetLimit: maxSteps,
+      payload: { evidence: evidence.length },
+    });
 
     if (!evidence.length) {
       const keywordText = searched.keywords.length
@@ -260,6 +298,16 @@ export async function ask({
       },
     );
 
+    recordLoopEvent(db, {
+      projectId,
+      runId,
+      step: ordinal,
+      from: 'generate',
+      to: 'verify',
+      reason: 'citation-verification',
+      budgetUsed: ordinal,
+      budgetLimit: maxSteps,
+    });
     const expanded = expandEvidenceMarkers(generated.text, evidence);
     const verification = await step(
       'verify',
@@ -280,6 +328,17 @@ export async function ask({
       answer: expanded.answer,
       citations: verification.citations,
       verification,
+    });
+    recordLoopEvent(db, {
+      projectId,
+      runId,
+      step: ordinal,
+      from: 'verify',
+      to: verification.status === 'verified' ? 'done' : 'partial',
+      reason: `verification:${verification.status}`,
+      budgetUsed: ordinal,
+      budgetLimit: maxSteps,
+      payload: { citations: verification.citations.length },
     });
     const status = runStatusFor(verification);
     finishWithEvent({
@@ -302,6 +361,7 @@ export async function ask({
       evidence: publicEvidence(evidence),
       usage: generated.usage ?? null,
       searched,
+      collections,
       memories: memories.map((memory) => ({
         id: memory.id,
         type: memory.type,
@@ -312,6 +372,40 @@ export async function ask({
       stepCount: ordinal,
     };
   } catch (err) {
+    if (err.name === 'BudgetExceeded' || err.code === 'BUDGET_EXCEEDED') {
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'running',
+        to: 'partial',
+        reason: err.message,
+        budgetUsed: ordinal,
+        budgetLimit: maxSteps,
+      });
+      const verification = { status: 'partial', reasons: [err.message] };
+      const claims = [];
+      finishWithEvent({
+        status: 'partial',
+        answer: null,
+        verification,
+        claims,
+        payload: { runId, status: 'partial', citations: 0, taint: runTaint },
+      });
+      return {
+        runId,
+        answer: '',
+        citations: [],
+        verification,
+        claims,
+        claimSummary: claimSummary(claims),
+        evidence: [],
+        searched,
+        memories: [],
+        partial: true,
+        stepCount: ordinal,
+      };
+    }
     const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
     const status = aborted ? 'cancelled' : 'error';
     finishWithEvent({

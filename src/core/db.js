@@ -472,6 +472,88 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 17,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS kb_collections (
+          id          TEXT PRIMARY KEY,
+          project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          name        TEXT NOT NULL,
+          kind        TEXT NOT NULL DEFAULT 'project',
+          sensitivity TEXT NOT NULL DEFAULT 'L1',
+          root        TEXT,
+          created_at  INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS kb_sources (
+          id            TEXT PRIMARY KEY,
+          collection_id TEXT NOT NULL REFERENCES kb_collections(id) ON DELETE CASCADE,
+          type          TEXT NOT NULL,
+          uri           TEXT NOT NULL,
+          sensitivity   TEXT NOT NULL DEFAULT 'L1',
+          status        TEXT NOT NULL DEFAULT 'active',
+          last_error    TEXT,
+          last_ingested_at INTEGER,
+          created_at    INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_kb_sources_collection
+          ON kb_sources(collection_id, status);
+      `);
+      ensureColumn(db, 'files', 'collection_id', 'TEXT');
+      ensureColumn(db, 'files', 'display_path', 'TEXT');
+      db.exec(`
+        INSERT OR IGNORE INTO kb_collections (id, project_id, name, kind, sensitivity, root, created_at)
+        SELECT id, id, name, 'project', 'L1', root, created_at FROM projects;
+        INSERT OR IGNORE INTO kb_sources (id, collection_id, type, uri, sensitivity, status, created_at)
+        SELECT id || ':folder', id, 'folder', root, 'L1', 'active', created_at FROM projects;
+        UPDATE files SET collection_id = project_id WHERE collection_id IS NULL;
+        UPDATE files SET display_path = rel_path WHERE display_path IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_files_collection ON files(project_id, collection_id);
+      `);
+    },
+  },
+  {
+    version: 18,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS egress_log (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id  TEXT NOT NULL,
+          tool        TEXT NOT NULL,
+          host        TEXT,
+          sensitivity TEXT,
+          allowed     INTEGER NOT NULL,
+          rule        TEXT,
+          reason      TEXT,
+          created_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_egress_log_project
+          ON egress_log(project_id, created_at DESC);
+      `);
+    },
+  },
+  {
+    version: 19,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS loop_events (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id  TEXT NOT NULL,
+          run_id      TEXT NOT NULL,
+          step        INTEGER NOT NULL,
+          from_phase  TEXT,
+          to_phase    TEXT NOT NULL,
+          reason      TEXT,
+          budget_used INTEGER,
+          budget_limit INTEGER,
+          payload     TEXT,
+          created_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_loop_events_run
+          ON loop_events(run_id, id);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -544,6 +626,24 @@ export function recoverInterruptedState(db, projectId) {
   };
 }
 
+function ensureProjectCollection(db, projectId, root) {
+  const now = Date.now();
+  db.prepare(`
+    INSERT OR IGNORE INTO kb_collections
+      (id, project_id, name, kind, sensitivity, root, created_at)
+    VALUES (?, ?, ?, 'project', 'L1', ?, ?)
+  `).run(projectId, projectId, path.basename(root), root, now);
+  db.prepare(`
+    INSERT OR IGNORE INTO kb_sources
+      (id, collection_id, type, uri, sensitivity, status, created_at)
+    VALUES (?, ?, 'folder', ?, 'L1', 'active', ?)
+  `).run(`${projectId}:folder`, projectId, root, now);
+  db.prepare(`
+    UPDATE files SET collection_id = ?, display_path = COALESCE(display_path, rel_path)
+    WHERE project_id = ? AND collection_id IS NULL
+  `).run(projectId, projectId);
+}
+
 export function openProject(rootInput) {
   const root = path.resolve(rootInput);
   const stateDir = path.join(root, '.startnight');
@@ -566,6 +666,7 @@ export function openProject(rootInput) {
     ).run(projectId, root, path.basename(root), Date.now());
   }
   recoverInterruptedState(db, projectId);
+  ensureProjectCollection(db, projectId, root);
   return { db, projectId, dbPath, root, stateDir };
 }
 

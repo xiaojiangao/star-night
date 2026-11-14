@@ -211,16 +211,32 @@ function clearFileChunks(db, fileId) {
 function upsertFile(db, projectId, file, { hash, status, error = null, existing }) {
   const id = existing?.id ?? randomUUID();
   db.prepare(`
-    INSERT INTO files (id, project_id, rel_path, ext, size, mtime, hash, index_status, index_error)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO files
+      (id, project_id, collection_id, rel_path, display_path, ext, size, mtime,
+       hash, index_status, index_error)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id, rel_path) DO UPDATE SET
+      collection_id = excluded.collection_id,
+      display_path = excluded.display_path,
       ext = excluded.ext,
       size = excluded.size,
       mtime = excluded.mtime,
       hash = excluded.hash,
       index_status = excluded.index_status,
       index_error = excluded.index_error
-  `).run(id, projectId, file.relPath, file.ext, file.size, file.mtime, hash, status, error);
+  `).run(
+    id,
+    projectId,
+    file.collectionId ?? null,
+    file.relPath,
+    file.displayPath ?? file.relPath,
+    file.ext,
+    file.size,
+    file.mtime,
+    hash,
+    status,
+    error,
+  );
   return id;
 }
 
@@ -323,11 +339,16 @@ export function readAndHashFile(file, { allowBinary = false } = {}) {
   };
 }
 
-export function existingManifest(db, projectId) {
-  return db.prepare(`
-    SELECT id, rel_path, hash, index_status
-    FROM files WHERE project_id = ?
-  `).all(projectId);
+export function existingManifest(db, projectId, collectionId = null) {
+  const rows = collectionId
+    ? db.prepare(`
+        SELECT id, rel_path, hash, index_status FROM files
+        WHERE project_id = ? AND collection_id = ?
+      `).all(projectId, collectionId)
+    : db.prepare(`
+        SELECT id, rel_path, hash, index_status FROM files WHERE project_id = ?
+      `).all(projectId);
+  return rows;
 }
 
 /** Write one parsed file on the main-thread DatabaseWriter connection. */
@@ -398,8 +419,11 @@ export function writeSkippedFile({
   return fileId;
 }
 
-export function removeMissingFiles({ db, projectId, seen }) {
-  const rows = db.prepare('SELECT id, rel_path FROM files WHERE project_id = ?').all(projectId);
+export function removeMissingFiles({ db, projectId, seen, collectionId = null }) {
+  const rows = collectionId
+    ? db.prepare('SELECT id, rel_path FROM files WHERE project_id = ? AND collection_id = ?')
+      .all(projectId, collectionId)
+    : db.prepare('SELECT id, rel_path FROM files WHERE project_id = ?').all(projectId);
   let removed = 0;
   for (const row of rows) {
     if (seen.has(row.rel_path)) continue;
@@ -433,10 +457,24 @@ export function removeMissingFiles({ db, projectId, seen }) {
  * Synchronous indexing path for CLI / tests. The HTTP server uses the worker
  * parser plus the same write functions so the DB stays single-writer.
  */
-export function indexProject({ db, projectId, root, onProgress = () => {} }) {
+export function indexProject({
+  db,
+  projectId,
+  root,
+  collectionId = null,
+  relPrefix = '',
+  onProgress = () => {},
+}) {
   const started = Date.now();
-  const files = walkFiles(root);
-  const existingRows = existingManifest(db, projectId);
+  const effectiveCollectionId = collectionId ?? projectId;
+  const walked = walkFiles(root);
+  const files = walked.map((file) => ({
+    ...file,
+    displayPath: file.relPath,
+    relPath: relPrefix ? `${relPrefix}${file.relPath}` : file.relPath,
+    collectionId: effectiveCollectionId,
+  }));
+  const existingRows = existingManifest(db, projectId, effectiveCollectionId);
   const existingByRel = new Map(existingRows.map((row) => [row.rel_path, row]));
   const seen = new Set();
 
@@ -499,17 +537,25 @@ export function indexProject({ db, projectId, root, onProgress = () => {} }) {
     }
   }
 
-  stats.removed = removeMissingFiles({ db, projectId, seen });
+  stats.removed = removeMissingFiles({
+    db, projectId, seen, collectionId: effectiveCollectionId,
+  });
   stats.durationMs = Date.now() - started;
   onProgress({ phase: 'done', ...stats });
   return stats;
 }
 
-export function listIndexedFiles(db, projectId) {
-  return db.prepare(`
-    SELECT f.*, (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
-    FROM files f
-    WHERE f.project_id = ?
-    ORDER BY f.rel_path
-  `).all(projectId);
+export function listIndexedFiles(db, projectId, { collectionId = null } = {}) {
+  const rows = collectionId
+    ? db.prepare(`
+        SELECT f.*, (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
+        FROM files f WHERE f.project_id = ? AND f.collection_id = ?
+        ORDER BY f.rel_path
+      `).all(projectId, collectionId)
+    : db.prepare(`
+        SELECT f.*, (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
+        FROM files f WHERE f.project_id = ?
+        ORDER BY f.rel_path
+      `).all(projectId);
+  return rows;
 }

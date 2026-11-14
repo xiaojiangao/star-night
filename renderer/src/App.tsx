@@ -13,6 +13,7 @@ import {
   type Evidence,
   type FileContent,
   type IndexJob,
+  type KnowledgeCollection,
   type ProjectFile,
   type ProjectSummary,
   type RunRow,
@@ -138,6 +139,8 @@ export default function App() {
   const [model, setModel] = useState(() => localStorage.getItem('startnight.model') || 'qwen3:30b-a3b');
   const [models, setModels] = useState<string[]>([]);
   const [mode, setMode] = useState<'auto' | 'file'>('auto');
+  const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
+  const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
   const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState(false);
   const [composer, setComposer] = useState('');
@@ -223,6 +226,25 @@ export default function App() {
       return null;
     }
   }
+
+  useEffect(() => {
+    if (!root) return;
+    let cancelled = false;
+    api<{ collections: KnowledgeCollection[] }>(
+      `/api/collections?root=${encodeURIComponent(root)}`,
+    ).then((data) => {
+      if (cancelled) return;
+      setCollections(data.collections || []);
+      setSelectedCollections((prev) => {
+        if (prev.length) return prev.filter((id) => (data.collections || []).some((item) => item.id === id));
+        const project = (data.collections || []).find((item) => item.kind === 'project');
+        return project ? [project.id] : [];
+      });
+    }).catch(() => {
+      if (!cancelled) setCollections([]);
+    });
+    return () => { cancelled = true; };
+  }, [root]);
 
   async function loadSession(path: string, same: boolean) {
     if (same && messages.length) return;
@@ -474,6 +496,7 @@ export default function App() {
     };
     if (mode === 'file' && activeTab) payload.file = activeTab;
     if (quoteArg) payload.quote = quoteArg;
+    if (selectedCollections.length) payload.collections = selectedCollections;
     if (clarifyArg?.clarifyAnswer) payload.clarifyAnswer = clarifyArg.clarifyAnswer;
     if (clarifyArg?.confirmedHighRisk) payload.confirmedHighRisk = true;
     if (clarifyArg?.clarifyCount) payload.clarifyCount = clarifyArg.clarifyCount;
@@ -1242,6 +1265,7 @@ export default function App() {
                         {citation?.supported ? '✓ 已核验' : '未引用'}
                       </span>
                       {item.injection?.suspicious && <span className="sn-injection">⚠ 疑似注入</span>}
+                      {(item as any).collectionName && <span className="sn-collection-badge">{(item as any).collectionName}</span>}
                       {(item.dedupedCount ?? 0) > 0 && (
                         <span className="sn-ok">副本已折叠 ×{item.dedupedCount}</span>
                       )}

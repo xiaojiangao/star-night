@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { listIndexedFiles } from './indexer.js';
@@ -6,6 +7,75 @@ import { createMemoryService } from './memory-service.js';
 import { getTrace, listRuns } from './trace.js';
 
 export const EXPORT_SCHEMA_VERSION = 1;
+
+function fileHash(pathValue) {
+  return createHash('sha256').update(readFileSync(pathValue)).digest('hex');
+}
+
+function buildManifest({ db, projectId, root }) {
+  const collections = db.prepare(`
+    SELECT id, name, kind, sensitivity FROM kb_collections
+    WHERE project_id = ? ORDER BY created_at ASC
+  `).all(projectId);
+  const documents = listIndexedFiles(db, projectId).map((row) => ({
+    path: row.display_path ?? row.rel_path,
+    storedPath: row.rel_path,
+    collectionId: row.collection_id ?? projectId,
+    ext: row.ext,
+    size: row.size,
+    mtime: row.mtime,
+    hash: row.hash,
+    status: row.index_status,
+    chunkCount: row.chunk_count,
+  }));
+  return {
+    schemaVersion: 1,
+    exportedAt: Date.now(),
+    rootName: path.basename(root),
+    collections,
+    documents,
+  };
+}
+
+/**
+ * KB-10: compare an exported manifest with the local folder. Missing sources
+ * and hash drift are reported, never silently treated as fresh.
+ */
+export function verifyManifest({ root, manifest } = {}) {
+  const result = {
+    total: 0,
+    matched: 0,
+    missing: [],
+    drifted: [],
+    changed: [],
+  };
+  for (const document of manifest?.documents ?? []) {
+    result.total += 1;
+    const absolute = path.join(root, document.path);
+    if (!existsSync(absolute)) {
+      result.missing.push(document.path);
+      continue;
+    }
+    try {
+      const stat = statSync(absolute);
+      if (!stat.isFile()) {
+        result.missing.push(document.path);
+        continue;
+      }
+      if (document.hash && fileHash(absolute) !== document.hash) {
+        result.drifted.push(document.path);
+      } else {
+        result.matched += 1;
+      }
+      if (document.hash && fileHash(absolute) !== document.hash) {
+        result.changed.push(document.path);
+      }
+    } catch {
+      result.missing.push(document.path);
+    }
+  }
+  return result;
+}
 
 function memoryForExport(memory) {
   return {
@@ -70,6 +140,7 @@ export function exportProject({
 
   return {
     schemaVersion: EXPORT_SCHEMA_VERSION,
+    manifest: buildManifest({ db, projectId, root }),
     app: 'StartNight',
     exportedAt: Date.now(),
     project: { name: path.basename(root) },
@@ -106,7 +177,12 @@ export function importProject({
     memoriesRejected: 0,
     runsSkipped: Array.isArray(packageData.runs) ? packageData.runs.length : 0,
     documentsSeen: Array.isArray(packageData.documents) ? packageData.documents.length : 0,
+    manifest: null,
   };
+
+  if (packageData.manifest) {
+    result.manifest = verifyManifest({ root, manifest: packageData.manifest });
+  }
 
   if (typeof packageData.rules === 'string') {
     const stateDir = path.join(root, '.startnight');

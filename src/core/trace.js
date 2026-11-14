@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { listLoopEvents } from './loop.js';
 import { assertTransition } from './state-machine.js';
 
 function safeJson(value, maxChars = 20000) {
@@ -182,6 +183,7 @@ export function getTrace(db, runId) {
     },
     steps,
     citations,
+    loops: listLoopEvents(db, runId),
   };
 }
 

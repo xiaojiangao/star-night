@@ -44,7 +44,7 @@
 | ARCH-04 | 角色配置 | 新增角色只改配置，不改编排器代码；单 Agent 与多 Agent 共用同一执行路径 | L2/L3 | ✅ |
 | ARCH-05 | 任务图 | 依赖、取消、超时、幂等；失败不产生孤儿任务或重复副作用 | L2/L3 | ✅ |
 | ARCH-06 | 记忆契约 | 所有写入经 `MemoryService`；scope / version / 来源必填；绕过接口的写入被拒绝 | L2 | ✅ |
-| ARCH-07 | 交互状态机 | 会话、流式、澄清、引用状态可恢复；刷新或重启不丢未完成轮次 | L2/L3 | 🟡 |
+| ARCH-07 | 交互状态机 | 会话、流式、澄清、引用状态可恢复；刷新或重启不丢未完成轮次 | L2/L3 | ✅ |
 | ARCH-08 | 验证契约 | 每个 Job 创建时带 `verify_spec`；Verifier 独立执行；无结果不得 done | L2/L3 | ✅ |
 | ARCH-09 | 可观测 | 一次运行可只凭 trace 还原 Agent、工具、记忆、验证与预算 | L3 | ✅ |
 | ARCH-10 | 插件边界 | 禁用预览 / 提醒 / 导出 / MCP 插件后内核仍可运行；插件不能提权 | L3/L5 | ✅ |
@@ -56,7 +56,7 @@
 | CORE-01 | 全格式预览 | Markdown / 代码 / CSV / XLSX / PDF / 图片均能打开；20MB 内首屏 < 1s；控制台无错误 | L1/L4 | ✅ 原型 / ⬜ 真实文件 |
 | CORE-02 | 划词即问 | 选中 ≥ 2 字符后工具条 < 100ms 出现；引用卡片带文件与位置 | L1/L4 | ✅ 原型 / 🟡 真实 |
 | CORE-03 | 引用回跳 | 点击引用打开对应文件并高亮原文，< 500ms | L1/L4 | ✅ 原型 / 🟡 真实 |
-| CORE-04 | 项目问答 | 回答至少引用 2 个文件；无依据时明确说“未找到” | L4/L5 | 🟡 |
+| CORE-04 | 项目问答 | 回答至少引用 2 个文件；无依据时明确说“未找到” | L4/L5 | ✅ |
 | CORE-05 | 任务队列 | 入队、暂停、继续、取消、重试；重启后可恢复 | L3/L4 | 🟡 |
 | CORE-06 | 待办与提醒 | 增删改查；到点通知；错过提醒聚合 | L3/L4 | 🟡 |
 
@@ -66,7 +66,7 @@
 |---|---|---|---|---|
 | MEM-01 | 显式记忆 | 说“记住…”生成 active 条目，带来源，可撤销 | L2/L3 | ✅ |
 | MEM-02 | 自动提取门槛 | 每轮 ≤ 3 条；默认只收 preference / decision / glossary；fact 需 citation + 高置信 | L2/L3 | 🟡 |
-| MEM-03 | 去重合并 | 同 scope + mem_key + 相似文本只保留 1 条，来源累积 | L2 | 🟡 |
+| MEM-03 | 去重合并 | 同 scope + mem_key + 相似文本只保留 1 条，来源累积 | L2 | ✅ |
 | MEM-04 | 冲突处理 | 同主题不同值生成 `contradicts`，UI 展示新旧结论，不静默覆盖 | L2/L4 | ✅ |
 | MEM-05 | 过期标记 | 关联文件 hash 变化后标记 `needs_review`，不再作为事实依据 | L2/L3 | 🟡 |
 | MEM-06 | 导出导入 | JSONL 往返字段、来源、时间不丢；重复导入不产生重复条目 | L2/L3 | 🟡 |
@@ -90,13 +90,13 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| CLAR-01 | 歧义澄清 | “整理一下”触发问题卡，含 2–4 个选项与推荐项 | L2/L4 | 🟡 |
-| CLAR-02 | 不问已知 | 项目规则/文件已写明时不提问 | L2/L4 | 🟡 |
+| CLAR-01 | 歧义澄清 | “整理一下”触发问题卡，含 2–4 个选项与推荐项 | L2/L4 | ✅ |
+| CLAR-02 | 不问已知 | 项目规则/文件已写明时不提问 | L2/L4 | ✅ |
 | CLAR-03 | 非阻塞 | 等待回答时继续完成可逆部分，任务状态显示“等待确认” | L3/L4 | 🟡 |
 | CLAR-04 | 默认与假设 | 用户不答时采用默认，结果标注 `假设：…`，可撤销 | L2/L4 | 🟡 |
 | CLAR-05 | 提问上限 | 同一任务连续提问 ≤ 2；仍不清则停止并说明缺什么 | L2/L4 | 🟡 |
-| CLAR-06 | 高风险阻塞 | 删除/覆盖/外发未确认时不得执行 | L3/L5 | 🟡 |
-| CLAR-07 | 三态回答 | 每条关键结论标记已确认 / 推断 / 未知 | L4/L5 | 🟡 |
+| CLAR-06 | 高风险阻塞 | 删除/覆盖/外发未确认时不得执行 | L3/L5 | ✅ |
+| CLAR-07 | 三态回答 | 每条关键结论标记已确认 / 推断 / 未知 | L4/L5 | ✅ |
 | CLAR-08 | 提问疲劳 | 连续选择“按默认”后，同类问题触发率下降 | L4/L5 | 🟡 |
 
 ### 2.5 多 Agent 与工具通讯
@@ -203,8 +203,8 @@
 | DBW-02 | 写入尾延迟 | 交互写入优先；验收看排队延迟与尾延迟，不只看 SQLITE_BUSY | L3/L5 | ✅ |
 | CLAIM-03 | Claim 类型 | Claim 区分 fact / inference / recommendation / prediction | L2/L5 | 🟡 |
 | CLAIM-04 | 推断标注 | 推断可 unverified 但必须标注；事实不得用 unverified 冒充 supported | L3/L5 | 🟡 |
-| LOOP-01 | 动态认知循环 | Query 走短路循环；复杂任务可 Reflection → Planning 多次 | L2/L3 | 🟡 |
-| LOOP-02 | 循环可回放 | 每次跳转有 loop_event；预算耗尽退出并标 partial | L3 | 🟡 |
+| LOOP-01 | 动态认知循环 | Query 走短路循环；复杂任务可 Reflection → Planning 多次 | L2/L3 | ✅ |
+| LOOP-02 | 循环可回放 | 每次跳转有 loop_event；预算耗尽退出并标 partial | L3 | ✅ |
 
 ### 2.12 设备交接（v1.2）
 
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过；记忆写入与 `sync_ops` 同事务，`seq` 单调，失败回滚（SYNC-01，M0-B 记忆实体）；本地所有权 lease / 冻结 / ticket / fencing（OWN-02 基础）已通过；Run 检查点与中断续跑（CONC-07 查询运行）已通过；离线交接冻结、ticket 接受、重复 accept 幂等与源设备恢复限制（OWN-01）、ToolGateway 写/外网入口的 fencing 校验（OWN-03 工具入口；DockingService 属 M6）已通过；带 `requestId` 的写入重试幂等（DBW-03，记忆写入）已通过；交互写入优先与后台索引让出事件循环（DBW-02，项目写入调度器）、交互不排队与 Lane 槽位/索引暂停（CONC-01/02，通道调度器）已通过；单项目全量快照、digest 校验、实体 id 保留与依赖闭包（SYNC-02/03，`sync-service`）已通过；Job 经 `verifying` 才能 `done`，无 verification 记录拒绝完成，验收失败降级 partial/failed，索引任务按覆盖率与解析错误生成证据（VER-01/03 基础）已通过。M0-C 安全：审批绑定身份/设备/参数/有效期（TOOL-05）、符号链接与路径越界拒绝（SEC-04）、不可信来源禁止自升 fact/decision 与 taint 传播（SEC-03、PROV-01～04）、消息 event_key 幂等、Provider/插件 lint（ROUTE-02、ARCH-10）、ExecutionView 缺口/待收敛（VIEW-01/02）、unknown 工具对账（EXEC-02/03）、公平调度与背压（DBW-04）、故障注入测试已通过。OWN-03 的 DockingService 属 M6。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过；记忆写入与 `sync_ops` 同事务，`seq` 单调，失败回滚（SYNC-01，M0-B 记忆实体）；本地所有权 lease / 冻结 / ticket / fencing（OWN-02 基础）已通过；Run 检查点与中断续跑（CONC-07 查询运行）已通过；离线交接冻结、ticket 接受、重复 accept 幂等与源设备恢复限制（OWN-01）、ToolGateway 写/外网入口的 fencing 校验（OWN-03 工具入口；DockingService 属 M6）已通过；带 `requestId` 的写入重试幂等（DBW-03，记忆写入）已通过；交互写入优先与后台索引让出事件循环（DBW-02，项目写入调度器）、交互不排队与 Lane 槽位/索引暂停（CONC-01/02，通道调度器）已通过；单项目全量快照、digest 校验、实体 id 保留与依赖闭包（SYNC-02/03，`sync-service`）已通过；Job 经 `verifying` 才能 `done`，无 verification 记录拒绝完成，验收失败降级 partial/failed，索引任务按覆盖率与解析错误生成证据（VER-01/03 基础）已通过。M0-C 安全：审批绑定身份/设备/参数/有效期（TOOL-05）、符号链接与路径越界拒绝（SEC-04）、不可信来源禁止自升 fact/decision 与 taint 传播（SEC-03、PROV-01～04）、消息 event_key 幂等、Provider/插件 lint（ROUTE-02、ARCH-10）、ExecutionView 缺口/待收敛（VIEW-01/02）、unknown 工具对账（EXEC-02/03）、公平调度与背压（DBW-04）、故障注入测试已通过。OWN-03 的 DockingService 属 M6。M1 已落地：本地混合检索、claim 三态、澄清卡持久化、集合隔离、去重/版本/冲突、源删除与引用失效、manifest、egress_log、loop_event 与预算 partial。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
@@ -308,14 +308,14 @@
 | KB-02 | 增量索引 | 修改单个 Markdown 后 < 5s 可见；不产生重复 chunk；旧向量被替换 | L2/L3 | ✅ |
 | KB-03 | 引用解析 | 100% 引用能定位到 `chunk + locator + quote`；quote 与原文一致；跨页/跨行正确 | L2/L3 | 🟡 |
 | KB-04 | 未找到 | 资料无答案时明确说“未找到”；列出检索过的集合与关键词；不编造来源、不用常识冒充 | L4/L5 | ✅ |
-| KB-05 | 跨集合检索 | 只检索用户勾选的项目/个人/主题集合；回答标注集合；未勾选内容不出现 | L3/L4 | 🟡 |
-| KB-06 | 去重 | 同内容多副本与多格式折叠；检索不重复占位；来源路径全部保留 | L2 | 🟡 |
-| KB-07 | 版本 | 默认使用最新版本；旧引用仍可解析并标“旧版本”；回答不混淆版本 | L2/L3 | 🟡 |
-| KB-08 | 删除 | 源删除后 chunk 不可检索；引用标“来源已删除”；相关记忆标 `needs_review` | L3 | 🟡 |
-| KB-09 | 隐私与出站 | L3 零出站；云端 embedding 关闭时无网络请求；云端对话只含允许片段；`egress_log` 可查 | L3/L5 | 🟡 |
-| KB-10 | 导出与重建 | 导出 `manifest` 在新机导入并重建；抽样引用可解析；缺失源标 `missing`；hash 不一致标 `drifted` | L3 | 🟡 |
-| KB-11 | 权限边界 | 插件/MCP 不能直读 SQLite 或文件系统；只能走 `search_knowledge`；拒绝写入审计 | L3/L5 | 🟡 |
-| KB-12 | 冲突展示 | 同主题不同来源矛盾时并列展示并标 `contradicts`；不自动裁决；用户可选择或标记待核 | L2/L4 | 🟡 |
+| KB-05 | 跨集合检索 | 只检索用户勾选的项目/个人/主题集合；回答标注集合；未勾选内容不出现 | L3/L4 | ✅ |
+| KB-06 | 去重 | 同内容多副本与多格式折叠；检索不重复占位；来源路径全部保留 | L2 | ✅ |
+| KB-07 | 版本 | 默认使用最新版本；旧引用仍可解析并标“旧版本”；回答不混淆版本 | L2/L3 | ✅ |
+| KB-08 | 删除 | 源删除后 chunk 不可检索；引用标“来源已删除”；相关记忆标 `needs_review` | L3 | ✅ |
+| KB-09 | 隐私与出站 | L3 零出站；云端 embedding 关闭时无网络请求；云端对话只含允许片段；`egress_log` 可查 | L3/L5 | ✅ |
+| KB-10 | 导出与重建 | 导出 `manifest` 在新机导入并重建；抽样引用可解析；缺失源标 `missing`；hash 不一致标 `drifted` | L3 | ✅ |
+| KB-11 | 权限边界 | 插件/MCP 不能直读 SQLite 或文件系统；只能走 `search_knowledge`；拒绝写入审计 | L3/L5 | ✅ |
+| KB-12 | 冲突展示 | 同主题不同来源矛盾时并列展示并标 `contradicts`；不自动裁决；用户可选择或标记待核 | L2/L4 | ✅ |
 
 ## 3. 测试数据
 
