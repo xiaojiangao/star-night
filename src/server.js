@@ -586,9 +586,12 @@ function startIndexJob(root, projectId = null) {
 }
 
 function countsFor(db, projectId) {
-  const files = db.prepare(`
+  const rows = db.prepare(`
     SELECT
       f.rel_path,
+      f.display_path,
+      f.collection_id,
+      col.name AS collection_name,
       f.ext,
       f.size,
       f.mtime,
@@ -596,16 +599,23 @@ function countsFor(db, projectId) {
       f.index_error,
       (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
     FROM files f
+    LEFT JOIN kb_collections col ON col.id = f.collection_id
     WHERE f.project_id = ?
     ORDER BY f.rel_path
   `).all(projectId);
-  const chunks = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM chunks c
-    JOIN files f ON f.id = c.file_id
-    WHERE f.project_id = ?
-  `).get(projectId).count;
-  return { files, chunks };
+  const projectFiles = rows.filter((file) => (
+    !file.collection_id || file.collection_id === projectId
+  ));
+  const personalFiles = rows.filter((file) => (
+    file.collection_id && file.collection_id !== projectId
+  ));
+  const chunkCount = (files) => files.reduce((sum, file) => sum + Number(file.chunk_count || 0), 0);
+  return {
+    files: projectFiles,
+    personalFiles,
+    chunks: chunkCount(projectFiles),
+    personalChunks: chunkCount(personalFiles),
+  };
 }
 
 function ensureWatcher(context, root, projectId) {
@@ -624,7 +634,7 @@ function ensureWatcher(context, root, projectId) {
 
 function summary(db, projectId, root, dbPath = null) {
   reconcileStaleJobs(db, projectId, root);
-  const { files, chunks } = countsFor(db, projectId);
+  const { files, personalFiles, chunks, personalChunks } = countsFor(db, projectId);
   return {
     root,
     name: path.basename(root),
@@ -634,10 +644,13 @@ function summary(db, projectId, root, dbPath = null) {
       files: files.length,
       ready: files.filter((file) => file.index_status === 'ready').length,
       chunks,
+      personalFiles: personalFiles.length,
+      personalChunks,
     },
     indexJob: publicJob(indexJobs.get(root)),
     latestJob: latestIndexJob(db, projectId),
     files,
+    personalFiles,
     runs: listRuns(db, projectId, 10),
   };
 }
@@ -652,8 +665,8 @@ function ensureIndexed({ db, projectId, root }) {
     SELECT COUNT(*) AS count
     FROM chunks c
     JOIN files f ON f.id = c.file_id
-    WHERE f.project_id = ?
-  `).get(projectId);
+    WHERE f.project_id = ? AND (f.collection_id IS NULL OR f.collection_id = ?)
+  `).get(projectId, projectId);
   if (row.count > 0) return null;
 
   const existing = indexJobs.get(root);

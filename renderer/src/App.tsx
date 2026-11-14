@@ -238,6 +238,7 @@ export default function App() {
   const openedRef = useRef(false);
 
   const files = project?.files || [];
+  const personalFiles = project?.personalFiles || [];
   const runs = project?.runs || [];
   const counts = project?.counts || { files: 0, ready: 0, chunks: 0 };
 
@@ -623,7 +624,7 @@ export default function App() {
     }
   }
 
-  async function openFile(rel: string, locator = '') {
+  async function openFile(rel: string, locator = '', collectionId = '', displayPath = '') {
     if (!rel) return;
     setOpenTabs((prev) => (prev.includes(rel) ? prev : [...prev, rel]));
     setActiveTab(rel);
@@ -632,8 +633,10 @@ export default function App() {
       return;
     }
     try {
+      const fileParam = displayPath || rel;
       const data = await api<FileContent>(
-        `/api/file?root=${encodeURIComponent(root)}&file=${encodeURIComponent(rel)}`,
+        `/api/file?root=${encodeURIComponent(root)}&file=${encodeURIComponent(fileParam)}`
+        + (collectionId ? `&collectionId=${encodeURIComponent(collectionId)}` : ''),
       );
       setCache((prev) => ({ ...prev, [rel]: { ...data, locator } }));
     } catch (err) {
@@ -1936,6 +1939,38 @@ export default function App() {
               {files.length === 0
                 ? <div className="empty-small sn-tree-empty">{root ? '还没有可索引的文本 / 代码 / PDF 文件。' : '还没有打开项目'}</div>
                 : treeHtml}
+              {personalFiles.length > 0 && (
+                <div className="sn-personal-tree">
+                  <div className="sn-personal-head">
+                    <span>个人集合</span>
+                    <span>{personalFiles.length} 个文件 · 默认不参与检索</span>
+                  </div>
+                  {personalFiles.map((file) => (
+                    <div
+                      className="tree-row personal"
+                      data-file={file.rel_path}
+                      data-collection={file.collection_id}
+                      key={file.rel_path}
+                      title={`${file.collection_name || '个人集合'} · 默认不参与检索`}
+                      onClick={() => openFile(
+                        file.rel_path,
+                        '',
+                        file.collection_id || '',
+                        file.display_path || '',
+                      )}
+                    >
+                      <span style={{ width: 12 }} />
+                      <Icon name={iconFor(file.rel_path)} className="tree-icon" />
+                      <span className="tree-name">
+                        {basename(file.display_path || file.rel_path)}
+                        <span className="tree-path">
+                          {file.collection_name || '个人集合'} · {file.display_path || file.rel_path} · 默认不参与检索
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="sidebar-footer">
               <button className="sidebar-footer-btn" type="button" onClick={openRulesDialog}>
@@ -1944,7 +1979,12 @@ export default function App() {
                 <span className="footer-hint">.startnight/rules.md</span>
               </button>
               <div className="storage-line">
-                <span>{counts.files ? `本地存储 · ${counts.files} 文件 · ${counts.chunks} 片段` : '本地存储 · 未索引'}</span>
+                <span>
+                  {counts.files
+                    ? `项目 · ${counts.files} 文件 · ${counts.chunks} 片段`
+                    : '项目 · 未索引'}
+                  {counts.personalFiles ? `；个人 · ${counts.personalFiles} 文件（默认不检索）` : ''}
+                </span>
                 <span className={`status-dot ${counts.files ? 'ok' : ''}`} />
               </div>
             </div>

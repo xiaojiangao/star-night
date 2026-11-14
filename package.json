@@ -68,7 +68,8 @@
     "test:semantic": "node --no-warnings --test tests/semantic.test.mjs",
     "test:m5-evolution": "node --no-warnings --test tests/m5-evolution.test.mjs",
     "test:todos": "node --no-warnings --test tests/todos.test.mjs",
-    "test:health": "node --no-warnings --test tests/health.test.mjs"
+    "test:health": "node --no-warnings --test tests/health.test.mjs",
+    "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

@@ -1,5 +1,8 @@
 export interface ProjectFile {
   rel_path: string;
+  display_path?: string | null;
+  collection_id?: string | null;
+  collection_name?: string | null;
   ext: string;
   size: number;
   mtime: number;
@@ -48,10 +51,17 @@ export interface ProjectSummary {
   name: string;
   dbPath?: string;
   rules?: boolean;
-  counts: { files: number; ready: number; chunks: number };
+  counts: {
+    files: number;
+    ready: number;
+    chunks: number;
+    personalFiles?: number;
+    personalChunks?: number;
+  };
   indexJob: IndexJob | null;
   latestJob: IndexJob | null;
   files: ProjectFile[];
+  personalFiles?: ProjectFile[];
   runs: RunRow[];
 }
 

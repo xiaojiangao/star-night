@@ -1581,6 +1581,10 @@ html.reduce-motion *::after {
 .sn-check.ok > span:first-child { color: var(--green); }
 .sn-check.bad > span:first-child { color: var(--red); }
 .sn-check strong { font-weight: 500; color: var(--text-1); }
+.sn-personal-tree { margin-top: 8px; border-top: 1px dashed var(--border-soft); padding-top: 6px; }
+.sn-personal-head { display: flex; justify-content: space-between; gap: 6px; padding: 3px 8px 5px; font-size: 9px; color: var(--text-3); }
+.tree-row.personal .tree-name { color: var(--text-2); }
+.tree-row.personal .tree-path { color: var(--text-3); }
 .sn-job-rows { display: flex; flex-direction: column; gap: 4px; }
 .sn-job-row { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border-soft); border-radius: 7px; padding: 6px 8px; background: var(--bg-elev); }
 .sn-job-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
