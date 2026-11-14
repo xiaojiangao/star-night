@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { withTransaction } from './outbox.js';
 import { assertTransition } from './state-machine.js';
+import { SyncOutbox } from './sync-outbox.js';
 import { buildFtsQuery, tokenize } from './text.js';
 
 const SENSITIVE_PATTERNS = [
@@ -65,6 +67,27 @@ export class MemoryService {
     if (!db) throw new Error('MemoryService 需要数据库连接。');
     this.db = db;
     this.projectId = projectId;
+    this.sync = new SyncOutbox({ db, projectId });
+  }
+
+  _syncMemory(memory, op = 'upsert') {
+    this.sync.enqueue({
+      entityType: 'memory',
+      entityId: memory.id,
+      op,
+      stateVersion: memory.version ?? 1,
+      payload: {
+        id: memory.id,
+        type: memory.type,
+        scope: memory.scope,
+        memKey: memory.memKey,
+        content: memory.content,
+        status: memory.status,
+        confidence: memory.confidence,
+        importance: memory.importance,
+        updatedAt: memory.updatedAt,
+      },
+    });
   }
 
   propose({
@@ -105,27 +128,44 @@ export class MemoryService {
 
     const id = randomUUID();
     const now = Date.now();
-    this.db.prepare(`
-      INSERT INTO memories
-        (id, scope, project_id, type, mem_key, content, confidence, importance,
-         sensitivity, status, source_type, source_chunk_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
-    `).run(
-      id, scope, this.projectId, type, key, text,
-      Math.min(Math.max(Number(confidence) || 0.8, 0), 1),
-      Math.max(Number(importance) || 1, 1),
-      sensitivity, sourceType, sourceChunkId, now, now,
-    );
-    this._index(id, text, key);
-    this._event(id, 'propose', 'user', null, hash(text));
+    const normalizedConfidence = Math.min(Math.max(Number(confidence) || 0.8, 0), 1);
+    const normalizedImportance = Math.max(Number(importance) || 1, 1);
 
-    if (existing) {
+    withTransaction(this.db, () => {
       this.db.prepare(`
-        INSERT OR IGNORE INTO memory_links (from_id, to_id, relation)
-        VALUES (?, ?, 'contradicts')
-      `).run(id, existing.id);
-      this._event(existing.id, 'update', 'system', hash(existing.content), hash(existing.content), 'detected conflict');
-    }
+        INSERT INTO memories
+          (id, scope, project_id, type, mem_key, content, confidence, importance,
+           sensitivity, status, source_type, source_chunk_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+      `).run(
+        id, scope, this.projectId, type, key, text,
+        normalizedConfidence, normalizedImportance,
+        sensitivity, sourceType, sourceChunkId, now, now,
+      );
+      this._index(id, text, key);
+      this._event(id, 'propose', 'user', null, hash(text));
+
+      if (existing) {
+        this.db.prepare(`
+          INSERT OR IGNORE INTO memory_links (from_id, to_id, relation)
+          VALUES (?, ?, 'contradicts')
+        `).run(id, existing.id);
+        this._event(existing.id, 'update', 'system', hash(existing.content), hash(existing.content), 'detected conflict');
+      }
+
+      this._syncMemory({
+        id,
+        type,
+        scope,
+        memKey: key,
+        content: text,
+        status: 'proposed',
+        confidence: normalizedConfidence,
+        importance: normalizedImportance,
+        version: 1,
+        updatedAt: now,
+      });
+    });
 
     return {
       memory: this.get(id),
@@ -139,27 +179,31 @@ export class MemoryService {
     const row = this._require(id);
     if (row.status === 'active') return this.get(id);
     assertTransition('memory', row.status, 'active');
-    if (supersedeExisting) {
-      const others = this.db.prepare(`
-        SELECT * FROM memories
-        WHERE project_id = ? AND scope = ? AND mem_key = ? AND id <> ? AND status = 'active'
-      `).all(this.projectId, row.scope, row.mem_key, id);
-      for (const other of others) {
-        assertTransition('memory', other.status, 'superseded');
-        this.db.prepare(`
-          UPDATE memories SET status = 'superseded', supersedes_id = ?, updated_at = ? WHERE id = ?
-        `).run(id, Date.now(), other.id);
-        this.db.prepare(`
-          INSERT OR IGNORE INTO memory_links (from_id, to_id, relation)
-          VALUES (?, ?, 'supersedes')
-        `).run(id, other.id);
-        this._event(other.id, 'update', actor, hash(other.content), hash(other.content), 'superseded');
+    withTransaction(this.db, () => {
+      if (supersedeExisting) {
+        const others = this.db.prepare(`
+          SELECT * FROM memories
+          WHERE project_id = ? AND scope = ? AND mem_key = ? AND id <> ? AND status = 'active'
+        `).all(this.projectId, row.scope, row.mem_key, id);
+        for (const other of others) {
+          assertTransition('memory', other.status, 'superseded');
+          this.db.prepare(`
+            UPDATE memories SET status = 'superseded', supersedes_id = ?, updated_at = ? WHERE id = ?
+          `).run(id, Date.now(), other.id);
+          this.db.prepare(`
+            INSERT OR IGNORE INTO memory_links (from_id, to_id, relation)
+            VALUES (?, ?, 'supersedes')
+          `).run(id, other.id);
+          this._event(other.id, 'update', actor, hash(other.content), hash(other.content), 'superseded');
+          this._syncMemory(this.get(other.id));
+        }
       }
-    }
-    this.db.prepare(
-      'UPDATE memories SET status = ?, updated_at = ? WHERE id = ?',
-    ).run('active', Date.now(), id);
-    this._event(id, 'activate', actor, hash(row.content), hash(row.content));
+      this.db.prepare(
+        'UPDATE memories SET status = ?, updated_at = ? WHERE id = ?',
+      ).run('active', Date.now(), id);
+      this._event(id, 'activate', actor, hash(row.content), hash(row.content));
+      this._syncMemory(this.get(id));
+    });
     return this.get(id);
   }
 
@@ -167,9 +211,12 @@ export class MemoryService {
     const row = this._require(id);
     if (row.status === 'rejected') return this.get(id);
     assertTransition('memory', row.status, 'rejected');
-    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
-      .run('rejected', Date.now(), id, row.status);
-    this._event(id, 'reject', actor, hash(row.content), hash(row.content));
+    withTransaction(this.db, () => {
+      this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
+        .run('rejected', Date.now(), id, row.status);
+      this._event(id, 'reject', actor, hash(row.content), hash(row.content));
+      this._syncMemory(this.get(id));
+    });
     return this.get(id);
   }
 
@@ -177,9 +224,12 @@ export class MemoryService {
     const row = this._require(id);
     if (row.status === 'archived') return this.get(id);
     assertTransition('memory', row.status, 'archived');
-    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
-      .run('archived', Date.now(), id, row.status);
-    this._event(id, 'archive', actor, hash(row.content), hash(row.content));
+    withTransaction(this.db, () => {
+      this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
+        .run('archived', Date.now(), id, row.status);
+      this._event(id, 'archive', actor, hash(row.content), hash(row.content));
+      this._syncMemory(this.get(id));
+    });
     return this.get(id);
   }
 

@@ -104,6 +104,12 @@ const RULES = [
     allow: ['src/core/db.js', 'src/core/project-store.js', 'src/cli.js'],
     message: '应用进程必须通过项目级 DatabaseWriter（project-store）打开数据库。',
   },
+  {
+    name: 'write-authority-sync-ops',
+    pattern: /(?:INSERT\s+INTO|UPDATE)\s+sync_ops\b/i,
+    allow: ['src/core/sync-outbox.js'],
+    message: 'sync_ops 只能由 SyncOutbox 写入。',
+  },
 ];
 
 function toPosix(value) {

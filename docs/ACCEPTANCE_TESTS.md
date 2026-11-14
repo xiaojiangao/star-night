@@ -166,7 +166,7 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| SYNC-01 | 同步就绪写入 | 可同步写入与 `sync_ops` 同事务提交；强杀后不出现“实体写了、op 丢了”；`seq` 单调 | L2/L3 | 🟡 |
+| SYNC-01 | 同步就绪写入 | 可同步写入与 `sync_ops` 同事务提交；强杀后不出现“实体写了、op 丢了”；`seq` 单调 | L2/L3 | ✅ |
 | SYNC-02 | 全量同步 | 两台设备全量同步后，项目 / 会话 / 记忆 / 任务 / 产物数量与 hash 一致 | L3/L4 | 🟡 |
 | SYNC-03 | 按项目同步 | 只同步选中项目及其依赖；其他项目不出现；依赖闭包完整 | L3/L4 | 🟡 |
 | SYNC-04 | 最近时间同步 | 最近 7 天实体 + 依赖闭包；无关旧数据不传；同步前展示体积与清单 | L3/L4 | 🟡 |
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过；记忆写入与 `sync_ops` 同事务，`seq` 单调，失败回滚（SYNC-01，M0-B 记忆实体）。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|

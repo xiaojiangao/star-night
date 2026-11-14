@@ -271,6 +271,27 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 4,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_ops (
+          seq           INTEGER PRIMARY KEY AUTOINCREMENT,
+          op_id         TEXT NOT NULL UNIQUE,
+          project_id    TEXT NOT NULL,
+          entity_type   TEXT NOT NULL,
+          entity_id     TEXT NOT NULL,
+          op            TEXT NOT NULL,
+          payload       TEXT,
+          state_version INTEGER NOT NULL DEFAULT 1,
+          created_at    INTEGER NOT NULL,
+          synced_at     INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_ops_pending
+          ON sync_ops(project_id, synced_at, seq);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

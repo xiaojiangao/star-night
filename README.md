@@ -152,6 +152,7 @@ open prototype/index.html
 - **单写者**：`project-store` 为每个项目复用一个 DatabaseWriter 连接；索引 Worker 只解析文件，把片段 IPC 回主进程写入，不再持有数据库连接。
 - **迁移与恢复**：`schema_migrations` 按版本只应用一次；进程启动时把遗留的 running Run / Agent Run / Job 标记为中断，避免幽灵进度。
 - **事务 Outbox**：`run.finished` 与 Run 状态同事务写入 `outbox_events`；投递按 id 顺序、标记已发布，失败重试，崩溃后由下一次 relay 补发。
+- **同步就绪写入**：记忆写入与 `sync_ops` 同一事务提交，`seq` 单调；sync op 写入失败时实体写入回滚，不会出现“实体写了、op 丢了”。
 - 自动记忆提取、会话摘要、向量召回属于 M0-B / M1，尚未实现。
 
 ### 索引
@@ -274,7 +275,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 70/70：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + Outbox 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 71/71：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + Outbox 1 + 同步 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -286,6 +287,7 @@ npm run test:jobs     # ARCH-05 任务图依赖、级联取消、超时与幂等
 npm run test:dbw      # DBW-01 项目级单写者连接复用与空闲回收
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
 npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
+npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
