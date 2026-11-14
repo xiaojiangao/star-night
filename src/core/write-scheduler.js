@@ -20,10 +20,12 @@ export class WriteScheduler {
     now = () => Date.now(),
     yieldToEventLoop = () => new Promise((resolve) => setImmediate(resolve)),
     sampleLimit = 256,
+    maxQueue = 1000,
   } = {}) {
     this.now = now;
     this.yieldToEventLoop = yieldToEventLoop;
     this.sampleLimit = sampleLimit;
+    this.maxQueue = maxQueue;
     this.queues = { interaction: [], index: [] };
     this.running = false;
     this.closed = false;
@@ -40,6 +42,9 @@ export class WriteScheduler {
     if (!LANES.includes(lane)) throw new Error(`未知写入通道：${lane}`);
     if (typeof fn !== 'function') throw new Error('写入任务必须是函数。');
     if (this.closed) return Promise.reject(new Error('写入调度器已关闭。'));
+    if (this.queues.interaction.length + this.queues.index.length >= this.maxQueue) {
+      return Promise.reject(new Error(`写入队列已满（${this.maxQueue}）。`));
+    }
     return new Promise((resolve, reject) => {
       this.queues[lane].push({
         lane,
@@ -74,6 +79,7 @@ export class WriteScheduler {
       now,
     );
     return {
+      maxQueue: this.maxQueue,
       queued: this.queues.interaction.length + this.queues.index.length,
       queuedByLane: {
         interaction: this.queues.interaction.length,

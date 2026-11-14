@@ -278,7 +278,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 86/86：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 3 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 97/97：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 8 + 执行视图 1 + 故障注入 2 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -291,6 +291,9 @@ npm run test:dbw      # DBW-01 项目级单写者连接复用与空闲回收
 npm run test:scheduler # DBW-02 交互优先写入、后台让出事件循环与等待延迟指标
 npm run test:lanes    # CONC-01/02 交互不排队、index 1 槽、batch 2 槽与交互繁忙时暂停索引
 npm run test:sync-transfer # SYNC-02/03 全量同步、按项目隔离、依赖闭包与 digest 一致
+npm run test:m0c     # SEC-03/04、TOOL-05/06、PROV-01～04、ROUTE-02、OWN-03、EXEC-02/03、ARCH-10
+npm run test:view    # VIEW-01/02 ExecutionView 缺口、待收敛与重放
+npm run test:fault   # 故障注入：写失败审计、verifying 中断恢复
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
 npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚

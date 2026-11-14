@@ -14,9 +14,21 @@ const RULES = [
   },
   {
     name: 'provider-only-router',
-    pattern: /(?:from\s+['"][^'"]*core\/provider\.js['"]|require\(['"][^'"]*core\/provider\.js['"]\))/,
+    pattern: /(?:from\s+['"][^'"]*provider\.js['"]|require\(['"][^'"]*provider\.js['"]\))/,
     allow: ['src/core/model-router.js', 'src/core/provider.js', 'src/server.js', 'src/cli.js'],
     message: 'Provider 只能经由 ModelRouter（或组合根 server/cli）接入。',
+  },
+  {
+    name: 'provider-construction',
+    pattern: /createProvider\s*\(/,
+    allow: ['src/core/model-router.js', 'src/core/provider.js'],
+    message: 'ROUTE-02：Agent / Verifier / Memory 不能自行初始化 Provider，只能经 ModelRouter。',
+  },
+  {
+    name: 'plugin-boundary',
+    pattern: /from\s+['"][^'"]*(?:\/plugins?\/|\/plugin-host|\/mcp\/)[^'"]*['"]/,
+    allow: [],
+    message: 'ARCH-10：内核不得依赖可选插件；插件只能通过受控入口接入。',
   },
   {
     name: 'browser-no-node-core',
@@ -46,8 +58,8 @@ const RULES = [
   {
     name: 'state-authority-tool-calls',
     pattern: /UPDATE\s+tool_calls\b/i,
-    allow: ['src/core/tool-gateway.js'],
-    message: 'ToolCall 状态只能由 ToolGateway 转换。',
+    allow: ['src/core/tool-gateway.js', 'src/core/db.js'],
+    message: 'ToolCall 状态只能由 ToolGateway（或启动恢复）转换。',
   },
   {
     name: 'state-authority-memories',

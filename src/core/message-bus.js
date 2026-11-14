@@ -81,19 +81,31 @@ export class MessageBus {
 
     for (const row of pending) {
       const payload = row.payload || {};
+      const eventKey = String(row.id);
       const event = {
+        eventId: eventKey,
         type: row.topic,
         ...payload,
         taint: payload.taint ?? 'trusted',
         at: row.createdAt,
       };
+      const alreadyDelivered = this.db.prepare(`
+        SELECT 1 AS found FROM bus_events
+        WHERE project_id = ? AND event_key = ?
+        LIMIT 1
+      `).get(this.projectId, eventKey);
+      if (alreadyDelivered) {
+        // M0-C 消息幂等：重放已消费事件时不再通知订阅者。
+        this.outbox.markPublished(row.id);
+        continue;
+      }
       try {
         this._notify(event);
         withTransaction(this.db, () => {
           this.db.prepare(`
             INSERT INTO bus_events
-              (project_id, run_id, trace_id, type, payload, taint, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+              (project_id, run_id, trace_id, type, payload, taint, event_key, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             this.projectId,
             payload.runId ?? null,
@@ -101,6 +113,7 @@ export class MessageBus {
             row.topic,
             JSON.stringify(payload),
             event.taint,
+            eventKey,
             row.createdAt,
           );
           this.outbox.markPublished(row.id);

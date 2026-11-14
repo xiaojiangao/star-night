@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
@@ -1097,6 +1098,9 @@ async function handleMemoryWrite(url, req, res) {
           confidence: body.confidence,
           importance: body.importance,
           sensitivity: body.sensitivity,
+          taint: body.taint,
+          trust: body.trust,
+          confirmedByUser: body.confirmedByUser === true,
         });
         const activated = body.activate !== false
           ? service.activate(proposed.memory.id, {
@@ -1169,6 +1173,12 @@ function handleObservability(url, res) {
     });
     bus.relayPending();
     const events = bus.replay({ runId });
+    const executionView = buildExecutionView({
+      db: project.db,
+      projectId: project.projectId,
+      runId,
+      messageBus: bus,
+    });
 
     const toolCalls = project.db.prepare(`
       SELECT id, tool, status, policy, decision, risk, error, duration_ms, created_at
@@ -1203,6 +1213,7 @@ function handleObservability(url, res) {
         }
         : null,
       events,
+      executionView,
       toolCalls,
       memories,
       writes: project.writes?.metrics() ?? null,

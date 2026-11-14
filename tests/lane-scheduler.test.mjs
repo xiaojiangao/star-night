@@ -102,3 +102,30 @@ test('CONC-01/02：关闭调度器时排队任务被拒绝，指标可读', asyn
   release();
   assert.equal(scheduler.metrics().closed, true);
 });
+
+test('DBW-04：低优先级不饿死，按等待时间公平推进', async () => {
+  const scheduler = createLaneScheduler();
+  const order = [];
+  try {
+    const release = await scheduler.acquire('index');
+    const indexWaiter = scheduler.run('index', async () => {
+      order.push('index-waiter');
+    });
+    const batch = [];
+    for (let i = 0; i < 10; i += 1) {
+      batch.push(scheduler.run('batch', async () => {
+        await delay(2);
+        order.push(`batch-${i}`);
+      }));
+    }
+    await delay(1);
+    release();
+    await indexWaiter;
+    // index waiter 早于所有 batch 入队，释放槽位后应先于 batch 执行。
+    assert.equal(order[0], 'index-waiter');
+    await Promise.all(batch);
+    assert.equal(order.length, 11);
+  } finally {
+    scheduler.close();
+  }
+});

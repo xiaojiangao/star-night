@@ -50,6 +50,7 @@ function memoryView(row) {
     confidence: row.confidence,
     importance: row.importance,
     sensitivity: row.sensitivity,
+    taint: row.taint ?? 'trusted',
     status: row.status,
     sourceType: row.source_type,
     sourceChunkId: row.source_chunk_id,
@@ -240,9 +241,9 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
       db.prepare(`
         INSERT INTO memories
           (id, scope, project_id, chat_id, type, mem_key, content, structured,
-           confidence, importance, sensitivity, status, source_type, source_chunk_id,
+           confidence, importance, sensitivity, taint, status, source_type, source_chunk_id,
            supersedes_id, version, last_used_at, use_count, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           scope = excluded.scope,
           chat_id = excluded.chat_id,
@@ -253,6 +254,7 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
           confidence = excluded.confidence,
           importance = excluded.importance,
           sensitivity = excluded.sensitivity,
+          taint = excluded.taint,
           status = excluded.status,
           source_type = excluded.source_type,
           source_chunk_id = excluded.source_chunk_id,
@@ -273,6 +275,7 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
         memory.confidence ?? 0.8,
         memory.importance ?? 1,
         memory.sensitivity ?? 'normal',
+        memory.taint ?? 'trusted',
         memory.status ?? 'proposed',
         memory.sourceType ?? null,
         memory.sourceChunkId ?? null,

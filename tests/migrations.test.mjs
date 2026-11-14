@@ -33,6 +33,12 @@ test('M0-B：迁移只应用一次，启动时恢复中断的 Run / Agent / Job'
     for (const column of ['deps', 'timeout_ms', 'idempotency_key', 'verification']) {
       assert.ok(jobColumns.includes(column), `jobs 缺少 ${column}`);
     }
+    const toolColumns = first.db.prepare('PRAGMA table_info(tool_calls)').all().map((row) => row.name);
+    for (const column of ['approval_identity', 'approval_device_id', 'reconcile_hash']) {
+      assert.ok(toolColumns.includes(column), `tool_calls 缺少 ${column}`);
+    }
+    const memoryColumns = first.db.prepare('PRAGMA table_info(memories)').all().map((row) => row.name);
+    assert.ok(memoryColumns.includes('taint'), 'memories 缺少 taint');
 
     const runId = randomUUID();
     first.db.prepare(`

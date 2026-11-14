@@ -27,7 +27,10 @@ const TRANSITIONS = {
   tool_call: {
     awaiting_approval: ['approved', 'denied'],
     approved: ['executing'],
-    executing: ['succeeded', 'failed'],
+    executing: ['succeeded', 'failed', 'unknown'],
+    // EXEC-02: an unknown outcome must be reconciled before it is retried or
+    // declared successful/failed.
+    unknown: ['succeeded', 'failed'],
   },
   memory: {
     proposed: ['active', 'rejected', 'archived'],

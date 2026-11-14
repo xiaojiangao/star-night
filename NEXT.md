@@ -37,11 +37,12 @@
 - 写入调度：`write-scheduler` 每项目串行执行，interaction 通道优先并记录排队/执行 p95；索引任务写入全部经后台通道。
 - 通道调度：`lane-scheduler` 限制 index=1、batch=2，interaction 即时执行；交互进行中不接纳新的索引任务。
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
+- M0-C 安全：审批令牌绑定 callId/argsHash/身份/设备/有效期；写操作前拒绝越界与符号链接；不可信来源不能自动提升为 fact/decision，taint 随记忆 / 同步 / 交接传播；总线事件按 event_key 幂等；ExecutionView 暴露缺口与待收敛；工具 unknown 结果先对账；通道/写入队列有上限与公平调度。
 - 所有权：项目 lease + fencing token；冻结 / ticket / 接受 / 过期 / release / 重复 accept 幂等（OWN-02）；离线交接 `POST /api/handoff/export` 冻结源并出 ticket，目标 `POST /api/import` 先 accept 再导入；ToolGateway 的 `file.write` / `net.fetch` 执行前校验 fencing（OWN-01/03 工具入口）。
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **86/86 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 3 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **97/97 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 8 + 执行视图 1 + 故障注入 2 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -138,7 +139,7 @@ node --no-warnings src/cli.js trace <runId> .
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
-3. **M0-C 安全封口**：基础 PolicyEngine / EgressPolicy / DataProvenance / 注入检测已落地；还差执行入口授权、污点传播、消息幂等、架构 lint、故障注入。
+3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
 4. **M1**：向量/混合检索、claim-level 证据、记忆契约、澄清、会话状态机、流式引用。
 
 ## 尚未完成 / 有意不做

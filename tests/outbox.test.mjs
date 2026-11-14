@@ -62,6 +62,24 @@ test('OUTBOX-01/02：事件入 Outbox、投递幂等、崩溃后补发', async (
     assert.equal(bus.relayPending(), 0);
     assert.equal(received.length, 2);
 
+    // M0-C 消息幂等：即便 outbox 行被错误地重置为 pending，已写入
+    // bus_events 的事件也不会再次通知订阅者或重复落库。
+    project.db.prepare(`
+      UPDATE outbox_events SET status = 'pending', published_at = NULL
+      WHERE topic = 'run.test'
+    `).run();
+    const replay = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const replayed = [];
+    replay.subscribe((event) => replayed.push(event));
+    assert.equal(replay.relayPending(), 0);
+    assert.equal(replayed.length, 0);
+    assert.equal(project.db.prepare(
+      "SELECT COUNT(*) AS count FROM bus_events WHERE type = 'run.test'",
+    ).get().count, 2);
+
     // Simulate a crash: an event is pending with no consumer.
     enqueueOutboxEvent(project.db, {
       projectId: project.projectId,

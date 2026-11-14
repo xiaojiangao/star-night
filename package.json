@@ -46,7 +46,10 @@
     "test:handoff": "node --no-warnings --test tests/handoff.test.mjs",
     "test:scheduler": "node --no-warnings --test tests/write-scheduler.test.mjs",
     "test:lanes": "node --no-warnings --test tests/lane-scheduler.test.mjs",
-    "test:sync-transfer": "node --no-warnings --test tests/sync-transfer.test.mjs"
+    "test:sync-transfer": "node --no-warnings --test tests/sync-transfer.test.mjs",
+    "test:m0c": "node --no-warnings --test tests/m0c-security.test.mjs",
+    "test:view": "node --no-warnings --test tests/execution-view.test.mjs",
+    "test:fault": "node --no-warnings --test tests/fault-injection.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

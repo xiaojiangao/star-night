@@ -106,9 +106,12 @@ CREATE TABLE IF NOT EXISTS tool_calls (
   risk             TEXT,
   reversibility    TEXT,
   approval_hash    TEXT,
+  approval_identity TEXT,
+  approval_device_id TEXT,
   approved_at      INTEGER,
   expires_at       INTEGER,
   result_hash      TEXT,
+  reconcile_hash   TEXT,
   error            TEXT,
   duration_ms      INTEGER,
   taint            TEXT,
@@ -130,6 +133,7 @@ CREATE TABLE IF NOT EXISTS memories (
   confidence     REAL DEFAULT 0.8,
   importance     INTEGER DEFAULT 1,
   sensitivity    TEXT DEFAULT 'normal',
+  taint          TEXT NOT NULL DEFAULT 'trusted',
   status         TEXT NOT NULL DEFAULT 'proposed',
   source_type    TEXT,
   source_chunk_id TEXT,
@@ -215,6 +219,7 @@ CREATE TABLE IF NOT EXISTS bus_events (
   type       TEXT NOT NULL,
   payload    TEXT,
   taint      TEXT NOT NULL DEFAULT 'trusted',
+  event_key  TEXT,
   created_at INTEGER NOT NULL
 );
 
@@ -368,6 +373,36 @@ const MIGRATIONS = [
       ensureColumn(db, 'jobs', 'verification', 'TEXT');
     },
   },
+  {
+    version: 9,
+    up(db) {
+      ensureColumn(db, 'tool_calls', 'approval_identity', 'TEXT');
+      ensureColumn(db, 'tool_calls', 'approval_device_id', 'TEXT');
+    },
+  },
+  {
+    version: 10,
+    up(db) {
+      ensureColumn(db, 'tool_calls', 'reconcile_hash', 'TEXT');
+    },
+  },
+  {
+    version: 11,
+    up(db) {
+      ensureColumn(db, 'memories', 'taint', "TEXT NOT NULL DEFAULT 'trusted'");
+    },
+  },
+  {
+    version: 12,
+    up(db) {
+      ensureColumn(db, 'bus_events', 'event_key', 'TEXT');
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_bus_events_key
+          ON bus_events(project_id, event_key)
+          WHERE event_key IS NOT NULL
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -427,10 +462,16 @@ export function recoverInterruptedState(db, projectId) {
     SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
     WHERE project_id = ? AND status IN ('running', 'verifying')
   `).run('服务重启，任务未完成', now, now, projectId);
+  const toolResult = db.prepare(`
+    UPDATE tool_calls
+    SET status = 'unknown', error = ?, finished_at = ?
+    WHERE project_id = ? AND status = 'executing'
+  `).run('服务重启，工具执行结果未知，需对账', now, projectId);
   return {
     runs: Number(runResult.changes || 0),
     agentRuns: Number(agentResult.changes || 0),
     jobs: Number(jobResult.changes || 0),
+    toolCalls: Number(toolResult.changes || 0),
   };
 }
 

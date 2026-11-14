@@ -24,6 +24,12 @@ const TYPE_WEIGHTS = {
 
 const RECENCY_DECAY_MS = 30 * 24 * 60 * 60 * 1000;
 
+// SEC-03: content derived from files/tools/web/imports is not automatically a
+// trusted fact or decision. A user confirmation is required to promote it.
+const UNTRUSTED_SOURCE_TYPES = new Set([
+  'file', 'tool', 'web', 'import', 'imported', 'inferred', 'sync', 'handoff',
+]);
+
 export class MemoryError extends Error {
   constructor(code, message) {
     super(message);
@@ -85,6 +91,7 @@ export class MemoryService {
         status: memory.status,
         confidence: memory.confidence,
         importance: memory.importance,
+        taint: memory.taint ?? 'trusted',
         updatedAt: memory.updatedAt,
       },
     });
@@ -100,6 +107,9 @@ export class MemoryService {
     confidence = 0.8,
     importance = 1,
     sensitivity = 'normal',
+    taint = null,
+    trust = null,
+    confirmedByUser = false,
   } = {}) {
     const text = normalizeContent(content);
     if (text.length < 2) throw new MemoryError('EMPTY_MEMORY', '记忆内容过短。');
@@ -112,6 +122,23 @@ export class MemoryService {
     }
     if (!['project', 'global', 'session'].includes(scope)) {
       throw new MemoryError('UNKNOWN_SCOPE', `未知记忆范围：${scope}`);
+    }
+    const sourceUntrusted = trust
+      ? trust !== 'trusted'
+      : UNTRUSTED_SOURCE_TYPES.has(String(sourceType));
+    if (
+      sourceUntrusted
+      && !confirmedByUser
+      && ['fact', 'decision'].includes(type)
+    ) {
+      throw new MemoryError(
+        'UNTRUSTED_PROMOTION',
+        '不可信来源的内容不能自动提升为 fact / decision，需要用户确认。',
+      );
+    }
+    const memoryTaint = taint ?? (sourceUntrusted ? 'untrusted' : 'trusted');
+    if (!['trusted', 'untrusted', 'mixed'].includes(memoryTaint)) {
+      throw new MemoryError('UNKNOWN_TAINT', `未知 taint：${memoryTaint}`);
     }
 
     const key = memKey ? normalizeKey(memKey) : normalizeKey(text);
@@ -135,12 +162,12 @@ export class MemoryService {
       this.db.prepare(`
         INSERT INTO memories
           (id, scope, project_id, type, mem_key, content, confidence, importance,
-           sensitivity, status, source_type, source_chunk_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+           sensitivity, taint, status, source_type, source_chunk_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
       `).run(
         id, scope, this.projectId, type, key, text,
         normalizedConfidence, normalizedImportance,
-        sensitivity, sourceType, sourceChunkId, now, now,
+        sensitivity, memoryTaint, sourceType, sourceChunkId, now, now,
       );
       this._index(id, text, key);
       this._event(id, 'propose', 'user', null, hash(text));
@@ -162,6 +189,7 @@ export class MemoryService {
         status: 'proposed',
         confidence: normalizedConfidence,
         importance: normalizedImportance,
+        taint: memoryTaint,
         version: 1,
         updatedAt: now,
       });
@@ -329,6 +357,7 @@ export class MemoryService {
       confidence: row.confidence,
       importance: row.importance,
       sensitivity: row.sensitivity,
+      taint: row.taint ?? 'trusted',
       status: row.status,
       sourceType: row.source_type,
       sourceChunkId: row.source_chunk_id,

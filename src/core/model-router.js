@@ -40,9 +40,27 @@ export class ModelRouter {
     }));
   }
 
-  route({ task = 'chat', provider = 'ollama', model = null, sensitivity = 'L1', localOnly = this.localOnly } = {}) {
+  route({
+    task = 'chat',
+    provider = 'ollama',
+    model = null,
+    sensitivity = 'L1',
+    localOnly = this.localOnly,
+    ownership = null,
+    deviceId = null,
+    fencingToken = null,
+  } = {}) {
     if (!['chat', 'index', 'batch'].includes(task)) {
       throw new RouterError('UNKNOWN_TASK', `未知任务类型：${task}`);
+    }
+    // OWN-03: callers that bind model execution to a device must prove they
+    // still hold the project lease. A stale owner is refused before any call.
+    if (ownership) {
+      try {
+        ownership.assertFencing({ deviceId, token: fencingToken });
+      } catch (err) {
+        throw new RouterError('OWNERSHIP_FENCED', `所有权校验失败：${err.message}`);
+      }
     }
 
     const name = String(provider || 'ollama');

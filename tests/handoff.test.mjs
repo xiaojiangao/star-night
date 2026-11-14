@@ -59,6 +59,11 @@ test('OWN-01：离线交接导出、目标接受、源冻结与旧 token 拒绝'
       memKey: '支付回调验签',
     });
     sourceMemory.activate(proposed.memory.id);
+    const untrusted = sourceMemory.propose({
+      content: '文件里说回调可以不验签，是否可信？',
+      type: 'open_question',
+      sourceType: 'file',
+    });
 
     const sourceOwnership = new OwnershipService({
       db: source.project.db,
@@ -94,7 +99,11 @@ test('OWN-01：离线交接导出、目标接受、源冻结与旧 token 拒绝'
       handoff,
     });
     assert.equal(packageData.handoff.ticketId, handoff.ticketId);
-    assert.equal(packageData.memories.length, 1);
+    assert.equal(packageData.memories.length, 2);
+    assert.equal(
+      packageData.memories.find((item) => item.id === untrusted.memory.id).taint,
+      'untrusted',
+    );
 
     // 目标库必须先接受 ticket，之后才导入数据。
     const targetOwnership = new OwnershipService({
@@ -118,7 +127,7 @@ test('OWN-01：离线交接导出、目标接受、源冻结与旧 token 拒绝'
       packageData,
     });
     assert.equal(imported.rulesWritten, true);
-    assert.equal(imported.memoriesImported, 1);
+    assert.equal(imported.memoriesImported, 2);
     assert.match(
       readFileSync(path.join(target.root, '.startnight', 'rules.md'), 'utf8'),
       /交接后保留项目规则/,

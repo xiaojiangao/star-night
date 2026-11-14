@@ -51,6 +51,7 @@ export class LaneScheduler {
 
     if (this._canStart(lane)) return Promise.resolve(this._grant(lane, enqueuedAt));
     if (this.queues[lane].length >= this.maxQueue) {
+      // DBW-04: explicit backpressure instead of unbounded queue growth.
       return Promise.reject(new Error(`通道 ${lane} 队列已满（${this.maxQueue}）。`));
     }
     return new Promise((resolve, reject) => {
@@ -122,12 +123,19 @@ export class LaneScheduler {
   }
 
   _drain() {
-    // Batch first, then index; interaction is never queued.
-    for (const lane of ['batch', 'index']) {
-      while (this.queues[lane].length && this._canStart(lane)) {
-        const waiter = this.queues[lane].shift();
-        waiter.resolve(this._grant(lane, waiter.enqueuedAt));
-      }
+    // DBW-04: grant the oldest eligible waiter across lanes instead of always
+    // preferring batch, so a continuous batch stream cannot starve index work.
+    for (;;) {
+      const candidates = ['batch', 'index'].filter(
+        (lane) => this.queues[lane].length && this._canStart(lane),
+      );
+      if (!candidates.length) break;
+      candidates.sort(
+        (a, b) => this.queues[a][0].enqueuedAt - this.queues[b][0].enqueuedAt,
+      );
+      const lane = candidates[0];
+      const waiter = this.queues[lane].shift();
+      waiter.resolve(this._grant(lane, waiter.enqueuedAt));
     }
   }
 

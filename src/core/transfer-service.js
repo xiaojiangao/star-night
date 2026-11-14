@@ -9,6 +9,7 @@ export const EXPORT_SCHEMA_VERSION = 1;
 
 function memoryForExport(memory) {
   return {
+    id: memory.id,
     type: memory.type,
     scope: memory.scope,
     memKey: memory.memKey,
@@ -16,6 +17,7 @@ function memoryForExport(memory) {
     confidence: memory.confidence,
     importance: memory.importance,
     sensitivity: memory.sensitivity,
+    taint: memory.taint,
     status: memory.status,
     sourceType: memory.sourceType,
     createdAt: memory.createdAt,
@@ -125,6 +127,8 @@ export function importProject({
         confidence: item.confidence,
         importance: item.importance,
         sensitivity: item.sensitivity,
+        taint: item.taint,
+        confirmedByUser: true,
       });
       if (proposed.duplicate) result.memoriesDuplicate += 1;
       if (proposed.conflict) result.memoriesConflict += 1;

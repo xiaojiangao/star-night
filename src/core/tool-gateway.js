@@ -1,7 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -22,18 +24,38 @@ const SPECS = {
     risk: 'low',
     reversibility: 'read-only',
     policy: () => 'allow',
+    capabilities: {
+      idempotency: 'read-only',
+      reconciliation: 'none',
+      compensation: 'none',
+      exactlyOnce: false,
+    },
   },
   'file.write': {
     description: '写入工作区内的文件',
     risk: 'medium',
-    reversibility: 'compensable',
+    // TOOL-06: overwriting destroys the previous bytes; M0 does not keep a
+    // backup, so this is not advertised as undoable.
+    reversibility: 'irreversible',
     policy: () => 'ask',
+    capabilities: {
+      idempotency: 'content-equal',
+      reconciliation: 'content-hash',
+      compensation: 'none',
+      exactlyOnce: false,
+    },
   },
   'net.fetch': {
     description: '访问外部网络（M0-A 默认关闭）',
     risk: 'high',
     reversibility: 'irreversible',
     policy: () => 'deny',
+    capabilities: {
+      idempotency: 'unknown',
+      reconciliation: 'none',
+      compensation: 'none',
+      exactlyOnce: false,
+    },
   },
 };
 
@@ -78,6 +100,33 @@ function redactArgs(args) {
   return JSON.stringify(redacted);
 }
 
+function assertRealInside(root, absolute) {
+  // SEC-04: resolve the nearest existing ancestor so symlinks / junctions that
+  // point outside the workspace are rejected for reads and writes alike.
+  let probe = absolute;
+  while (!existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    probe = parent;
+  }
+  let real;
+  try {
+    real = realpathSync(probe);
+  } catch {
+    throw new ToolDeniedError('无法解析目标路径。', { code: 'PATH_UNRESOLVABLE' });
+  }
+  let realRoot;
+  try {
+    realRoot = realpathSync(root);
+  } catch {
+    throw new ToolDeniedError('无法解析工作区路径。', { code: 'ROOT_UNRESOLVABLE' });
+  }
+  const relative = path.relative(realRoot, real);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new ToolDeniedError('符号链接指向工作区外。', { code: 'SYMLINK_OUTSIDE_WORKSPACE' });
+  }
+}
+
 function insideWorkspace(root, relPath) {
   if (typeof relPath !== 'string' || !relPath.trim()) {
     throw new ToolDeniedError('路径不能为空。', { code: 'BAD_PATH' });
@@ -90,6 +139,7 @@ function insideWorkspace(root, relPath) {
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new ToolDeniedError('路径越出工作区。', { code: 'PATH_OUTSIDE_WORKSPACE' });
   }
+  assertRealInside(root, absolute);
   return absolute;
 }
 
@@ -113,6 +163,7 @@ export class ToolGateway {
     allowedHosts = [],
     policyEngine = null,
     ownership = null,
+    identity = 'local-user',
     deviceId = null,
     fencingToken = null,
     maxReadBytes = MAX_READ_BYTES,
@@ -133,6 +184,7 @@ export class ToolGateway {
       allowedTools,
     });
     this.ownership = ownership;
+    this.identity = identity;
     this.deviceId = deviceId;
     this.fencingToken = fencingToken;
     this.maxReadBytes = maxReadBytes;
@@ -146,6 +198,7 @@ export class ToolGateway {
       description: spec.description,
       risk: spec.risk,
       reversibility: spec.reversibility,
+      capabilities: spec.capabilities,
       policy: this._decision(name, spec).policy,
       enabled: this.allowedTools.has(name),
     }));
@@ -166,7 +219,13 @@ export class ToolGateway {
     return outcome.result;
   }
 
-  async execute(tool, args = {}, { runId = null, traceId = null, approvalId = null } = {}) {
+  async execute(tool, args = {}, {
+    runId = null,
+    traceId = null,
+    approvalId = null,
+    identity = null,
+    deviceId = null,
+  } = {}) {
     const spec = SPECS[tool];
     if (!spec || !this.allowedTools.has(tool)) {
       this._record({
@@ -206,7 +265,7 @@ export class ToolGateway {
 
     if (policy === 'ask') {
       if (approvalId) {
-        this._consumeApproval(approvalId, tool, args);
+        this._consumeApproval(approvalId, tool, args, { identity, deviceId });
       } else {
         const approval = this.createApproval(tool, args, { runId, traceId });
         throw new ApprovalRequiredError(
@@ -247,6 +306,9 @@ export class ToolGateway {
       reversibility: spec.reversibility,
       runId,
       traceId,
+      reconcileHash: tool === 'file.write'
+        ? sha256(String(args.content ?? ''))
+        : null,
       startedAt,
     });
 
@@ -268,7 +330,16 @@ export class ToolGateway {
         result,
         provenance: tool === 'file.read'
           ? { ...fileProvenance({ path: args.path }), taint: ['untrusted-content'] }
-          : { source: 'workspace', authority: 'file', trust: 'local-write', sensitivity: 'L2', path: args.path },
+          : {
+            source: 'workspace',
+            authority: 'file',
+            trust: 'local-write',
+            classification: 'L2',
+            sensitivity: 'L2',
+            path: args.path,
+            derivedFrom: [args.path],
+          },
+        capabilities: spec.capabilities,
       };
     } catch (err) {
       this._finish(callId, {
@@ -280,7 +351,12 @@ export class ToolGateway {
     }
   }
 
-  createApproval(tool, args = {}, { runId = null, traceId = null } = {}) {
+  createApproval(tool, args = {}, {
+    runId = null,
+    traceId = null,
+    identity = null,
+    deviceId = null,
+  } = {}) {
     const spec = SPECS[tool];
     if (!spec) throw new ToolError('UNKNOWN_TOOL', `未知工具：${tool}`);
     if (this._decision(tool, spec, args).policy !== 'ask') {
@@ -302,11 +378,13 @@ export class ToolGateway {
       runId,
       traceId,
       approvalHash: sha256(token),
+      approvalIdentity: identity ?? this.identity,
+      approvalDeviceId: deviceId ?? this.deviceId,
     });
-    return { id, token };
+    return { id, token, expiresAt: Date.now() + this.approvalTtlMs };
   }
 
-  approve(approvalId, token) {
+  approve(approvalId, token, { identity = null, deviceId = null } = {}) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
     ).get(approvalId, this.projectId);
@@ -315,6 +393,7 @@ export class ToolGateway {
     if (row.approval_hash !== sha256(String(token ?? ''))) {
       throw new ToolError('APPROVAL_TOKEN', '审批令牌不匹配。');
     }
+    this._assertBinding(row, { identity, deviceId });
     const now = Date.now();
     this.db.prepare(`
       UPDATE tool_calls
@@ -338,6 +417,68 @@ export class ToolGateway {
     return { id: approvalId, status: 'denied' };
   }
 
+  /**
+   * EXEC-02: reconcile a tool call whose outcome is unknown after a crash.
+   * file.write is reconciled by comparing the target bytes with the hash of the
+   * requested content; the call is never blindly replayed.
+   */
+  reconcile(callId) {
+    const row = this.db.prepare(
+      'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
+    ).get(callId, this.projectId);
+    if (!row) throw new ToolError('TOOL_CALL_NOT_FOUND', '找不到工具调用。');
+    if (row.status !== 'unknown') {
+      return {
+        callId,
+        reconciled: false,
+        status: row.status,
+        reason: '该调用不处于 unknown 状态。',
+      };
+    }
+    if (row.tool !== 'file.write' || !row.reconcile_hash) {
+      assertTransition('tool_call', row.status, 'failed');
+      this.db.prepare(`
+        UPDATE tool_calls SET status = 'failed', error = ?, finished_at = ?
+        WHERE id = ? AND project_id = ? AND status = 'unknown'
+      `).run('无法对账：工具不提供内容哈希', Date.now(), callId, this.projectId);
+      return { callId, reconciled: true, status: 'failed', reason: '工具不提供对账依据。' };
+    }
+
+    let actual = null;
+    let pathValue = null;
+    try {
+      pathValue = JSON.parse(row.args_redacted || '{}').path;
+      const absolute = insideWorkspace(this.root, pathValue);
+      actual = sha256(readFileSync(absolute));
+    } catch {
+      actual = null;
+    }
+    const matched = actual != null && actual === row.reconcile_hash;
+    const status = matched ? 'succeeded' : 'failed';
+    assertTransition('tool_call', row.status, status);
+    this.db.prepare(`
+      UPDATE tool_calls
+      SET status = ?, result_hash = ?, error = ?, finished_at = ?
+      WHERE id = ? AND project_id = ? AND status = 'unknown'
+    `).run(
+      status,
+      matched ? row.reconcile_hash : null,
+      matched ? null : '对账失败：目标文件内容与请求不一致',
+      Date.now(),
+      callId,
+      this.projectId,
+    );
+    return {
+      callId,
+      reconciled: true,
+      status,
+      reason: matched
+        ? '目标文件内容与执行请求一致，确认成功。'
+        : '目标文件内容与执行请求不一致或不可读取。',
+      path: pathValue,
+    };
+  }
+
   _decision(tool, spec = SPECS[tool], args = {}) {
     if (!spec || !this.allowedTools.has(tool)) {
       return { policy: 'deny', reason: `工具不在白名单内：${tool}` };
@@ -346,11 +487,22 @@ export class ToolGateway {
       tool,
       spec,
       args,
-      sensitivity: String(args.sensitivity ?? 'L1'),
+      sensitivity: String(args.classification ?? args.sensitivity ?? 'L1'),
     });
   }
 
-  _consumeApproval(approvalId, tool, args) {
+  _assertBinding(row, { identity = null, deviceId = null } = {}) {
+    // TOOL-05: approval is bound to callId, argsHash, identity, device and
+    // expiry. A different identity/device cannot reuse the token.
+    if (row.approval_identity && identity && row.approval_identity !== identity) {
+      throw new ToolError('APPROVAL_IDENTITY', '审批令牌属于其他身份。');
+    }
+    if (row.approval_device_id && deviceId && row.approval_device_id !== deviceId) {
+      throw new ToolError('APPROVAL_DEVICE', '审批令牌属于其他设备。');
+    }
+  }
+
+  _consumeApproval(approvalId, tool, args, { identity = null, deviceId = null } = {}) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
     ).get(approvalId, this.projectId);
@@ -359,6 +511,7 @@ export class ToolGateway {
     if (row.args_hash !== sha256(JSON.stringify(args))) {
       throw new ToolError('APPROVAL_ARGS', '审批参数与请求不一致。');
     }
+    this._assertBinding(row, { identity, deviceId });
     if (row.status !== 'approved' || row.decision !== 'approved') {
       throw new ToolError('APPROVAL_STATE', '审批请求尚未批准。');
     }
@@ -442,13 +595,15 @@ export class ToolGateway {
 
   _insertCall({
     id, tool, args, policy, decision, status, risk, reversibility,
-    runId, traceId, approvalHash = null, startedAt = Date.now(),
+    runId = null, traceId = null, approvalHash = null, approvalIdentity = null,
+    approvalDeviceId = null, reconcileHash = null, startedAt = Date.now(),
   }) {
     this.db.prepare(`
       INSERT INTO tool_calls
         (id, project_id, run_id, trace_id, tool, args_hash, args_redacted, status,
-         policy, decision, risk, reversibility, approval_hash, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         policy, decision, risk, reversibility, approval_hash,
+         approval_identity, approval_device_id, reconcile_hash, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       this.projectId,
@@ -463,6 +618,9 @@ export class ToolGateway {
       risk,
       reversibility,
       approvalHash,
+      approvalIdentity,
+      approvalDeviceId,
+      reconcileHash,
       startedAt,
     );
   }
