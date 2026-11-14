@@ -29,6 +29,11 @@ import { createProjectWatcher } from './core/project-watcher.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import {
+  SyncError,
+  exportProjectSync,
+  importProjectSync,
+} from './core/sync-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
 import { exportProject, importProject } from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
@@ -1293,6 +1298,59 @@ async function handleHandoffExport(url, req, res) {
   }
 }
 
+function handleSyncExport(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const requested = url.searchParams.get('projectId');
+  const project = projects.acquire(root);
+  try {
+    if (requested && requested !== project.projectId) {
+      throw new HttpError(400, '只能导出当前打开的项目。');
+    }
+    return sendJson(res, 200, exportProjectSync({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    }));
+  } catch (err) {
+    if (err instanceof SyncError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncImport(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const packageData = body.package ?? body.data;
+  const project = projects.acquire(root);
+  try {
+    const result = importProjectSync({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      packageData,
+    });
+    const after = exportProjectSync({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      root,
+      ...result,
+      digest: after.digest,
+      counts: after.counts,
+    });
+  } catch (err) {
+    if (err instanceof SyncError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleEvents(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
@@ -1526,6 +1584,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/sync/export') {
+    return handleSyncExport(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/import') {
+    return handleSyncImport(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/resume') {
     return handleResume(url, req, res);

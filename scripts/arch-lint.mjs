@@ -58,13 +58,13 @@ const RULES = [
   {
     name: 'write-authority-memories',
     pattern: /INSERT\s+INTO\s+memories\b/i,
-    allow: ['src/core/memory-service.js'],
+    allow: ['src/core/memory-service.js', 'src/core/sync-service.js'],
     message: '记忆写入必须经过 MemoryService。',
   },
   {
     name: 'write-authority-runs',
     pattern: /INSERT\s+INTO\s+runs\b/i,
-    allow: ['src/core/trace.js'],
+    allow: ['src/core/trace.js', 'src/core/sync-service.js'],
     message: 'Run 写入必须经过 trace.js。',
   },
   {
@@ -76,7 +76,7 @@ const RULES = [
   {
     name: 'write-authority-jobs',
     pattern: /INSERT\s+INTO\s+jobs\b/i,
-    allow: ['src/server.js', 'src/core/job-service.js'],
+    allow: ['src/server.js', 'src/core/job-service.js', 'src/core/sync-service.js'],
     message: 'Job 写入必须经过 JobService / 组合根。',
   },
   {

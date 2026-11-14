@@ -1,0 +1,468 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { tokenize } from './text.js';
+
+export const SYNC_SCHEMA_VERSION = 1;
+
+export class SyncError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'SyncError';
+    this.code = code;
+  }
+}
+
+function parseJson(value, fallback = null) {
+  if (value == null) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, canonical(value[key])]),
+    );
+  }
+  return value;
+}
+
+function digestOf(payload) {
+  const { generatedAt, digest, ...rest } = payload;
+  return createHash('sha256').update(JSON.stringify(canonical(rest))).digest('hex');
+}
+
+function memoryView(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    scope: row.scope,
+    chatId: row.chat_id,
+    memKey: row.mem_key,
+    content: row.content,
+    structured: parseJson(row.structured),
+    confidence: row.confidence,
+    importance: row.importance,
+    sensitivity: row.sensitivity,
+    status: row.status,
+    sourceType: row.source_type,
+    sourceChunkId: row.source_chunk_id,
+    supersedesId: row.supersedes_id,
+    version: row.version,
+    lastUsedAt: row.last_used_at,
+    useCount: row.use_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function runView(row) {
+  return {
+    id: row.id,
+    question: row.question,
+    model: row.model,
+    status: row.status,
+    verifySpec: parseJson(row.verify_spec),
+    resumeCount: row.resume_count,
+    answer: row.answer,
+    verification: parseJson(row.verification),
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+function stepView(row) {
+  return {
+    id: row.id,
+    ordinal: row.ordinal,
+    kind: row.kind,
+    input: parseJson(row.input),
+    output: parseJson(row.output),
+    checkpoint: parseJson(row.checkpoint),
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+function citationView(row) {
+  return {
+    id: row.id,
+    chunkId: row.chunk_id,
+    fileId: row.file_id,
+    filePath: row.file_path,
+    locator: row.locator,
+    quote: row.quote,
+    supported: row.supported,
+    reason: row.reason,
+  };
+}
+
+function jobView(row) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    lane: row.lane,
+    status: row.status,
+    payload: parseJson(row.payload, {}),
+    deps: parseJson(row.deps, []),
+    timeoutMs: row.timeout_ms,
+    idempotencyKey: row.idempotency_key,
+    progress: parseJson(row.progress),
+    result: parseJson(row.result),
+    error: row.error,
+    attempts: row.attempts,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+function fileView(row) {
+  return {
+    path: row.rel_path,
+    ext: row.ext,
+    size: row.size,
+    mtime: row.mtime,
+    hash: row.hash,
+    indexStatus: row.index_status,
+    indexError: row.index_error,
+  };
+}
+
+/**
+ * SYNC-02/03: snapshot the selected project (and only that project) as portable
+ * JSON. The package deliberately excludes SQLite, chunks and embeddings: the
+ * target rebuilds its own index. Entity ids are preserved so digests match after
+ * import; `project_id` and absolute roots are local details and never travel.
+ */
+export function exportProjectSync({ db, projectId, root } = {}) {
+  if (!db) throw new SyncError('DB_REQUIRED', '同步导出需要数据库连接。');
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+  if (!project) throw new SyncError('PROJECT_NOT_FOUND', '找不到要同步的项目。');
+
+  const memories = db.prepare(`
+    SELECT * FROM memories WHERE project_id = ? ORDER BY id
+  `).all(projectId).map(memoryView);
+
+  const runs = db.prepare(`
+    SELECT * FROM runs WHERE project_id = ? ORDER BY id
+  `).all(projectId).map((run) => ({
+    run: runView(run),
+    steps: db.prepare('SELECT * FROM steps WHERE run_id = ? ORDER BY ordinal')
+      .all(run.id).map(stepView),
+    citations: db.prepare('SELECT * FROM citations WHERE run_id = ? ORDER BY id')
+      .all(run.id).map(citationView),
+  }));
+
+  const jobs = db.prepare(`
+    SELECT * FROM jobs WHERE project_id = ? ORDER BY id
+  `).all(projectId).map(jobView);
+
+  const files = db.prepare(`
+    SELECT * FROM files WHERE project_id = ? ORDER BY rel_path
+  `).all(projectId).map(fileView);
+
+  const rulesPath = path.join(root, '.startnight', 'rules.md');
+  const rules = existsSync(rulesPath) ? readFileSync(rulesPath, 'utf8') : '';
+
+  const counts = {
+    projects: 1,
+    memories: memories.length,
+    runs: runs.length,
+    sessions: runs.length,
+    steps: runs.reduce((sum, item) => sum + item.steps.length, 0),
+    citations: runs.reduce((sum, item) => sum + item.citations.length, 0),
+    tasks: jobs.length,
+    artifacts: files.length,
+  };
+
+  const payload = {
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    kind: 'startnight.sync',
+    scope: 'project',
+    project: { name: project.name },
+    rules,
+    memories,
+    runs,
+    jobs,
+    files,
+    counts,
+    generatedAt: Date.now(),
+  };
+  return { ...payload, digest: digestOf(payload) };
+}
+
+export function importProjectSync({ db, projectId, root, packageData } = {}) {
+  if (!db) throw new SyncError('DB_REQUIRED', '同步导入需要数据库连接。');
+  if (!packageData || typeof packageData !== 'object') {
+    throw new SyncError('PACKAGE_INVALID', '同步包不是合法对象。');
+  }
+  if (packageData.kind !== 'startnight.sync') {
+    throw new SyncError('PACKAGE_KIND', '不是 StartNight 同步包。');
+  }
+  if (Number(packageData.schemaVersion) !== SYNC_SCHEMA_VERSION) {
+    throw new SyncError('PACKAGE_VERSION', `不支持的同步包版本：${packageData.schemaVersion}`);
+  }
+  if (packageData.digest) {
+    const actual = digestOf(packageData);
+    if (actual !== packageData.digest) {
+      throw new SyncError('PACKAGE_DIGEST', '同步包校验失败，内容可能被修改。');
+    }
+  }
+
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+  if (!project) throw new SyncError('PROJECT_NOT_FOUND', '找不到目标项目。');
+
+  const result = {
+    memories: 0,
+    runs: 0,
+    steps: 0,
+    citations: 0,
+    tasks: 0,
+    artifacts: 0,
+    rulesWritten: false,
+  };
+
+  db.exec('BEGIN');
+  try {
+    if (packageData.project?.name) {
+      db.prepare('UPDATE projects SET name = ? WHERE id = ?')
+        .run(String(packageData.project.name), projectId);
+    }
+
+    for (const memory of packageData.memories ?? []) {
+      db.prepare(`
+        INSERT INTO memories
+          (id, scope, project_id, chat_id, type, mem_key, content, structured,
+           confidence, importance, sensitivity, status, source_type, source_chunk_id,
+           supersedes_id, version, last_used_at, use_count, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          scope = excluded.scope,
+          chat_id = excluded.chat_id,
+          type = excluded.type,
+          mem_key = excluded.mem_key,
+          content = excluded.content,
+          structured = excluded.structured,
+          confidence = excluded.confidence,
+          importance = excluded.importance,
+          sensitivity = excluded.sensitivity,
+          status = excluded.status,
+          source_type = excluded.source_type,
+          source_chunk_id = excluded.source_chunk_id,
+          supersedes_id = excluded.supersedes_id,
+          version = excluded.version,
+          last_used_at = excluded.last_used_at,
+          use_count = excluded.use_count,
+          updated_at = excluded.updated_at
+      `).run(
+        memory.id,
+        memory.scope ?? 'project',
+        projectId,
+        memory.chatId ?? null,
+        memory.type,
+        memory.memKey ?? null,
+        memory.content,
+        memory.structured == null ? null : JSON.stringify(memory.structured),
+        memory.confidence ?? 0.8,
+        memory.importance ?? 1,
+        memory.sensitivity ?? 'normal',
+        memory.status ?? 'proposed',
+        memory.sourceType ?? null,
+        memory.sourceChunkId ?? null,
+        memory.supersedesId ?? null,
+        memory.version ?? 1,
+        memory.lastUsedAt ?? null,
+        memory.useCount ?? 0,
+        memory.createdAt ?? Date.now(),
+        memory.updatedAt ?? Date.now(),
+      );
+      db.prepare('DELETE FROM memories_fts WHERE memory_id = ?').run(memory.id);
+      db.prepare('INSERT INTO memories_fts (memory_id, tokens) VALUES (?, ?)')
+        .run(memory.id, tokenize(`${memory.content} ${memory.memKey ?? ''}`).join(' '));
+      result.memories += 1;
+    }
+
+    for (const item of packageData.runs ?? []) {
+      const run = item.run ?? {};
+      db.prepare(`
+        INSERT INTO runs
+          (id, project_id, question, model, status, verify_spec, resume_count,
+           answer, verification, started_at, finished_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          question = excluded.question,
+          model = excluded.model,
+          status = excluded.status,
+          verify_spec = excluded.verify_spec,
+          resume_count = excluded.resume_count,
+          answer = excluded.answer,
+          verification = excluded.verification,
+          started_at = excluded.started_at,
+          finished_at = excluded.finished_at
+      `).run(
+        run.id,
+        projectId,
+        run.question,
+        run.model ?? null,
+        run.status,
+        run.verifySpec == null ? null : JSON.stringify(run.verifySpec),
+        run.resumeCount ?? 0,
+        run.answer ?? null,
+        run.verification == null ? null : JSON.stringify(run.verification),
+        run.startedAt ?? Date.now(),
+        run.finishedAt ?? null,
+      );
+      result.runs += 1;
+
+      for (const step of item.steps ?? []) {
+        db.prepare(`
+          INSERT INTO steps
+            (id, run_id, ordinal, kind, input, output, checkpoint, started_at, finished_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            ordinal = excluded.ordinal,
+            kind = excluded.kind,
+            input = excluded.input,
+            output = excluded.output,
+            checkpoint = excluded.checkpoint,
+            started_at = excluded.started_at,
+            finished_at = excluded.finished_at
+        `).run(
+          step.id,
+          run.id,
+          step.ordinal,
+          step.kind,
+          step.input == null ? null : JSON.stringify(step.input),
+          step.output == null ? null : JSON.stringify(step.output),
+          step.checkpoint == null ? null : JSON.stringify(step.checkpoint),
+          step.startedAt ?? Date.now(),
+          step.finishedAt ?? null,
+        );
+        result.steps += 1;
+      }
+
+      for (const citation of item.citations ?? []) {
+        db.prepare(`
+          INSERT INTO citations
+            (id, run_id, chunk_id, file_id, file_path, locator, quote, supported, reason)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            chunk_id = excluded.chunk_id,
+            file_id = excluded.file_id,
+            file_path = excluded.file_path,
+            locator = excluded.locator,
+            quote = excluded.quote,
+            supported = excluded.supported,
+            reason = excluded.reason
+        `).run(
+          citation.id,
+          run.id,
+          citation.chunkId ?? null,
+          citation.fileId ?? null,
+          citation.filePath ?? null,
+          citation.locator ?? null,
+          citation.quote ?? null,
+          citation.supported ? 1 : 0,
+          citation.reason ?? null,
+        );
+        result.citations += 1;
+      }
+    }
+
+    for (const job of packageData.jobs ?? []) {
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO jobs
+          (id, project_id, kind, lane, status, payload, deps, timeout_ms,
+           idempotency_key, progress, result, error, attempts, created_at,
+           started_at, finished_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          kind = excluded.kind,
+          lane = excluded.lane,
+          status = excluded.status,
+          payload = excluded.payload,
+          deps = excluded.deps,
+          timeout_ms = excluded.timeout_ms,
+          idempotency_key = excluded.idempotency_key,
+          progress = excluded.progress,
+          result = excluded.result,
+          error = excluded.error,
+          attempts = excluded.attempts,
+          started_at = excluded.started_at,
+          finished_at = excluded.finished_at,
+          updated_at = excluded.updated_at
+      `).run(
+        job.id,
+        projectId,
+        job.kind,
+        job.lane ?? 'index',
+        job.status,
+        JSON.stringify(job.payload ?? {}),
+        JSON.stringify(job.deps ?? []),
+        job.timeoutMs ?? null,
+        job.idempotencyKey ?? null,
+        job.progress == null ? null : JSON.stringify(job.progress),
+        job.result == null ? null : JSON.stringify(job.result),
+        job.error ?? null,
+        job.attempts ?? 1,
+        job.createdAt ?? now,
+        job.startedAt ?? null,
+        job.finishedAt ?? null,
+        now,
+      );
+      result.tasks += 1;
+    }
+
+    for (const file of packageData.files ?? []) {
+      db.prepare(`
+        INSERT INTO files
+          (id, project_id, rel_path, ext, size, mtime, hash, index_status, index_error)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(project_id, rel_path) DO UPDATE SET
+          ext = excluded.ext,
+          size = excluded.size,
+          mtime = excluded.mtime,
+          hash = excluded.hash,
+          index_status = excluded.index_status,
+          index_error = excluded.index_error
+      `).run(
+        `${projectId}:sync:${file.path}`,
+        projectId,
+        file.path,
+        file.ext ?? null,
+        file.size ?? null,
+        file.mtime ?? null,
+        file.hash ?? null,
+        file.indexStatus ?? 'pending',
+        file.indexError ?? null,
+      );
+      result.artifacts += 1;
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+
+  if (typeof packageData.rules === 'string') {
+    const stateDir = path.join(root, '.startnight');
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(path.join(stateDir, 'rules.md'), packageData.rules, 'utf8');
+    result.rulesWritten = true;
+  }
+
+  return result;
+}
