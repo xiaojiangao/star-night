@@ -11,7 +11,7 @@ v0.1 包含：
 - React 工作台、预览、划词、引用回跳、Trace
 - Memory / AgentRuntime / MessageBus / Interaction / Verifier
 - 单 Agent 与受控 Supervisor + Researcher + Reviewer
-- 多 Provider profile：Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek
+- 多 Provider profile：Mock / Ollama / DeepSeek 为 v0.1 承诺验证范围；Anthropic / OpenAI-compatible 为实验性接入，缺凭证时记 BLOCKED，不阻塞发布
 - 本地 FTS + 可选 embedding
 - 知识库集合、去重、版本、冲突、删除语义
 - 同步、局域网直连、所有权与交接
@@ -41,6 +41,7 @@ v0.1 **不做**：
 | Provider 密钥 | 不进日志/项目/同步/导出 | AES-256-GCM 本地加密；API 只返回掩码 |
 | 源文件同步 | 默认不同步 | 同步包只含元数据、引用与结果 |
 | 个人集合导出/同步 | 默认不导出 | v0.1 起默认只带项目集合；显式导出留给后续 |
+| 本地数据库备份 | 灾难恢复，不用于分享 | 含项目库与个人集合元数据；不含源文件、Provider 密钥；备份目录按敏感数据保护 |
 | 状态计数 | 项目与个人分开统计 | `counts.files/chunks` 只算项目；`counts.personalFiles/personalChunks` 单列 |
 | 局域网直连 | 默认关闭 | 仅 `npm run start:lan` 开启，Bearer 令牌 |
 | Docking | 默认无连接 | 需注册、验证、协商、授权 |
@@ -50,16 +51,18 @@ v0.1 **不做**：
 
 | 项 | 方法 | 通过标准 |
 |---|---|---|
-| 真实模型 | Ollama qwen / DeepSeek / Anthropic 各跑问答 | 回答、引用、验证、Trace 正常；失败可解释 |
+| 真实模型 | Mock / Ollama / DeepSeek 各跑问答；Anthropic / OpenAI 有凭证则测 | 承诺范围有成功 + 失败注入；回答、引用、验证、Trace 正常；失败可解释 |
 | 真实数据 | 用户自己的 1000+ 文件项目 | 索引完成、引用可回跳、无重复 chunk |
-| 大文件 | 1GB 产物分块传输 | 断点续传、hash 一致、无残留临时文件 |
+| 大文件 | 1GB 产物分块传输 | 断点续传、hash 一致；记录峰值 RSS 与并发/低内存表现 |
 | 语义检索 | bge-m3 实际安装 | 吞吐、首查延迟、召回质量有记录 |
 | 安装升级 | 干净 Windows | 安装、打开、升级、卸载、数据保留 |
-| 备份恢复 | 导出/导入 + 数据库备份 | 规则/记忆/会话/任务/引用可恢复 |
+| 备份恢复 | 数据库备份 + 新目录恢复 | 规则/记忆/会话/任务/引用可恢复；失败可回滚 |
+| 迁移回滚 | 构造迁移失败 | 回到迁移前版本，原数据可读，保留快照 |
 | 故障注入 | 断网、429、磁盘满、强杀 | 可恢复或明确降级，不丢数据 |
 | 可访问性 | 人工键盘/对比度检查 | 关键流程可完成 |
 
-> `npm test` 178/178 只证明测试覆盖范围内的行为通过，**不是独立验收**；真实模型、真实数据、安装升级必须另行记录。
+> `npm test` 通过只证明测试覆盖范围内的行为通过，**不是独立验收**；真实模型、真实数据、安装升级必须另行记录。
+> R1.1 四批独立验收见 `docs/V0_1_R1_1_PLAN.md`。Anthropic / OpenAI 缺凭证是 BLOCKED，不是实现失败。
 
 ## 4. 发布门禁（四道）
 
@@ -80,13 +83,16 @@ v0.1 **不做**：
 
 ## 5. 发布阻塞项
 
-1. 安装包（NSIS/MSI）、公共受信签名、自动更新
-   - 自签名开发证书与 `scripts/sign-release.ps1` 已落地；本机签名验证通过，但不能作为公开发布签名
-2. 数据库备份/恢复入口
-3. 1GB 传输与真实 bge-m3 报告
-4. 真实 Provider 失败注入与用户提示
-5. 清理 README / ACCEPTANCE 中滞后描述
-6. 完整 WCAG 人工审计
+1. 安装包（NSIS/MSI）、自动更新、自签名信任链
+   - 自签名开发证书与 `scripts/sign-release.ps1` 已落地；本机签名验证通过
+   - 公共 CA 签名**不是强制项**；但必须提供指纹校验、首次信任、证书更新、更新包签名验证与拒绝不可信更新
+2. 数据库备份/恢复与迁移回滚的真实环境证据
+   - 备份/校验/恢复/失败回滚代码与自动化测试已落地；真实项目与换机证据待补
+3. 真实 1000+ 文件项目与 bge-m3 报告
+4. 承诺 Provider（Mock/Ollama/DeepSeek）的失败注入与用户提示
+5. 大文件内存风险披露与处置决定（R1-08）
+6. 清理 README / ACCEPTANCE 中滞后描述
+7. 完整 WCAG 人工审计
 
 ## 6. 变更规则
 

@@ -2,8 +2,9 @@
 
 > 版本：v0.1.0  
 > 状态：**功能冻结，产品化验证中**  
-> 关联：`docs/V0_1_FREEZE.md`、`docs/ACCEPTANCE_TESTS.md`  
-> 规则：本清单是发布依据；`npm test` 通过不是发布完成的充分条件。
+> 关联：`docs/V0_1_FREEZE.md`、`docs/V0_1_R1_1_PLAN.md`、`docs/V0_1_BACKUP_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md`  
+> 规则：本清单是发布依据；`npm test` 通过不是发布完成的充分条件。  
+> R1 结论：**BLOCKED**。R1.1 按 A（数据安全）→ B（发布工程）→ C（真实数据/模型）→ D（故障/内存）分批独立验收。
 
 ## 0. 版本与范围确认
 
@@ -52,12 +53,13 @@ npm test
 npm run arch:lint
 npm run test:personal-collection
 npm run test:semantic
+npm run test:backup
 ```
 
 通过标准：
 
 - [x] 全部通过
-- [x] 178/178（本机测试，不代表真实环境验收）
+- [x] 183/183（本机测试，不代表真实环境验收）
 
 ## 2. 真实环境门禁（当前未通过）
 
@@ -65,21 +67,27 @@ npm run test:semantic
 
 | 检查项 | 状态 | 验收标准 / 证据 |
 |---|---|---|
-| 真实 Ollama 模型问答 | ⬜ | qwen 模型完成问答、引用、验证、Trace |
-| 真实 DeepSeek / Anthropic / OpenAI 兼容问答 | ⬜ | 每个 Provider 至少 1 次真实成功 + 1 次失败注入 |
+| 真实 Ollama 模型问答 | ✅ | qwen3:30b-a3b 完成问答、引用、验证、Trace（R1 证据） |
+| 真实 DeepSeek 问答 | ✅ | 真实 key 成功；无效 key 401；引用核验通过（R1 证据） |
+| Anthropic / OpenAI 兼容问答 | ⬜ BLOCKED | 无凭证；实验性接入，不属 v0.1 承诺强制验收；有凭证再补 |
 | 真实 1000+ 文件项目 | ⬜ | 用户真实目录；索引完成；引用可回跳；无重复 chunk |
-| bge-m3 实际安装与检索 | ⬜ | 吞吐、首查延迟、召回质量有记录 |
-| 1GB 产物分块传输 | ⬜ | 断点续传、hash 一致、无残留临时文件 |
+| bge-m3 实际安装与检索 | ⬜ | Ollama 无该模型；吞吐、首查延迟、召回质量待记录 |
+| 1GB 产物分块传输 | ✅ | 断点续传、hash 一致；峰值 RSS 见 R1-08 风险 |
 | 断网 / 429 / 超时 | ⬜ | 明确降级或重试，不丢数据 |
-| 磁盘满 / 强杀 / 数据库锁 | ⬜ | 可恢复或明确报错，不产生半写 |
-| 故障后重启 | ⬜ | Run / Job / ToolCall 状态一致，可续跑或对账 |
+| 磁盘满 / 强杀 / 数据库锁 | 🟡 | 索引 SIGKILL 恢复通过；磁盘满与数据库锁未测 |
+| 故障后重启 | 🟡 | 索引 Run/Job 恢复通过；其他状态待补 |
 
 已有证据只覆盖：
 
 - [x] 合成 1000 文件规模测试
 - [x] Mock / 注入 fetch 的 Provider 单元测试
 - [x] 1MB 级分块传输测试
-- [ ] 真实 1GB / 真实 bge-m3 / 真实模型矩阵
+- [x] 真实 Ollama / DeepSeek 成功与部分失败注入
+- [x] 真实 1GiB 传输与中断续传
+- [ ] 真实 1000+ 文件 / 真实 bge-m3 / Anthropic/OpenAI 凭证矩阵
+- [ ] 断网、429、超时、磁盘满、数据库锁的完整故障矩阵
+
+> R1-08：1GiB 传输峰值 RSS 随文件近似线性（256MB→337MB、512MB→601MB、1GB→1106MB，GC 后未明显释放）。已记录为风险，不在 R1.1-A 立即重构；R1.1-D 决定是否改流式读取/分批校验。
 
 ## 3. 数据安全门禁（当前未通过）
 
@@ -87,9 +95,10 @@ npm run test:semantic
 |---|---|---|
 | 全新 Windows 安装 | ⬜ | 干净机器安装并打开项目 |
 | 覆盖升级 | ⬜ | 旧版本数据保留；schema 迁移成功 |
-| 数据库备份 | ⬜ | 提供入口；备份文件可校验 |
-| 数据库恢复 | ⬜ | 恢复到新目录；规则 / 记忆 / 会话 / 任务 / 引用完整 |
-| 迁移失败回滚 | ⬜ | 失败不破坏原库；有可恢复备份 |
+| 数据库备份 | ✅ | UI / API / CLI 入口；`VACUUM INTO` 一致快照 + manifest + SHA-256；`tests/backup.test.mjs` |
+| 数据库恢复 | ✅ | 恢复到新目录；规则 / 记忆 / 会话 / 任务 / 引用 / 索引完整；失败回滚；`tests/backup.test.mjs` |
+| 迁移失败回滚 | ✅ | 迁移前快照；失败自动恢复；`tests/backup.test.mjs` 构造 v28→v29 失败 |
+| 真实项目备份/恢复证据 | ✅ | 210 文件 / 2016 chunks / 31 MB 快照；创建、校验、新目录恢复、篡改拒绝、迁移回滚、恢复失败回滚；`R1_EVIDENCE_20261114/06_R1_1/A_backup/` |
 | 卸载清理 | ⬜ | 应用文件清理；用户数据按选择保留 |
 | 同步包恢复 | ✅ | manifest / import 已有测试 |
 | 审计链校验 | ✅ | 启动校验、篡改可发现 |
@@ -102,13 +111,19 @@ npm run test:semantic
 | 自签名开发证书 | ✅ | `scripts/sign-release.ps1`；本机 `Valid` |
 | 自签名产物 | ✅ | portable + win-unpacked 已签名 |
 | 本机签名验证 | ✅ | `Get-AuthenticodeSignature` → `Valid` |
-| 公共受信签名 | ⬜ | 正式证书；其他机器无需手动信任 |
+| 自签名证书指纹 | ⬜ | 发布手册记录 SHA-256/指纹；用户可核对 |
+| 首次信任流程 | ⬜ | 陌生机器明确提示未受信；导入 `.cer` 后验证者正确 |
+| 证书更新流程 | ⬜ | 新旧指纹切换有提示；旧指纹不静默接受 |
+| 更新包签名验证 | ⬜ | 合法更新通过；未签名 / 篡改 / 错误指纹拒绝 |
+| 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
 | 安装包（NSIS/MSI） | ⬜ | 安装 / 卸载 / 覆盖安装 |
 | 自动更新 | ⬜ | stable / beta 通道；失败回滚 |
 | 版本信息 | ⬜ | 应用、安装包、CHANGELOG 一致 |
 | 变更记录 | ⬜ | `CHANGELOG.md` |
 | 构建产物 hash | ⬜ | 记录 SHA-256 |
 | 干净 Windows 安装验收 | ⬜ | 独立机器/虚拟机 |
+
+> **公共 CA 签名不是强制门禁**。v0.1 接受自签名，但必须完成指纹校验、首次信任、证书更新、更新包签名验证、拒绝不可信更新，并在其他机器验证导入证书后的安装/更新。
 
 签名命令：
 
@@ -119,7 +134,7 @@ Get-AuthenticodeSignature .\release\StartNight-0.1.0-portable.exe
 Get-FileHash .\release\StartNight-0.1.0-portable.exe -Algorithm SHA256
 ```
 
-> 自签名证书不是公共信任证书；其他机器需手动导入 `.startnight/certs/startnight-dev.cer`，不能作为公开发布签名。
+> 自签名证书不是公共信任证书；其他机器需手动导入 `.startnight/certs/startnight-dev.cer`。这是 v0.1 可接受的发布方式，但必须同时完成上表的首次信任、指纹与更新包签名验收。
 
 ## 5. 安全门禁
 
@@ -135,7 +150,7 @@ Get-FileHash .\release\StartNight-0.1.0-portable.exe -Algorithm SHA256
 | Kill switch | ✅ | 中止运行、撤销审批、取消索引 |
 | Docking 出站与 scope | ✅ | L2 确认、L3 拒绝、外部 data/untrusted |
 | 依赖审计 | ✅ | 运行时零依赖；仅开发依赖 |
-| 构建产物不含密钥 / `.startnight` | ⬜ | 发布前检查 asar/解包目录 |
+| 构建产物不含密钥 / `.startnight` | ✅ | R1 产物扫描未发现密钥与 `.startnight`；每次发布仍需重复 |
 
 ## 6. 文档与可访问性
 
@@ -185,7 +200,10 @@ Get-FileHash .\release\StartNight-0.1.0-portable.exe -Algorithm SHA256
 - Provider 工具调用协议未统一
 - 操作系统级划词未做；当前是剪贴板交接
 - OCR、旧版 XLS、复杂 Office 未覆盖
-- 自签名证书不是公共信任证书
+- 自签名证书不是公共信任证书；需按首次信任/指纹流程发布
 - Provider Key 不是 OS 凭据库级隔离
-- 真实 1GB / bge-m3 / 真实模型矩阵尚未留证
+- Anthropic / OpenAI-compatible 为实验性接入；缺凭证场景记 BLOCKED，不阻塞承诺范围
+- 1GiB 传输峰值 RSS 随文件近似线性增长，低内存机器表现与大文件流式优化待 R1.1-D
+- 真实 1000+ 文件 / bge-m3 尚未留证
 - 完整 WCAG 人工审计未做
+- 备份未加密、无自动定时策略；备份目录按敏感数据保护

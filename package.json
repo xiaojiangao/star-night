@@ -70,6 +70,7 @@
     "test:todos": "node --no-warnings --test tests/todos.test.mjs",
     "test:health": "node --no-warnings --test tests/health.test.mjs",
     "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs",
+    "test:backup": "node --no-warnings --test tests/backup.test.mjs tests/backup-api.test.mjs",
     "sign:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1",
     "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal"
   },

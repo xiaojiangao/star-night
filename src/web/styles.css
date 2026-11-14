@@ -1429,6 +1429,13 @@ html.reduce-motion *::after {
 }
 .sn-dialog-body .field { margin-bottom: 12px; }
 .sn-dialog-body .field > span { display: block; font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
+.sn-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.sn-dialog-body .field.sn-check {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 11px; color: var(--text-2);
+}
+.sn-dialog-body .field.sn-check input { margin-top: 2px; }
+.sn-dialog-body .field.sn-check > span { display: inline; margin: 0; }
 .sn-dialog-body .help-text { margin: 4px 0 0; }
 .sn-model-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; }
 .sn-dock-layout { display: grid; grid-template-columns: 220px 1fr; gap: 10px; margin-top: 8px; }

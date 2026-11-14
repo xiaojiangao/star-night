@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { verifyAuditChain } from './audit-log.js';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const SCHEMA = `
@@ -825,6 +825,54 @@ function migrate(db) {
   }
 }
 
+function schemaVersionOf(db) {
+  const table = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+  ).get();
+  if (!table) return 0;
+  return db.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations').get().version;
+}
+
+/**
+ * A schema upgrade must be recoverable. Before applying pending migrations,
+ * take an online snapshot with VACUUM INTO (safe with WAL). A failed upgrade
+ * restores that snapshot so the old application can still open the project.
+ */
+function migrateWithRollback(db, dbPath) {
+  const previousVersion = schemaVersionOf(db);
+  let snapshotPath = null;
+  if (previousVersion > 0 && previousVersion < SCHEMA_VERSION) {
+    snapshotPath = `${dbPath}.pre-migrate-${previousVersion}-${Date.now()}.db`;
+    db.exec(`VACUUM INTO '${snapshotPath.replace(/'/g, "''")}'`);
+  }
+  try {
+    migrate(db);
+    return { previousVersion, snapshotPath };
+  } catch (err) {
+    let rolledBack = false;
+    if (snapshotPath && existsSync(snapshotPath)) {
+      try {
+        db.close();
+      } catch {
+        // already closed
+      }
+      try {
+        rmSync(dbPath, { force: true });
+        rmSync(`${dbPath}-wal`, { force: true });
+        rmSync(`${dbPath}-shm`, { force: true });
+        copyFileSync(snapshotPath, dbPath);
+        rolledBack = true;
+      } catch {
+        // Keep the migration error; the snapshot remains on disk for manual repair.
+      }
+    }
+    err.migrationRolledBack = rolledBack;
+    err.migrationSnapshot = snapshotPath;
+    err.migrationFromVersion = previousVersion;
+    throw err;
+  }
+}
+
 /**
  * A process that starts against a database with "running" rows knows those
  * rows have no live worker behind them. Mark them interrupted so the UI does
@@ -882,6 +930,79 @@ function ensureProjectCollection(db, projectId, root) {
   `).run(projectId, projectId);
 }
 
+/**
+ * Read-only inspection for backup verification. Only db.js may use SQLite
+ * directly; callers receive plain metadata.
+ */
+export function inspectDatabaseFile(dbPath) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const integrity = db.prepare('PRAGMA integrity_check').get();
+    const schema = db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get();
+    const tables = [
+      'projects', 'files', 'chunks', 'chunk_vectors', 'memories', 'memory_events',
+      'runs', 'steps', 'agent_runs', 'agent_messages', 'clarifications',
+      'jobs', 'tool_calls', 'citations', 'audit_log',
+      'kb_collections', 'kb_sources', 'sync_ops', 'outbox_events',
+    ];
+    const counts = {};
+    for (const table of tables) {
+      try {
+        counts[table] = db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count;
+      } catch {
+        counts[table] = null;
+      }
+    }
+    return {
+      valid: integrity?.integrity_check === 'ok',
+      integrity: integrity?.integrity_check ?? 'unknown',
+      schemaVersion: schema?.version ?? null,
+      counts,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Rebind a restored database to a new project root. Used by the backup restore
+ * flow before openProject(); no other module may open SQLite directly.
+ */
+export function rebindProjectDatabase(dbPath, root) {
+  const resolvedRoot = path.resolve(root);
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('PRAGMA foreign_keys = ON;');
+    const project = db.prepare('SELECT id FROM projects LIMIT 1').get();
+    if (!project) throw new Error('备份数据库中没有项目记录。');
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE projects SET root = ?, name = ? WHERE id = ?')
+        .run(resolvedRoot, path.basename(resolvedRoot), project.id);
+      db.prepare(`
+        UPDATE kb_collections SET root = ?
+        WHERE project_id = ? AND kind = 'project'
+      `).run(resolvedRoot, project.id);
+      db.prepare(`
+        UPDATE kb_sources SET uri = ?
+        WHERE collection_id = ? AND type = 'folder'
+      `).run(resolvedRoot, project.id);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
+    }
+    migrateWithRollback(db, dbPath);
+    return project.id;
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // migration rollback may already have closed the connection
+    }
+  }
+}
+
 export function openProject(rootInput) {
   const root = path.resolve(rootInput);
   const stateDir = path.join(root, '.startnight');
@@ -891,7 +1012,7 @@ export function openProject(rootInput) {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
-  migrate(db);
+  migrateWithRollback(db, dbPath);
 
   const existing = db.prepare('SELECT id FROM projects WHERE root = ?').get(root);
   let projectId;

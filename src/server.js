@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,12 @@ import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { AuditLog, exportAuditLog } from './core/audit-log.js';
+import {
+  BackupError,
+  createProjectBackup,
+  restoreProjectBackup,
+  verifyProjectBackup,
+} from './core/backup-service.js';
 import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
@@ -1177,6 +1184,68 @@ function handleExport(url, res) {
     res.end(body);
   } finally {
     projects.release(project);
+  }
+}
+
+function rethrowBackupError(err) {
+  if (!(err instanceof BackupError)) throw err;
+  const status = ['OUTPUT_EXISTS', 'TARGET_EXISTS'].includes(err.code) ? 409 : 400;
+  throw new HttpError(status, err.message);
+}
+
+async function handleBackupCreate(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outputDir = path.resolve(
+    body.outputDir
+      || path.join(os.homedir(), 'StartNight Backups', `${path.basename(root)}-${stamp}`),
+  );
+  const project = projects.acquire(root);
+  try {
+    const result = createProjectBackup({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      outputDir,
+    });
+    return sendJson(res, 201, result);
+  } catch (err) {
+    return rethrowBackupError(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleBackupVerify(url, res) {
+  const backupDir = url.searchParams.get('dir') || url.searchParams.get('backupDir');
+  if (!backupDir) throw new HttpError(400, '缺少备份目录。');
+  try {
+    return sendJson(res, 200, verifyProjectBackup({ backupDir: path.resolve(backupDir) }));
+  } catch (err) {
+    return rethrowBackupError(err);
+  }
+}
+
+async function handleBackupRestore(url, req, res) {
+  const body = await readJson(req);
+  if (!body.backupDir) throw new HttpError(400, '缺少 backupDir。');
+  if (!body.targetRoot) throw new HttpError(400, '缺少 targetRoot。');
+  const targetRoot = path.resolve(body.targetRoot);
+  const targetKey = path.resolve(targetRoot).toLowerCase();
+  const active = projects.roots().some((root) => path.resolve(root).toLowerCase() === targetKey);
+  if (active) {
+    throw new HttpError(409, '目标项目正在使用中；请先关闭该项目或恢复到新目录。');
+  }
+  try {
+    const result = restoreProjectBackup({
+      backupDir: path.resolve(body.backupDir),
+      targetRoot,
+      force: body.force === true,
+    });
+    return sendJson(res, 200, result);
+  } catch (err) {
+    return rethrowBackupError(err);
   }
 }
 
@@ -2889,6 +2958,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/export') {
     return handleExport(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/backup') {
+    return handleBackupCreate(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/backup/verify') {
+    return handleBackupVerify(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/backup/restore') {
+    return handleBackupRestore(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/import') {
     return handleImport(url, req, res);

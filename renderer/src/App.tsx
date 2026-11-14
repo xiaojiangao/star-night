@@ -222,6 +222,14 @@ export default function App() {
   const [settingsModelHint, setSettingsModelHint] = useState('未检测');
   const [settingsEnv, setSettingsEnv] = useState('浏览器工作台');
   const [importBusy, setImportBusy] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [backupOutput, setBackupOutput] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [restoreDir, setRestoreDir] = useState('');
+  const [restoreTarget, setRestoreTarget] = useState('');
+  const [restoreForce, setRestoreForce] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [backupHint, setBackupHint] = useState('');
 
   const previewRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -229,6 +237,7 @@ export default function App() {
   const traceDialogRef = useRef<HTMLDialogElement>(null);
   const memoryDialogRef = useRef<HTMLDialogElement>(null);
   const rulesDialogRef = useRef<HTMLDialogElement>(null);
+  const backupDialogRef = useRef<HTMLDialogElement>(null);
   const settingsDialogRef = useRef<HTMLDialogElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const paletteInputRef = useRef<HTMLInputElement>(null);
@@ -1226,6 +1235,78 @@ export default function App() {
     }
   }
 
+  function openBackupDialog() {
+    setBackupOutput('');
+    setBackupHint('备份包含数据库、索引与规则，不包含源文件和 Provider 密钥。');
+    setBackupOpen(true);
+  }
+
+  async function createBackup() {
+    if (!root) {
+      pushToast('先打开一个项目', '', 'warn');
+      return;
+    }
+    setBackupBusy(true);
+    setBackupHint('正在生成一致性快照…');
+    try {
+      const data = await api<any>('/api/backup', {
+        method: 'POST',
+        body: JSON.stringify({ root, outputDir: backupOutput.trim() || undefined }),
+      });
+      setBackupOutput(data.outputDir);
+      setBackupHint(`备份完成：${data.outputDir}`);
+      pushToast('数据库备份完成', data.outputDir, 'success');
+    } catch (err) {
+      setBackupHint((err as Error).message);
+      pushToast('备份失败', (err as Error).message, 'warn');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function verifyBackup() {
+    if (!backupOutput.trim()) {
+      pushToast('缺少备份目录', '先创建备份或填写已有备份目录。', 'warn');
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const data = await api<any>(`/api/backup/verify?dir=${encodeURIComponent(backupOutput.trim())}`);
+      setBackupHint(`校验通过：${data.manifest?.project?.name || '项目'} · ${data.dbBytes} 字节`);
+      pushToast('备份校验通过', 'hash、完整性与计数一致。', 'success');
+    } catch (err) {
+      setBackupHint((err as Error).message);
+      pushToast('备份校验失败', (err as Error).message, 'warn');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function restoreBackup() {
+    if (!restoreDir.trim() || !restoreTarget.trim()) {
+      pushToast('缺少路径', '恢复需要备份目录与目标项目目录。', 'warn');
+      return;
+    }
+    setRestoreBusy(true);
+    try {
+      const data = await api<any>('/api/backup/restore', {
+        method: 'POST',
+        body: JSON.stringify({
+          backupDir: restoreDir.trim(),
+          targetRoot: restoreTarget.trim(),
+          force: restoreForce,
+        }),
+      });
+      setBackupHint(`恢复完成：${data.targetRoot}（源文件需重新索引）`);
+      pushToast('恢复到新目录完成', data.targetRoot, 'success');
+    } catch (err) {
+      setBackupHint((err as Error).message);
+      pushToast('恢复失败', (err as Error).message, 'warn');
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
   function openModelMenu(event: ReactMouseEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     setModelMenu({ open: true, x: Math.max(8, rect.right - 240), y: rect.bottom + 6 });
@@ -1339,6 +1420,11 @@ export default function App() {
   }, [rulesOpen]);
 
   useEffect(() => {
+    if (backupOpen) backupDialogRef.current?.showModal();
+    else backupDialogRef.current?.close();
+  }, [backupOpen]);
+
+  useEffect(() => {
     if (!root) return undefined;
     void loadTodos();
     const timer = setInterval(() => void loadTodos(), 60_000);
@@ -1449,6 +1535,7 @@ export default function App() {
     { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单', icon: 'download', run: () => exportData() },
     { id: 'export-md', title: '导出 Markdown 报告…', desc: '可直接打开阅读的 .md 文件', icon: 'download', run: () => exportMarkdown() },
     { id: 'import', title: '导入项目资料…', desc: '恢复规则与记忆', icon: 'download', run: () => importFileRef.current?.click() },
+    { id: 'backup', title: '数据库备份 / 恢复…', desc: '一致快照、校验、恢复到新目录', icon: 'download', run: () => openBackupDialog() },
     { id: 'settings', title: '设置', desc: '模型、存储与工具边界', icon: 'settings', run: () => openSettings() },
   ];
 
@@ -2848,6 +2935,50 @@ export default function App() {
         <div className="sn-dialog-foot">
           <button className="btn-ghost" type="button" onClick={() => setRulesOpen(false)}>取消</button>
           <button className="btn-primary" type="button" onClick={saveRules}>保存规则</button>
+        </div>
+      </dialog>
+
+      <dialog className="sn-dialog" id="backupDialog" aria-label="数据库备份与恢复" ref={backupDialogRef} onCancel={() => setBackupOpen(false)} onClose={() => setBackupOpen(false)}>
+        <div className="sn-dialog-head">
+          <strong>数据库备份 / 恢复</strong>
+          <button className="icon-btn" type="button" onClick={() => setBackupOpen(false)}><Icon name="x" /></button>
+        </div>
+        <div className="sn-dialog-body">
+          <div className="sn-provider-title">创建一致快照</div>
+          <label className="field">
+            <span>备份目录（留空使用 ~/StartNight Backups）</span>
+            <input className="input" value={backupOutput} onChange={(event) => setBackupOutput(event.target.value)}
+              placeholder="例如 D:\Backups\project-2026-11-14" />
+          </label>
+          <div className="sn-dialog-actions">
+            <button className="btn-primary" type="button" disabled={backupBusy} onClick={createBackup}>创建备份</button>
+            <button className="btn-ghost" type="button" disabled={backupBusy || !backupOutput.trim()} onClick={verifyBackup}>校验此备份</button>
+          </div>
+          <p className="help-text">
+            备份包含数据库、索引、记忆、任务、引用与规则；不包含源文件、Provider 密钥或外部个人集合源文件。
+          </p>
+          <div className="sn-provider-title">从备份恢复到新目录</div>
+          <label className="field">
+            <span>备份目录</span>
+            <input className="input" value={restoreDir} onChange={(event) => setRestoreDir(event.target.value)}
+              placeholder="包含 manifest.json 与 startnight.db 的目录" />
+          </label>
+          <label className="field">
+            <span>目标项目目录（不能是当前打开的项目）</span>
+            <input className="input" value={restoreTarget} onChange={(event) => setRestoreTarget(event.target.value)}
+              placeholder="例如 D:\Projects\restored-project" />
+          </label>
+          <label className="field sn-check">
+            <input type="checkbox" checked={restoreForce} onChange={(event) => setRestoreForce(event.target.checked)} />
+            <span>目标已有 .startnight 时替换（旧状态保留为 .startnight.before-restore-*）</span>
+          </label>
+          <div className="sn-dialog-actions">
+            <button className="btn-primary" type="button" disabled={restoreBusy} onClick={restoreBackup}>恢复到目标目录</button>
+          </div>
+          <p className="help-text" id="backupHint">{backupHint}</p>
+        </div>
+        <div className="sn-dialog-foot">
+          <button className="btn-ghost" type="button" onClick={() => setBackupOpen(false)}>关闭</button>
         </div>
       </dialog>
 

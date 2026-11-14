@@ -9,6 +9,11 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import {
+  createProjectBackup,
+  restoreProjectBackup,
+  verifyProjectBackup,
+} from './core/backup-service.js';
 import { checkFts5, closeProject, openProject } from './core/db.js';
 import { indexProject, listIndexedFiles } from './core/indexer.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
@@ -34,6 +39,9 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
   node src/cli.js memory import [文件夹] <记忆.jsonl>
   node src/cli.js export [文件夹] [--output 文件] [--no-runs] [--include-sensitive]
   node src/cli.js import [文件夹] <导出文件.json>
+  node src/cli.js backup [文件夹] [--output 备份目录]
+  node src/cli.js backup-verify <备份目录>
+  node src/cli.js restore <备份目录> <目标目录> [--force]
   node src/cli.js doctor
 
 说明：
@@ -60,6 +68,7 @@ function parseArgs(argv) {
     else if (arg === '--output') flags.output = argv[++i];
     else if (arg === '--no-runs') flags.noRuns = true;
     else if (arg === '--include-sensitive') flags.includeSensitive = true;
+    else if (arg === '--force') flags.force = true;
     else if (arg === '--limit') flags.limit = Number(argv[++i]);
     else if (arg === '--help' || arg === '-h') flags.help = true;
     else positionals.push(arg);
@@ -432,6 +441,61 @@ async function commandDoctor() {
   return 0;
 }
 
+async function commandBackup(positionals, flags) {
+  const root = resolveRoot(positionals[0]);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const outputDir = path.resolve(
+    flags.output
+      || `StartNight Backups/${path.basename(root)}-${stamp}`,
+  );
+  const project = openProject(root);
+  try {
+    const result = createProjectBackup({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      outputDir,
+    });
+    console.log(`备份完成：${result.outputDir}`);
+    console.log(`数据库计数：${JSON.stringify(result.manifest.counts)}`);
+    console.log(`校验：${result.verified ? '通过' : '未通过'}`);
+    console.log('说明：源文件、Provider 密钥与外部个人集合根目录不会写入备份。');
+    return 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandBackupVerify(positionals) {
+  if (!positionals[0]) {
+    console.error('缺少备份目录。示例：node src/cli.js backup-verify "StartNight Backups/my-project-..."');
+    return 2;
+  }
+  const result = verifyProjectBackup({ backupDir: path.resolve(positionals[0]) });
+  console.log(`备份有效：${result.manifest.project.name}`);
+  console.log(`Schema：${result.manifest.appSchemaVersion}；数据库 ${result.dbBytes} 字节`);
+  console.log(`数据库计数：${JSON.stringify(result.inspected.counts)}`);
+  return 0;
+}
+
+async function commandRestore(positionals, flags) {
+  const [backupDir, targetRoot] = positionals;
+  if (!backupDir || !targetRoot) {
+    console.error('用法：node src/cli.js restore <备份目录> <目标目录> [--force]');
+    return 2;
+  }
+  const result = restoreProjectBackup({
+    backupDir: path.resolve(backupDir),
+    targetRoot: path.resolve(targetRoot),
+    force: flags.force === true,
+  });
+  console.log(`恢复完成：${result.targetRoot}`);
+  console.log(`项目：${result.projectId}`);
+  console.log(`数据库计数：${JSON.stringify(result.counts)}`);
+  console.log('源文件未包含在备份中；请重新索引或同步缺失文件。');
+  return 0;
+}
+
 async function main() {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const command = positionals.shift();
@@ -446,6 +510,9 @@ async function main() {
     case 'memory': return commandMemory(positionals, flags);
     case 'export': return commandExport(positionals, flags);
     case 'import': return commandImport(positionals);
+    case 'backup': return commandBackup(positionals, flags);
+    case 'backup-verify': return commandBackupVerify(positionals);
+    case 'restore': return commandRestore(positionals, flags);
     case 'trace': return commandTrace(positionals);
     case 'doctor': return commandDoctor();
     default:
