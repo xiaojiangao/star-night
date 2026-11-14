@@ -24,6 +24,7 @@ export function detectClarification({
   confirmedHighRisk = false,
   clarifyAnswer = null,
   askedCount = 0,
+  fatigue = 0,
 } = {}) {
   const text = String(question ?? '').trim();
   if (!text || clarifyAnswer) return null;
@@ -58,6 +59,21 @@ export function detectClarification({
 
   const ambiguous = AMBIGUOUS.test(text) || (VAGUE.test(text) && !filePath && !quote);
   if (!ambiguous) return null;
+
+  // CLAR-08: after the user repeatedly accepts defaults for this class of
+  // question, stop interrupting and state the assumption instead.
+  if (fatigue >= 2) {
+    return {
+      id: `clarify-${randomUUID()}`,
+      kind: 'fatigued',
+      autoDefault: true,
+      originalQuestion: text,
+      question: '同类问题已多次采用默认，不再重复提问。',
+      options: [],
+      assumption: '按默认：按文档结构整理',
+      allowsDefault: true,
+    };
+  }
 
   // CLAR-02: if the rules already pin the format, don't ask.
   if (rules && KNOWN_HINT.test(rules) && /整理|总结|优化|处理/.test(text) && /整理|总结|优化|处理/.test(rules)) {

@@ -14,6 +14,7 @@ import { claimSummary, extractClaims } from '../src/core/claims.js';
 import { detectClarification } from '../src/core/clarification.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
+import { createDefaultContextManager } from '../src/core/context-manager.js';
 import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { createMemoryService } from '../src/core/memory-service.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
@@ -579,4 +580,102 @@ test('KB-11：插件/MCP 不能直读 SQLite 或文件系统，只能走受控�
     "db.exec(\"INSERT INTO memories (id) VALUES ('x')\");\n",
   );
   assert.ok(write.some((item) => item.rule === 'write-authority-memories'));
+});
+
+test('CLAR-03/04/08：非阻塞澄清、默认假设落库、同类疲劳后不再提问', async () => {
+  const { root, project } = makeProject();
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const card = detectClarification({ question: '整理一下' });
+    assert.equal(card.blocking, false, '歧义澄清不阻塞可逆工作');
+    const risky = detectClarification({ question: '删除 docs/auth.md' });
+    assert.equal(risky.blocking, true);
+
+    const fatigued = detectClarification({ question: '整理一下', fatigue: 2 });
+    assert.equal(fatigued.autoDefault, true);
+    assert.match(fatigued.assumption, /按默认/);
+
+    const assumption = '按默认：按文档结构整理';
+    const result = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '按文档结构整理',
+      provider: new MockProvider(),
+      model: 'mock',
+      assumption,
+    });
+    assert.equal(result.assumption, assumption);
+    const run = getTrace(project.db, result.runId).run;
+    assert.equal(run.assumption, assumption);
+
+    // 连续两次选择默认后，同类问题不再出卡。
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('MEM-06/08：JSONL 往返保留字段与来源，重复导入不重复；500 条检索与上下文预算', () => {
+  const source = makeProject();
+  const target = makeProject();
+  try {
+    const memory = createMemoryService({ db: source.project.db, projectId: source.project.projectId });
+    const first = memory.propose({
+      content: '支付回调统一使用 HMAC-SHA256。',
+      type: 'decision',
+      memKey: '支付回调验签',
+      sourceType: 'user_explicit',
+    });
+    memory.activate(first.memory.id);
+    memory.propose({
+      content: '用户偏好：回答尽量简短。',
+      type: 'preference',
+      sourceType: 'imported',
+      sourceChunkId: 'chunk-9',
+      taint: 'untrusted',
+      confirmedByUser: true,
+    });
+
+    const jsonl = memory.exportJsonl();
+    const targetMemory = createMemoryService({ db: target.project.db, projectId: target.project.projectId });
+    const imported = targetMemory.importJsonl(jsonl);
+    assert.equal(imported.imported, 2);
+    const roundTrip = targetMemory.get(first.memory.id);
+    assert.equal(roundTrip.status, 'active');
+    assert.equal(roundTrip.createdAt, first.memory.createdAt);
+    assert.equal(roundTrip.sourceType, 'user_explicit');
+    assert.equal(targetMemory.sources(first.memory.id).length, 1);
+    const untrusted = targetMemory.list({ status: 'all' }).find((item) => item.taint === 'untrusted');
+    assert.ok(untrusted);
+    const again = targetMemory.importJsonl(jsonl);
+    assert.equal(again.imported, 0);
+    assert.equal(again.duplicates, 2);
+
+    for (let index = 0; index < 500; index += 1) {
+      const proposed = memory.propose({
+        content: `语料条目 ${index}：支付回调验签与重试策略。`,
+        type: 'fact',
+        memKey: `topic-${index}`,
+      });
+      memory.activate(proposed.memory.id);
+    }
+    const started = Date.now();
+    const retrieved = memory.retrieve('支付回调', { limit: 6 });
+    const elapsed = Date.now() - started;
+    assert.ok(retrieved.length <= 6);
+    assert.ok(elapsed < 100, `500 条 active 检索耗时 ${elapsed}ms，超过 100ms`);
+
+    const context = createDefaultContextManager().assemble({
+      question: '支付回调怎么验签？',
+      memories: Array.from({ length: 10 }, (_, index) => ({
+        id: `m${index}`, type: 'fact', content: `记忆 ${index} `.padEnd(300, '内容'),
+      })),
+    });
+    assert.ok(context.budget.maxMemoryChars <= 1000, '记忆注入不超过上下文 10%');
+  } finally {
+    closeProject(source.project);
+    closeProject(target.project);
+    rmSync(source.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(target.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 });

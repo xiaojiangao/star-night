@@ -1496,6 +1496,7 @@ html.reduce-motion *::after {
 .sn-clarify-option:hover { border-color: var(--accent-border); color: var(--text-1); }
 .sn-clarify-option.recommended { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent); }
 
+.sn-assumption { margin: 6px 0 0; font-size: 10.5px; color: var(--yellow); }
 .sn-claims {
   margin-top: 8px; border: 1px solid var(--border-soft); border-radius: 8px;
   background: var(--bg-elev); overflow: hidden;

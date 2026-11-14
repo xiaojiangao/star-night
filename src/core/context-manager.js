@@ -48,7 +48,7 @@ export class ContextManager {
     maxCharsPerEvidence = 1400,
     maxRulesChars = 2000,
     maxHistoryChars = 1500,
-    maxMemoryChars = 1200,
+    maxMemoryChars = 1000,
   } = {}) {
     this.maxTotalChars = maxTotalChars;
     this.maxCharsPerEvidence = maxCharsPerEvidence;

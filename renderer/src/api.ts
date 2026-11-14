@@ -109,6 +109,7 @@ export interface AskResult {
   citations: Citation[];
   claims?: Claim[];
   claimSummary?: { confirmed: number; inferred: number; unknown: number };
+  assumption?: string | null;
   verification: { status: string; reasons?: string[] };
   evidence: Evidence[];
   model?: string;

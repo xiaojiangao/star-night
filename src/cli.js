@@ -31,6 +31,7 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
   node src/cli.js memory remember [文件夹] "内容" [--type decision] [--key 主题键]
   node src/cli.js memory forget [文件夹] <memoryId>
   node src/cli.js memory export [文件夹]
+  node src/cli.js memory import [文件夹] <记忆.jsonl>
   node src/cli.js export [文件夹] [--output 文件] [--no-runs] [--include-sensitive]
   node src/cli.js import [文件夹] <导出文件.json>
   node src/cli.js doctor
@@ -329,6 +330,17 @@ async function commandMemory(positionals, flags) {
 
     if (action === 'export') {
       console.log(memory.exportJsonl());
+      return 0;
+    }
+
+    if (action === 'import') {
+      const file = positionals[1];
+      if (!file) {
+        console.error('用法：node src/cli.js memory import [文件夹] <记忆.jsonl>');
+        return 2;
+      }
+      const result = memory.importJsonl(readFileSync(resolveRoot(file), 'utf8'));
+      console.log(`导入 ${result.imported} 条，跳过重复 ${result.duplicates} 条，拒绝 ${result.rejected} 条。`);
       return 0;
     }
 

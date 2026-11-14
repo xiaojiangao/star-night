@@ -272,6 +272,7 @@ export default function App() {
               runId: run.id,
               answer: run.answer,
               claims: run.claims || [],
+              assumption: run.assumption || null,
               verification: run.verification || { status: 'failed', reasons: [] },
               citations: [],
               evidence: [],
@@ -429,7 +430,13 @@ export default function App() {
   async function send(
     rawText: string,
     quoteArg: Quote | null = null,
-    clarifyArg: { clarifyAnswer?: string; confirmedHighRisk?: boolean; clarifyCount?: number } | null = null,
+    clarifyArg: {
+      clarifyAnswer?: string;
+      confirmedHighRisk?: boolean;
+      clarifyCount?: number;
+      clarifyDefault?: boolean;
+      assumption?: string;
+    } | null = null,
   ) {
     const text = rawText.trim();
     if ((!text && !quoteArg) || busyRef.current) return;
@@ -500,6 +507,8 @@ export default function App() {
     if (clarifyArg?.clarifyAnswer) payload.clarifyAnswer = clarifyArg.clarifyAnswer;
     if (clarifyArg?.confirmedHighRisk) payload.confirmedHighRisk = true;
     if (clarifyArg?.clarifyCount) payload.clarifyCount = clarifyArg.clarifyCount;
+    if (clarifyArg?.clarifyDefault) payload.clarifyDefault = true;
+    if (clarifyArg?.assumption) payload.assumption = clarifyArg.assumption;
 
     const updateAssistant = (patch: Partial<Message>) => {
       setMessages((prev) => prev.map((message) => (
@@ -551,6 +560,10 @@ export default function App() {
       clarifyAnswer: choice.id,
       confirmedHighRisk: choice.confirmHighRisk === true,
       clarifyCount: asked,
+      clarifyDefault: choice.default === true,
+      assumption: choice.default && card.kind === 'ambiguous'
+        ? `按默认：${choice.label}`
+        : undefined,
     });
   }
 
@@ -1198,6 +1211,7 @@ export default function App() {
             <span className={`verify-badge ${status}`}>{VERIFY_LABELS[status] || status}</span>
           </div>
           <div className="msg-body" dangerouslySetInnerHTML={{ __html: messageHtml(result) }} />
+          {result.assumption && <p className="sn-assumption">假设：{result.assumption}</p>}
           {(result.claims || []).length > 0 && (
             <details className="sn-claims">
               <summary>

@@ -554,6 +554,15 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 20,
+    up(db) {
+      ensureColumn(db, 'clarifications', 'kind', 'TEXT');
+      ensureColumn(db, 'clarifications', 'answered_choice', 'TEXT');
+      ensureColumn(db, 'clarifications', 'was_default', 'INTEGER DEFAULT 0');
+      ensureColumn(db, 'runs', 'assumption', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

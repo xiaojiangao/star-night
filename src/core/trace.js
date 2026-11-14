@@ -91,6 +91,7 @@ export function finishRun(db, {
   answer = null,
   verification = null,
   claims = null,
+  assumption = null,
 }) {
   const run = getRun(db, runId);
   if (!run) throw new Error(`找不到 Run：${runId}`);
@@ -101,9 +102,18 @@ export function finishRun(db, {
   }
   db.prepare(`
     UPDATE runs
-    SET status = ?, answer = ?, verification = ?, claims = ?, finished_at = ?
+    SET status = ?, answer = ?, verification = ?, claims = ?, assumption = ?,
+        finished_at = ?
     WHERE id = ? AND status = 'running'
-  `).run(status, answer, safeJson(verification), safeJson(claims), Date.now(), runId);
+  `).run(
+    status,
+    answer,
+    safeJson(verification),
+    safeJson(claims),
+    assumption,
+    Date.now(),
+    runId,
+  );
 }
 
 /** Reopen an interrupted/failed Run for checkpoint-based resume. */
@@ -114,7 +124,8 @@ export function reopenRun(db, runId) {
   db.prepare(`
     UPDATE runs
     SET status = 'running', resume_count = COALESCE(resume_count, 0) + 1,
-        answer = NULL, verification = NULL, claims = NULL, finished_at = NULL
+        answer = NULL, verification = NULL, claims = NULL, assumption = NULL,
+        finished_at = NULL
     WHERE id = ? AND status = ?
   `).run(runId, run.status);
   return getRun(db, runId);

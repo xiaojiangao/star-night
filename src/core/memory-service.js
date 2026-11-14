@@ -371,8 +371,82 @@ export class MemoryService {
       .map((memory) => JSON.stringify({
         schema_version: 1,
         ...memory,
+        sources: this.sources(memory.id),
       }))
       .join('\n');
+  }
+
+  /**
+   * MEM-06: JSONL round-trip preserves ids, status, timestamps and provenance.
+   * Re-importing the same file is a no-op rather than creating duplicates.
+   */
+  importJsonl(jsonl, { actor = 'import' } = {}) {
+    const lines = String(jsonl ?? '').split(/\r?\n/).filter((line) => line.trim());
+    const result = { imported: 0, duplicates: 0, rejected: 0 };
+    const insert = this.db.prepare(`
+      INSERT OR IGNORE INTO memories
+        (id, scope, project_id, chat_id, type, mem_key, content, structured,
+         confidence, importance, sensitivity, taint, status, source_type,
+         source_chunk_id, supersedes_id, version, last_used_at, use_count,
+         created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const line of lines) {
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch {
+        result.rejected += 1;
+        continue;
+      }
+      if (!record?.id || !record.content) {
+        result.rejected += 1;
+        continue;
+      }
+      if (this.db.prepare(
+        'SELECT 1 AS found FROM memories WHERE id = ? AND project_id = ?',
+      ).get(record.id, this.projectId)) {
+        result.duplicates += 1;
+        continue;
+      }
+      const now = Date.now();
+      const inserted = insert.run(
+        record.id,
+        record.scope ?? 'project',
+        this.projectId,
+        record.chatId ?? null,
+        record.type ?? 'fact',
+        record.memKey ?? null,
+        normalizeContent(record.content),
+        record.structured == null ? null : JSON.stringify(record.structured),
+        record.confidence ?? 0.8,
+        record.importance ?? 1,
+        record.sensitivity ?? 'normal',
+        record.taint ?? 'trusted',
+        record.status ?? 'proposed',
+        record.sourceType ?? 'imported',
+        record.sourceChunkId ?? null,
+        record.supersedesId ?? null,
+        record.version ?? 1,
+        record.lastUsedAt ?? null,
+        record.useCount ?? 0,
+        record.createdAt ?? now,
+        record.updatedAt ?? now,
+      );
+      if (!inserted.changes) {
+        result.duplicates += 1;
+        continue;
+      }
+      this._index(record.id, normalizeContent(record.content), record.memKey ?? '');
+      for (const source of Array.isArray(record.sources) ? record.sources : []) {
+        this._addSource(record.id, source.sourceType, source.sourceRef);
+      }
+      if (record.status === 'active') {
+        this._event(record.id, 'activate', actor, null, hash(record.content));
+      }
+      result.imported += 1;
+    }
+    return result;
   }
 
   _require(id) {

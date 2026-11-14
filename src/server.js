@@ -720,13 +720,22 @@ async function handleIndexCancel(url, req, res) {
   return sendJson(res, 200, { job: publicJob(job) });
 }
 
-async function handleAsk(url, req, res) {
-  const body = await readJson(req);
-  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
-  const question = String(body.question ?? '').trim();
-  if (!question) throw new HttpError(400, '问题不能为空。');
-
-  const clarification = detectClarification({
+function resolveClarification({ root, body, question }) {
+  let assumption = body.assumption ? String(body.assumption) : null;
+  let fatigue = 0;
+  if (!body.clarifyAnswer) {
+    const project = projects.acquire(root);
+    try {
+      fatigue = project.db.prepare(`
+        SELECT COUNT(*) AS count FROM clarifications
+        WHERE project_id = ? AND kind = 'ambiguous' AND status = 'answered'
+          AND was_default = 1
+      `).get(project.projectId).count;
+    } finally {
+      projects.release(project);
+    }
+  }
+  const card = detectClarification({
     question,
     rules: readRules(root),
     filePath: body.file ? String(body.file) : null,
@@ -734,38 +743,63 @@ async function handleAsk(url, req, res) {
     confirmedHighRisk: body.confirmedHighRisk === true,
     clarifyAnswer: body.clarifyAnswer ? String(body.clarifyAnswer) : null,
     askedCount: Number(body.clarifyCount) || 0,
+    fatigue,
   });
-  if (clarification) {
+  if (card?.autoDefault) {
+    return { card: null, assumption: assumption ?? card.assumption };
+  }
+  if (card) {
     const project = projects.acquire(root);
     try {
       project.db.prepare(`
         INSERT OR REPLACE INTO clarifications
-          (id, project_id, question, card, status, created_at)
-        VALUES (?, ?, ?, ?, 'pending', ?)
+          (id, project_id, question, card, kind, status, created_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?)
       `).run(
-        clarification.id,
+        card.id,
         project.projectId,
         question,
-        JSON.stringify(clarification),
+        JSON.stringify(card),
+        card.kind,
         Date.now(),
       );
     } finally {
       projects.release(project);
     }
-    return sendJson(res, 200, { clarify: clarification, runId: null });
+    return { card, assumption };
   }
   if (body.clarifyAnswer) {
     const project = projects.acquire(root);
     try {
       project.db.prepare(`
         UPDATE clarifications
-        SET status = 'answered', answered_at = ?
+        SET status = 'answered', answered_choice = ?, was_default = ?, answered_at = ?
         WHERE project_id = ? AND question = ? AND status = 'pending'
-      `).run(Date.now(), project.projectId, question);
+      `).run(
+        String(body.clarifyAnswer),
+        body.clarifyDefault === true ? 1 : 0,
+        Date.now(),
+        project.projectId,
+        question,
+      );
     } finally {
       projects.release(project);
     }
   }
+  return { card: null, assumption };
+}
+
+async function handleAsk(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+
+  const clarified = resolveClarification({ root, body, question });
+  if (clarified.card) {
+    return sendJson(res, 200, { clarify: clarified.card, runId: null });
+  }
+  const assumption = clarified.assumption;
 
   const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
@@ -836,6 +870,7 @@ async function handleAsk(url, req, res) {
       limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
       filePath,
       collections: Array.isArray(body.collections) ? body.collections : null,
+      assumption,
       systemRules: readRules(root),
       history,
       role: resolveRole(body.role),
@@ -856,46 +891,11 @@ async function handleAskStream(url, req, res) {
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
 
-  const clarification = detectClarification({
-    question,
-    rules: readRules(root),
-    filePath: body.file ? String(body.file) : null,
-    quote: body.quote ?? null,
-    confirmedHighRisk: body.confirmedHighRisk === true,
-    clarifyAnswer: body.clarifyAnswer ? String(body.clarifyAnswer) : null,
-    askedCount: Number(body.clarifyCount) || 0,
-  });
-  if (clarification) {
-    const project = projects.acquire(root);
-    try {
-      project.db.prepare(`
-        INSERT OR REPLACE INTO clarifications
-          (id, project_id, question, card, status, created_at)
-        VALUES (?, ?, ?, ?, 'pending', ?)
-      `).run(
-        clarification.id,
-        project.projectId,
-        question,
-        JSON.stringify(clarification),
-        Date.now(),
-      );
-    } finally {
-      projects.release(project);
-    }
-    return sendJson(res, 200, { clarify: clarification, runId: null });
+  const clarified = resolveClarification({ root, body, question });
+  if (clarified.card) {
+    return sendJson(res, 200, { clarify: clarified.card, runId: null });
   }
-  if (body.clarifyAnswer) {
-    const project = projects.acquire(root);
-    try {
-      project.db.prepare(`
-        UPDATE clarifications
-        SET status = 'answered', answered_at = ?
-        WHERE project_id = ? AND question = ? AND status = 'pending'
-      `).run(Date.now(), project.projectId, question);
-    } finally {
-      projects.release(project);
-    }
-  }
+  const assumption = clarified.assumption;
 
   const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
@@ -987,6 +987,7 @@ async function handleAskStream(url, req, res) {
         limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
         filePath,
         collections: Array.isArray(body.collections) ? body.collections : null,
+        assumption,
         systemRules: readRules(root),
         history,
         role: resolveRole(body.role),

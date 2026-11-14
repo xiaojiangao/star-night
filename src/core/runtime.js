@@ -100,6 +100,7 @@ export async function ask({
   onToken = null,
   signal = null,
   maxSteps = null,
+  assumption = null,
 }) {
   if (!provider) throw new Error('ask() 需要一个 provider（ollama 或 mock）。');
   const verifySpec = {
@@ -121,12 +122,14 @@ export async function ask({
 
   messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
-  const finishWithEvent = ({ status, answer, verification, claims = null, payload }) => {
+  const finishWithEvent = ({
+    status, answer, verification, claims = null, assumption: runAssumption = assumption, payload,
+  }) => {
     let committed = false;
     try {
       withTransaction(db, () => {
         finishRun(db, {
-          runId, status, answer, verification, claims,
+          runId, status, answer, verification, claims, assumption: runAssumption,
         });
         enqueueOutboxEvent(db, {
           projectId,
@@ -242,6 +245,7 @@ export async function ask({
         verification,
         claims,
         claimSummary: claimSummary(claims),
+        assumption,
         evidence: [],
         searched,
         memories: [],
@@ -358,6 +362,7 @@ export async function ask({
       verification,
       claims,
       claimSummary: claimSummary(claims),
+      assumption,
       evidence: publicEvidence(evidence),
       usage: generated.usage ?? null,
       searched,
@@ -399,6 +404,7 @@ export async function ask({
         verification,
         claims,
         claimSummary: claimSummary(claims),
+        assumption,
         evidence: [],
         searched,
         memories: [],

@@ -22,7 +22,8 @@ export class SessionService {
 
   recent({ limit = 10, since = 0 } = {}) {
     const rows = this.db.prepare(`
-      SELECT id, question, model, status, answer, verification, started_at, finished_at
+      SELECT id, question, model, status, answer, verification, claims, assumption,
+             started_at, finished_at
       FROM runs
       WHERE project_id = ? AND started_at >= ?
       ORDER BY started_at DESC
@@ -36,6 +37,8 @@ export class SessionService {
       status: row.status,
       answer: row.answer,
       verification: parseJson(row.verification),
+      claims: parseJson(row.claims),
+      assumption: row.assumption,
       startedAt: row.started_at,
       finishedAt: row.finished_at,
     }));
