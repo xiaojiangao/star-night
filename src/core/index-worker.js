@@ -1,35 +1,109 @@
 import { parentPort, workerData } from 'node:worker_threads';
 
-import { closeProject, openProject } from './db.js';
-import { indexProject } from './indexer.js';
+import {
+  classifyExt,
+  maxBytesFor,
+  parseContent,
+  readAndHashFile,
+  walkFiles,
+} from './indexer.js';
 
 /**
- * Indexing runs in a worker so the HTTP server (and therefore the UI) keeps
- * responding while a large folder is parsed. Progress is streamed back; the
- * worker owns its own SQLite connection for the duration of the job and closes
- * it *before* reporting completion, so the main thread never sees "done" while
- * the database file is still locked.
+ * Indexing runs in a worker, but the worker is a *parser only*: it never opens
+ * SQLite. Parsed files are sent to the main thread, which owns the single
+ * DatabaseWriter connection for the project (DBW-01).
  */
-const { root } = workerData;
-let project = null;
-let stats = null;
-let failure = null;
+const { root, manifest = [] } = workerData;
+const existingByRel = new Map(manifest.map((row) => [row.rel_path, row]));
+const seen = [];
+const stats = {
+  files: 0,
+  indexed: 0,
+  skipped: 0,
+  errors: 0,
+  removed: 0,
+  chunks: 0,
+  errorDetails: [],
+};
+const startedAt = Date.now();
 
-try {
-  project = openProject(root);
-  stats = indexProject({
-    db: project.db,
-    projectId: project.projectId,
-    root,
-    onProgress: (progress) => {
-      parentPort.postMessage({ type: 'progress', progress });
+const files = walkFiles(root);
+stats.files = files.length;
+
+const publicFile = (file) => ({
+  relPath: file.relPath,
+  ext: file.ext,
+  size: file.size,
+  mtime: file.mtime,
+});
+
+for (let index = 0; index < files.length; index += 1) {
+  const file = files[index];
+  seen.push(file.relPath);
+  const existing = existingByRel.get(file.relPath);
+  parentPort.postMessage({
+    type: 'progress',
+    progress: {
+      phase: 'index',
+      index: index + 1,
+      total: files.length,
+      file: file.relPath,
     },
   });
-} catch (err) {
-  failure = err.message;
-} finally {
-  if (project) closeProject(project);
+
+  const category = classifyExt(file.ext);
+  if (!category) {
+    stats.skipped += 1;
+    continue;
+  }
+
+  const maxBytes = maxBytesFor(category);
+  if (file.size > maxBytes) {
+    stats.skipped += 1;
+    parentPort.postMessage({
+      type: 'skipped',
+      file: publicFile(file),
+      error: `文件超过 ${Math.round(maxBytes / 1024 / 1024)}MB 上限`,
+    });
+    continue;
+  }
+
+  let hash = null;
+  try {
+    const read = readAndHashFile(file, { allowBinary: category === 'pdf' });
+    hash = read.hash;
+    if (existing && existing.hash === hash && existing.index_status === 'ready') {
+      stats.skipped += 1;
+      parentPort.postMessage({ type: 'skip', relPath: file.relPath });
+      continue;
+    }
+    const chunks = parseContent({
+      absPath: file.absPath,
+      category,
+      buffer: read.buffer,
+    });
+    stats.indexed += 1;
+    stats.chunks += chunks.length;
+    parentPort.postMessage({
+      type: 'indexed',
+      file: publicFile(file),
+      hash,
+      chunks,
+    });
+  } catch (err) {
+    stats.errors += 1;
+    stats.errorDetails.push({ file: file.relPath, error: err.message });
+    parentPort.postMessage({
+      type: 'parse-error',
+      file: publicFile(file),
+      hash,
+      error: err.message,
+    });
+  }
 }
 
-if (failure) parentPort.postMessage({ type: 'error', error: failure });
-else parentPort.postMessage({ type: 'done', stats });
+parentPort.postMessage({
+  type: 'done',
+  seen,
+  stats: { ...stats, durationMs: Date.now() - startedAt },
+});

@@ -15,13 +15,14 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
-import { closeProject, openProject } from './core/db.js';
+import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
+import { createProjectStore } from './core/project-store.js';
 import { createProjectWatcher } from './core/project-watcher.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
@@ -35,6 +36,7 @@ const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
 const modelRouter = createDefaultRouter();
 const roleRegistry = createRoleRegistry();
+const projects = createProjectStore();
 
 function resolveRole(value) {
   const role = String(value || 'query');
@@ -173,11 +175,9 @@ function reconcileStaleJobs(db, projectId, root) {
 }
 
 function closeJobDb(job) {
-  if (!job.db) return;
-  try {
-    job.db.close();
-  } catch {
-    // already closed
+  if (job.projectRef) {
+    projects.release(job.projectRef);
+    job.projectRef = null;
   }
   job.db = null;
 }
@@ -191,19 +191,32 @@ function startIndexJob(root, projectId = null) {
     root,
     state: 'running',
     progress: { index: 0, total: 0, file: null },
-    stats: null,
+    stats: {
+      files: 0,
+      indexed: 0,
+      skipped: 0,
+      errors: 0,
+      removed: 0,
+      chunks: 0,
+      durationMs: 0,
+      errorDetails: [],
+    },
     error: null,
     startedAt: Date.now(),
     finishedAt: null,
     projectId,
     dbId: null,
     db: null,
+    projectRef: null,
+    existingByRel: new Map(),
   };
   indexJobs.set(root, job);
 
+  let manifest = [];
   if (projectId) {
     try {
-      job.db = openProject(root).db;
+      job.projectRef = projects.acquire(root);
+      job.db = job.projectRef.db;
       const service = createJobService({ db: job.db, projectId });
       service.markStale();
       const created = service.create({
@@ -214,33 +227,145 @@ function startIndexJob(root, projectId = null) {
       });
       job.id = created.job.id;
       job.dbId = created.job.id;
+      manifest = existingManifest(job.db, projectId);
+      job.existingByRel = new Map(manifest.map((row) => [row.rel_path, row]));
     } catch {
-      job.db = null;
+      closeJobDb(job);
       job.dbId = null;
     }
   }
 
+  const failJob = (error) => {
+    if (job.state !== 'running') return;
+    job.state = 'error';
+    job.error = error;
+    job.finishedAt = Date.now();
+    try {
+      if (job.db && job.dbId) {
+        createJobService({ db: job.db, projectId: job.projectId })
+          .fail(job.dbId, { error });
+      }
+    } catch {
+      // Best-effort persistence.
+    }
+    closeJobDb(job);
+  };
+
   const worker = new Worker(new URL('./core/index-worker.js', import.meta.url), {
-    workerData: { root },
+    workerData: { root, manifest },
   });
   job.worker = worker;
 
   worker.on('message', (message) => {
     if (message.type === 'progress') {
-      // Progress stays in memory during the run: writing it from the main
-      // thread contends with the worker's per-file transactions (SQLITE_BUSY).
-      // The start/done/error rows are persisted instead.
       job.progress = message.progress;
+      job.stats.files = message.progress.total || job.stats.files;
       return;
     }
+
+    if (message.type === 'skip') {
+      job.stats.skipped += 1;
+      return;
+    }
+
+    if (message.type === 'skipped') {
+      job.stats.skipped += 1;
+      if (job.db && projectId) {
+        try {
+          writeSkippedFile({
+            db: job.db,
+            projectId,
+            file: message.file,
+            error: message.error,
+            existing: job.existingByRel.get(message.file.relPath),
+          });
+        } catch {
+          // A single file write failure must not abort the job.
+        }
+      }
+      return;
+    }
+
+    if (message.type === 'indexed') {
+      try {
+        if (job.db && projectId) {
+          writeParsedFile({
+            db: job.db,
+            projectId,
+            file: message.file,
+            hash: message.hash,
+            chunks: message.chunks,
+            existing: job.existingByRel.get(message.file.relPath),
+          });
+        }
+        job.stats.indexed += 1;
+        job.stats.chunks += message.chunks.length;
+        job.existingByRel.set(message.file.relPath, {
+          rel_path: message.file.relPath,
+          hash: message.hash,
+          index_status: 'ready',
+        });
+      } catch (err) {
+        job.stats.errors += 1;
+        job.stats.errorDetails.push({ file: message.file.relPath, error: err.message });
+        if (job.db && projectId) {
+          try {
+            writeParseError({
+              db: job.db,
+              projectId,
+              file: message.file,
+              hash: message.hash,
+              error: err.message,
+              existing: job.existingByRel.get(message.file.relPath),
+            });
+          } catch {
+            // Best-effort error marker.
+          }
+        }
+      }
+      return;
+    }
+
+    if (message.type === 'parse-error') {
+      job.stats.errors += 1;
+      job.stats.errorDetails.push({ file: message.file.relPath, error: message.error });
+      if (job.db && projectId) {
+        try {
+          writeParseError({
+            db: job.db,
+            projectId,
+            file: message.file,
+            hash: message.hash,
+            error: message.error,
+            existing: job.existingByRel.get(message.file.relPath),
+          });
+        } catch {
+          // Best-effort error marker.
+        }
+      }
+      return;
+    }
+
     if (message.type === 'done') {
-      job.state = 'done';
-      job.stats = message.stats;
+      job.stats = { ...message.stats };
+      job.stats.removed = 0;
+      if (job.db && projectId) {
+        try {
+          job.stats.removed = removeMissingFiles({
+            db: job.db,
+            projectId,
+            seen: new Set(message.seen),
+          });
+        } catch {
+          // Removal is best-effort; next index retries.
+        }
+      }
       job.progress = {
-        index: message.stats.files,
-        total: message.stats.files,
+        index: job.stats.files,
+        total: job.stats.files,
         file: null,
       };
+      job.state = 'done';
       job.finishedAt = Date.now();
       try {
         if (job.db && job.dbId) {
@@ -253,52 +378,16 @@ function startIndexJob(root, projectId = null) {
       closeJobDb(job);
       return;
     }
+
     if (message.type === 'error') {
-      job.state = 'error';
-      job.error = message.error;
-      job.finishedAt = Date.now();
-      try {
-        if (job.db && job.dbId) {
-          createJobService({ db: job.db, projectId: job.projectId })
-            .fail(job.dbId, { error: job.error });
-        }
-      } catch {
-        // Best-effort persistence.
-      }
-      closeJobDb(job);
+      failJob(message.error);
     }
   });
 
-  worker.on('error', (err) => {
-    if (job.state !== 'running') return;
-    job.state = 'error';
-    job.error = err.message;
-    job.finishedAt = Date.now();
-    try {
-      if (job.db && job.dbId) {
-        createJobService({ db: job.db, projectId: job.projectId })
-          .fail(job.dbId, { error: job.error });
-      }
-    } catch {
-      // Best-effort persistence.
-    }
-  });
+  worker.on('error', (err) => failJob(err.message));
 
   worker.on('exit', (code) => {
-    if (job.state === 'running') {
-      job.state = 'error';
-      job.error = `索引进程退出（code ${code}）`;
-      job.finishedAt = Date.now();
-      try {
-        if (job.db && job.dbId) {
-          createJobService({ db: job.db, projectId: job.projectId })
-            .fail(job.dbId, { error: job.error });
-        }
-      } catch {
-        // Best-effort persistence.
-      }
-    }
-    closeJobDb(job);
+    failJob(`索引进程退出（code ${code}）`);
   });
 
   return job;
@@ -453,21 +542,21 @@ function toolErrorToHttp(err) {
 
 async function handleStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     ensureWatcher(context, root, project.projectId);
     return sendJson(res, 200, summary(project.db, project.projectId, root, project.dbPath));
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 async function handleIndex(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   const projectId = project.projectId;
-  closeProject(project);
+  projects.release(project);
   ensureWatcher(context, root, projectId);
   const job = startIndexJob(root, projectId);
   return sendJson(res, 202, { job: publicJob(job) });
@@ -475,7 +564,7 @@ async function handleIndex(url, req, res, context) {
 
 function handleIndexStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     ensureWatcher(context, root, project.projectId);
     reconcileStaleJobs(project.db, project.projectId, root);
@@ -486,7 +575,7 @@ function handleIndexStatus(url, res, context) {
     const latest = latestIndexJob(project.db, project.projectId);
     return sendJson(res, 200, { root, job: latest ?? { state: 'idle' } });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -534,7 +623,7 @@ async function handleAsk(url, req, res) {
   }
   const { client: provider, model } = modelRouter.create(route);
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const indexing = ensureIndexed({
       db: project.db,
@@ -601,7 +690,7 @@ async function handleAsk(url, req, res) {
       model,
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -621,7 +710,7 @@ async function handleAskStream(url, req, res) {
   }
   const { client: provider, model } = modelRouter.create(route);
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const indexing = ensureIndexed({
       db: project.db,
@@ -713,7 +802,7 @@ async function handleAskStream(url, req, res) {
       if (!res.writableEnded) res.end();
     }
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -723,7 +812,7 @@ function handleSearch(url, res) {
   if (query.length < 2) throw new HttpError(400, '搜索词至少需要 2 个字符。');
   const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 10, 1), 30);
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const knowledge = createKnowledgeService({
       db: project.db,
@@ -741,13 +830,13 @@ function handleSearch(url, res) {
     }));
     return sendJson(res, 200, { root, query, results });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleExport(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const data = exportProject({
       db: project.db,
@@ -766,7 +855,7 @@ function handleExport(url, res) {
     });
     res.end(body);
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -778,7 +867,7 @@ async function handleImport(url, req, res) {
     throw new HttpError(400, '缺少导入包。');
   }
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     let result;
     try {
@@ -793,13 +882,13 @@ async function handleImport(url, req, res) {
     }
     return sendJson(res, 200, { ok: true, root, ...result });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleMemoryList(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const service = createMemoryService({
       db: project.db,
@@ -813,7 +902,7 @@ function handleMemoryList(url, res) {
       }),
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -850,7 +939,7 @@ async function handleRulesWrite(url, req, res) {
 async function handleMemoryWrite(url, req, res) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const service = createMemoryService({
       db: project.db,
@@ -898,13 +987,13 @@ async function handleMemoryWrite(url, req, res) {
     }
     throw err;
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleMemoryExport(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const service = createMemoryService({
       db: project.db,
@@ -912,7 +1001,7 @@ function handleMemoryExport(url, res) {
     });
     return sendText(res, 200, service.exportJsonl(), 'application/x-ndjson; charset=utf-8');
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -921,7 +1010,7 @@ function handleObservability(url, res) {
   const runId = url.searchParams.get('runId');
   if (!runId) throw new HttpError(400, '缺少 runId。');
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const trace = getTrace(project.db, runId);
     if (!trace) throw new HttpError(404, '找不到这次运行。');
@@ -976,14 +1065,14 @@ function handleObservability(url, res) {
       memories,
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleEvents(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const bus = createMessageBus({
       db: project.db,
@@ -995,13 +1084,13 @@ function handleEvents(url, res) {
     });
     return sendJson(res, 200, { root, runId: runId || null, events });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleSession(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const session = createSessionService({
       db: project.db,
@@ -1017,7 +1106,7 @@ function handleSession(url, res) {
       total: session.count(),
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -1025,13 +1114,13 @@ function handleTrace(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
   if (!runId) throw new HttpError(400, '缺少 runId。');
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const trace = getTrace(project.db, runId);
     if (!trace) throw new HttpError(404, '找不到这次运行。');
     return sendJson(res, 200, trace);
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -1040,7 +1129,7 @@ async function handleFile(url, res) {
   const relPath = url.searchParams.get('file');
   if (!relPath) throw new HttpError(400, '缺少文件路径。');
 
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const gateway = createToolGateway({
       db: project.db,
@@ -1081,13 +1170,13 @@ async function handleFile(url, res) {
       content: document.buffer.toString('utf8'),
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
 function handleTools(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = openProject(root);
+  const project = projects.acquire(root);
   try {
     const gateway = createToolGateway({
       db: project.db,
@@ -1106,7 +1195,7 @@ function handleTools(url, res) {
       },
     });
   } finally {
-    closeProject(project);
+    projects.release(project);
   }
 }
 
@@ -1275,6 +1364,9 @@ export function createServer({ watch = false, watchDebounceMs = 1200 } = {}) {
   server.on('close', () => {
     for (const watcher of context.watchers.values()) watcher.close();
     context.watchers.clear();
+    // Shared project handles are kept warm between requests. Closing the
+    // server releases the ones that are no longer in use.
+    projects.closeIdle();
   });
   return server;
 }

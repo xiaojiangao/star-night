@@ -91,6 +91,19 @@ const RULES = [
     allow: ['src/core/message-bus.js'],
     message: '总线事件写入必须经过 MessageBus。',
   },
+  {
+    name: 'worker-no-db',
+    pattern: /(?:openProject\s*\(|node:sqlite|DatabaseSync|from\s+['"][^'"]*core\/db\.js['"])/,
+    scope: (rel) => rel === 'src/core/index-worker.js',
+    allow: [],
+    message: '索引 Worker 只能解析，数据库写入必须回到主进程 DatabaseWriter。',
+  },
+  {
+    name: 'open-project-through-store',
+    pattern: /openProject\s*\(/,
+    allow: ['src/core/db.js', 'src/core/project-store.js', 'src/cli.js'],
+    message: '应用进程必须通过项目级 DatabaseWriter（project-store）打开数据库。',
+  },
 ];
 
 function toPosix(value) {

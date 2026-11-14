@@ -138,7 +138,7 @@ export function extractPdfPages(absPath) {
   return pages;
 }
 
-function extractChunks({ absPath, category, buffer }) {
+export function parseContent({ absPath, category, buffer }) {
   if (category === 'pdf') {
     const pages = extractPdfPages(absPath);
     const chunks = [];
@@ -241,15 +241,119 @@ function insertChunks(db, fileId, chunks) {
   }
 }
 
+export function maxBytesFor(category) {
+  return category === 'pdf' ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
+}
+
 /**
- * Index a folder into the project's SQLite database. Files whose hash did not
- * change are skipped; changed files have their old chunks replaced atomically;
- * files that disappeared have their rows removed.
+ * Read a file and hash it. The parse step is deliberately separate so indexing
+ * workers never need a database connection.
+ */
+export function readAndHashFile(file, { allowBinary = false } = {}) {
+  const buffer = readFileSync(file.absPath);
+  if (!allowBinary && buffer.includes(0)) {
+    throw new Error('文件看起来是二进制，已跳过。');
+  }
+  return {
+    buffer,
+    hash: createHash('sha256').update(buffer).digest('hex'),
+  };
+}
+
+export function existingManifest(db, projectId) {
+  return db.prepare(`
+    SELECT id, rel_path, hash, index_status
+    FROM files WHERE project_id = ?
+  `).all(projectId);
+}
+
+/** Write one parsed file on the main-thread DatabaseWriter connection. */
+export function writeParsedFile({
+  db, projectId, file, hash, chunks, existing,
+}) {
+  const fileId = upsertFile(db, projectId, file, {
+    hash,
+    status: 'indexing',
+    existing,
+  });
+  try {
+    db.exec('BEGIN');
+    deleteChunksForFile(db, fileId);
+    insertChunks(db, fileId, chunks);
+    db.prepare(`
+      UPDATE files SET index_status = 'ready', index_error = NULL WHERE id = ?
+    `).run(fileId);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore rollback failure
+    }
+    throw err;
+  }
+  return { fileId, chunkCount: chunks.length };
+}
+
+export function writeParseError({
+  db, projectId, file, hash = null, error, existing,
+}) {
+  const fileId = upsertFile(db, projectId, file, {
+    hash,
+    status: 'error',
+    error,
+    existing,
+  });
+  clearFileChunks(db, fileId);
+  db.prepare(`
+    UPDATE files SET index_status = 'error', index_error = ? WHERE id = ?
+  `).run(error, fileId);
+  return fileId;
+}
+
+export function writeSkippedFile({
+  db, projectId, file, error, existing,
+}) {
+  const fileId = upsertFile(db, projectId, file, {
+    hash: existing?.hash ?? null,
+    status: 'skipped',
+    error,
+    existing,
+  });
+  clearFileChunks(db, fileId);
+  return fileId;
+}
+
+export function removeMissingFiles({ db, projectId, seen }) {
+  const rows = db.prepare('SELECT id, rel_path FROM files WHERE project_id = ?').all(projectId);
+  let removed = 0;
+  for (const row of rows) {
+    if (seen.has(row.rel_path)) continue;
+    db.exec('BEGIN');
+    try {
+      deleteChunksForFile(db, row.id);
+      db.prepare('DELETE FROM files WHERE id = ?').run(row.id);
+      db.exec('COMMIT');
+      removed++;
+    } catch {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return removed;
+}
+
+/**
+ * Synchronous indexing path for CLI / tests. The HTTP server uses the worker
+ * parser plus the same write functions so the DB stays single-writer.
  */
 export function indexProject({ db, projectId, root, onProgress = () => {} }) {
   const started = Date.now();
   const files = walkFiles(root);
-  const existingRows = db.prepare('SELECT * FROM files WHERE project_id = ?').all(projectId);
+  const existingRows = existingManifest(db, projectId);
   const existingByRel = new Map(existingRows.map((row) => [row.rel_path, row]));
   const seen = new Set();
 
@@ -276,86 +380,43 @@ export function indexProject({ db, projectId, root, onProgress = () => {} }) {
       continue;
     }
 
-    const maxBytes = category === 'pdf' ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
+    const maxBytes = maxBytesFor(category);
     if (file.size > maxBytes) {
       stats.skipped++;
-      clearFileChunks(db, existing?.id);
-      upsertFile(db, projectId, file, {
-        hash: existing?.hash ?? null,
-        status: 'skipped',
+      writeSkippedFile({
+        db,
+        projectId,
+        file,
         error: `文件超过 ${Math.round(maxBytes / 1024 / 1024)}MB 上限`,
         existing,
       });
       continue;
     }
 
-    let buffer;
+    let hash = null;
     try {
-      buffer = readFileSync(file.absPath);
-    } catch (err) {
-      stats.errors++;
-      stats.errorDetails.push({ file: file.relPath, error: err.message });
-      clearFileChunks(db, existing?.id);
-      upsertFile(db, projectId, file, {
-        hash: existing?.hash ?? null,
-        status: 'error',
-        error: err.message,
-        existing,
-      });
-      continue;
-    }
-
-    const hash = createHash('sha256').update(buffer).digest('hex');
-    if (existing && existing.hash === hash && existing.index_status === 'ready') {
-      stats.skipped++;
-      continue;
-    }
-
-    const fileId = upsertFile(db, projectId, file, {
-      hash,
-      status: 'indexing',
-      existing,
-    });
-
-    try {
-      const chunks = extractChunks({ absPath: file.absPath, category, buffer });
-      db.exec('BEGIN');
-      try {
-        deleteChunksForFile(db, fileId);
-        insertChunks(db, fileId, chunks);
-        db.prepare(`
-          UPDATE files SET index_status = 'ready', index_error = NULL WHERE id = ?
-        `).run(fileId);
-        db.exec('COMMIT');
-      } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
+      const read = readAndHashFile(file, { allowBinary: category === 'pdf' });
+      hash = read.hash;
+      if (existing && existing.hash === hash && existing.index_status === 'ready') {
+        stats.skipped++;
+        continue;
       }
+      const chunks = parseContent({ absPath: file.absPath, category, buffer: read.buffer });
+      const written = writeParsedFile({
+        db, projectId, file, hash, chunks, existing,
+      });
       stats.indexed++;
-      stats.chunks += chunks.length;
+      stats.chunks += written.chunkCount;
     } catch (err) {
       stats.errors++;
       stats.errorDetails.push({ file: file.relPath, error: err.message });
-      clearFileChunks(db, fileId);
-      db.prepare(`
-        UPDATE files SET index_status = 'error', index_error = ? WHERE id = ?
-      `).run(err.message, fileId);
+      writeParseError({
+        db, projectId, file, hash, error: err.message, existing,
+      });
     }
   }
 
-  for (const row of existingRows) {
-    if (seen.has(row.rel_path)) continue;
-    db.exec('BEGIN');
-    try {
-      deleteChunksForFile(db, row.id);
-      db.prepare('DELETE FROM files WHERE id = ?').run(row.id);
-      db.exec('COMMIT');
-      stats.removed++;
-    } catch {
-      db.exec('ROLLBACK');
-    }
-  }
-
+  stats.removed = removeMissingFiles({ db, projectId, seen });
   stats.durationMs = Date.now() - started;
   onProgress({ phase: 'done', ...stats });
   return stats;

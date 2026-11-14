@@ -199,7 +199,7 @@
 | CTX-03 | 内容版本 | 文件内容变化导致旧选区 stale，不能静默使用 | L2/L4 | ✅ |
 | CTX-04 | 交接上下文 | 交接后目标按 contentHash 校验上下文；不一致标 stale | L3/L4 | 🟡 |
 | ROUTE-02 | 统一模型入口 | Agent / Verifier / Memory 不能自行初始化 Provider；L2 确认绑定范围与目标 | L2/L5 | 🟡 |
-| DBW-01 | 单写入口 | 全系统只有一个 DatabaseWriter；Worker / Sidecar 通过 IPC 写 | L2/L3 | 🟡 |
+| DBW-01 | 单写入口 | 全系统只有一个 DatabaseWriter；Worker / Sidecar 通过 IPC 写 | L2/L3 | ✅ |
 | DBW-02 | 写入尾延迟 | 交互写入优先；验收看排队延迟与尾延迟，不只看 SQLITE_BUSY | L3/L5 | 🟡 |
 | CLAIM-03 | Claim 类型 | Claim 区分 fact / inference / recommendation / prediction | L2/L5 | 🟡 |
 | CLAIM-04 | 推断标注 | 推断可 unverified 但必须标注；事实不得用 unverified 冒充 supported | L3/L5 | 🟡 |
@@ -374,7 +374,7 @@ npm run test:quality
 | M5 | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
 | M6（预留，不排期） | COL-01～09、COMM-01～12 仅做设计评审；不进入 v0.1 门禁，不承诺实现时间 |
 
-> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `architecture.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核、单 Agent、角色配置、任务图、架构与写入权威 lint、持久化消息总线、`verify_spec`、单次运行观测、状态权威与选区版本校验已落地；M0-A 门禁只剩 DBW-01 单写者，桌面安装包 / 签名仍未完成，因此整条门禁暂不标绿。
+> 2026-11-14：M0-A 门禁已全绿；垂直切片与门禁条目通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `architecture.test.mjs` / `state.test.mjs` / `jobs.test.mjs` / `dbw.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核、单 Agent、角色配置、任务图、架构与写入权威 lint、持久化消息总线、`verify_spec`、单次运行观测、状态权威、选区版本校验与单写者 DatabaseWriter 已落地。**M0-A 门禁（ARCH-01～06、ARCH-08/09、SEC-11/16、STATE-01、CTX-03、DBW-01、KB-01～04）已全绿**；桌面安装包 / 签名不属于门禁，仍未完成。
 
 ## 6. 验收证据
 
