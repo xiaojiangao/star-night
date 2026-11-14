@@ -3,7 +3,8 @@
 > 日期：2026-11-15  
 > 范围：只做 P0 最小闭环，不重构原有 RAG、不新增 Agent、不改 Schema。  
 > 前置：`docs/FILE_DISCOVERY_AUDIT.md`、`docs/FILE_RETRIEVAL_TEST_REPORT.md`  
-> 复测证据：`D:\AI workspace\R1_EVIDENCE_20261115\FILE-001\logs-accept\`
+> 复测证据：`D:\AI workspace\R1_EVIDENCE_20261115\FILE-001\logs-accept\`  
+交叉核对：`logs-accept/filesystem-index-crosscheck.json`（真实文件系统 10 个 / 索引登记 7 个 / md 4 / Word 2）
 
 ## 0. 结论
 
