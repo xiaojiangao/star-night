@@ -13,10 +13,12 @@ import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
+import { verifyHandoffSignature } from '../src/core/handoff-envelope.js';
 import { createMemoryService } from '../src/core/memory-service.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
 import { OwnershipError, OwnershipService } from '../src/core/ownership-service.js';
+import { decryptSyncPackage, encryptSyncPackage, revokeSyncDevice } from '../src/core/sync-service.js';
 import { ToolDeniedError, createToolGateway } from '../src/core/tool-gateway.js';
 import { exportProject, importProject } from '../src/core/transfer-service.js';
 
@@ -323,6 +325,61 @@ test('HO-02/05/06/08/14：交接信封完整、审批不继承、副作用不重
       ).get(target.project.projectId).count,
       0,
       '目标端不能继承审批或重放已完成副作用',
+    );
+  } finally {
+    cleanup(source);
+    cleanup(target);
+  }
+});
+
+test('HO-12：交接签名、过期/吊销与可选加密', async () => {
+  const source = makeProject('handoff-sec-src');
+  const target = makeProject('handoff-sec-dst');
+  try {
+    const ownership = new OwnershipService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    ownership.acquire({ deviceId: 'device-a', ttlMs: 60_000 });
+    const handoff = ownership.prepareHandoff({
+      deviceId: 'device-a',
+      token: 1,
+      targetDeviceId: 'device-b',
+    });
+    const pkg = exportProject({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      includeRuns: false,
+      handoff,
+    });
+    assert.ok(pkg.envelope.signature);
+    assert.equal(
+      verifyHandoffSignature(pkg.envelope, handoff.ticketToken),
+      true,
+    );
+    const tampered = {
+      ...pkg.envelope,
+      briefing: { ...pkg.envelope.briefing, project: 'tampered' },
+    };
+    assert.equal(verifyHandoffSignature(tampered, handoff.ticketToken), false);
+    assert.doesNotMatch(JSON.stringify(pkg), /sk-[A-Za-z0-9_-]{16,}/);
+
+    const envelope = encryptSyncPackage(pkg, 'handoff-pass');
+    assert.doesNotMatch(JSON.stringify(envelope), /envelope|signature/);
+    assert.equal(decryptSyncPackage(envelope, 'handoff-pass').handoff.ticketId, handoff.ticketId);
+
+    revokeSyncDevice({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      deviceId: 'device-b',
+    });
+    assert.throws(
+      () => new OwnershipService({
+        db: target.project.db,
+        projectId: target.project.projectId,
+      }).acceptHandoff({ handoff, deviceId: 'device-b' }),
+      (err) => err instanceof OwnershipError && err.code === 'DEVICE_REVOKED',
     );
   } finally {
     cleanup(source);

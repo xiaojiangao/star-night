@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,6 +27,12 @@ import {
   markSyncTombstone,
   revokeSyncDevice,
 } from '../src/core/sync-service.js';
+import {
+  completeSyncTransfer,
+  putSyncChunk,
+  resumeSyncTransfer,
+  startSyncTransfer,
+} from '../src/core/sync-transfer.js';
 
 function makeProject(prefix) {
   const root = mkdtempSync(path.join(os.tmpdir(), `startnight-${prefix}-`));
@@ -361,5 +369,75 @@ test('SYNC-08/11/12：删除不复活、同步包加密、吊销设备拒绝导�
   } finally {
     cleanup(source);
     cleanup(target);
+  }
+});
+
+test('SYNC-13：分块传输可断点续传，整包 hash 校验失败删除临时文件', async () => {
+  const source = makeProject('sync13');
+  const outRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-transfer-'));
+  try {
+    const data = Buffer.alloc(1024 * 1024 + 123, 'a');
+    for (let index = 0; index < data.length; index += 1) {
+      data[index] = index % 251;
+    }
+    const hash = createHash('sha256').update(data).digest('hex');
+    const transfer = startSyncTransfer({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      filename: 'artifact.bin',
+      totalSize: data.length,
+      chunkSize: 256 * 1024,
+      hash,
+    });
+    assert.equal(transfer.totalChunks, 5);
+
+    // 模拟断线：先传 0/2/4，再查询缺失的 1/3。
+    for (const index of [0, 2, 4]) {
+      putSyncChunk({
+        db: source.project.db,
+        transferId: transfer.id,
+        index,
+        data: data.subarray(index * transfer.chunkSize, Math.min(data.length, (index + 1) * transfer.chunkSize)),
+      });
+    }
+    const resume = resumeSyncTransfer({ db: source.project.db, transferId: transfer.id });
+    assert.deepEqual(resume.missing, [1, 3]);
+    for (const index of resume.missing) {
+      putSyncChunk({
+        db: source.project.db,
+        transferId: transfer.id,
+        index,
+        data: data.subarray(index * transfer.chunkSize, Math.min(data.length, (index + 1) * transfer.chunkSize)),
+      });
+    }
+    assert.deepEqual(
+      resumeSyncTransfer({ db: source.project.db, transferId: transfer.id }).missing,
+      [],
+    );
+
+    const outputPath = path.join(outRoot, 'artifact.bin');
+    assert.throws(
+      () => completeSyncTransfer({
+        db: source.project.db,
+        transferId: transfer.id,
+        outputPath,
+        expectedHash: '0'.repeat(64),
+      }),
+      /hash 校验失败/,
+    );
+    assert.equal(existsSync(outputPath), false, 'hash 失败必须删除临时文件');
+
+    const done = completeSyncTransfer({
+      db: source.project.db,
+      transferId: transfer.id,
+      outputPath,
+      expectedHash: hash,
+    });
+    assert.equal(done.size, data.length);
+    assert.equal(done.hash, hash);
+    assert.equal(readFileSync(outputPath).equals(data), true);
+  } finally {
+    cleanup(source);
+    rmSync(outRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

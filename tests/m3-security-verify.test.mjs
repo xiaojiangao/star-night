@@ -312,3 +312,49 @@ test('SEC-07：插件清单必须固定 hash 与白名单权限，禁止静默�
     /不能申请/,
   );
 });
+
+test('SEC-12：工具超时、结果 schema 与并发上限', async () => {
+  const { root, project } = makeProject();
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      timeoutMs: 10,
+      maxConcurrent: 1,
+    });
+    gateway._run = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { path: 'docs/a.md' };
+    };
+    await assert.rejects(
+      () => gateway.execute('file.read', { path: 'docs/a.md' }),
+      (err) => err.code === 'TOOL_TIMEOUT',
+    );
+
+    gateway.timeoutMs = 1000;
+    let active = 0;
+    let maxActive = 0;
+    gateway._run = async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      active -= 1;
+      return { path: 'docs/a.md' };
+    };
+    await Promise.all([
+      gateway.execute('file.read', { path: 'docs/a.md' }),
+      gateway.execute('file.read', { path: 'docs/a.md' }),
+    ]);
+    assert.equal(maxActive, 1, '工具并发不能超过 maxConcurrent');
+
+    gateway._run = async () => ({});
+    await assert.rejects(
+      () => gateway.execute('file.read', { path: 'docs/a.md' }),
+      (err) => err.code === 'TOOL_RESULT_SCHEMA',
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

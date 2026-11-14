@@ -235,6 +235,12 @@ export class OwnershipService {
     if (handoff.targetDeviceId !== deviceId) {
       throw new OwnershipError('TICKET_TARGET', '这个交接包不是给当前设备的。');
     }
+    const revoked = this.db.prepare(`
+      SELECT status FROM sync_devices WHERE project_id = ? AND device_id = ?
+    `).get(this.projectId, deviceId);
+    if (revoked?.status === 'revoked') {
+      throw new OwnershipError('DEVICE_REVOKED', '目标设备已被吊销，不能接受交接。');
+    }
     const existing = this.db.prepare(
       'SELECT * FROM transfer_tickets WHERE id = ? AND project_id = ?',
     ).get(handoff.ticketId, this.projectId);

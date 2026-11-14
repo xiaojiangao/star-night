@@ -46,7 +46,7 @@
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **142/142 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 17 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **145/145 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -144,7 +144,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。剩余：KB-03 1000 文件全量抽检、语义向量升级；SYNC-13 大文件续传、HO-12 交接加密/签名、SEC-12 工具输出边界。M3 其余项已收口。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**（含 SYNC-13 分块续传、HO-12 交接签名/加密/吊销、SEC-12 工具超时/并发/schema）。后续主线：M4 三 Provider、外部工具/Agent 对接、Docking、UX；以及 KB-03 1000 文件全量抽检、语义向量升级。
 
 ## 尚未完成 / 有意不做
 

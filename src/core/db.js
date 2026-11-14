@@ -666,6 +666,34 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 26,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_transfers (
+          id           TEXT PRIMARY KEY,
+          project_id   TEXT NOT NULL,
+          kind         TEXT NOT NULL,
+          filename     TEXT,
+          total_size   INTEGER NOT NULL,
+          chunk_size   INTEGER NOT NULL,
+          total_chunks INTEGER NOT NULL,
+          hash         TEXT,
+          status       TEXT NOT NULL DEFAULT 'pending',
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sync_transfer_chunks (
+          transfer_id TEXT NOT NULL,
+          chunk_index INTEGER NOT NULL,
+          data        BLOB NOT NULL,
+          hash        TEXT NOT NULL,
+          created_at  INTEGER NOT NULL,
+          PRIMARY KEY (transfer_id, chunk_index)
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

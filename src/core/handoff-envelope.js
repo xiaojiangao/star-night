@@ -1,9 +1,37 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 function hash(value) {
   return createHash('sha256').update(String(value ?? '')).digest('hex');
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, canonical(value[key])]),
+    );
+  }
+  return value;
+}
+
+function signingPayload(envelope) {
+  const { signature, ...rest } = envelope;
+  return JSON.stringify(canonical(rest));
+}
+
+export function signHandoffEnvelope(envelope, key) {
+  if (!key) throw new Error('交接签名需要 ticket 令牌。');
+  return createHmac('sha256', String(key)).update(signingPayload(envelope)).digest('hex');
+}
+
+export function verifyHandoffSignature(envelope, key) {
+  if (!envelope?.signature || !key) return false;
+  const expected = signHandoffEnvelope(envelope, key);
+  const left = Buffer.from(String(envelope.signature), 'hex');
+  const right = Buffer.from(expected, 'hex');
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 /**

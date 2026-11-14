@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { buildHandoffEnvelope } from './handoff-envelope.js';
+import { buildHandoffEnvelope, signHandoffEnvelope } from './handoff-envelope.js';
 import { listIndexedFiles } from './indexer.js';
 import { createMemoryService } from './memory-service.js';
 import { getTrace, listRuns } from './trace.js';
@@ -161,6 +161,12 @@ function memoryForExport(memory) {
  * run traces and a document manifest. Source files are not copied; the index is
  * rebuildable from the folder. Absolute paths and credentials never leave.
  */
+function signHandoffPackage({ db, projectId, root, handoff }) {
+  const envelope = buildHandoffEnvelope({ db, projectId, root, handoff });
+  envelope.signature = signHandoffEnvelope(envelope, handoff.ticketToken);
+  return envelope;
+}
+
 export function exportProject({
   db,
   projectId,
@@ -238,7 +244,7 @@ export function exportProject({
     },
     sensitiveExcluded,
     handoff,
-    envelope: handoff ? buildHandoffEnvelope({
+    envelope: handoff ? signHandoffPackage({
       db, projectId, root, handoff,
     }) : null,
   };

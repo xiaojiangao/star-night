@@ -16,6 +16,7 @@ import { Worker } from 'node:worker_threads';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { AuditLog, exportAuditLog } from './core/audit-log.js';
+import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -35,6 +36,13 @@ import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import {
+  SyncTransferError,
+  completeSyncTransfer,
+  putSyncChunk,
+  resumeSyncTransfer,
+  startSyncTransfer,
+} from './core/sync-transfer.js';
 import {
   SyncError,
   decryptSyncPackage,
@@ -1100,7 +1108,15 @@ function handleExport(url, res) {
 async function handleImport(url, req, res) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
-  const packageData = body.package ?? body.data;
+  let packageData = body.package ?? body.data;
+  if (packageData?.kind === 'startnight.sync.encrypted') {
+    try {
+      packageData = decryptSyncPackage(packageData, body.passphrase);
+    } catch (err) {
+      if (err instanceof SyncError) throw new HttpError(400, err.message);
+      throw err;
+    }
+  }
   if (!packageData || typeof packageData !== 'object') {
     throw new HttpError(400, '缺少导入包。');
   }
@@ -1111,6 +1127,12 @@ async function handleImport(url, req, res) {
     if (packageData.handoff) {
       const deviceId = String(body.deviceId || '');
       if (!deviceId) throw new HttpError(400, '交接包导入需要 deviceId。');
+      if (
+        packageData.envelope
+        && !verifyHandoffSignature(packageData.envelope, packageData.handoff.ticketToken)
+      ) {
+        throw new HttpError(400, '交接包签名校验失败，内容可能被修改。');
+      }
       try {
         ownershipResult = ownershipFor(project).acceptHandoff({
           handoff: packageData.handoff,
@@ -1471,7 +1493,9 @@ async function handleHandoffExport(url, req, res) {
       includeSensitive: body.includeSensitive === true,
       handoff,
     });
-    return sendJson(res, 200, packageData);
+    return sendJson(res, 200, body.passphrase
+      ? encryptSyncPackage(packageData, body.passphrase)
+      : packageData);
   } catch (err) {
     throw ownershipErrorToHttp(err);
   } finally {
@@ -1541,6 +1565,99 @@ async function handleKill(req, res) {
     cancelledIndexJobs: indexCancelled,
     revokedApprovals: approvalsRevoked,
   });
+}
+
+async function handleSyncTransferStart(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = startSyncTransfer({
+      db: project.db,
+      projectId: project.projectId,
+      kind: body.kind || 'artifact',
+      filename: body.filename || null,
+      totalSize: body.totalSize,
+      chunkSize: body.chunkSize,
+      hash: body.hash || null,
+    });
+    new AuditLog({ db: project.db, projectId: project.projectId })
+      .append('sync.transfer-start', { transferId: result.id, totalSize: result.totalSize });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof SyncTransferError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncTransferChunk(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = putSyncChunk({
+      db: project.db,
+      transferId: String(body.transferId || ''),
+      index: body.index,
+      data: Buffer.from(String(body.data || ''), 'base64'),
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof SyncTransferError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleSyncTransferStatus(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const transferId = url.searchParams.get('transferId');
+  if (!transferId) throw new HttpError(400, '缺少 transferId。');
+  const project = projects.acquire(root);
+  try {
+    return sendJson(res, 200, {
+      root,
+      ...resumeSyncTransfer({ db: project.db, transferId }),
+    });
+  } catch (err) {
+    if (err instanceof SyncTransferError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleSyncTransferComplete(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const transferId = String(body.transferId || '');
+    const outputPath = path.resolve(
+      body.outputPath || path.join(root, '.startnight', 'incoming', `${transferId}.bin`),
+    );
+    const relative = path.relative(root, outputPath);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw new HttpError(400, '输出路径必须位于项目目录内。');
+    }
+    const result = completeSyncTransfer({
+      db: project.db,
+      transferId,
+      outputPath,
+      expectedHash: body.expectedHash || null,
+    });
+    new AuditLog({ db: project.db, projectId: project.projectId })
+      .append('sync.transfer-complete', { transferId, size: result.size, hash: result.hash });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof SyncTransferError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
 }
 
 async function handleSyncEncrypt(url, req, res) {
@@ -2165,6 +2282,18 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/transfer/start') {
+    return handleSyncTransferStart(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/transfer/chunk') {
+    return handleSyncTransferChunk(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/sync/transfer/status') {
+    return handleSyncTransferStatus(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/sync/transfer/complete') {
+    return handleSyncTransferComplete(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/sync/encrypt') {
     return handleSyncEncrypt(url, req, res);

@@ -174,6 +174,9 @@ export class ToolGateway {
     maxReadBytes = MAX_READ_BYTES,
     maxPdfBytes = 50 * 1024 * 1024,
     approvalTtlMs = APPROVAL_TTL_MS,
+    timeoutMs = 30_000,
+    maxConcurrent = 4,
+    maxResultBytes = 10 * 1024 * 1024,
   }) {
     if (!db) throw new Error('ToolGateway 需要数据库连接。');
     this.db = db;
@@ -195,6 +198,11 @@ export class ToolGateway {
     this.maxReadBytes = maxReadBytes;
     this.maxPdfBytes = maxPdfBytes;
     this.approvalTtlMs = approvalTtlMs;
+    this.timeoutMs = timeoutMs;
+    this.maxConcurrent = Math.max(1, maxConcurrent);
+    this.maxResultBytes = maxResultBytes;
+    this.activeTools = 0;
+    this.toolWaiters = [];
   }
 
   listTools() {
@@ -326,8 +334,13 @@ export class ToolGateway {
       startedAt,
     });
 
+    const releaseSlot = await this._acquireSlot();
     try {
-      const result = await this._run(tool, args, absolute);
+      const result = await this._withTimeout(
+        () => this._run(tool, args, absolute),
+        this.timeoutMs,
+      );
+      this._validateResult(tool, result);
       const durationMs = Date.now() - startedAt;
       this._finish(callId, {
         status: 'succeeded',
@@ -362,7 +375,61 @@ export class ToolGateway {
         durationMs: Date.now() - startedAt,
       });
       throw err;
+    } finally {
+      releaseSlot();
     }
+  }
+
+  _acquireSlot() {
+    if (this.activeTools < this.maxConcurrent) {
+      this.activeTools += 1;
+      return Promise.resolve(() => this._releaseSlot());
+    }
+    return new Promise((resolve) => {
+      this.toolWaiters.push(() => {
+        this.activeTools += 1;
+        resolve(() => this._releaseSlot());
+      });
+    });
+  }
+
+  _releaseSlot() {
+    this.activeTools = Math.max(0, this.activeTools - 1);
+    const next = this.toolWaiters.shift();
+    if (next) next();
+  }
+
+  async _withTimeout(fn, timeoutMs) {
+    if (!timeoutMs) return fn();
+    let timer = null;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(fn),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new ToolError('TOOL_TIMEOUT', `工具执行超过 ${timeoutMs}ms。`)),
+            timeoutMs,
+          );
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  _validateResult(tool, result) {
+    const serialized = JSON.stringify(this._resultDigest(result));
+    if (Buffer.byteLength(serialized, 'utf8') > this.maxResultBytes) {
+      throw new ToolError('TOOL_RESULT_TOO_LARGE', '工具输出超过大小上限。');
+    }
+    if (tool === 'file.read' && (!result || typeof result !== 'object' || !result.path)) {
+      throw new ToolError('TOOL_RESULT_SCHEMA', 'file.read 返回值不符合 schema。');
+    }
+    if (tool === 'file.write' && (!result || typeof result.bytes !== 'number')) {
+      throw new ToolError('TOOL_RESULT_SCHEMA', 'file.write 返回值不符合 schema。');
+    }
+    return result;
   }
 
   createApproval(tool, args = {}, {
