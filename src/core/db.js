@@ -219,14 +219,102 @@ CREATE INDEX IF NOT EXISTS idx_bus_events_run ON bus_events(run_id, id);
 `;
 
 function ensureColumn(db, table, column, definition) {
-  try {
-    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
-    if (!columns.some((entry) => entry.name === column)) {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-    }
-  } catch {
-    // Migration is best-effort; a fresh database already has the column.
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((entry) => entry.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
+}
+
+const MIGRATIONS = [
+  {
+    version: 1,
+    up(db) {
+      db.exec(SCHEMA);
+    },
+  },
+  {
+    version: 2,
+    up(db) {
+      ensureColumn(db, 'runs', 'verify_spec', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'verify_spec', 'TEXT');
+      ensureColumn(db, 'jobs', 'deps', 'TEXT');
+      ensureColumn(db, 'jobs', 'timeout_ms', 'INTEGER');
+      ensureColumn(db, 'jobs', 'idempotency_key', 'TEXT');
+      try {
+        db.exec(`
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency
+            ON jobs(project_id, idempotency_key)
+            WHERE idempotency_key IS NOT NULL
+        `);
+      } catch {
+        // Older databases may contain duplicate keys; keep running without it.
+      }
+    },
+  },
+];
+
+export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+
+function migrate(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version    INTEGER PRIMARY KEY,
+      applied_at INTEGER NOT NULL
+    )
+  `);
+  const applied = new Set(
+    db.prepare('SELECT version FROM schema_migrations').all().map((row) => row.version),
+  );
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    db.exec('BEGIN');
+    try {
+      migration.up(db);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)')
+        .run(migration.version, Date.now());
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback failure
+      }
+      throw err;
+    }
+  }
+}
+
+/**
+ * A process that starts against a database with "running" rows knows those
+ * rows have no live worker behind them. Mark them interrupted so the UI does
+ * not show ghost progress and can offer a retry.
+ */
+export function recoverInterruptedState(db, projectId) {
+  const now = Date.now();
+  const runResult = db.prepare(`
+    UPDATE runs
+    SET status = 'interrupted', finished_at = ?, verification = ?
+    WHERE project_id = ? AND status = 'running'
+  `).run(
+    now,
+    JSON.stringify({ status: 'failed', reasons: ['服务重启，运行被中断'] }),
+    projectId,
+  );
+  const agentResult = db.prepare(`
+    UPDATE agent_runs
+    SET status = 'failed', finished_at = ?
+    WHERE project_id = ? AND status = 'running'
+  `).run(now, projectId);
+  const jobResult = db.prepare(`
+    UPDATE jobs
+    SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
+    WHERE project_id = ? AND status = 'running'
+  `).run('服务重启，任务未完成', now, now, projectId);
+  return {
+    runs: Number(runResult.changes || 0),
+    agentRuns: Number(agentResult.changes || 0),
+    jobs: Number(jobResult.changes || 0),
+  };
 }
 
 export function openProject(rootInput) {
@@ -237,24 +325,8 @@ export function openProject(rootInput) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
-  // Background indexing runs in a worker with its own connection; readers and
-  // the writer must wait for each other instead of failing with SQLITE_BUSY.
   db.exec('PRAGMA busy_timeout = 5000;');
-  db.exec(SCHEMA);
-  ensureColumn(db, 'runs', 'verify_spec', 'TEXT');
-  ensureColumn(db, 'agent_runs', 'verify_spec', 'TEXT');
-  ensureColumn(db, 'jobs', 'deps', 'TEXT');
-  ensureColumn(db, 'jobs', 'timeout_ms', 'INTEGER');
-  ensureColumn(db, 'jobs', 'idempotency_key', 'TEXT');
-  try {
-    db.exec(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency
-        ON jobs(project_id, idempotency_key)
-        WHERE idempotency_key IS NOT NULL
-    `);
-  } catch {
-    // Older databases already contain duplicates; keep running without it.
-  }
+  migrate(db);
 
   const existing = db.prepare('SELECT id FROM projects WHERE root = ?').get(root);
   let projectId;
@@ -266,6 +338,7 @@ export function openProject(rootInput) {
       'INSERT INTO projects (id, root, name, created_at) VALUES (?, ?, ?, ?)',
     ).run(projectId, root, path.basename(root), Date.now());
   }
+  recoverInterruptedState(db, projectId);
   return { db, projectId, dbPath, root, stateDir };
 }
 

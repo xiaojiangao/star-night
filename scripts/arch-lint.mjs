@@ -28,20 +28,20 @@ const RULES = [
   {
     name: 'state-authority-runs',
     pattern: /UPDATE\s+runs\b/i,
-    allow: ['src/core/trace.js'],
-    message: 'Run 状态只能由 trace.js 转换。',
+    allow: ['src/core/trace.js', 'src/core/db.js'],
+    message: 'Run 状态只能由 trace.js（或启动恢复）转换。',
   },
   {
     name: 'state-authority-agent-runs',
     pattern: /UPDATE\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js'],
-    message: 'Agent Run 状态只能由 agent-runtime.js 转换。',
+    allow: ['src/core/agent-runtime.js', 'src/core/db.js'],
+    message: 'Agent Run 状态只能由 agent-runtime.js（或启动恢复）转换。',
   },
   {
     name: 'state-authority-jobs',
     pattern: /UPDATE\s+jobs\b/i,
-    allow: ['src/server.js', 'src/core/job-service.js'],
-    message: 'Job 状态只能由 JobService / 组合根 server.js 转换。',
+    allow: ['src/server.js', 'src/core/job-service.js', 'src/core/db.js'],
+    message: 'Job 状态只能由 JobService / 组合根（或启动恢复）转换。',
   },
   {
     name: 'state-authority-tool-calls',

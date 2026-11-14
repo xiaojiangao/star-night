@@ -1587,3 +1587,5 @@ body.desktop .win-controls button { opacity: .55; }
   border: 1px solid var(--border); color: var(--text-2);
 }
 .sn-suggestion:hover { border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
+
+.sn-run-state.interrupted { color: var(--orange); border-color: rgba(245, 166, 91, 0.45); }

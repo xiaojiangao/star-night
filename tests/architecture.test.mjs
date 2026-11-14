@@ -42,7 +42,7 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     [{
       rule: 'state-authority-runs',
       file: 'src/core/runtime.js',
-      message: 'Run 状态只能由 trace.js 转换。',
+      message: 'Run 状态只能由 trace.js（或启动恢复）转换。',
     }],
     '跨模块修改 Run 状态必须被拒绝',
   );

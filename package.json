@@ -36,7 +36,8 @@
     "test:arch": "node --no-warnings --test tests/architecture.test.mjs",
     "test:state": "node --no-warnings --test tests/state.test.mjs",
     "test:jobs": "node --no-warnings --test tests/jobs.test.mjs",
-    "test:dbw": "node --no-warnings --test tests/dbw.test.mjs"
+    "test:dbw": "node --no-warnings --test tests/dbw.test.mjs",
+    "test:migrations": "node --no-warnings --test tests/migrations.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
