@@ -3,10 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "StartNight — 本地优先、证据优先的项目工作台（设计文档 + 交互原型）",
+  "description": "StartNight — 本地优先、证据优先的项目工作台（设计文档 + 交互原型 + M0-A 运行时与契约层）",
   "scripts": {
-    "test": "node --test \"tests/*.test.mjs\"",
-    "test:docs": "node --test tests/docs.test.mjs",
-    "test:prototype": "node --test tests/prototype.test.mjs"
+    "test": "node --no-warnings --test \"tests/*.test.mjs\"",
+    "test:docs": "node --no-warnings --test tests/docs.test.mjs",
+    "test:prototype": "node --no-warnings --test tests/prototype.test.mjs",
+    "test:core": "node --no-warnings --test tests/core.test.mjs",
+    "test:contracts": "node --no-warnings --test tests/contracts.test.mjs",
+    "test:scale": "node --no-warnings --test tests/kb-scale.test.mjs",
+    "test:api": "node --no-warnings --test tests/api.test.mjs",
+    "test:web": "node --no-warnings --test tests/web.test.mjs",
+    "index": "node --no-warnings src/cli.js index",
+    "ask": "node --no-warnings src/cli.js ask",
+    "runs": "node --no-warnings src/cli.js runs",
+    "doctor": "node --no-warnings src/cli.js doctor",
+    "start": "node --no-warnings src/server.js",
+    "memory": "node --no-warnings src/cli.js memory",
+    "test:desktop": "node --no-warnings --test tests/desktop.test.mjs",
+    "desktop": "electron desktop/main.js"
+  },
+  "devDependencies": {
+    "electron": "^45.3.2"
   }
 }

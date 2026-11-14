@@ -1,0 +1,144 @@
+import { randomUUID } from 'node:crypto';
+
+import { createDefaultContextManager } from './context-manager.js';
+import { MessageBus } from './message-bus.js';
+import { ask } from './runtime.js';
+
+const STATUS_MAP = {
+  verified: 'done',
+  partial: 'partial',
+  not_found: 'partial',
+  failed: 'failed',
+};
+
+function parseJson(value) {
+  if (value == null) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * AgentRuntime (M0-A): one bounded Query Agent. It composes the knowledge,
+ * memory, context, model and verification contracts, records an agent_runs row
+ * and enforces a step/memory budget. Multi-agent topologies arrive in M2; they
+ * must reuse this path rather than bypass it.
+ */
+export class AgentRuntime {
+  constructor({
+    db,
+    projectId,
+    knowledge = null,
+    memoryService = null,
+    contextManager = createDefaultContextManager(),
+    messageBus = new MessageBus(),
+    budget = { maxSteps: 8, maxMemories: 6, maxToolCalls: 0 },
+  }) {
+    if (!db) throw new Error('AgentRuntime 需要数据库连接。');
+    this.db = db;
+    this.projectId = projectId;
+    this.knowledge = knowledge;
+    this.memoryService = memoryService;
+    this.contextManager = contextManager;
+    this.messageBus = messageBus;
+    this.budget = budget;
+  }
+
+  async run({
+    question,
+    provider,
+    model = null,
+    limit = 8,
+    systemRules = '',
+    filePath = null,
+    scopeLabel = '当前项目',
+    history = [],
+    stream = false,
+    onToken = null,
+    signal = null,
+  }) {
+    const agentRunId = randomUUID();
+    const startedAt = Date.now();
+    this.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, budget, created_at)
+      VALUES (?, ?, 'query', 'running', ?, ?)
+    `).run(agentRunId, this.projectId, JSON.stringify(this.budget), startedAt);
+
+    try {
+      const result = await ask({
+        db: this.db,
+        projectId: this.projectId,
+        question,
+        provider,
+        model,
+        limit,
+        systemRules,
+        filePath,
+        scopeLabel,
+        history,
+        knowledge: this.knowledge,
+        memoryService: this.memoryService,
+        contextManager: this.contextManager,
+        messageBus: this.messageBus,
+        stream,
+        onToken,
+        signal,
+      });
+
+      const used = {
+        steps: result.stepCount ?? 0,
+        memories: result.memories?.length ?? 0,
+        toolCalls: 0,
+      };
+      const status = STATUS_MAP[result.verification?.status] || 'failed';
+      const finalStatus = used.steps > this.budget.maxSteps ? 'partial' : status;
+
+      this.db.prepare(`
+        UPDATE agent_runs
+        SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
+        WHERE id = ?
+      `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
+
+      return {
+        ...result,
+        agentRunId,
+        agentStatus: finalStatus,
+        budget: this.budget,
+        used,
+      };
+    } catch (err) {
+      const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
+      this.db.prepare(`
+        UPDATE agent_runs SET status = ?, finished_at = ? WHERE id = ?
+      `).run(aborted ? 'canceled' : 'failed', Date.now(), agentRunId);
+      throw err;
+    }
+  }
+
+  listRuns(limit = 10) {
+    return this.db.prepare(`
+      SELECT id, run_id, root_agent, status, budget, used, trace_id, created_at, finished_at
+      FROM agent_runs
+      WHERE project_id = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).all(this.projectId, limit).map((row) => ({
+      id: row.id,
+      runId: row.run_id,
+      rootAgent: row.root_agent,
+      status: row.status,
+      budget: parseJson(row.budget),
+      used: parseJson(row.used),
+      traceId: row.trace_id,
+      createdAt: row.created_at,
+      finishedAt: row.finished_at,
+    }));
+  }
+}
+
+export function createAgentRuntime(options) {
+  return new AgentRuntime(options);
+}

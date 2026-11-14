@@ -2,9 +2,68 @@
 
 本地优先、证据优先的 AI 工作台。以「文件 / 项目」为上下文，以「证据链」为信任层，以「任务队列」为执行层，把读资料、问问题、派任务放进同一个窗口。先读懂，再回答，最后才动手；结果可以全量或选择性地带到另一台电脑。
 
-当前仓库包含一版**产品设计文档 + 可交互原型**，不包含真实模型调用与 Electron 打包。
+当前仓库包含三部分：
+
+- **产品设计文档**：PRD、技术设计、内核架构、知识库架构、竞品分析与验收矩阵。
+- **可点击交互原型**：纯静态 HTML/JS，覆盖读、问、做、记的主要交互。
+- **M0-A 最小运行时**：Node 24 + 内置 SQLite FTS5 + Ollama/Mock + 本地 Web 工作台。外壳按 PRD §5.1 与 `prototype/` 还原为「标题栏 + 图标栏 + 文件树 + 多标签预览 + 对话 + 状态栏 + 任务抽屉」，真实索引文件、真实调用本机模型、逐字核验引用、把 Run/Step/Citation 写入 Trace。已落地 ToolGateway、ContextManager、ModelRouter、KnowledgeService 四个显式契约，以及 Memory 内核与单 Agent 执行路径；尚未包含 Electron 打包、向量检索、Office/OCR 与完整知识库。
 
 ## 快速开始
+
+### 1. M0-A 本地问答（真实索引与模型）
+
+要求 Node 24+（使用内置 `node:sqlite`）。运行时没有业务依赖；只有桌面壳需要安装 Electron。
+
+```bash
+npm run doctor          # 检查 FTS5 与 Ollama
+npm start               # 启动本地 Web 工作台：http://127.0.0.1:4173
+```
+
+桌面端（Electron 45 + 原生文件夹选择 + typed IPC）：
+
+```bash
+npm install             # 只安装 Electron 开发依赖
+npm run desktop
+```
+
+桌面端由主进程启动同一个本地 HTTP 服务，窗口通过 `contextIsolation + sandbox` 加载工作台；preload 只暴露 `getInfo`、`chooseFolder` 与最小化 / 最大化 / 关闭五个 IPC 通道。渲染层仍是现有工作台代码，React 迁移未完成。
+
+> 选 Electron 45 而不是最低要求的 33：Electron 33 内置 Node 20，没有 `node:sqlite`；45 内置 Node 24，可直接复用现有 SQLite/FTS5 运行时。设计与架构契约不变。
+
+打开页面后：
+
+1. 点标题栏项目名或左侧文件夹图标，填入项目文件夹绝对路径（默认当前目录），点「打开并后台索引」。
+2. 文本、Markdown、代码、CSV、PDF（依赖本机 `pdftotext`）会在 Worker 中解析并写入 `<项目>/.startnight/startnight.db`；索引期间界面仍可浏览、提问。
+3. 在右侧提问。默认使用本机 Ollama 的 `qwen3:30b-a3b`；没有 Ollama 时在模型 pill 里切到 **Mock（离线）**，仍可完整体验索引、引用、验证与 Trace。
+4. 回答中的引用可点击回跳原文并高亮行号 / 页码；展开「证据包」查看逐字 quote；点「Trace」查看每一步的输入输出。
+5. 在预览里选中文字会出现划词工具条：问 AI / 解释 / 翻译 / 总结。对话范围可在「项目」与「文件」之间切换。
+
+也可以完全用命令行：
+
+```bash
+npm run doctor
+npm run index -- .
+npm run ask -- . "StartNight 的五个内核是什么？" --mock
+npm run ask -- . "支付回调怎么验签？" --model qwen3:30b-a3b
+npm run runs -- .
+node --no-warnings src/cli.js trace <runId> .
+
+# 记忆
+npm run memory -- list .
+npm run memory -- remember . "支付回调统一用 HMAC-SHA256，签名头是 X-Signature。" --type decision
+npm run memory -- export .
+npm run memory -- forget . <memoryId>
+```
+
+说明：
+
+- 默认 Ollama 地址是 `http://127.0.0.1:11434`；会自动把 `OLLAMA_HOST=0.0.0.0` 这类绑定地址规范成 loopback 客户端地址。
+- `--mock` 是确定性离线模型：它只引用检索到的原文，不调用网络，用于测试整条链路。
+- PDF 解析调用本机 `pdftotext`（Poppler）。没有安装时，该文件会在索引结果里显示为失败，不会静默跳过。
+- `.startnight/` 是本机索引与运行记录，已加入 `.gitignore`。删掉它即可全量重建。
+- 索引在独立 Worker 中运行，HTTP 服务与界面不被阻塞；进度、当前文件与结果写入任务抽屉。取消与 1000 文件压测仍属 M0-A 收口项。
+
+### 2. 交互原型
 
 原型是纯静态页面，不需要安装依赖或构建：
 
@@ -20,7 +79,99 @@ open prototype/index.html
 
 > 原型中的 AI 回答、索引进度、任务进度均为本地模拟数据，不会发起网络请求，也不会上传任何文件。
 
-## 原型能做什么
+## M0-A 运行时能做什么
+
+### 工作台外壳
+
+- 按 PRD §5.1 与 `prototype/` 还原：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签预览、右侧对话（上下文 chips / 引用 / 证据包）、底部状态栏。
+- 任务抽屉展示后台索引进度与最近 Run；命令面板（`Ctrl K` / `Ctrl P`）可打开文件或执行命令。
+- 预览支持 Markdown 渲染、代码/文本行号、CSV 表格、PDF 文本页；引用回跳会高亮对应行或页。
+- 划词工具条支持问 AI / 解释 / 翻译 / 总结；选中内容以引用卡片进入对话。
+- 深色 / 浅色主题，模型与 Provider 切换，最近会话可回看 Trace。
+- 页面刷新或重启后，最近会话从 Run 日志恢复；「新会话」用时间戳切分，不会删除历史。
+- 命令面板里的「项目记忆…」可保存、启用、忽略、归档跨会话结论；回答会显示本次注入了哪些记忆。
+- 「项目规则」按钮打开 `.startnight/rules.md` 编辑器，保存后注入每次问答的 System Prompt。
+- 流式回答进行中，发送按钮变为「停止」；已生成的片段保留，Run 标记为 cancelled。
+- 索引任务写入 `jobs` 表；服务重启后遗留的 running 任务会标为 interrupted，UI 提示重新索引。
+
+### 契约与执行边界
+
+| 契约 | 现在做什么 | 测试 |
+|---|---|---|
+| **ToolGateway** | 工具白名单、工作区路径限制、风险分级、审批令牌、外网默认关闭、`tool_calls` 审计；原文读取统一走这里 | `tests/contracts.test.mjs` |
+| **ContextManager** | 证据/规则/历史的预算裁剪，输出 system/user 与 `evidenceIds` | 同上 |
+| **ModelRouter** | 本地 / Mock 路由、任务类型校验、云端 Provider 明确拒绝、L3 不出站 | 同上 |
+| **KnowledgeService** | 项目集合的索引、统计、检索、文档列表与受控原文读取 | 同上 |
+| **MessageBus** | Run / Step 生命周期事件（`run.started` → `step.completed` → `run.finished`） | 同上 |
+
+- 文件读取经过 ToolGateway，结果标记为 `untrusted-content` 并写入审计。
+- 文件写入默认拒绝；即使启用也必须先取得可过期的审批令牌，参数变化会使令牌失效。
+- `net.fetch` 默认拒绝；M0-A 不提供外部网络工具。
+- 设置面板的「工具边界」会显示当前策略与最近调用。
+
+### 桌面壳与 IPC
+
+- Electron 主进程启动本地服务（随机 loopback 端口），窗口只加载该 origin。
+- `webPreferences`：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
+- preload 通过 `contextBridge` 暴露最小 API：`getInfo()`、`chooseFolder()`、`minimize()`、`toggleMaximize()`、`close()`；IPC handler 校验 sender origin。
+- 桌面端「打开项目」可直接调用系统文件夹选择器；浏览器端保留路径输入。
+- React 渲染层迁移与打包（安装包 / 自动更新 / 签名）尚未完成。
+
+### 记忆与单 Agent
+
+- **Memory 内核**：显式写入（`user_explicit`）、归一化去重、同主题冲突链接（`contradicts`）、启用 / 忽略 / 归档、JSONL 导出；所有变更写 `memory_events`。
+- **注入**：检索按相关性 × 类型权重 × 置信度 × 新鲜度排序，最多 6 条、约 1200 字；以 `[记忆 M1]` 标注，和 `[资料]` 明确区分，不伪装成文件引用。
+- **安全**：疑似密钥、私钥、身份证号直接拒绝写入；敏感记忆不进入云端（M0-A 本身也没有云端 Provider）。
+- **单 Agent**：`AgentRuntime` 以有界预算执行一次 Query Run，记录 `agent_runs`（步骤数、记忆数、状态），复用同一套 Knowledge / Context / Model / Verifier 契约。
+- 自动记忆提取、会话摘要、向量召回属于 M0-B / M1，尚未实现。
+
+### 索引
+
+- 递归扫描项目文件夹，忽略 `.git`、`node_modules`、`dist`、`.startnight` 等目录与隐藏文件
+- 支持 Markdown、纯文本、常见代码/配置文件、CSV/TSV、PDF
+- 按内容哈希做增量索引：未变化文件跳过，变化文件整体替换旧片段，删除文件同步移除索引
+- Markdown 按标题与长度分片；PDF 按页分片并保留页码
+- 每个片段保存 `chunkId`、文件、行号/页码、正文与 token 数
+- 索引在 Worker 中后台执行，可查看进度、可取消；已提交的文件会保留，下次继续
+- 1000 文件混合项目自动化（md / 代码 / CSV / 文本）：首次索引、取消后恢复、单文件增量、带引用提问全流程约 2.5s（本机测试环境）
+
+### 检索
+
+- SQLite FTS5 BM25
+- 中文按「完整片段 + 单字 + bigram」入索引，查询优先使用多字词，避免「的 / 在」造成假命中
+- 问题短语与文档权威度重排：PRD/架构/README 等文档优先，测试、示例、原型降权
+- 同文件重叠片段去重，单文件最多两条证据，避免引用堆叠
+- 返回证据包：`chunkId`、文件、locator、逐字 quote、BM25 与重排分
+
+### 回答与验证
+
+- Provider 抽象：本机 Ollama `/api/chat`，或离线 Mock
+- 流式回答：`POST /api/ask/stream` 用 SSE 推送 token，UI 增量渲染；可中途停止；结束后仍走引用展开与逐字验证
+- 追问会带上最近 6 轮对话历史（`ContextManager` 预算裁剪），不会无限膨胀
+- Prompt 强制模型只引用 `[E1]` 证据编号，不允许编造文件名与行号
+- 引用展开为 `[文件:行号/页码]`，并回写到 Citation 表
+- Verifier 逐条检查：引用必须在证据包中，quote 必须能在原文片段中逐字定位
+- 证据不足时不调用模型，直接返回「未找到」，避免用常识补答案
+- 状态：`verified` / `partial` / `failed` / `not_found`
+- 对话范围支持「项目」与「当前文件」；项目规则从 `.startnight/rules.md` 读取并注入 Prompt
+
+### Trace
+
+- 每次提问创建 Run，记录 retrieve → prompt → generate → verify 四步
+- 每一步保存输入、输出、起止时间
+- 引用单独落表，保存 chunkId、文件、locator、quote、是否通过核验
+- 页面与 CLI 都可以回看 Trace
+
+### 本地边界
+
+- HTTP 服务只监听 `127.0.0.1`
+- 原文读取统一经过 ToolGateway：工作区路径校验，拒绝 `../` 与绝对路径，并写入 `tool_calls` 审计
+- 文件写入默认拒绝；启用后也必须先取得审批令牌，参数变化会使令牌失效
+- `net.fetch` 默认拒绝；除本机 Ollama 外不发网络请求；Mock 模式完全离线
+- 运行时不会修改项目文件，也不会执行项目里的代码
+- 预览上限：文本 4MB；索引上限：文本 5MB、PDF 50MB
+
+## 交互原型能做什么
 
 ### 读
 
@@ -53,6 +204,17 @@ open prototype/index.html
 
 ## 建议的体验路径
 
+### M0-A 运行时
+
+1. `npm start`，打开 `http://127.0.0.1:4173`。
+2. 点标题栏项目名，填一个真实项目目录，点「打开并后台索引」。
+3. 在模型 pill 里切到 Mock，问一个项目里的问题，观察 `已验证` 徽标、引用 chip、证据包和 Trace。
+4. 再切回 Ollama，问同一个问题，对比真实模型归纳与引用质量。
+5. 点引用 chip，确认原文回跳与行高亮；点「查看 Trace」，确认四步都能回放。
+6. 问一个资料里没有的问题，确认回答是「未找到」，而不是编造。
+
+### 交互原型
+
 1. 打开 `prototype/index.html`，等待 1 秒，顶部出现「交互原型已就绪」。
 2. 在 PRD 中**选中一段文字**（例如「3. 核心闭环」的三条），浮条出现。
 3. 点「问 AI」→ 选区进入输入框上方 → 输入问题或直接发送。
@@ -81,25 +243,61 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 文档契约 + 原型冒烟
+npm test              # 49/49：文档 18 + 原型 5 + 核心 7 + 契约 12 + 桌面 3 + 规模 2 + HTTP 1 + Web 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
+npm run test:core     # 分块、FTS、引用、验证、增量索引
+npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus
+npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
+npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
+npm run test:api      # 索引 / 提问 / Trace / 文件回跳 / 路径限制 / 工具边界
+npm run test:web      # 真实浏览器走完 UI 全链路
 ```
 
 - 文档契约检查：必需文档、关键章节、数据表字段、需求覆盖、过期结论。
 - 原型冒烟检查：文件树、Markdown / 代码 / 表格 / PDF / 图片预览、划词工具条、引用回跳、任务抽屉、主题切换、控制台错误。
-- 原型测试需要本机 Edge 或 Chrome；找不到时可用 `EDGE_PATH` 指定。
+- M0-A 核心测试：中文分块与 FTS 命中、带引用回答、未找到、增量替换与删除、伪造引用拒绝、多引用展开。
+- 契约测试：工作区路径越界、写入审批与令牌失效、网络拒绝、证据预算裁剪、云端路由拒绝、知识库检索与审计、MessageBus 事件顺序、会话恢复、记忆去重/冲突/敏感拒绝、单 Agent 预算与记忆注入、流式增量与中途停止。
+- 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
+- 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。
+- HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：当前通过的是“文档契约 + 原型交互”，不代表记忆、并发、多 Agent、自进化、安全这些后端能力已经达标。它们已写成 🟡 验收用例，等实现落地后再接入 L2/L3/L4 测试。多人协作与通讯中枢只做了 v1.4 预留设计，状态为 ⚪，不进入 v0.1。v1.4 已合并 gpt1.4 / gemini1.4 评审并**冻结**，不另开 v1.5；代码库不为 M6 建空表或空接口。
+> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 ToolGateway 最小权限、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复与 Electron 桌面壳 + typed IPC，但不代表完整 M0-A 门禁已经全绿。渲染层仍是现有工作台代码，尚未迁移到 React；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 
 ```text
 startnight/
+├─ src/
+│  ├─ core/
+│  │  ├─ db.js          # node:sqlite 打开项目、建表、项目记录
+│  │  ├─ text.js        # 归一化、分片、中文 token/bigram、短语抽取
+│  │  ├─ indexer.js     # 扫描、增量哈希、解析、分片、FTS 写入
+│  │  ├─ index-worker.js # 后台索引 Worker（进度回传，不阻塞 HTTP）
+│  │  ├─ retrieval.js   # BM25 + 短语/权威度重排 + 重叠去重
+│  │  ├─ context-manager.js # 证据 / 规则 / 历史预算与 Prompt 组装
+│  │  ├─ prompt.js      # ContextManager 的兼容入口
+│  │  ├─ citations.js   # [E1] / [文件:行] 引用展开
+│  │  ├─ verifier.js    # 引用存在性与 quote 逐字核验
+│  │  ├─ trace.js       # Run / Step / Citation 持久化与回放
+│  │  ├─ provider.js    # Ollama + Mock
+│  │  ├─ model-router.js # 本地 / Mock 路由、隐私与任务校验
+│  │  ├─ knowledge-service.js # 项目集合：索引 / 检索 / 文档 / 原文
+│  │  ├─ tool-gateway.js # 白名单、路径限制、写审批、外网关闭、审计
+│  │  ├─ message-bus.js # Run / Step 生命周期事件
+│  │  ├─ session-service.js # Interaction：按 Run 日志恢复最近会话
+│  │  ├─ memory-service.js # Memory：显式记忆、去重、冲突、检索、导出
+│  │  ├─ agent-runtime.js # 单 Agent：预算、agent_runs、契约编排
+│  │  └─ runtime.js     # 提问垂直切片编排
+│  ├─ cli.js            # index / ask / runs / trace / doctor
+│  ├─ server.js         # 本地 HTTP API + 静态外壳
+│  └─ web/              # 零依赖 HTML/CSS/JS 界面
 ├─ docs/
 │  ├─ PRD.md                    # 产品定位、范围、路线图、验收标准
 │  ├─ COMPETITIVE_ANALYSIS.md   # 竞品矩阵、空位判断、功能补齐清单
+│  ├─ COMPETITIVE_ANALYSIS_V3_20261113.md # 2026-11 重点六强：OpenClaw / Hermes / Harness / Claude / Codex / WorkBuddy
+│  ├─ KNOWLEDGE_BASE_ARCHITECTURE.md # 私有资料知识库：集合/源/文档/片段、证据包、权限、导出与重建
 │  ├─ DESIGN_VS_MARKET.md       # 本版设计与市面工具的逐项对比、强弱项与取舍
 │  ├─ KERNEL_ARCHITECTURE.md    # 架子先行：五内核 + 调度/同步、垂直切片、M0 清单（v1.0）
 │  ├─ KERNEL_ARCHITECTURE_V1.1.md # 两份评审合并：ToolGateway / ContextManager / ModelRouter、Query/Job、M0-A/B/C
@@ -109,33 +307,27 @@ startnight/
 │  ├─ TECH_DESIGN.md            # 架构、记忆、并发、多 Agent、安全、Provider 抽象
 │  └─ ACCEPTANCE_TESTS.md       # 需求 ID、验收标准、测试数据与里程碑门禁
 ├─ tests/
-│  ├─ docs.test.mjs             # 文档契约：章节、数据表、需求覆盖
-│  └─ prototype.test.mjs        # 原型冒烟：预览、划词、引用、队列、控制台错误
-├─ prototype/
-│  ├─ index.html        # 应用外壳 + SVG 图标 sprite
-│  ├─ styles.css        # 设计系统（深色 / 浅色）与全部组件样式
-│  ├─ data.js           # 两个项目、18 个文件、对话、任务、待办等模拟数据
-│  └─ app.js            # 交互层：预览、划词、对话、引用、队列、命令面板
-└─ package.json         # 仅用于跑测试，无运行时依赖
+│  ├─ docs.test.mjs             # 文档契约
+│  ├─ prototype.test.mjs        # 原型冒烟
+│  ├─ core.test.mjs             # 分块 / 检索 / 引用 / 验证 / 增量索引
+│  ├─ api.test.mjs              # 本地 HTTP API
+│  ├─ web.test.mjs              # 浏览器 UI 全链路
+│  └─ helpers/browser.mjs       # Edge/Chrome CDP 启动与等待
+├─ desktop/                     # Electron 主进程、preload、typed IPC 与测试辅助
+├─ prototype/                   # 可点击交互原型（纯 HTML/JS）
+└─ package.json                 # 运行时零业务依赖；Electron 仅桌面端 devDependency
 ```
-
-## 原型边界
-
-- 没有真实模型、向量库、文件读取或 Electron 进程；数据全部内联在 `data.js`
-- 预览使用预渲染 HTML / SVG / 表格数据，不是真正的文件解析器
-- 设置、任务进度、提醒在刷新后重置（主题会保留）
-- 全局划词是模拟浮窗，不涉及系统级快捷键与辅助功能权限
 
 ## 下一步
 
-按 `docs/PRD.md` 的里程碑推进。第一优先级是**架子**，不是功能数量。实现基线是 `docs/KERNEL_ARCHITECTURE_V1.3.md`；`docs/KERNEL_ARCHITECTURE_V1.4.md` 只预留多人协作与通讯中枢、已合并评审并冻结，不改变 M0–M5，也不另开 v1.5：
+实现基线是 `docs/KERNEL_ARCHITECTURE_V1.3.md`；`docs/KERNEL_ARCHITECTURE_V1.4.md` 只预留多人协作与通讯中枢、已冻结，不改变 M0–M5：
 
-1. **M0-A 最小运行时（约 2 周）**：五个内核 + `ToolGateway` / `ContextManager` / `ModelRouter` 契约、最小 SQLite 持久化、单 Agent、Query Run、真实文件问答与引用；ToolGateway 从一开始就有白名单、工作区路径限制、写入审批、外网默认关闭。
-2. **M0-B 可靠性（约 2 周）**：全系统唯一 `DatabaseWriter`、Job 状态机、完整 Run/Step 检查点、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架。
-3. **M0-C 安全封口（约 1–2 周）**：PolicyEngine、执行入口授权、`DataProvenance`、`EgressPolicy`、消息幂等、架构 lint、故障注入。
-4. **M1 记忆与交互**：解析与混合检索、claim-level 证据、记忆关系 / 反馈 / 删除语义、澄清、会话状态机与流式引用。
-5. **M2 多 Agent、并发与同步 v1**：Supervisor + Researcher / Operator / Reviewer、黑板、预算、仲裁、lane 调度、租约 / 背压、任务队列、工作区对接（配对）、同步文件夹、全量与按项目同步。
-6. **M3 交接、验证与换机**：`Handoff Protocol`（所有权权威 / fencing / 审批重确认 / 冲突 / 换机恢复）、执行对账、类型化验收、安全五层深化、待办提醒。
+1. **M0-A 收口**：React 渲染层迁移、桌面打包与签名、PDF 样本与 UI 计时补齐、KB-01～04 完整验收。
+2. **M0-B 可靠性**：全系统唯一 `DatabaseWriter`、Job 状态机、完整 Run/Step 检查点、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架。
+3. **M0-C 安全封口**：PolicyEngine、执行入口授权、`DataProvenance`、`EgressPolicy`、消息幂等、架构 lint、故障注入。
+4. **M1 记忆与交互**：向量/混合检索、claim-level 证据、记忆关系 / 反馈 / 删除语义、澄清、会话状态机与流式引用。
+5. **M2 多 Agent、并发与同步 v1**：Supervisor + Researcher / Operator / Reviewer、黑板、预算、仲裁、lane 调度、租约 / 背压、任务队列、工作区对接（配对）、同步文件夹。
+6. **M3 交接、验证与换机**：`Handoff Protocol`、执行对账、类型化验收、安全五层深化、待办提醒。
 7. **M4 功能与生态**：外部工具 / Agent 对接（MCP、HTTP、A2A）、多 Provider 完整路由、全局热键、导出、更多预览格式、可选中继 / 局域网直连。
 8. **M5 受控自进化**：记忆合并、规则建议、技能草稿、路由提案、评测、审批、灰度与回滚。
-9. **M6（预留，不排期）**：多人分工与合并（`WorkItem` / `Contribution` / `MergeProposal`）、多通道通讯中枢（飞书 / 微信官方 / Slack / 邮件 / 内置通讯）。v0.1 只保留契约、预留表与 UI 占位，不实现；边界见 `docs/KERNEL_ARCHITECTURE_V1.4.md`。
+9. **M6（预留，不排期）**：多人分工与合并、多通道通讯中枢。v0.1 只保留契约与 UI 占位，不实现。

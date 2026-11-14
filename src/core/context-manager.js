@@ -1,0 +1,153 @@
+export const DEFAULT_SYSTEM_RULES = `你是 StartNight 的资料问答助手。你只能依据「证据」回答，不能使用证据之外的常识补充，也不能编造。
+
+硬性规则：
+1. 每个事实性结论必须附引用，引用格式只能是 [E1]、[E2] 这样的证据编号。
+2. 只能引用证据中出现过的编号，不得编造编号、文件名或行号。
+3. 如果证据不足以回答问题，直接回答“未找到”，并说明检索范围；不要猜测或补全。
+4. 先给结论，再给依据；使用中文，简洁明确。
+5. 不要在回答里输出证据编号以外的方括号引用。`;
+
+function locatorText(evidence) {
+  if (evidence.page != null) return `第 ${evidence.page} 页`;
+  if (evidence.startLine != null && evidence.endLine != null && evidence.endLine > evidence.startLine) {
+    return `第 ${evidence.startLine}–${evidence.endLine} 行`;
+  }
+  return `第 ${evidence.startLine ?? 1} 行`;
+}
+
+function truncate(value, max) {
+  const text = String(value ?? '');
+  if (!max || text.length <= max) return text;
+  return `${text.slice(0, Math.max(0, max))}\n…（已截断）`;
+}
+
+function formatHistory(history, maxChars) {
+  if (!Array.isArray(history) || !history.length) return '';
+  const lines = history
+    .slice(-6)
+    .map((turn) => {
+      const role = turn.role === 'user' ? '用户' : '助手';
+      return `${role}：${truncate(turn.content ?? turn.text ?? '', 500)}`;
+    });
+  let text = lines.join('\n');
+  if (maxChars && text.length > maxChars) {
+    text = `…\n${text.slice(-maxChars)}`;
+  }
+  return text;
+}
+
+/**
+ * ContextManager is the interaction-side contract for building the working set
+ * sent to a model. It owns budgeting and evidence trimming; it does not own
+ * long-term memory or retrieval.
+ */
+export class ContextManager {
+  constructor({
+    maxTotalChars = 10000,
+    maxCharsPerEvidence = 1400,
+    maxRulesChars = 2000,
+    maxHistoryChars = 1500,
+    maxMemoryChars = 1200,
+  } = {}) {
+    this.maxTotalChars = maxTotalChars;
+    this.maxCharsPerEvidence = maxCharsPerEvidence;
+    this.maxRulesChars = maxRulesChars;
+    this.maxHistoryChars = maxHistoryChars;
+    this.maxMemoryChars = maxMemoryChars;
+  }
+
+  assemble({
+    question, evidence = [], rules = '', history = [], memories = [], scope = 'project',
+  } = {}) {
+    const blocks = [];
+    const included = [];
+    const droppedEvidenceIds = [];
+    let used = 0;
+
+    for (const item of evidence) {
+      const heading = item.heading ? `，章节：${item.heading}` : '';
+      const header = `[${item.evidenceId}] ${item.file}（${locatorText(item)}${heading}）`;
+      let content = truncate(item.content ?? '', this.maxCharsPerEvidence);
+      let block = `${header}\n${content}`;
+
+      if (used + block.length > this.maxTotalChars) {
+        if (!blocks.length) {
+          block = block.slice(0, this.maxTotalChars);
+        } else {
+          droppedEvidenceIds.push(item.evidenceId);
+          continue;
+        }
+      }
+
+      blocks.push(block);
+      included.push(item);
+      used += block.length;
+    }
+
+    const projectRules = rules.trim()
+      ? `\n\n项目规则（优先级低于上面的硬性规则）：\n${truncate(rules.trim(), this.maxRulesChars)}`
+      : '';
+    const system = `${DEFAULT_SYSTEM_RULES}${projectRules}`;
+
+    const memoryLines = [];
+    let memoryChars = 0;
+    for (let index = 0; index < memories.length; index += 1) {
+      const memory = memories[index];
+      const line = `[记忆 M${index + 1}] (${memory.type}) ${truncate(memory.content, 300)}`;
+      if (memoryChars + line.length > this.maxMemoryChars) break;
+      memoryLines.push(line);
+      memoryChars += line.length;
+    }
+
+    const historyText = formatHistory(history, this.maxHistoryChars);
+    const userParts = [
+      `问题：${question}`,
+      historyText ? `\n对话历史（仅供参考，仍以证据为准）：\n${historyText}` : '',
+      memoryLines.length
+        ? `\n记忆（用户确认的结论，不是原文；与证据冲突时以证据为准）：\n${memoryLines.join('\n')}`
+        : '',
+      '',
+      `检索范围：${scope}`,
+      '',
+      '证据：',
+      blocks.join('\n\n---\n\n'),
+      '',
+      '请回答。',
+    ];
+
+    const user = userParts.join('\n');
+    return {
+      system,
+      user,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      evidence: included,
+      evidenceIds: included.map((item) => item.evidenceId),
+      droppedEvidenceIds,
+      memories: memoryLines.length ? memories.slice(0, memoryLines.length) : [],
+      memoryIds: memories.slice(0, memoryLines.length).map((memory) => memory.id),
+      chars: system.length + user.length,
+      scope,
+      budget: {
+        maxTotalChars: this.maxTotalChars,
+        maxCharsPerEvidence: this.maxCharsPerEvidence,
+        maxRulesChars: this.maxRulesChars,
+        maxHistoryChars: this.maxHistoryChars,
+        maxMemoryChars: this.maxMemoryChars,
+      },
+    };
+  }
+}
+
+export function createDefaultContextManager(options = {}) {
+  return new ContextManager(options);
+}
+
+/**
+ * Backwards-compatible helper used by tests and older call sites.
+ */
+export function buildPrompt(options = {}) {
+  return createDefaultContextManager(options).assemble(options);
+}

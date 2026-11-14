@@ -12,6 +12,7 @@ const REQUIRED_DOCS = [
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
+  'docs/KNOWLEDGE_BASE_ARCHITECTURE.md',
   'docs/DESIGN_VS_MARKET.md',
   'docs/KERNEL_ARCHITECTURE.md',
   'docs/KERNEL_ARCHITECTURE_V1.1.md',
@@ -139,6 +140,38 @@ test('竞品分析包含 WorkBuddy 与可追溯来源', () => {
   assert.ok(comp.includes('WorkBuddy'), '缺少 WorkBuddy 分析');
   assert.ok(comp.includes('## 10. 参考资料'), '缺少参考资料章节');
   assert.ok(/https?:\/\//.test(comp), '参考资料缺少链接');
+});
+
+test('知识库架构覆盖私有资料、证据、权限与迁移', () => {
+  const kb = read('docs/KNOWLEDGE_BASE_ARCHITECTURE.md');
+  const required = [
+    '## 1. 三层分离：资料、记忆、上下文',
+    'KnowledgeService',
+    'EvidencePack',
+    'kb_collections',
+    'kb_sources',
+    'kb_documents',
+    '个人集合',
+    '项目集合',
+    'L3 零出站',
+    '未找到',
+    'Citation Support Rate',
+    'manifest.json',
+    '尚未实现',
+  ];
+  for (const s of required) {
+    assert.ok(kb.includes(s), `知识库架构缺少「${s}」`);
+  }
+});
+
+test('知识库验收覆盖最小集与完整集', () => {
+  const plan = read('docs/ACCEPTANCE_TESTS.md');
+  for (let i = 1; i <= 12; i += 1) {
+    const id = `KB-${String(i).padStart(2, '0')}`;
+    assert.ok(plan.includes(`| ${id} |`), `验收计划缺少 ${id}`);
+  }
+  assert.ok(plan.includes('KB-01～04'), 'M0-A 门禁缺少 KB-01～04');
+  assert.ok(plan.includes('KB-05～12'), 'M1 门禁缺少 KB-05～12');
 });
 
 test('设计对比覆盖能力矩阵、强弱项与取舍，且不冒充已实现', () => {
@@ -332,7 +365,7 @@ test('PRD 不再保留“没人覆盖读问做”的过期判断', () => {
 
 test('验收计划覆盖所有需求域，ID 唯一', () => {
   const plan = read('docs/ACCEPTANCE_TESTS.md');
-  const ids = [...plan.matchAll(/^\|\s*((?:ARCH|CORE|MEM|CONC|CLAR|AGT|EVO|VER|SEC|SYNC|UX|STATE|TOOL|PROV|OUTBOX|CTX|ROUTE|DBW|LOOP|HO|OWN|VIEW|EXEC|DOCK|COL|COMM)-\d{2})\s*\|/gm)]
+  const ids = [...plan.matchAll(/^\|\s*((?:ARCH|CORE|MEM|CONC|CLAR|AGT|EVO|VER|SEC|SYNC|UX|STATE|TOOL|PROV|OUTBOX|CTX|ROUTE|DBW|LOOP|HO|OWN|VIEW|EXEC|DOCK|COL|COMM|KB)-\d{2})\s*\|/gm)]
     .map((m) => m[1]);
   assert.ok(ids.length >= 100, `验收用例过少：${ids.length}`);
 
@@ -344,7 +377,7 @@ test('验收计划覆盖所有需求域，ID 唯一', () => {
   }
   assert.deepEqual(dup, [], `重复的用例 ID：${dup.join(', ')}`);
 
-  for (const prefix of ['ARCH', 'CORE', 'MEM', 'CONC', 'CLAR', 'AGT', 'EVO', 'VER', 'SEC', 'SYNC', 'UX', 'STATE', 'TOOL', 'PROV', 'OUTBOX', 'CTX', 'ROUTE', 'DBW', 'LOOP', 'HO', 'OWN', 'VIEW', 'EXEC', 'DOCK', 'COL', 'COMM']) {
+  for (const prefix of ['ARCH', 'CORE', 'MEM', 'CONC', 'CLAR', 'AGT', 'EVO', 'VER', 'SEC', 'SYNC', 'UX', 'STATE', 'TOOL', 'PROV', 'OUTBOX', 'CTX', 'ROUTE', 'DBW', 'LOOP', 'HO', 'OWN', 'VIEW', 'EXEC', 'DOCK', 'COL', 'COMM', 'KB']) {
     assert.ok(ids.some((id) => id.startsWith(prefix + '-')), `缺少 ${prefix} 域用例`);
   }
 });

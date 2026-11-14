@@ -110,7 +110,7 @@ startnight/
 
 ### 2.2 内核与插件：先定骨架，再长功能
 
-这版设计把「架子」具体化为 **5 个内核 + 1 个执行边界 + 2 条横切骨架 + 1 个路由契约**（v1.1 口径）。内核不是微服务，而是稳定契约、持久化事实与可观测事件；功能是插件，只能通过契约接入。执行边界是 **ToolGateway**，横切骨架是**调度**与**同步**，路由契约是 **ModelRouter**。它们不直接面向用户，但所有内核都要经过。
+这版设计把「架子」具体化为 **5 个内核 + 1 个执行边界 + 1 个知识库领域契约 + 2 条横切骨架 + 1 个路由契约**（v1.1 口径 + 知识库补充）。内核不是微服务，而是稳定契约、持久化事实与可观测事件；功能是插件，只能通过契约接入。执行边界是 **ToolGateway**，知识库领域契约是 **KnowledgeService**，横切骨架是**调度**与**同步**，路由契约是 **ModelRouter**。它们不直接面向用户，但所有内核都要经过。
 
 | 内核 | 负责 | 必须稳定的契约 | 主要持久化 | 不负责 |
 |---|---|---|---|---|
@@ -129,6 +129,18 @@ startnight/
 | **ModelRouter** | 本地 / 云端模型选择、隐私、预算、限流、降级 | Prompt 组装、工具执行 |
 
 > 三者都不改变“功能只能通过契约接入”的规则。ToolGateway 是执行边界，ContextManager 属于 Interaction，ModelRouter 是 AgentRuntime 下的基础设施契约。
+
+**知识库领域契约：KnowledgeService（2026-11-14 补充，非内核）**
+
+| 契约 | 负责 | 不负责 | 详设 |
+|---|---|---|---|
+| **KnowledgeService** | 集合 / 源 / 文档 / 片段、入库解析、去重、版本、混合检索、证据包、引用解析、导出迁移 | 长期结论（归 Memory）、当前工作集（归 ContextManager）、执行副作用（归 ToolGateway） | `KNOWLEDGE_BASE_ARCHITECTURE.md` |
+
+**三层边界**：知识库是**事实源**（原文、片段、locator），记忆是**结论**（必须带 `chunkId` 引用），上下文是**工作集**（按次装配）。冲突时原文优先于记忆，新版本优先于旧版本。
+
+**默认策略**：个人集合不自动参与检索，用户显式勾选；本地索引 + 本地嵌入默认；L3 零出站；源文件默认不同步，只同步清单、文本与引用；插件/MCP 只能走 `search_knowledge`，不能直读知识库。
+
+**M0-A 最小集**：项目文件夹作为唯一隐式集合；md / txt / 代码 / PDF / CSV；FTS5 + 本地向量；引用可回跳；资料无答案时明确“未找到”。个人/主题集合、OCR/转写、实体图谱从 M1/M2 起逐步引入。
 
 **两条横切骨架 + 交接扩展**
 
@@ -166,7 +178,7 @@ UI / 功能插件（预览、待办、导出、MCP、提醒）
         ↓ 只能调用
 内核契约（MemoryService / AgentRuntime / MessageBus / Interaction / Verifier）
         ↓
-执行边界 ToolGateway · 路由契约 ModelRouter
+执行边界 ToolGateway · 知识库契约 KnowledgeService · 路由契约 ModelRouter
         ↓
 横切骨架（JobScheduler / SyncService）
         ↓
@@ -250,6 +262,9 @@ CREATE VIRTUAL TABLE chunk_vectors USING vec0(
   chunk_id TEXT PRIMARY KEY,
   embedding FLOAT[1024]
 );
+
+-- 知识库扩展表（kb_collections / kb_sources / kb_documents / 片段扩展列）
+-- 见 KNOWLEDGE_BASE_ARCHITECTURE.md §8；M0-A 只引入最小列，不预建空表。
 
 -- 会话与消息
 CREATE TABLE chats (
@@ -982,6 +997,8 @@ mouseup → Selection.getRangeAt(0)
 
 ## 5. 索引与检索
 
+> 本节描述索引与检索的技术管道；把私有资料上升为正式「知识库」层的集合、源、文档、证据包、权限与迁移设计，见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。
+
 ### 5.1 管道
 
 ```
@@ -1103,7 +1120,9 @@ interface ModelRouting {
 
 | 工具 | 作用 | 权限 |
 |---|---|---|
-| `search_project` | 混合检索项目片段 | 只读 |
+| `search_knowledge` | 在项目/个人/主题集合内混合检索，返回证据包 | 只读，范围受 ACL |
+| `search_project` | `search_knowledge` 的项目范围别名 | 只读 |
+| `read_document` | 读取知识库文档指定区间 | 只读，集合受限 |
 | `read_file` | 读取指定文件/区间 | 只读 |
 | `list_files` | 列目录 | 只读 |
 | `grep` | 正则/符号搜索 | 只读 |
@@ -2047,7 +2066,7 @@ interface Capability {
 
 | 里程碑 | 技术交付 |
 |---|---|
-| M0-A | Electron / React 外壳、typed IPC、五个内核 + ToolGateway / ContextManager / ModelRouter 契约、**ToolGateway 最小权限（白名单/路径限制/写审批/外网关闭）**、单 Agent、Query Run、真实文件问答、基础引用、Trace 记录 |
+| M0-A | Electron / React 外壳、typed IPC、五个内核 + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约、**ToolGateway 最小权限（白名单/路径限制/写审批/外网关闭）**、单 Agent、Query Run、真实文件问答、基础引用、知识库项目集合最小集（KB-01～04）、Trace 记录 |
 | M0-B | SQLite 迁移与单 DatabaseWriter、Job 状态机、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架 |
 | M0-C | PolicyEngine、执行入口授权、污点传播、消息幂等、架构 lint、故障注入 |
 | M1 | locator、划词与引用交互、会话状态机与流式、解析/分块/混合检索、claim-level 证据、项目记忆 v1、澄清机制 |

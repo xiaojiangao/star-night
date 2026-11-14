@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+
+import {
+  existsSync,
+  readFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+import { createAgentRuntime } from './core/agent-runtime.js';
+import { closeProject, openProject } from './core/db.js';
+import { indexProject, listIndexedFiles } from './core/indexer.js';
+import { createKnowledgeService } from './core/knowledge-service.js';
+import { createMemoryService } from './core/memory-service.js';
+import { createDefaultRouter } from './core/model-router.js';
+import { listOllamaModels } from './core/provider.js';
+import { createToolGateway } from './core/tool-gateway.js';
+import { getTrace, listRuns } from './core/trace.js';
+
+const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引用 → 验证 → Trace）
+
+用法：
+  node src/cli.js index [文件夹] [--json]
+  node src/cli.js ask   [文件夹] "问题" [--model qwen3:30b-a3b] [--mock] [--limit 8] [--json]
+  node src/cli.js runs  [文件夹] [--limit 20]
+  node src/cli.js memory list [文件夹] [--all]
+  node src/cli.js memory remember [文件夹] "内容" [--type decision] [--key 主题键]
+  node src/cli.js memory forget [文件夹] <memoryId>
+  node src/cli.js memory export [文件夹]
+  node src/cli.js doctor
+
+说明：
+  - 默认文件夹是当前目录；索引存放在 <文件夹>/.startnight/startnight.db。
+  - 首次 ask 时如果索引为空，会自动先索引。
+  - --mock 使用离线确定性模型，只引用证据，不需要 Ollama。
+  - 默认连接 http://127.0.0.1:11434，模型 qwen3:30b-a3b。
+  - memory remember 默认直接启用（active）；敏感信息会被拒绝。
+`;
+
+function parseArgs(argv) {
+  const positionals = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--json') flags.json = true;
+    else if (arg === '--mock') flags.mock = true;
+    else if (arg === '--all') flags.all = true;
+    else if (arg === '--model') flags.model = argv[++i];
+    else if (arg === '--provider') flags.provider = argv[++i];
+    else if (arg === '--type') flags.type = argv[++i];
+    else if (arg === '--key') flags.key = argv[++i];
+    else if (arg === '--limit') flags.limit = Number(argv[++i]);
+    else if (arg === '--help' || arg === '-h') flags.help = true;
+    else positionals.push(arg);
+  }
+  return { positionals, flags };
+}
+
+function resolveRoot(input) {
+  return path.resolve(input || process.cwd());
+}
+
+function readProjectRules(root) {
+  const rulesPath = path.join(root, '.startnight', 'rules.md');
+  if (!existsSync(rulesPath)) return '';
+  try {
+    return readFileSync(rulesPath, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function printIndexStats(stats) {
+  console.log(
+    `索引完成：${stats.files} 个文件，${stats.chunks} 个片段；`
+    + `新索引 ${stats.indexed}，跳过 ${stats.skipped}，移除 ${stats.removed}，`
+    + `错误 ${stats.errors}，用时 ${(stats.durationMs / 1000).toFixed(1)}s`,
+  );
+  for (const detail of stats.errorDetails.slice(0, 10)) {
+    console.error(`  ! ${detail.file}: ${detail.error}`);
+  }
+}
+
+function ensureIndexed({ db, projectId, root }) {
+  const row = db.prepare(`
+    SELECT COUNT(*) AS count
+    FROM chunks c
+    JOIN files f ON f.id = c.file_id
+    WHERE f.project_id = ?
+  `).get(projectId);
+  if (row.count > 0) return null;
+  console.log('索引为空，先建立索引…');
+  const stats = indexProject({ db, projectId, root });
+  printIndexStats(stats);
+  return stats;
+}
+
+async function commandIndex(positionals, flags) {
+  const root = resolveRoot(positionals[0]);
+  const project = openProject(root);
+  try {
+    const stats = indexProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(stats, null, 2));
+    } else {
+      printIndexStats(stats);
+      const files = listIndexedFiles(project.db, project.projectId);
+      const ready = files.filter((file) => file.index_status === 'ready');
+      console.log(`可检索文件：${ready.length}/${files.length}`);
+    }
+    return stats.errors > 0 ? 1 : 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandAsk(positionals, flags) {
+  const root = resolveRoot(positionals[0]);
+  const question = positionals.slice(1).join(' ').trim();
+  if (!question) {
+    console.error('缺少问题。示例：node src/cli.js ask . "支付回调怎么验签？"');
+    return 2;
+  }
+
+  const project = openProject(root);
+  try {
+    ensureIndexed({ db: project.db, projectId: project.projectId, root });
+
+    const providerName = flags.mock ? 'mock' : (flags.provider || 'ollama');
+    const router = createDefaultRouter();
+    let route;
+    try {
+      route = router.route({ task: 'chat', provider: providerName, model: flags.model });
+    } catch (err) {
+      console.error(err.message);
+      return 2;
+    }
+    const { client: provider, model } = router.create(route);
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+    const memoryService = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const agent = createAgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      knowledge,
+      memoryService,
+    });
+
+    const result = await agent.run({
+      question,
+      provider,
+      model,
+      limit: Number.isFinite(flags.limit) ? flags.limit : 8,
+      systemRules: readProjectRules(root),
+      scopeLabel: `项目 ${path.basename(root)}`,
+    });
+
+    if (flags.json) {
+      console.log(JSON.stringify({
+        runId: result.runId,
+        question,
+        model,
+        answer: result.answer,
+        verification: result.verification,
+        citations: result.citations,
+        evidence: result.evidence,
+        usage: result.usage,
+      }, null, 2));
+      return result.verification.status === 'failed' ? 1 : 0;
+    }
+
+    console.log('');
+    console.log(`模型：${model}`);
+    console.log(`验证：${result.verification.status} — ${result.verification.reasons.join(' ')}`);
+    console.log('');
+    console.log(result.answer);
+    if (result.citations.length) {
+      console.log('');
+      console.log('引用：');
+      result.citations.forEach((citation, index) => {
+        const mark = citation.supported ? '✓' : '✗';
+        console.log(`  ${index + 1}. ${mark} [${citation.file}:${citation.locator}] ${citation.quote ?? ''}`);
+        if (!citation.supported && citation.reason) console.log(`     ${citation.reason}`);
+      });
+    }
+    console.log('');
+    console.log(`Trace：${result.runId}`);
+    return result.verification.status === 'failed' ? 1 : 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandRuns(positionals, flags) {
+  const root = resolveRoot(positionals[0]);
+  const project = openProject(root);
+  try {
+    const limit = Number.isFinite(flags.limit) ? flags.limit : 20;
+    const runs = listRuns(project.db, project.projectId, limit);
+    if (!runs.length) {
+      console.log('还没有运行记录。');
+      return 0;
+    }
+    for (const run of runs) {
+      const when = new Date(run.started_at).toISOString().replace('T', ' ').slice(0, 19);
+      console.log(`${run.id}  ${when}  ${run.status.padEnd(9)}  ${run.question}`);
+    }
+    return 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandTrace(positionals) {
+  const runId = positionals[0];
+  const root = resolveRoot(positionals[1]);
+  if (!runId) {
+    console.error('用法：node src/cli.js trace <runId> [文件夹]');
+    return 2;
+  }
+  const project = openProject(root);
+  try {
+    const trace = getTrace(project.db, runId);
+    if (!trace) {
+      console.error(`找不到 run：${runId}`);
+      return 1;
+    }
+    console.log(JSON.stringify(trace, null, 2));
+    return 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandMemory(positionals, flags) {
+  const action = positionals.shift() || 'list';
+  const root = resolveRoot(positionals[0]);
+  const project = openProject(root);
+  try {
+    const memory = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+
+    if (action === 'list') {
+      const memories = memory.list({
+        status: flags.all ? 'all' : 'active',
+        limit: Number.isFinite(flags.limit) ? flags.limit : 100,
+      });
+      if (!memories.length) {
+        console.log(flags.all ? '还没有记忆。' : '没有 active 记忆；用 --all 查看全部。');
+        return 0;
+      }
+      for (const item of memories) {
+        console.log(`${item.id}  [${item.status}/${item.type}]  ${item.content}`);
+      }
+      return 0;
+    }
+
+    if (action === 'remember') {
+      const content = positionals.slice(1).join(' ').trim();
+      if (!content) {
+        console.error('用法：node src/cli.js memory remember [文件夹] "内容"');
+        return 2;
+      }
+      const proposed = memory.propose({
+        content,
+        type: flags.type || 'fact',
+        memKey: flags.key,
+        sourceType: 'user_explicit',
+      });
+      const active = memory.activate(proposed.memory.id, {
+        supersedeExisting: true,
+      });
+      console.log(`已记住：${active.id}`);
+      if (proposed.conflict) console.log(`检测到冲突，已替换同主题的旧记忆。`);
+      return 0;
+    }
+
+    if (action === 'forget') {
+      const id = positionals[1];
+      if (!id) {
+        console.error('用法：node src/cli.js memory forget [文件夹] <memoryId>');
+        return 2;
+      }
+      memory.forget(id);
+      console.log(`已归档：${id}`);
+      return 0;
+    }
+
+    if (action === 'export') {
+      console.log(memory.exportJsonl());
+      return 0;
+    }
+
+    console.error(`未知 memory 操作：${action}`);
+    return 2;
+  } catch (err) {
+    console.error(err.message);
+    return 2;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandDoctor() {
+  console.log(`Node：${process.version}`);
+  try {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE VIRTUAL TABLE t USING fts5(x)');
+    db.close();
+    console.log('SQLite / FTS5：OK');
+  } catch (err) {
+    console.log(`SQLite / FTS5：不可用 — ${err.message}`);
+  }
+
+  try {
+    const models = await listOllamaModels();
+    console.log(`Ollama：OK，${models.length} 个模型`);
+    for (const model of models.slice(0, 10)) console.log(`  - ${model}`);
+  } catch (err) {
+    console.log(`Ollama：不可用 — ${err.message}`);
+  }
+  return 0;
+}
+
+async function main() {
+  const { positionals, flags } = parseArgs(process.argv.slice(2));
+  const command = positionals.shift();
+  if (!command || command === 'help' || flags.help) {
+    console.log(HELP);
+    return 0;
+  }
+  switch (command) {
+    case 'index': return commandIndex(positionals, flags);
+    case 'ask': return commandAsk(positionals, flags);
+    case 'runs': return commandRuns(positionals, flags);
+    case 'memory': return commandMemory(positionals, flags);
+    case 'trace': return commandTrace(positionals);
+    case 'doctor': return commandDoctor();
+    default:
+      console.error(`未知命令：${command}\n`);
+      console.log(HELP);
+      return 2;
+  }
+}
+
+main()
+  .then((code) => {
+    process.exitCode = code ?? 0;
+  })
+  .catch((err) => {
+    console.error(`\n出错了：${err.message}`);
+    if (process.env.STARTNIGHT_DEBUG) console.error(err.stack);
+    process.exitCode = 1;
+  });

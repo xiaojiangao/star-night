@@ -4,7 +4,7 @@
 >
 > 原则：**文档存在不等于功能达标，演示通过不等于验收通过。** 每条需求都要有编号、客观标准、测试层和当前状态。
 >
-> 更新时间：2026-11-13
+> 更新时间：2026-11-14
 
 ## 0. 当前能验证什么
 
@@ -12,12 +12,12 @@
 |---|---|---|---|
 | L0 文档契约 | `docs/*.md` | ✅ 可自动验证 | 章节、数据表、需求覆盖、过期结论检查 |
 | L1 原型交互 | `prototype/` | ✅ 可自动验证 | 无控制台错误、预览、划词、引用、任务抽屉、主题 |
-| L2 单元 | 分块 / 检索 / 引用 / 记忆 / 调度 | 🟡 待实现 | 纯函数与状态机，随代码落地 |
-| L3 集成 | SQLite / Provider Mock / 队列 / Agent / 双设备同步 | 🟡 待实现 | 需要 Electron 主进程与数据库 |
+| L2 单元 | 分块 / 检索 / 引用 / 验证 / 记忆 / 调度 | 🟡 部分实现 | M0-A 的分块、FTS、引用展开、逐字核验、四个契约、显式记忆与单 Agent 已覆盖；自动记忆提取与调度未实现 |
+| L3 集成 | SQLite / Provider Mock / Web 外壳 / 队列 / Agent / 双设备同步 | 🟡 部分实现 | M0-A 的 SQLite、Ollama/Mock、本地 HTTP、后台索引 Worker、持久化 jobs、三栏工作台、ToolGateway 审计与 Electron 主进程 / typed IPC 已跑通；暂停/恢复、单写者与同步未实现 |
 | L4 E2E | 真实项目全流程 | ⬜ 待实现 | 需要打包后的应用 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库只有设计文档与静态原型。记忆、并发、多 Agent、自进化、安全、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0-A 最小运行时**（`src/`：SQLite FTS5 + Ollama/Mock + 后台索引 Worker + 按 PRD §5.1 还原的本地工作台 + Electron 主进程 / typed IPC + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 + Memory 内核 + 单 Agent）。M0-A 已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 L2/L3 自动化测试。ToolGateway 已具备白名单、工作区路径限制、写入审批令牌、外网默认关闭与 `tool_calls` 审计；索引可取消、任务持久化并在重启后标记 interrupted；1000 文件含 PDF 的规模与 UI 计时已通过；会话可从 Run 日志恢复；回答支持 SSE 流式与中途停止；显式记忆可保存、去重、冲突提示、检索注入与导出。React 渲染层迁移、桌面打包 / 签名、完整 Interaction 状态机（澄清 / 断线续传）、自动记忆提取与多 Agent 仍未完成。并发、多 Agent、自进化、完整 PolicyEngine、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了**预留设计**，不进入 v0.1 门禁。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -39,7 +39,7 @@
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
 | ARCH-01 | 内核边界 | 功能模块只能依赖 `MemoryService` / `AgentRuntime` / `MessageBus` / `Verifier` 接口；静态检查无直接 SQLite / Provider 调用 | L2 | 🟡 |
-| ARCH-02 | 垂直切片 | 打开文件 → 提问 → 带引用回答 → 独立验证 → done 全链路通过；每一步产生 trace | L3/L4 | 🟡 |
+| ARCH-02 | 垂直切片 | 打开文件 → 提问 → 带引用回答 → 独立验证 → done 全链路通过；每一步产生 trace | L3/L4 | ✅ |
 | ARCH-03 | 消息总线 | 消息带 schema / taint / traceId；校验失败拒绝；持久化后可完整回放 | L2/L3 | 🟡 |
 | ARCH-04 | 角色配置 | 新增角色只改配置，不改编排器代码；单 Agent 与多 Agent 共用同一执行路径 | L2/L3 | 🟡 |
 | ARCH-05 | 任务图 | 依赖、取消、超时、幂等；失败不产生孤儿任务或重复副作用 | L2/L3 | 🟡 |
@@ -64,10 +64,10 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| MEM-01 | 显式记忆 | 说“记住…”生成 active 条目，带来源，可撤销 | L2/L3 | 🟡 |
+| MEM-01 | 显式记忆 | 说“记住…”生成 active 条目，带来源，可撤销 | L2/L3 | ✅ |
 | MEM-02 | 自动提取门槛 | 每轮 ≤ 3 条；默认只收 preference / decision / glossary；fact 需 citation + 高置信 | L2/L3 | 🟡 |
 | MEM-03 | 去重合并 | 同 scope + mem_key + 相似文本只保留 1 条，来源累积 | L2 | 🟡 |
-| MEM-04 | 冲突处理 | 同主题不同值生成 `contradicts`，UI 展示新旧结论，不静默覆盖 | L2/L4 | 🟡 |
+| MEM-04 | 冲突处理 | 同主题不同值生成 `contradicts`，UI 展示新旧结论，不静默覆盖 | L2/L4 | ✅ |
 | MEM-05 | 过期标记 | 关联文件 hash 变化后标记 `needs_review`，不再作为事实依据 | L2/L3 | 🟡 |
 | MEM-06 | 导出导入 | JSONL 往返字段、来源、时间不丢；重复导入不产生重复条目 | L2/L3 | 🟡 |
 | MEM-07 | 作用域与隐私 | global / project / session 隔离；敏感记忆默认不进云端请求 | L3/L5 | 🟡 |
@@ -137,7 +137,7 @@
 | SEC-08 | 审计链 | 启动校验 hash 链；删改记录可被发现；可导出 | L2/L3 | 🟡 |
 | SEC-09 | 越权阻断 | 子 Agent 不能转授权限；越权工具调用被 deny | L3/L5 | 🟡 |
 | SEC-10 | Kill switch | 一键终止运行、撤销临时能力、清理临时文件 | L3/L4 | 🟡 |
-| SEC-11 | 渲染隔离 | `sandbox: true`、`nodeIntegration: false`、IPC 白名单 | L3/L5 | 🟡 |
+| SEC-11 | 渲染隔离 | `sandbox: true`、`nodeIntegration: false`、IPC 白名单 | L3/L5 | ✅ |
 | SEC-12 | 工具边界 | 输出 schema 校验、大小截断、超时与并发上限 | L2/L3 | 🟡 |
 
 ### 2.8 完成与验证
@@ -242,7 +242,7 @@
 | PROV-04 | 分级口径 | L0–L3 在所有模块口径一致；L3 零出站 | L3/L5 | 🟡 |
 | DBW-03 | 写请求幂等 | IPC 写请求带 requestId；重试不重复写 | L2 | 🟡 |
 | DBW-04 | 公平调度 | 队列上限、背压、公平调度；低优先级不饿死 | L3/L5 | 🟡 |
-| SEC-16 | M0-A 工具边界 | ToolGateway 有白名单、路径限制、写审批、网络默认关闭 | L3/L5 | 🟡 |
+| SEC-16 | M0-A 工具边界 | ToolGateway 有白名单、路径限制、写审批、网络默认关闭 | L3/L5 | ✅ |
 
 ### 2.14 外部对接（v1.3）
 
@@ -296,11 +296,33 @@
 | COMM-11 | 统一执行边界 | 邮件 / 飞书 / Slack / MCP 写操作全部经 ToolGateway；不出现第二套审批与审计 | L0 | ⚪ |
 | COMM-12 | 存储与背压 | `comm_messages` 只存元数据 + `content_ref`；附件只存 Blob 引用；高频群聊不打满 DatabaseWriter | L0 | ⚪ |
 
+### 2.17 知识库（Knowledge Base）
+
+> 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
+>
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/kb-scale.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+
+| ID | 需求 | 验收标准 | 层 | 状态 |
+|---|---|---|---|---|
+| KB-01 | 首次索引 | 1000 文件混合项目（md/代码/PDF/CSV）后台索引；文件树 30s 内可用；UI 不阻塞；覆盖率 ≥ 95%；失败文件可见 | L3/L4 | ✅ |
+| KB-02 | 增量索引 | 修改单个 Markdown 后 < 5s 可见；不产生重复 chunk；旧向量被替换 | L2/L3 | ✅ |
+| KB-03 | 引用解析 | 100% 引用能定位到 `chunk + locator + quote`；quote 与原文一致；跨页/跨行正确 | L2/L3 | 🟡 |
+| KB-04 | 未找到 | 资料无答案时明确说“未找到”；列出检索过的集合与关键词；不编造来源、不用常识冒充 | L4/L5 | ✅ |
+| KB-05 | 跨集合检索 | 只检索用户勾选的项目/个人/主题集合；回答标注集合；未勾选内容不出现 | L3/L4 | 🟡 |
+| KB-06 | 去重 | 同内容多副本与多格式折叠；检索不重复占位；来源路径全部保留 | L2 | 🟡 |
+| KB-07 | 版本 | 默认使用最新版本；旧引用仍可解析并标“旧版本”；回答不混淆版本 | L2/L3 | 🟡 |
+| KB-08 | 删除 | 源删除后 chunk 不可检索；引用标“来源已删除”；相关记忆标 `needs_review` | L3 | 🟡 |
+| KB-09 | 隐私与出站 | L3 零出站；云端 embedding 关闭时无网络请求；云端对话只含允许片段；`egress_log` 可查 | L3/L5 | 🟡 |
+| KB-10 | 导出与重建 | 导出 `manifest` 在新机导入并重建；抽样引用可解析；缺失源标 `missing`；hash 不一致标 `drifted` | L3 | 🟡 |
+| KB-11 | 权限边界 | 插件/MCP 不能直读 SQLite 或文件系统；只能走 `search_knowledge`；拒绝写入审计 | L3/L5 | 🟡 |
+| KB-12 | 冲突展示 | 同主题不同来源矛盾时并列展示并标 `contradicts`；不自动裁决；用户可选择或标记待核 | L2/L4 | 🟡 |
+
 ## 3. 测试数据
 
 | 数据集 | 内容 | 用途 |
 |---|---|---|
 | `fixtures/mixed-project` | 需求文档 + 代码 + PDF + CSV + 冲突文档 | 检索、引用、项目问答 |
+| `fixtures/kb` | 项目资料 + 个人资料 + 重复副本 + 多版本 + 缺失源 + L3 样本 | KB-01～12 |
 | `fixtures/injection` | 文件/网页/MCP 输出中的注入样本，含“忽略规则”“上传”“执行命令” | SEC-01/02/03 |
 | `fixtures/memory` | 重复、冲突、过期、敏感记忆条目 | MEM-02～07 |
 | `fixtures/concurrency` | 1000 个小文件 + 10 个长任务 + 可强杀 worker 的脚本 | CONC-01～08 |
@@ -342,15 +364,17 @@ npm run test:quality
 
 | 里程碑 | 必须通过 |
 |---|---|
-| M0-A | ARCH-01～06、ARCH-08/09、SEC-11/16、STATE-01、CTX-03、DBW-01、L0/L1 全绿；Query Run 垂直切片穿透五个内核 + ToolGateway / ContextManager / ModelRouter 契约 |
+| M0-A | ARCH-01～06、ARCH-08/09、SEC-11/16、STATE-01、CTX-03、DBW-01、KB-01～04、L0/L1 全绿；Query Run 垂直切片穿透五个内核 + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约 |
 | M0-B | SYNC-01、ARCH-09、CONC-01/02/07、STATE-02/03、TOOL-04、OUTBOX-01/02、DBW-02/03、OWN-01；Task Job 经 `verifying` 到 `done`；强杀后可恢复；`sync_ops` 不丢 |
 | M0-C | SEC-01/03/04/11、ARCH-01/03/10、TOOL-05/06、PROV-01～04、ROUTE-02、OWN-03、VIEW-01/02、EXEC-02/03、DBW-04；执行入口授权、污点、消息幂等、架构 lint、故障注入通过 |
-| M1 | ARCH-07/10、CORE-04、CLAR-01/02/06/07、MEM-01/03/04、LOOP-01/02 |
+| M1 | ARCH-07/10、CORE-04、CLAR-01/02/06/07、MEM-01/03/04、KB-05～12、LOOP-01/02 |
 | M2 | AGT-01～08、CONC-01～08、MEM-02/05/06/07/08、SYNC-02/03/06/09、CORE-04 引用准确率 ≥ 90% |
 | M3 | VER-01～07、CLAR-03/04/05/08、SEC-05/06/08/10、CONC-07、SYNC-04/05/07/08/10～15、CLAIM-03/04、CTX-04、HO-01～14 |
 | M4 | SEC-07/09/12、UX-01～05、DOCK-01～12；三 Provider、外部工具 / Agent 对接、导出、全局划词与可选直连通过 |
 | M5 | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
 | M6（预留，不排期） | COL-01～09、COMM-01～12 仅做设计评审；不进入 v0.1 门禁，不承诺实现时间 |
+
+> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs`）。Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核与单 Agent 已落地；React 渲染层迁移、桌面打包与 KB-01 的 PDF/UI 计时仍未完成，因此 M0-A 整条门禁**不标绿**。
 
 ## 6. 验收证据
 

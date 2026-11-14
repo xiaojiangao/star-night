@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StartNight · 本地证据工作台</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#8b7cff" />
+        <stop offset="100%" stop-color="#4fd1c5" />
+      </linearGradient>
+      <symbol id="i-logo" viewBox="0 0 24 24">
+        <path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M17.5 4.2l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6.6-1.7Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+      <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h2a2 2 0 0 1 0 4H8v-4Zm0 0v6M14 13v6M14 16h3"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+      <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></symbol>
+      <symbol id="i-todo" viewBox="0 0 24 24"><path d="m3 7 2 2 3-3M3 17l2 2 3-3"/><path d="M12 8h9M12 18h9"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m5 3 14 9-14 9V3Z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 4v16M15 4v16"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+      <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.1a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></symbol>
+      <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+      <symbol id="i-command" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0 3-3Z"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.7-4 3-9 3s-9-1.3-9-3M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A4.7 4.7 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.8.8 1.2 1.5 1.4 2.5"/></symbol>
+      <symbol id="i-align" viewBox="0 0 24 24"><path d="M3 6h18M3 10h12M3 14h18M3 18h12"/></symbol>
+      <symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5h10M9 3v2c0 5-2.5 8-6 10M6 9c1.5 3 4 5 7 6"/><path d="m13 21 4-10 4 10M14.5 17h5"/></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></symbol>
+      <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
+      <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 1 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+      <symbol id="i-wand" viewBox="0 0 24 24"><path d="m15 4 5 5L9 20l-5-5L15 4Z"/><path d="M14 5l5 5M6 13l5 5"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 4 6.5 4 9s-1 5.5-4 9c-3-3.5-4-6.5-4-9s1-5.5 4-9Z"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+      <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M4 20h16l2-9H8l-2 5V6a2 2 0 0 1 2-2h4l2 3h6a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M6 9l6 6 6-6M4 21h16"/></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <header class="titlebar">
+      <div class="brand">
+        <span class="brand-mark"><svg><use href="#i-logo"/></svg></span>
+        <span class="brand-name">StartNight</span>
+        <span class="brand-badge">M0-A</span>
+      </div>
+      <div class="titlebar-divider"></div>
+      <button class="titlebar-project" id="projectSwitchBtn" title="切换项目文件夹">未打开项目</button>
+      <button class="command-trigger" id="commandTrigger" title="命令面板 (Ctrl K)">
+        <svg><use href="#i-search"/></svg>
+        <span>搜索文件或向 AI 提问…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="titlebar-right">
+        <button class="icon-btn titlebar-btn" id="queueBtn" title="任务队列 (Ctrl Shift T)">
+          <svg><use href="#i-tasks"/></svg>
+          <span class="badge" id="queueBadge" style="display:none">0</span>
+        </button>
+        <button class="icon-btn titlebar-btn" id="themeBtn" title="切换主题">
+          <svg><use href="#i-moon"/></svg>
+        </button>
+        <div class="titlebar-divider"></div>
+        <div class="win-controls" title="桌面端生效">
+          <button type="button" id="winMin" disabled title="最小化">—</button>
+          <button type="button" id="winMax" disabled title="最大化">▢</button>
+          <button type="button" id="winClose" disabled class="win-close" title="关闭">×</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <nav class="rail">
+        <div class="rail-group">
+          <button class="rail-btn active" data-rail="workspace" title="工作区">
+            <svg><use href="#i-layers"/></svg>
+          </button>
+          <button class="rail-btn" id="railProjectBtn" title="打开项目">
+            <svg><use href="#i-folder"/></svg>
+          </button>
+          <button class="rail-btn" id="railTasksBtn" title="任务队列">
+            <svg><use href="#i-tasks"/></svg>
+            <span class="rail-badge" id="railQueueBadge" style="display:none">0</span>
+          </button>
+          <button class="rail-btn" data-soon="待办与提醒将在 M1 开放" title="待办与提醒">
+            <svg><use href="#i-todo"/></svg>
+          </button>
+          <button class="rail-btn" data-soon="知识库集合（个人 / 项目）将在 M1 开放" title="知识库">
+            <svg><use href="#i-book"/></svg>
+          </button>
+        </div>
+        <div class="rail-group rail-bottom">
+          <button class="rail-btn" id="settingsBtn" title="设置">
+            <svg><use href="#i-settings"/></svg>
+          </button>
+          <div class="rail-avatar" title="本地索引">SN</div>
+        </div>
+      </nav>
+
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-head">
+          <button class="project-switcher" id="projectSwitcher" title="切换项目文件夹">
+            <span class="project-avatar" id="projectAvatar">SN</span>
+            <span class="project-switcher-text">
+              <strong id="projectName">未打开项目</strong>
+              <small id="projectPath">选择本地文件夹开始</small>
+            </span>
+            <svg class="chev"><use href="#i-chevron-down"/></svg>
+          </button>
+          <button class="icon-btn" id="newProjectBtn" title="打开项目">
+            <svg><use href="#i-plus"/></svg>
+          </button>
+        </div>
+
+        <div class="sidebar-search">
+          <svg><use href="#i-search"/></svg>
+          <input id="fileSearch" type="text" placeholder="搜索项目文件" autocomplete="off" spellcheck="false" />
+          <kbd>Ctrl P</kbd>
+        </div>
+
+        <div class="index-card" id="indexCard">
+          <div class="index-card-top">
+            <span class="status-dot" id="indexDot"></span>
+            <span id="indexLabel">尚未索引</span>
+            <span class="index-pct" id="indexPct"></span>
+          </div>
+          <div class="index-track"><span id="indexBar" style="width:0%"></span></div>
+          <div class="index-sub" id="indexSub">打开文件夹后建立本地索引</div>
+          <div class="sn-index-actions">
+            <button class="mini-btn" id="indexBtn" type="button">更新索引</button>
+            <span class="sn-index-note" id="indexNote">本地 FTS5</span>
+          </div>
+        </div>
+
+        <div class="tree-head">
+          <span>文件</span>
+          <div class="tree-head-actions">
+            <button class="mini-btn" id="collapseTreeBtn" title="全部折叠">−</button>
+            <button class="mini-btn" id="treePaletteBtn" title="打开文件 (Ctrl P)">
+              <svg><use href="#i-folder-open"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="file-tree" id="fileTree">
+          <div class="empty-small sn-tree-empty">还没有打开项目</div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="sidebar-footer-btn" id="rulesBtn">
+            <svg><use href="#i-lock"/></svg>
+            <span>项目规则</span>
+            <span class="footer-hint">.startnight/rules.md</span>
+          </button>
+          <div class="storage-line">
+            <span id="storageLine">本地存储 · 未索引</span>
+            <span class="status-dot" id="storageDot"></span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="center">
+        <div class="tabs" id="tabs"></div>
+        <div class="preview-toolbar" id="previewToolbar"></div>
+        <div class="preview-viewport" id="previewViewport">
+          <div class="empty-state sn-empty-state">
+            <div class="empty-logo"><svg><use href="#i-logo"/></svg></div>
+            <h2>打开一个文件，或直接在右侧提问</h2>
+            <p>StartNight 只索引你选择的本地项目；回答会带文件名与行号 / 页码，点击即可回到原文。</p>
+            <div class="empty-actions">
+              <button class="btn-primary" id="emptyOpenBtn" type="button">
+                <svg><use href="#i-folder-open"/></svg>打开项目文件夹
+              </button>
+              <button class="btn-ghost" id="emptyPaletteBtn" type="button">
+                <svg><use href="#i-search"/></svg>搜索文件
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="chat-panel">
+        <header class="chat-head">
+          <div class="chat-title">
+            <span class="ai-avatar"><svg><use href="#i-logo"/></svg></span>
+            <div>
+              <strong>AI 助手</strong>
+              <small id="chatSubtitle">打开项目后基于本地资料回答</small>
+            </div>
+          </div>
+          <div class="chat-head-actions">
+            <button class="model-pill" id="modelPill" title="选择模型">
+              <svg><use href="#i-sparkles"/></svg>
+              <span id="modelName">qwen3:30b-a3b</span>
+              <svg class="chev"><use href="#i-chevron-down"/></svg>
+            </button>
+            <button class="icon-btn" id="chatHistoryBtn" title="最近会话">
+              <svg><use href="#i-history"/></svg>
+            </button>
+            <button class="icon-btn" id="newChatBtn" title="新会话">
+              <svg><use href="#i-plus"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="context-chips" id="contextChips"></div>
+
+        <div class="messages" id="messages"></div>
+
+        <div class="composer-wrap">
+          <div id="pendingQuote"></div>
+          <div class="composer">
+            <textarea id="composerInput" rows="2" placeholder="输入问题，或选中文件内容后提问…" spellcheck="false"></textarea>
+            <div class="composer-bar">
+              <div class="composer-left">
+                <button class="icon-btn sm" id="attachBtn" title="附加文件（M1）">
+                  <svg><use href="#i-paperclip"/></svg>
+                </button>
+                <button class="mode-pill" id="modePill" title="切换检索范围">
+                  <span id="modeLabel">自动</span>
+                  <svg class="chev"><use href="#i-chevron-down"/></svg>
+                </button>
+              </div>
+              <div class="composer-right">
+                <span class="token-hint" id="tokenHint">证据优先</span>
+                <button class="send-btn" id="sendBtn" title="发送 (Enter)">
+                  <svg><use href="#i-arrow-up"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="composer-hint">
+            <span>Enter 发送 · Shift+Enter 换行</span>
+            <span class="privacy-hint"><svg><use href="#i-lock"/></svg> 本地优先</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="statusbar">
+      <div class="status-left">
+        <button class="status-item" id="statusIndexBtn">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusIndex">暂无项目</span>
+        </button>
+        <span class="status-sep"></span>
+        <button class="status-item" id="statusQueueBtn">
+          <svg><use href="#i-tasks"/></svg>
+          <span id="statusQueue">队列空闲</span>
+        </button>
+        <span class="status-sep"></span>
+        <span class="status-item muted"><svg><use href="#i-lock"/></svg> 数据不出本机</span>
+      </div>
+      <div class="status-right">
+        <button class="status-item" id="statusModelBtn">
+          <svg><use href="#i-cpu"/></svg>
+          <span id="statusModel">qwen3:30b-a3b</span>
+        </button>
+        <span class="status-sep"></span>
+        <span class="status-item muted">v0.1.0-m0a</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="selection-toolbar" id="selectionToolbar" role="toolbar" aria-label="划词操作">
+    <div class="st-selection"><span id="stCount">已选 0 字</span><span class="st-locator" id="stLocator"></span></div>
+    <div class="st-actions">
+      <button class="st-primary" data-sel="ask"><svg><use href="#i-sparkles"/></svg>问 AI</button>
+      <button data-sel="explain"><svg><use href="#i-bulb"/></svg>解释</button>
+      <button data-sel="translate"><svg><use href="#i-translate"/></svg>翻译</button>
+      <button data-sel="summarize"><svg><use href="#i-align"/></svg>总结</button>
+    </div>
+  </div>
+
+  <div class="drawer" id="taskDrawer" aria-hidden="true">
+    <div class="drawer-grip"></div>
+    <header class="drawer-head">
+      <div class="drawer-title">
+        <svg><use href="#i-tasks"/></svg>
+        <strong>任务队列 · 最近会话</strong>
+        <span class="count-chip" id="drawerCount">0</span>
+      </div>
+      <div class="drawer-summary" id="drawerSummary"></div>
+      <div class="drawer-actions">
+        <button class="btn-ghost" id="drawerIndexBtn"><svg><use href="#i-refresh"/></svg>更新索引</button>
+        <button class="icon-btn" id="drawerCloseBtn" title="收起"><svg><use href="#i-chevron-down"/></svg></button>
+      </div>
+    </header>
+    <div class="job-list" id="jobList"></div>
+  </div>
+
+  <div class="palette-backdrop" id="paletteBackdrop">
+    <div class="palette" role="dialog" aria-label="命令面板">
+      <div class="palette-search">
+        <svg><use href="#i-search"/></svg>
+        <input id="paletteInput" type="text" placeholder="输入文件名或命令…" autocomplete="off" spellcheck="false" />
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-results" id="paletteResults"></div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 执行</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+        <span class="palette-brand"><svg><use href="#i-logo"/></svg> StartNight</span>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="sn-dialog" id="rootDialog">
+    <div class="sn-dialog-head">
+      <strong>打开本地项目文件夹</strong>
+      <button class="icon-btn" type="button" data-close-dialog="rootDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <label class="field">
+        <span>文件夹绝对路径</span>
+        <span class="sn-root-row">
+          <input class="input" id="rootInput" type="text" placeholder="例如 D:\workspaces\my-project" spellcheck="false" />
+          <button class="btn-ghost" id="rootBrowseBtn" type="button" hidden>浏览…</button>
+        </span>
+      </label>
+      <p class="help-text">
+        StartNight 只读取该目录下的文本、代码与 PDF，并在 <code>.startnight/</code> 建立本地索引；
+        不写项目文件、不访问外网。默认只读。
+      </p>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" type="button" data-close-dialog="rootDialog">取消</button>
+      <button class="btn-primary" id="rootOpenBtn" type="button"><svg><use href="#i-folder-open"/></svg>打开并后台索引</button>
+    </div>
+  </dialog>
+
+  <dialog class="sn-dialog wide" id="traceDialog">
+    <div class="sn-dialog-head">
+      <strong>Run Trace</strong>
+      <button class="icon-btn" type="button" data-close-dialog="traceDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body" id="traceBody"></div>
+  </dialog>
+
+  <dialog class="sn-dialog" id="settingsDialog">
+    <div class="sn-dialog-head">
+      <strong>设置</strong>
+      <button class="icon-btn" type="button" data-close-dialog="settingsDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <label class="field">
+        <span>模型来源</span>
+        <select class="input" id="settingsProvider">
+          <option value="ollama">Ollama（本地）</option>
+          <option value="mock">Mock（离线演示）</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>模型</span>
+        <input class="input" id="settingsModel" type="text" spellcheck="false" placeholder="qwen3:30b-a3b" />
+      </label>
+      <div class="sn-model-row">
+        <button class="btn-ghost sm" id="detectModelsBtn" type="button"><svg><use href="#i-refresh"/></svg>检测本地模型</button>
+        <span class="help-text" id="modelDetectResult">未检测</span>
+      </div>
+      <div class="sn-settings-facts" id="settingsFacts"></div>
+      <div class="sn-tools-facts" id="toolsFacts"></div>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" type="button" data-close-dialog="settingsDialog">取消</button>
+      <button class="btn-primary" id="settingsSaveBtn" type="button">保存</button>
+    </div>
+  </dialog>
+
+  <dialog class="sn-dialog" id="memoryDialog">
+    <div class="sn-dialog-head">
+      <strong>项目记忆</strong>
+      <button class="icon-btn" type="button" data-close-dialog="memoryDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <label class="field">
+        <span>记住一条项目结论（用户显式写入）</span>
+        <textarea class="input sn-memory-input" id="memoryContent" rows="3" placeholder="例如：支付回调统一用 HMAC-SHA256，签名头是 X-Signature。"></textarea>
+      </label>
+      <div class="sn-model-row">
+        <select class="input sn-memory-type" id="memoryType">
+          <option value="decision">决策</option>
+          <option value="fact">事实</option>
+          <option value="preference">偏好</option>
+          <option value="glossary">术语</option>
+        </select>
+        <button class="btn-primary sm" id="memorySaveBtn" type="button">保存并启用</button>
+        <span class="help-text" id="memoryHint"></span>
+      </div>
+      <div class="sn-memory-list" id="memoryList"></div>
+      <div class="sn-tools-note">记忆是结论，不是原文；与证据冲突时以证据为准。导出用 <code>npm run memory -- export .</code>。</div>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" type="button" data-close-dialog="memoryDialog">关闭</button>
+    </div>
+  </dialog>
+
+  <dialog class="sn-dialog" id="rulesDialog">
+    <div class="sn-dialog-head">
+      <strong>项目规则 · <code>.startnight/rules.md</code></strong>
+      <button class="icon-btn" type="button" data-close-dialog="rulesDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <label class="field">
+        <span>给这个项目的长期约定（会注入每次问答的 System Prompt）</span>
+        <textarea class="input sn-memory-input" id="rulesContent" rows="10" placeholder="例如：\n- 统一使用中文回答；\n- 支付相关结论必须引用 docs/payments.md；\n- 不要建议修改生产配置。"></textarea>
+      </label>
+      <p class="help-text" id="rulesHint">规则是用户显式写入的项目配置；与证据冲突时仍以证据为准。</p>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" type="button" data-close-dialog="rulesDialog">取消</button>
+      <button class="btn-primary" id="rulesSaveBtn" type="button">保存规则</button>
+    </div>
+  </dialog>
+
+  <div class="popover" id="popover"></div>
+  <div class="toasts" id="toasts"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

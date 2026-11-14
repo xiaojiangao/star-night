@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+
+function safeJson(value, maxChars = 20000) {
+  try {
+    const text = JSON.stringify(value);
+    if (text == null) return null;
+    return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+  } catch {
+    return null;
+  }
+}
+
+function parseJson(value, fallback = null) {
+  if (value == null) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+export function createRun(db, { projectId, question, model }) {
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO runs (id, project_id, question, model, status, started_at)
+    VALUES (?, ?, ?, ?, 'running', ?)
+  `).run(id, projectId, question, model ?? null, Date.now());
+  return id;
+}
+
+export function addStep(db, {
+  runId,
+  ordinal,
+  kind,
+  input,
+  output,
+  startedAt = Date.now(),
+  finishedAt = Date.now(),
+}) {
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO steps (id, run_id, ordinal, kind, input, output, started_at, finished_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    runId,
+    ordinal,
+    kind,
+    safeJson(input),
+    safeJson(output),
+    startedAt,
+    finishedAt,
+  );
+  return id;
+}
+
+export function addCitation(db, { runId, citation }) {
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO citations
+      (id, run_id, chunk_id, file_id, file_path, locator, quote, supported, reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    runId,
+    citation.chunkId ?? null,
+    citation.fileId ?? null,
+    citation.file ?? null,
+    citation.locator ?? null,
+    citation.quote ?? null,
+    citation.supported ? 1 : 0,
+    citation.reason ?? null,
+  );
+  return id;
+}
+
+export function finishRun(db, {
+  runId,
+  status,
+  answer = null,
+  verification = null,
+}) {
+  db.prepare(`
+    UPDATE runs
+    SET status = ?, answer = ?, verification = ?, finished_at = ?
+    WHERE id = ?
+  `).run(status, answer, safeJson(verification), Date.now(), runId);
+}
+
+export function getRun(db, runId) {
+  return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+}
+
+export function getTrace(db, runId) {
+  const run = getRun(db, runId);
+  if (!run) return null;
+  const steps = db.prepare(
+    'SELECT * FROM steps WHERE run_id = ? ORDER BY ordinal',
+  ).all(runId).map((step) => ({
+    ...step,
+    input: parseJson(step.input),
+    output: parseJson(step.output),
+  }));
+  const citations = db.prepare(
+    'SELECT * FROM citations WHERE run_id = ?',
+  ).all(runId);
+  return {
+    run: {
+      ...run,
+      verification: parseJson(run.verification),
+    },
+    steps,
+    citations,
+  };
+}
+
+export function listRuns(db, projectId, limit = 20) {
+  return db.prepare(`
+    SELECT id, question, model, status, started_at, finished_at
+    FROM runs
+    WHERE project_id = ?
+    ORDER BY started_at DESC
+    LIMIT ?
+  `).all(projectId, limit);
+}

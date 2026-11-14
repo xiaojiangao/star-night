@@ -1,0 +1,257 @@
+import { expandEvidenceMarkers } from './citations.js';
+import { createDefaultContextManager } from './context-manager.js';
+import { MessageBus } from './message-bus.js';
+import { search } from './retrieval.js';
+import { extractPhrases } from './text.js';
+import {
+  addCitation,
+  addStep,
+  createRun,
+  finishRun,
+} from './trace.js';
+import { verifyAnswer } from './verifier.js';
+
+function publicEvidence(evidence) {
+  return evidence.map((item) => ({
+    evidenceId: item.evidenceId,
+    chunkId: item.chunkId,
+    file: item.file,
+    locator: item.locator,
+    page: item.page,
+    startLine: item.startLine,
+    endLine: item.endLine,
+    heading: item.heading,
+    quote: item.quote,
+    rank: item.rank,
+    collectionId: item.collectionId,
+  }));
+}
+
+function runStatusFor(verification) {
+  switch (verification.status) {
+    case 'verified': return 'completed';
+    case 'not_found': return 'not_found';
+    case 'partial': return 'partial';
+    default: return 'failed';
+  }
+}
+
+function searchKeywords(question, provided) {
+  if (Array.isArray(provided) && provided.length) return provided.slice(0, 12);
+  return extractPhrases(question).slice(0, 8);
+}
+
+/**
+ * M0-A vertical slice:
+ * question → retrieval → ContextManager → model answer → citation verification
+ * → run/step/citation trace. Lifecycle events are published on the MessageBus
+ * so the UI (or a future Agent) can observe the run without polling.
+ */
+export async function ask({
+  db,
+  projectId,
+  question,
+  provider,
+  model = null,
+  limit = 8,
+  systemRules = '',
+  filePath = null,
+  scopeLabel = '当前项目',
+  keywords = null,
+  history = [],
+  knowledge = null,
+  memoryService = null,
+  contextManager = createDefaultContextManager(),
+  messageBus = new MessageBus(),
+  stream = false,
+  onToken = null,
+  signal = null,
+}) {
+  if (!provider) throw new Error('ask() 需要一个 provider（ollama 或 mock）。');
+  const runId = createRun(db, { projectId, question, model });
+  let ordinal = 0;
+  const searched = { scope: scopeLabel, filePath, keywords: searchKeywords(question, keywords) };
+
+  messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel });
+
+  const step = async (kind, input, fn) => {
+    const startedAt = Date.now();
+    try {
+      const output = await fn();
+      const finishedAt = Date.now();
+      addStep(db, {
+        runId,
+        ordinal: ordinal++,
+        kind,
+        input,
+        output,
+        startedAt,
+        finishedAt,
+      });
+      messageBus.publish('step.completed', {
+        runId, kind, durationMs: finishedAt - startedAt,
+      });
+      return output;
+    } catch (err) {
+      const finishedAt = Date.now();
+      addStep(db, {
+        runId,
+        ordinal: ordinal++,
+        kind,
+        input,
+        output: { error: err.message },
+        startedAt,
+        finishedAt,
+      });
+      messageBus.publish('step.failed', { runId, kind, error: err.message });
+      throw err;
+    }
+  };
+
+  try {
+    const evidence = await step(
+      'retrieve',
+      { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
+      () => (knowledge
+        ? knowledge.search({ query: question, limit, filePath })
+        : search(db, { query: question, projectId, limit, filePath })),
+    );
+
+    if (!evidence.length) {
+      const keywordText = searched.keywords.length
+        ? searched.keywords.join('、')
+        : '（无可检索词）';
+      const answer = `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
+      const verification = verifyAnswer({ answer, evidence: [], citations: [] });
+      await step('verify', { evidenceCount: 0, searched }, () => verification);
+      finishRun(db, {
+        runId,
+        status: 'not_found',
+        answer,
+        verification,
+      });
+      messageBus.publish('run.finished', { runId, status: 'not_found', citations: 0 });
+      return {
+        runId,
+        answer,
+        citations: [],
+        verification,
+        evidence: [],
+        searched,
+        memories: [],
+        stepCount: ordinal,
+      };
+    }
+
+    let memories = [];
+    if (memoryService) {
+      try {
+        memories = memoryService.retrieve(question, { limit: 6 });
+      } catch {
+        memories = [];
+      }
+    }
+
+    const prompt = await step(
+      'prompt',
+      {
+        evidenceIds: evidence.map((item) => item.evidenceId),
+        memoryIds: memories.map((memory) => memory.id),
+        historyTurns: history.length,
+      },
+      () => contextManager.assemble({
+        question,
+        evidence,
+        memories,
+        rules: systemRules,
+        history,
+        scope: scopeLabel,
+      }),
+    );
+
+    const generated = await step(
+      'generate',
+      { model, evidenceCount: evidence.length, stream },
+      async () => {
+        if (stream && typeof provider.generateStream === 'function') {
+          let text = '';
+          let usage = null;
+          for await (const chunk of provider.generateStream({
+            question, evidence, model, prompt, signal,
+          })) {
+            const delta = typeof chunk === 'string' ? chunk : chunk?.delta;
+            if (delta) {
+              text += delta;
+              onToken?.(delta);
+            }
+            if (chunk?.usage) usage = chunk.usage;
+          }
+          return { text, usage };
+        }
+        return provider.generate({ question, evidence, model, prompt });
+      },
+    );
+
+    const expanded = expandEvidenceMarkers(generated.text, evidence);
+    const verification = await step(
+      'verify',
+      { citations: expanded.citations.length, unresolved: expanded.unresolved },
+      () => verifyAnswer({
+        answer: expanded.answer,
+        evidence,
+        citations: expanded.citations,
+        unresolved: expanded.unresolved,
+      }),
+    );
+
+    for (const citation of verification.citations) {
+      addCitation(db, { runId, citation });
+    }
+
+    const status = runStatusFor(verification);
+    finishRun(db, {
+      runId,
+      status,
+      answer: expanded.answer,
+      verification,
+    });
+    messageBus.publish('run.finished', {
+      runId, status, citations: verification.citations.length,
+    });
+
+    return {
+      runId,
+      answer: expanded.answer,
+      citations: verification.citations,
+      verification,
+      evidence: publicEvidence(evidence),
+      usage: generated.usage ?? null,
+      searched,
+      memories: memories.map((memory) => ({
+        id: memory.id,
+        type: memory.type,
+        content: memory.content,
+        confidence: memory.confidence,
+        scope: memory.scope,
+      })),
+      stepCount: ordinal,
+    };
+  } catch (err) {
+    const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
+    finishRun(db, {
+      runId,
+      status: aborted ? 'cancelled' : 'error',
+      answer: null,
+      verification: { status: 'failed', reasons: [err.message] },
+    });
+    messageBus.publish(aborted ? 'run.cancelled' : 'run.failed', {
+      runId,
+      error: err.message,
+    });
+    throw err;
+  }
+}
+
+export function askStream(options) {
+  return ask({ ...options, stream: true });
+}

@@ -1,0 +1,1004 @@
+#!/usr/bin/env node
+
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+
+import { createAgentRuntime } from './core/agent-runtime.js';
+import { closeProject, openProject } from './core/db.js';
+import { createKnowledgeService } from './core/knowledge-service.js';
+import { MemoryError, createMemoryService } from './core/memory-service.js';
+import { createDefaultRouter, RouterError } from './core/model-router.js';
+import { createMessageBus } from './core/message-bus.js';
+import { listOllamaModels } from './core/provider.js';
+import { createSessionService } from './core/session-service.js';
+import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
+import { getTrace, listRuns } from './core/trace.js';
+
+const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
+const MAX_BODY = 1024 * 1024;
+const DEFAULT_PORT = 4173;
+const modelRouter = createDefaultRouter();
+const messageBus = createMessageBus();
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+}
+
+function sendText(res, status, text, type = 'text/plain; charset=utf-8') {
+  res.writeHead(status, {
+    'content-type': type,
+    'content-length': Buffer.byteLength(text),
+    'cache-control': 'no-store',
+  });
+  res.end(text);
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new HttpError(413, '请求体超过 1MB。'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new HttpError(400, '请求体不是合法 JSON。'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function resolveRoot(input) {
+  const root = path.resolve(input || process.cwd());
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    throw new HttpError(400, `文件夹不存在：${root}`);
+  }
+  return root;
+}
+
+/**
+ * Background indexing jobs live in memory; the worker owns the SQLite write
+ * connection so the request thread never blocks on parsing a folder.
+ */
+const indexJobs = new Map();
+
+function publicJob(job) {
+  if (!job) return null;
+  return {
+    id: job.id,
+    root: job.root,
+    state: job.state,
+    progress: job.progress,
+    stats: job.stats,
+    error: job.error,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+  };
+}
+
+function parseJson(value) {
+  if (value == null) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function jobFromRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    root: null,
+    state: row.status,
+    progress: parseJson(row.progress),
+    stats: parseJson(row.result),
+    error: row.error,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    persisted: true,
+  };
+}
+
+function latestIndexJob(db, projectId) {
+  const row = db.prepare(`
+    SELECT * FROM jobs
+    WHERE project_id = ? AND kind = 'index'
+    ORDER BY created_at DESC
+    LIMIT 1
+  `).get(projectId);
+  return jobFromRow(row);
+}
+
+/**
+ * A job row left in "running" after a restart has no worker behind it. Mark it
+ * interrupted so the UI can offer a retry instead of showing a ghost progress.
+ */
+function reconcileStaleJobs(db, projectId, root) {
+  if (indexJobs.get(root)?.state === 'running') return;
+  const now = Date.now();
+  db.prepare(`
+    UPDATE jobs
+    SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
+    WHERE project_id = ? AND kind = 'index' AND status = 'running'
+  `).run('服务重启，任务未完成', now, now, projectId);
+}
+
+function persistJob(db, projectId, job) {
+  if (!db || !projectId) return;
+  try {
+    db.prepare(`
+      INSERT INTO jobs
+        (id, project_id, kind, lane, status, payload, progress, attempts, created_at, started_at, updated_at)
+      VALUES (?, ?, 'index', 'index', 'running', ?, ?, 1, ?, ?, ?)
+    `).run(
+      job.id,
+      projectId,
+      JSON.stringify({ root: job.root }),
+      JSON.stringify(job.progress),
+      job.startedAt,
+      job.startedAt,
+      job.startedAt,
+    );
+  } catch {
+    // Persistence is best-effort; indexing must still run.
+  }
+}
+
+function updateJobRow(db, job, { status, progress, stats, error } = {}) {
+  if (!db || !job.dbId) return;
+  try {
+    db.prepare(`
+      UPDATE jobs
+      SET status = ?, progress = ?, result = ?, error = ?, finished_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      status ?? job.state,
+      JSON.stringify(progress ?? job.progress),
+      stats ? JSON.stringify(stats) : null,
+      error ?? job.error ?? null,
+      ['done', 'error', 'cancelled', 'interrupted'].includes(status ?? job.state)
+        ? Date.now()
+        : null,
+      Date.now(),
+      job.dbId,
+    );
+  } catch {
+    // Best-effort persistence.
+  }
+}
+
+function startIndexJob(root, projectId = null) {
+  const running = indexJobs.get(root);
+  if (running?.state === 'running') return running;
+
+  const job = {
+    id: randomUUID(),
+    root,
+    state: 'running',
+    progress: { index: 0, total: 0, file: null },
+    stats: null,
+    error: null,
+    startedAt: Date.now(),
+    finishedAt: null,
+    projectId,
+    dbId: null,
+    db: null,
+  };
+  indexJobs.set(root, job);
+
+  if (projectId) {
+    try {
+      job.db = openProject(root).db;
+      job.dbId = job.id;
+      persistJob(job.db, projectId, job);
+    } catch {
+      job.db = null;
+    }
+  }
+
+  const worker = new Worker(new URL('./core/index-worker.js', import.meta.url), {
+    workerData: { root },
+  });
+  job.worker = worker;
+
+  worker.on('message', (message) => {
+    if (message.type === 'progress') {
+      // Progress stays in memory during the run: writing it from the main
+      // thread contends with the worker's per-file transactions (SQLITE_BUSY).
+      // The start/done/error rows are persisted instead.
+      job.progress = message.progress;
+      return;
+    }
+    if (message.type === 'done') {
+      job.state = 'done';
+      job.stats = message.stats;
+      job.progress = {
+        index: message.stats.files,
+        total: message.stats.files,
+        file: null,
+      };
+      job.finishedAt = Date.now();
+      updateJobRow(job.db, job, {
+        status: 'done',
+        progress: job.progress,
+        stats: job.stats,
+      });
+      return;
+    }
+    if (message.type === 'error') {
+      job.state = 'error';
+      job.error = message.error;
+      job.finishedAt = Date.now();
+      updateJobRow(job.db, job, { status: 'error', error: job.error });
+    }
+  });
+
+  worker.on('error', (err) => {
+    if (job.state !== 'running') return;
+    job.state = 'error';
+    job.error = err.message;
+    job.finishedAt = Date.now();
+    updateJobRow(job.db, job, { status: 'error', error: job.error });
+  });
+
+  worker.on('exit', (code) => {
+    if (job.state === 'running') {
+      job.state = 'error';
+      job.error = `索引进程退出（code ${code}）`;
+      job.finishedAt = Date.now();
+      updateJobRow(job.db, job, { status: 'error', error: job.error });
+    }
+    if (job.db) {
+      try {
+        job.db.close();
+      } catch {
+        // already closed
+      }
+      job.db = null;
+    }
+  });
+
+  return job;
+}
+
+function countsFor(db, projectId) {
+  const files = db.prepare(`
+    SELECT
+      f.rel_path,
+      f.ext,
+      f.size,
+      f.mtime,
+      f.index_status,
+      f.index_error,
+      (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
+    FROM files f
+    WHERE f.project_id = ?
+    ORDER BY f.rel_path
+  `).all(projectId);
+  const chunks = db.prepare(`
+    SELECT COUNT(*) AS count
+    FROM chunks c
+    JOIN files f ON f.id = c.file_id
+    WHERE f.project_id = ?
+  `).get(projectId).count;
+  return { files, chunks };
+}
+
+function summary(db, projectId, root, dbPath = null) {
+  reconcileStaleJobs(db, projectId, root);
+  const { files, chunks } = countsFor(db, projectId);
+  return {
+    root,
+    name: path.basename(root),
+    dbPath,
+    rules: existsSync(path.join(root, '.startnight', 'rules.md')),
+    counts: {
+      files: files.length,
+      ready: files.filter((file) => file.index_status === 'ready').length,
+      chunks,
+    },
+    indexJob: publicJob(indexJobs.get(root)),
+    latestJob: latestIndexJob(db, projectId),
+    files,
+    runs: listRuns(db, projectId, 10),
+  };
+}
+
+/**
+ * If the project has no chunks yet, start indexing and tell the caller to
+ * wait. If the last job already finished with nothing usable, let the query
+ * proceed — it will honestly return "not found" instead of looping.
+ */
+function ensureIndexed({ db, projectId, root }) {
+  const row = db.prepare(`
+    SELECT COUNT(*) AS count
+    FROM chunks c
+    JOIN files f ON f.id = c.file_id
+    WHERE f.project_id = ?
+  `).get(projectId);
+  if (row.count > 0) return null;
+
+  const existing = indexJobs.get(root);
+  if (existing?.state === 'running') return existing;
+  if (existing?.state === 'done') return null;
+  return startIndexJob(root, projectId);
+}
+
+function readRules(root) {
+  const rulesPath = path.join(root, '.startnight', 'rules.md');
+  if (!existsSync(rulesPath)) return '';
+  try {
+    return readFileSync(rulesPath, 'utf8').slice(0, 4000);
+  } catch {
+    return '';
+  }
+}
+
+function toolErrorToHttp(err) {
+  if (err instanceof ToolDeniedError) return new HttpError(400, err.message);
+  if (err instanceof ToolError) {
+    if (err.code === 'FILE_TOO_LARGE') return new HttpError(413, err.message);
+    if (err.code === 'NOT_A_FILE' || err.code === 'BAD_PATH' || err.code === 'ABSOLUTE_PATH') {
+      return new HttpError(400, err.message);
+    }
+    return new HttpError(422, err.message);
+  }
+  if (err?.code === 'ENOENT') return new HttpError(404, '文件不存在。');
+  if (err?.code === 'EACCES' || err?.code === 'EPERM') {
+    return new HttpError(403, '没有读取权限。');
+  }
+  return err;
+}
+
+async function handleStatus(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    return sendJson(res, 200, summary(project.db, project.projectId, root, project.dbPath));
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleIndex(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = openProject(root);
+  const projectId = project.projectId;
+  closeProject(project);
+  const job = startIndexJob(root, projectId);
+  return sendJson(res, 202, { job: publicJob(job) });
+}
+
+function handleIndexStatus(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    reconcileStaleJobs(project.db, project.projectId, root);
+    const job = indexJobs.get(root);
+    if (job) {
+      return sendJson(res, 200, { root, job: publicJob(job) });
+    }
+    const latest = latestIndexJob(project.db, project.projectId);
+    return sendJson(res, 200, { root, job: latest ?? { state: 'idle' } });
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleIndexCancel(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const job = indexJobs.get(root);
+  if (!job || job.state !== 'running') {
+    return sendJson(res, 200, { job: job ? publicJob(job) : { state: 'idle' } });
+  }
+  job.state = 'cancelled';
+  job.finishedAt = Date.now();
+  job.error = null;
+  updateJobRow(job.db, job, { status: 'cancelled' });
+  try {
+    await job.worker?.terminate();
+  } catch {
+    // Worker may have already exited between the state check and terminate().
+  }
+  job.worker = null;
+  if (job.db) {
+    try {
+      job.db.close();
+    } catch {
+      // already closed
+    }
+    job.db = null;
+  }
+  return sendJson(res, 200, { job: publicJob(job) });
+}
+
+async function handleAsk(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+
+  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
+  let route;
+  try {
+    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = modelRouter.create(route);
+
+  const project = openProject(root);
+  try {
+    const indexing = ensureIndexed({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (indexing && indexing.state === 'running') {
+      return sendJson(res, 202, {
+        pending: true,
+        message: '项目正在建立索引，完成后会自动重试。',
+        job: publicJob(indexing),
+      });
+    }
+
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+    const filePath = body.file ? String(body.file) : null;
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-6).map((turn) => ({
+        role: turn?.role === 'user' ? 'user' : 'assistant',
+        content: String(turn?.content ?? '').slice(0, 2000),
+      }))
+      : [];
+
+    const memoryService = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const agent = createAgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      knowledge,
+      memoryService,
+      messageBus,
+    });
+
+    const result = await agent.run({
+      question,
+      provider,
+      model,
+      limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
+      filePath,
+      systemRules: readRules(root),
+      history,
+      scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
+    });
+    return sendJson(res, 200, {
+      ...result,
+      model,
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleAskStream(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+
+  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
+  let route;
+  try {
+    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = modelRouter.create(route);
+
+  const project = openProject(root);
+  try {
+    const indexing = ensureIndexed({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (indexing && indexing.state === 'running') {
+      return sendJson(res, 202, {
+        pending: true,
+        message: '项目正在建立索引，完成后会自动重试。',
+        job: publicJob(indexing),
+      });
+    }
+
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+    const memoryService = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const agent = createAgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      knowledge,
+      memoryService,
+      messageBus,
+    });
+    const filePath = body.file ? String(body.file) : null;
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-6).map((turn) => ({
+        role: turn?.role === 'user' ? 'user' : 'assistant',
+        content: String(turn?.content ?? '').slice(0, 2000),
+      }))
+      : [];
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+
+    const controller = new AbortController();
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        closed = true;
+        controller.abort();
+      }
+    });
+    const send = (event, data) => {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const result = await agent.run({
+        question,
+        provider,
+        model,
+        limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
+        filePath,
+        systemRules: readRules(root),
+        history,
+        scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
+        stream: true,
+        signal: controller.signal,
+        onToken: (delta) => send('token', { delta }),
+      });
+      send('done', { ...result, model });
+    } catch (err) {
+      if (!closed) send('error', { error: err.message });
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleMemoryList(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const service = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    return sendJson(res, 200, {
+      root,
+      memories: service.list({
+        status: url.searchParams.get('status') || 'all',
+        limit: 200,
+      }),
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleRulesRead(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const rulesPath = path.join(root, '.startnight', 'rules.md');
+  const exists = existsSync(rulesPath);
+  return sendJson(res, 200, {
+    root,
+    path: '.startnight/rules.md',
+    exists,
+    content: exists ? readFileSync(rulesPath, 'utf8') : '',
+  });
+}
+
+async function handleRulesWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const content = String(body.content ?? '');
+  if (Buffer.byteLength(content) > 20 * 1024) {
+    throw new HttpError(413, '项目规则超过 20KB。');
+  }
+  const stateDir = path.join(root, '.startnight');
+  mkdirSync(stateDir, { recursive: true });
+  const rulesPath = path.join(stateDir, 'rules.md');
+  writeFileSync(rulesPath, content, 'utf8');
+  return sendJson(res, 200, {
+    ok: true,
+    path: '.startnight/rules.md',
+    bytes: Buffer.byteLength(content),
+  });
+}
+
+async function handleMemoryWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const service = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const action = body.action || 'remember';
+    let payload;
+
+    if (action === 'remember' || action === 'propose') {
+      const proposed = service.propose({
+        content: body.content,
+        type: body.type,
+        scope: body.scope,
+        memKey: body.memKey,
+        sourceType: body.sourceType || 'user_explicit',
+        sourceChunkId: body.sourceChunkId,
+        confidence: body.confidence,
+        importance: body.importance,
+        sensitivity: body.sensitivity,
+      });
+      const activated = body.activate !== false
+        ? service.activate(proposed.memory.id, {
+          supersedeExisting: Boolean(body.supersedeExisting),
+        })
+        : proposed.memory;
+      payload = { ...proposed, memory: activated };
+    } else if (action === 'activate') {
+      payload = {
+        memory: service.activate(body.id, {
+          supersedeExisting: Boolean(body.supersedeExisting),
+        }),
+      };
+    } else if (action === 'reject') {
+      payload = { memory: service.reject(body.id) };
+    } else if (action === 'forget') {
+      payload = { memory: service.forget(body.id) };
+    } else {
+      throw new HttpError(400, `未知记忆操作：${action}`);
+    }
+
+    return sendJson(res, 200, payload);
+  } catch (err) {
+    if (err instanceof MemoryError) {
+      throw new HttpError(err.code === 'SENSITIVE_REJECTED' ? 422 : 400, err.message);
+    }
+    throw err;
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleMemoryExport(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const service = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    return sendText(res, 200, service.exportJsonl(), 'application/x-ndjson; charset=utf-8');
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleSession(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const session = createSessionService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const runs = session.recent({
+      limit: Number(url.searchParams.get('limit') || 10),
+      since: Number(url.searchParams.get('since') || 0),
+    });
+    return sendJson(res, 200, {
+      root,
+      runs,
+      total: session.count(),
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleTrace(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const runId = url.searchParams.get('runId');
+  if (!runId) throw new HttpError(400, '缺少 runId。');
+  const project = openProject(root);
+  try {
+    const trace = getTrace(project.db, runId);
+    if (!trace) throw new HttpError(404, '找不到这次运行。');
+    return sendJson(res, 200, trace);
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleFile(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const relPath = url.searchParams.get('file');
+  if (!relPath) throw new HttpError(400, '缺少文件路径。');
+
+  const project = openProject(root);
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      maxReadBytes: 4 * 1024 * 1024,
+      maxPdfBytes: 50 * 1024 * 1024,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      gateway,
+    });
+
+    let document;
+    try {
+      document = await knowledge.readDocument(relPath);
+    } catch (err) {
+      throw toolErrorToHttp(err);
+    }
+
+    if (document.pages) {
+      return sendJson(res, 200, { file: relPath, type: 'pdf', pages: document.pages });
+    }
+    return sendJson(res, 200, {
+      file: relPath,
+      type: 'text',
+      size: document.size,
+      content: document.buffer.toString('utf8'),
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
+function handleTools(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const gateway = createToolGateway({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    return sendJson(res, 200, {
+      root,
+      tools: gateway.listTools(),
+      calls: gateway.listCalls(20),
+      defaults: {
+        workspaceRead: 'allow',
+        fileWrite: 'ask',
+        network: 'deny',
+        taint: 'untrusted-content',
+      },
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleModels(url, res) {
+  try {
+    const models = await listOllamaModels();
+    return sendJson(res, 200, { models });
+  } catch (err) {
+    return sendJson(res, 200, { models: [], error: err.message });
+  }
+}
+
+const STATIC_FILES = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+  ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+]);
+
+function serveStatic(pathname, res) {
+  const entry = STATIC_FILES.get(pathname);
+  if (!entry) return false;
+  const [fileName, contentType] = entry;
+  const body = readFileSync(path.join(WEB_DIR, fileName));
+  res.writeHead(200, {
+    'content-type': contentType,
+    'content-length': body.length,
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+  return true;
+}
+
+async function route(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+
+  if (req.method === 'GET' && url.pathname === '/api/status') {
+    return handleStatus(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/models') {
+    return handleModels(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/rules') {
+    return handleRulesRead(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/rules') {
+    return handleRulesWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/memory/export') {
+    return handleMemoryExport(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/memory') {
+    return handleMemoryList(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/memory') {
+    return handleMemoryWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/session') {
+    return handleSession(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/trace') {
+    return handleTrace(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/file') {
+    return handleFile(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/tools') {
+    return handleTools(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/index') {
+    return handleIndex(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/index/status') {
+    return handleIndexStatus(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/index/cancel') {
+    return handleIndexCancel(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ask') {
+    return handleAsk(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ask/stream') {
+    return handleAskStream(url, req, res);
+  }
+  if (req.method === 'GET' && serveStatic(url.pathname, res)) {
+    return undefined;
+  }
+  throw new HttpError(404, 'Not found');
+}
+
+export function createServer() {
+  return http.createServer((req, res) => {
+    route(req, res).catch((err) => {
+      const status = err instanceof HttpError ? err.status : 500;
+      if (status >= 500) console.error(err);
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      sendJson(res, status, { error: err.message });
+    });
+  });
+}
+
+export function startServer({ port = DEFAULT_PORT, root = process.cwd() } = {}) {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      resolve({
+        server,
+        port: server.address().port,
+        root: path.resolve(root),
+      });
+    });
+  });
+}
+
+function parseServerArgs(argv) {
+  let port = DEFAULT_PORT;
+  let root = process.cwd();
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--port') port = Number(argv[++i]) || DEFAULT_PORT;
+    else if (argv[i] === '--root') root = argv[++i];
+    else if (!argv[i].startsWith('--')) root = argv[i];
+  }
+  return { port, root: path.resolve(root) };
+}
+
+const isMain = process.argv[1]
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const { port, root } = parseServerArgs(process.argv.slice(2));
+  startServer({ port, root }).then(({ server, port: actualPort }) => {
+    console.log(`StartNight M0-A 已启动：http://127.0.0.1:${actualPort}`);
+    console.log(`默认项目：${root}`);
+    console.log('按 Ctrl+C 停止。');
+    process.on('SIGINT', () => {
+      server.close(() => process.exit(0));
+    });
+  }).catch((err) => {
+    console.error(`启动失败：${err.message}`);
+    process.exitCode = 1;
+  });
+}
