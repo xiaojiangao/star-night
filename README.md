@@ -269,13 +269,14 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 62/62：文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 65/65：文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 状态 3 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus / verify_spec
 npm run test:security # PolicyEngine / EgressPolicy / 来源标注 / 注入检测
 npm run test:arch     # 架构边界 lint（SQLite / Provider / 渲染层）
+npm run test:state    # STATE-01 状态转换权威与 ToolGateway / Memory 拒绝非法转换
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
@@ -293,6 +294,8 @@ npm run build:renderer # 构建 React 渲染层
 - 安全测试：注入模式识别、EgressPolicy 默认关闭/L3 零出站/主机白名单、PolicyEngine 写入与网络策略、疑似注入片段降权与 Prompt/UI 标注。
 - 架构测试：只有 `db.js` 可直接使用 `node:sqlite`；Provider 只能经 ModelRouter / 组合根接入；渲染层只能走 HTTP。
 - 契约测试：MessageBus 事件校验、taint/traceId、持久化与重启后回放；Run 带 `verify_spec`，未验证不得 completed，状态不可重复转换。
+- 状态测试：Run / Agent Run / Job / ToolCall / Memory 转换表；跨模块直接 `UPDATE` 权威状态被架构 lint 拒绝。
+- 选区版本：文件 hash/mtime 随选区提交；源文件变化后旧的划词引用返回 409，不会静默使用。
 - 迁移测试：导出包字段、敏感记忆默认排除、绝对路径不外泄；导入恢复规则与记忆、重复导入去重。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { assertTransition } from './state-machine.js';
 import { buildFtsQuery, tokenize } from './text.js';
 
 const SENSITIVE_PATTERNS = [
@@ -136,15 +137,15 @@ export class MemoryService {
 
   activate(id, { supersedeExisting = false, actor = 'user' } = {}) {
     const row = this._require(id);
-    if (!['proposed', 'active'].includes(row.status)) {
-      throw new MemoryError('MEMORY_STATE', `记忆状态是 ${row.status}，不能启用。`);
-    }
+    if (row.status === 'active') return this.get(id);
+    assertTransition('memory', row.status, 'active');
     if (supersedeExisting) {
       const others = this.db.prepare(`
         SELECT * FROM memories
         WHERE project_id = ? AND scope = ? AND mem_key = ? AND id <> ? AND status = 'active'
       `).all(this.projectId, row.scope, row.mem_key, id);
       for (const other of others) {
+        assertTransition('memory', other.status, 'superseded');
         this.db.prepare(`
           UPDATE memories SET status = 'superseded', supersedes_id = ?, updated_at = ? WHERE id = ?
         `).run(id, Date.now(), other.id);
@@ -164,16 +165,20 @@ export class MemoryService {
 
   reject(id, { actor = 'user' } = {}) {
     const row = this._require(id);
-    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ?')
-      .run('rejected', Date.now(), id);
+    if (row.status === 'rejected') return this.get(id);
+    assertTransition('memory', row.status, 'rejected');
+    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
+      .run('rejected', Date.now(), id, row.status);
     this._event(id, 'reject', actor, hash(row.content), hash(row.content));
     return this.get(id);
   }
 
   forget(id, { actor = 'user' } = {}) {
     const row = this._require(id);
-    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ?')
-      .run('archived', Date.now(), id);
+    if (row.status === 'archived') return this.get(id);
+    assertTransition('memory', row.status, 'archived');
+    this.db.prepare('UPDATE memories SET status = ?, updated_at = ? WHERE id = ? AND status = ?')
+      .run('archived', Date.now(), id, row.status);
     this._event(id, 'archive', actor, hash(row.content), hash(row.content));
     return this.get(id);
   }

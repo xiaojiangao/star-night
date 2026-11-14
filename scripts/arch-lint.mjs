@@ -25,6 +25,36 @@ const RULES = [
     allow: [],
     message: '渲染层不能直接引用 Node 内核模块，只能走本地 HTTP API。',
   },
+  {
+    name: 'state-authority-runs',
+    pattern: /UPDATE\s+runs\b/i,
+    allow: ['src/core/trace.js'],
+    message: 'Run 状态只能由 trace.js 转换。',
+  },
+  {
+    name: 'state-authority-agent-runs',
+    pattern: /UPDATE\s+agent_runs\b/i,
+    allow: ['src/core/agent-runtime.js'],
+    message: 'Agent Run 状态只能由 agent-runtime.js 转换。',
+  },
+  {
+    name: 'state-authority-jobs',
+    pattern: /UPDATE\s+jobs\b/i,
+    allow: ['src/server.js'],
+    message: 'Job 状态只能由组合根 server.js 转换。',
+  },
+  {
+    name: 'state-authority-tool-calls',
+    pattern: /UPDATE\s+tool_calls\b/i,
+    allow: ['src/core/tool-gateway.js'],
+    message: 'ToolCall 状态只能由 ToolGateway 转换。',
+  },
+  {
+    name: 'state-authority-memories',
+    pattern: /UPDATE\s+memories\b/i,
+    allow: ['src/core/memory-service.js'],
+    message: 'Memory 状态只能由 MemoryService 转换。',
+  },
 ];
 
 function toPosix(value) {

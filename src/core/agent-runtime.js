@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
+import { assertTransition } from './state-machine.js';
 
 const STATUS_MAP = {
   verified: 'done',
@@ -105,11 +106,12 @@ export class AgentRuntime {
       };
       const status = STATUS_MAP[result.verification?.status] || 'failed';
       const finalStatus = used.steps > this.budget.maxSteps ? 'partial' : status;
+      assertTransition('agent_run', 'running', finalStatus);
 
       this.db.prepare(`
         UPDATE agent_runs
         SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
-        WHERE id = ?
+        WHERE id = ? AND status = 'running'
       `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
 
       return {
@@ -121,9 +123,15 @@ export class AgentRuntime {
       };
     } catch (err) {
       const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
-      this.db.prepare(`
-        UPDATE agent_runs SET status = ?, finished_at = ? WHERE id = ?
-      `).run(aborted ? 'canceled' : 'failed', Date.now(), agentRunId);
+      const status = aborted ? 'canceled' : 'failed';
+      try {
+        assertTransition('agent_run', 'running', status);
+        this.db.prepare(`
+          UPDATE agent_runs SET status = ?, finished_at = ? WHERE id = ? AND status = 'running'
+        `).run(status, Date.now(), agentRunId);
+      } catch {
+        // The run may already have reached a terminal state.
+      }
       throw err;
     }
   }

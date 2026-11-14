@@ -593,7 +593,7 @@ test('ARCH-08 / STATE-01：Run 带 verify_spec，未验证不得 completed，状
     });
     assert.throws(
       () => finishRun(project.db, { runId, status: 'error' }),
-      /已从 running/,
+      /不能从 completed/,
     );
 
     const trace = getTrace(project.db, runId);

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { extractPdfPages } from './indexer.js';
 import { createPolicyEngine } from './policy-engine.js';
 import { fileProvenance } from './provenance.js';
+import { assertTransition } from './state-machine.js';
 
 const MAX_READ_BYTES = 5 * 1024 * 1024;
 const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -287,9 +288,7 @@ export class ToolGateway {
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
     ).get(approvalId, this.projectId);
     if (!row) throw new ToolError('APPROVAL_NOT_FOUND', '找不到审批请求。');
-    if (row.status !== 'awaiting_approval') {
-      throw new ToolError('APPROVAL_STATE', `审批请求状态是 ${row.status}，不能批准。`);
-    }
+    assertTransition('tool_call', row.status, 'approved');
     if (row.approval_hash !== sha256(String(token ?? ''))) {
       throw new ToolError('APPROVAL_TOKEN', '审批令牌不匹配。');
     }
@@ -303,12 +302,16 @@ export class ToolGateway {
   }
 
   deny(approvalId) {
-    const result = this.db.prepare(`
+    const row = this.db.prepare(
+      'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
+    ).get(approvalId, this.projectId);
+    if (!row) throw new ToolError('APPROVAL_NOT_FOUND', '找不到审批请求。');
+    assertTransition('tool_call', row.status, 'denied');
+    this.db.prepare(`
       UPDATE tool_calls
       SET status = 'denied', decision = 'denied', finished_at = ?
       WHERE id = ? AND project_id = ? AND status = 'awaiting_approval'
     `).run(Date.now(), approvalId, this.projectId);
-    if (!result.changes) throw new ToolError('APPROVAL_STATE', '没有可拒绝的审批请求。');
     return { id: approvalId, status: 'denied' };
   }
 
@@ -442,10 +445,11 @@ export class ToolGateway {
   }
 
   _finish(callId, { status, resultHash = null, error = null, durationMs = null, taint = null }) {
+    assertTransition('tool_call', 'executing', status);
     this.db.prepare(`
       UPDATE tool_calls
       SET status = ?, result_hash = ?, error = ?, duration_ms = ?, taint = ?, finished_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = 'executing'
     `).run(status, resultHash, error, durationMs, taint, Date.now(), callId);
   }
 

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { assertTransition } from './state-machine.js';
+
 function safeJson(value, maxChars = 20000) {
   try {
     const text = JSON.stringify(value);
@@ -87,9 +89,7 @@ export function finishRun(db, {
 }) {
   const run = getRun(db, runId);
   if (!run) throw new Error(`找不到 Run：${runId}`);
-  if (run.status !== 'running') {
-    throw new Error(`Run 状态已从 running 变为 ${run.status}，拒绝再次转换。`);
-  }
+  assertTransition('run', run.status, status);
   // 完成即验证：没有通过核验的结果不能标记为 completed。
   if (status === 'completed' && verification?.status !== 'verified') {
     throw new Error('Verification 未通过，Run 不能标记为 completed。');

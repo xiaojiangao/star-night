@@ -28,7 +28,8 @@
 - 安全层：PolicyEngine / EgressPolicy 显式化；文件证据带 `authority=file`、`trust=untrusted-content`；注入检测（忽略指令/上传密钥/执行命令）降权 30% 并在 Prompt/UI 标注。
 - React 19 + TypeScript + Vite 渲染层已落地并设为默认 `/`；旧渲染层保留在 `/legacy`。`npm start` / `npm run desktop` 会先构建渲染层。
 - 架构与验证：ARCH-01 边界 lint、ARCH-03 持久化消息总线、ARCH-08 `verify_spec` 已落地；`npm run arch:lint` 可单独检查。
-- 测试：`npm test` → **62/62 通过**（文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 状态与选区：STATE-01 状态转换权威（Run / AgentRun / Job / ToolCall / Memory + lint）、CTX-03 文件 hash/mtime 选区失效返回 409 已落地。
+- 测试：`npm test` → **65/65 通过**（文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 状态 3 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -120,7 +121,7 @@ node --no-warnings src/cli.js trace <runId> .
 ## 下一步（按优先级）
 
 1. **M0-A 收口**
-   - 桌面安装包 / 自动更新 / 签名（便携版已通过启动验证）；ARCH-04/05/06/09、STATE-01、CTX-03、DBW-01 等门禁条目补齐。
+   - 桌面安装包 / 自动更新 / 签名（便携版已通过启动验证）；ARCH-04/05/06/07/09、DBW-01 等门禁条目补齐。
    - 完整 Interaction 状态机（澄清、断线续传）属于 M1；自动记忆提取与会话摘要同理。
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。

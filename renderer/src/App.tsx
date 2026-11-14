@@ -35,7 +35,14 @@ import {
   renderTable,
 } from './pure';
 
-type Quote = { text: string; file: string; locator?: string };
+type Quote = {
+  text: string;
+  file: string;
+  locator?: string;
+  hash?: string;
+  mtime?: number;
+  size?: number;
+};
 type MessageStatus = 'loading' | 'done' | 'error' | 'stopped' | 'memory';
 type Message = {
   id: string;
@@ -426,6 +433,7 @@ export default function App() {
       history,
     };
     if (mode === 'file' && activeTab) payload.file = activeTab;
+    if (quoteArg) payload.quote = quoteArg;
 
     const updateAssistant = (patch: Partial<Message>) => {
       setMessages((prev) => prev.map((message) => (
@@ -1358,10 +1366,14 @@ export default function App() {
                   const line = node?.closest('[data-line]') as HTMLElement | null;
                   const page = node?.closest('[data-page]') as HTMLElement | null;
                   const locator = page ? `p${page.dataset.page}` : line?.dataset.line || '';
+                  const cached = cache[activeTab];
                   setSelection({
                     text: text.slice(0, 2000),
                     file: activeTab,
                     locator,
+                    hash: cached?.hash,
+                    mtime: cached?.mtime,
+                    size: cached?.size,
                     rect,
                   });
                 }, 0);
@@ -1583,22 +1595,50 @@ export default function App() {
           <div className="st-selection"><span>已选 {selection.text.length} 字</span><span className="st-locator">{selection.locator ? `${selection.file}:${selection.locator}` : selection.file}</span></div>
           <div className="st-actions">
             <button className="st-primary" type="button" data-sel="ask" onClick={() => {
-              setPendingQuote({ text: selection.text, file: selection.file, locator: selection.locator });
+              setPendingQuote({
+                text: selection.text,
+                file: selection.file,
+                locator: selection.locator,
+                hash: selection.hash,
+                mtime: selection.mtime,
+                size: selection.size,
+              });
               setSelection(null);
               composerRef.current?.focus();
             }}><Icon name="sparkles" />问 AI</button>
             <button type="button" data-sel="explain" onClick={() => {
-              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              const quote = {
+                text: selection.text,
+                file: selection.file,
+                locator: selection.locator,
+                hash: selection.hash,
+                mtime: selection.mtime,
+                size: selection.size,
+              };
               setSelection(null);
               void send('请解释这段内容。', quote);
             }}><Icon name="bulb" />解释</button>
             <button type="button" data-sel="translate" onClick={() => {
-              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              const quote = {
+                text: selection.text,
+                file: selection.file,
+                locator: selection.locator,
+                hash: selection.hash,
+                mtime: selection.mtime,
+                size: selection.size,
+              };
               setSelection(null);
               void send('请翻译这段内容。', quote);
             }}><Icon name="translate" />翻译</button>
             <button type="button" data-sel="summarize" onClick={() => {
-              const quote = { text: selection.text, file: selection.file, locator: selection.locator };
+              const quote = {
+                text: selection.text,
+                file: selection.file,
+                locator: selection.locator,
+                hash: selection.hash,
+                mtime: selection.mtime,
+                size: selection.size,
+              };
               setSelection(null);
               void send('请总结这段内容的要点。', quote);
             }}><Icon name="align" />总结</button>

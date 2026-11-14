@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -187,7 +187,7 @@ function updateJobRow(db, job, { status, progress, stats, error } = {}) {
     db.prepare(`
       UPDATE jobs
       SET status = ?, progress = ?, result = ?, error = ?, finished_at = ?, updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = 'running'
     `).run(
       status ?? job.state,
       JSON.stringify(progress ?? job.progress),
@@ -380,6 +380,50 @@ function ensureIndexed({ db, projectId, root }) {
   return startIndexJob(root, projectId);
 }
 
+function hashBuffer(buffer) {
+  return createHash('sha256').update(buffer).digest('hex');
+}
+
+function normalizeWhitespace(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * A selection is only usable while the file it came from is unchanged. The
+ * client sends the hash/mtime captured when the selection was made; if the
+ * file moved on, the ask is rejected instead of silently quoting stale text.
+ */
+async function assertQuoteFresh(gateway, quote) {
+  if (!quote || typeof quote !== 'object' || !quote.file) return null;
+  let document;
+  try {
+    document = await gateway.readFile(quote.file);
+  } catch {
+    throw new HttpError(409, '选中内容所在文件已不可读取，请重新选择。');
+  }
+
+  if (quote.hash && document.buffer && hashBuffer(document.buffer) !== quote.hash) {
+    throw new HttpError(409, '选中内容所在文件已变化，请重新选择。');
+  }
+  if (
+    !document.buffer
+    && quote.mtime != null
+    && (document.mtime !== quote.mtime || document.size !== quote.size)
+  ) {
+    throw new HttpError(409, '选中内容所在文件已变化，请重新选择。');
+  }
+
+  if (quote.text) {
+    const haystack = document.buffer
+      ? document.buffer.toString('utf8')
+      : (document.pages || []).map((page) => page.text).join('\n');
+    if (!normalizeWhitespace(haystack).includes(normalizeWhitespace(quote.text))) {
+      throw new HttpError(409, '选中的原文已不存在或已变化，请重新选择。');
+    }
+  }
+  return document;
+}
+
 function readRules(root) {
   const rulesPath = path.join(root, '.startnight', 'rules.md');
   if (!existsSync(rulesPath)) return '';
@@ -508,6 +552,7 @@ async function handleAsk(url, req, res) {
       root,
       gateway,
     });
+    if (body.quote) await assertQuoteFresh(gateway, body.quote);
     const filePath = body.file ? String(body.file) : null;
     const history = Array.isArray(body.history)
       ? body.history.slice(-6).map((turn) => ({
@@ -593,6 +638,7 @@ async function handleAskStream(url, req, res) {
       root,
       gateway,
     });
+    if (body.quote) await assertQuoteFresh(gateway, body.quote);
     const memoryService = createMemoryService({
       db: project.db,
       projectId: project.projectId,
@@ -944,12 +990,20 @@ async function handleFile(url, res) {
     }
 
     if (document.pages) {
-      return sendJson(res, 200, { file: relPath, type: 'pdf', pages: document.pages });
+      return sendJson(res, 200, {
+        file: relPath,
+        type: 'pdf',
+        pages: document.pages,
+        size: document.size,
+        mtime: document.mtime,
+      });
     }
     return sendJson(res, 200, {
       file: relPath,
       type: 'text',
       size: document.size,
+      mtime: document.mtime,
+      hash: hashBuffer(document.buffer),
       content: document.buffer.toString('utf8'),
     });
   } finally {

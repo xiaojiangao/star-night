@@ -320,6 +320,43 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
     );
     assert.equal(badRoot.response.status, 400);
 
+    // CTX-03: a selection carries the file hash; changing the file makes the
+    // old selection stale and the ask is rejected instead of silently used.
+    const freshFile = await requestJson(
+      `${base}/api/file?${qs}&file=${encodeURIComponent('docs/auth.md')}`,
+    );
+    assert.ok(freshFile.data.hash);
+    const quote = {
+      file: 'docs/auth.md',
+      locator: '3-3',
+      text: '支付回调使用 HMAC-SHA256 验签，签名放在 X-Signature 头里。',
+      hash: freshFile.data.hash,
+    };
+    const quotedAsk = await requestJson(`${base}/api/ask`, {
+      method: 'POST',
+      body: JSON.stringify({
+        root,
+        question: '这段内容怎么验签？',
+        provider: 'mock',
+        quote,
+      }),
+    });
+    assert.equal(quotedAsk.response.status, 200);
+
+    const authPath = path.join(root, 'docs', 'auth.md');
+    writeFileSync(authPath, `${freshFile.data.content}\n文件已经变化。\n`);
+    const staleAsk = await requestJson(`${base}/api/ask`, {
+      method: 'POST',
+      body: JSON.stringify({
+        root,
+        question: '这段内容怎么验签？',
+        provider: 'mock',
+        quote,
+      }),
+    });
+    assert.equal(staleAsk.response.status, 409);
+    assert.match(staleAsk.data.error, /变化|重新选择/);
+
     // A job row left running after a restart has no worker; status must
     // reconcile it to interrupted instead of showing ghost progress.
     const project = openProject(root);

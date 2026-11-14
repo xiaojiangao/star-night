@@ -88,6 +88,9 @@ export interface FileContent {
   content?: string;
   pages?: { page: number; text: string }[];
   error?: string;
+  size?: number;
+  mtime?: number;
+  hash?: string;
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
