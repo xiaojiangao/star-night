@@ -722,6 +722,35 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 28,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS evolution_proposals (
+          id            TEXT PRIMARY KEY,
+          project_id    TEXT NOT NULL,
+          kind          TEXT NOT NULL,
+          risk          TEXT NOT NULL,
+          status        TEXT NOT NULL DEFAULT 'proposed',
+          title         TEXT NOT NULL,
+          source_samples TEXT NOT NULL,
+          diff          TEXT NOT NULL,
+          evaluation    TEXT,
+          metrics       TEXT,
+          artifact      TEXT,
+          version       INTEGER NOT NULL DEFAULT 1,
+          error         TEXT,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL,
+          approved_at   INTEGER,
+          deployed_at   INTEGER,
+          rolled_back_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_evolution_project
+          ON evolution_proposals(project_id, status, updated_at DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

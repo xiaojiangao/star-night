@@ -5,6 +5,7 @@ import {
 } from 'react';
 
 import DockingDialog from './DockingDialog';
+import EvolutionDialog from './EvolutionDialog';
 import {
   api,
   requestAskStream,
@@ -18,6 +19,7 @@ import {
   type KnowledgeCollection,
   type DockCapability,
   type DockSession,
+  type EvolutionProposal,
   type ProviderProfile,
   type ProviderProfiles,
   type ProjectFile,
@@ -200,6 +202,9 @@ export default function App() {
   const [lanVisible, setLanVisible] = useState(false);
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
   const [dockOpen, setDockOpen] = useState(false);
+  const [evolutionOpen, setEvolutionOpen] = useState(false);
+  const [proposals, setProposals] = useState<EvolutionProposal[]>([]);
+  const [evolutionHint, setEvolutionHint] = useState('');
   const [docks, setDocks] = useState<DockSession[]>([]);
   const [selectedDockId, setSelectedDockId] = useState('');
   const [dockHint, setDockHint] = useState('');
@@ -255,6 +260,48 @@ export default function App() {
     } catch (err) {
       if (!quiet) pushToast('读取项目失败', (err as Error).message, 'warn');
       return null;
+    }
+  }
+
+  async function loadEvolution() {
+    if (!root) return;
+    try {
+      const data = await api<{ proposals: EvolutionProposal[] }>(
+        `/api/evolution?root=${encodeURIComponent(root)}`,
+      );
+      setProposals(data.proposals || []);
+    } catch (err) {
+      setEvolutionHint((err as Error).message);
+    }
+  }
+
+  async function evolutionAction(action: string, id: string, extra: Record<string, unknown> = {}) {
+    if (!root) return;
+    setEvolutionHint('处理中…');
+    try {
+      await api('/api/evolution', {
+        method: 'POST',
+        body: JSON.stringify({ root, action, id, ...extra }),
+      });
+      setEvolutionHint('完成');
+      await loadEvolution();
+    } catch (err) {
+      setEvolutionHint((err as Error).message);
+    }
+  }
+
+  async function proposeEvolution(payload: Record<string, unknown>) {
+    if (!root) return;
+    setEvolutionHint('提交中…');
+    try {
+      await api('/api/evolution', {
+        method: 'POST',
+        body: JSON.stringify({ root, action: 'propose', proposal: payload }),
+      });
+      setEvolutionHint('提案已保存；需要评测与审批的不会自动部署。');
+      await loadEvolution();
+    } catch (err) {
+      setEvolutionHint((err as Error).message);
     }
   }
 
@@ -1701,6 +1748,7 @@ export default function App() {
             </div>
             <div className="rail-group rail-bottom">
               <button className="rail-btn" id="dockBtn" type="button" aria-label="对接中心" title="对接中心" onClick={() => setDockOpen(true)}><Icon name="layers" /></button>
+              <button className="rail-btn" id="evolutionBtn" type="button" aria-label="受控自进化" title="受控自进化" onClick={() => { setEvolutionOpen(true); void loadEvolution(); }}><Icon name="wand" /></button>
               <button className="rail-btn" id="settingsBtn" type="button" aria-label="设置" title="设置" onClick={openSettings}><Icon name="settings" /></button>
               <div className="rail-avatar" title="本地索引">SN</div>
             </div>
@@ -2281,6 +2329,16 @@ export default function App() {
       ) : (
         <div className="palette-backdrop" id="paletteBackdrop" />
       )}
+
+      <EvolutionDialog
+        open={evolutionOpen}
+        onClose={() => setEvolutionOpen(false)}
+        proposals={proposals}
+        hint={evolutionHint}
+        onRefresh={loadEvolution}
+        onAction={evolutionAction}
+        onPropose={proposeEvolution}
+      />
 
       <DockingDialog
         open={dockOpen}

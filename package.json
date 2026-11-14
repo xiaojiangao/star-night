@@ -65,7 +65,8 @@
     "test:m4-lan": "node --no-warnings --test tests/m4-lan.test.mjs",
     "start:lan": "node --no-warnings src/server.js --lan",
     "test:m4-xlsx": "node --no-warnings --test tests/m4-xlsx.test.mjs",
-    "test:semantic": "node --no-warnings --test tests/semantic.test.mjs"
+    "test:semantic": "node --no-warnings --test tests/semantic.test.mjs",
+    "test:m5-evolution": "node --no-warnings --test tests/m5-evolution.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

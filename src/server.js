@@ -20,6 +20,7 @@ import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DockError, createDockingService } from './core/docking-service.js';
+import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
@@ -1873,6 +1874,69 @@ function handleExportMarkdown(url, res) {
   }
 }
 
+function evolutionFor(project, root) {
+  return createEvolutionService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
+}
+
+function handleEvolutionGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    return sendJson(res, 200, {
+      root,
+      proposals: evolutionFor(project, root).list(),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleEvolutionWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = evolutionFor(project, root);
+    const action = String(body.action || '');
+    if (action === 'propose') {
+      return sendJson(res, 200, { proposal: service.propose(body.proposal || body) });
+    }
+    const id = String(body.id || '');
+    if (action === 'approve') return sendJson(res, 200, { proposal: service.approve(id) });
+    if (action === 'reject') {
+      return sendJson(res, 200, {
+        proposal: service.reject(id, { reason: body.reason || 'rejected' }),
+      });
+    }
+    if (action === 'shadow') return sendJson(res, 200, { proposal: service.shadow(id) });
+    if (action === 'metric') {
+      return sendJson(res, 200, {
+        proposal: service.recordMetric(id, {
+          baseline: body.baseline,
+          candidate: body.candidate,
+        }),
+      });
+    }
+    if (action === 'deploy') return sendJson(res, 200, { proposal: service.deploy(id) });
+    if (action === 'activate') return sendJson(res, 200, { proposal: service.activate(id) });
+    if (action === 'rollback') {
+      return sendJson(res, 200, {
+        proposal: service.rollback(id, { reason: body.reason || 'user-rollback' }),
+      });
+    }
+    throw new HttpError(400, `未知进化操作：${action}`);
+  } catch (err) {
+    if (err instanceof EvolutionError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleLanInfo(url, req, res) {
   if (req.__startnightLan) {
     throw new HttpError(403, '局域网连接不能读取配对令牌。');
@@ -2549,6 +2613,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/evolution') {
+    return handleEvolutionGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/evolution') {
+    return handleEvolutionWrite(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/lan') {
     return handleLanInfo(url, req, res);

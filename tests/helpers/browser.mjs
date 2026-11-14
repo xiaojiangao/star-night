@@ -119,7 +119,11 @@ export async function launchBrowser(exe, pageUrl) {
   const errors = [];
   cdp.on((message) => {
     if (message.method === 'Runtime.exceptionThrown') {
-      errors.push(message.params.exceptionDetails?.text || 'Runtime exception');
+      errors.push(
+        message.params.exceptionDetails?.exception?.description
+        || message.params.exceptionDetails?.text
+        || 'Runtime exception',
+      );
     }
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
       errors.push(message.params.args.map((arg) => arg.value ?? arg.description ?? '').join(' '));

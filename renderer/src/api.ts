@@ -130,6 +130,22 @@ export interface AskResult {
   message?: string;
 }
 
+export interface EvolutionProposal {
+  id: string;
+  kind: string;
+  risk: 'low' | 'medium' | 'high';
+  status: string;
+  title: string;
+  sourceSamples: { ref?: string; quote?: string; [key: string]: unknown }[];
+  diff: unknown;
+  evaluation: { regressionSet?: string; score?: number } | null;
+  metrics: { baseline?: number; candidate?: number } | null;
+  artifact: { kind?: string; target?: string } | null;
+  error?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface DockCapability {
   name: string;
   version?: string;
