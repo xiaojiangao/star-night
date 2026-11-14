@@ -276,6 +276,7 @@ export const VERIFY_LABELS: Record<string, string> = {
   partial: '部分验证',
   failed: '未通过验证',
   not_found: '证据不足',
+  ambiguous: '需要消歧',
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {

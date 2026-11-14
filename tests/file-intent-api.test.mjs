@@ -104,8 +104,11 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
     const unindexedList = await ask(base, root, '项目中有哪些 md 文件？');
     assert.match(unindexedList.answer, /t\.md/);
     assert.match(unindexedList.answer, /NOT_INDEXED/);
-    const unindexedContent = await ask(base, root, 't.md 里 T-MD-MARKER-7F3A 写了什么？');
+    const unindexedContent = await ask(base, root, 't.md里 T-MD-MARKER-7F3A 写了什么？');
     assert.match(unindexedContent.answer, /T-MD-MARKER-7F3A/);
+    const unindexedNoSpace = await ask(base, root, 't.md写了什么？');
+    assert.equal(unindexedNoSpace.intent, 'file-content');
+    assert.deepEqual(unindexedNoSpace.evidence.map((item) => item.file), ['t.md']);
 
     await requestJson(`${base}/api/index`, {
       method: 'POST',
@@ -119,6 +122,9 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
       assert.match(md.answer, new RegExp(file.replace('.', '\\.')));
     }
     assert.doesNotMatch(md.answer, /test\.docx/);
+    assert.ok(md.claimSummary.confirmed > 0, '文件清单应计为已确认');
+    assert.equal(md.claimSummary.inferred, 0);
+    assert.equal(md.scope.root, root);
 
     const word = await ask(base, root, '列出所有 Word 文档。');
     assert.match(word.answer, /test\.doc/);
@@ -142,6 +148,10 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
     // Change the file after indexing: direct read sees the new content, while
     // the index registry reports MODIFIED.
     appendFileSync(path.join(root, 't.md'), '\n新增标记：T-MD-NEW-MARKER-8E2B\n');
+    const directNoSpace = await ask(base, root, 't.md里 T-MD-NEW-MARKER-8E2B 写了什么？');
+    assert.equal(directNoSpace.intent, 'file-content');
+    assert.match(directNoSpace.answer, /T-MD-NEW-MARKER-8E2B/);
+
     const direct = await ask(base, root, 't.md 里 T-MD-NEW-MARKER-8E2B 写了什么？');
     assert.equal(direct.intent, 'file-content');
     assert.match(direct.answer, /T-MD-NEW-MARKER-8E2B/);
@@ -159,6 +169,11 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
     const identity = await ask(base, root, '你是什么模型？');
     assert.equal(identity.intent, 'runtime-metadata');
     assert.match(identity.answer, /当前模型：mock/);
+    assert.ok(identity.claimSummary.confirmed >= 1);
+    assert.equal(identity.claimSummary.inferred, 0);
+    assert.equal(identity.runtimeMetadata.source, 'runtime_metadata');
+    assert.equal(identity.runtimeMetadata.configuredModelId, 'mock');
+    assert.equal(identity.runtimeMetadata.serverReportedModel, null);
 
     // Delete an indexed file without reindexing: the old chunk must not be
     // returned as current evidence.

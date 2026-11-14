@@ -19,6 +19,11 @@ All notable changes to StartNight are documented in this file.
 - 独立文件发现：文件枚举、存在性、路径、格式、索引状态；未索引格式不再消失。
 - 指定文件直接读取当前原文件；DOC/DOCX 明确标注不支持解析。
 - 修改/删除/重命名后的旧索引不再作为当前证据；验证拆分为来源、引用、支持三个维度。
+- Router 支持中文紧邻文件名；同名文件返回歧义候选，不再任意选取。
+- Scope 可配置并显示，默认排除测试/临时/证据目录。
+- 验证拆分为目标绑定、来源有效性、引用完整性、回答支持四维。
+- 运行时身份返回 provider/configured/request/server-reported 字段；结论三态按结构化结果计算。
+- Trace 记录 Router 决策与工具调用。
 - 自签名 Windows 便携版与 NSIS 安装包；发布签名脚本。
 
 ### Changed

@@ -48,15 +48,22 @@ function citationsIn(text, citations) {
  * three-state label to every claim. Only claims whose citations passed the
  * verifier are "confirmed"; everything else is explicitly inferred or unknown.
  */
-export function extractClaims({ answer, citations = [], verification = null } = {}) {
+export function extractClaims({
+  answer, citations = [], verification = null, sourceKind = null,
+} = {}) {
   const text = String(answer ?? '');
   if (!text.trim()) return [];
+  const deterministic = sourceKind
+    && ['runtime-metadata', 'file-inventory', 'file-metadata', 'file-resolution', 'file-content']
+      .includes(sourceKind);
+  const fileDeterministic = sourceKind
+    && ['file-inventory', 'file-metadata', 'file-resolution', 'file-content'].includes(sourceKind);
 
   const claims = [];
   for (const raw of splitSentences(text)) {
     const claimText = cleanText(raw);
     if (claimText.length < 4) continue;
-    if (/^(参考|检索词|检索范围|来源)[:：]/.test(claimText)) {
+    if (/^(参考|检索词|检索范围|来源|范围|排除)[:：]/.test(claimText)) {
       continue;
     }
 
@@ -67,14 +74,25 @@ export function extractClaims({ answer, citations = [], verification = null } = 
       const allSupported = matched.every((citation) => citation.supported === true);
       status = allSupported ? 'confirmed' : 'inferred';
       support = allSupported ? 'supported' : 'contradicted';
-    } else if (UNKNOWN_HINTS.test(claimText)) {
+    } else if (
+      UNKNOWN_HINTS.test(claimText)
+      && !(fileDeterministic && /未找到|没有找到/.test(claimText))
+    ) {
       status = 'unknown';
       support = 'not_found';
+    } else if (deterministic) {
+      status = 'confirmed';
+      support = 'direct';
     } else {
       status = 'inferred';
       support = 'not_found';
     }
-    if (status === 'confirmed' && verification?.status && verification.status !== 'verified') {
+    if (
+      status === 'confirmed'
+      && !deterministic
+      && verification?.status
+      && verification.status !== 'verified'
+    ) {
       status = 'inferred';
       support = 'not_found';
     }

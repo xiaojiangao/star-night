@@ -60,7 +60,34 @@ function fileHash(absPath, stat) {
   return hash;
 }
 
-function walk(root) {
+function normalizeExclude(value) {
+  return normalizeRel(String(value ?? '').trim()).replace(/\/+$/, '').toLowerCase();
+}
+
+const DEFAULT_EXCLUDE_NAMES = new Set([
+  '_setup_tmp', 'tmp', 'temp',
+  'test', 'tests', '__tests__', 'fixture', 'fixtures',
+]);
+const DEFAULT_ARTIFACT_PATTERN = /(^|[-_])evidence([-_]|$)/i;
+
+function isDefaultArtifactPath(relPath) {
+  return normalizeRel(relPath).split('/').some((part) => (
+    DEFAULT_EXCLUDE_NAMES.has(part.toLowerCase()) || DEFAULT_ARTIFACT_PATTERN.test(part)
+  ));
+}
+
+function isExcluded(relPath, scope = {}) {
+  const rel = normalizeRel(relPath).toLowerCase();
+  const prefixes = scope.excludes ?? [];
+  if (prefixes.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`))) return true;
+  const names = new Set((scope.excludeNames ?? []).map((name) => String(name).toLowerCase()));
+  if (names.size && normalizeRel(relPath).split('/').some((part) => names.has(part.toLowerCase()))) {
+    return true;
+  }
+  return scope.includeDefaultExcludes !== false && isDefaultArtifactPath(relPath);
+}
+
+function walk(root, scope = {}) {
   const files = [];
   const visit = (dir, prefix) => {
     let entries;
@@ -72,7 +99,7 @@ function walk(root) {
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (isIgnoredRelPath(rel)) continue;
+      if (isIgnoredRelPath(rel) || isExcluded(rel, scope)) continue;
       const abs = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
@@ -120,6 +147,59 @@ export class FileDiscoveryService {
     this.collectionId = collectionId || projectId;
     this.hash = hash;
     this._snapshot = null;
+    this._scope = null;
+  }
+
+  _loadScope() {
+    if (this._scope) return this._scope;
+    const excludes = [];
+    const excludeNames = [];
+    let includeDefaultExcludes = true;
+    const configPath = path.join(this.root, '.startnight', 'scope.json');
+    try {
+      const parsed = JSON.parse(readFileSync(configPath, 'utf8'));
+      if (Array.isArray(parsed?.exclude)) {
+        for (const item of parsed.exclude) {
+          const normalized = normalizeExclude(item);
+          if (normalized) excludes.push(normalized);
+        }
+      }
+      if (Array.isArray(parsed?.excludeNames)) {
+        for (const item of parsed.excludeNames) {
+          const name = String(item ?? '').trim().toLowerCase();
+          if (name) excludeNames.push(name);
+        }
+      }
+      if (parsed?.includeDefaultExcludes === false) includeDefaultExcludes = false;
+    } catch {
+      // Scope config is optional; absence is the default.
+    }
+    const envExcludes = String(process.env.STARTNIGHT_SCOPE_EXCLUDES || '')
+      .split(/[;,]/)
+      .map(normalizeExclude)
+      .filter(Boolean);
+    excludes.push(...envExcludes);
+    this._scope = {
+      root: this.root,
+      collectionId: this.collectionId,
+      excludes: [...new Set(excludes)],
+      excludeNames: [...new Set(excludeNames)],
+      includeDefaultExcludes,
+      defaultExcludeNames: [...DEFAULT_EXCLUDE_NAMES, '*evidence*'],
+      includeUnindexed: true,
+      configPath,
+    };
+    return this._scope;
+  }
+
+  scope() {
+    const scope = this._loadScope();
+    return {
+      ...scope,
+      excludes: [...scope.excludes],
+      excludeNames: [...scope.excludeNames],
+      defaultExcludeNames: [...scope.defaultExcludeNames],
+    };
   }
 
   _registry() {
@@ -260,7 +340,7 @@ export class FileDiscoveryService {
   snapshot() {
     if (this._snapshot) return this._snapshot;
     const registry = this._registry();
-    const diskFiles = walk(this.root);
+    const diskFiles = walk(this.root, this._loadScope());
     const seen = new Set();
     const files = diskFiles.map((file) => {
       const rel = normalizeRel(file.relPath);
@@ -298,6 +378,7 @@ export class FileDiscoveryService {
   get(relPath) {
     const wanted = normalizeRel(relPath);
     if (!wanted) return null;
+    if (isExcluded(wanted, this._loadScope())) return null;
     const row = this._row(wanted);
     try {
       return this._evaluateDisk(wanted, row);
@@ -307,23 +388,69 @@ export class FileDiscoveryService {
   }
 
   findByName(name) {
-    const wanted = normalizeRel(name).replace(/^.*\//, '').toLowerCase();
-    if (!wanted) return null;
-    const matches = walk(this.root).filter(
+    const resolved = this.resolveCandidates(name);
+    return resolved.status === 'resolved' ? resolved.file : null;
+  }
+
+  /**
+   * Resolve a user-supplied filename without guessing. Exact relative paths
+   * win; a unique basename is safe; multiple matches are returned as candidates.
+   */
+  resolveCandidates(name, { preferredPath = null } = {}) {
+    const raw = normalizeRel(name);
+    if (!raw) return { status: 'not_found', candidates: [] };
+
+    const exact = this.get(raw);
+    if (exact) return { status: 'resolved', file: exact, candidates: [exact], resolution: 'exact-path' };
+
+    const wanted = raw.replace(/^.*\//, '').toLowerCase();
+    const scope = this._loadScope();
+    const matches = walk(this.root, scope).filter(
       (file) => file.relPath.split('/').pop().toLowerCase() === wanted,
     );
-    if (matches.length === 1) {
-      return this._evaluate(matches[0], this._row(matches[0].relPath));
+    const candidates = matches.map((file) => this._evaluate(file, this._row(file.relPath)));
+    const deleted = this._deletedCandidates(wanted)
+      .filter((file) => !candidates.some((item) => item.path === file.path));
+    const all = [...candidates, ...deleted];
+
+    if (preferredPath) {
+      const preferred = normalizeRel(preferredPath).toLowerCase();
+      const preferredMatch = all.filter((file) => file.path.toLowerCase() === preferred);
+      if (preferredMatch.length === 1) {
+        return {
+          status: 'resolved',
+          file: preferredMatch[0],
+          candidates: all,
+          resolution: 'active-file-context',
+        };
+      }
     }
-    const exact = matches.filter((file) => file.relPath.toLowerCase() === wanted);
-    if (exact[0]) return this._evaluate(exact[0], this._row(exact[0].relPath));
-    if (matches.length) {
-      return this._evaluate(matches[0], this._row(matches[0].relPath));
+
+    if (all.length === 0) return { status: 'not_found', candidates: [] };
+    if (all.length === 1) {
+      return { status: 'resolved', file: all[0], candidates: all, resolution: 'unique-name' };
     }
-    const deleted = this.snapshot().deleted.find(
-      (file) => file.path.split('/').pop().toLowerCase() === wanted,
-    );
-    return deleted ?? null;
+    return {
+      status: 'ambiguous',
+      file: null,
+      candidates: all.slice(0, 20),
+      candidateCount: all.length,
+    };
+  }
+
+  _deletedCandidates(basename) {
+    const rows = this.db.prepare(`
+      SELECT f.*, (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
+      FROM files f
+      WHERE f.project_id = ?
+        AND (f.collection_id IS NULL OR f.collection_id = ?)
+        AND (LOWER(f.rel_path) LIKE ? OR LOWER(f.rel_path) = ?)
+    `).all(this.projectId, this.collectionId, `%/${basename}`, basename);
+    return rows
+      .filter((row) => normalizeRel(row.display_path || row.rel_path).split('/').pop().toLowerCase() === basename)
+      .filter((row) => !existsSync(path.join(this.root, normalizeRel(row.display_path || row.rel_path))))
+      .filter((row) => !isExcluded(normalizeRel(row.display_path || row.rel_path), this._loadScope()))
+      .map((row) => this._deleted(row));
   }
 
   invalidate() {

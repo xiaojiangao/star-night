@@ -1,8 +1,8 @@
 # R1.1-ROUTER-002 运行时自知、文件发现与直接读取审计
 
 > 日期：2026-11-15  
-> 状态：**FAIL（审计阶段）**。本轮只做只读审计，不实施 ROUTER-002 修复；等待人工确认后再进入修复。  
-> 当前代码：`947dd56`（P0 FILE-001 修复之后）  
+> 状态：**FAIL（审计阶段基线）**。修复前只读审计；修复后复测见 `docs/R1_1_ROUTER_FIX_REPORT.md`。  
+> 当前代码：`947dd56`（P0 FILE-001 修复之后；ROUTER-002 修复前基线）  
 > 复现环境：开发服务 `http://127.0.0.1:4173`，项目根 `D:\AI workspace`，真实文件系统；Mock 用于可重复路由记录，另用真实 DeepSeek（`env-deepseek`）复现同一条失败路径。  
 > 原始证据：`D:\AI workspace\R1_EVIDENCE_20261115\ROUTER-002\logs\`
 

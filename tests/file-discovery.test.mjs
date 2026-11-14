@@ -53,6 +53,32 @@ test('P0-1：文件清单来自真实文件系统，未索引格式不消失', (
   }
 });
 
+test('ROUTER-002：Scope 排除规则可见且不硬编码证据目录', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-scope-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  mkdirSync(path.join(root, 'evidence'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'keep.md'), '# Keep\n');
+  writeFileSync(path.join(root, 'evidence', 'skip.md'), '# Skip\n');
+  const project = openProject(root);
+  try {
+    writeFileSync(path.join(root, '.startnight', 'scope.json'), JSON.stringify({
+      exclude: ['evidence'],
+    }));
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const scope = discovery.scope();
+    assert.deepEqual(scope.excludes, ['evidence']);
+    assert.deepEqual(discovery.inventory().map((file) => file.path), ['docs/keep.md']);
+    assert.equal(discovery.get('evidence/skip.md'), null);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('P0-3：修改与删除在 Discovery 中分别标记 MODIFIED / DELETED', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-state-'));
   writeFileSync(path.join(root, 't.md'), '# T\n\nOLD-MARKER\n');

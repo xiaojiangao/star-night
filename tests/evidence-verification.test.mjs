@@ -56,6 +56,22 @@ test('P0-4：问题中的唯一标识未出现在证据中时不得 verified', (
   assert.equal(result.dimensions.answerSupport.requiredIdentifier, 'A-MD-MARKER');
 });
 
+test('P0-4：Target Binding 必须对应指定目标文件', () => {
+  const result = verifyAnswer({
+    question: 't.md 写了什么？',
+    answer: '这是测试脚本 [probe.mjs:1-3]',
+    evidence: evidence('probe.mjs', 't.md 的测试脚本内容'),
+    citations: [{
+      evidenceId: 'E1', chunkId: 'c1', file: 'probe.mjs', locator: '1-3', quote: 't.md 的测试脚本内容',
+    }],
+    target: 't.md',
+  });
+  assert.equal(result.status, 'partial');
+  assert.equal(result.dimensions.targetBinding.status, 'invalid');
+  assert.equal(result.dimensions.targetBinding.target, 't.md');
+  assert.deepEqual(result.dimensions.targetBinding.evidenceFiles, ['probe.mjs']);
+});
+
 test('P0-4：来源失效时不得 verified；来源当前且文件名匹配才允许 verified', () => {
   const invalid = verifyAnswer({
     question: 't.md 写了什么？',

@@ -22,24 +22,32 @@ test('P0：文件枚举、文件元数据、指定文件读取与开放问答分
   assert.equal(classifyQuestion('项目一共有多少文件？').countOnly, true);
   assert.equal(classifyQuestion('列出全部文件。').countOnly, false);
 
-  assert.deepEqual(classifyQuestion('t.md 是否存在？'), {
-    kind: 'file-metadata', fileName: 't.md',
-  });
-  assert.deepEqual(classifyQuestion('t.md 在哪里？'), {
-    kind: 'file-metadata', fileName: 't.md',
-  });
-  assert.deepEqual(classifyQuestion('t.md 是否已经索引？'), {
-    kind: 'file-metadata', fileName: 't.md',
-  });
-  assert.deepEqual(classifyQuestion('t.md 有多少个 Chunk？'), {
-    kind: 'file-metadata', fileName: 't.md',
-  });
-  assert.deepEqual(classifyQuestion('t.md 写了什么？'), {
-    kind: 'file-content', fileName: 't.md',
-  });
-  assert.deepEqual(classifyQuestion('test.docx 写了什么？'), {
-    kind: 'file-content', fileName: 'test.docx',
-  });
+  for (const question of [
+    't.md 是否存在？',
+    't.md是否存在？',
+    't.md 在哪里？',
+    't.md 是否已经索引？',
+    't.md 有多少个 Chunk？',
+  ]) {
+    const intent = classifyQuestion(question);
+    assert.equal(intent.kind, 'file-metadata', question);
+    assert.equal(intent.fileName, 't.md', question);
+    assert.equal(intent.target, 't.md', question);
+    assert.equal(intent.sourceKind, 'filesystem', question);
+  }
+  for (const question of [
+    't.md 写了什么？',
+    't.md写了什么？',
+    'test.docx 写了什么？',
+    'test.docx有什么内容？',
+    'docs/a.md第三段是什么？',
+  ]) {
+    const intent = classifyQuestion(question);
+    assert.equal(intent.kind, 'file-content', question);
+    assert.equal(intent.sourceKind, 'filesystem', question);
+  }
+  assert.equal(classifyQuestion('docs/a.md第三段是什么？').fileName, 'docs/a.md');
+  assert.equal(classifyQuestion('t.md写了什么？').fileName, 't.md');
 
   assert.equal(classifyQuestion('你是什么模型？').kind, 'runtime-metadata');
   assert.equal(classifyQuestion('支付回调怎么验签？').kind, 'knowledge');
@@ -47,8 +55,7 @@ test('P0：文件枚举、文件元数据、指定文件读取与开放问答分
   assert.equal(classifyQuestion('解释这段选中的内容').kind, 'knowledge');
 
   // The active file can supply the filename when the question says "写了什么".
-  assert.deepEqual(
-    classifyQuestion('写了什么？', { fileName: 'docs/a.md' }),
-    { kind: 'file-content', fileName: 'docs/a.md' },
-  );
+  const activeFile = classifyQuestion('写了什么？', { fileName: 'docs/a.md' });
+  assert.equal(activeFile.kind, 'file-content');
+  assert.equal(activeFile.fileName, 'docs/a.md');
 });

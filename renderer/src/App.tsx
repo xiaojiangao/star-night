@@ -1780,14 +1780,28 @@ export default function App() {
             {dimensions && (
               <span
                 className="verify-detail"
-                title={`来源：${dimensions.sourceValidity?.status ?? 'unknown'}；引用：${dimensions.citationIntegrity?.status ?? 'unknown'}；支持：${dimensions.answerSupport?.status ?? 'unknown'}`}
+                title={`目标：${dimensions.targetBinding?.status ?? 'unknown'}；来源：${dimensions.sourceValidity?.status ?? 'unknown'}；引用：${dimensions.citationIntegrity?.status ?? 'unknown'}；支持：${dimensions.answerSupport?.status ?? 'unknown'}`}
               >
-                来源 {dimensions.sourceValidity?.status ?? 'unknown'}
+                目标 {dimensions.targetBinding?.status ?? 'unknown'}
+                {' · '}来源 {dimensions.sourceValidity?.status ?? 'unknown'}
                 {' · '}引用 {dimensions.citationIntegrity?.status ?? 'unknown'}
                 {' · '}支持 {dimensions.answerSupport?.status ?? 'unknown'}
               </span>
             )}
           </div>
+          {result.scope && (
+            <div className="sn-scope-line">
+              范围：{result.scope.root}
+              {(() => {
+                const names = [
+                  ...(result.scope.excludeNames || []),
+                  ...(result.scope.includeDefaultExcludes === false ? [] : (result.scope.defaultExcludeNames || [])),
+                ];
+                const all = [...(result.scope.excludes || []), ...names.map((name) => `${name}/`)];
+                return all.length ? ` · 排除：${all.join('、')}` : '';
+              })()}
+            </div>
+          )}
           <div className="msg-body" dangerouslySetInnerHTML={{ __html: messageHtml(result) }} />
           {result.assumption && <p className="sn-assumption">假设：{result.assumption}</p>}
           {(result.claims || []).length > 0 && (

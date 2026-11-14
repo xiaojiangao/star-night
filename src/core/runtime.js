@@ -65,6 +65,7 @@ function runStatusFor(verification) {
   switch (verification.status) {
     case 'verified': return 'completed';
     case 'not_found': return 'not_found';
+    case 'ambiguous': return 'partial';
     case 'partial': return 'partial';
     default: return 'failed';
   }
@@ -76,6 +77,12 @@ function searchKeywords(question, provided) {
 }
 
 const NOT_APPLICABLE_DIMENSIONS = {
+  targetBinding: {
+    status: 'not_applicable',
+    target: null,
+    evidenceFiles: [],
+    reason: '该回答没有指定文件目标。',
+  },
   sourceValidity: {
     status: 'not_applicable',
     checked: [],
@@ -94,14 +101,17 @@ const NOT_APPLICABLE_DIMENSIONS = {
   },
 };
 
-function deterministicVerification(kind, status = 'verified', reasons = []) {
+function deterministicVerification(kind, status = 'verified', reasons = [], targetBinding = null) {
   return {
     status,
     kind,
     reasons,
     citations: [],
     supportedCount: 0,
-    dimensions: NOT_APPLICABLE_DIMENSIONS,
+    dimensions: {
+      ...NOT_APPLICABLE_DIMENSIONS,
+      targetBinding: targetBinding ?? NOT_APPLICABLE_DIMENSIONS.targetBinding,
+    },
   };
 }
 
@@ -114,17 +124,32 @@ function inventoryLabel(extensions) {
   return '文件';
 }
 
-function formatInventoryAnswer(files, { extensions = null, countOnly = false } = {}) {
+function formatScope(scope) {
+  if (!scope) return '';
+  const names = [
+    ...(scope.excludeNames ?? []),
+    ...(scope.includeDefaultExcludes === false ? [] : (scope.defaultExcludeNames ?? [])),
+  ];
+  const parts = [
+    ...(scope.excludes ?? []),
+    ...names.map((name) => `${name}/`),
+  ];
+  const excludes = parts.length ? `；排除：${parts.join('、')}` : '';
+  return `范围：${scope.root}${excludes}`;
+}
+
+function formatInventoryAnswer(files, { extensions = null, countOnly = false, scope = null } = {}) {
   const label = inventoryLabel(extensions);
   const gap = /^[A-Za-z]/.test(label) ? ' ' : '';
+  const scopeText = scope ? `${formatScope(scope)}\n\n` : '';
   if (countOnly) {
     const indexed = files.filter((file) => file.status === 'CURRENT').length;
     const notIndexed = files.filter((file) => !file.exists || file.status === 'NOT_INDEXED').length;
-    return `项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
+    return `${scopeText}项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
       + (files.length ? '\n\n' + files.map((file) => `- ${file.path}（${file.status}）`).join('\n') : '');
   }
-  if (!files.length) return `项目内没有找到${gap}${label}。`;
-  return `项目内共 ${files.length} 个${gap}${label}：\n\n`
+  if (!files.length) return `${scopeText}项目内没有找到${gap}${label}。`;
+  return `${scopeText}项目内共 ${files.length} 个${gap}${label}：\n\n`
     + files.map((file) => {
       const state = file.status === 'CURRENT'
         ? `已索引，${file.chunkCount} 个 Chunk`
@@ -133,7 +158,7 @@ function formatInventoryAnswer(files, { extensions = null, countOnly = false } =
     }).join('\n');
 }
 
-function formatFileMetadata(file) {
+function formatFileMetadata(file, scope = null) {
   if (!file) return '文件不存在。';
   return [
     `文件：${file.path}`,
@@ -143,6 +168,17 @@ function formatFileMetadata(file) {
     `索引状态：${file.status}`,
     `Chunk：${file.chunkCount}`,
     `原因：${file.reason}`,
+    ...(scope ? [formatScope(scope)] : []),
+  ].join('\n');
+}
+
+function formatAmbiguous(target, candidates) {
+  return [
+    `找到 ${candidates.length} 个与 ${target} 同名的文件，无法确定目标，未读取任何文件：`,
+    '',
+    ...candidates.map((file) => `- ${file.path}（${file.format}；${file.status}）`),
+    '',
+    '请使用完整相对路径重试。',
   ].join('\n');
 }
 
@@ -241,6 +277,13 @@ export async function ask({
     collections,
     keywords: searchKeywords(question, keywords),
   };
+  const runtimeMetadata = {
+    providerId: provider?.name ?? null,
+    configuredModelId: model ?? null,
+    requestModelId: model ?? null,
+    serverReportedModel: null,
+    source: 'runtime_metadata',
+  };
 
   messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
@@ -327,7 +370,9 @@ export async function ask({
       evidenceCount: evidence.length,
       searched,
     }, () => verification);
-    const claims = extractClaims({ answer, citations: [], verification });
+    const claims = extractClaims({
+      answer, citations: [], verification, sourceKind: verification.kind,
+    });
     const status = runStatusFor(verification);
     finishWithEvent({
       status,
@@ -351,26 +396,61 @@ export async function ask({
       memories: [],
       stepCount: ordinal,
       intent: searched.intent,
+      scope: searched.workspaceScope ?? null,
+      target: targetFile ?? searched.target ?? null,
+      candidates: extra.candidates ?? [],
+      runtimeMetadata,
     };
   };
 
   let evidence = [];
   let sourceValidity = null;
+  let targetFile = null;
 
   try {
     const intent = fileDiscovery
       ? classifyQuestion(question, { fileName: filePath })
       : { kind: 'knowledge' };
     searched.intent = intent.kind;
+    if (intent.target) {
+      searched.target = intent.target;
+      if (intent.kind === 'knowledge') targetFile = intent.target;
+    }
+    const scope = fileDiscovery?.scope() ?? null;
+    if (scope) searched.workspaceScope = scope;
+    recordLoopEvent(db, {
+      projectId,
+      runId,
+      step: ordinal,
+      from: 'input',
+      to: 'route',
+      reason: 'intent-router',
+      budgetUsed: ordinal,
+      budgetLimit: maxSteps,
+      payload: { question, intent, scope },
+    });
+
     if (fileDiscovery && intent.kind === 'runtime-metadata') {
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'runtime-metadata',
+        payload: { tool: 'RuntimeMetadata', field: intent.field },
+      });
+      const answer = intent.field === 'provider'
+        ? `当前 Provider：${runtimeMetadata.providerId || '未知'}。该信息来自运行时元数据；服务端实际部署版本未知。`
+        : `当前模型：${model || '未知'}。该信息来自请求运行时配置；服务端实际部署版本未知。`;
       return await finishDeterministic({
-        answer: `当前模型：${model || '未知'}。该信息来自运行时元数据，不来自项目资料检索。`,
+        answer,
         verification: deterministicVerification(
           'runtime-metadata',
           'verified',
-          ['模型身份来自运行时元数据，不依赖文件检索。'],
+          ['模型身份来自运行时元数据，不依赖文件检索；服务端实际版本未提供。'],
         ),
-        extra: { intent: intent.kind },
+        extra: { intent: intent.kind, runtimeMetadata },
       });
     }
 
@@ -379,6 +459,20 @@ export async function ask({
       const answer = formatInventoryAnswer(files, {
         extensions: intent.extensions,
         countOnly: intent.countOnly,
+        scope,
+      });
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'file-discovery',
+        payload: {
+          tool: 'FileDiscovery',
+          args: { extensions: intent.extensions, countOnly: intent.countOnly },
+          result: { count: files.length, scope },
+        },
       });
       return await finishDeterministic({
         answer,
@@ -387,48 +481,154 @@ export async function ask({
           'verified',
           [`文件清单来自真实文件系统扫描，共 ${files.length} 个匹配文件。`],
         ),
-        extra: { intent: intent.kind, fileCount: files.length },
+        extra: { intent: intent.kind, fileCount: files.length, scope },
       });
     }
 
     if (fileDiscovery && intent.kind === 'file-metadata') {
-      const file = fileDiscovery.get(intent.fileName)
-        ?? fileDiscovery.findByName(intent.fileName);
+      const resolution = fileDiscovery.resolveCandidates(intent.fileName, { preferredPath: filePath });
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'file-metadata',
+        payload: {
+          tool: 'FileDiscovery',
+          args: { target: intent.fileName, preferredPath: filePath },
+          result: {
+            status: resolution.status,
+            resolution: resolution.resolution ?? null,
+            candidates: resolution.candidates?.map((file) => file.path) ?? [],
+            scope,
+          },
+        },
+      });
+      if (resolution.status === 'ambiguous') {
+        return await finishDeterministic({
+          answer: formatAmbiguous(intent.fileName, resolution.candidates),
+          verification: deterministicVerification(
+            'file-resolution',
+            'ambiguous',
+            [`${resolution.candidateCount} 个同名文件，未选择目标。`],
+            {
+              status: 'ambiguous',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: `存在 ${resolution.candidateCount} 个同名文件，未读取任何目标。`,
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: resolution.candidates.map((file) => file.path),
+            scope,
+          },
+        });
+      }
+      searched.resolution = resolution.resolution ?? null;
+      const file = resolution.file;
+      if (file) searched.target = file.path;
       if (!file) {
         return await finishDeterministic({
-          answer: `文件不存在：${intent.fileName}`,
+          answer: `${formatScope(scope)}\n\n文件不存在：${intent.fileName}`,
           verification: deterministicVerification(
             'file-metadata',
             'not_found',
             [`文件系统中没有找到 ${intent.fileName}。`],
+            {
+              status: 'invalid',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: `目标文件不存在：${intent.fileName}`,
+            },
           ),
-          extra: { intent: intent.kind, file: null },
+          extra: { intent: intent.kind, file: null, scope },
         });
       }
       const status = !file.exists
         ? 'not_found'
         : file.status === 'CURRENT' ? 'verified' : 'partial';
       return await finishDeterministic({
-        answer: formatFileMetadata(file),
-        verification: deterministicVerification('file-metadata', status, [file.reason]),
-        extra: { intent: intent.kind, file: file.path },
+        answer: formatFileMetadata(file, scope),
+        verification: deterministicVerification(
+          'file-metadata',
+          status,
+          [file.reason],
+          {
+            status: 'valid',
+            target: file.path,
+            evidenceFiles: [file.path],
+            reason: `元数据来自目标文件：${file.path}`,
+          },
+        ),
+        extra: { intent: intent.kind, file: file.path, scope },
       });
     }
 
     if (fileDiscovery && intent.kind === 'file-content') {
-      const file = fileDiscovery.get(intent.fileName)
-        ?? fileDiscovery.findByName(intent.fileName);
+      const resolution = fileDiscovery.resolveCandidates(intent.fileName, { preferredPath: filePath });
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'file-content',
+        payload: {
+          tool: 'FileDiscovery',
+          args: { target: intent.fileName, preferredPath: filePath },
+          result: {
+            status: resolution.status,
+            resolution: resolution.resolution ?? null,
+            candidates: resolution.candidates?.map((file) => file.path) ?? [],
+            scope,
+          },
+        },
+      });
+      if (resolution.status === 'ambiguous') {
+        return await finishDeterministic({
+          answer: formatAmbiguous(intent.fileName, resolution.candidates),
+          verification: deterministicVerification(
+            'file-resolution',
+            'ambiguous',
+            [`${resolution.candidateCount} 个同名文件，未读取任何目标。`],
+            {
+              status: 'ambiguous',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: `存在 ${resolution.candidateCount} 个同名文件，未读取任何目标。`,
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: resolution.candidates.map((file) => file.path),
+            scope,
+          },
+        });
+      }
+      searched.resolution = resolution.resolution ?? null;
+      const file = resolution.file;
+      if (file) searched.target = file.path;
       if (!file || !file.exists) {
         return await finishDeterministic({
           answer: file
             ? `文件已删除：${file.path}。索引中的旧内容不能作为当前证据。`
-            : `文件不存在：${intent.fileName}`,
+            : `${formatScope(scope)}\n\n文件不存在：${intent.fileName}`,
           verification: deterministicVerification(
             'file-content',
             'not_found',
             [file?.reason ?? `文件系统中没有找到 ${intent.fileName}。`],
+            {
+              status: 'invalid',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: file ? `目标文件已删除：${file.path}` : `目标文件不存在：${intent.fileName}`,
+            },
           ),
-          extra: { intent: intent.kind, file: file?.path ?? null },
+          extra: { intent: intent.kind, file: file?.path ?? null, scope },
         });
       }
       const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
@@ -439,6 +639,12 @@ export async function ask({
             'file-content',
             'partial',
             [`UNSUPPORTED_FORMAT：${file.format}`],
+            {
+              status: 'valid',
+              target: file.path,
+              evidenceFiles: [],
+              reason: `目标文件已解析：${file.path}；格式暂不支持读取。`,
+            },
           ),
           extra: { intent: intent.kind, file: file.path, unsupportedFormat: file.ext },
         });
@@ -460,6 +666,24 @@ export async function ask({
           extra: { intent: intent.kind, file: file.path },
         });
       }
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'direct-read',
+        payload: {
+          tool: 'DirectRead',
+          target: file.path,
+          result: {
+            status: 'ok',
+            bytes: read?.size ?? null,
+            pages: Array.isArray(read?.pages) ? read.pages.length : null,
+          },
+          scope,
+        },
+      });
       const direct = directEvidence(read, file, question);
       if (!direct.content.trim()) {
         return await finishDeterministic({
@@ -469,6 +693,7 @@ export async function ask({
         });
       }
       evidence = [direct];
+      targetFile = file.path;
       sourceValidity = {
         status: 'valid',
         checked: [{
@@ -536,6 +761,25 @@ export async function ask({
     runTaint = evidence.some((item) => item.provenance?.trust === 'untrusted-content')
       ? 'mixed'
       : 'trusted';
+    if (searched.intent === 'knowledge') {
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'rag-retrieval',
+        payload: {
+          tool: 'RAG',
+          args: { question, limit, filePath, collections },
+          result: {
+            evidenceCount: evidence.length,
+            files: evidence.map((item) => item.file),
+          },
+          scope,
+        },
+      });
+    }
     recordLoopEvent(db, {
       projectId,
       runId,
@@ -557,7 +801,7 @@ export async function ask({
         ? `未找到可用证据：检索命中的 ${invalid.length} 个文件已修改或删除，旧索引不能作为当前事实。${invalid.map((item) => `${item.file}（${item.status}）`).join('、')}。`
         : `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
       const verification = verifyAnswer({
-        answer, evidence: [], citations: [], question, sourceValidity,
+        answer, evidence: [], citations: [], question, target: targetFile, sourceValidity,
       });
       await step('verify', { evidenceCount: 0, searched }, () => verification);
       const claims = extractClaims({ answer, citations: [], verification });
@@ -583,6 +827,9 @@ export async function ask({
         memories: [],
         stepCount: ordinal,
         intent: searched.intent,
+        scope: searched.workspaceScope ?? null,
+        target: targetFile ?? searched.target ?? null,
+        runtimeMetadata,
       };
     }
 
@@ -695,6 +942,7 @@ export async function ask({
         citations: expanded.citations,
         unresolved: expanded.unresolved,
         question,
+        target: targetFile,
         sourceValidity,
       }),
     );
@@ -753,6 +1001,9 @@ export async function ask({
       searched,
       collections,
       intent: searched.intent,
+      scope: searched.workspaceScope ?? null,
+      target: targetFile ?? searched.target ?? null,
+      runtimeMetadata,
       memories: memories.map((memory) => ({
         id: memory.id,
         type: memory.type,

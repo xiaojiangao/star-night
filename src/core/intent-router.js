@@ -1,11 +1,14 @@
 const MODEL_PATTERN = /(?:你(?:是|用的|使用)?(?:什么|哪个)模型|当前(?:使用|运行)?(?:的)?模型|模型(?:是|叫)什么|which model|what model)/i;
+const PROVIDER_PATTERN = /(?:(?:当前|现在|正在使用).*(?:provider|服务商|提供方)|(?:provider|服务商|提供方).*(?:什么|哪个|是什么))/i;
 
-const FILE_TOKEN = /(?:^|[\s"'“”‘’（(])([\w一-龥./\\-]+\.[a-z0-9]{1,12})(?=$|[\s"'“”‘’）)，,。？?：:；;])/i;
+// A filename may be followed immediately by Chinese text ("t.md写了什么").
+// Only block the match when the next character would extend the extension.
+const FILE_TOKEN = /(?:^|[^\w一-鿿./\\-])([\w一-鿿./\\-]+\.[a-z0-9]{1,12})(?![a-z0-9])/i;
 
 const ENUMERATE_PATTERN = /(?:有(?:哪些|什么|多少|几个)|列出|列一下|列个|清单|列表|全部|所有|一共|总共)/;
 const COUNT_PATTERN = /(?:多少|几个|数量|一共|总共)/;
 const METADATA_PATTERN = /(?:是否存在|存在吗|在不在|在哪里|在哪|路径|位置|是否(?:已经)?索引|索引状态|索引了吗|多少(?:个)?\s*(?:chunk|片段)|几个\s*(?:chunk|片段))/i;
-const CONTENT_PATTERN = /(?:写了什么|写了啥|写的什么|内容是什么|是什么内容|有哪些字段|主要讲什么|第二部分|介绍一下)/i;
+const CONTENT_PATTERN = /(?:写了什么|写了啥|写的什么|内容是什么|是什么内容|有什么内容|包含什么|有哪些字段|主要讲什么|讲了什么|说了什么|正文|第[一二三四五六七八九十百0-9]+(?:段|部分)|第二部分|介绍一下)/i;
 
 function explicitExtensions(question) {
   const lower = question.toLowerCase();
@@ -36,18 +39,29 @@ export function classifyQuestion(question, { fileName: defaultFileName = null } 
   if (!text) return { kind: 'knowledge' };
 
   if (MODEL_PATTERN.test(text)) {
-    return { kind: 'runtime-metadata', field: 'model' };
+    return {
+      kind: 'runtime-metadata', field: 'model', target: 'runtime', sourceKind: 'runtime_metadata', confidence: 'high',
+    };
+  }
+  if (PROVIDER_PATTERN.test(text)) {
+    return {
+      kind: 'runtime-metadata', field: 'provider', target: 'runtime', sourceKind: 'runtime_metadata', confidence: 'high',
+    };
   }
 
   const fileMatch = text.match(FILE_TOKEN);
   const fileName = fileMatch?.[1] ?? defaultFileName ?? null;
 
   if (fileName && METADATA_PATTERN.test(text)) {
-    return { kind: 'file-metadata', fileName };
+    return {
+      kind: 'file-metadata', fileName, target: fileName, sourceKind: 'filesystem', confidence: 'high',
+    };
   }
 
   if (fileName && CONTENT_PATTERN.test(text)) {
-    return { kind: 'file-content', fileName };
+    return {
+      kind: 'file-content', fileName, target: fileName, sourceKind: 'filesystem', confidence: 'high',
+    };
   }
 
   if (isEnumeration(text)) {
@@ -55,8 +69,16 @@ export function classifyQuestion(question, { fileName: defaultFileName = null } 
       kind: 'file-enumeration',
       extensions: explicitExtensions(text),
       countOnly: COUNT_PATTERN.test(text) && !/(?:列出|列一下|清单|列表|全部|所有)/.test(text),
+      target: 'workspace-files',
+      sourceKind: 'filesystem',
+      confidence: 'high',
     };
   }
 
-  return { kind: 'knowledge' };
+  return {
+    kind: 'knowledge',
+    target: fileName,
+    sourceKind: 'rag',
+    confidence: fileName ? 'medium' : 'low',
+  };
 }

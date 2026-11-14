@@ -87,12 +87,43 @@ export function assessAnswerSupport({ question, evidence, citations }) {
   };
 }
 
+function assessTargetBinding({ target, evidence }) {
+  if (!target) {
+    return {
+      status: 'not_applicable',
+      target: null,
+      evidenceFiles: evidence.map((item) => item.file),
+      reason: '该问题没有指定文件目标。',
+    };
+  }
+  const wanted = String(target).replace(/\\/g, '/').toLowerCase();
+  const files = evidence.map((item) => String(item.file ?? '').replace(/\\/g, '/').toLowerCase());
+  const matched = files.some((file) => (
+    file === wanted || file.endsWith(`/${wanted}`) || wanted.endsWith(`/${file}`)
+  ));
+  return {
+    status: matched ? 'valid' : 'invalid',
+    target,
+    evidenceFiles: evidence.map((item) => item.file),
+    reason: matched
+      ? `证据包含目标文件：${target}`
+      : `证据不包含目标文件：${target}`,
+  };
+}
+
 function verificationDimensions({
+  targetBinding = null,
   sourceValidity = null,
   citationIntegrity,
   answerSupport,
 }) {
   return {
+    targetBinding: targetBinding ?? {
+      status: 'not_applicable',
+      target: null,
+      evidenceFiles: [],
+      reason: '未执行目标绑定检查。',
+    },
     sourceValidity: sourceValidity ?? {
       status: 'unknown',
       checked: [],
@@ -116,9 +147,11 @@ export function verifyAnswer({
   citations,
   unresolved = [],
   question = null,
+  target = null,
   sourceValidity = null,
 }) {
   const reasons = [];
+  const targetBinding = assessTargetBinding({ target, evidence });
 
   if (!evidence.length) {
     const answerSupport = { status: 'not_applicable', reason: '没有证据，无法评估回答支持度。', matchedTerms: [] };
@@ -129,7 +162,7 @@ export function verifyAnswer({
         reasons: ['检索没有命中证据，回答明确说明未找到。'],
         citations: [],
         supportedCount: 0,
-        dimensions: verificationDimensions({ sourceValidity, citationIntegrity, answerSupport }),
+        dimensions: verificationDimensions({ targetBinding, sourceValidity, citationIntegrity, answerSupport }),
       };
     }
     return {
@@ -137,7 +170,7 @@ export function verifyAnswer({
       reasons: ['检索没有命中证据，但回答没有明确说明未找到。'],
       citations: [],
       supportedCount: 0,
-      dimensions: verificationDimensions({ sourceValidity, citationIntegrity, answerSupport }),
+      dimensions: verificationDimensions({ targetBinding, sourceValidity, citationIntegrity, answerSupport }),
     };
   }
 
@@ -152,6 +185,7 @@ export function verifyAnswer({
       citations: [],
       supportedCount: 0,
       dimensions: verificationDimensions({
+        targetBinding,
         sourceValidity,
         citationIntegrity: { status: 'empty', supportedCount: 0, total: 0 },
         answerSupport: { status: 'unknown', reason: '回答没有引用，无法评估支持度。', matchedTerms: [] },
@@ -229,6 +263,10 @@ export function verifyAnswer({
     reasons.push('没有引用通过核验。');
   }
 
+  if (targetBinding.status === 'invalid' && status === 'verified') {
+    status = 'partial';
+    reasons.push(`证据未绑定到目标文件：${targetBinding.reason}`);
+  }
   if (sourceValidity?.status === 'invalid' && status === 'verified') {
     status = 'partial';
     reasons.push('部分引用来源已失效（文件修改或删除），不能标记为完全验证。');
@@ -245,6 +283,6 @@ export function verifyAnswer({
     reasons,
     citations: checked,
     supportedCount,
-    dimensions: verificationDimensions({ sourceValidity, citationIntegrity, answerSupport }),
+    dimensions: verificationDimensions({ targetBinding, sourceValidity, citationIntegrity, answerSupport }),
   };
 }

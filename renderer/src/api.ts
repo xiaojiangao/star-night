@@ -136,12 +136,22 @@ export interface AskResult {
     reasons?: string[];
     kind?: string;
     dimensions?: {
+      targetBinding?: { status: string; target?: string | null };
       sourceValidity?: { status: string };
       citationIntegrity?: { status: string };
       answerSupport?: { status: string };
     };
   };
   intent?: string;
+  target?: string | null;
+  candidates?: string[];
+  scope?: {
+    root: string;
+    excludes?: string[];
+    excludeNames?: string[];
+    includeDefaultExcludes?: boolean;
+    defaultExcludeNames?: string[];
+  } | null;
   evidence: Evidence[];
   model?: string;
   memories?: { id: string; type: string; content: string }[];
