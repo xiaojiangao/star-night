@@ -112,6 +112,9 @@ export class ToolGateway {
     allowNetwork = false,
     allowedHosts = [],
     policyEngine = null,
+    ownership = null,
+    deviceId = null,
+    fencingToken = null,
     maxReadBytes = MAX_READ_BYTES,
     maxPdfBytes = 50 * 1024 * 1024,
     approvalTtlMs = APPROVAL_TTL_MS,
@@ -129,6 +132,9 @@ export class ToolGateway {
       allowedHosts,
       allowedTools,
     });
+    this.ownership = ownership;
+    this.deviceId = deviceId;
+    this.fencingToken = fencingToken;
     this.maxReadBytes = maxReadBytes;
     this.maxPdfBytes = maxPdfBytes;
     this.approvalTtlMs = approvalTtlMs;
@@ -208,6 +214,23 @@ export class ToolGateway {
           approval.token,
           `${tool} 需要用户审批后才能执行。`,
         );
+      }
+    }
+
+    if (['file.write', 'net.fetch'].includes(tool) && this.ownership) {
+      try {
+        this.ownership.assertFencing({
+          deviceId: this.deviceId,
+          token: this.fencingToken,
+        });
+      } catch (err) {
+        const reason = `所有权校验失败：${err.message}`;
+        this._record({
+          tool, args, policy, decision: 'denied', status: 'denied',
+          risk: spec.risk, reversibility: spec.reversibility, runId, traceId,
+          error: reason,
+        });
+        throw new ToolDeniedError(reason);
       }
     }
 

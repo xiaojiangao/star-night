@@ -35,6 +35,7 @@ export function exportProject({
   includeRuns = true,
   includeSensitive = false,
   runLimit = 20,
+  handoff = null,
 } = {}) {
   if (!db) throw new Error('exportProject 需要数据库连接。');
   const memoryService = createMemoryService({ db, projectId });
@@ -75,6 +76,7 @@ export function exportProject({
     runs,
     documents,
     sensitiveExcluded,
+    handoff,
   };
 }
 

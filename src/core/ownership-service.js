@@ -54,6 +54,9 @@ export class OwnershipService {
         `项目由 ${current.ownerDeviceId} 持有所有权（fencing ${current.fencingToken}）。`,
       );
     }
+    if (current?.status === 'frozen') {
+      throw new OwnershipError('FROZEN', '所有权已冻结；交接 ticket 未解决前不能重新接管。');
+    }
 
     const token = active ? current.fencingToken : (current?.fencingToken ?? 0) + 1;
     this.db.prepare(`
@@ -187,12 +190,131 @@ export class OwnershipService {
     };
   }
 
+  /** Source side of an offline handoff: freeze, then mint a target ticket. */
+  prepareHandoff({
+    deviceId,
+    token,
+    targetDeviceId,
+    ttlMs = 10 * 60_000,
+  } = {}) {
+    this.freeze({ deviceId, token });
+    const ticket = this.createTicket({
+      sourceDeviceId: deviceId,
+      targetDeviceId,
+      token,
+      ttlMs,
+    });
+    return {
+      sourceDeviceId: deviceId,
+      targetDeviceId,
+      ticketId: ticket.id,
+      ticketToken: ticket.token,
+      fencingToken: this.current().fencingToken,
+      expiresAt: ticket.expiresAt,
+    };
+  }
+
+  /**
+   * Target side: recreate the source lease/ticket in this database, then
+   * accept. The source database stays frozen until the handoff is resolved.
+   */
+  acceptHandoff({ handoff, deviceId } = {}) {
+    if (!handoff?.ticketId || !handoff?.ticketToken) {
+      throw new OwnershipError('HANDOFF_INVALID', '交接包缺少 ticket。');
+    }
+    if (handoff.targetDeviceId !== deviceId) {
+      throw new OwnershipError('TICKET_TARGET', '这个交接包不是给当前设备的。');
+    }
+    const existing = this.db.prepare(
+      'SELECT * FROM transfer_tickets WHERE id = ? AND project_id = ?',
+    ).get(handoff.ticketId, this.projectId);
+    if (existing?.status === 'accepted' && existing.target_device_id === deviceId) {
+      return { ticket: ticketView(existing), lease: this.current(), idempotent: true };
+    }
+    this.importHandoff(handoff);
+    return this.acceptTicket({
+      ticketId: handoff.ticketId,
+      targetDeviceId: deviceId,
+      token: handoff.ticketToken,
+    });
+  }
+
+  importHandoff(handoff) {
+    const now = Date.now();
+    const current = this.current();
+    if (
+      current
+      && current.status === 'active'
+      && current.expiresAt > now
+      && current.ownerDeviceId !== handoff.sourceDeviceId
+    ) {
+      throw new OwnershipError('OWNERSHIP_LOCKED', '当前数据库已有其他活跃所有者。');
+    }
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare(`
+        INSERT INTO ownership_leases
+          (project_id, owner_device_id, fencing_token, status, expires_at, updated_at)
+        VALUES (?, ?, ?, 'frozen', ?, ?)
+        ON CONFLICT(project_id) DO UPDATE SET
+          owner_device_id = excluded.owner_device_id,
+          fencing_token = excluded.fencing_token,
+          status = 'frozen',
+          expires_at = excluded.expires_at,
+          updated_at = excluded.updated_at
+      `).run(
+        this.projectId,
+        handoff.sourceDeviceId,
+        handoff.fencingToken,
+        handoff.expiresAt ?? now + 10 * 60_000,
+        now,
+      );
+      this.db.prepare(`
+        INSERT OR IGNORE INTO transfer_tickets
+          (id, project_id, source_device_id, target_device_id, status,
+           ticket_hash, fencing_token, created_at, expires_at)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+      `).run(
+        handoff.ticketId,
+        this.projectId,
+        handoff.sourceDeviceId,
+        handoff.targetDeviceId,
+        hash(handoff.ticketToken),
+        handoff.fencingToken,
+        now,
+        handoff.expiresAt ?? now + 10 * 60_000,
+      );
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
+    }
+    this._event('handoff_imported', handoff.sourceDeviceId, handoff.fencingToken, handoff.ticketId);
+    return this._ticket(handoff.ticketId);
+  }
+
+  tickets(limit = 20) {
+    return this.db.prepare(`
+      SELECT * FROM transfer_tickets WHERE project_id = ?
+      ORDER BY created_at DESC LIMIT ?
+    `).all(this.projectId, limit).map(ticketView);
+  }
+
   rejectTicket({ ticketId, targetDeviceId, token } = {}) {
     const ticket = this._ticket(ticketId);
     this._assertTicket(ticket, targetDeviceId, token, 'pending');
     this.db.prepare(`
       UPDATE transfer_tickets SET status = 'rejected', released_at = ? WHERE id = ?
     `).run(Date.now(), ticketId);
+    this.db.prepare(`
+      UPDATE ownership_leases
+      SET status = 'active', updated_at = ?
+      WHERE project_id = ? AND owner_device_id = ? AND status = 'frozen'
+    `).run(Date.now(), this.projectId, ticket.source_device_id);
     this._event('ticket_rejected', targetDeviceId, ticket.fencing_token, ticketId);
     return { ticket: ticketView(this._ticket(ticketId)), lease: this.current() };
   }

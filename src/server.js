@@ -21,6 +21,7 @@ import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
+import { OwnershipError, OwnershipService } from './core/ownership-service.js';
 import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createProjectStore } from './core/project-store.js';
@@ -878,6 +879,20 @@ async function handleImport(url, req, res) {
 
   const project = projects.acquire(root);
   try {
+    let ownershipResult = null;
+    if (packageData.handoff) {
+      const deviceId = String(body.deviceId || '');
+      if (!deviceId) throw new HttpError(400, '交接包导入需要 deviceId。');
+      try {
+        ownershipResult = ownershipFor(project).acceptHandoff({
+          handoff: packageData.handoff,
+          deviceId,
+        });
+      } catch (err) {
+        throw ownershipErrorToHttp(err);
+      }
+    }
+
     let result;
     try {
       result = importProject({
@@ -889,7 +904,12 @@ async function handleImport(url, req, res) {
     } catch (err) {
       throw new HttpError(400, err.message);
     }
-    return sendJson(res, 200, { ok: true, root, ...result });
+    return sendJson(res, 200, {
+      ok: true,
+      root,
+      ...result,
+      handoff: ownershipResult,
+    });
   } finally {
     projects.release(project);
   }
@@ -1124,6 +1144,98 @@ async function handleResume(url, req, res) {
   }
 }
 
+function ownershipFor(project) {
+  return new OwnershipService({
+    db: project.db,
+    projectId: project.projectId,
+  });
+}
+
+function ownershipErrorToHttp(err) {
+  if (err instanceof OwnershipError) return new HttpError(409, err.message);
+  return err;
+}
+
+function handleOwnershipGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const ownership = ownershipFor(project);
+    return sendJson(res, 200, {
+      root,
+      lease: ownership.current(),
+      events: ownership.events(50),
+      tickets: ownership.tickets(20),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleOwnershipWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const ownership = ownershipFor(project);
+    const action = String(body.action || '');
+    if (action === 'acquire') {
+      return sendJson(res, 200, { lease: ownership.acquire(body) });
+    }
+    if (action === 'renew') {
+      return sendJson(res, 200, { lease: ownership.renew(body) });
+    }
+    if (action === 'freeze') {
+      return sendJson(res, 200, { lease: ownership.freeze(body) });
+    }
+    if (action === 'release') {
+      return sendJson(res, 200, { lease: ownership.release(body) });
+    }
+    if (action === 'ticket') {
+      return sendJson(res, 200, { ticket: ownership.createTicket(body) });
+    }
+    if (action === 'accept') {
+      return sendJson(res, 200, ownership.acceptTicket(body));
+    }
+    if (action === 'reject') {
+      return sendJson(res, 200, ownership.rejectTicket(body));
+    }
+    throw new HttpError(400, `未知所有权操作：${action}`);
+  } catch (err) {
+    throw ownershipErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleHandoffExport(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const ownership = ownershipFor(project);
+    const handoff = ownership.prepareHandoff({
+      deviceId: String(body.deviceId || ''),
+      token: body.token,
+      targetDeviceId: String(body.targetDeviceId || ''),
+      ttlMs: Number(body.ttlMs) || undefined,
+    });
+    const packageData = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: body.includeRuns !== false,
+      includeSensitive: body.includeSensitive === true,
+      handoff,
+    });
+    return sendJson(res, 200, packageData);
+  } catch (err) {
+    throw ownershipErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleEvents(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
@@ -1348,6 +1460,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/memory') {
     return handleMemoryWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/ownership') {
+    return handleOwnershipGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ownership') {
+    return handleOwnershipWrite(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
+    return handleHandoffExport(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/resume') {
     return handleResume(url, req, res);
