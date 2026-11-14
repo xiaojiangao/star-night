@@ -46,4 +46,14 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     }],
     '跨模块修改 Run 状态必须被拒绝',
   );
+
+  assert.deepEqual(
+    lintSource('src/core/runtime.js', "db.exec(\"INSERT INTO memories (id) VALUES ('x')\");\n"),
+    [{
+      rule: 'write-authority-memories',
+      file: 'src/core/runtime.js',
+      message: '记忆写入必须经过 MemoryService。',
+    }],
+    '绕过 MemoryService 的写入必须被拒绝',
+  );
 });

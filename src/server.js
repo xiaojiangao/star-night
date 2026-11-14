@@ -906,6 +906,70 @@ function handleMemoryExport(url, res) {
   }
 }
 
+function handleObservability(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const runId = url.searchParams.get('runId');
+  if (!runId) throw new HttpError(400, '缺少 runId。');
+
+  const project = openProject(root);
+  try {
+    const trace = getTrace(project.db, runId);
+    if (!trace) throw new HttpError(404, '找不到这次运行。');
+
+    const agentRow = project.db.prepare(`
+      SELECT * FROM agent_runs
+      WHERE project_id = ? AND run_id = ?
+      ORDER BY created_at DESC
+      LIMIT 1
+    `).get(project.projectId, runId);
+
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const events = bus.replay({ runId });
+
+    const toolCalls = project.db.prepare(`
+      SELECT id, tool, status, policy, decision, risk, error, duration_ms, created_at
+      FROM tool_calls
+      WHERE project_id = ? AND run_id = ?
+      ORDER BY created_at ASC
+    `).all(project.projectId, runId);
+
+    const promptStep = trace.steps.find((step) => step.kind === 'prompt');
+    const memoryIds = promptStep?.input?.memoryIds || [];
+    const memories = memoryIds.length
+      ? project.db.prepare(`
+          SELECT id, type, scope, content, status, confidence, sensitivity
+          FROM memories WHERE id IN (${memoryIds.map(() => '?').join(',')})
+        `).all(...memoryIds)
+      : [];
+
+    return sendJson(res, 200, {
+      root,
+      run: trace.run,
+      steps: trace.steps,
+      citations: trace.citations,
+      agentRun: agentRow
+        ? {
+          id: agentRow.id,
+          status: agentRow.status,
+          rootAgent: agentRow.root_agent,
+          verifySpec: parseJson(agentRow.verify_spec),
+          budget: parseJson(agentRow.budget),
+          used: parseJson(agentRow.used),
+          traceId: agentRow.trace_id,
+        }
+        : null,
+      events,
+      toolCalls,
+      memories,
+    });
+  } finally {
+    closeProject(project);
+  }
+}
+
 function handleEvents(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
@@ -1129,6 +1193,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/memory') {
     return handleMemoryWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/observability') {
+    return handleObservability(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/events') {
     return handleEvents(url, res);

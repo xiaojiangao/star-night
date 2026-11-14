@@ -483,7 +483,7 @@ export default function App() {
     setTraceRunId(runId);
     setTrace(null);
     try {
-      const data = await api(`/api/trace?root=${encodeURIComponent(root)}&runId=${encodeURIComponent(runId)}`);
+      const data = await api(`/api/observability?root=${encodeURIComponent(root)}&runId=${encodeURIComponent(runId)}`);
       setTrace(data);
     } catch (err) {
       setTrace({ error: (err as Error).message });
@@ -2020,6 +2020,17 @@ export default function App() {
               <div className="sn-trace-summary">
                 <span className="sn-trace-chip">{trace.run.status}</span>
                 <span className="sn-trace-chip">{trace.run.model || ''}</span>
+                {trace.agentRun && (
+                  <span className="sn-trace-chip">agent {trace.agentRun.status}</span>
+                )}
+                {trace.agentRun?.used && (
+                  <span className="sn-trace-chip">
+                    steps {trace.agentRun.used.steps} · memories {trace.agentRun.used.memories}
+                  </span>
+                )}
+                {trace.agentRun?.budget && (
+                  <span className="sn-trace-chip">budget {trace.agentRun.budget.maxSteps}</span>
+                )}
               </div>
               <p className="sn-note">{trace.run.question}</p>
               {trace.steps.map((step: any) => (
@@ -2028,6 +2039,18 @@ export default function App() {
                   <pre className="sn-trace-pre">{JSON.stringify({ input: step.input, output: step.output }, null, 2)}</pre>
                 </details>
               ))}
+              {trace.events?.length > 0 && (
+                <details className="sn-trace-step">
+                  <summary><strong>bus events</strong><span>{trace.events.length} 条</span></summary>
+                  <pre className="sn-trace-pre">{JSON.stringify(trace.events, null, 2)}</pre>
+                </details>
+              )}
+              {trace.memories?.length > 0 && (
+                <details className="sn-trace-step">
+                  <summary><strong>memories used</strong><span>{trace.memories.length} 条</span></summary>
+                  <pre className="sn-trace-pre">{JSON.stringify(trace.memories, null, 2)}</pre>
+                </details>
+              )}
             </>
           )}
         </div>

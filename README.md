@@ -295,7 +295,9 @@ npm run build:renderer # 构建 React 渲染层
 - 架构测试：只有 `db.js` 可直接使用 `node:sqlite`；Provider 只能经 ModelRouter / 组合根接入；渲染层只能走 HTTP。
 - 契约测试：MessageBus 事件校验、taint/traceId、持久化与重启后回放；Run 带 `verify_spec`，未验证不得 completed，状态不可重复转换。
 - 状态测试：Run / Agent Run / Job / ToolCall / Memory 转换表；跨模块直接 `UPDATE` 权威状态被架构 lint 拒绝。
+- 写入权威：`INSERT INTO memories / runs / agent_runs / jobs / tool_calls / bus_events` 只能出现在各自权威模块。
 - 选区版本：文件 hash/mtime 随选区提交；源文件变化后旧的划词引用返回 409，不会静默使用。
+- 运行观测：`GET /api/observability?runId=` 聚合 Run/Step/Citation、Agent 状态与预算、总线事件、工具调用与使用的记忆；Trace 弹窗直接展示。
 - 迁移测试：导出包字段、敏感记忆默认排除、绝对路径不外泄；导入恢复规则与记忆、重复导入去重。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。

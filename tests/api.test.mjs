@@ -270,6 +270,18 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
     assert.equal(events.data.events[events.data.events.length - 1].type, 'run.finished');
     assert.ok(events.data.events.some((event) => event.type === 'step.completed'));
 
+    const observability = await requestJson(
+      `${base}/api/observability?${qs}&runId=${encodeURIComponent(asked.data.runId)}`,
+    );
+    assert.equal(observability.response.status, 200);
+    assert.equal(observability.data.run.id, asked.data.runId);
+    assert.equal(observability.data.steps.length, 4);
+    assert.equal(observability.data.agentRun.status, 'done');
+    assert.equal(observability.data.agentRun.verifySpec.kind, 'citation-support');
+    assert.ok(observability.data.events.length >= 6);
+    assert.ok(Array.isArray(observability.data.toolCalls));
+    assert.ok(Array.isArray(observability.data.memories));
+
     const session = await requestJson(`${base}/api/session?${qs}&since=0&limit=10`);
     assert.equal(session.response.status, 200);
     assert.ok(session.data.runs.length >= 1);

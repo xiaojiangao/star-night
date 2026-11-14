@@ -55,6 +55,42 @@ const RULES = [
     allow: ['src/core/memory-service.js'],
     message: 'Memory 状态只能由 MemoryService 转换。',
   },
+  {
+    name: 'write-authority-memories',
+    pattern: /INSERT\s+INTO\s+memories\b/i,
+    allow: ['src/core/memory-service.js'],
+    message: '记忆写入必须经过 MemoryService。',
+  },
+  {
+    name: 'write-authority-runs',
+    pattern: /INSERT\s+INTO\s+runs\b/i,
+    allow: ['src/core/trace.js'],
+    message: 'Run 写入必须经过 trace.js。',
+  },
+  {
+    name: 'write-authority-agent-runs',
+    pattern: /INSERT\s+INTO\s+agent_runs\b/i,
+    allow: ['src/core/agent-runtime.js'],
+    message: 'Agent Run 写入必须经过 AgentRuntime。',
+  },
+  {
+    name: 'write-authority-jobs',
+    pattern: /INSERT\s+INTO\s+jobs\b/i,
+    allow: ['src/server.js'],
+    message: 'Job 写入必须经过组合根。',
+  },
+  {
+    name: 'write-authority-tool-calls',
+    pattern: /INSERT\s+INTO\s+tool_calls\b/i,
+    allow: ['src/core/tool-gateway.js'],
+    message: 'ToolCall 写入必须经过 ToolGateway。',
+  },
+  {
+    name: 'write-authority-bus-events',
+    pattern: /INSERT\s+INTO\s+bus_events\b/i,
+    allow: ['src/core/message-bus.js'],
+    message: '总线事件写入必须经过 MessageBus。',
+  },
 ];
 
 function toPosix(value) {
