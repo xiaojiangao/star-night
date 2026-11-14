@@ -278,7 +278,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 162/162：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 17 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 164/164：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 19 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -307,6 +307,7 @@ npm run test:m4-providers # Anthropic/OpenAI 兼容原生 fetch、SSE、错误�
 npm run test:m4-provider-config # 多 Provider profile、默认选择、密钥脱敏与环境变量 profile
 npm run test:m4-export # Markdown 可读导出、规则/记忆/会话/文档与绝对路径检查
 npm run test:m4-lan    # 局域网令牌、只开放 /api/sync/* 与本地信息接口
+npm run test:m4-xlsx   # XLSX 预览解析与 /api/file table 返回
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
 npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:sync     # SYNC-01 记忆写入与 sync_ops 同事务、seq 单调、失败回滚

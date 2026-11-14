@@ -25,6 +25,7 @@ import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile,
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
+import { parseXlsx } from './core/xlsx.js';
 import {
   LAN_ALLOWED_PREFIXES,
   extractLanToken,
@@ -2352,6 +2353,23 @@ async function handleFile(url, res) {
       throw toolErrorToHttp(err);
     }
 
+    if (relPath.toLowerCase().endsWith('.xlsx')) {
+      try {
+        const parsed = parseXlsx(document.buffer);
+        return sendJson(res, 200, {
+          file: relPath,
+          type: 'table',
+          size: document.size,
+          mtime: document.mtime,
+          hash: hashBuffer(document.buffer),
+          content: parsed.csv,
+          sheet: parsed.sheets[0] || null,
+          rows: parsed.rows,
+        });
+      } catch (err) {
+        throw new HttpError(400, `XLSX 解析失败：${err.message}`);
+      }
+    }
     if (document.pages) {
       return sendJson(res, 200, {
         file: relPath,

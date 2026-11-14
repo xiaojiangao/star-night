@@ -7,7 +7,7 @@ const CODE_EXT = new Set([
   'c', 'h', 'cpp', 'hpp', 'cc', 'cs', 'rb', 'php', 'swift', 'sh', 'bash',
   'zsh', 'ps1', 'lua', 'gradle', 'proto',
 ]);
-const TABLE_EXT = new Set(['csv', 'tsv']);
+const TABLE_EXT = new Set(['csv', 'tsv', 'xlsx']);
 const PDF_EXT = new Set(['pdf']);
 
 export function escapeHtml(value: unknown): string {
