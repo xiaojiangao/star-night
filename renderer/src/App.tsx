@@ -422,11 +422,13 @@ export default function App() {
       setDefaultProfileId(data.defaultProfileId || '');
       setProvidersInitialized(data.initialized !== false);
       const stored = localStorage.getItem('startnight.profileId') || '';
+      // v0.1 freeze: never auto-select a cloud provider. A saved profile or an
+      // explicit default is the user's choice; otherwise stay local.
       const chosen = data.profiles.find((item) => item.id === stored)
-        || data.profiles.find((item) => item.configured && /DeepSeek/i.test(item.name))
         || data.profiles.find((item) => item.id === data.defaultProfileId)
         || data.profiles.find((item) => item.id === profileId)
-        || data.profiles.find((item) => item.provider !== 'mock' && item.configured)
+        || data.profiles.find((item) => item.provider === 'ollama' && item.configured)
+        || data.profiles.find((item) => item.provider === 'mock')
         || data.profiles[0];
       if (chosen) {
         setProfileId(chosen.id);
@@ -2942,7 +2944,10 @@ export default function App() {
           <div className="pop-label">模型来源</div>
           <button className="pop-item" type="button" data-provider="ollama" onClick={() => {
             setProvider('ollama');
+            setProfileId('ollama');
+            setSettingsProfileId('ollama');
             localStorage.setItem('startnight.provider', 'ollama');
+            localStorage.setItem('startnight.profileId', 'ollama');
             setModelMenu({ open: false, x: 0, y: 0 });
           }}>
             <span className="pop-icon"><Icon name="cpu" /></span>
@@ -2950,7 +2955,10 @@ export default function App() {
           </button>
           <button className="pop-item" type="button" data-provider="mock" onClick={() => {
             setProvider('mock');
+            setProfileId('mock');
+            setSettingsProfileId('mock');
             localStorage.setItem('startnight.provider', 'mock');
+            localStorage.setItem('startnight.profileId', 'mock');
             setModelMenu({ open: false, x: 0, y: 0 });
           }}>
             <span className="pop-icon"><Icon name="sparkles" /></span>

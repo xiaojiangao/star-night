@@ -24,6 +24,7 @@ import { search } from '../src/core/retrieval.js';
 import { ask } from '../src/core/runtime.js';
 import { getTrace } from '../src/core/trace.js';
 import { exportProject, importProject } from '../src/core/transfer-service.js';
+import { exportProjectSync } from '../src/core/sync-service.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-m1-'));
@@ -440,6 +441,33 @@ test('KB-05：跨集合检索只覆盖用户勾选范围，回答标注集合', 
       collectionId: personal.id,
     });
     assert.match(document.buffer.toString('utf8'), /3 升/);
+
+    // v0.1 隐私边界：默认导出/同步只带项目集合，不因能力存在而自动带上个人资料。
+    const exported = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: false,
+    });
+    assert.equal(
+      exported.documents.some((item) => item.path.includes('secret.md')),
+      false,
+      '默认导出不能包含个人集合文档',
+    );
+    assert.equal(
+      exported.manifest.documents.some((item) => item.path.includes('secret.md')),
+      false,
+    );
+    const synced = exportProjectSync({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    assert.equal(
+      synced.files.some((item) => item.path.includes('secret.md')),
+      false,
+      '默认同步不能包含个人集合文档',
+    );
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

@@ -78,7 +78,7 @@ function buildManifest({ db, projectId, root }) {
     finishedAt: row.finished_at,
   }));
 
-  const documents = listIndexedFiles(db, projectId).map((row) => ({
+  const documents = listIndexedFiles(db, projectId, { collectionId: projectId }).map((row) => ({
     path: row.display_path ?? row.rel_path,
     storedPath: row.rel_path,
     collectionId: row.collection_id ?? projectId,
@@ -215,7 +215,7 @@ export function exportProject({
     finishedAt: row.finished_at,
   }));
 
-  const documents = listIndexedFiles(db, projectId).map((row) => ({
+  const documents = listIndexedFiles(db, projectId, { collectionId: projectId }).map((row) => ({
     path: row.rel_path,
     ext: row.ext,
     size: row.size,

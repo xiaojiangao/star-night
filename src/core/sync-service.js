@@ -258,8 +258,10 @@ export function exportProjectSync({
   `).all(projectId).map(jobView);
 
   let files = db.prepare(`
-    SELECT * FROM files WHERE project_id = ? ORDER BY rel_path
-  `).all(projectId).map(fileView);
+    SELECT * FROM files
+    WHERE project_id = ? AND (collection_id IS NULL OR collection_id = ?)
+    ORDER BY rel_path
+  `).all(projectId, projectId).map(fileView);
 
   if (recentDays) {
     memories = memories.filter((memory) => (memory.updatedAt ?? 0) >= cutoff);
