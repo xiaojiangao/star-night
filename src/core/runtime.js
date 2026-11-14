@@ -1,6 +1,7 @@
 import { expandEvidenceMarkers } from './citations.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
+import { enqueueOutboxEvent, withTransaction } from './outbox.js';
 import { search } from './retrieval.js';
 import { extractPhrases } from './text.js';
 import {
@@ -84,6 +85,31 @@ export async function ask({
 
   messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
+  const finishWithEvent = ({ status, answer, verification, payload }) => {
+    let committed = false;
+    try {
+      withTransaction(db, () => {
+        finishRun(db, {
+          runId, status, answer, verification,
+        });
+        enqueueOutboxEvent(db, {
+          projectId,
+          topic: 'run.finished',
+          payload,
+        });
+      });
+      committed = true;
+    } catch {
+      // The run may already be terminal; do not mask the original failure.
+    }
+    if (!committed) return;
+    if (messageBus?.db) {
+      messageBus.relayPending();
+    } else {
+      messageBus.publish('run.finished', payload);
+    }
+  };
+
   const step = async (kind, input, fn) => {
     const startedAt = Date.now();
     try {
@@ -138,13 +164,14 @@ export async function ask({
       const answer = `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
       const verification = verifyAnswer({ answer, evidence: [], citations: [] });
       await step('verify', { evidenceCount: 0, searched }, () => verification);
-      finishRun(db, {
-        runId,
+      finishWithEvent({
         status: 'not_found',
         answer,
         verification,
+        payload: {
+          runId, status: 'not_found', citations: 0, taint: runTaint,
+        },
       });
-      messageBus.publish('run.finished', { runId, status: 'not_found', citations: 0, taint: runTaint });
       return {
         runId,
         answer,
@@ -223,14 +250,13 @@ export async function ask({
     }
 
     const status = runStatusFor(verification);
-    finishRun(db, {
-      runId,
+    finishWithEvent({
       status,
       answer: expanded.answer,
       verification,
-    });
-    messageBus.publish('run.finished', {
-      runId, status, citations: verification.citations.length, taint: runTaint,
+      payload: {
+        runId, status, citations: verification.citations.length, taint: runTaint,
+      },
     });
 
     return {
@@ -252,16 +278,14 @@ export async function ask({
     };
   } catch (err) {
     const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
-    finishRun(db, {
-      runId,
-      status: aborted ? 'cancelled' : 'error',
+    const status = aborted ? 'cancelled' : 'error';
+    finishWithEvent({
+      status,
       answer: null,
       verification: { status: 'failed', reasons: [err.message] },
-    });
-    messageBus.publish(aborted ? 'run.cancelled' : 'run.failed', {
-      runId,
-      error: err.message,
-      taint: runTaint,
+      payload: {
+        runId, status, error: err.message, taint: runTaint,
+      },
     });
     throw err;
   }

@@ -37,7 +37,8 @@
     "test:state": "node --no-warnings --test tests/state.test.mjs",
     "test:jobs": "node --no-warnings --test tests/jobs.test.mjs",
     "test:dbw": "node --no-warnings --test tests/dbw.test.mjs",
-    "test:migrations": "node --no-warnings --test tests/migrations.test.mjs"
+    "test:migrations": "node --no-warnings --test tests/migrations.test.mjs",
+    "test:outbox": "node --no-warnings --test tests/outbox.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

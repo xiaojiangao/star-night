@@ -194,8 +194,8 @@
 | TOOL-06 | 副作用语义 | 不可逆副作用不被假装撤销；交接后不重放 | L3/L5 | 🟡 |
 | PROV-01 | 来源与信任 | 可信来源中的不可信指令不能提权；`derivedFrom` 保留来源 | L3/L5 | 🟡 |
 | PROV-02 | 污点传播 | 污点沿消息、记忆、同步包、交接包传播 | L3 | 🟡 |
-| OUTBOX-01 | 事务 Outbox | 业务表 + 事件 + outbox 同事务；崩溃后事件可补发 | L2/L3 | 🟡 |
-| OUTBOX-02 | 顺序与幂等 | 同 aggregate 保序；重复消费幂等；不假设全局顺序 | L2/L3 | 🟡 |
+| OUTBOX-01 | 事务 Outbox | 业务表 + 事件 + outbox 同事务；崩溃后事件可补发 | L2/L3 | ✅ |
+| OUTBOX-02 | 顺序与幂等 | 同 aggregate 保序；重复消费幂等；不假设全局顺序 | L2/L3 | ✅ |
 | CTX-03 | 内容版本 | 文件内容变化导致旧选区 stale，不能静默使用 | L2/L4 | ✅ |
 | CTX-04 | 交接上下文 | 交接后目标按 contentHash 校验上下文；不一致标 stale | L3/L4 | 🟡 |
 | ROUTE-02 | 统一模型入口 | Agent / Verifier / Memory 不能自行初始化 Provider；L2 确认绑定范围与目标 | L2/L5 | 🟡 |
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）已通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|

@@ -1,3 +1,9 @@
+import {
+  OutboxService,
+  enqueueOutboxEvent,
+  withTransaction,
+} from './outbox.js';
+
 const TYPE_PATTERN = /^[a-z][a-z0-9]*(\.[a-z0-9]+)+$/;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 const TAINTS = new Set(['trusted', 'untrusted', 'mixed']);
@@ -19,9 +25,10 @@ function validate(type, payload) {
 }
 
 /**
- * MessageBus is the in-process event spine, optionally backed by the project
- * database. Persisted events carry schema-validated type, run/trace ids and a
- * taint label, and can be replayed after a restart.
+ * MessageBus is the event spine. With a database it uses a transactional
+ * outbox: events are enqueued first, delivered to subscribers, then recorded in
+ * bus_events and marked published. Pending rows survive a crash and can be
+ * relayed later.
  */
 export class MessageBus {
   constructor({
@@ -34,6 +41,7 @@ export class MessageBus {
     this.subscribers = new Set();
     this.events = [];
     this.maxEvents = maxEvents;
+    this.outbox = db ? new OutboxService({ db, projectId }) : null;
   }
 
   subscribe(handler) {
@@ -49,37 +57,61 @@ export class MessageBus {
       taint: payload.taint ?? 'trusted',
       at: Date.now(),
     };
-    this.events.push(event);
-    if (this.events.length > this.maxEvents) this.events.shift();
 
-    if (this.db) {
-      try {
-        this.db.prepare(`
-          INSERT INTO bus_events
-            (project_id, run_id, trace_id, type, payload, taint, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          this.projectId,
-          payload.runId ?? null,
-          payload.traceId ?? payload.runId ?? null,
-          type,
-          JSON.stringify(payload),
-          event.taint,
-          event.at,
-        );
-      } catch {
-        // Persistence is best-effort in M0-A; M0-B moves it into the outbox.
-      }
+    if (!this.db) {
+      this._remember(event);
+      this._notify(event);
+      return event;
     }
 
-    for (const handler of this.subscribers) {
-      try {
-        handler(event);
-      } catch {
-        // A broken subscriber must not break the run.
-      }
-    }
+    enqueueOutboxEvent(this.db, {
+      projectId: this.projectId,
+      topic: type,
+      payload,
+    });
+    this.relayPending();
     return event;
+  }
+
+  /** Deliver pending outbox rows in id order, exactly once per row. */
+  relayPending({ limit = 100 } = {}) {
+    if (!this.outbox) return 0;
+    const pending = this.outbox.pending(limit);
+    let delivered = 0;
+
+    for (const row of pending) {
+      const payload = row.payload || {};
+      const event = {
+        type: row.topic,
+        ...payload,
+        taint: payload.taint ?? 'trusted',
+        at: row.createdAt,
+      };
+      try {
+        this._notify(event);
+        withTransaction(this.db, () => {
+          this.db.prepare(`
+            INSERT INTO bus_events
+              (project_id, run_id, trace_id, type, payload, taint, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            this.projectId,
+            payload.runId ?? null,
+            payload.traceId ?? payload.runId ?? null,
+            row.topic,
+            JSON.stringify(payload),
+            event.taint,
+            row.createdAt,
+          );
+          this.outbox.markPublished(row.id);
+        });
+        this._remember(event);
+        delivered += 1;
+      } catch (err) {
+        this.outbox.markFailed(row.id, err.message);
+      }
+    }
+    return delivered;
   }
 
   history() {
@@ -118,6 +150,17 @@ export class MessageBus {
         at: row.created_at,
       };
     });
+  }
+
+  _remember(event) {
+    this.events.push(event);
+    if (this.events.length > this.maxEvents) this.events.shift();
+  }
+
+  _notify(event) {
+    for (const handler of this.subscribers) {
+      handler(event);
+    }
   }
 }
 

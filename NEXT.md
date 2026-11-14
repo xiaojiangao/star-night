@@ -32,8 +32,8 @@
 - 可观测与写入权威：ARCH-06 记忆/实体写入 lint、ARCH-09 `/api/observability` 聚合视图已落地，Trace 弹窗展示 Agent 预算、总线事件与使用的记忆。
 - 角色与任务图：ARCH-04 角色配置（`roles.js`）与 ARCH-05 任务图（`job-service.js`，依赖/级联取消/超时/幂等）已落地，索引任务复用 Job 生命周期。
 - 单写者：`project-store` 每项目复用一个连接；索引 Worker 只解析，片段 IPC 回主进程写入。**M0-A 门禁已全绿**。
-- M0-B 起步：`schema_migrations` 正式迁移；启动时把遗留 running 的 Run / Agent Run / Job 标为中断。
-- 测试：`npm test` → **69/69 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- M0-B：`schema_migrations` 正式迁移；启动时把遗留 running 的 Run / Agent Run / Job 标为中断；事务 Outbox（`run.finished` 与 Run 状态同事务、顺序投递、失败重试、崩溃补发）。
+- 测试：`npm test` → **70/70 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + Outbox 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -129,7 +129,7 @@ node --no-warnings src/cli.js trace <runId> .
    - 完整 Interaction 状态机（澄清、断线续传）属于 M1；自动记忆提取与会话摘要同理。
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
-2. **M0-B 可靠性**：DatabaseWriter 单写者、Job 状态机、正式迁移与中断恢复已完成；还差 Run/Step 检查点与续跑、Transactional Outbox、`sync_ops`、所有权 ticket 骨架。
+2. **M0-B 可靠性**：DatabaseWriter 单写者、Job 状态机、正式迁移与中断恢复、Transactional Outbox 已完成；还差 Run/Step 检查点与续跑、`sync_ops`、所有权 ticket 骨架。
 3. **M0-C 安全封口**：基础 PolicyEngine / EgressPolicy / DataProvenance / 注入检测已落地；还差执行入口授权、污点传播、消息幂等、架构 lint、故障注入。
 4. **M1**：向量/混合检索、claim-level 证据、记忆契约、澄清、会话状态机、流式引用。
 

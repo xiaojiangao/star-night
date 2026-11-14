@@ -545,6 +545,11 @@ async function handleStatus(url, res, context) {
   const project = projects.acquire(root);
   try {
     ensureWatcher(context, root, project.projectId);
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    bus.relayPending();
     return sendJson(res, 200, summary(project.db, project.projectId, root, project.dbPath));
   } finally {
     projects.release(project);
@@ -666,6 +671,7 @@ async function handleAsk(url, req, res) {
       db: project.db,
       projectId: project.projectId,
     });
+    messageBus.relayPending();
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -745,6 +751,7 @@ async function handleAskStream(url, req, res) {
       db: project.db,
       projectId: project.projectId,
     });
+    messageBus.relayPending();
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -1026,6 +1033,7 @@ function handleObservability(url, res) {
       db: project.db,
       projectId: project.projectId,
     });
+    bus.relayPending();
     const events = bus.replay({ runId });
 
     const toolCalls = project.db.prepare(`
@@ -1078,6 +1086,7 @@ function handleEvents(url, res) {
       db: project.db,
       projectId: project.projectId,
     });
+    bus.relayPending();
     const events = bus.replay({
       runId: runId || null,
       limit: Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 500),

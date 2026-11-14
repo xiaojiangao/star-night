@@ -251,6 +251,26 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    version: 3,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS outbox_events (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id  TEXT,
+          topic       TEXT NOT NULL,
+          payload     TEXT,
+          status      TEXT NOT NULL DEFAULT 'pending',
+          attempts    INTEGER NOT NULL DEFAULT 0,
+          last_error  TEXT,
+          created_at  INTEGER NOT NULL,
+          published_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_outbox_pending
+          ON outbox_events(project_id, status, id);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

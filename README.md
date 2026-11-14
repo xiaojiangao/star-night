@@ -151,6 +151,7 @@ open prototype/index.html
 - **任务图**：`JobService` 支持依赖、失败/取消级联、超时回收与幂等键；索引任务已走同一套 Job 生命周期。
 - **单写者**：`project-store` 为每个项目复用一个 DatabaseWriter 连接；索引 Worker 只解析文件，把片段 IPC 回主进程写入，不再持有数据库连接。
 - **迁移与恢复**：`schema_migrations` 按版本只应用一次；进程启动时把遗留的 running Run / Agent Run / Job 标记为中断，避免幽灵进度。
+- **事务 Outbox**：`run.finished` 与 Run 状态同事务写入 `outbox_events`；投递按 id 顺序、标记已发布，失败重试，崩溃后由下一次 relay 补发。
 - 自动记忆提取、会话摘要、向量召回属于 M0-B / M1，尚未实现。
 
 ### 索引
@@ -273,7 +274,7 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 69/69：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 70/70：文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 1 + 迁移恢复 1 + Outbox 1 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
@@ -284,6 +285,7 @@ npm run test:state    # STATE-01 状态转换权威与 ToolGateway / Memory 拒�
 npm run test:jobs     # ARCH-05 任务图依赖、级联取消、超时与幂等
 npm run test:dbw      # DBW-01 项目级单写者连接复用与空闲回收
 npm run test:migrations # 迁移只应用一次；重启恢复中断的 Run / Agent / Job
+npm run test:outbox   # 事务 Outbox、顺序投递、幂等与崩溃补发
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
@@ -303,6 +305,7 @@ npm run build:renderer # 构建 React 渲染层
 - 契约测试：MessageBus 事件校验、taint/traceId、持久化与重启后回放；Run 带 `verify_spec`，未验证不得 completed，状态不可重复转换。
 - 状态测试：Run / Agent Run / Job / ToolCall / Memory 转换表；跨模块直接 `UPDATE` 权威状态被架构 lint 拒绝。
 - 迁移/恢复测试：schema 版本只应用一次；重启后 running 的 Run / Agent Run / Job 分别标为 interrupted / failed / interrupted。
+- Outbox 测试：事件入队、顺序投递、重复 relay 不重复消费、订阅失败保留 pending 并重试、崩溃后补发、`run.finished` 与 Run 状态同事务。
 - 写入权威：`INSERT INTO memories / runs / agent_runs / jobs / tool_calls / bus_events` 只能出现在各自权威模块。
 - 选区版本：文件 hash/mtime 随选区提交；源文件变化后旧的划词引用返回 409，不会静默使用。
 - 运行观测：`GET /api/observability?runId=` 聚合 Run/Step/Citation、Agent 状态与预算、总线事件、工具调用与使用的记忆；Trace 弹窗直接展示。
