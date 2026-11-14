@@ -9,10 +9,11 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
-import { closeProject, openProject } from './core/db.js';
+import { checkFts5, closeProject, openProject } from './core/db.js';
 import { indexProject, listIndexedFiles } from './core/indexer.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
 import { createMemoryService } from './core/memory-service.js';
+import { createMessageBus } from './core/message-bus.js';
 import { createDefaultRouter } from './core/model-router.js';
 import { listOllamaModels } from './core/provider.js';
 import { createToolGateway } from './core/tool-gateway.js';
@@ -167,6 +168,10 @@ async function commandAsk(positionals, flags) {
       projectId: project.projectId,
       knowledge,
       memoryService,
+      messageBus: createMessageBus({
+        db: project.db,
+        projectId: project.projectId,
+      }),
     });
 
     const result = await agent.run({
@@ -388,10 +393,7 @@ async function commandImport(positionals) {
 async function commandDoctor() {
   console.log(`Node：${process.version}`);
   try {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(':memory:');
-    db.exec('CREATE VIRTUAL TABLE t USING fts5(x)');
-    db.close();
+    checkFts5();
     console.log('SQLite / FTS5：OK');
   } catch (err) {
     console.log(`SQLite / FTS5：不可用 — ${err.message}`);

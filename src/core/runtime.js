@@ -70,11 +70,19 @@ export async function ask({
   signal = null,
 }) {
   if (!provider) throw new Error('ask() 需要一个 provider（ollama 或 mock）。');
-  const runId = createRun(db, { projectId, question, model });
+  const verifySpec = {
+    kind: 'citation-support',
+    requireSupported: true,
+    requireQuoteInSource: true,
+  };
+  const runId = createRun(db, {
+    projectId, question, model, verifySpec,
+  });
   let ordinal = 0;
+  let runTaint = 'trusted';
   const searched = { scope: scopeLabel, filePath, keywords: searchKeywords(question, keywords) };
 
-  messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel });
+  messageBus.publish('run.started', { runId, projectId, question, model, filePath, scope: scopeLabel, taint: runTaint });
 
   const step = async (kind, input, fn) => {
     const startedAt = Date.now();
@@ -91,7 +99,7 @@ export async function ask({
         finishedAt,
       });
       messageBus.publish('step.completed', {
-        runId, kind, durationMs: finishedAt - startedAt,
+        runId, kind, durationMs: finishedAt - startedAt, taint: runTaint,
       });
       return output;
     } catch (err) {
@@ -105,7 +113,7 @@ export async function ask({
         startedAt,
         finishedAt,
       });
-      messageBus.publish('step.failed', { runId, kind, error: err.message });
+      messageBus.publish('step.failed', { runId, kind, error: err.message, taint: runTaint });
       throw err;
     }
   };
@@ -118,6 +126,10 @@ export async function ask({
         ? knowledge.search({ query: question, limit, filePath })
         : search(db, { query: question, projectId, limit, filePath })),
     );
+
+    runTaint = evidence.some((item) => item.provenance?.trust === 'untrusted-content')
+      ? 'mixed'
+      : 'trusted';
 
     if (!evidence.length) {
       const keywordText = searched.keywords.length
@@ -132,7 +144,7 @@ export async function ask({
         answer,
         verification,
       });
-      messageBus.publish('run.finished', { runId, status: 'not_found', citations: 0 });
+      messageBus.publish('run.finished', { runId, status: 'not_found', citations: 0, taint: runTaint });
       return {
         runId,
         answer,
@@ -218,7 +230,7 @@ export async function ask({
       verification,
     });
     messageBus.publish('run.finished', {
-      runId, status, citations: verification.citations.length,
+      runId, status, citations: verification.citations.length, taint: runTaint,
     });
 
     return {
@@ -249,6 +261,7 @@ export async function ask({
     messageBus.publish(aborted ? 'run.cancelled' : 'run.failed', {
       runId,
       error: err.message,
+      taint: runTaint,
     });
     throw err;
   }

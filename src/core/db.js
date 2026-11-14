@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS runs (
   question     TEXT NOT NULL,
   model        TEXT,
   status       TEXT NOT NULL,
+  verify_spec  TEXT,
   answer       TEXT,
   verification TEXT,
   started_at   INTEGER NOT NULL,
@@ -171,6 +172,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   run_id      TEXT,
   root_agent  TEXT NOT NULL DEFAULT 'query',
   status      TEXT NOT NULL,
+  verify_spec TEXT,
   budget      TEXT,
   used        TEXT,
   trace_id    TEXT,
@@ -198,7 +200,31 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS bus_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT,
+  run_id     TEXT,
+  trace_id   TEXT,
+  type       TEXT NOT NULL,
+  payload    TEXT,
+  taint      TEXT NOT NULL DEFAULT 'trusted',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_bus_events_run ON bus_events(run_id, id);
 `;
+
+function ensureColumn(db, table, column, definition) {
+  try {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    if (!columns.some((entry) => entry.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  } catch {
+    // Migration is best-effort; a fresh database already has the column.
+  }
+}
 
 export function openProject(rootInput) {
   const root = path.resolve(rootInput);
@@ -212,6 +238,8 @@ export function openProject(rootInput) {
   // the writer must wait for each other instead of failing with SQLITE_BUSY.
   db.exec('PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  ensureColumn(db, 'runs', 'verify_spec', 'TEXT');
+  ensureColumn(db, 'agent_runs', 'verify_spec', 'TEXT');
 
   const existing = db.prepare('SELECT id FROM projects WHERE root = ?').get(root);
   let projectId;
@@ -228,6 +256,19 @@ export function openProject(rootInput) {
 
 export function now() {
   return Date.now();
+}
+
+/**
+ * Diagnostic entry point so the CLI never imports node:sqlite directly.
+ */
+export function checkFts5() {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE VIRTUAL TABLE t USING fts5(x)');
+  } finally {
+    db.close();
+  }
+  return true;
 }
 
 export function closeProject(project) {

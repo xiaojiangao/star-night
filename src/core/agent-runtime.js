@@ -63,9 +63,19 @@ export class AgentRuntime {
     const startedAt = Date.now();
     this.db.prepare(`
       INSERT INTO agent_runs
-        (id, project_id, root_agent, status, budget, created_at)
-      VALUES (?, ?, 'query', 'running', ?, ?)
-    `).run(agentRunId, this.projectId, JSON.stringify(this.budget), startedAt);
+        (id, project_id, root_agent, status, verify_spec, budget, created_at)
+      VALUES (?, ?, 'query', 'running', ?, ?, ?)
+    `).run(
+      agentRunId,
+      this.projectId,
+      JSON.stringify({
+        kind: 'citation-support',
+        requireSupported: true,
+        requireQuoteInSource: true,
+      }),
+      JSON.stringify(this.budget),
+      startedAt,
+    );
 
     try {
       const result = await ask({

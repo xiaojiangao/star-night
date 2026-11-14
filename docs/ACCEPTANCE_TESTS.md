@@ -38,14 +38,14 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| ARCH-01 | 内核边界 | 功能模块只能依赖 `MemoryService` / `AgentRuntime` / `MessageBus` / `Verifier` 接口；静态检查无直接 SQLite / Provider 调用 | L2 | 🟡 |
+| ARCH-01 | 内核边界 | 功能模块只能依赖 `MemoryService` / `AgentRuntime` / `MessageBus` / `Verifier` 接口；静态检查无直接 SQLite / Provider 调用 | L2 | ✅ |
 | ARCH-02 | 垂直切片 | 打开文件 → 提问 → 带引用回答 → 独立验证 → done 全链路通过；每一步产生 trace | L3/L4 | ✅ |
-| ARCH-03 | 消息总线 | 消息带 schema / taint / traceId；校验失败拒绝；持久化后可完整回放 | L2/L3 | 🟡 |
+| ARCH-03 | 消息总线 | 消息带 schema / taint / traceId；校验失败拒绝；持久化后可完整回放 | L2/L3 | ✅ |
 | ARCH-04 | 角色配置 | 新增角色只改配置，不改编排器代码；单 Agent 与多 Agent 共用同一执行路径 | L2/L3 | 🟡 |
 | ARCH-05 | 任务图 | 依赖、取消、超时、幂等；失败不产生孤儿任务或重复副作用 | L2/L3 | 🟡 |
 | ARCH-06 | 记忆契约 | 所有写入经 `MemoryService`；scope / version / 来源必填；绕过接口的写入被拒绝 | L2 | 🟡 |
 | ARCH-07 | 交互状态机 | 会话、流式、澄清、引用状态可恢复；刷新或重启不丢未完成轮次 | L2/L3 | 🟡 |
-| ARCH-08 | 验证契约 | 每个 Job 创建时带 `verify_spec`；Verifier 独立执行；无结果不得 done | L2/L3 | 🟡 |
+| ARCH-08 | 验证契约 | 每个 Job 创建时带 `verify_spec`；Verifier 独立执行；无结果不得 done | L2/L3 | ✅ |
 | ARCH-09 | 可观测 | 一次运行可只凭 trace 还原 Agent、工具、记忆、验证与预算 | L3 | 🟡 |
 | ARCH-10 | 插件边界 | 禁用预览 / 提醒 / 导出 / MCP 插件后内核仍可运行；插件不能提权 | L3/L5 | 🟡 |
 
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、Run `verify_spec` 与完成前强制验证（ARCH-08）已通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 只覆盖显式写入与冲突链接；自动提取（MEM-02）、向量合并（MEM-03）、文件变更后的 `needs_review`（MEM-05）与导入（MEM-06）仍未完成。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
@@ -374,7 +374,7 @@ npm run test:quality
 | M5 | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
 | M6（预留，不排期） | COL-01～09、COMM-01～12 仅做设计评审；不进入 v0.1 门禁，不承诺实现时间 |
 
-> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核与单 Agent 已落地；桌面打包 / 签名、ARCH/DBW 门禁条目仍未完成，因此 M0-A 整条门禁**不标绿**。
+> 2026-11-14：M0-A 垂直切片核心已通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `architecture.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核、单 Agent、架构 lint、持久化消息总线与 `verify_spec` 已落地；桌面打包 / 签名、DBW 单写者与剩余 ARCH/STATE 条目仍未完成，因此 M0-A 整条门禁**不标绿**。
 
 ## 6. 验收证据
 

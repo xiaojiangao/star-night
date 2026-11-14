@@ -19,12 +19,17 @@ function parseJson(value, fallback = null) {
   }
 }
 
-export function createRun(db, { projectId, question, model }) {
+export function createRun(db, {
+  projectId,
+  question,
+  model,
+  verifySpec = null,
+}) {
   const id = randomUUID();
   db.prepare(`
-    INSERT INTO runs (id, project_id, question, model, status, started_at)
-    VALUES (?, ?, ?, ?, 'running', ?)
-  `).run(id, projectId, question, model ?? null, Date.now());
+    INSERT INTO runs (id, project_id, question, model, status, verify_spec, started_at)
+    VALUES (?, ?, ?, ?, 'running', ?, ?)
+  `).run(id, projectId, question, model ?? null, safeJson(verifySpec), Date.now());
   return id;
 }
 
@@ -80,10 +85,19 @@ export function finishRun(db, {
   answer = null,
   verification = null,
 }) {
+  const run = getRun(db, runId);
+  if (!run) throw new Error(`找不到 Run：${runId}`);
+  if (run.status !== 'running') {
+    throw new Error(`Run 状态已从 running 变为 ${run.status}，拒绝再次转换。`);
+  }
+  // 完成即验证：没有通过核验的结果不能标记为 completed。
+  if (status === 'completed' && verification?.status !== 'verified') {
+    throw new Error('Verification 未通过，Run 不能标记为 completed。');
+  }
   db.prepare(`
     UPDATE runs
     SET status = ?, answer = ?, verification = ?, finished_at = ?
-    WHERE id = ?
+    WHERE id = ? AND status = 'running'
   `).run(status, answer, safeJson(verification), Date.now(), runId);
 }
 
@@ -108,6 +122,7 @@ export function getTrace(db, runId) {
     run: {
       ...run,
       verification: parseJson(run.verification),
+      verifySpec: parseJson(run.verify_spec),
     },
     steps,
     citations,
@@ -116,7 +131,7 @@ export function getTrace(db, runId) {
 
 export function listRuns(db, projectId, limit = 20) {
   return db.prepare(`
-    SELECT id, question, model, status, started_at, finished_at
+    SELECT id, question, model, status, verify_spec, started_at, finished_at
     FROM runs
     WHERE project_id = ?
     ORDER BY started_at DESC

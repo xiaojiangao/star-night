@@ -261,6 +261,15 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
       ['retrieve', 'prompt', 'generate', 'verify'],
     );
 
+    const events = await requestJson(
+      `${base}/api/events?${qs}&runId=${encodeURIComponent(asked.data.runId)}`,
+    );
+    assert.equal(events.response.status, 200);
+    assert.ok(events.data.events.length >= 6);
+    assert.equal(events.data.events[0].type, 'run.started');
+    assert.equal(events.data.events[events.data.events.length - 1].type, 'run.finished');
+    assert.ok(events.data.events.some((event) => event.type === 'step.completed'));
+
     const session = await requestJson(`${base}/api/session?${qs}&since=0&limit=10`);
     assert.equal(session.response.status, 200);
     assert.ok(session.data.runs.length >= 1);

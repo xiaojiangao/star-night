@@ -119,7 +119,7 @@ open prototype/index.html
 | **ContextManager** | 证据/规则/历史的预算裁剪，输出 system/user 与 `evidenceIds` | 同上 |
 | **ModelRouter** | 本地 / Mock 路由、任务类型校验、云端 Provider 明确拒绝、L3 不出站 | 同上 |
 | **KnowledgeService** | 项目集合的索引、统计、检索、文档列表与受控原文读取 | 同上 |
-| **MessageBus** | Run / Step 生命周期事件（`run.started` → `step.completed` → `run.finished`） | 同上 |
+| **MessageBus** | Run / Step 生命周期事件（`run.started` → `step.completed` → `run.finished`）；校验类型/payload/taint，落 `bus_events` 并可回放 | 同上 |
 | **PolicyEngine / EgressPolicy** | 工具白名单、写入默认关闭、外网默认关闭、主机白名单、L3 零出站 | `tests/security.test.mjs` |
 | **DataProvenance** | 文件证据标记 `authority=file`、`trust=untrusted-content`；文件内容不能自封为系统指令 | 同上 |
 | **注入检测** | 识别“忽略之前指令 / 上传密钥 / 执行命令”等文本，降权并在 Prompt 与 UI 标注 | 同上 |
@@ -183,8 +183,8 @@ open prototype/index.html
 
 ### Trace
 
-- 每次提问创建 Run，记录 retrieve → prompt → generate → verify 四步
-- 每一步保存输入、输出、起止时间
+- 每次提问创建 Run，记录 retrieve → prompt → generate → verify 四步；Run 创建时写入 `verify_spec`
+- 每一步保存输入、输出、起止时间；未通过核验不得标记 completed
 - 引用单独落表，保存 chunkId、文件、locator、quote、是否通过核验
 - 页面与 CLI 都可以回看 Trace
 
@@ -269,12 +269,13 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 58/58：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
+npm test              # 62/62：文档 18 + 原型 5 + 核心 7 + 契约 14 + 安全 5 + 架构 2 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
-npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus
+npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus / verify_spec
 npm run test:security # PolicyEngine / EgressPolicy / 来源标注 / 注入检测
+npm run test:arch     # 架构边界 lint（SQLite / Provider / 渲染层）
 npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
@@ -290,6 +291,8 @@ npm run build:renderer # 构建 React 渲染层
 - M0-A 核心测试：中文分块与 FTS 命中、带引用回答、未找到、增量替换与删除、伪造引用拒绝、多引用展开。
 - 契约测试：工作区路径越界、写入审批与令牌失效、网络拒绝、证据预算裁剪、云端路由拒绝、知识库检索与审计、MessageBus 事件顺序、会话恢复、记忆去重/冲突/敏感拒绝、单 Agent 预算与记忆注入、流式增量与中途停止。
 - 安全测试：注入模式识别、EgressPolicy 默认关闭/L3 零出站/主机白名单、PolicyEngine 写入与网络策略、疑似注入片段降权与 Prompt/UI 标注。
+- 架构测试：只有 `db.js` 可直接使用 `node:sqlite`；Provider 只能经 ModelRouter / 组合根接入；渲染层只能走 HTTP。
+- 契约测试：MessageBus 事件校验、taint/traceId、持久化与重启后回放；Run 带 `verify_spec`，未验证不得 completed，状态不可重复转换。
 - 迁移测试：导出包字段、敏感记忆默认排除、绝对路径不外泄；导入恢复规则与记忆、重复导入去重。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。

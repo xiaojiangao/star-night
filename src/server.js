@@ -32,7 +32,6 @@ const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
 const modelRouter = createDefaultRouter();
-const messageBus = createMessageBus();
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -521,6 +520,10 @@ async function handleAsk(url, req, res) {
       db: project.db,
       projectId: project.projectId,
     });
+    const messageBus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -591,6 +594,10 @@ async function handleAskStream(url, req, res) {
       gateway,
     });
     const memoryService = createMemoryService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const messageBus = createMessageBus({
       db: project.db,
       projectId: project.projectId,
     });
@@ -853,6 +860,25 @@ function handleMemoryExport(url, res) {
   }
 }
 
+function handleEvents(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const runId = url.searchParams.get('runId');
+  const project = openProject(root);
+  try {
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const events = bus.replay({
+      runId: runId || null,
+      limit: Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 500),
+    });
+    return sendJson(res, 200, { root, runId: runId || null, events });
+  } finally {
+    closeProject(project);
+  }
+}
+
 function handleSession(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = openProject(root);
@@ -1049,6 +1075,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/memory') {
     return handleMemoryWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/events') {
+    return handleEvents(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/session') {
     return handleSession(url, res);

@@ -20,7 +20,9 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask, askStream } from '../src/core/runtime.js';
 import { createSessionService } from '../src/core/session-service.js';
-import { getTrace } from '../src/core/trace.js';
+import {
+  createRun, finishRun, getTrace,
+} from '../src/core/trace.js';
 import {
   ApprovalRequiredError,
   ToolDeniedError,
@@ -513,6 +515,100 @@ test('流式回答可停止：AbortError 将 Run 标记为 cancelled', async () 
     ).get();
     assert.equal(run.status, 'cancelled');
     assert.equal(run.answer, null);
+  });
+});
+
+test('ARCH-03：消息总线校验、持久化与重启后回放', async () => {
+  await withProject(async ({ root, project }) => {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const result = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+      messageBus: bus,
+    });
+
+    assert.throws(
+      () => bus.publish('Bad Type', {}),
+      /消息类型不合法/,
+    );
+    assert.throws(
+      () => bus.publish('run.test', 'not-an-object'),
+      /payload 必须是对象/,
+    );
+    assert.throws(
+      () => bus.publish('run.test', { taint: 'evil' }),
+      /未知 taint/,
+    );
+
+    const events = bus.replay({ runId: result.runId });
+    assert.ok(events.length >= 6);
+    assert.equal(events[0].type, 'run.started');
+    assert.equal(events[events.length - 1].type, 'run.finished');
+    assert.ok(events.every((event) => event.runId === result.runId));
+    assert.ok(events.some((event) => event.taint === 'mixed'));
+
+    // A fresh bus simulates a process restart: replay still works from SQLite.
+    const restarted = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const replayed = restarted.replay({ runId: result.runId });
+    assert.deepEqual(
+      replayed.map((event) => event.type),
+      events.map((event) => event.type),
+    );
+  });
+});
+
+test('ARCH-08 / STATE-01：Run 带 verify_spec，未验证不得 completed，状态不可重复转换', async () => {
+  await withProject(async ({ root, project }) => {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const runId = createRun(project.db, {
+      projectId: project.projectId,
+      question: '测试 verify_spec',
+      model: 'mock',
+      verifySpec: { kind: 'citation-support', requireSupported: true },
+    });
+
+    assert.throws(
+      () => finishRun(project.db, {
+        runId,
+        status: 'completed',
+        verification: { status: 'failed', reasons: ['unsupported'] },
+      }),
+      /不能标记为 completed/,
+    );
+
+    finishRun(project.db, {
+      runId,
+      status: 'completed',
+      verification: { status: 'verified', reasons: [] },
+    });
+    assert.throws(
+      () => finishRun(project.db, { runId, status: 'error' }),
+      /已从 running/,
+    );
+
+    const trace = getTrace(project.db, runId);
+    assert.equal(trace.run.status, 'completed');
+    assert.equal(trace.run.verifySpec.kind, 'citation-support');
+
+    const asked = await ask({
+      db: project.db,
+      projectId: project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+    });
+    const askedTrace = getTrace(project.db, asked.runId);
+    assert.equal(askedTrace.run.verifySpec.requireQuoteInSource, true);
   });
 });
 

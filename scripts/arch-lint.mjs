@@ -1,0 +1,101 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SCAN_ROOTS = ['src', 'renderer', 'desktop', 'scripts'];
+const SKIP_DIRS = new Set(['node_modules', 'react', 'release', '.startnight']);
+
+const RULES = [
+  {
+    name: 'sqlite-only-db',
+    pattern: /(?:from\s+['"]node:sqlite['"]|require\(['"]node:sqlite['"]\)|new\s+DatabaseSync\s*\()/,
+    allow: ['src/core/db.js'],
+    message: '只有 src/core/db.js 可以直接使用 node:sqlite。',
+  },
+  {
+    name: 'provider-only-router',
+    pattern: /(?:from\s+['"][^'"]*core\/provider\.js['"]|require\(['"][^'"]*core\/provider\.js['"]\))/,
+    allow: ['src/core/model-router.js', 'src/core/provider.js', 'src/server.js', 'src/cli.js'],
+    message: 'Provider 只能经由 ModelRouter（或组合根 server/cli）接入。',
+  },
+  {
+    name: 'browser-no-node-core',
+    pattern: /from\s+['"][^'"]*core\/(?:db|indexer|provider|runtime|tool-gateway)\.js['"]/,
+    scope: (rel) => rel.startsWith('renderer/') || rel.startsWith('src/web/'),
+    allow: [],
+    message: '渲染层不能直接引用 Node 内核模块，只能走本地 HTTP API。',
+  },
+];
+
+function toPosix(value) {
+  return value.split(path.sep).join('/');
+}
+
+export function lintSource(relPath, source) {
+  const rel = toPosix(relPath);
+  const issues = [];
+  for (const rule of RULES) {
+    if (rule.allow.includes(rel)) continue;
+    if (rule.scope && !rule.scope(rel)) continue;
+    if (rule.pattern.test(source)) {
+      issues.push({ rule: rule.name, file: rel, message: rule.message });
+    }
+  }
+  return issues;
+}
+
+function walk(dir, root, out) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    if (SKIP_DIRS.has(entry.name)) continue;
+    const absolute = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(absolute, root, out);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    if (!/\.(?:m?js|ts|tsx|jsx)$/.test(entry.name)) continue;
+    out.push(absolute);
+  }
+}
+
+export function lintRepository(root) {
+  const files = [];
+  for (const dir of SCAN_ROOTS) {
+    const absolute = path.join(root, dir);
+    try {
+      if (statSync(absolute).isDirectory()) walk(absolute, root, files);
+    } catch {
+      // optional directory
+    }
+  }
+  const issues = [];
+  for (const file of files) {
+    const rel = path.relative(root, file);
+    issues.push(...lintSource(rel, readFileSync(file, 'utf8')));
+  }
+  return issues;
+}
+
+const isMain = process.argv[1]
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const root = path.resolve(process.argv[2] || process.cwd());
+  const issues = lintRepository(root);
+  if (!issues.length) {
+    console.log('架构边界检查通过。');
+    process.exitCode = 0;
+  } else {
+    for (const issue of issues) {
+      console.error(`[${issue.rule}] ${issue.file}: ${issue.message}`);
+    }
+    process.exitCode = 1;
+  }
+}

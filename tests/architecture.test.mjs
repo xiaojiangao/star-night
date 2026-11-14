@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { lintRepository, lintSource } from '../scripts/arch-lint.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('ARCH-01：仓库没有绕过契约的直接 SQLite / Provider / Node 内核引用', () => {
+  const issues = lintRepository(root);
+  assert.deepEqual(issues, []);
+});
+
+test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', () => {
+  assert.deepEqual(
+    lintSource('src/core/runtime.js', "import { DatabaseSync } from 'node:sqlite';\n"),
+    [{
+      rule: 'sqlite-only-db',
+      file: 'src/core/runtime.js',
+      message: '只有 src/core/db.js 可以直接使用 node:sqlite。',
+    }],
+  );
+
+  assert.deepEqual(
+    lintSource('renderer/src/App.tsx', "import { ask } from '../../src/core/runtime.js';\n"),
+    [{
+      rule: 'browser-no-node-core',
+      file: 'renderer/src/App.tsx',
+      message: '渲染层不能直接引用 Node 内核模块，只能走本地 HTTP API。',
+    }],
+  );
+
+  assert.deepEqual(
+    lintSource('src/server.js', "import { createProvider } from './core/provider.js';\n"),
+    [],
+    '组合根允许接入 Provider',
+  );
+});
