@@ -110,6 +110,26 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   assert.match(indexed.indexLabel, /已索引 1\/1/);
   assert.equal(indexed.fileRows, 1);
 
+  // Content search in the command palette opens the cited location.
+  await evaluate(`(() => {
+    document.querySelector('#commandTrigger').click();
+    const input = document.querySelector('#paletteInput');
+    input.value = '支付回调';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate('document.querySelectorAll(".palette-item[data-kind=content]").length >= 1'),
+    8000,
+    100,
+  );
+  await evaluate('document.querySelector(".palette-item[data-kind=content]").click()');
+  await waitFor(
+    () => evaluate('(document.querySelector("#previewToolbar").textContent || "").includes("auth.md")'),
+    8000,
+    80,
+  );
+
   // Open the indexed file from the tree; Markdown preview should render.
   await evaluate('document.querySelector("#fileTree [data-file]").click()');
   await waitFor(

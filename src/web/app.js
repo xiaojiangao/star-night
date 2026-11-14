@@ -134,6 +134,8 @@ const state = {
   collapsed: new Set(),
   paletteItems: [],
   paletteIndex: 0,
+  paletteContent: [],
+  paletteSearchTimer: null,
 };
 
 /* ---------- helpers ---------- */
@@ -1730,11 +1732,17 @@ function paletteItems(query) {
   const commands = COMMANDS
     .filter((command) => !q || command.title.toLowerCase().includes(q) || command.desc.includes(q))
     .map((command) => ({ type: 'command', ...command }));
+  const content = (state.paletteContent || []).map((item) => ({
+    type: 'content',
+    ...item,
+    title: item.quote,
+    desc: `${item.file}:${item.locator}`,
+  }));
   const files = state.files
     .filter((file) => !q || file.rel_path.toLowerCase().includes(q))
     .slice(0, q ? 40 : 24)
     .map((file) => ({ type: 'file', rel: file.rel_path, title: basename(file.rel_path), desc: file.rel_path }));
-  return [...commands, ...files];
+  return [...commands, ...content, ...files];
 }
 
 function renderPalette() {
@@ -1745,12 +1753,17 @@ function renderPalette() {
   }
   state.paletteIndex = Math.min(state.paletteIndex, state.paletteItems.length - 1);
   const commandItems = state.paletteItems.filter((item) => item.type === 'command');
+  const contentItems = state.paletteItems.filter((item) => item.type === 'content');
   const fileItems = state.paletteItems.filter((item) => item.type === 'file');
   const renderItem = (item) => {
     const index = state.paletteItems.indexOf(item);
+    const itemIcon = item.type === 'file'
+      ? iconFor(item.rel)
+      : item.type === 'content' ? 'search' : item.icon;
     return `
-      <button class="palette-item${index === state.paletteIndex ? ' selected' : ''}" type="button" data-palette-index="${index}">
-        <span class="pi-icon">${icon(item.type === 'file' ? iconFor(item.rel) : item.icon)}</span>
+      <button class="palette-item${index === state.paletteIndex ? ' selected' : ''}" type="button"
+        data-palette-index="${index}" data-kind="${item.type}">
+        <span class="pi-icon">${icon(itemIcon)}</span>
         <span class="pi-main">
           <span class="pi-title">${escapeHtml(item.title)}</span>
           <span class="pi-desc">${escapeHtml(item.desc)}</span>
@@ -1760,6 +1773,7 @@ function renderPalette() {
   };
   el.paletteResults.innerHTML = [
     commandItems.length ? `<div class="palette-group">命令</div>${commandItems.map(renderItem).join('')}` : '',
+    contentItems.length ? `<div class="palette-group">内容</div>${contentItems.map(renderItem).join('')}` : '',
     fileItems.length ? `<div class="palette-group">文件</div>${fileItems.map(renderItem).join('')}` : '',
   ].join('');
   const selected = el.paletteResults.querySelector('.palette-item.selected');
@@ -1770,18 +1784,47 @@ function openPalette(prefill = '') {
   el.paletteBackdrop.classList.add('open');
   el.paletteInput.value = prefill;
   state.paletteIndex = 0;
+  state.paletteContent = [];
+  clearTimeout(state.paletteSearchTimer);
   renderPalette();
   el.paletteInput.focus();
+  if (prefill.trim().length >= 2) scheduleContentSearch(prefill);
 }
 
 function closePalette() {
   el.paletteBackdrop.classList.remove('open');
+  clearTimeout(state.paletteSearchTimer);
+  state.paletteSearchTimer = null;
+}
+
+function scheduleContentSearch(value) {
+  clearTimeout(state.paletteSearchTimer);
+  const query = value.trim();
+  if (!state.root || query.length < 2) {
+    state.paletteContent = [];
+    renderPalette();
+    return;
+  }
+  state.paletteSearchTimer = setTimeout(async () => {
+    try {
+      const data = await api(
+        `/api/search?root=${encodeURIComponent(state.root)}&q=${encodeURIComponent(query)}&limit=8`,
+      );
+      if (el.paletteInput.value.trim() !== query) return;
+      state.paletteContent = data.results || [];
+      state.paletteIndex = 0;
+      renderPalette();
+    } catch {
+      // A failed search must not break file/command results.
+    }
+  }, 250);
 }
 
 function runPaletteItem(item) {
   if (!item) return;
   closePalette();
   if (item.type === 'command') item.run();
+  else if (item.type === 'content') openFile(item.file, item.locator || '');
   else openFile(item.rel);
 }
 
@@ -2294,6 +2337,7 @@ el.jobList.addEventListener('click', (event) => {
 el.paletteInput.addEventListener('input', () => {
   state.paletteIndex = 0;
   renderPalette();
+  scheduleContentSearch(el.paletteInput.value);
 });
 el.paletteInput.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown') {

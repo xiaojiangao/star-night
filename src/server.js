@@ -654,6 +654,34 @@ async function handleAskStream(url, req, res) {
   }
 }
 
+function handleSearch(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const query = String(url.searchParams.get('q') ?? '').trim();
+  if (query.length < 2) throw new HttpError(400, '搜索词至少需要 2 个字符。');
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 10, 1), 30);
+
+  const project = openProject(root);
+  try {
+    const knowledge = createKnowledgeService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const results = knowledge.search({ query, limit }).map((item) => ({
+      chunkId: item.chunkId,
+      file: item.file,
+      locator: item.locator,
+      quote: item.quote,
+      rank: item.rank,
+      injection: item.injection,
+      provenance: item.provenance,
+    }));
+    return sendJson(res, 200, { root, query, results });
+  } finally {
+    closeProject(project);
+  }
+}
+
 function handleMemoryList(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = openProject(root);
@@ -942,6 +970,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/tools') {
     return handleTools(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/search') {
+    return handleSearch(url, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/index') {
     return handleIndex(url, req, res, context);

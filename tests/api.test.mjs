@@ -107,6 +107,16 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
     assert.equal(afterIndex.data.latestJob.state, 'done');
     assert.equal(afterIndex.data.latestJob.stats.files, 1);
 
+    const search = await requestJson(
+      `${base}/api/search?${qs}&q=${encodeURIComponent('支付回调')}`,
+    );
+    assert.equal(search.response.status, 200);
+    assert.ok(search.data.results.some((hit) => hit.file === 'docs/auth.md'));
+    assert.ok(search.data.results.every((hit) => hit.locator && hit.quote));
+
+    const shortSearch = await requestJson(`${base}/api/search?${qs}&q=${encodeURIComponent('支')}`);
+    assert.equal(shortSearch.response.status, 400);
+
     const asked = await requestJson(`${base}/api/ask`, {
       method: 'POST',
       body: JSON.stringify({
