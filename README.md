@@ -29,8 +29,9 @@ npm run start:legacy    # 零依赖启动旧工作台
 桌面端（Electron 45 + 原生文件夹选择 + typed IPC）：
 
 ```bash
-npm install             # 只安装 Electron 开发依赖
+npm install             # 安装 Electron / React 构建依赖
 npm run desktop
+npm run dist            # 构建未签名便携版：release/StartNight-0.1.0-portable.exe
 ```
 
 桌面端由主进程启动同一个本地 HTTP 服务，窗口通过 `contextIsolation + sandbox` 加载 React 工作台；preload 只暴露 `getInfo`、`chooseFolder`、最小化 / 最大化 / 关闭与菜单事件。`npm run desktop` 会先构建渲染层。
@@ -138,7 +139,7 @@ open prototype/index.html
 - 桌面端「打开项目」可直接调用系统文件夹选择器；浏览器端保留路径输入。
 - 原生菜单与快捷键：打开项目 `Ctrl+O`、命令面板 `Ctrl+K`、新会话 `Ctrl+N`、切换主题 `Ctrl+Shift+L`、任务队列 `Ctrl+Shift+T`。
 - 单实例锁：再次启动会聚焦已有窗口，不会开第二个应用实例。
-- 桌面安装包 / 自动更新 / 签名尚未完成。
+- 打包：`npm run dist` 生成未签名便携版 `release/StartNight-0.1.0-portable.exe`（asar 关闭、默认图标；安装包 / 自动更新 / 签名尚未完成）。
 
 ### 记忆与单 Agent
 
@@ -296,7 +297,7 @@ npm run build:renderer # 构建 React 渲染层
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复，但不代表完整 M0-A 门禁已经全绿（ARCH/DBW 等条目仍为 🟡）。安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
+> **边界**：M0-A 已跑通「打开资料 → 提问 → 带引用回答 → 验证 → Trace」的垂直切片，并落地 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复，但不代表完整 M0-A 门禁已经全绿（ARCH/DBW 等条目仍为 🟡）。便携版已可打包；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、单写者 DatabaseWriter、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 

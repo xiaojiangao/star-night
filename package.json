@@ -30,16 +30,49 @@
     "test:react": "node --no-warnings --test tests/react.test.mjs",
     "prestart": "npm run build:renderer",
     "predesktop": "npm run build:renderer",
-    "start:legacy": "node --no-warnings src/server.js"
+    "start:legacy": "node --no-warnings src/server.js",
+    "dist": "npm run build:renderer && electron-builder --win portable --x64"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
-  }
+  },
+  "main": "desktop/main.js",
+  "build": {
+    "appId": "com.startnight.app",
+    "productName": "StartNight",
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "src/**/*",
+      "package.json",
+      "!src/web/react/**/*.map",
+      "!**/*.test.mjs"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "StartNight-${version}-portable.${ext}"
+    },
+    "portable": {
+      "artifactName": "StartNight-${version}-portable.${ext}"
+    }
+  },
+  "author": "xiaojiangao"
 }

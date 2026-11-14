@@ -119,7 +119,7 @@ node --no-warnings src/cli.js trace <runId> .
 ## 下一步（按优先级）
 
 1. **M0-A 收口**
-   - 桌面安装包 / 自动更新 / 签名；ARCH-01/03/04/05/06/08/09、STATE-01、CTX-03、DBW-01 等门禁条目补齐。
+   - 桌面安装包 / 自动更新 / 签名（便携版已通过启动验证）；ARCH-01/03/04/05/06/08/09、STATE-01、CTX-03、DBW-01 等门禁条目补齐。
    - 完整 Interaction 状态机（澄清、断线续传）属于 M1；自动记忆提取与会话摘要同理。
    - 后台索引已落地（Worker + 进度 + 抽屉 + 取消）；1000 文件规模测试已通过，但样本不含 PDF，UI 端 30 秒计时未做。
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
@@ -129,7 +129,7 @@ node --no-warnings src/cli.js trace <runId> .
 
 ## 尚未完成 / 有意不做
 
-- 桌面安装包 / 自动更新 / 签名。
+- 桌面安装包 / 自动更新 / 签名（便携版已可用：`npm run dist`）。
 - 完整 Interaction 状态机、自动记忆提取、多 Agent 拓扑。
 - 向量检索、OCR、Office 解析、1000 文件样本中的 PDF 与 UI 端计时。
 - 完整 PolicyEngine（M0-C）、外部工具对接、云端 Provider。
