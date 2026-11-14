@@ -1670,3 +1670,21 @@ body.desktop .win-controls button { opacity: .55; }
 .sn-suggestion:hover { border-color: var(--accent-border); color: var(--accent); background: var(--accent-soft); }
 
 .sn-run-state.interrupted { color: var(--orange); border-color: rgba(245, 166, 91, 0.45); }
+
+
+/* UX-04: visible keyboard focus and reduced-motion support. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focus:not(:focus-visible), select:focus:not(:focus-visible) {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

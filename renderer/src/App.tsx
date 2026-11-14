@@ -1014,6 +1014,31 @@ export default function App() {
     }
   }
 
+  async function exportMarkdown() {
+    if (!root) {
+      pushToast('先打开一个项目', '', 'warn');
+      return;
+    }
+    try {
+      const response = await fetch(`/api/export/markdown?root=${encodeURIComponent(root)}`);
+      if (!response.ok) throw new Error(`导出失败（HTTP ${response.status}）`);
+      const text = await response.text();
+      if (!text.trim().startsWith('# StartNight')) throw new Error('导出内容不是可读的 Markdown。');
+      const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `startnight-${project?.name || 'project'}.md`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pushToast('Markdown 导出完成', '可直接用任意编辑器打开。', 'success');
+    } catch (err) {
+      pushToast('Markdown 导出失败', (err as Error).message, 'warn');
+    }
+  }
+
   async function handleImportFile(file: File) {
     if (!root) return;
     setImportBusy(true);
@@ -1245,6 +1270,7 @@ export default function App() {
     { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
     { id: 'rules', title: '项目规则…', desc: '编辑 .startnight/rules.md', icon: 'lock', run: () => openRulesDialog() },
     { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单', icon: 'download', run: () => exportData() },
+    { id: 'export-md', title: '导出 Markdown 报告…', desc: '可直接打开阅读的 .md 文件', icon: 'download', run: () => exportMarkdown() },
     { id: 'import', title: '导入项目资料…', desc: '恢复规则与记忆', icon: 'download', run: () => importFileRef.current?.click() },
     { id: 'settings', title: '设置', desc: '模型、存储与工具边界', icon: 'settings', run: () => openSettings() },
   ];

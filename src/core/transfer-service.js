@@ -250,6 +250,58 @@ export function exportProject({
   };
 }
 
+/**
+ * Human-readable export. JSON is for round-trip; Markdown is the "openable"
+ * artifact for reading in any editor.
+ */
+export function renderProjectMarkdown(pkg = {}) {
+  const lines = [
+    `# StartNight 导出：${pkg.project?.name ?? '项目'}`,
+    '',
+    `- 导出时间：${new Date(pkg.exportedAt ?? Date.now()).toISOString()}`,
+    `- 记忆：${pkg.memories?.length ?? 0} 条`,
+    `- Run：${pkg.runs?.length ?? 0} 条`,
+    `- 文档：${pkg.documents?.length ?? 0} 个`,
+    '',
+  ];
+  if (pkg.rules) {
+    lines.push('## 项目规则', '', pkg.rules.trim(), '');
+  }
+  if (pkg.memories?.length) {
+    lines.push('## 记忆', '');
+    for (const memory of pkg.memories) {
+      lines.push(`- [${memory.type}/${memory.status}] ${memory.content}`);
+    }
+    lines.push('');
+  }
+  if (pkg.runs?.length) {
+    lines.push('## 最近会话', '');
+    for (const trace of pkg.runs) {
+      lines.push(`### ${trace.run?.question ?? '未命名问题'}`);
+      lines.push('');
+      lines.push(`- 状态：${trace.run?.status ?? 'unknown'}`);
+      lines.push(`- 时间：${new Date(trace.run?.startedAt ?? Date.now()).toISOString()}`);
+      if (trace.run?.answer) lines.push('', trace.run.answer);
+      const citations = trace.citations ?? [];
+      if (citations.length) {
+        lines.push('', '引用：');
+        for (const citation of citations) {
+          lines.push(`- ${citation.file_path ?? citation.file ?? ''}:${citation.locator ?? ''} — ${citation.quote ?? ''}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+  if (pkg.documents?.length) {
+    lines.push('## 文档清单', '');
+    for (const document of pkg.documents) {
+      lines.push('- ' + document.path + '（' + (document.status ?? 'ready') + '，' + (document.chunkCount ?? 0) + ' 片段）');
+    }
+    lines.push('');
+  }
+  return `${lines.join(String.fromCharCode(10)).trimEnd()}${String.fromCharCode(10)}`;
+}
+
 export function importProject({
   db,
   projectId,

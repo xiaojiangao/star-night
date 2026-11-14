@@ -60,6 +60,7 @@ import {
   exportProject,
   importProject,
   verifyHandoffContext,
+  renderProjectMarkdown,
   verifyManifest,
 } from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
@@ -1838,6 +1839,29 @@ function handleSyncConflicts(url, res) {
   }
 }
 
+function handleExportMarkdown(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const pkg = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: true,
+      includeSensitive: false,
+    });
+    const markdown = renderProjectMarkdown(pkg);
+    res.writeHead(200, {
+      'content-type': 'text/markdown; charset=utf-8',
+      'content-disposition': `attachment; filename="startnight-${path.basename(root)}.md"`,
+      'cache-control': 'no-store',
+    });
+    res.end(markdown);
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleAudit(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2468,6 +2492,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/export/markdown') {
+    return handleExportMarkdown(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
