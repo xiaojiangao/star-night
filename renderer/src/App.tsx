@@ -2889,6 +2889,9 @@ export default function App() {
               <div className="sn-trace-summary">
                 <span className="sn-trace-chip">{trace.run.status}</span>
                 <span className="sn-trace-chip">{trace.run.model || ''}</span>
+                {trace.executionView?.approval?.waiting && (
+                  <span className="sn-trace-chip sn-bad">等待审批</span>
+                )}
                 {trace.agentRun && (
                   <span className="sn-trace-chip">agent {trace.agentRun.status}</span>
                 )}

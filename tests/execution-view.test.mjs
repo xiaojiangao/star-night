@@ -106,3 +106,34 @@ test('VIEW-01/02：ExecutionView 检测事件缺口与待收敛，重放后版�
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('STATE-02：审批等待时 Run 投影显示 waiting_approval，不显示矛盾状态', () => {
+  const { root, project } = makeProject();
+  try {
+    const now = Date.now();
+    project.db.prepare(`
+      INSERT INTO runs (id, project_id, question, status, started_at)
+      VALUES ('run-approval', ?, '需要审批的问题', 'running', ?)
+    `).run(project.projectId, now);
+    project.db.prepare(`
+      INSERT INTO tool_calls
+        (id, project_id, run_id, tool, status, policy, risk, created_at)
+      VALUES ('call-1', ?, 'run-approval', 'file.write', 'awaiting_approval', 'ask', 'medium', ?)
+    `).run(project.projectId, now);
+    const view = buildExecutionView({
+      db: project.db,
+      projectId: project.projectId,
+      runId: 'run-approval',
+      refresh: false,
+    });
+    assert.equal(view.runStatus, 'waiting_approval');
+    assert.equal(view.storedRunStatus, 'running');
+    assert.equal(view.approval.waiting, true);
+    assert.equal(view.approval.consistent, true);
+    assert.equal(view.approval.effectiveStatus, 'waiting_approval');
+    assert.equal(view.approval.pending[0].tool, 'file.write');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
