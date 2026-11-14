@@ -34,8 +34,8 @@ const RULES = [
   {
     name: 'state-authority-agent-runs',
     pattern: /UPDATE\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js', 'src/core/db.js'],
-    message: 'Agent Run 状态只能由 agent-runtime.js（或启动恢复）转换。',
+    allow: ['src/core/agent-runtime.js', 'src/core/db.js', 'src/core/resume-service.js'],
+    message: 'Agent Run 状态只能由 agent-runtime.js（或启动恢复 / 续跑）转换。',
   },
   {
     name: 'state-authority-jobs',
@@ -70,8 +70,8 @@ const RULES = [
   {
     name: 'write-authority-agent-runs',
     pattern: /INSERT\s+INTO\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js'],
-    message: 'Agent Run 写入必须经过 AgentRuntime。',
+    allow: ['src/core/agent-runtime.js', 'src/core/resume-service.js'],
+    message: 'Agent Run 写入必须经过 AgentRuntime / 续跑服务。',
   },
   {
     name: 'write-authority-jobs',

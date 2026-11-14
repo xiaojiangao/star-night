@@ -41,13 +41,15 @@ export function addStep(db, {
   kind,
   input,
   output,
+  checkpoint = null,
   startedAt = Date.now(),
   finishedAt = Date.now(),
 }) {
   const id = randomUUID();
   db.prepare(`
-    INSERT INTO steps (id, run_id, ordinal, kind, input, output, started_at, finished_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO steps
+      (id, run_id, ordinal, kind, input, output, checkpoint, started_at, finished_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     runId,
@@ -55,6 +57,7 @@ export function addStep(db, {
     kind,
     safeJson(input),
     safeJson(output),
+    safeJson(checkpoint),
     startedAt,
     finishedAt,
   );
@@ -101,6 +104,20 @@ export function finishRun(db, {
   `).run(status, answer, safeJson(verification), Date.now(), runId);
 }
 
+/** Reopen an interrupted/failed Run for checkpoint-based resume. */
+export function reopenRun(db, runId) {
+  const run = getRun(db, runId);
+  if (!run) throw new Error(`找不到 Run：${runId}`);
+  assertTransition('run', run.status, 'running');
+  db.prepare(`
+    UPDATE runs
+    SET status = 'running', resume_count = COALESCE(resume_count, 0) + 1,
+        answer = NULL, verification = NULL, finished_at = NULL
+    WHERE id = ? AND status = ?
+  `).run(runId, run.status);
+  return getRun(db, runId);
+}
+
 export function getRun(db, runId) {
   return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
 }
@@ -114,6 +131,7 @@ export function getTrace(db, runId) {
     ...step,
     input: parseJson(step.input),
     output: parseJson(step.output),
+    checkpoint: parseJson(step.checkpoint),
   }));
   const citations = db.prepare(
     'SELECT * FROM citations WHERE run_id = ?',

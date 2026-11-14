@@ -40,7 +40,8 @@
     "test:migrations": "node --no-warnings --test tests/migrations.test.mjs",
     "test:outbox": "node --no-warnings --test tests/outbox.test.mjs",
     "test:sync": "node --no-warnings --test tests/sync.test.mjs",
-    "test:ownership": "node --no-warnings --test tests/ownership.test.mjs"
+    "test:ownership": "node --no-warnings --test tests/ownership.test.mjs",
+    "test:resume": "node --no-warnings --test tests/resume.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

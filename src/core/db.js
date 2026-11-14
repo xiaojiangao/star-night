@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS runs (
   model        TEXT,
   status       TEXT NOT NULL,
   verify_spec  TEXT,
+  resume_count INTEGER DEFAULT 0,
   answer       TEXT,
   verification TEXT,
   started_at   INTEGER NOT NULL,
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS steps (
   kind       TEXT NOT NULL,
   input      TEXT,
   output     TEXT,
+  checkpoint TEXT,
   started_at INTEGER NOT NULL,
   finished_at INTEGER
 );
@@ -335,6 +337,13 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_transfer_tickets
           ON transfer_tickets(project_id, status);
       `);
+    },
+  },
+  {
+    version: 6,
+    up(db) {
+      ensureColumn(db, 'runs', 'resume_count', 'INTEGER DEFAULT 0');
+      ensureColumn(db, 'steps', 'checkpoint', 'TEXT');
     },
   },
 ];

@@ -30,6 +30,27 @@ function publicEvidence(evidence) {
   }));
 }
 
+function checkpointFor(kind, output) {
+  if (kind === 'retrieve') {
+    return {
+      evidence: publicEvidence(output).map((item, index) => ({
+        ...item,
+        content: output[index].content,
+      })),
+    };
+  }
+  if (kind === 'prompt') {
+    return {
+      system: output.system,
+      user: output.user,
+      evidenceIds: output.evidenceIds,
+    };
+  }
+  if (kind === 'generate') return { text: output.text, usage: output.usage ?? null };
+  if (kind === 'verify') return { verification: output };
+  return null;
+}
+
 function runStatusFor(verification) {
   switch (verification.status) {
     case 'verified': return 'completed';
@@ -121,6 +142,7 @@ export async function ask({
         kind,
         input,
         output,
+        checkpoint: checkpointFor(kind, output),
         startedAt,
         finishedAt,
       });

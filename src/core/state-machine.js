@@ -9,6 +9,8 @@ export class StateError extends Error {
 const TRANSITIONS = {
   run: {
     running: ['completed', 'partial', 'not_found', 'failed', 'error', 'cancelled', 'interrupted'],
+    error: ['running'],
+    interrupted: ['running'],
   },
   agent_run: {
     running: ['done', 'partial', 'failed', 'canceled'],

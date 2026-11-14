@@ -479,6 +479,25 @@ export default function App() {
     localStorage.setItem(`startnight.since:${root}`, String(since));
   }
 
+  async function resumeTrace(runId: string) {
+    try {
+      const data = await api<AskResult>('/api/resume', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          runId,
+          provider,
+          model: provider === 'mock' ? 'mock' : model,
+        }),
+      });
+      pushToast('已从检查点恢复运行', `验证：${data.verification.status}`, 'success');
+      await openTrace(runId);
+      await refreshStatus(true);
+    } catch (err) {
+      pushToast('恢复失败', (err as Error).message, 'warn');
+    }
+  }
+
   async function openTrace(runId: string) {
     setTraceRunId(runId);
     setTrace(null);
@@ -2030,6 +2049,15 @@ export default function App() {
                 )}
                 {trace.agentRun?.budget && (
                   <span className="sn-trace-chip">budget {trace.agentRun.budget.maxSteps}</span>
+                )}
+                {['error', 'interrupted'].includes(trace.run.status) && (
+                  <button
+                    className="btn-ghost sm"
+                    type="button"
+                    onClick={() => resumeTrace(trace.run.id)}
+                  >
+                    <Icon name="refresh" />从检查点恢复
+                  </button>
                 )}
               </div>
               <p className="sn-note">{trace.run.question}</p>

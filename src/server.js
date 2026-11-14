@@ -24,6 +24,7 @@ import { createRoleRegistry } from './core/roles.js';
 import { createMessageBus } from './core/message-bus.js';
 import { createProjectStore } from './core/project-store.js';
 import { createProjectWatcher } from './core/project-watcher.js';
+import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
@@ -1077,6 +1078,44 @@ function handleObservability(url, res) {
   }
 }
 
+async function handleResume(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const runId = String(body.runId ?? '').trim();
+  if (!runId) throw new HttpError(400, '缺少 runId。');
+
+  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
+  let route;
+  try {
+    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = modelRouter.create(route);
+
+  const project = projects.acquire(root);
+  try {
+    const messageBus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const result = await resumeRun({
+      db: project.db,
+      projectId: project.projectId,
+      runId,
+      provider,
+      model,
+      messageBus,
+    });
+    return sendJson(res, 200, { ...result, model });
+  } catch (err) {
+    throw new HttpError(409, err.message);
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleEvents(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
@@ -1301,6 +1340,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/memory') {
     return handleMemoryWrite(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/resume') {
+    return handleResume(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/observability') {
     return handleObservability(url, res);
