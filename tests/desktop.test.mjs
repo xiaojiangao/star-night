@@ -14,9 +14,19 @@ import {
   appInfo,
   isTrustedSender,
   normalizeFolderResult,
+  selectionFromClipboard,
 } from '../desktop/ipc.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('全局划词：剪贴板文本归一化与长度上限', () => {
+  assert.equal(selectionFromClipboard('  hello  '), 'hello');
+  const crlf = 'a' + String.fromCharCode(13) + String.fromCharCode(10) + 'b';
+  const lf = 'a' + String.fromCharCode(10) + 'b';
+  assert.equal(selectionFromClipboard(crlf), lf);
+  assert.equal(selectionFromClipboard('   '), null);
+  assert.equal(selectionFromClipboard('x'.repeat(20), { maxChars: 10 }).length, 10);
+});
 
 test('Electron IPC 辅助：文件夹选择归一化与非法路径拒绝', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'startnight-desktop-'));
@@ -76,13 +86,16 @@ test('Electron 外壳具备隔离、最小 preload 与 typed IPC 声明', () => 
   assert.match(main, /Menu\.setApplicationMenu/);
   assert.match(main, /requestSingleInstanceLock/);
   assert.match(main, /webContents\.send\('menu:action'/);
+  assert.match(main, /globalShortcut\.register\('CommandOrControl\+Shift\+Space'/);
+  assert.match(main, /global:selection/);
 
   assert.match(preload, /contextBridge\.exposeInMainWorld\('startnight'/);
   assert.match(preload, /ipcRenderer\.on\('menu:action'/);
+  assert.match(preload, /ipcRenderer\.on\('global:selection'/);
   assert.match(preload, /chooseFolder: \(\) => ipcRenderer\.invoke\('dialog:chooseFolder'\)/);
   assert.match(preload, /minimize: \(\) => ipcRenderer\.invoke\('window:minimize'\)/);
   assert.doesNotMatch(preload, /require\('node:fs'\)/);
-  assert.doesNotMatch(preload, /ipcRenderer\.on\(['"](?!menu:action)/);
+  assert.doesNotMatch(preload, /ipcRenderer\.on\(['"](?!menu:action|global:selection)/);
 
   assert.match(types, /interface StartNightBridge/);
   assert.match(types, /chooseFolder\(\): Promise<ChooseFolderResult>/);

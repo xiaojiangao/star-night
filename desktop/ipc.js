@@ -18,6 +18,16 @@ export function normalizeFolderResult(result) {
   return resolved;
 }
 
+/**
+ * Global selection is user-mediated: copy text in another app, then press the
+ * shortcut. We bound the payload so a huge clipboard cannot flood the renderer.
+ */
+export function selectionFromClipboard(value, { maxChars = 8000 } = {}) {
+  const text = String(value ?? '').split(String.fromCharCode(13)).join('').trim();
+  if (!text) return null;
+  return text.length > maxChars ? text.slice(0, maxChars) : text;
+}
+
 export function appInfo({
   appVersion = '0.1.0',
   electronVersion = 'unknown',

@@ -1,10 +1,17 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain } from 'electron';
+import {
+  app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain,
+} from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { startServer } from '../src/server.js';
-import { appInfo, isTrustedSender, normalizeFolderResult } from './ipc.js';
+import {
+  appInfo,
+  isTrustedSender,
+  normalizeFolderResult,
+  selectionFromClipboard,
+} from './ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -164,6 +171,34 @@ async function createWindow() {
   buildMenu();
 
   await mainWindow.loadURL(`${trustedOrigin}/`);
+
+  // Global selection: after copying text in any application, this shortcut
+  // brings StartNight forward with the clipboard as the selection. It never
+  // reads the screen or injects into other apps; the OS clipboard is the
+  // explicit hand-off point.
+  const shortcutOk = globalShortcut.register('CommandOrControl+Shift+Space', () => {
+    const selection = selectionFromClipboard(clipboard.readText());
+    if (!selection) {
+      if (mainWindow) {
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('global:selection', {
+          text: '',
+          error: '剪贴板没有可用的文本。先在其他应用复制选中内容。',
+        });
+      }
+      return;
+    }
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('global:selection', { text: selection });
+    }
+  });
+  if (!shortcutOk) {
+    console.warn('全局划词快捷键注册失败（可能被其他应用占用）。');
+  }
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -196,6 +231,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  globalShortcut.unregisterAll();
   try {
     serverInfo?.server?.close();
   } catch {

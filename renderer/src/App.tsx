@@ -288,6 +288,21 @@ export default function App() {
   }
 
   useEffect(() => {
+    const off = (window as any).startnight?.onGlobalSelection?.((payload: { text: string; error?: string }) => {
+      if (payload?.error) {
+        pushToast('全局划词', payload.error, 'warn');
+        return;
+      }
+      if (!payload?.text) return;
+      setComposer(payload.text);
+      pushToast('已读取全局选择', '内容已填入输入框，补充问题后发送。', 'success');
+      setTimeout(() => composerRef.current?.focus(), 50);
+    });
+    return () => off?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     void refreshProviders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

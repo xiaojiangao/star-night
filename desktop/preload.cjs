@@ -18,6 +18,11 @@ const api = Object.freeze({
     ipcRenderer.on('menu:action', listener);
     return () => ipcRenderer.removeListener('menu:action', listener);
   },
+  onGlobalSelection: (handler) => {
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('global:selection', listener);
+    return () => ipcRenderer.removeListener('global:selection', listener);
+  },
 });
 
 contextBridge.exposeInMainWorld('startnight', api);
