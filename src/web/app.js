@@ -91,6 +91,7 @@ const el = {
   rulesHint: $('#rulesHint'),
   rulesSaveBtn: $('#rulesSaveBtn'),
   importFile: $('#importFile'),
+  recentProjects: $('#recentProjects'),
   settingsSaveBtn: $('#settingsSaveBtn'),
   popover: $('#popover'),
   toasts: $('#toasts'),
@@ -137,6 +138,7 @@ const state = {
   paletteIndex: 0,
   paletteContent: [],
   paletteSearchTimer: null,
+  recent: [],
 };
 
 /* ---------- helpers ---------- */
@@ -254,8 +256,47 @@ function toast(title, desc = '', type = 'info') {
 
 /* ---------- project / status ---------- */
 
+function loadRecentProjects() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('startnight.recent') || '[]');
+    state.recent = Array.isArray(raw)
+      ? raw.filter((item) => item && typeof item.root === 'string').slice(0, 8)
+      : [];
+  } catch {
+    state.recent = [];
+  }
+}
+
+function rememberRecentProject(project) {
+  state.recent = [
+    { root: project.root, name: project.name, at: Date.now() },
+    ...state.recent.filter((item) => item.root !== project.root),
+  ].slice(0, 8);
+  localStorage.setItem('startnight.recent', JSON.stringify(state.recent));
+  renderRecentProjects();
+}
+
+function renderRecentProjects() {
+  if (!state.recent.length) {
+    el.recentProjects.innerHTML = '';
+    return;
+  }
+  el.recentProjects.innerHTML = `
+    <div class="sn-recent-title">最近项目</div>
+    ${state.recent.map((item) => `
+      <button class="sn-recent-project" type="button" data-recent="${escapeHtml(item.root)}" title="${escapeHtml(item.root)}">
+        <span class="project-avatar">${escapeHtml(projectInitial(item.name))}</span>
+        <span class="sn-recent-main">
+          <span class="sn-recent-name">${escapeHtml(item.name)}</span>
+          <span class="sn-recent-path">${escapeHtml(item.root)}</span>
+        </span>
+        <span class="sn-recent-remove" data-remove-recent="${escapeHtml(item.root)}" title="从列表移除">${icon('x')}</span>
+      </button>`).join('')}`;
+}
+
 function openRootDialog() {
   el.rootInput.value = state.root || '';
+  renderRecentProjects();
   if (!el.rootDialog.open) el.rootDialog.showModal();
   el.rootInput.focus();
   el.rootInput.select();
@@ -281,6 +322,7 @@ async function openRoot(root, { quiet = false } = {}) {
       localStorage.getItem(`startnight.since:${state.root}`) || 0,
     );
     applyProject(project);
+    rememberRecentProject(project);
     if (el.rootDialog.open) el.rootDialog.close();
     if (!quiet) toast('已打开项目', project.name, 'success');
     if (project.counts.files === 0 && project.indexJob?.state !== 'running') {
@@ -1109,6 +1151,13 @@ function renderAssistantMessage(message) {
     ? `<p class="sn-note">${escapeHtml(result.verification.reasons.join('；'))}</p>`
     : '';
 
+  const suggestions = status === 'not_found' ? `
+    <div class="sn-suggestions">
+      <button class="sn-suggestion" type="button" data-suggestion="keywords">换个关键词</button>
+      <button class="sn-suggestion" type="button" data-suggestion="project-scope">改为项目范围重试</button>
+      <button class="sn-suggestion" type="button" data-suggestion="reindex">更新索引</button>
+    </div>` : '';
+
   const memoriesUsed = (result.memories || []).length ? `
     <details class="sn-evidence sn-memory-used">
       <summary>本次使用记忆 · ${result.memories.length} 条（结论，不是原文）</summary>
@@ -1130,6 +1179,7 @@ function renderAssistantMessage(message) {
           <span class="verify-badge ${status}" title="${escapeHtml((result.verification?.reasons || []).join('；'))}">${verifyLabels(status)}</span>
         </div>
         <div class="msg-body">${answerHtml(result.answer)}${reasons}</div>
+        ${suggestions}
         ${citations}
         ${evidenceHtml}
         ${memoriesUsed}
@@ -2142,6 +2192,18 @@ el.emptyOpenBtn?.addEventListener('click', openRootDialog);
 el.emptyPaletteBtn?.addEventListener('click', () => openPalette());
 
 el.rootOpenBtn.addEventListener('click', () => openRoot(el.rootInput.value));
+el.recentProjects.addEventListener('click', (event) => {
+  const remove = event.target.closest('[data-remove-recent]');
+  if (remove) {
+    event.stopPropagation();
+    state.recent = state.recent.filter((item) => item.root !== remove.dataset.removeRecent);
+    localStorage.setItem('startnight.recent', JSON.stringify(state.recent));
+    renderRecentProjects();
+    return;
+  }
+  const item = event.target.closest('[data-recent]');
+  if (item) openRoot(item.dataset.recent);
+});
 el.rootBrowseBtn?.addEventListener('click', async () => {
   try {
     const result = await window.startnight?.chooseFolder();
@@ -2291,6 +2353,28 @@ el.messages.addEventListener('click', (event) => {
   const cite = event.target.closest('.cite[data-file]');
   if (cite) {
     openFile(cite.dataset.file, cite.dataset.locator || '');
+    return;
+  }
+  const suggestion = event.target.closest('[data-suggestion]');
+  if (suggestion) {
+    const messageId = suggestion.closest('.msg')?.dataset.msgId;
+    const message = state.messages.find((item) => item.id === messageId);
+    const keywords = message?.result?.searched?.keywords || [];
+    if (suggestion.dataset.suggestion === 'keywords') {
+      el.composerInput.value = keywords.join(' ');
+      el.composerInput.focus();
+      return;
+    }
+    if (suggestion.dataset.suggestion === 'project-scope') {
+      state.mode = 'auto';
+      renderContextChips();
+      el.composerInput.focus();
+      toast('已改为项目范围', '再问一次会检索整个项目。');
+      return;
+    }
+    if (suggestion.dataset.suggestion === 'reindex') {
+      startIndex();
+    }
     return;
   }
   const action = event.target.closest('[data-msg-action]');
@@ -2532,6 +2616,7 @@ renderDrawer();
 renderTabs();
 updateSendState();
 loadModels();
+loadRecentProjects();
 state.idlePoll = setInterval(async () => {
   if (!state.root || state.askBusy || document.hidden || state.indexPoll) return;
   await refreshStatus({ quiet: true });

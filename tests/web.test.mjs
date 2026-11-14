@@ -110,6 +110,18 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   assert.match(indexed.indexLabel, /已索引 1\/1/);
   assert.equal(indexed.fileRows, 1);
 
+  // Recently opened projects are offered in the root dialog.
+  await evaluate('document.querySelector("#projectSwitchBtn").click()');
+  await waitFor(
+    () => evaluate(`
+      document.querySelector('#rootDialog').open
+      && document.querySelectorAll('#recentProjects .sn-recent-project').length >= 1
+    `),
+    5000,
+    60,
+  );
+  await evaluate('document.querySelector("#rootDialog").close()');
+
   // Content search in the command palette opens the cited location.
   await evaluate(`(() => {
     document.querySelector('#commandTrigger').click();
@@ -256,6 +268,31 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
     80,
   );
   await evaluate('document.querySelector("#memoryDialog").close()');
+
+  // A not-found answer offers retry actions with the searched keywords.
+  await evaluate(`(() => {
+    const input = document.querySelector('#composerInput');
+    input.value = '量子引力在火星上的测量结果是什么？';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#sendBtn').click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate('!!document.querySelector(".sn-suggestions")'),
+    15000,
+    100,
+  );
+  const keywordValue = await evaluate(`(() => {
+    document.querySelector('.sn-suggestions [data-suggestion=keywords]').click();
+    return document.querySelector('#composerInput').value;
+  })()`);
+  assert.ok(keywordValue.trim().length > 0, '“换个关键词”应填入检索词');
+  await evaluate(`(() => {
+    const input = document.querySelector('#composerInput');
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
 
   // Clicking a citation opens the source and highlights the cited block.
   await evaluate('document.querySelector(".msg.assistant .cite[data-file]").click()');
