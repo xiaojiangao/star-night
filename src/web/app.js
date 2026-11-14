@@ -90,6 +90,7 @@ const el = {
   rulesContent: $('#rulesContent'),
   rulesHint: $('#rulesHint'),
   rulesSaveBtn: $('#rulesSaveBtn'),
+  importFile: $('#importFile'),
   settingsSaveBtn: $('#settingsSaveBtn'),
   popover: $('#popover'),
   toasts: $('#toasts'),
@@ -1556,6 +1557,62 @@ async function memoryAction(action, id) {
   }
 }
 
+async function exportProjectData() {
+  if (!state.root) {
+    toast('先打开一个项目', '', 'warn');
+    return;
+  }
+  try {
+    const data = await api(`/api/export?root=${encodeURIComponent(state.root)}`);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `startnight-${state.project?.name || 'project'}.json`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(
+      '导出完成',
+      `${data.memories.length} 条记忆 · ${data.runs.length} 条 Run · ${data.documents.length} 个文档清单`,
+      'success',
+    );
+  } catch (err) {
+    toast('导出失败', err.message, 'warn');
+  }
+}
+
+function importProjectData() {
+  if (!state.root) {
+    toast('先打开一个项目', '', 'warn');
+    return;
+  }
+  el.importFile.value = '';
+  el.importFile.click();
+}
+
+el.importFile.addEventListener('change', async () => {
+  const file = el.importFile.files?.[0];
+  if (!file) return;
+  try {
+    const packageData = JSON.parse(await file.text());
+    const result = await api('/api/import', {
+      method: 'POST',
+      body: JSON.stringify({ root: state.root, package: packageData }),
+    });
+    toast(
+      '导入完成',
+      `记忆 ${result.memoriesImported} 条（重复 ${result.memoriesDuplicate}，冲突 ${result.memoriesConflict}）· 规则 ${result.rulesWritten ? '已写入' : '未变'}`,
+      'success',
+    );
+    await refreshStatus({ quiet: true });
+    if (el.memoryDialog.open) await loadMemories();
+  } catch (err) {
+    toast('导入失败', err.message, 'warn');
+  }
+});
+
 async function loadSession() {
   if (!state.root || state.messages.length) return;
   try {
@@ -1725,6 +1782,8 @@ const COMMANDS = [
   { id: 'settings', title: '打开设置', desc: '模型与存储', icon: 'settings', run: () => openSettings() },
   { id: 'drawer', title: '任务队列', desc: '索引任务与最近会话', icon: 'tasks', run: () => toggleDrawer(true) },
   { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
+  { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单（不含源文件）', icon: 'download', run: () => exportProjectData() },
+  { id: 'import', title: '导入项目资料…', desc: '恢复规则与记忆；索引按需重建', icon: 'download', run: () => importProjectData() },
 ];
 
 function paletteItems(query) {

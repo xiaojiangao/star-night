@@ -3,6 +3,7 @@
 import {
   existsSync,
   readFileSync,
+  writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -16,6 +17,7 @@ import { createDefaultRouter } from './core/model-router.js';
 import { listOllamaModels } from './core/provider.js';
 import { createToolGateway } from './core/tool-gateway.js';
 import { getTrace, listRuns } from './core/trace.js';
+import { exportProject, importProject } from './core/transfer-service.js';
 
 const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引用 → 验证 → Trace）
 
@@ -27,6 +29,8 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
   node src/cli.js memory remember [文件夹] "内容" [--type decision] [--key 主题键]
   node src/cli.js memory forget [文件夹] <memoryId>
   node src/cli.js memory export [文件夹]
+  node src/cli.js export [文件夹] [--output 文件] [--no-runs] [--include-sensitive]
+  node src/cli.js import [文件夹] <导出文件.json>
   node src/cli.js doctor
 
 说明：
@@ -49,6 +53,9 @@ function parseArgs(argv) {
     else if (arg === '--provider') flags.provider = argv[++i];
     else if (arg === '--type') flags.type = argv[++i];
     else if (arg === '--key') flags.key = argv[++i];
+    else if (arg === '--output') flags.output = argv[++i];
+    else if (arg === '--no-runs') flags.noRuns = true;
+    else if (arg === '--include-sensitive') flags.includeSensitive = true;
     else if (arg === '--limit') flags.limit = Number(argv[++i]);
     else if (arg === '--help' || arg === '-h') flags.help = true;
     else positionals.push(arg);
@@ -319,6 +326,65 @@ async function commandMemory(positionals, flags) {
   }
 }
 
+async function commandExport(positionals, flags) {
+  const root = resolveRoot(positionals[0]);
+  const project = openProject(root);
+  try {
+    const data = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: !flags.noRuns,
+      includeSensitive: Boolean(flags.includeSensitive),
+    });
+    const body = `${JSON.stringify(data, null, 2)}\n`;
+    if (flags.output) {
+      writeFileSync(path.resolve(flags.output), body, 'utf8');
+      console.log(`已导出：${path.resolve(flags.output)}`);
+      console.log(`规则 ${data.rules ? '有' : '无'} · 记忆 ${data.memories.length} 条 · Run ${data.runs.length} 条 · 文档 ${data.documents.length} 个`);
+    } else {
+      process.stdout.write(body);
+    }
+    return 0;
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function commandImport(positionals) {
+  const root = resolveRoot(positionals[0]);
+  const file = positionals[1];
+  if (!file) {
+    console.error('用法：node src/cli.js import [文件夹] <导出文件.json>');
+    return 2;
+  }
+  let packageData;
+  try {
+    packageData = JSON.parse(readFileSync(path.resolve(file), 'utf8'));
+  } catch (err) {
+    console.error(`读取导入包失败：${err.message}`);
+    return 2;
+  }
+
+  const project = openProject(root);
+  try {
+    const result = importProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      packageData,
+    });
+    console.log(`导入完成：规则 ${result.rulesWritten ? '已写入' : '未变'}；记忆 ${result.memoriesImported} 条（重复 ${result.memoriesDuplicate}，冲突 ${result.memoriesConflict}，拒绝 ${result.memoriesRejected}，启用 ${result.memoriesActivated}）`);
+    console.log(`Run ${result.runsSkipped} 条未导入（索引与会话按需重建）；文档清单 ${result.documentsSeen} 个。`);
+    return 0;
+  } catch (err) {
+    console.error(`导入失败：${err.message}`);
+    return 2;
+  } finally {
+    closeProject(project);
+  }
+}
+
 async function commandDoctor() {
   console.log(`Node：${process.version}`);
   try {
@@ -353,6 +419,8 @@ async function main() {
     case 'ask': return commandAsk(positionals, flags);
     case 'runs': return commandRuns(positionals, flags);
     case 'memory': return commandMemory(positionals, flags);
+    case 'export': return commandExport(positionals, flags);
+    case 'import': return commandImport(positionals);
     case 'trace': return commandTrace(positionals);
     case 'doctor': return commandDoctor();
     default:

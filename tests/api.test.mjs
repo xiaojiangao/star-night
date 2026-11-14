@@ -228,6 +228,29 @@ test('M0-A HTTP API：索引、提问、Trace、原文回跳与路径限制', as
     });
     assert.equal(memoryForgotten.data.memory.status, 'archived');
 
+    const exported = await requestJson(`${base}/api/export?${qs}`);
+    assert.equal(exported.response.status, 200);
+    assert.match(exported.response.headers.get('content-disposition') || '', /attachment/);
+    assert.equal(exported.data.schemaVersion, 1);
+    assert.match(exported.data.rules, /统一使用中文回答/);
+    assert.ok(exported.data.runs.length >= 1);
+    assert.ok(exported.data.documents.some((document) => document.path === 'docs/auth.md'));
+    assert.doesNotMatch(JSON.stringify(exported.data), new RegExp(root.replace(/\\/g, '\\\\')));
+
+    const imported = await requestJson(`${base}/api/import`, {
+      method: 'POST',
+      body: JSON.stringify({ root, package: exported.data }),
+    });
+    assert.equal(imported.response.status, 200);
+    assert.equal(imported.data.ok, true);
+    assert.ok(imported.data.memoriesImported >= 1);
+
+    const importedAgain = await requestJson(`${base}/api/import`, {
+      method: 'POST',
+      body: JSON.stringify({ root, package: exported.data }),
+    });
+    assert.ok(importedAgain.data.memoriesDuplicate >= 1);
+
     const trace = await requestJson(
       `${base}/api/trace?${qs}&runId=${encodeURIComponent(asked.data.runId)}`,
     );

@@ -24,10 +24,11 @@ import { createProjectWatcher } from './core/project-watcher.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
 import { ToolDeniedError, ToolError, createToolGateway } from './core/tool-gateway.js';
+import { exportProject, importProject } from './core/transfer-service.js';
 import { getTrace, listRuns } from './core/trace.js';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
 const modelRouter = createDefaultRouter();
 const messageBus = createMessageBus();
@@ -682,6 +683,58 @@ function handleSearch(url, res) {
   }
 }
 
+function handleExport(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = openProject(root);
+  try {
+    const data = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: url.searchParams.get('includeRuns') !== '0',
+      includeSensitive: url.searchParams.get('includeSensitive') === '1',
+    });
+    const body = JSON.stringify(data, null, 2);
+    const safeName = path.basename(root).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'project';
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': Buffer.byteLength(body),
+      'content-disposition': `attachment; filename="startnight-${safeName}.json"`,
+      'cache-control': 'no-store',
+    });
+    res.end(body);
+  } finally {
+    closeProject(project);
+  }
+}
+
+async function handleImport(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const packageData = body.package ?? body.data;
+  if (!packageData || typeof packageData !== 'object') {
+    throw new HttpError(400, '缺少导入包。');
+  }
+
+  const project = openProject(root);
+  try {
+    let result;
+    try {
+      result = importProject({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+        packageData,
+      });
+    } catch (err) {
+      throw new HttpError(400, err.message);
+    }
+    return sendJson(res, 200, { ok: true, root, ...result });
+  } finally {
+    closeProject(project);
+  }
+}
+
 function handleMemoryList(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = openProject(root);
@@ -973,6 +1026,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/search') {
     return handleSearch(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/export') {
+    return handleExport(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/import') {
+    return handleImport(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/index') {
     return handleIndex(url, req, res, context);

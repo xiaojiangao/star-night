@@ -53,6 +53,10 @@ npm run memory -- list .
 npm run memory -- remember . "支付回调统一用 HMAC-SHA256，签名头是 X-Signature。" --type decision
 npm run memory -- export .
 npm run memory -- forget . <memoryId>
+
+# 项目迁移（规则 + 记忆 + Run 轨迹 + 文档清单，不含源文件与绝对路径）
+node --no-warnings src/cli.js export . --output startnight-export.json
+node --no-warnings src/cli.js import ./another-project startnight-export.json
 ```
 
 说明：
@@ -90,6 +94,7 @@ open prototype/index.html
 - 深色 / 浅色主题，模型与 Provider 切换，最近会话可回看 Trace。
 - 页面刷新或重启后，最近会话从 Run 日志恢复；「新会话」用时间戳切分，不会删除历史。
 - 命令面板里的「项目记忆…」可保存、启用、忽略、归档跨会话结论；回答会显示本次注入了哪些记忆。
+- 命令面板「导出项目资料…」下载规则、记忆、Run 轨迹与文档清单；「导入项目资料…」恢复规则与记忆，索引按需重建。
 - 回答操作里的「记住」会把该回答填入记忆对话框，确认或编辑后保存，不会静默写入。
 - 在对话里输入「记住：支付回调统一用 HMAC-SHA256」会直接写入项目记忆（仍可在记忆面板编辑/归档），不会调用模型。
 - 「项目规则」按钮打开 `.startnight/rules.md` 编辑器，保存后注入每次问答的 System Prompt。
@@ -253,12 +258,13 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 56/56：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
+npm test              # 57/57：文档 18 + 原型 5 + 核心 7 + 契约 12 + 安全 5 + 迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1
 npm run test:docs     # 只跑文档契约
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus
 npm run test:security # PolicyEngine / EgressPolicy / 来源标注 / 注入检测
+npm run test:transfer # 项目导出/导入、敏感记忆排除、去重与规则恢复
 npm run test:desktop  # Electron IPC 辅助函数与隔离配置静态检查
 npm run test:scale    # 1000 文件后台索引、取消、覆盖率与单文件增量
 npm run test:watch    # 文件监听触发增量索引、忽略目录与临时文件
@@ -271,6 +277,7 @@ npm run test:web      # 真实浏览器走完 UI 全链路
 - M0-A 核心测试：中文分块与 FTS 命中、带引用回答、未找到、增量替换与删除、伪造引用拒绝、多引用展开。
 - 契约测试：工作区路径越界、写入审批与令牌失效、网络拒绝、证据预算裁剪、云端路由拒绝、知识库检索与审计、MessageBus 事件顺序、会话恢复、记忆去重/冲突/敏感拒绝、单 Agent 预算与记忆注入、流式增量与中途停止。
 - 安全测试：注入模式识别、EgressPolicy 默认关闭/L3 零出站/主机白名单、PolicyEngine 写入与网络策略、疑似注入片段降权与 Prompt/UI 标注。
+- 迁移测试：导出包字段、敏感记忆默认排除、绝对路径不外泄；导入恢复规则与记忆、重复导入去重。
 - 桌面测试：文件夹选择归一化、sender origin 校验、`contextIsolation/sandbox/nodeIntegration` 与 preload 白名单静态检查。
 - 规模测试：1000 文件混合项目（含 PDF）后台索引、取消后恢复、覆盖率与错误数、单文件增量 <5s、PDF 页码引用、浏览器端文件树 30 秒内可用与索引期间 UI 可交互。
 - 监听测试：文件改动自动触发增量索引；隐藏目录、`node_modules` 与编辑器临时文件不会触发。
