@@ -61,7 +61,9 @@
     "test:m4-docking": "node --no-warnings --test tests/m4-docking.test.mjs",
     "test:m4-providers": "node --no-warnings --test tests/m4-providers.test.mjs",
     "test:m4-provider-config": "node --no-warnings --test tests/m4-provider-config.test.mjs",
-    "test:m4-export": "node --no-warnings --test tests/m4-export.test.mjs"
+    "test:m4-export": "node --no-warnings --test tests/m4-export.test.mjs",
+    "test:m4-lan": "node --no-warnings --test tests/m4-lan.test.mjs",
+    "start:lan": "node --no-warnings src/server.js --lan"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

@@ -39,6 +39,7 @@
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
 - M4 Provider 配置：本机 `~/.startnight/providers.json`（0600）支持多个 profile、默认选择、编辑/删除、密钥脱敏；API Key/Auth Token 用 AES-256-GCM 加密，主密钥单独存 `provider.key`（0600，可用 `STARTNIGHT_PROVIDER_KEY` 注入）；环境变量作为只读 profile 兜底；设置页首次使用自动打开配置。
 - M4 Provider：DeepSeek 已接通（Anthropic 兼容端点，Bearer；OpenAI 兼容直连需 `DEEPSEEK_API_KEY`）；Anthropic 与 OpenAI 兼容均用原生 fetch（无新增依赖），请求/响应/SSE/错误码在 `src/core/providers/` 隔离；`ModelRouter` 支持三 Provider + Mock，云端需显式配置，L2 需确认、L3 拒绝；设置页可选 Provider。
+- M4 局域网直连：`npm run start:lan` 额外监听 0.0.0.0（端口+1），只开放 `/api/sync/*` + `/api/lan/ping`，要求 Bearer 令牌；令牌存 `~/.startnight/lan-token`（0600），本地设置页可查看/复制；默认仍只监听 loopback。
 - M4 导出：新增 `/api/export/markdown` 与「导出 Markdown 报告」，规则/记忆/会话/文档可直接在任意编辑器打开；JSON 仍用于往返。
 - M4 全局划词：桌面端 `Ctrl+Shift+Space` 读取系统剪贴板文本并带入输入框（剪贴板是显式交接点，不读屏、不注入其他应用）；浏览器端保留划词工具条。
 - M4 对接 UI：工作台「对接中心」支持注册、能力卡、验证/协商/授权/撤销、L2 确认与测试调用；错误消息按 429/超时/审批/出站/队列满给建议。
@@ -52,7 +53,7 @@
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **160/160 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 15 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **162/162 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 17 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -150,7 +151,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：可选局域网直连、UX-04 完整可访问性审计，以及 KB-03 1000 文件全量抽检与语义向量升级。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：UX-04 完整可访问性审计，以及 KB-03 1000 文件全量抽检与语义向量升级。
 
 ## 尚未完成 / 有意不做
 

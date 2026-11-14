@@ -196,6 +196,8 @@ export default function App() {
     baseUrl: '', apiKey: '', authToken: '',
   });
   const [profileHint, setProfileHint] = useState('');
+  const [lanInfo, setLanInfo] = useState<any>(null);
+  const [lanVisible, setLanVisible] = useState(false);
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
   const [dockOpen, setDockOpen] = useState(false);
   const [docks, setDocks] = useState<DockSession[]>([]);
@@ -253,6 +255,15 @@ export default function App() {
     } catch (err) {
       if (!quiet) pushToast('读取项目失败', (err as Error).message, 'warn');
       return null;
+    }
+  }
+
+  async function loadLanInfo() {
+    try {
+      const data = await api<any>('/api/lan');
+      setLanInfo(data);
+    } catch {
+      setLanInfo(null);
     }
   }
 
@@ -2341,6 +2352,32 @@ export default function App() {
             <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code> /
             <code>DEEPSEEK_API_KEY</code>），不会写入浏览器或项目数据库。
           </p>
+          <div className="sn-lan-box">
+            <div className="sn-provider-title">局域网直连</div>
+            {lanInfo?.enabled ? (
+              <>
+                <div className="help-text">只开放 <code>/api/sync/*</code>，必须带令牌；不开公网。</div>
+                {lanInfo.urls?.length ? lanInfo.urls.map((url: string) => (
+                  <code className="sn-lan-url" key={url}>{url}</code>
+                )) : <div className="empty-small">未发现局域网 IPv4 地址。</div>}
+                <div className="sn-lan-token">
+                  <input className="input" readOnly type={lanVisible ? 'text' : 'password'}
+                    value={lanInfo.token || ''} />
+                  <button className="mini-btn" type="button" onClick={() => setLanVisible((prev) => !prev)}>
+                    {lanVisible ? '隐藏' : '显示'}
+                  </button>
+                  <button className="mini-btn" type="button" onClick={() => {
+                    void navigator.clipboard?.writeText(lanInfo.token || '');
+                    pushToast('已复制局域网令牌', '只发给你信任的设备。', 'success');
+                  }}>复制令牌</button>
+                </div>
+              </>
+            ) : (
+              <p className="help-text">
+                {lanInfo?.hint || '未启用。用 STARTNIGHT_LAN=1 或 npm run start:lan 启动。'}
+              </p>
+            )}
+          </div>
           <div className="sn-provider-manager">
             <div className="sn-provider-title">
               Provider 配置

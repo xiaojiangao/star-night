@@ -25,6 +25,14 @@ import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile,
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
+import {
+  LAN_ALLOWED_PREFIXES,
+  extractLanToken,
+  lanAddresses,
+  loadOrCreateLanToken,
+  tokenFingerprint,
+  verifyLanToken,
+} from './core/lan-access.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
@@ -86,6 +94,8 @@ const modelRouter = createDefaultRouter({
 });
 const roleRegistry = createRoleRegistry();
 const projects = createProjectStore();
+let defaultProjectRoot = process.cwd();
+let activeLan = null;
 
 const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai', 'deepseek']);
 
@@ -176,7 +186,7 @@ function readJson(req) {
 }
 
 function resolveRoot(input) {
-  const root = path.resolve(input || process.cwd());
+  const root = path.resolve(input || defaultProjectRoot);
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     throw new HttpError(400, `文件夹不存在：${root}`);
   }
@@ -1862,6 +1872,35 @@ function handleExportMarkdown(url, res) {
   }
 }
 
+function handleLanInfo(url, req, res) {
+  if (req.__startnightLan) {
+    throw new HttpError(403, '局域网连接不能读取配对令牌。');
+  }
+  if (!activeLan) {
+    return sendJson(res, 200, {
+      enabled: false,
+      hint: '设置 STARTNIGHT_LAN=1 或 npm run start:lan 后启用局域网直连。',
+    });
+  }
+  return sendJson(res, 200, {
+    enabled: true,
+    port: activeLan.port,
+    urls: activeLan.urls,
+    token: activeLan.token,
+    tokenFingerprint: tokenFingerprint(activeLan.token),
+    hint: '在另一台设备填入 URL 与令牌；局域网仅开放 /api/sync/*。',
+  });
+}
+
+function handleLanPing(url, req, res) {
+  return sendJson(res, 200, {
+    ok: true,
+    name: 'StartNight',
+    lan: true,
+    version: process.env.npm_package_version || null,
+  });
+}
+
 function handleAudit(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2493,6 +2532,12 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
     return handleSyncConflicts(url, res);
   }
+  if (req.method === 'GET' && url.pathname === '/api/lan') {
+    return handleLanInfo(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/lan/ping') {
+    return handleLanPing(url, req, res);
+  }
   if (req.method === 'GET' && url.pathname === '/api/export/markdown') {
     return handleExportMarkdown(url, res);
   }
@@ -2595,13 +2640,17 @@ async function route(req, res, context) {
   throw new HttpError(404, 'Not found');
 }
 
-export function createServer({ watch = false, watchDebounceMs = 1200 } = {}) {
+export function createServer({
+  watch = false,
+  watchDebounceMs = 1200,
+  lanToken = null,
+} = {}) {
   const context = {
     watch,
     watchDebounceMs,
     watchers: new Map(),
   };
-  const server = http.createServer((req, res) => {
+  const handle = (req, res) => {
     route(req, res, context).catch((err) => {
       const status = err instanceof HttpError ? err.status : 500;
       if (status >= 500) console.error(err);
@@ -2611,7 +2660,30 @@ export function createServer({ watch = false, watchDebounceMs = 1200 } = {}) {
       }
       sendJson(res, status, { error: err.message });
     });
-  });
+  };
+  const server = http.createServer(handle);
+  let lanServer = null;
+  if (lanToken) {
+    lanServer = http.createServer((req, res) => {
+      const pathname = new URL(req.url, 'http://lan.local').pathname;
+      if (!LAN_ALLOWED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+        return sendJson(res, 403, { error: '局域网只开放同步接口。' });
+      }
+      if (!verifyLanToken(lanToken, extractLanToken(req))) {
+        return sendJson(res, 401, { error: '局域网令牌无效或缺失。' });
+      }
+      req.__startnightLan = true;
+      return handle(req, res);
+    });
+    server.lanServer = lanServer;
+    server.on('close', () => {
+      try {
+        lanServer.close();
+      } catch {
+        // already closed
+      }
+    });
+  }
   server.on('close', () => {
     for (const watcher of context.watchers.values()) watcher.close();
     context.watchers.clear();
@@ -2619,41 +2691,84 @@ export function createServer({ watch = false, watchDebounceMs = 1200 } = {}) {
     // server releases the ones that are no longer in use.
     projects.closeIdle();
   });
+  activeLan = lanToken ? { token: lanToken, port: null, urls: [] } : null;
   return server;
 }
 
-export function startServer({ port = DEFAULT_PORT, root = process.cwd(), watch = true } = {}) {
-  const server = createServer({ watch });
+export function startServer({
+  port = DEFAULT_PORT,
+  root = process.cwd(),
+  watch = true,
+  lan = false,
+  lanTokenFile = undefined,
+} = {}) {
+  defaultProjectRoot = path.resolve(root);
+  const lanToken = lan ? loadOrCreateLanToken(
+    lanTokenFile ? { filePath: lanTokenFile } : undefined,
+  ) : null;
+  const server = createServer({ watch, lanToken });
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
-      resolve({
-        server,
-        port: server.address().port,
-        root: path.resolve(root),
+    const listenPrimary = () => server.listen(port, '127.0.0.1', () => {
+      const primaryPort = server.address().port;
+      if (!lanToken || !server.lanServer) {
+        resolve({
+          server,
+          port: primaryPort,
+          root: defaultProjectRoot,
+          lan: false,
+        });
+        return;
+      }
+      const lanPort = port ? primaryPort + 1 : 0;
+      server.lanServer.once('error', reject);
+      server.lanServer.listen(lanPort, '0.0.0.0', () => {
+        const actualLanPort = server.lanServer.address().port;
+        activeLan = {
+          token: lanToken,
+          port: actualLanPort,
+          urls: lanAddresses(actualLanPort),
+        };
+        resolve({
+          server,
+          port: primaryPort,
+          root: defaultProjectRoot,
+          lan: true,
+          lanPort: actualLanPort,
+          lanToken,
+          lanUrls: activeLan.urls,
+        });
       });
     });
+    server.once('error', reject);
+    listenPrimary();
   });
 }
 
 function parseServerArgs(argv) {
   let port = DEFAULT_PORT;
   let root = process.cwd();
+  let lan = process.env.STARTNIGHT_LAN === '1';
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--port') port = Number(argv[++i]) || DEFAULT_PORT;
     else if (argv[i] === '--root') root = argv[++i];
+    else if (argv[i] === '--lan') lan = true;
     else if (!argv[i].startsWith('--')) root = argv[i];
   }
-  return { port, root: path.resolve(root) };
+  return { port, root: path.resolve(root), lan };
 }
 
 const isMain = process.argv[1]
   && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
-  const { port, root } = parseServerArgs(process.argv.slice(2));
-  startServer({ port, root }).then(({ server, port: actualPort }) => {
+  const { port, root, lan } = parseServerArgs(process.argv.slice(2));
+  startServer({ port, root, lan }).then(({ server, port: actualPort, lanUrls }) => {
     console.log(`StartNight M0-A 已启动：http://127.0.0.1:${actualPort}`);
+    if (lanUrls?.length) {
+      console.log('局域网直连已启用（只开放 /api/sync/*），地址：');
+      for (const url of lanUrls) console.log(`  ${url}`);
+      console.log('配对令牌请在本地工作台「设置 → 局域网直连」查看。');
+    }
     console.log(`默认项目：${root}`);
     console.log('按 Ctrl+C 停止。');
     process.on('SIGINT', () => {
