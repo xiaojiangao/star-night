@@ -131,7 +131,17 @@ export interface AskResult {
   claims?: Claim[];
   claimSummary?: { confirmed: number; inferred: number; unknown: number };
   assumption?: string | null;
-  verification: { status: string; reasons?: string[] };
+  verification: {
+    status: string;
+    reasons?: string[];
+    kind?: string;
+    dimensions?: {
+      sourceValidity?: { status: string };
+      citationIntegrity?: { status: string };
+      answerSupport?: { status: string };
+    };
+  };
+  intent?: string;
   evidence: Evidence[];
   model?: string;
   memories?: { id: string; type: string; content: string }[];

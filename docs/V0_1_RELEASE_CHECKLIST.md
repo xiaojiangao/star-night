@@ -55,12 +55,13 @@ npm run test:personal-collection
 npm run test:semantic
 npm run test:backup
 npm run test:update
+npm run test:files
 ```
 
 通过标准：
 
 - [x] 全部通过
-- [x] 188/188（本机测试，不代表真实环境验收）
+- [x] 195/195（本机测试，不代表真实环境验收）
 
 ## 2. 真实环境门禁（当前未通过）
 

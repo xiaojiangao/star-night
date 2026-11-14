@@ -33,6 +33,7 @@ export class AgentRuntime {
     db,
     projectId,
     knowledge = null,
+    fileDiscovery = null,
     memoryService = null,
     contextManager = createDefaultContextManager(),
     messageBus = new MessageBus(),
@@ -44,6 +45,7 @@ export class AgentRuntime {
     this.db = db;
     this.projectId = projectId;
     this.knowledge = knowledge;
+    this.fileDiscovery = fileDiscovery;
     this.memoryService = memoryService;
     this.contextManager = contextManager;
     this.messageBus = messageBus;
@@ -112,6 +114,7 @@ export class AgentRuntime {
         scopeLabel,
         history,
         knowledge: this.knowledge,
+        fileDiscovery: this.fileDiscovery,
         memoryService: this.memoryService,
         contextManager: this.contextManager,
         messageBus: this.messageBus,

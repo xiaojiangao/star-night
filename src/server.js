@@ -33,6 +33,8 @@ import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile,
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
+import { createFileDiscoveryService } from './core/file-discovery.js';
+import { classifyQuestion } from './core/intent-router.js';
 import { parseXlsx } from './core/xlsx.js';
 import {
   LAN_ALLOWED_PREFIXES,
@@ -938,17 +940,22 @@ async function handleAsk(url, req, res) {
 
   const project = projects.acquire(root);
   try {
-    const indexing = ensureIndexed({
-      db: project.db,
-      projectId: project.projectId,
-      root,
-    });
-    if (indexing && indexing.state === 'running') {
-      return sendJson(res, 202, {
-        pending: true,
-        message: '项目正在建立索引，完成后会自动重试。',
-        job: publicJob(indexing),
+    const intent = classifyQuestion(question, { fileName: body.file ? String(body.file) : null });
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
+      .includes(intent.kind);
+    if (!discoveryOnly) {
+      const indexing = ensureIndexed({
+        db: project.db,
+        projectId: project.projectId,
+        root,
       });
+      if (indexing && indexing.state === 'running') {
+        return sendJson(res, 202, {
+          pending: true,
+          message: '项目正在建立索引，完成后会自动重试。',
+          job: publicJob(indexing),
+        });
+      }
     }
 
     const gateway = createToolGateway({
@@ -961,6 +968,11 @@ async function handleAsk(url, req, res) {
       projectId: project.projectId,
       root,
       gateway,
+    });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
     });
     if (body.quote) await assertQuoteFresh(gateway, body.quote);
     const filePath = body.file ? String(body.file) : null;
@@ -984,6 +996,7 @@ async function handleAsk(url, req, res) {
       db: project.db,
       projectId: project.projectId,
       knowledge,
+      fileDiscovery,
       memoryService,
       messageBus,
     });
@@ -1033,17 +1046,22 @@ async function handleAskStream(url, req, res) {
 
   const project = projects.acquire(root);
   try {
-    const indexing = ensureIndexed({
-      db: project.db,
-      projectId: project.projectId,
-      root,
-    });
-    if (indexing && indexing.state === 'running') {
-      return sendJson(res, 202, {
-        pending: true,
-        message: '项目正在建立索引，完成后会自动重试。',
-        job: publicJob(indexing),
+    const intent = classifyQuestion(question, { fileName: body.file ? String(body.file) : null });
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
+      .includes(intent.kind);
+    if (!discoveryOnly) {
+      const indexing = ensureIndexed({
+        db: project.db,
+        projectId: project.projectId,
+        root,
       });
+      if (indexing && indexing.state === 'running') {
+        return sendJson(res, 202, {
+          pending: true,
+          message: '项目正在建立索引，完成后会自动重试。',
+          job: publicJob(indexing),
+        });
+      }
     }
 
     const gateway = createToolGateway({
@@ -1056,6 +1074,11 @@ async function handleAskStream(url, req, res) {
       projectId: project.projectId,
       root,
       gateway,
+    });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
     });
     if (body.quote) await assertQuoteFresh(gateway, body.quote);
     const memoryService = createMemoryService({
@@ -1071,6 +1094,7 @@ async function handleAskStream(url, req, res) {
       db: project.db,
       projectId: project.projectId,
       knowledge,
+      fileDiscovery,
       memoryService,
       messageBus,
     });

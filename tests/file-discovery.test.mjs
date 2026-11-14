@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createFileDiscoveryService } from '../src/core/file-discovery.js';
+import { indexProject } from '../src/core/indexer.js';
+
+test('P0-1：文件清单来自真实文件系统，未索引格式不消失', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 't.md'), '# T\n\nT-MARKER\n');
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n\nA-MARKER\n');
+  writeFileSync(path.join(root, 'test.txt'), 'TXT-MARKER\n');
+  writeFileSync(path.join(root, 'test.docx'), 'DOCX-MARKER\n');
+  writeFileSync(path.join(root, 'notes.xyz'), 'XYZ-MARKER\n');
+  const project = openProject(root);
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+
+    assert.equal(discovery.count(), 5);
+    const all = discovery.inventory();
+    assert.deepEqual(all.map((file) => file.path).sort(), [
+      'docs/a.md', 'notes.xyz', 't.md', 'test.docx', 'test.txt',
+    ]);
+    assert.equal(all.find((file) => file.path === 't.md').status, 'CURRENT');
+    const docx = all.find((file) => file.path === 'test.docx');
+    assert.equal(docx.status, 'NOT_INDEXED');
+    assert.equal(docx.format, 'DOCX');
+    assert.match(docx.reason, /不支持/);
+    const xyz = all.find((file) => file.path === 'notes.xyz');
+    assert.equal(xyz.status, 'NOT_INDEXED');
+    assert.match(xyz.reason, /不支持/);
+
+    const md = discovery.inventory({ extensions: ['.md'] });
+    assert.deepEqual(md.map((file) => file.path).sort(), ['docs/a.md', 't.md']);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('P0-3：修改与删除在 Discovery 中分别标记 MODIFIED / DELETED', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-state-'));
+  writeFileSync(path.join(root, 't.md'), '# T\n\nOLD-MARKER\n');
+  writeFileSync(path.join(root, 'gone.md'), '# Gone\n\nGONE-MARKER\n');
+  const project = openProject(root);
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    appendFileSync(path.join(root, 't.md'), '\nNEW-MARKER\n');
+    rmSync(path.join(root, 'gone.md'));
+
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    assert.equal(discovery.get('t.md').status, 'MODIFIED');
+    assert.equal(discovery.get('gone.md').status, 'DELETED');
+    assert.notEqual(discovery.get('t.md').status, 'CURRENT');
+    assert.notEqual(discovery.get('gone.md').status, 'CURRENT');
+    assert.equal(discovery.get('t.md').exists, true);
+    assert.equal(discovery.get('gone.md').exists, false);
+    assert.ok(discovery.inventory().every((file) => file.path !== 'gone.md'));
+    assert.equal(discovery.get('missing.md'), null);
+
+    // Rename is old-path DELETED + new-path NOT_INDEXED, never a silent CURRENT.
+    const renamed = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    rmSync(path.join(root, 't.md'));
+    writeFileSync(path.join(root, 'renamed.md'), '# T\n\nOLD-MARKER\n');
+    assert.equal(renamed.get('t.md').status, 'DELETED');
+    assert.equal(renamed.get('renamed.md').status, 'NOT_INDEXED');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

@@ -3,6 +3,7 @@
 > 日期：2026-11-15  
 > 范围：文件扫描、文件元数据、集合隔离、索引状态、Chunk、直接读取、意图路由、检索降级  
 > 本轮只审计与测试，不重构检索系统。  
+> **更新：P0 修复已实施，复测见 `docs/FILE_DISCOVERY_FIX_REPORT.md`；本文保留修复前基线。**  
 > 关联：`docs/FILE_RETRIEVAL_TEST_REPORT.md`、证据目录 `D:\AI workspace\R1_EVIDENCE_20261115\FILE-001\`
 
 ## 0. 结论

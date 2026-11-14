@@ -1,19 +1,20 @@
 import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
+import { classifyQuestion } from './intent-router.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
 import { search } from './retrieval.js';
-import { extractPhrases } from './text.js';
+import { extractPhrases, snippetFor } from './text.js';
 import {
   addCitation,
   addStep,
   createRun,
   finishRun,
 } from './trace.js';
-import { verifyAnswer } from './verifier.js';
+import { assessAnswerSupport, verifyAnswer } from './verifier.js';
 
 function publicEvidence(evidence) {
   return evidence.map((item) => ({
@@ -74,6 +75,125 @@ function searchKeywords(question, provided) {
   return extractPhrases(question).slice(0, 8);
 }
 
+const NOT_APPLICABLE_DIMENSIONS = {
+  sourceValidity: {
+    status: 'not_applicable',
+    checked: [],
+    invalid: [],
+    reason: '该回答来自运行时元数据或文件清单，不涉及 Chunk 引用。',
+  },
+  citationIntegrity: {
+    status: 'not_applicable',
+    supportedCount: 0,
+    total: 0,
+  },
+  answerSupport: {
+    status: 'not_applicable',
+    matchedTerms: [],
+    reason: '该回答由确定性文件/运行时数据生成。',
+  },
+};
+
+function deterministicVerification(kind, status = 'verified', reasons = []) {
+  return {
+    status,
+    kind,
+    reasons,
+    citations: [],
+    supportedCount: 0,
+    dimensions: NOT_APPLICABLE_DIMENSIONS,
+  };
+}
+
+function inventoryLabel(extensions) {
+  if (!extensions) return '文件';
+  const set = new Set(extensions);
+  if (set.has('.doc') || set.has('.docx')) return 'Word 文档';
+  if (set.has('.md')) return 'Markdown 文件';
+  if (set.has('.pdf')) return 'PDF 文件';
+  return '文件';
+}
+
+function formatInventoryAnswer(files, { extensions = null, countOnly = false } = {}) {
+  const label = inventoryLabel(extensions);
+  const gap = /^[A-Za-z]/.test(label) ? ' ' : '';
+  if (countOnly) {
+    const indexed = files.filter((file) => file.status === 'CURRENT').length;
+    const notIndexed = files.filter((file) => !file.exists || file.status === 'NOT_INDEXED').length;
+    return `项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
+      + (files.length ? '\n\n' + files.map((file) => `- ${file.path}（${file.status}）`).join('\n') : '');
+  }
+  if (!files.length) return `项目内没有找到${gap}${label}。`;
+  return `项目内共 ${files.length} 个${gap}${label}：\n\n`
+    + files.map((file) => {
+      const state = file.status === 'CURRENT'
+        ? `已索引，${file.chunkCount} 个 Chunk`
+        : `${file.status}：${file.reason}`;
+      return `- ${file.path}（${file.format}；${state}）`;
+    }).join('\n');
+}
+
+function formatFileMetadata(file) {
+  if (!file) return '文件不存在。';
+  return [
+    `文件：${file.path}`,
+    `存在：${file.exists ? '是' : '否'}`,
+    `路径：${file.path}`,
+    `格式：${file.format}${file.ext ? `（${file.ext}）` : ''}`,
+    `索引状态：${file.status}`,
+    `Chunk：${file.chunkCount}`,
+    `原因：${file.reason}`,
+  ].join('\n');
+}
+
+function directEvidence(read, record, question) {
+  const pages = Array.isArray(read?.pages) ? read.pages : null;
+  const bufferText = read?.buffer
+    ? Buffer.from(read.buffer).toString('utf8')
+    : '';
+  const content = pages
+    ? pages.map((page) => page.text).join('\n\n')
+    : String(read?.content ?? bufferText);
+  const page = pages?.[0]?.page ?? null;
+  const lineCount = content.split('\n').length;
+  const locator = page != null ? `p${page}` : `1-${Math.max(1, lineCount)}`;
+  return {
+    evidenceId: 'E1',
+    chunkId: null,
+    fileId: record.fileId,
+    file: record.path,
+    ext: record.ext,
+    kind: pages ? 'pdf' : 'text',
+    heading: null,
+    startLine: page != null ? null : 1,
+    endLine: page != null ? null : Math.max(1, lineCount),
+    page,
+    locator,
+    quote: snippetFor(content, question) || content.slice(0, 240),
+    content,
+    rank: 1,
+    collectionId: record.collectionId,
+    collectionName: null,
+    sources: [{ file: record.path, locator, chunkId: null }],
+    dedupedCount: 0,
+    conflictsWith: [],
+    version: null,
+    staleVersion: false,
+    injection: null,
+    provenance: {
+      source: 'workspace',
+      authority: 'file',
+      trust: 'untrusted-content',
+      classification: 'L1',
+      sensitivity: 'L1',
+      path: record.path,
+      derivedFrom: [record.path],
+    },
+    sourceStatus: 'CURRENT',
+    readSource: 'filesystem',
+  };
+}
+
 /**
  * M0-A vertical slice:
  * question → retrieval → ContextManager → model answer → citation verification
@@ -94,6 +214,7 @@ export async function ask({
   keywords = null,
   history = [],
   knowledge = null,
+  fileDiscovery = null,
   memoryService = null,
   contextManager = createDefaultContextManager(),
   messageBus = new MessageBus(),
@@ -198,16 +319,219 @@ export async function ask({
     }
   };
 
+  const finishDeterministic = async ({
+    answer, verification, evidence = [], extra = {},
+  }) => {
+    await step('verify', {
+      kind: verification.kind ?? 'deterministic',
+      evidenceCount: evidence.length,
+      searched,
+    }, () => verification);
+    const claims = extractClaims({ answer, citations: [], verification });
+    const status = runStatusFor(verification);
+    finishWithEvent({
+      status,
+      answer,
+      verification,
+      claims,
+      payload: {
+        runId, status, citations: 0, taint: runTaint, ...extra,
+      },
+    });
+    return {
+      runId,
+      answer,
+      citations: [],
+      verification,
+      claims,
+      claimSummary: claimSummary(claims),
+      assumption,
+      evidence,
+      searched,
+      memories: [],
+      stepCount: ordinal,
+      intent: searched.intent,
+    };
+  };
+
+  let evidence = [];
+  let sourceValidity = null;
+
   try {
-    const evidence = await step(
-      'retrieve',
-      { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
-      () => (knowledge
-        ? (knowledge.searchAsync
-          ? knowledge.searchAsync({ query: question, limit, filePath, collectionIds: collections })
-          : knowledge.search({ query: question, limit, filePath, collectionIds: collections }))
-        : search(db, { query: question, projectId, limit, filePath })),
-    );
+    const intent = fileDiscovery
+      ? classifyQuestion(question, { fileName: filePath })
+      : { kind: 'knowledge' };
+    searched.intent = intent.kind;
+    if (fileDiscovery && intent.kind === 'runtime-metadata') {
+      return await finishDeterministic({
+        answer: `当前模型：${model || '未知'}。该信息来自运行时元数据，不来自项目资料检索。`,
+        verification: deterministicVerification(
+          'runtime-metadata',
+          'verified',
+          ['模型身份来自运行时元数据，不依赖文件检索。'],
+        ),
+        extra: { intent: intent.kind },
+      });
+    }
+
+    if (fileDiscovery && intent.kind === 'file-enumeration') {
+      const files = fileDiscovery.inventory({ extensions: intent.extensions });
+      const answer = formatInventoryAnswer(files, {
+        extensions: intent.extensions,
+        countOnly: intent.countOnly,
+      });
+      return await finishDeterministic({
+        answer,
+        verification: deterministicVerification(
+          'file-inventory',
+          'verified',
+          [`文件清单来自真实文件系统扫描，共 ${files.length} 个匹配文件。`],
+        ),
+        extra: { intent: intent.kind, fileCount: files.length },
+      });
+    }
+
+    if (fileDiscovery && intent.kind === 'file-metadata') {
+      const file = fileDiscovery.get(intent.fileName)
+        ?? fileDiscovery.findByName(intent.fileName);
+      if (!file) {
+        return await finishDeterministic({
+          answer: `文件不存在：${intent.fileName}`,
+          verification: deterministicVerification(
+            'file-metadata',
+            'not_found',
+            [`文件系统中没有找到 ${intent.fileName}。`],
+          ),
+          extra: { intent: intent.kind, file: null },
+        });
+      }
+      const status = !file.exists
+        ? 'not_found'
+        : file.status === 'CURRENT' ? 'verified' : 'partial';
+      return await finishDeterministic({
+        answer: formatFileMetadata(file),
+        verification: deterministicVerification('file-metadata', status, [file.reason]),
+        extra: { intent: intent.kind, file: file.path },
+      });
+    }
+
+    if (fileDiscovery && intent.kind === 'file-content') {
+      const file = fileDiscovery.get(intent.fileName)
+        ?? fileDiscovery.findByName(intent.fileName);
+      if (!file || !file.exists) {
+        return await finishDeterministic({
+          answer: file
+            ? `文件已删除：${file.path}。索引中的旧内容不能作为当前证据。`
+            : `文件不存在：${intent.fileName}`,
+          verification: deterministicVerification(
+            'file-content',
+            'not_found',
+            [file?.reason ?? `文件系统中没有找到 ${intent.fileName}。`],
+          ),
+          extra: { intent: intent.kind, file: file?.path ?? null },
+        });
+      }
+      const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
+      if (unsupported) {
+        return await finishDeterministic({
+          answer: `已发现 ${file.path}，但当前不支持解析 ${file.format} 格式（UNSUPPORTED_FORMAT）。文件存在，不代表没有内容；请先转换为可读取格式或等待格式支持。`,
+          verification: deterministicVerification(
+            'file-content',
+            'partial',
+            [`UNSUPPORTED_FORMAT：${file.format}`],
+          ),
+          extra: { intent: intent.kind, file: file.path, unsupportedFormat: file.ext },
+        });
+      }
+      if (!knowledge?.readDocument) {
+        return await finishDeterministic({
+          answer: `已发现 ${file.path}，但当前没有可用的直接读取通道。`,
+          verification: deterministicVerification('file-content', 'partial', ['NO_DIRECT_READ']),
+          extra: { intent: intent.kind, file: file.path },
+        });
+      }
+      let read;
+      try {
+        read = await knowledge.readDocument(file.path);
+      } catch (err) {
+        return await finishDeterministic({
+          answer: `已发现 ${file.path}，但直接读取失败：${err.message}`,
+          verification: deterministicVerification('file-content', 'partial', [err.message]),
+          extra: { intent: intent.kind, file: file.path },
+        });
+      }
+      const direct = directEvidence(read, file, question);
+      if (!direct.content.trim()) {
+        return await finishDeterministic({
+          answer: `文件 ${file.path} 存在，但内容为空。`,
+          verification: deterministicVerification('file-content', 'verified', ['文件内容为空。']),
+          extra: { intent: intent.kind, file: file.path },
+        });
+      }
+      evidence = [direct];
+      sourceValidity = {
+        status: 'valid',
+        checked: [{
+          file: file.path,
+          status: 'CURRENT',
+          source: 'filesystem',
+          reason: '问答前直接读取当前文件，未使用旧 Chunk。',
+        }],
+        invalid: [],
+      };
+      await step('retrieve', {
+        intent: 'file-content', file: file.path, source: 'filesystem',
+      }, () => evidence);
+      runTaint = 'mixed';
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'retrieve',
+        to: 'generate',
+        reason: 'file-content-direct-read',
+        budgetUsed: ordinal,
+        budgetLimit: maxSteps,
+        payload: { evidence: evidence.length, file: file.path },
+      });
+    } else {
+      evidence = await step(
+        'retrieve',
+        { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
+        () => (knowledge
+          ? (knowledge.searchAsync
+            ? knowledge.searchAsync({ query: question, limit, filePath, collectionIds: collections })
+            : knowledge.search({ query: question, limit, filePath, collectionIds: collections }))
+          : search(db, { query: question, projectId, limit, filePath })),
+      );
+
+      if (fileDiscovery && (!collections || !collections.length || collections.includes(projectId))) {
+        const checked = [];
+        const invalid = [];
+        const kept = [];
+        for (const item of evidence) {
+          const status = fileDiscovery.get(item.file);
+          const sourceStatus = status?.status ?? 'UNKNOWN';
+          checked.push({
+            file: item.file,
+            status: sourceStatus,
+            reason: status?.reason ?? '无法确认文件当前状态',
+          });
+          if (sourceStatus === 'CURRENT') {
+            kept.push(item);
+          } else {
+            invalid.push({ file: item.file, status: sourceStatus });
+          }
+        }
+        sourceValidity = {
+          status: invalid.length ? 'invalid' : 'valid',
+          checked,
+          invalid,
+        };
+        searched.excludedInvalidSources = invalid;
+        evidence = kept;
+      }
+    }
 
     runTaint = evidence.some((item) => item.provenance?.trust === 'untrusted-content')
       ? 'mixed'
@@ -221,15 +545,20 @@ export async function ask({
       reason: 'query-short-circuit',
       budgetUsed: ordinal,
       budgetLimit: maxSteps,
-      payload: { evidence: evidence.length },
+      payload: { evidence: evidence.length, intent: searched.intent },
     });
 
     if (!evidence.length) {
+      const invalid = sourceValidity?.invalid ?? [];
       const keywordText = searched.keywords.length
         ? searched.keywords.join('、')
         : '（无可检索词）';
-      const answer = `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
-      const verification = verifyAnswer({ answer, evidence: [], citations: [] });
+      const answer = invalid.length
+        ? `未找到可用证据：检索命中的 ${invalid.length} 个文件已修改或删除，旧索引不能作为当前事实。${invalid.map((item) => `${item.file}（${item.status}）`).join('、')}。`
+        : `未找到：在「${scopeLabel}」中没有检索到与“${question}”匹配的资料。检索词：${keywordText}。`;
+      const verification = verifyAnswer({
+        answer, evidence: [], citations: [], question, sourceValidity,
+      });
       await step('verify', { evidenceCount: 0, searched }, () => verification);
       const claims = extractClaims({ answer, citations: [], verification });
       finishWithEvent({
@@ -253,7 +582,48 @@ export async function ask({
         searched,
         memories: [],
         stepCount: ordinal,
+        intent: searched.intent,
       };
+    }
+
+    if (fileDiscovery && evidence.length && searched.intent === 'knowledge') {
+      const support = assessAnswerSupport({
+        question,
+        evidence,
+        citations: evidence.map((item) => ({
+          evidenceId: item.evidenceId,
+          chunkId: item.chunkId,
+        })),
+      });
+      if (
+        support.status === 'unsupported'
+        && (support.requiredIdentifier || support.requiredFile)
+      ) {
+        const required = support.requiredIdentifier || support.requiredFile;
+        const answer = `未找到支持该问题的有效证据：检索结果不包含 ${required}。相关文件可能已修改、删除，或该内容尚未建立索引。`;
+        const verification = {
+          status: 'not_found',
+          kind: 'answer-support',
+          reasons: [support.reason],
+          citations: [],
+          supportedCount: 0,
+          dimensions: {
+            sourceValidity: sourceValidity ?? {
+              status: 'unknown', checked: [], invalid: [], reason: '未执行来源检查。',
+            },
+            citationIntegrity: {
+              status: 'not_applicable', supportedCount: 0, total: 0,
+            },
+            answerSupport: support,
+          },
+        };
+        return await finishDeterministic({
+          answer,
+          verification,
+          evidence: [],
+          extra: { intent: searched.intent, required },
+        });
+      }
     }
 
     let memories = [];
@@ -324,6 +694,8 @@ export async function ask({
         evidence,
         citations: expanded.citations,
         unresolved: expanded.unresolved,
+        question,
+        sourceValidity,
       }),
     );
 
@@ -380,6 +752,7 @@ export async function ask({
       usage: generated.usage ?? null,
       searched,
       collections,
+      intent: searched.intent,
       memories: memories.map((memory) => ({
         id: memory.id,
         type: memory.type,

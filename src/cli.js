@@ -15,6 +15,7 @@ import {
   verifyProjectBackup,
 } from './core/backup-service.js';
 import { checkFts5, closeProject, openProject } from './core/db.js';
+import { createFileDiscoveryService } from './core/file-discovery.js';
 import { checkForUpdate } from './core/update-verifier.js';
 import { indexProject, listIndexedFiles } from './core/indexer.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
@@ -179,10 +180,16 @@ async function commandAsk(positionals, flags) {
       db: project.db,
       projectId: project.projectId,
     });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
       knowledge,
+      fileDiscovery,
       memoryService,
       messageBus: createMessageBus({
         db: project.db,

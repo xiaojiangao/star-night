@@ -1559,6 +1559,7 @@ html.reduce-motion *::after {
 .verify-badge.partial { color: var(--yellow); border-color: rgba(232, 196, 107, 0.4); background: rgba(232, 196, 107, 0.1); }
 .verify-badge.failed { color: var(--red); border-color: rgba(239, 107, 107, 0.42); background: var(--red-soft); }
 .verify-badge.not_found { color: var(--orange); border-color: rgba(245, 166, 91, 0.42); background: var(--orange-soft); }
+.verify-detail { margin-left: 6px; font-size: 9px; color: var(--text-3); white-space: nowrap; }
 
 .sn-empty-state .btn-primary, .sn-empty-state .btn-ghost { display: inline-flex; align-items: center; gap: 5px; }
 .sn-empty-state svg { width: 14px; height: 14px; }

@@ -1764,6 +1764,7 @@ export default function App() {
       );
     }
     const status = result.verification?.status || 'failed';
+    const dimensions = result.verification?.dimensions;
     const cited = (result.citations || [])
       .map((citation) => result.evidence.find((item) => item.evidenceId === citation.evidenceId))
       .filter(Boolean) as Evidence[];
@@ -1776,6 +1777,16 @@ export default function App() {
             <span>{result.model || provider}</span><span className="dot">·</span>
             <span>{message.time}</span>
             <span className={`verify-badge ${status}`}>{VERIFY_LABELS[status] || status}</span>
+            {dimensions && (
+              <span
+                className="verify-detail"
+                title={`来源：${dimensions.sourceValidity?.status ?? 'unknown'}；引用：${dimensions.citationIntegrity?.status ?? 'unknown'}；支持：${dimensions.answerSupport?.status ?? 'unknown'}`}
+              >
+                来源 {dimensions.sourceValidity?.status ?? 'unknown'}
+                {' · '}引用 {dimensions.citationIntegrity?.status ?? 'unknown'}
+                {' · '}支持 {dimensions.answerSupport?.status ?? 'unknown'}
+              </span>
+            )}
           </div>
           <div className="msg-body" dangerouslySetInnerHTML={{ __html: messageHtml(result) }} />
           {result.assumption && <p className="sn-assumption">假设：{result.assumption}</p>}
