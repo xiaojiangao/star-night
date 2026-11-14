@@ -30,6 +30,7 @@ npm run verify:release
 
 ## 2. 安装 / 升级 / 卸载
 
+- **安装/升级前先完全退出 StartNight**（包括托盘/后台进程）。应用正在运行时，安装器可能停在进度页 0%，按钮全部灰化。
 - 双击 setup，选择目录安装；或静默安装：
   `StartNight-0.1.0-setup.exe /S`
 - 升级：关闭正在运行的 StartNight，运行新版本 setup；项目数据在项目目录的 `.startnight/`，安装器不会删除。
