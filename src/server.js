@@ -1513,6 +1513,29 @@ async function handleKill(req, res) {
   });
 }
 
+function handleSyncConflicts(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const conflicts = project.db.prepare(`
+      SELECT * FROM sync_conflicts WHERE project_id = ?
+      ORDER BY id DESC LIMIT 200
+    `).all(project.projectId).map((row) => ({
+      id: row.id,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      localHash: row.local_hash,
+      remoteHash: row.remote_hash,
+      reason: row.reason,
+      createdAt: row.created_at,
+      resolvedAt: row.resolved_at,
+    }));
+    return sendJson(res, 200, { root, conflicts });
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleAudit(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -1686,10 +1709,14 @@ function handleSyncExport(url, res) {
     if (requested && requested !== project.projectId) {
       throw new HttpError(400, '只能导出当前打开的项目。');
     }
+    const type = url.searchParams.get('type');
+    const id = url.searchParams.get('id');
     return sendJson(res, 200, exportProjectSync({
       db: project.db,
       projectId: project.projectId,
       root,
+      recentDays: Number(url.searchParams.get('recentDays')) || null,
+      entity: type && id ? { type, id } : null,
     }));
   } catch (err) {
     if (err instanceof SyncError) throw new HttpError(400, err.message);
@@ -1710,6 +1737,7 @@ async function handleSyncImport(url, req, res) {
       projectId: project.projectId,
       root,
       packageData,
+      policy: body.policy === 'remote-wins' ? 'remote-wins' : 'conflict',
     });
     const after = exportProjectSync({
       db: project.db,
@@ -1967,6 +1995,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/handoff/export') {
     return handleHandoffExport(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/sync/conflicts') {
+    return handleSyncConflicts(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);

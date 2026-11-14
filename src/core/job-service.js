@@ -197,6 +197,26 @@ export class JobService {
     });
   }
 
+  /**
+   * VER-04: failed verification can go back to running for a bounded repair
+   * attempt instead of settling immediately. Attempts are persisted.
+   */
+  requestRepair(id, { error = '验收未通过，进入修复' } = {}) {
+    const job = this.get(id);
+    if (!job) throw new Error(`找不到 Job：${id}`);
+    if (job.status !== 'verifying') {
+      throw new Error(`只有 verifying 状态可以请求修复，当前是 ${job.status}。`);
+    }
+    assertTransition('job', job.status, 'running');
+    this.db.prepare(`
+      UPDATE jobs
+      SET status = 'running', attempts = attempts + 1, error = ?,
+          finished_at = NULL, updated_at = ?
+      WHERE id = ? AND project_id = ? AND status = 'verifying'
+    `).run(error, Date.now(), id, this.projectId);
+    return this.get(id);
+  }
+
   complete(id, { result = null, verification = null } = {}) {
     this.beginVerification(id);
     return this.finishVerification(id, { result, verification });

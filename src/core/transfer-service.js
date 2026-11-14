@@ -8,6 +8,15 @@ import { getTrace, listRuns } from './trace.js';
 
 export const EXPORT_SCHEMA_VERSION = 1;
 
+function safeParse(value, fallback) {
+  if (value == null) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
 function fileHash(pathValue) {
   return createHash('sha256').update(readFileSync(pathValue)).digest('hex');
 }
@@ -48,6 +57,26 @@ function buildManifest({ db, projectId, root }) {
     SELECT id, name, kind, sensitivity FROM kb_collections
     WHERE project_id = ? ORDER BY created_at ASC
   `).all(projectId);
+  const jobs = db.prepare(`
+    SELECT * FROM jobs WHERE project_id = ? ORDER BY created_at ASC
+  `).all(projectId).map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    lane: row.lane,
+    status: row.status,
+    payload: safeParse(row.payload, {}),
+    deps: safeParse(row.deps, []),
+    progress: safeParse(row.progress, null),
+    result: safeParse(row.result, null),
+    verification: safeParse(row.verification, null),
+    verifySpec: safeParse(row.verify_spec, null),
+    error: row.error,
+    attempts: row.attempts,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  }));
+
   const documents = listIndexedFiles(db, projectId).map((row) => ({
     path: row.display_path ?? row.rel_path,
     storedPath: row.rel_path,
@@ -159,6 +188,26 @@ export function exportProject({
       .filter(Boolean)
     : [];
 
+  const jobs = db.prepare(`
+    SELECT * FROM jobs WHERE project_id = ? ORDER BY created_at ASC
+  `).all(projectId).map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    lane: row.lane,
+    status: row.status,
+    payload: safeParse(row.payload, {}),
+    deps: safeParse(row.deps, []),
+    progress: safeParse(row.progress, null),
+    result: safeParse(row.result, null),
+    verification: safeParse(row.verification, null),
+    verifySpec: safeParse(row.verify_spec, null),
+    error: row.error,
+    attempts: row.attempts,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  }));
+
   const documents = listIndexedFiles(db, projectId).map((row) => ({
     path: row.rel_path,
     ext: row.ext,
@@ -178,6 +227,7 @@ export function exportProject({
     rules,
     memories: memories.map(memoryForExport),
     runs,
+    jobs,
     documents,
     context: {
       documents: documents

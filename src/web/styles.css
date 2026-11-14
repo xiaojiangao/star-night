@@ -1542,6 +1542,12 @@ html.reduce-motion *::after {
 .sn-trace-summary { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .sn-trace-chip { padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 99px; font-size: 10px; color: var(--text-2); }
 
+.sn-verification { margin-top: 8px; border-top: 1px solid var(--border-soft); padding-top: 7px; }
+.sn-verification summary { cursor: pointer; font-size: 10.5px; color: var(--text-2); }
+.sn-check { display: flex; gap: 6px; align-items: baseline; padding: 4px 0; font-size: 10px; color: var(--text-2); }
+.sn-check.ok > span:first-child { color: var(--green); }
+.sn-check.bad > span:first-child { color: var(--red); }
+.sn-check strong { font-weight: 500; color: var(--text-1); }
 .sn-queue-card { padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-elev); margin-bottom: 8px; }
 .sn-queue-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
 .sn-queue-track { height: 4px; border-radius: 2px; background: var(--bg-elev-2); margin: 8px 0 4px; overflow: hidden; }

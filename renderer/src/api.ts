@@ -17,8 +17,18 @@ export interface RunRow {
   finished_at: number | null;
 }
 
+export interface JobVerification {
+  kind?: string;
+  passed?: boolean;
+  outcome?: string;
+  checks?: { name: string; passed: boolean; detail?: string }[];
+  evidence?: Record<string, unknown>;
+  verifiedAt?: number;
+}
+
 export interface IndexJob {
   state: string;
+  verification?: JobVerification | null;
   progress?: { index?: number; total?: number; file?: string | null };
   stats?: {
     files: number;

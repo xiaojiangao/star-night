@@ -144,3 +144,127 @@ test('SYNC-09：断网期间的写入在重连后幂等续传，不重复应用'
     cleanup(source);
   }
 });
+
+test('SYNC-04/05：最近 7 天与单实体同步，只带依赖闭包并显示清单', async () => {
+  const source = makeProject('sync04');
+  try {
+    const memory = createMemoryService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    const old = memory.propose({ content: '旧记忆：很早以前。', type: 'fact', memKey: 'old' });
+    memory.activate(old.memory.id);
+    const recent = memory.propose({ content: '新记忆：最近结论。', type: 'fact', memKey: 'new' });
+    memory.activate(recent.memory.id);
+    const oldTime = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    source.project.db.prepare('UPDATE memories SET updated_at = ? WHERE id = ?')
+      .run(oldTime, old.memory.id);
+
+    indexProject({ db: source.project.db, projectId: source.project.projectId, root: source.root });
+    const run = await ask({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      question: '支付回调怎么验签？',
+      provider: new MockProvider(),
+      model: 'mock',
+    });
+    const recentPkg = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      recentDays: 7,
+    });
+    assert.equal(recentPkg.selection.mode, 'recent');
+    assert.equal(recentPkg.memories.length, 1);
+    assert.equal(recentPkg.memories[0].id, recent.memory.id);
+    assert.ok(recentPkg.selection.counts.memories >= 1);
+
+    const single = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      entity: { type: 'run', id: run.runId },
+    });
+    assert.equal(single.selection.mode, 'entity');
+    assert.equal(single.runs.length, 1);
+    assert.equal(single.runs[0].run.id, run.runId);
+    assert.equal(single.memories.length, 0);
+    assert.ok(single.files.length >= 1, '单条会话应带引用依赖文件');
+
+    const missing = () => exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+      entity: { type: 'run', id: 'missing-run' },
+    });
+    assert.throws(missing, /找不到要同步的实体/);
+  } finally {
+    cleanup(source);
+  }
+});
+
+test('SYNC-07：冲突进入 sync_conflicts，不静默覆盖；remote-wins 才覆盖', () => {
+  const source = makeProject('sync07-src');
+  const target = makeProject('sync07-dst');
+  try {
+    const memory = createMemoryService({
+      db: source.project.db,
+      projectId: source.project.projectId,
+    });
+    const item = memory.propose({
+      content: '支付回调统一使用 HMAC-SHA256。',
+      type: 'decision',
+      memKey: '支付回调验签',
+    });
+    memory.activate(item.memory.id);
+    const first = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+    });
+    importProjectSync({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: first,
+    });
+
+    source.project.db.prepare('UPDATE memories SET content = ?, updated_at = ? WHERE id = ?')
+      .run('支付回调改用 RSA 验签。', Date.now() + 1000, item.memory.id);
+    const second = exportProjectSync({
+      db: source.project.db,
+      projectId: source.project.projectId,
+      root: source.root,
+    });
+    const conflicted = importProjectSync({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: second,
+    });
+    assert.equal(conflicted.conflicts, 1);
+    const targetMemory = createMemoryService({
+      db: target.project.db,
+      projectId: target.project.projectId,
+    });
+    assert.equal(targetMemory.get(item.memory.id).content, '支付回调统一使用 HMAC-SHA256。');
+    const conflicts = target.project.db.prepare(
+      'SELECT * FROM sync_conflicts WHERE project_id = ?',
+    ).all(target.project.projectId);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].entity_type, 'memory');
+
+    const forced = importProjectSync({
+      db: target.project.db,
+      projectId: target.project.projectId,
+      root: target.root,
+      packageData: second,
+      policy: 'remote-wins',
+    });
+    assert.equal(forced.conflicts, 0);
+    assert.equal(targetMemory.get(item.memory.id).content, '支付回调改用 RSA 验签。');
+  } finally {
+    cleanup(source);
+    cleanup(target);
+  }
+});

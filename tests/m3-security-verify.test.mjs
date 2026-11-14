@@ -245,3 +245,44 @@ test('CTX-04：交接上下文按 contentHash 校验，缺失/漂移可见', () 
     rmSync(targetRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('VER-04/06/07：验收失败可修复重试，验收证据随任务导出，partial 不进 done 列表', () => {
+  const { root, project } = makeProject();
+  try {
+    const jobs = createJobService({ db: project.db, projectId: project.projectId });
+    const job = jobs.create({ kind: 'index' }).job;
+    jobs.start(job.id);
+    jobs.beginVerification(job.id);
+    const repaired = jobs.requestRepair(job.id, { error: '覆盖率不足' });
+    assert.equal(repaired.status, 'running');
+    assert.equal(repaired.attempts, 2);
+    jobs.beginVerification(job.id);
+    const partial = jobs.finishVerification(job.id, {
+      verification: {
+        kind: 'index-coverage',
+        passed: false,
+        outcome: 'partial',
+        checks: [{ name: 'coverage', passed: false, detail: '80%' }],
+      },
+      result: { coverage: 0.8 },
+    });
+    assert.equal(partial.status, 'partial');
+    assert.equal(partial.verification.checks[0].detail, '80%');
+    assert.deepEqual(jobs.list({ status: 'done' }), [], '未过验收的任务不能进入 done 列表');
+    assert.equal(jobs.list({ status: 'partial' }).length, 1);
+
+    const pkg = exportProject({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      includeRuns: false,
+    });
+    const exported = pkg.jobs.find((item) => item.id === job.id);
+    assert.ok(exported, '任务验收记录应随导出包保存');
+    assert.equal(exported.verification.checks[0].name, 'coverage');
+    assert.equal(exported.verifySpec.kind, 'index-coverage');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

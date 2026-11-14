@@ -142,16 +142,23 @@ function fileView(row) {
  * target rebuilds its own index. Entity ids are preserved so digests match after
  * import; `project_id` and absolute roots are local details and never travel.
  */
-export function exportProjectSync({ db, projectId, root } = {}) {
+export function exportProjectSync({
+  db,
+  projectId,
+  root,
+  recentDays = null,
+  entity = null,
+} = {}) {
   if (!db) throw new SyncError('DB_REQUIRED', '同步导出需要数据库连接。');
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new SyncError('PROJECT_NOT_FOUND', '找不到要同步的项目。');
+  const cutoff = recentDays ? Date.now() - Number(recentDays) * 24 * 60 * 60 * 1000 : 0;
 
-  const memories = db.prepare(`
+  let memories = db.prepare(`
     SELECT * FROM memories WHERE project_id = ? ORDER BY id
   `).all(projectId).map(memoryView);
 
-  const runs = db.prepare(`
+  let runs = db.prepare(`
     SELECT * FROM runs WHERE project_id = ? ORDER BY id
   `).all(projectId).map((run) => ({
     run: runView(run),
@@ -161,13 +168,55 @@ export function exportProjectSync({ db, projectId, root } = {}) {
       .all(run.id).map(citationView),
   }));
 
-  const jobs = db.prepare(`
+  let jobs = db.prepare(`
     SELECT * FROM jobs WHERE project_id = ? ORDER BY id
   `).all(projectId).map(jobView);
 
-  const files = db.prepare(`
+  let files = db.prepare(`
     SELECT * FROM files WHERE project_id = ? ORDER BY rel_path
   `).all(projectId).map(fileView);
+
+  if (recentDays) {
+    memories = memories.filter((memory) => (memory.updatedAt ?? 0) >= cutoff);
+    runs = runs.filter((item) => (item.run.startedAt ?? 0) >= cutoff);
+    jobs = jobs.filter((job) => (job.createdAt ?? 0) >= cutoff);
+  }
+
+  if (entity?.type && entity?.id) {
+    if (entity.type === 'memory') {
+      memories = memories.filter((memory) => memory.id === entity.id);
+      runs = [];
+      jobs = [];
+    } else if (entity.type === 'run') {
+      memories = [];
+      runs = runs.filter((item) => item.run.id === entity.id);
+      jobs = [];
+    } else if (entity.type === 'job') {
+      memories = [];
+      runs = [];
+      const byId = new Map(jobs.map((job) => [job.id, job]));
+      const selected = new Set();
+      const visit = (id) => {
+        if (selected.has(id) || !byId.has(id)) return;
+        selected.add(id);
+        for (const dep of byId.get(id).deps ?? []) visit(dep);
+      };
+      visit(entity.id);
+      jobs = jobs.filter((job) => selected.has(job.id));
+    } else {
+      throw new SyncError('ENTITY_TYPE', `不支持的同步实体类型：${entity.type}`);
+    }
+    if (!memories.length && !runs.length && !jobs.length) {
+      throw new SyncError('ENTITY_NOT_FOUND', '找不到要同步的实体。');
+    }
+  }
+
+  // Dependency closure: keep only files cited by the selected runs; when no
+  // run is selected, keep the manifest needed for rebuild.
+  if (entity?.type === 'run') {
+    const cited = new Set(runs.flatMap((item) => item.citations.map((citation) => citation.filePath)));
+    files = files.filter((file) => cited.has(file.path));
+  }
 
   const rulesPath = path.join(root, '.startnight', 'rules.md');
   const rules = existsSync(rulesPath) ? readFileSync(rulesPath, 'utf8') : '';
@@ -183,10 +232,23 @@ export function exportProjectSync({ db, projectId, root } = {}) {
     artifacts: files.length,
   };
 
+  const selection = {
+    mode: entity ? 'entity' : recentDays ? 'recent' : 'full',
+    entity,
+    recentDays,
+    cutoff: cutoff || null,
+    counts: {
+      memories: memories.length,
+      runs: runs.length,
+      jobs: jobs.length,
+      files: files.length,
+    },
+  };
   const payload = {
     schemaVersion: SYNC_SCHEMA_VERSION,
     kind: 'startnight.sync',
     scope: 'project',
+    selection,
     project: { name: project.name },
     rules,
     memories,
@@ -199,7 +261,35 @@ export function exportProjectSync({ db, projectId, root } = {}) {
   return { ...payload, digest: digestOf(payload) };
 }
 
-export function importProjectSync({ db, projectId, root, packageData } = {}) {
+function entityHash(value) {
+  return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+}
+
+function recordConflict(db, {
+  projectId, entityType, entityId, local, remote, reason,
+}) {
+  db.prepare(`
+    INSERT INTO sync_conflicts
+      (project_id, entity_type, entity_id, local_hash, remote_hash, reason, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    projectId,
+    entityType,
+    entityId,
+    entityHash(local),
+    entityHash(remote),
+    reason,
+    Date.now(),
+  );
+}
+
+export function importProjectSync({
+  db,
+  projectId,
+  root,
+  packageData,
+  policy = 'conflict',
+} = {}) {
   if (!db) throw new SyncError('DB_REQUIRED', '同步导入需要数据库连接。');
   if (!packageData || typeof packageData !== 'object') {
     throw new SyncError('PACKAGE_INVALID', '同步包不是合法对象。');
@@ -228,6 +318,7 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
     tasks: 0,
     artifacts: 0,
     rulesWritten: false,
+    conflicts: 0,
   };
 
   db.exec('BEGIN');
@@ -238,6 +329,33 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
     }
 
     for (const memory of packageData.memories ?? []) {
+      const existing = db.prepare(`
+        SELECT content, status, updated_at FROM memories WHERE id = ? AND project_id = ?
+      `).get(memory.id, projectId);
+      if (existing) {
+        const local = {
+          content: existing.content,
+          status: existing.status,
+          updatedAt: existing.updated_at,
+        };
+        const remote = {
+          content: memory.content,
+          status: memory.status ?? 'proposed',
+          updatedAt: memory.updatedAt ?? null,
+        };
+        if (entityHash(local) !== entityHash(remote) && policy !== 'remote-wins') {
+          recordConflict(db, {
+            projectId,
+            entityType: 'memory',
+            entityId: memory.id,
+            local,
+            remote,
+            reason: '记忆内容或状态与本地不一致',
+          });
+          result.conflicts += 1;
+          continue;
+        }
+      }
       db.prepare(`
         INSERT INTO memories
           (id, scope, project_id, chat_id, type, mem_key, content, structured,
@@ -294,6 +412,33 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
 
     for (const item of packageData.runs ?? []) {
       const run = item.run ?? {};
+      const existingRun = db.prepare(`
+        SELECT answer, status, verification FROM runs WHERE id = ? AND project_id = ?
+      `).get(run.id, projectId);
+      if (existingRun) {
+        const local = {
+          answer: existingRun.answer,
+          status: existingRun.status,
+          verification: existingRun.verification,
+        };
+        const remote = {
+          answer: run.answer ?? null,
+          status: run.status,
+          verification: run.verification == null ? null : JSON.stringify(run.verification),
+        };
+        if (entityHash(local) !== entityHash(remote) && policy !== 'remote-wins') {
+          recordConflict(db, {
+            projectId,
+            entityType: 'run',
+            entityId: run.id,
+            local,
+            remote,
+            reason: '会话结果与本地不一致',
+          });
+          result.conflicts += 1;
+          continue;
+        }
+      }
       db.prepare(`
         INSERT INTO runs
           (id, project_id, question, model, status, verify_spec, resume_count,
@@ -381,6 +526,33 @@ export function importProjectSync({ db, projectId, root, packageData } = {}) {
 
     for (const job of packageData.jobs ?? []) {
       const now = Date.now();
+      const existingJob = db.prepare(`
+        SELECT status, verification, attempts FROM jobs WHERE id = ? AND project_id = ?
+      `).get(job.id, projectId);
+      if (existingJob) {
+        const local = {
+          status: existingJob.status,
+          verification: existingJob.verification,
+          attempts: existingJob.attempts,
+        };
+        const remote = {
+          status: job.status,
+          verification: job.verification == null ? null : JSON.stringify(job.verification),
+          attempts: job.attempts ?? 1,
+        };
+        if (entityHash(local) !== entityHash(remote) && policy !== 'remote-wins') {
+          recordConflict(db, {
+            projectId,
+            entityType: 'job',
+            entityId: job.id,
+            local,
+            remote,
+            reason: '任务状态或验收与本地不一致',
+          });
+          result.conflicts += 1;
+          continue;
+        }
+      }
       db.prepare(`
         INSERT INTO jobs
           (id, project_id, kind, lane, status, payload, deps, timeout_ms,

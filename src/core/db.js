@@ -623,6 +623,26 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 24,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+          id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id  TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id   TEXT NOT NULL,
+          local_hash  TEXT,
+          remote_hash TEXT,
+          reason      TEXT,
+          created_at  INTEGER NOT NULL,
+          resolved_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_conflicts_project
+          ON sync_conflicts(project_id, resolved_at, id);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -13,6 +13,7 @@ import {
   type Evidence,
   type FileContent,
   type IndexJob,
+  type JobVerification,
   type KnowledgeCollection,
   type ProjectFile,
   type ProjectSummary,
@@ -1847,6 +1848,21 @@ export default function App() {
                 <strong>{indexJob?.state === 'running' ? '索引中' : indexJob?.state === 'done' ? '已完成' : indexJob?.state || '空闲'}</strong>
                 {indexJob?.stats && <span className="sn-run-meta">{indexJob.stats.files} 文件 / {indexJob.stats.chunks} 片段</span>}
               </div>
+              {indexJob?.verification && (
+                <details className="sn-verification">
+                  <summary>
+                    验收 · {indexJob.verification.passed ? '通过' : '未通过'}
+                    {indexJob.verification.kind ? ` · ${indexJob.verification.kind}` : ''}
+                  </summary>
+                  {(indexJob.verification.checks || []).map((check: JobVerification['checks'][number]) => (
+                    <div className={`sn-check ${check.passed ? 'ok' : 'bad'}`} key={check.name}>
+                      <span>{check.passed ? '✓' : '✗'}</span>
+                      <strong>{check.name}</strong>
+                      {check.detail && <span>{check.detail}</span>}
+                    </div>
+                  ))}
+                </details>
+              )}
             </div>
             <div className="sn-drawer-section">最近会话</div>
             {runs.length === 0
