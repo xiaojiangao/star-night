@@ -66,6 +66,13 @@ type Toast = { id: number; title: string; desc?: string; type?: string };
 type Recent = { root: string; name: string };
 type TreeNode = { folders: Map<string, TreeNode>; files: ProjectFile[] };
 
+const PROVIDER_DEFAULTS: Record<string, string> = {
+  mock: 'mock',
+  ollama: 'qwen3:30b-a3b',
+  anthropic: 'claude-opus-5-5',
+  openai: 'gpt-4o-mini',
+};
+
 const MEMORY_STATUS_LABELS: Record<string, string> = {
   active: '已启用',
   proposed: '待确认',
@@ -1987,9 +1994,22 @@ export default function App() {
         <div className="sn-dialog-body">
           <label className="field">
             <span>模型来源</span>
-            <select className="input" id="settingsProvider" value={settingsProvider} onChange={(event) => setSettingsProvider(event.target.value)}>
+            <select
+              className="input"
+              id="settingsProvider"
+              value={settingsProvider}
+              onChange={(event) => {
+                const next = event.target.value;
+                setSettingsProvider(next);
+                if (!settingsModel || Object.values(PROVIDER_DEFAULTS).includes(settingsModel)) {
+                  setSettingsModel(PROVIDER_DEFAULTS[next] || '');
+                }
+              }}
+            >
               <option value="ollama">Ollama（本地）</option>
               <option value="mock">Mock（离线演示）</option>
+              <option value="anthropic">Anthropic Claude（云端，需 API Key）</option>
+              <option value="openai">OpenAI 兼容 / 本地 vLLM（需 Base URL 或 Key）</option>
             </select>
           </label>
           <label className="field">
@@ -2016,6 +2036,10 @@ export default function App() {
             </button>
             <span className="help-text">{settingsModelHint}</span>
           </div>
+          <p className="help-text">
+            云端密钥只从服务端环境变量读取（<code>ANTHROPIC_API_KEY</code> /
+            <code>OPENAI_API_KEY</code> / <code>OPENAI_BASE_URL</code>），不会写入浏览器或项目数据库。
+          </p>
           <div className="sn-settings-facts">
             <div>项目：<code>{project?.root || '未打开'}</code></div>
             <div>索引：<code>{counts.files} 文件 / {counts.chunks} 片段</code></div>

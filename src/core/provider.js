@@ -1,4 +1,6 @@
 import { buildPrompt } from './prompt.js';
+import { AnthropicTransport } from './providers/anthropic.js';
+import { OpenAICompatibleTransport } from './providers/openai.js';
 
 const DEFAULT_OLLAMA = 'http://127.0.0.1:11434';
 const DEFAULT_MODEL = 'qwen3:30b-a3b';
@@ -225,17 +227,66 @@ export class OllamaProvider {
   }
 }
 
+export class AnthropicProvider {
+  constructor(options = {}) {
+    this.transport = new AnthropicTransport(options);
+    this.name = 'anthropic';
+    this.model = this.transport.model;
+  }
+
+  async generate({ question, evidence, model, prompt, signal }) {
+    const built = prompt ?? buildPrompt({ question, evidence });
+    return this.transport.generate({ prompt: built, model, signal });
+  }
+
+  async *generateStream({ question, evidence, model, prompt, signal }) {
+    const built = prompt ?? buildPrompt({ question, evidence });
+    yield* this.transport.generateStream({ prompt: built, model, signal });
+  }
+}
+
+export class OpenAICompatibleProvider {
+  constructor(options = {}) {
+    this.transport = new OpenAICompatibleTransport(options);
+    this.name = 'openai';
+    this.model = this.transport.model;
+  }
+
+  async generate({ question, evidence, model, prompt, signal }) {
+    const built = prompt ?? buildPrompt({ question, evidence });
+    return this.transport.generate({ prompt: built, model, signal });
+  }
+
+  async *generateStream({ question, evidence, model, prompt, signal }) {
+    const built = prompt ?? buildPrompt({ question, evidence });
+    yield* this.transport.generateStream({ prompt: built, model, signal });
+  }
+}
+
 export function createProvider({
   provider = 'ollama',
   baseUrl,
   model,
   timeoutMs,
+  apiKey,
+  fetchImpl,
+  maxTokens,
 } = {}) {
   if (provider === 'mock') return new MockProvider();
   if (provider === 'ollama') {
     return new OllamaProvider({ baseUrl, model, timeoutMs });
   }
-  throw new Error(`未知的 provider：${provider}（M0-A 支持 ollama / mock）`);
+  if (provider === 'anthropic') {
+    return new AnthropicProvider({
+      baseUrl, model, timeoutMs, apiKey, fetchImpl, maxTokens,
+    });
+  }
+  if (provider === 'openai') {
+    return new OpenAICompatibleProvider({
+      baseUrl, model, timeoutMs, apiKey, fetchImpl, maxTokens,
+    });
+  }
+  throw new Error(`未知的 provider：${provider}（支持 mock / ollama / anthropic / openai）`);
 }
 
 export async function listOllamaModels({ baseUrl = process.env.OLLAMA_HOST || DEFAULT_OLLAMA } = {}) {

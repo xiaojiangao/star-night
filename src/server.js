@@ -67,9 +67,35 @@ const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
-const modelRouter = createDefaultRouter();
+const modelRouter = createDefaultRouter({
+  localOnly: false,
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
+  anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL || '',
+  openaiApiKey: process.env.OPENAI_API_KEY || '',
+  openaiBaseUrl: process.env.OPENAI_BASE_URL || '',
+});
 const roleRegistry = createRoleRegistry();
 const projects = createProjectStore();
+
+const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai']);
+
+function providerNameFor(value) {
+  const name = String(value || 'ollama');
+  if (!PROVIDER_NAMES.has(name)) {
+    throw new HttpError(400, `未知 Provider：${name}`);
+  }
+  return name;
+}
+
+function routeFor(body) {
+  return modelRouter.route({
+    task: 'chat',
+    provider: providerNameFor(body.provider),
+    model: body.model,
+    sensitivity: String(body.sensitivity || 'L1'),
+    confirmed: body.confirmed === true,
+  });
+}
 
 function resolveRole(value) {
   const role = String(value || 'query');
@@ -844,10 +870,9 @@ async function handleAsk(url, req, res) {
   }
   const assumption = clarified.assumption;
 
-  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
   try {
-    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+    route = routeFor(body);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
@@ -940,10 +965,9 @@ async function handleAskStream(url, req, res) {
   }
   const assumption = clarified.assumption;
 
-  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
   try {
-    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+    route = routeFor(body);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
@@ -1378,10 +1402,9 @@ async function handleResume(url, req, res) {
   const runId = String(body.runId ?? '').trim();
   if (!runId) throw new HttpError(400, '缺少 runId。');
 
-  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
   try {
-    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+    route = routeFor(body);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
@@ -1985,10 +2008,9 @@ async function handleAgentRun(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
-  const providerName = body.provider === 'mock' ? 'mock' : 'ollama';
   let route;
   try {
-    route = modelRouter.route({ task: 'chat', provider: providerName, model: body.model });
+    route = routeFor(body);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
@@ -2465,6 +2487,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/file') {
     return handleFile(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/providers') {
+    return sendJson(res, 200, { providers: modelRouter.listProviders() });
   }
   if (req.method === 'GET' && url.pathname === '/api/tools') {
     return handleTools(url, res);
