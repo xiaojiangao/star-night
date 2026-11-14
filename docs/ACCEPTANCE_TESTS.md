@@ -157,8 +157,8 @@
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
 | UX-01 | 首次理解 | 新用户 3 分钟内完成“读 → 划词问 → 引用回跳” | L5 | ✅ 原型可测 |
-| UX-02 | 问题卡可读 | 问题 + 选项 + 推荐项在 1 屏内；默认项明确 | L5 | 🟡 |
-| UX-03 | Trace 不喧宾夺主 | 默认折叠；展开能看到消息、工具、证据、预算 | L5 | 🟡 |
+| UX-02 | 问题卡可读 | 问题 + 选项 + 推荐项在 1 屏内；默认项明确 | L5 | ✅ |
+| UX-03 | Trace 不喧宾夺主 | 默认折叠；展开能看到消息、工具、证据、预算 | L5 | ✅ |
 | UX-04 | 可访问性 | 全键盘操作；对比度 ≥ WCAG AA | L5 | ⬜ |
 | UX-05 | 错误状态 | 429/超时/越权/队列满都有可操作提示，不只报错 | L4/L5 | 🟡 |
 
@@ -248,18 +248,18 @@
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| DOCK-01 | 对接非交接 | 对接默认不转移所有权；交接才转移 | L3/L4 | 🟡 |
-| DOCK-02 | 对接生命周期 | discovered → verified → negotiated → authorized → active；异常可关闭/撤销 | L3 | 🟡 |
-| DOCK-03 | 能力卡 | 展示输入/输出/风险/数据分级/审批/幂等 | L2/L4 | 🟡 |
-| DOCK-04 | 最小授权 | 未授权能力不可调用；scopes 按会话与有效期 | L3/L5 | 🟡 |
-| DOCK-05 | 统一出站 | 所有外发经 EgressPolicy；L3 零出站 | L3/L5 | 🟡 |
-| DOCK-06 | 外部内容权限 | 外部内容 authority=data，不能触发工具或提权 | L3/L5 | 🟡 |
-| DOCK-07 | 隐式交接拒绝 | 外部 Agent 要求接手必须走 Handoff，不能隐式转移 | L3 | 🟡 |
-| DOCK-08 | 工具副作用 | 工具对接的副作用仍受 ToolGateway 审批与所有权校验 | L3 | 🟡 |
-| DOCK-09 | 失败处理 | 身份/schema/限流/超时可降级、关闭、审计 | L3/L5 | 🟡 |
-| DOCK-10 | 撤销 | 对接会话可撤销；撤销后令牌失效、任务取消 | L3/L5 | 🟡 |
-| DOCK-11 | 工作区对接 | 可先同步、再交接；两条路径不混淆 | L3/L4 | 🟡 |
-| DOCK-12 | 记忆边界 | 对接不默认共享记忆；外部记忆只作为带 provenance 的候选 | L2/L3 | 🟡 |
+| DOCK-01 | 对接非交接 | 对接默认不转移所有权；交接才转移 | L3/L4 | ✅ |
+| DOCK-02 | 对接生命周期 | discovered → verified → negotiated → authorized → active；异常可关闭/撤销 | L3 | ✅ |
+| DOCK-03 | 能力卡 | 展示输入/输出/风险/数据分级/审批/幂等 | L2/L4 | ✅ |
+| DOCK-04 | 最小授权 | 未授权能力不可调用；scopes 按会话与有效期 | L3/L5 | ✅ |
+| DOCK-05 | 统一出站 | 所有外发经 EgressPolicy；L3 零出站 | L3/L5 | ✅ |
+| DOCK-06 | 外部内容权限 | 外部内容 authority=data，不能触发工具或提权 | L3/L5 | ✅ |
+| DOCK-07 | 隐式交接拒绝 | 外部 Agent 要求接手必须走 Handoff，不能隐式转移 | L3 | ✅ |
+| DOCK-08 | 工具副作用 | 工具对接的副作用仍受 ToolGateway 审批与所有权校验 | L3 | ✅ |
+| DOCK-09 | 失败处理 | 身份/schema/限流/超时可降级、关闭、审计 | L3/L5 | ✅ |
+| DOCK-10 | 撤销 | 对接会话可撤销；撤销后令牌失效、任务取消 | L3/L5 | ✅ |
+| DOCK-11 | 工作区对接 | 可先同步、再交接；两条路径不混淆 | L3/L4 | ✅ |
+| DOCK-12 | 记忆边界 | 对接不默认共享记忆；外部记忆只作为带 provenance 的候选 | L2/L3 | ✅ |
 
 ### 2.15 多人协作（v1.4 预留，不排期）
 
@@ -300,7 +300,7 @@
 
 > 详细架构见 `KNOWLEDGE_BASE_ARCHITECTURE.md`。M0-A 只承诺 KB-01～04；KB-05～12 从 M1 起。
 >
-> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过；记忆写入与 `sync_ops` 同事务，`seq` 单调，失败回滚（SYNC-01，M0-B 记忆实体）；本地所有权 lease / 冻结 / ticket / fencing（OWN-02 基础）已通过；Run 检查点与中断续跑（CONC-07 查询运行）已通过；离线交接冻结、ticket 接受、重复 accept 幂等与源设备恢复限制（OWN-01）、ToolGateway 写/外网入口的 fencing 校验（OWN-03 工具入口；DockingService 属 M6）已通过；带 `requestId` 的写入重试幂等（DBW-03，记忆写入）已通过；交互写入优先与后台索引让出事件循环（DBW-02，项目写入调度器）、交互不排队与 Lane 槽位/索引暂停（CONC-01/02，通道调度器）已通过；单项目全量快照、digest 校验、实体 id 保留与依赖闭包（SYNC-02/03，`sync-service`）已通过；Job 经 `verifying` 才能 `done`，无 verification 记录拒绝完成，验收失败降级 partial/failed，索引任务按覆盖率与解析错误生成证据（VER-01/03 基础）已通过。M0-C 安全：审批绑定身份/设备/参数/有效期（TOOL-05）、符号链接与路径越界拒绝（SEC-04）、不可信来源禁止自升 fact/decision 与 taint 传播（SEC-03、PROV-01～04）、消息 event_key 幂等、Provider/插件 lint（ROUTE-02、ARCH-10）、ExecutionView 缺口/待收敛（VIEW-01/02）、unknown 工具对账（EXEC-02/03）、公平调度与背压（DBW-04）、故障注入测试已通过。OWN-03 的 DockingService 属 M6。M3 已全部收口：等待澄清可逆检索、同步删除墓碑/换机恢复/端到端加密/设备吊销/分块续传/源文件可选/同步审计、统一 HandoffEnvelope 签名与加密、审批不继承、工具超时/并发/schema 边界、插件清单与 Agent 路由权限。M3 已落地：等待澄清时先完成可逆检索并显示“等待确认”；同步删除 tombstone、换机 manifest 校验、端到端加密、设备吊销、源文件可选与同步审计；统一 HandoffEnvelope（briefing/context/evidence/待审批元数据/副作用事实）、审批不继承、运行中工具阻塞交接、contextHash stale。验收失败修复重试、验收详情 UI、验收证据随任务导出、partial 不进 done；最近 7 天与单实体同步、依赖闭包、`sync_conflicts` 不静默覆盖。L2 出站逐次审批、Prompt/工具审计密钥脱敏、审计 hash 链启动校验与导出、Kill switch、Job verify_spec、claim 四类型、交接 context contentHash。M2 已落地：Supervisor + Researcher + Reviewer 受控拓扑、消息 Schema/密钥拒绝、预算与 2 轮仲裁、死锁检测、污点保真、工具不直连 lint、角色最小能力、Provider 限流/熔断、100 并发单写者、memory scope/session/sensitive 隔离、自动提取门槛、无索引同步与断网续传、引用准确率 ≥90% fixture。M1 已落地：本地混合检索、claim 三态、澄清卡持久化、集合隔离、去重/版本/冲突、源删除与引用失效、manifest、egress_log、loop_event 与预算 partial；默认假设随 Run 落库（`runs.assumption`），连续默认 2 次后同类问题不再打断；memory JSONL 往返保留 id/状态/时间/来源，500 条 active 检索预算通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 已覆盖显式写入、合并/冲突、自动提取门槛、`needs_review`、JSONL 往返与 scope/敏感隔离；语义向量合并仍待升级。
+> 2026-11-14 实现进度：M0-A 核心已落地文件夹索引、增量替换、片段 locator/quote、逐字核验与「未找到」；未找到时会列出检索范围与关键词（KB-04）。回答支持 SSE 流式与停止；项目规则可编辑并注入；索引任务落 `jobs` 表，重启后遗留 running 任务标为 interrupted；文件改动会经防抖自动触发增量索引；文件证据带 `untrusted-content` 来源，注入模式会被降权并标注（SEC-01）；项目可导出规则、记忆、Run 轨迹与文档清单，并导入恢复规则与记忆（默认排除敏感记忆与绝对路径）。架构边界 lint（ARCH-01）、持久化消息总线（ARCH-03）、角色配置（ARCH-04）、任务图依赖/取消/超时/幂等（ARCH-05）、记忆写入权威（ARCH-06）、Run `verify_spec` 与完成前强制验证（ARCH-08）、单次运行观测视图（ARCH-09）、状态转换权威与跨模块状态 lint（STATE-01）、选区文件 hash/mtime 校验（CTX-03）、事务 Outbox 与崩溃补发（OUTBOX-01/02）已通过；记忆写入与 `sync_ops` 同事务，`seq` 单调，失败回滚（SYNC-01，M0-B 记忆实体）；本地所有权 lease / 冻结 / ticket / fencing（OWN-02 基础）已通过；Run 检查点与中断续跑（CONC-07 查询运行）已通过；离线交接冻结、ticket 接受、重复 accept 幂等与源设备恢复限制（OWN-01）、ToolGateway 写/外网入口的 fencing 校验（OWN-03 工具入口；DockingService 属 M6）已通过；带 `requestId` 的写入重试幂等（DBW-03，记忆写入）已通过；交互写入优先与后台索引让出事件循环（DBW-02，项目写入调度器）、交互不排队与 Lane 槽位/索引暂停（CONC-01/02，通道调度器）已通过；单项目全量快照、digest 校验、实体 id 保留与依赖闭包（SYNC-02/03，`sync-service`）已通过；Job 经 `verifying` 才能 `done`，无 verification 记录拒绝完成，验收失败降级 partial/failed，索引任务按覆盖率与解析错误生成证据（VER-01/03 基础）已通过。M0-C 安全：审批绑定身份/设备/参数/有效期（TOOL-05）、符号链接与路径越界拒绝（SEC-04）、不可信来源禁止自升 fact/decision 与 taint 传播（SEC-03、PROV-01～04）、消息 event_key 幂等、Provider/插件 lint（ROUTE-02、ARCH-10）、ExecutionView 缺口/待收敛（VIEW-01/02）、unknown 工具对账（EXEC-02/03）、公平调度与背压（DBW-04）、故障注入测试已通过。OWN-03 的 DockingService 属 M6。M4 已落地：DockingService 生命周期（discovered→verified→negotiated→active→degraded/closed/revoked）、能力卡、最小 scope 与有效期、L2/L3 出站、外部结果 authority=data、隐式 Handoff 拒绝、工作区只同步/交接、外部记忆仅候选；UX-02 问题卡与 UX-03 Trace 折叠。M3 已全部收口：等待澄清可逆检索、同步删除墓碑/换机恢复/端到端加密/设备吊销/分块续传/源文件可选/同步审计、统一 HandoffEnvelope 签名与加密、审批不继承、工具超时/并发/schema 边界、插件清单与 Agent 路由权限。M3 已落地：等待澄清时先完成可逆检索并显示“等待确认”；同步删除 tombstone、换机 manifest 校验、端到端加密、设备吊销、源文件可选与同步审计；统一 HandoffEnvelope（briefing/context/evidence/待审批元数据/副作用事实）、审批不继承、运行中工具阻塞交接、contextHash stale。验收失败修复重试、验收详情 UI、验收证据随任务导出、partial 不进 done；最近 7 天与单实体同步、依赖闭包、`sync_conflicts` 不静默覆盖。L2 出站逐次审批、Prompt/工具审计密钥脱敏、审计 hash 链启动校验与导出、Kill switch、Job verify_spec、claim 四类型、交接 context contentHash。M2 已落地：Supervisor + Researcher + Reviewer 受控拓扑、消息 Schema/密钥拒绝、预算与 2 轮仲裁、死锁检测、污点保真、工具不直连 lint、角色最小能力、Provider 限流/熔断、100 并发单写者、memory scope/session/sensitive 隔离、自动提取门槛、无索引同步与断网续传、引用准确率 ≥90% fixture。M1 已落地：本地混合检索、claim 三态、澄清卡持久化、集合隔离、去重/版本/冲突、源删除与引用失效、manifest、egress_log、loop_event 与预算 partial；默认假设随 Run 落库（`runs.assumption`），连续默认 2 次后同类问题不再打断；memory JSONL 往返保留 id/状态/时间/来源，500 条 active 检索预算通过。`tests/core.test.mjs`、`tests/contracts.test.mjs`、`tests/security.test.mjs`、`tests/kb-scale.test.mjs`、`tests/watcher.test.mjs`、`tests/desktop.test.mjs`、`tests/api.test.mjs`、`tests/web.test.mjs` 覆盖该链路。KB-02 的「单文件增量 <5s、不产生重复 chunk」已通过（M0-A 以 chunk 替换为口径）；KB-01 已用 1000 文件含 50 个 PDF 的混合项目验证：后台索引、取消恢复、PDF 页码引用、浏览器端文件树 30 秒内出现、索引期间 UI 可交互。Memory 已覆盖显式写入、合并/冲突、自动提取门槛、`needs_review`、JSONL 往返与 scope/敏感隔离；语义向量合并仍待升级。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|

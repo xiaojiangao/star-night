@@ -19,6 +19,7 @@ import { AuditLog, exportAuditLog } from './core/audit-log.js';
 import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
+import { DockError, createDockingService } from './core/docking-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
@@ -1811,6 +1812,107 @@ function handleAudit(url, res) {
   }
 }
 
+function dockFor(project) {
+  return createDockingService({
+    db: project.db,
+    projectId: project.projectId,
+    invokeHandler: async ({ dock, capability, args }) => {
+      if (!dock.endpoint || !/^https?:\/\//i.test(dock.endpoint)) {
+        throw new DockError('DOCK_ENDPOINT', '该对接没有可调用的 HTTP 端点。');
+      }
+      const response = await fetch(dock.endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ capability, args }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) {
+        throw new DockError('DOCK_REMOTE', `外部返回 HTTP ${response.status}`);
+      }
+      return response.json();
+    },
+  });
+}
+
+function handleDocksGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    return sendJson(res, 200, { root, docks: dockFor(project).list() });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocksWrite(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const docks = dockFor(project);
+    const action = String(body.action || '');
+    const dockId = body.dockId ? String(body.dockId) : null;
+    if (action === 'register') {
+      const dock = docks.register({
+        kind: body.kind || 'tool',
+        name: body.name,
+        endpoint: body.endpoint || null,
+        identity: body.identity || null,
+        trust: body.trust || 'unverified',
+        capabilities: body.capabilities || [],
+        contract: body.contract || {},
+      });
+      new AuditLog({ db: project.db, projectId: project.projectId })
+        .append('dock.register', { dockId: dock.id, kind: dock.kind, name: dock.name });
+      return sendJson(res, 200, { dock });
+    }
+    if (action === 'verify') return sendJson(res, 200, { dock: docks.verify(dockId) });
+    if (action === 'negotiate') {
+      return sendJson(res, 200, {
+        dock: docks.negotiate(dockId, { scopes: body.scopes || null }),
+      });
+    }
+    if (action === 'authorize') {
+      const authorized = docks.authorize(dockId, {
+        scopes: body.scopes || null,
+        ttlMs: Number(body.ttlMs) || undefined,
+      });
+      new AuditLog({ db: project.db, projectId: project.projectId })
+        .append('dock.authorize', { dockId, scopes: authorized.dock.scopes });
+      return sendJson(res, 200, authorized);
+    }
+    if (action === 'capabilities') {
+      return sendJson(res, 200, docks.capabilities(dockId));
+    }
+    if (action === 'invoke') {
+      const result = await docks.invoke(dockId, {
+        capability: String(body.capability || ''),
+        args: body.args || {},
+        approvalId: body.approvalId || null,
+        approvedEgress: body.approvedEgress === true,
+      });
+      new AuditLog({ db: project.db, projectId: project.projectId })
+        .append('dock.invoke', { dockId, capability: body.capability, ok: result.ok });
+      return sendJson(res, 200, result);
+    }
+    if (action === 'revoke') {
+      const dock = docks.revoke(dockId);
+      new AuditLog({ db: project.db, projectId: project.projectId })
+        .append('dock.revoke', { dockId });
+      return sendJson(res, 200, { dock });
+    }
+    if (action === 'close') {
+      return sendJson(res, 200, { dock: docks.close(dockId, String(body.reason || 'closed')) });
+    }
+    throw new HttpError(400, `未知对接操作：${action}`);
+  } catch (err) {
+    if (err instanceof DockError) throw new HttpError(409, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleCollectionsGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2324,6 +2426,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/agents/trace') {
     return handleAgentTrace(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/docks') {
+    return handleDocksGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/docks') {
+    return handleDocksWrite(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/collections') {
     return handleCollectionsGet(url, res);

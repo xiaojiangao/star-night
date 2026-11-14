@@ -37,6 +37,7 @@
 - 写入调度：`write-scheduler` 每项目串行执行，interaction 通道优先并记录排队/执行 p95；索引任务写入全部经后台通道。
 - 通道调度：`lane-scheduler` 限制 index=1、batch=2，interaction 即时执行；交互进行中不接纳新的索引任务。
 - 设备同步：`sync-service` 单项目快照 + digest 校验 + 幂等导入，保留实体 id 以便两端 hash 对齐。
+- M4 对接：DockingService 生命周期、能力卡、最小授权/有效期/撤销、L2 逐次确认与 L3 零出站、外部内容 authority=data、隐式交接拒绝、工作区只同步/交接、外部记忆候选；`GET/POST /api/docks`。
 - M3 验证与同步：Job 验收失败可 `requestRepair` 重试、任务详情显示验收项、验收证据随任务导出、partial 不进 done；最近 7 天/单实体（run/job 依赖闭包）同步；冲突写入 `sync_conflicts`，默认不覆盖，`remote-wins` 才覆盖。
 - M3 安全与验证：L2 出站逐次审批、Prompt/工具审计密钥脱敏、审计 hash 链启动校验与导出、Kill switch 撤销审批/终止运行、Job `verify_spec` 类型化验收、claim 四类型与推断标注、交接 context contentHash 校验。
 - M2 多 Agent 与并发：Supervisor + Researcher + Reviewer 受控拓扑，结构化消息 Schema/密钥拒绝、黑板乐观锁、预算（3 专家 / 8 轮 / 50 消息 / 12 工具）、Reviewer challenge 与最多 2 轮仲裁、等待图死锁检测、污点保真、工具不直连 lint、角色最小能力；Provider 统一限流/退避/熔断；100 并发写入单写者；1000 队列上限；memory scope/session/敏感隔离与自动提取；无索引同步包与断网幂等续传；引用准确率 fixture ≥90%。`POST /api/agents/run` / `GET /api/agents/trace`。
@@ -46,7 +47,7 @@
 - 检查点续跑：Step 保存 evidence/prompt 检查点；模型失败或中断后 `POST /api/resume` 可从检查点恢复，Trace 弹窗有「从检查点恢复」。
 - 完成门禁：Job 只能 `running → verifying → done`；无 `verification` 记录拒绝完成，验收失败标 `partial` / `failed`；索引任务按覆盖率与解析错误生成验收记录，重启时 `verifying` 任务回收为 `interrupted`（VER-01/03 基础）。
 - 写入幂等：`requestId` 重试返回首次结果，不重复写；记忆 API 已接入（DBW-03）。
-- 测试：`npm test` → **145/145 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
+- 测试：`npm test` → **148/148 通过**（文档 18 + 原型 5 + 核心 7 + 契约 15 + 安全 5 + 架构 2 + 状态 3 + 任务图 1 + DBW 4 + 通道 4 + 迁移恢复 1 + Outbox 1 + 同步 3 + 所有权 2 + 交接 3 + M0-C 9 + 执行视图 1 + 故障注入 2 + M1 15 + M2 15 + M3 20 + M4 3 + 续跑 2 + 项目迁移 1 + 桌面 3 + 规模 2 + 监听 2 + HTTP 1 + Web 1 + React 1）。
 - **v1.4 已合并 gpt1.4 / gemini1.4 评审并冻结**：不新增功能、不另开 v1.5、代码库不为 M6 建空表或空接口。
 - 实现基线仍是 **v1.3**（`docs/KERNEL_ARCHITECTURE_V1.3.md`），v1.4 只做 M6 预留。
 
@@ -144,7 +145,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**（含 SYNC-13 分块续传、HO-12 交接签名/加密/吊销、SEC-12 工具超时/并发/schema）。后续主线：M4 三 Provider、外部工具/Agent 对接、Docking、UX；以及 KB-03 1000 文件全量抽检、语义向量升级。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：三 Provider（Anthropic / OpenAI 兼容 / Ollama）、外部 Agent 对接 UI、导出可打开、全局划词、可选直连、UX-04/05，以及 KB-03 1000 文件全量抽检与语义向量升级。
 
 ## 尚未完成 / 有意不做
 

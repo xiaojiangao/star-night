@@ -57,7 +57,8 @@
     "test:m2-memory": "node --no-warnings --test tests/m2-memory.test.mjs",
     "test:m2-sync": "node --no-warnings --test tests/m2-sync.test.mjs",
     "test:m2-accuracy": "node --no-warnings --test tests/m2-accuracy.test.mjs",
-    "test:m3-security": "node --no-warnings --test tests/m3-security-verify.test.mjs"
+    "test:m3-security": "node --no-warnings --test tests/m3-security-verify.test.mjs",
+    "test:m4-docking": "node --no-warnings --test tests/m4-docking.test.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

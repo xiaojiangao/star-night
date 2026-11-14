@@ -694,6 +694,34 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 27,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS dock_sessions (
+          id           TEXT PRIMARY KEY,
+          project_id   TEXT NOT NULL,
+          kind         TEXT NOT NULL,
+          name         TEXT NOT NULL,
+          endpoint     TEXT,
+          identity     TEXT,
+          trust        TEXT NOT NULL DEFAULT 'unverified',
+          status       TEXT NOT NULL DEFAULT 'discovered',
+          contract     TEXT,
+          capabilities TEXT,
+          scopes       TEXT,
+          token_hash   TEXT,
+          last_error   TEXT,
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL,
+          authorized_at INTEGER,
+          expires_at   INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_dock_sessions_project
+          ON dock_sessions(project_id, status, updated_at DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
