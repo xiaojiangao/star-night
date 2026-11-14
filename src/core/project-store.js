@@ -1,4 +1,5 @@
 import { closeProject, openProject } from './db.js';
+import { createLaneScheduler } from './lane-scheduler.js';
 import { createWriteScheduler } from './write-scheduler.js';
 
 /**
@@ -15,6 +16,7 @@ export function createProjectStore() {
       project = openProject(root);
       project.refs = 0;
       project.writes = createWriteScheduler();
+      project.lanes = createLaneScheduler();
       cache.set(root, project);
     }
     return project;
@@ -34,6 +36,7 @@ export function createProjectStore() {
   function closeAll() {
     for (const project of cache.values()) {
       project.writes?.close();
+      project.lanes?.close();
       closeProject(project);
     }
     cache.clear();
@@ -43,6 +46,7 @@ export function createProjectStore() {
     for (const [root, project] of cache.entries()) {
       if ((project.refs || 0) > 0) continue;
       project.writes?.close();
+      project.lanes?.close();
       closeProject(project);
       cache.delete(root);
     }

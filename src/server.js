@@ -238,6 +238,12 @@ function startIndexJob(root, projectId = null) {
     }
   }
 
+  const releaseSlot = () => {
+    const release = job.releaseSlot;
+    job.releaseSlot = null;
+    release?.();
+  };
+
   const failJob = (error) => {
     if (job.state !== 'running' || job.doneReceived) return;
     job.state = 'error';
@@ -251,9 +257,11 @@ function startIndexJob(root, projectId = null) {
     } catch {
       // Best-effort persistence.
     }
+    releaseSlot();
     closeJobDb(job);
   };
 
+  const startWorker = () => {
   const worker = new Worker(new URL('./core/index-worker.js', import.meta.url), {
     workerData: { root, manifest },
   });
@@ -399,6 +407,7 @@ function startIndexJob(root, projectId = null) {
         } catch {
           // Best-effort persistence.
         }
+        releaseSlot();
         closeJobDb(job);
       });
       return;
@@ -415,6 +424,24 @@ function startIndexJob(root, projectId = null) {
     if (job.doneReceived) return;
     failJob(`索引进程退出（code ${code}）`);
   });
+  };
+
+  // CONC-02: index lane has one slot and is not admitted while an interaction
+  // is active. The worker (parsing) starts only after the slot is granted.
+  if (job.projectRef?.lanes) {
+    job.lanesAcquired = job.projectRef.lanes.acquire('index')
+      .then((release) => {
+        job.releaseSlot = release;
+        if (job.state !== 'running') {
+          releaseSlot();
+          return;
+        }
+        startWorker();
+      })
+      .catch((err) => failJob(err.message));
+  } else {
+    startWorker();
+  }
 
   return job;
 }
@@ -634,6 +661,9 @@ async function handleIndexCancel(url, req, res) {
     // Worker may have already exited between the state check and terminate().
   }
   job.worker = null;
+  const release = job.releaseSlot;
+  job.releaseSlot = null;
+  release?.();
   closeJobDb(job);
   return sendJson(res, 200, { job: publicJob(job) });
 }
@@ -706,7 +736,7 @@ async function handleAsk(url, req, res) {
       messageBus,
     });
 
-    const result = await agent.run({
+    const result = await project.lanes.run('interaction', () => agent.run({
       question,
       provider,
       model,
@@ -716,7 +746,7 @@ async function handleAsk(url, req, res) {
       history,
       role: resolveRole(body.role),
       scopeLabel: filePath ? `文件 ${filePath}` : `项目 ${path.basename(root)}`,
-    });
+    }));
     return sendJson(res, 200, {
       ...result,
       model,
@@ -813,6 +843,7 @@ async function handleAskStream(url, req, res) {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
+    const releaseInteraction = await project.lanes.acquire('interaction');
     try {
       const result = await agent.run({
         question,
@@ -832,6 +863,7 @@ async function handleAskStream(url, req, res) {
     } catch (err) {
       if (!closed) send('error', { error: err.message });
     } finally {
+      releaseInteraction();
       if (!res.writableEnded) res.end();
     }
   } finally {
@@ -1124,6 +1156,7 @@ function handleObservability(url, res) {
       toolCalls,
       memories,
       writes: project.writes?.metrics() ?? null,
+      lanes: project.lanes?.metrics() ?? null,
     });
   } finally {
     projects.release(project);
