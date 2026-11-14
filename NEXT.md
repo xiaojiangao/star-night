@@ -151,7 +151,7 @@ node --no-warnings src/cli.js trace <runId> .
    - KB-01～04 验收：增量 <5s 与 KB-04 已通过；补 PDF 样本与 UI 计时后可将 KB-01 标绿。
 2. **M0-B 可靠性：已完成**。DatabaseWriter（DBW-01/02）、Job 状态机与 `verifying → done` 门禁、迁移/恢复、Outbox、`sync_ops`、所有权 ticket / 离线交接、Run 检查点续跑、写入幂等、交互优先与 Lane 调度、设备间全量/按项目同步均已落地。OWN-03 的 DockingService 属 M6，尚无对应实现。
 3. **M0-C 安全封口：基本完成**。已落地：执行入口授权（审批绑定身份/设备/参数/有效期、符号链接越界拒绝）、污点传播（消息 / 记忆 / 同步包 / 交接包 + 不可信来源禁止自升 fact/decision）、消息幂等（bus event key 去重）、Provider/插件架构 lint、ExecutionView 缺口检测、unknown 工具对账、公平调度与背压、故障注入测试。OWN-03 的 DockingService 属 M6；ARCH-10 目前以 lint + 可选能力缺席测试保证，未引入插件运行时。
-4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：UX-04 完整可访问性审计，以及 KB-03 1000 文件全量抽检与语义向量升级。
+4. **M1/M2：基本完成**。M1 已落地混合检索、claim 三态、知识库集合/去重/版本/删除/冲突/manifest/egress、澄清与高风险阻塞、会话恢复、loop 事件与预算 partial、默认假设/疲劳、memory JSONL 往返。M2 已落地多 Agent 受控拓扑、预算/仲裁/污点/死锁、Provider 限流、并发写入、scope 隔离与准确率抽检。**M3 已全部收口**。M4 已落地 Docking、UX-02/03；后续：更多预览格式（XLSX 等），以及 KB-03 1000 文件全量抽检与语义向量升级。
 
 ## 尚未完成 / 有意不做
 

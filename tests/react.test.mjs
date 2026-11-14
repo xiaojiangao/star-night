@@ -78,6 +78,18 @@ test('React 工作台：三栏布局、项目打开、流式提问、引用回�
     drawer: !!document.querySelector('#taskDrawer'),
     palette: !!document.querySelector('#paletteBackdrop'),
   }))()`);
+  const a11y = await evaluate(`(() => ({
+    skip: !!document.querySelector('.skip-link[href="#snMain"]'),
+    main: !!document.querySelector('#snMain'),
+    railLabels: [...document.querySelectorAll('.rail-btn')].every((button) => button.getAttribute('aria-label')),
+    dialogs: [...document.querySelectorAll('dialog')].every((dialog) => dialog.getAttribute('aria-label')),
+    live: !!document.querySelector('.toasts[role="status"]'),
+  }))()`);
+  assert.equal(a11y.skip, true);
+  assert.equal(a11y.main, true);
+  assert.equal(a11y.railLabels, true);
+  assert.equal(a11y.dialogs, true);
+  assert.equal(a11y.live, true);
   assert.deepEqual(layout, {
     rail: true, sidebar: true, center: true, chat: true,
     statusbar: true, drawer: true, palette: true,

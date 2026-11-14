@@ -87,7 +87,7 @@ export default function DockingDialog({
   }, [selected?.id]);
 
   return (
-    <dialog className="sn-dialog wide" id="dockingDialog" ref={ref} onCancel={onClose} onClose={onClose}>
+    <dialog className="sn-dialog wide" id="dockingDialog" aria-label="对接中心" ref={ref} onCancel={onClose} onClose={onClose}>
       <div className="sn-dialog-head">
         <strong>对接中心 · 外部能力</strong>
         <button className="icon-btn" type="button" onClick={onClose}>×</button>

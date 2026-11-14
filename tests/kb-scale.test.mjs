@@ -120,6 +120,38 @@ test('KB-01/02：1000 文件后台索引、取消、覆盖率与单文件增量'
     assert.equal(status.data.counts.ready, 1000);
     assert.ok(status.data.counts.chunks >= 1000);
 
+    // KB-03: sample citations across the 1000-file project; every citation
+    // must point at an existing file, locator and verbatim quote.
+    let sampledCitations = 0;
+    let resolvedCitations = 0;
+    for (let round = 0; round < 20; round += 1) {
+      const index = (round * 37) % 1000;
+      if (HAS_PDFTOTEXT && index % 20 === 0) continue;
+      const token = `SCALE_TOKEN_${index}`;
+      const asked = await requestJson(`${base}/api/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ root, question: `${token} 出现在哪个文件？`, provider: 'mock' }),
+      });
+      assert.equal(asked.response.status, 200);
+      assert.equal(asked.data.verification.status, 'verified', `${token} 未通过验证`);
+      assert.ok(asked.data.citations.length >= 1);
+      for (const citation of asked.data.citations) {
+        sampledCitations += 1;
+        const file = await requestJson(
+          `${base}/api/file?${qs}&file=${encodeURIComponent(citation.file)}`,
+        );
+        assert.equal(file.response.status, 200, `引用文件不可读：${citation.file}`);
+        const comparable = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+        assert.ok(
+          comparable(file.data.content).includes(comparable(citation.quote)),
+          `引用 quote 无法在 ${citation.file} 中定位`,
+        );
+        resolvedCitations += 1;
+      }
+    }
+    assert.ok(sampledCitations >= 20, '引用抽样不足');
+    assert.equal(resolvedCitations, sampledCitations, '引用解析率必须为 100%');
+
     if (HAS_PDFTOTEXT) {
       const pdf = await requestJson(`${base}/api/ask`, {
         method: 'POST',

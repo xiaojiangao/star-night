@@ -89,7 +89,7 @@ const MEMORY_STATUS_LABELS: Record<string, string> = {
 };
 
 function Icon({ name, className = '' }: { name: string; className?: string }) {
-  return <svg className={className}><use href={`#i-${name}`} /></svg>;
+  return <svg className={className} aria-hidden="true" focusable="false"><use href={`#i-${name}`} /></svg>;
 }
 
 function projectInitial(name?: string) {
@@ -1656,6 +1656,7 @@ export default function App() {
 
   return (
     <>
+      <a className="skip-link" href="#snMain">跳到主内容</a>
       <div className="app">
         <header className="titlebar">
           <div className="brand">
@@ -1692,15 +1693,15 @@ export default function App() {
         <div className="workspace">
           <nav className="rail">
             <div className="rail-group">
-              <button className="rail-btn active" type="button" title="工作区"><Icon name="layers" /></button>
-              <button className="rail-btn" type="button" title="打开项目" onClick={() => openRootDialog()}><Icon name="folder" /></button>
-              <button className="rail-btn" type="button" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
-              <button className="rail-btn" type="button" title="待办（M1）" onClick={() => pushToast('尚未开放', '待办将在 M1 开放', 'warn')}><Icon name="todo" /></button>
-              <button className="rail-btn" type="button" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
+              <button className="rail-btn active" type="button" aria-label="工作区" title="工作区"><Icon name="layers" /></button>
+              <button className="rail-btn" type="button" aria-label="打开项目" title="打开项目" onClick={() => openRootDialog()}><Icon name="folder" /></button>
+              <button className="rail-btn" type="button" aria-label="任务队列" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
+              <button className="rail-btn" type="button" aria-label="待办（M1）" title="待办（M1）" onClick={() => pushToast('尚未开放', '待办将在 M1 开放', 'warn')}><Icon name="todo" /></button>
+              <button className="rail-btn" type="button" aria-label="知识库（M1）" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
             </div>
             <div className="rail-group rail-bottom">
-              <button className="rail-btn" id="dockBtn" type="button" title="对接中心" onClick={() => setDockOpen(true)}><Icon name="layers" /></button>
-              <button className="rail-btn" id="settingsBtn" type="button" title="设置" onClick={openSettings}><Icon name="settings" /></button>
+              <button className="rail-btn" id="dockBtn" type="button" aria-label="对接中心" title="对接中心" onClick={() => setDockOpen(true)}><Icon name="layers" /></button>
+              <button className="rail-btn" id="settingsBtn" type="button" aria-label="设置" title="设置" onClick={openSettings}><Icon name="settings" /></button>
               <div className="rail-avatar" title="本地索引">SN</div>
             </div>
           </nav>
@@ -1785,7 +1786,7 @@ export default function App() {
             </div>
           </aside>
 
-          <main className="center">
+          <main className="center" id="snMain" tabIndex={-1}>
             <div className="tabs" id="tabs">
               {openTabs.map((rel) => (
                 <div className={`tab${activeTab === rel ? ' active' : ''}`} data-tab={rel} key={rel} title={rel} onClick={() => openFile(rel)}>
@@ -2293,7 +2294,7 @@ export default function App() {
         onInvoke={invokeDock}
       />
 
-      <dialog className="sn-dialog" id="settingsDialog" ref={settingsDialogRef} onClose={() => setSettingsOpen(false)}>
+      <dialog className="sn-dialog" id="settingsDialog" aria-label="设置" ref={settingsDialogRef} onClose={() => setSettingsOpen(false)}>
         <div className="sn-dialog-head">
           <strong>设置</strong>
           <button className="icon-btn" type="button" onClick={() => setSettingsOpen(false)}><Icon name="x" /></button>
@@ -2497,7 +2498,7 @@ export default function App() {
         }}
       />
 
-      <dialog className="sn-dialog" id="memoryDialog" ref={memoryDialogRef} onCancel={() => setMemoryOpen(false)} onClose={() => setMemoryOpen(false)}>
+      <dialog className="sn-dialog" id="memoryDialog" aria-label="项目记忆" ref={memoryDialogRef} onCancel={() => setMemoryOpen(false)} onClose={() => setMemoryOpen(false)}>
         <div className="sn-dialog-head">
           <strong>项目记忆</strong>
           <button className="icon-btn" type="button" onClick={() => setMemoryOpen(false)}><Icon name="x" /></button>
@@ -2557,7 +2558,7 @@ export default function App() {
         </div>
       </dialog>
 
-      <dialog className="sn-dialog" id="rulesDialog" ref={rulesDialogRef} onCancel={() => setRulesOpen(false)} onClose={() => setRulesOpen(false)}>
+      <dialog className="sn-dialog" id="rulesDialog" aria-label="项目规则" ref={rulesDialogRef} onCancel={() => setRulesOpen(false)} onClose={() => setRulesOpen(false)}>
         <div className="sn-dialog-head">
           <strong>项目规则 · <code>.startnight/rules.md</code></strong>
           <button className="icon-btn" type="button" onClick={() => setRulesOpen(false)}><Icon name="x" /></button>
@@ -2581,7 +2582,7 @@ export default function App() {
         </div>
       </dialog>
 
-      <dialog className="sn-dialog" id="rootDialog" ref={rootDialogRef} onCancel={() => setRootDialogOpen(false)} onClose={() => setRootDialogOpen(false)}>
+      <dialog className="sn-dialog" id="rootDialog" aria-label="打开项目文件夹" ref={rootDialogRef} onCancel={() => setRootDialogOpen(false)} onClose={() => setRootDialogOpen(false)}>
         <div className="sn-dialog-head">
           <strong>打开本地项目文件夹</strong>
           <button className="icon-btn" type="button" onClick={() => setRootDialogOpen(false)}><Icon name="x" /></button>
@@ -2648,7 +2649,7 @@ export default function App() {
         </div>
       </dialog>
 
-      <dialog className="sn-dialog wide" id="traceDialog" ref={traceDialogRef} onCancel={() => setTraceRunId(null)} onClose={() => setTraceRunId(null)}>
+      <dialog className="sn-dialog wide" id="traceDialog" aria-label="Run Trace" ref={traceDialogRef} onCancel={() => setTraceRunId(null)} onClose={() => setTraceRunId(null)}>
         <div className="sn-dialog-head">
           <strong>Run Trace</strong>
           <button className="icon-btn" type="button" onClick={() => setTraceRunId(null)}><Icon name="x" /></button>
@@ -2742,7 +2743,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="toasts">
+      <div className="toasts" role="status" aria-live="polite">
         {toasts.map((toast) => (
           <div className="toast" key={toast.id}>
             <span className={`toast-icon ${toast.type || 'info'}`}><Icon name={toast.type === 'success' ? 'check-circle' : toast.type === 'warn' ? 'alert' : 'sparkles'} /></span>
