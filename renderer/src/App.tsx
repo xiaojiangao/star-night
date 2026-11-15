@@ -5,6 +5,8 @@ import {
 } from 'react';
 
 import DockingDialog from './DockingDialog';
+import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
+import WorkspaceEditor, { type EditorViewState } from './WorkspaceEditor';
 import EvolutionDialog from './EvolutionDialog';
 import TodoDialog from './TodoDialog';
 import {
@@ -231,6 +233,14 @@ export default function App() {
   const [restoreForce, setRestoreForce] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [backupHint, setBackupHint] = useState('');
+  const [editorModes, setEditorModes] = useState<Record<string, boolean>>({});
+  const [editorStates, setEditorStates] = useState<Record<string, EditorViewState>>({});
+  const [aiView, setAiView] = useState<'chat' | 'edit'>('chat');
+  const [editInstruction, setEditInstruction] = useState('');
+  const [editProposal, setEditProposal] = useState<EditProposalView | null>(null);
+  const [editTransaction, setEditTransaction] = useState<any>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState('');
 
   const previewRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -481,6 +491,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setEditProposal(null);
+    setEditTransaction(null);
+    setEditError('');
+    setAiView('chat');
+    // A proposal is bound to one document session; never show it beside another tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  useEffect(() => {
     void refreshProviders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -621,9 +640,15 @@ export default function App() {
       setProject(data);
       setIndexJob(data.indexJob || data.latestJob || null);
       if (!same) {
+        let layout = null;
+        try {
+          layout = JSON.parse(localStorage.getItem(`startnight.tabs:${data.root}`) || 'null');
+        } catch {
+          layout = null;
+        }
         setMessages([]);
-        setOpenTabs([]);
-        setActiveTab(null);
+        setOpenTabs(Array.isArray(layout?.openTabs) ? layout.openTabs.filter((item: unknown) => typeof item === 'string') : []);
+        setActiveTab(typeof layout?.activeTab === 'string' ? layout.activeTab : null);
         setCache({});
         setSessionId(uid('s'));
       }
@@ -671,11 +696,324 @@ export default function App() {
   }
 
   function closeTab(rel: string) {
+    const editor = editorStates[rel];
+    if (editor?.dirty && !window.confirm('该文件有未保存修改，仍要关闭吗？')) return;
+    if (editor?.session?.sessionId && root) {
+      void api('/api/documents/close', {
+        method: 'POST',
+        body: JSON.stringify({ root, sessionId: editor.session.sessionId }),
+      }).catch(() => {});
+    }
+    setEditorModes((prev) => {
+      const next = { ...prev };
+      delete next[rel];
+      return next;
+    });
+    setEditorStates((prev) => {
+      const next = { ...prev };
+      delete next[rel];
+      return next;
+    });
     setOpenTabs((prev) => {
       const next = prev.filter((item) => item !== rel);
       if (activeTab === rel) setActiveTab(next[next.length - 1] || null);
       return next;
     });
+  }
+
+  function patchEditor(rel: string, patch: Partial<EditorViewState>) {
+    setEditorStates((prev) => {
+      const current = prev[rel] || { content: '', savedContent: '', dirty: false };
+      return { ...prev, [rel]: { ...current, ...patch } };
+    });
+  }
+
+  async function loadEditor(rel: string, force = false) {
+    if (!root || !rel) return;
+    const existing = editorStates[rel];
+    if (!force && existing?.session?.sessionId) {
+      setEditorModes((prev) => ({ ...prev, [rel]: true }));
+      return;
+    }
+    setEditorModes((prev) => ({ ...prev, [rel]: true }));
+    patchEditor(rel, { loading: true, error: null });
+    try {
+      const opened = await api<any>('/api/documents/open', {
+        method: 'POST',
+        body: JSON.stringify({ root, file: rel, mode: 'edit' }),
+      });
+      const read = await api<any>(
+        `/api/documents/read?root=${encodeURIComponent(root)}&sessionId=${encodeURIComponent(opened.session.sessionId)}`,
+      );
+      const content = read.content ?? '';
+      setEditorStates((prev) => ({
+        ...prev,
+        [rel]: {
+          loading: false,
+          error: null,
+          content,
+          savedContent: content,
+          dirty: false,
+          document: opened.document,
+          session: opened.session,
+          version: read.baseVersion || opened.version,
+          format: read.format,
+          selection: null,
+        },
+      }));
+      setCache((prev) => ({
+        ...prev,
+        [rel]: {
+          ...(prev[rel] || {}),
+          type: 'text',
+          content,
+          hash: opened.document?.currentHash,
+          size: opened.document?.size,
+          mtime: opened.document?.mtime,
+        } as FileContent,
+      }));
+    } catch (err) {
+      patchEditor(rel, { loading: false, error: (err as Error).message });
+    }
+  }
+
+  function setEditorModeFor(rel: string, value: boolean) {
+    if (!value) {
+      setEditorModes((prev) => ({ ...prev, [rel]: false }));
+      return;
+    }
+    void loadEditor(rel);
+  }
+
+  function updateEditorContent(rel: string, content: string) {
+    setEditorStates((prev) => {
+      const current = prev[rel];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [rel]: { ...current, content, dirty: content !== current.savedContent },
+      };
+    });
+  }
+
+  function updateEditorSelection(rel: string, selection: EditorViewState['selection']) {
+    setEditorStates((prev) => {
+      const current = prev[rel];
+      if (!current) return prev;
+      return { ...prev, [rel]: { ...current, selection } };
+    });
+  }
+
+  async function saveEditor(rel: string) {
+    const state = editorStates[rel];
+    if (!root || !state?.session?.sessionId || state.saving) return;
+    patchEditor(rel, { saving: true, error: null });
+    try {
+      const saved = await api<any>('/api/documents/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          sessionId: state.session.sessionId,
+          content: state.content,
+          expectedVersionId: state.session.baseVersionId || state.version?.id,
+          expectedHash: state.version?.contentHash,
+        }),
+      });
+      const read = await api<any>(
+        `/api/documents/read?root=${encodeURIComponent(root)}&sessionId=${encodeURIComponent(state.session.sessionId)}`,
+      );
+      const content = read.content ?? state.content;
+      setEditorStates((prev) => ({
+        ...prev,
+        [rel]: {
+          ...prev[rel],
+          content,
+          savedContent: content,
+          dirty: false,
+          saving: false,
+          version: read.baseVersion || saved.version,
+          session: saved.session || state.session,
+          error: null,
+        },
+      }));
+      setCache((prev) => ({
+        ...prev,
+        [rel]: { ...(prev[rel] || {}), type: 'text', content, hash: read.observedHash } as FileContent,
+      }));
+      pushToast('文件已保存', `${basename(rel)} · v${(read.baseVersion || saved.version)?.versionNumber ?? ''}`, 'success');
+    } catch (err) {
+      patchEditor(rel, { saving: false, error: (err as Error).message });
+      pushToast('保存失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function undoEditor(rel: string) {
+    const state = editorStates[rel];
+    if (!state?.session?.sessionId) return;
+    try {
+      const result = await api<any>('/api/documents/undo', {
+        method: 'POST',
+        body: JSON.stringify({ root, sessionId: state.session.sessionId }),
+      });
+      setEditorStates((prev) => ({
+        ...prev,
+        [rel]: {
+          ...prev[rel],
+          content: result.content ?? prev[rel].content,
+          dirty: (result.content ?? prev[rel].content) !== prev[rel].savedContent,
+          selection: null,
+        },
+      }));
+    } catch (err) {
+      pushToast('撤销失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function redoEditor(rel: string) {
+    const state = editorStates[rel];
+    if (!state?.session?.sessionId) return;
+    try {
+      const result = await api<any>('/api/documents/redo', {
+        method: 'POST',
+        body: JSON.stringify({ root, sessionId: state.session.sessionId }),
+      });
+      setEditorStates((prev) => ({
+        ...prev,
+        [rel]: {
+          ...prev[rel],
+          content: result.content ?? prev[rel].content,
+          dirty: (result.content ?? prev[rel].content) !== prev[rel].savedContent,
+          selection: null,
+        },
+      }));
+    } catch (err) {
+      pushToast('重做失败', (err as Error).message, 'warn');
+    }
+  }
+
+  async function generateEditProposal() {
+    const state = activeTab ? editorStates[activeTab] : null;
+    if (!root || !activeTab || !state?.session?.sessionId) return;
+    if (state.dirty) {
+      setEditError('请先保存手动修改，再生成 AI 提案。');
+      return;
+    }
+    if (!editInstruction.trim()) {
+      setEditError('请说明要如何修改。');
+      return;
+    }
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const data = await api<any>('/api/documents/proposals/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          sessionId: state.session.sessionId,
+          instruction: editInstruction,
+          selection: state.selection
+            ? { start: state.selection.start, end: state.selection.end, text: state.selection.text }
+            : null,
+          provider,
+          profileId: profileId || undefined,
+          model: provider === 'mock' ? 'mock' : model,
+          sensitivity: 'L2',
+        }),
+      });
+      setEditProposal(data.proposal);
+      setEditTransaction(null);
+      setAiView('edit');
+    } catch (err) {
+      setEditError((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function reviewEditProposal(decisions: Array<{ operationId: string; decision: 'accept' | 'reject' }>) {
+    if (!editProposal) return;
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const data = await api<any>('/api/documents/proposals/review', {
+        method: 'POST',
+        body: JSON.stringify({ root, proposalId: editProposal.proposalId, decisions, reviewer: 'user' }),
+      });
+      setEditProposal(data.proposal);
+    } catch (err) {
+      setEditError((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function applyEditProposal() {
+    if (!editProposal) return;
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const data = await api<any>('/api/documents/proposals/apply', {
+        method: 'POST',
+        body: JSON.stringify({ root, proposalId: editProposal.proposalId }),
+      });
+      setEditTransaction(data.transaction);
+    } catch (err) {
+      setEditError((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function verifyEditTransaction() {
+    if (!editTransaction) return;
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const data = await api<any>('/api/documents/edit-transactions/verify', {
+        method: 'POST',
+        body: JSON.stringify({ root, transactionId: editTransaction.transactionId }),
+      });
+      setEditTransaction(data);
+    } catch (err) {
+      setEditError((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function saveEditTransaction() {
+    if (!editTransaction || !activeTab) return;
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const data = await api<any>('/api/documents/edit-transactions/save', {
+        method: 'POST',
+        body: JSON.stringify({ root, transactionId: editTransaction.transactionId }),
+      });
+      setEditTransaction(data);
+      const state = editorStates[activeTab];
+      if (state?.session?.sessionId) {
+        const read = await api<any>(
+          `/api/documents/read?root=${encodeURIComponent(root)}&sessionId=${encodeURIComponent(state.session.sessionId)}`,
+        );
+        setEditorStates((prev) => ({
+          ...prev,
+          [activeTab]: {
+            ...prev[activeTab],
+            content: read.content ?? prev[activeTab].content,
+            savedContent: read.content ?? prev[activeTab].content,
+            dirty: false,
+            version: read.baseVersion || data.save?.version,
+            session: data.save?.session || prev[activeTab].session,
+          },
+        }));
+      }
+      pushToast('AI 修改已保存', '已生成新版本；旧版本保留', 'success');
+    } catch (err) {
+      setEditError((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
   }
 
   async function waitForIndex() {
@@ -1569,6 +1907,9 @@ export default function App() {
 
   const activeData = activeTab ? cache[activeTab] : null;
   const kind = activeTab ? kindOf(activeTab) : 'text';
+  const activeEditor = activeTab ? editorStates[activeTab] : null;
+  const editingActive = Boolean(activeTab && editorModes[activeTab] && activeEditor);
+  const editorSelection = activeEditor?.selection ?? null;
 
   const tree = useMemo(() => buildTree(files), [files]);
 
@@ -1977,6 +2318,18 @@ export default function App() {
       abortRef.current?.abort();
       return;
     }
+    if (!pendingQuote && editorSelection && activeTab && activeEditor) {
+      const question = [
+        `当前文件：${activeTab}`,
+        activeEditor.version ? `版本：v${activeEditor.version.versionNumber}` : '',
+        `选区（${editorSelection.locator}）：`,
+        editorSelection.text,
+        '',
+        composer,
+      ].filter(Boolean).join('\n');
+      void send(question, null);
+      return;
+    }
     void send(composer, pendingQuote);
   }
 
@@ -1988,7 +2341,7 @@ export default function App() {
           <div className="brand">
             <span className="brand-mark"><Icon name="logo" /></span>
             <span className="brand-name">StartNight</span>
-            <span className="brand-badge">{desktop ? 'DESKTOP · M0-A' : 'REACT · M0-A'}</span>
+            <span className="brand-badge">{desktop ? 'DESKTOP · M4' : 'REACT · M4'}</span>
           </div>
           <div className="titlebar-divider" />
           <button className="titlebar-project" id="projectSwitchBtn" type="button" onClick={() => openRootDialog()}>
@@ -2183,6 +2536,15 @@ export default function App() {
                     <span className="crumb current">{basename(activeTab)}</span>
                   </div>
                   <div className="toolbar-actions">
+                    {['md', 'code', 'text', 'table'].includes(kind) && (
+                      <button
+                        className={`btn-ghost sm ${editingActive ? 'active' : ''}`}
+                        type="button"
+                        onClick={() => setEditorModeFor(activeTab, !editingActive)}
+                      >
+                        {editingActive ? '预览' : '编辑'}
+                      </button>
+                    )}
                     <button className="icon-btn" type="button" title="重新读取" onClick={() => {
                       setCache((prev) => {
                         const next = { ...prev };
@@ -2205,6 +2567,7 @@ export default function App() {
               onScroll={() => setSelection(null)}
               onMouseUp={() => {
                 setTimeout(() => {
+                  if (editingActive) return;
                   const sel = window.getSelection();
                   const text = sel?.toString().trim();
                   if (!sel || !text || text.length < 2 || !sel.anchorNode || !previewRef.current?.contains(sel.anchorNode) || !activeTab) {
@@ -2232,7 +2595,20 @@ export default function App() {
                 }, 0);
               }}
             >
-              {!activeTab && (
+              {editingActive && activeEditor && (
+                <WorkspaceEditor
+                  file={activeTab || ''}
+                  state={activeEditor}
+                  onChange={(value) => updateEditorContent(activeTab!, value)}
+                  onSelection={(selection) => updateEditorSelection(activeTab!, selection)}
+                  onSave={() => void saveEditor(activeTab!)}
+                  onUndo={() => void undoEditor(activeTab!)}
+                  onRedo={() => void redoEditor(activeTab!)}
+                  onPreview={() => setEditorModeFor(activeTab!, false)}
+                  onReload={() => void loadEditor(activeTab!, true)}
+                />
+              )}
+              {!editingActive && !activeTab && (
                 <div className="empty-state sn-empty-state">
                   <div className="empty-logo"><Icon name="logo" /></div>
                   <h2>打开一个文件，或直接在右侧提问</h2>
@@ -2247,10 +2623,10 @@ export default function App() {
                   </div>
                 </div>
               )}
-              {activeTab && activeData?.error && (
+              {!editingActive && activeTab && activeData?.error && (
                 <div className="empty-state"><h2>无法预览</h2><p>{activeData.error}</p></div>
               )}
-              {activeTab && activeData && !activeData.error && (
+              {!editingActive && activeTab && activeData && !activeData.error && (
                 <>
                   <div className="doc-header">
                     <div className={`doc-icon ${iconClass(activeTab)}`}><Icon name={iconFor(activeTab)} /></div>
@@ -2288,7 +2664,7 @@ export default function App() {
             </div>
           </main>
 
-          <aside className="chat-panel">
+          <aside className={`chat-panel${aiView === 'edit' && activeEditor ? ' edit-view' : ''}`}>
             <header className="chat-head">
               <div className="chat-title">
                 <span className="ai-avatar"><Icon name="logo" /></span>
@@ -2307,6 +2683,15 @@ export default function App() {
                   <span>{provider === 'mock' ? 'Mock（离线）' : model}</span>
                   <Icon name="chevron-down" className="chev" />
                 </button>
+                {activeEditor && (
+                  <button
+                    className={`btn-ghost sm ${aiView === 'edit' ? 'active' : ''}`}
+                    type="button"
+                    onClick={() => setAiView((prev) => (prev === 'edit' ? 'chat' : 'edit'))}
+                  >
+                    修改
+                  </button>
+                )}
                 <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
                 <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
               </div>
@@ -2317,11 +2702,39 @@ export default function App() {
               {mode === 'file' && activeTab
                 ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
                 : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
+              {editorSelection && activeTab && (
+                <span className="chip selection"><Icon name="align" /><span>编辑器选区 {editorSelection.text.length} 字 · {editorSelection.locator}</span></span>
+              )}
+              {editorSelection && activeEditor?.version && (
+                <span className="chip">v{activeEditor.version.versionNumber}</span>
+              )}
               {pendingQuote && (
                 <span className="chip selection"><Icon name="align" /><span>选中 {pendingQuote.text.length} 字</span></span>
               )}
             </div>
 
+            {aiView === 'edit' && activeEditor && (
+              <EditReviewPanel
+                file={activeTab}
+                hasEditor={Boolean(activeEditor)}
+                editorDirty={Boolean(activeEditor.dirty)}
+                version={activeEditor.version}
+                selection={editorSelection}
+                instruction={editInstruction}
+                setInstruction={setEditInstruction}
+                proposal={editProposal}
+                transaction={editTransaction}
+                busy={editBusy}
+                error={editError}
+                onGenerate={() => void generateEditProposal()}
+                onReview={(decisions) => void reviewEditProposal(decisions)}
+                onApply={() => void applyEditProposal()}
+                onVerify={() => void verifyEditTransaction()}
+                onSave={() => void saveEditTransaction()}
+                onClear={() => { setEditProposal(null); setEditTransaction(null); setEditError(''); }}
+                onBack={() => setAiView('chat')}
+              />
+            )}
             <div className="messages" id="messages" ref={messagesRef} onClick={(event) => {
               const target = event.target as HTMLElement;
               const cite = target.closest('.cite[data-file]') as HTMLElement | null;
@@ -3204,6 +3617,7 @@ export default function App() {
           <div className="pop-label">模型来源</div>
           <button className="pop-item" type="button" data-provider="ollama" onClick={() => {
             setProvider('ollama');
+            setModel(PROVIDER_DEFAULTS.ollama);
             setProfileId('ollama');
             setSettingsProfileId('ollama');
             localStorage.setItem('startnight.provider', 'ollama');
@@ -3215,6 +3629,7 @@ export default function App() {
           </button>
           <button className="pop-item" type="button" data-provider="mock" onClick={() => {
             setProvider('mock');
+            setModel(PROVIDER_DEFAULTS.mock);
             setProfileId('mock');
             setSettingsProfileId('mock');
             localStorage.setItem('startnight.provider', 'mock');

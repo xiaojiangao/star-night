@@ -21,7 +21,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 281 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 283 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -390,6 +390,21 @@ EditProposal（不可变）
 - API：`/api/documents/proposals`、`/review`、`/apply`、`/edit-transactions/verify`、`/save`。
 
 尚未实现：编辑器 UI、完整 Diff 可视化、多文件提案、实际模型生成操作、Task Workspace/Handoff、Office 适配器。
+
+### 2.10 M4 Workspace Editing UI
+
+已实现：
+
+- `WorkspaceEditor`：文本/Markdown/JSON/XML/CSV/代码编辑区，行号、选区、保存、后端撤销/重做、dirty/版本状态。
+- `EditReviewPanel`：AI 修改指令、选区/版本上下文、逐项 Diff、接受/拒绝、全部接受/拒绝、Apply → Verify → Save 状态。
+- 编辑器所有读写走 `DocumentService`；AI 提案走 M3 Proposal/Review/Apply/Verify/Save API。
+- 未保存关闭保护；多标签切换清空跨文档提案；编辑器与预览切换。
+- 真实浏览器 + Ollama `qwen3:30b-a3b` UI smoke：生成 1 个提案、接受、应用、独立验证、保存，文件变为 `ALPHA
+beta
+`，版本 2。
+- 证据：`R1_EVIDENCE_20261114/06_R1_1/M4_EDITOR_20261115/`。
+
+尚未实现：Office/PDF/图片编辑、完整 Task Workspace、多文件并排、布局持久化、云模型 L2 编辑确认 UI。
 
 ## 3. 数据模型
 
@@ -2578,7 +2593,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，281 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，283 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2592,7 +2607,8 @@ interface Capability {
 | Workspace Document Model（M1 子集） | ✅ 核心 | `document-service.js`、迁移 31、`tests/document-core.test.mjs`；仅身份/版本/会话/快照/API |
 | M3 EditService | ✅ 后端 | `edit-service.js`、迁移 33；Proposal 不可变、逐项审阅、工作副本、独立验证、Save API |
 | DocumentService | 🟡 M1+M2 核心 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；无 UI |
-| EditorAdapter | ⛔ | 未实现 |
+| M4 Editor UI | ✅ 文本范围 | `WorkspaceEditor`/`EditReviewPanel`；浏览器+Ollama 真实 smoke；Office/PDF/图片未接 |
+| EditorAdapter | ⛔ | 未实现；当前仅文本适配 |
 | 编辑事务 / Diff / 版本 / 撤销 | ⛔ | 未实现 |
 
 ### 14.2 文件与预览
@@ -2680,6 +2696,6 @@ interface Capability {
 3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
 4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 281 项测试不回归。
+6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 283 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

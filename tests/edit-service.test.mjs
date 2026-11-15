@@ -12,7 +12,7 @@ import test from 'node:test';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { DocumentService } from '../src/core/document-service.js';
-import { EditService } from '../src/core/edit-service.js';
+import { EditService, operationsFromModelResponse } from '../src/core/edit-service.js';
 import { startServer } from '../src/server.js';
 
 const roots = [];
@@ -42,6 +42,34 @@ function cleanup(root) {
 
 test.after(() => {
   for (const root of roots) cleanup(root);
+});
+
+test('model edit responses are converted to exact offsets only within the selection', () => {
+  const base = 'alpha\nbeta\ngamma\n';
+  const parsed = operationsFromModelResponse(
+    '```json\n{"rationale":"uppercase beta","edits":[{"find":"beta","replace":"BETA","reason":"test"}]}\n```',
+    base,
+    { selection: { start: 6, end: 10 } },
+  );
+  assert.equal(parsed.rationale, 'uppercase beta');
+  assert.equal(parsed.operations[0].start, 6);
+  assert.equal(parsed.operations[0].before, 'beta');
+  assert.equal(parsed.operations[0].after, 'BETA');
+  assert.throws(
+    () => operationsFromModelResponse(
+      '{"edits":[{"find":"alpha","replace":"A"}]}',
+      base,
+      { selection: { start: 6, end: 10 } },
+    ),
+    (error) => error.code === 'MODEL_UPDATE_NOT_FOUND',
+  );
+  assert.throws(
+    () => operationsFromModelResponse(
+      '{"edits":[{"find":"a","replace":"A"}]}',
+      'aa\n',
+    ),
+    (error) => error.code === 'MODEL_UPDATE_AMBIGUOUS',
+  );
 });
 
 test('proposal is immutable and partial review applies only accepted operations', () => {

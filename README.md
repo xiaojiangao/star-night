@@ -1,7 +1,7 @@
 # StartNight
 
 > **产品方向（2026-11-15）**：StartNight 定位为 **Personal AI Workspace · 万能 AI Agent 工作台**。统一工作台要覆盖“文件 → 记忆 → Agent → 任务”，并支持“打开 → 理解 → 修改 → 验证 → 保存”的编辑闭环。产品愿景见 [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md)，需求见 [`docs/PRD.md`](docs/PRD.md)，技术设计见 [`docs/TECH_DESIGN.md`](docs/TECH_DESIGN.md)。  
-> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**文档编辑、版本、Diff、Office 编辑器尚未实现**。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
+> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
 
 本地优先、证据优先、模型无关、可扩展、用户掌控的 AI 工作台。以文件为工作落点，以证据链为信任层，以 Agent 与任务队列为执行层；AI 修改必须可预览、可审批、可撤销、可恢复。
 
@@ -9,7 +9,7 @@
 
 - **产品设计文档**：愿景、PRD、技术设计、Kernel First 架构、知识库架构、竞品分析与验收矩阵。
 - **可点击交互原型**：纯静态 HTML/JS，覆盖读、问、做、记的既有交互；编辑工作台仍待实现。
-- **M0 产品化基线**：Node 24 + 内置 SQLite FTS5 + Ollama/Mock + React 工作台 + Electron 外壳。已落地索引、问答、引用核验、Trace、Memory、单 Agent、任务、同步、备份与 NSIS 更新；文件预览仍为只读，尚未实现文档编辑与版本闭环。
+- **M0 产品化基线**：Node 24 + 内置 SQLite FTS5 + Ollama/Mock + React 工作台 + Electron 外壳。已落地索引、问答、引用核验、Trace、Memory、单 Agent、任务、同步、备份与 NSIS 更新；文本/Markdown/JSON/XML/CSV/代码已可编辑、AI 提案、逐项审阅、验证并保存；Office/PDF/图片编辑尚未实现。
 
 ## 快速开始
 
@@ -98,7 +98,7 @@ open prototype/index.html
 
 ### 工作台外壳
 
-- 按 `prototype/` 与 PRD §7.4 的当前实现：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签只读预览、右侧对话（上下文 chips / 引用 / 证据包）、底部状态栏。目标四区编辑工作台尚未实现。
+- 按 `prototype/` 与 PRD §7.4 的当前实现：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签预览/文本编辑器、右侧对话/修改审阅（上下文 chips / 引用 / 证据包）、底部状态栏。目标四区编辑工作台尚未实现。
 - 任务抽屉展示后台索引进度与最近 Run；命令面板（`Ctrl K` / `Ctrl P`）可打开文件、执行命令，或搜索全项目正文并跳到引用位置。
 - 打开项目对话框会记住最近 8 个项目，可一键切换或从列表移除。
 - 「未找到」时会给出可操作建议：换关键词、改为项目范围重试、更新索引。

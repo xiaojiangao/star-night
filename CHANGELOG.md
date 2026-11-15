@@ -17,6 +17,7 @@ All notable changes to StartNight are documented in this file.
 - Docking（通用 HTTP 工具 / Agent）、受控自进化、任务、待办、提醒、审计与 Kill switch。
 - 数据库备份 / 校验 / 恢复到新目录；恢复失败与迁移失败自动回滚。
 - Document Core（M1）：稳定 documentId、文档版本号与内容 Hash 分离、DocumentSession、内容寻址快照、路径改绑、工作区权限与 `documents/*` API。
+- M4 文本编辑工作区：WorkspaceEditor（行号/选区/保存/撤销/重做/dirty/关闭保护）、EditReviewPanel（AI 指令、Diff 逐项接受拒绝、Apply/Verify/Save）、AI 提案生成端点（模型只给 find/replace，服务端精确定位原文）、多标签编辑器与预览切换。
 - M3 AI 编辑事务后端：不可变 EditProposal、逐项审阅、部分接受、受控工作副本、独立 Verify（JSON/XML/CSV/JS 语法与证据时效）、显式 Save、幂等/恢复；尚无编辑器 UI/Diff 可视化/Task Workspace。
 - 文本编辑核心（M2）：保留 UTF-8 BOM/UTF-16、CRLF/LF、末尾换行；乐观版本校验、外部修改拒绝、temp+fsync+原子替换保存、会话内撤销/重做；尚无编辑器 UI/Diff/AI 提案。
 - 产品方向更新为 Personal AI Workspace / 万能 AI Agent 工作台；新增 `docs/PRODUCT_VISION.md`，重写 PRD/TECH_DESIGN 的定位、能力盘点与 Workspace Document Model/EditorAdapter/AI 编辑协议设计；明确当前代码尚无编辑/版本闭环。

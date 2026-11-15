@@ -11,6 +11,7 @@ const REQUIRED_DOCS = [
   'README.md',
   'docs/PRODUCT_VISION.md',
   'docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md',
+  'docs/M4_EDITOR_REPORT.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',

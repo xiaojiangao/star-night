@@ -28,7 +28,7 @@ import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
-import { EditError, createEditService } from './core/edit-service.js';
+import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
@@ -2780,6 +2780,11 @@ function editErrorToHttp(err) {
     OPERATION_STALE: 409,
     OPERATIONS_REQUIRED: 400,
     RATIONALE_REQUIRED: 400,
+    MODEL_UPDATE_INVALID: 422,
+    MODEL_UPDATE_EMPTY: 422,
+    MODEL_UPDATE_TOO_LARGE: 422,
+    MODEL_UPDATE_NOT_FOUND: 409,
+    MODEL_UPDATE_AMBIGUOUS: 409,
     NO_ACCEPTED_OPERATIONS: 409,
     VERSION_CONFLICT: 409,
     SESSION_STALE: 409,
@@ -2799,6 +2804,85 @@ function editServiceFor(root, project) {
     projectId: project.projectId,
     root,
   });
+}
+
+async function handleProposalGenerate(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const instruction = String(body.instruction ?? '').trim();
+  if (!instruction) throw new HttpError(400, '缺少修改指令。');
+  const project = projects.acquire(root);
+  try {
+    const edit = editServiceFor(root, project);
+    const session = edit.docs.read(body.sessionId);
+    if (session.stale) throw new EditError('SESSION_STALE', '文档版本已变化，请重新打开后再生成提案。');
+    if (!session.format.isText || session.content == null) {
+      throw new EditError('UNSUPPORTED_FORMAT', 'M4 只对文本文件生成编辑提案。');
+    }
+    const selection = body.selection && Number.isInteger(body.selection.start)
+      ? {
+        start: body.selection.start,
+        end: body.selection.end,
+        text: session.content.slice(body.selection.start, body.selection.end),
+      }
+      : null;
+    const route = routeFor(body);
+    const { client } = modelRouter.create(route);
+    const system = [
+      '你是 StartNight 的文档编辑助手。',
+      '只返回一个 JSON 对象，不要 Markdown 代码围栏，不要解释 JSON 之外的内容。',
+      '格式：{"rationale":"修改理由","edits":[{"find":"原文中精确存在的一段","replace":"替换文本","reason":"此项理由"}]}。',
+      'find 必须逐字出现在给定选区或文件中；不要编造原文；不要输出整篇文件；尽量少改。',
+    ].join('\n');
+    const user = [
+      `文件：${session.document.relPath}`,
+      `基础版本：${session.baseVersion.id}`,
+      selection
+        ? `当前选区（必须优先在选区内修改）：\n${selection.text}`
+        : '当前没有选区，可修改全文中的明确片段。',
+      `用户指令：${instruction}`,
+      '文件内容：',
+      session.content.slice(0, 120_000),
+    ].join('\n\n');
+    let parsed = null;
+    let lastParseError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const generated = await client.generate({
+        question: instruction,
+        evidence: [],
+        prompt: { system, user },
+      });
+      try {
+        parsed = operationsFromModelResponse(generated.text, session.content, { selection });
+        break;
+      } catch (error) {
+        lastParseError = error;
+        if (!(error instanceof EditError) || !['MODEL_UPDATE_INVALID', 'MODEL_UPDATE_EMPTY'].includes(error.code)) {
+          throw error;
+        }
+      }
+    }
+    if (!parsed) {
+      throw lastParseError ?? new EditError('MODEL_UPDATE_INVALID', '模型没有返回可用的修改方案。');
+    }
+    const proposal = await project.writes.interactive(() => edit.createProposal({
+      sessionId: body.sessionId,
+      taskId: body.taskId ?? null,
+      workPackageId: body.workPackageId ?? null,
+      operations: parsed.operations,
+      rationale: parsed.rationale,
+      evidenceRefs: body.evidenceRefs ?? [],
+      verificationPlan: body.verificationPlan ?? null,
+      createdBy: 'agent',
+    }));
+    return sendJson(res, 200, { root, proposal });
+  } catch (err) {
+    if (err instanceof EditError) throw editErrorToHttp(err);
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
 }
 
 async function handleProposalCreate(url, req, res) {
@@ -3410,6 +3494,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/file') {
     return handleFile(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/proposals/generate') {
+    return handleProposalGenerate(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals') {
     return handleProposalCreate(url, req, res);

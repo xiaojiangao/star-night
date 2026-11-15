@@ -305,6 +305,65 @@ function runFormatChecks({ document, text, checks }) {
   return results;
 }
 
+function parseJsonObject(text) {
+  const raw = String(text ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new EditError('MODEL_UPDATE_INVALID', '模型没有返回 JSON 修改方案。');
+  try {
+    return JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    throw new EditError('MODEL_UPDATE_INVALID', '模型返回的修改方案不是合法 JSON。');
+  }
+}
+
+/**
+ * Convert a model's { rationale, edits:[{find, replace}] } response into
+ * offset-based operations. The model never supplies offsets directly; the
+ * server locates each exact `find` within the selected range (or a unique
+ * occurrence in the file) so a hallucinated offset cannot target wrong text.
+ */
+export function operationsFromModelResponse(responseText, baseText, {
+  selection = null,
+  maxEdits = 20,
+} = {}) {
+  const parsed = parseJsonObject(responseText);
+  const edits = Array.isArray(parsed.edits) ? parsed.edits : parsed.operations;
+  if (!Array.isArray(edits) || !edits.length) {
+    throw new EditError('MODEL_UPDATE_EMPTY', '模型没有提出可审阅的修改项。');
+  }
+  if (edits.length > maxEdits) {
+    throw new EditError('MODEL_UPDATE_TOO_LARGE', `修改项超过 ${maxEdits} 个。`);
+  }
+  const searchStart = Number.isInteger(selection?.start) ? selection.start : 0;
+  const searchEnd = Number.isInteger(selection?.end) ? selection.end : baseText.length;
+  const operations = [];
+  for (const edit of edits) {
+    const find = String(edit?.find ?? edit?.before ?? '');
+    const replace = String(edit?.replace ?? edit?.after ?? '');
+    if (!find) throw new EditError('MODEL_UPDATE_INVALID', '修改项缺少 find 原文。');
+    const scope = baseText.slice(searchStart, searchEnd);
+    const first = scope.indexOf(find);
+    if (first < 0) throw new EditError('MODEL_UPDATE_NOT_FOUND', `修改原文不在当前选区/文件中：${find.slice(0, 80)}`);
+    if (scope.indexOf(find, first + 1) >= 0) {
+      throw new EditError('MODEL_UPDATE_AMBIGUOUS', `修改原文出现多次，需要更精确的选区：${find.slice(0, 80)}`);
+    }
+    const start = searchStart + first;
+    operations.push({
+      op: replace ? 'replace_text' : 'delete_text',
+      start,
+      end: start + find.length,
+      before: find,
+      after: replace,
+      metadata: { source: 'agent', reason: edit.reason ?? null },
+    });
+  }
+  return {
+    rationale: String(parsed.rationale ?? parsed.summary ?? 'AI 修改提案'),
+    operations,
+  };
+}
+
 /**
  * M3 edit transaction service. Proposals are immutable; review is per
  * operation; apply produces a working copy; verify is independent; save is a

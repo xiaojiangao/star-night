@@ -1725,3 +1725,134 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
     scroll-behavior: auto !important;
   }
 }
+
+/* ── M4 Workspace Editing ───────────────────────────────────────────── */
+.workspace-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-1, #0e1117);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-soft, #2a2f3a);
+  background: var(--bg-2, #141821);
+}
+.editor-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.editor-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-state { font-size: 11px; padding: 2px 7px; border-radius: 999px; }
+.editor-state.dirty { color: #f5a65b; background: rgba(245,166,91,.12); }
+.editor-state.saved { color: var(--text-3); background: rgba(255,255,255,.05); }
+.editor-version { font-size: 11px; color: var(--text-3); }
+.editor-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.editor-actions .btn-ghost.sm, .editor-actions .btn-primary.sm { padding: 5px 9px; font-size: 12px; }
+.editor-body { flex: 1; min-height: 0; display: flex; overflow: hidden; background: #0b0f16; }
+.editor-gutter {
+  width: 52px;
+  flex: 0 0 52px;
+  overflow: hidden;
+  padding: 12px 8px 12px 0;
+  text-align: right;
+  color: #596273;
+  font: 12px/1.65 "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  user-select: none;
+  border-right: 1px solid rgba(255,255,255,.06);
+  background: rgba(255,255,255,.02);
+}
+.editor-textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 12px 16px;
+  background: transparent;
+  color: #d8dee9;
+  caret-color: #8b7cff;
+  font: 13px/1.65 "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  white-space: pre;
+  tab-size: 2;
+}
+.editor-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text-3);
+  border-top: 1px solid var(--border-soft, #2a2f3a);
+}
+.editor-loading { padding: 24px; color: var(--text-3); }
+.editor-error, .edit-warning.error {
+  margin: 10px 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(245,90,90,.35);
+  background: rgba(245,90,90,.08);
+  color: #ff9a9a;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.chat-panel.edit-view .messages,
+.chat-panel.edit-view .composer-wrap { display: none; }
+.chat-panel.edit-view .edit-panel { display: flex; }
+.edit-panel {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow: auto;
+}
+.edit-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.edit-panel-head strong { display: block; }
+.edit-panel-head small { color: var(--text-3); font-size: 11px; }
+.edit-context { display: flex; flex-wrap: wrap; gap: 6px; }
+.edit-context .chip.warn { color: #f5a65b; border-color: rgba(245,166,91,.3); }
+.edit-warning {
+  padding: 8px 10px; border-radius: 7px; color: #f5c27a;
+  background: rgba(245,166,91,.08); border: 1px solid rgba(245,166,91,.22);
+  font-size: 12px;
+}
+.edit-instruction {
+  width: 100%; resize: vertical; min-height: 72px;
+  border: 1px solid var(--border-soft, #2a2f3a); border-radius: 8px;
+  background: rgba(255,255,255,.035); color: var(--text-1);
+  padding: 9px 10px; font: inherit;
+}
+.edit-actions { display: flex; gap: 8px; align-items: center; }
+.edit-empty { color: var(--text-3); font-size: 13px; line-height: 1.6; }
+.edit-proposal { border: 1px solid var(--border-soft, #2a2f3a); border-radius: 9px; overflow: hidden; }
+.edit-proposal-head { display: flex; justify-content: space-between; gap: 8px; padding: 9px 11px; background: rgba(255,255,255,.035); }
+.proposal-status { font-size: 11px; color: var(--text-3); }
+.proposal-status.applied, .proposal-status.verified { color: #6fd6b0; }
+.edit-rationale { margin: 0; padding: 9px 11px; color: var(--text-2); font-size: 12px; border-bottom: 1px solid var(--border-soft, #2a2f3a); }
+.edit-proposal-actions { display: flex; align-items: center; gap: 8px; padding: 8px 11px; flex-wrap: wrap; }
+.edit-count { margin-left: auto; color: var(--text-3); font-size: 11px; }
+.edit-items { display: flex; flex-direction: column; gap: 1px; background: var(--border-soft, #2a2f3a); }
+.edit-item { padding: 8px 11px; background: var(--bg-1, #0e1117); }
+.edit-item.accepted { border-left: 3px solid #6fd6b0; }
+.edit-item.rejected { border-left: 3px solid #f56b6b; opacity: .72; }
+.edit-item-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-bottom: 5px; }
+.review-state.accepted { color: #6fd6b0; }
+.review-state.rejected { color: #f56b6b; }
+.edit-diff { display: flex; flex-direction: column; gap: 4px; }
+.diff-before, .diff-after { display: flex; gap: 6px; align-items: flex-start; font-size: 11px; }
+.diff-before > span { color: #f56b6b; }
+.diff-after > span { color: #6fd6b0; }
+.edit-diff pre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--text-2); font: 11px/1.5 "Cascadia Code", Consolas, monospace; }
+.edit-item-actions { display: flex; gap: 6px; margin-top: 6px; }
+.edit-transaction-actions { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-top: 1px solid var(--border-soft, #2a2f3a); flex-wrap: wrap; }
+.transaction-state { font-size: 11px; color: var(--text-3); }
+.transaction-state.verified { color: #6fd6b0; }
+.verification-box { padding: 9px 11px; border-top: 1px solid var(--border-soft, #2a2f3a); font-size: 12px; }
+.verification-box ul { margin: 6px 0 0; padding-left: 16px; }
+.verification-box li.ok { color: #6fd6b0; }
+.verification-box li.fail { color: #f56b6b; }
