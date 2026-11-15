@@ -13,6 +13,7 @@ const REQUIRED_DOCS = [
   'docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md',
   'docs/M4_EDITOR_REPORT.md',
   'docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md',
+  'docs/M5_BATCH_C_GAP_REPORT.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
@@ -88,6 +89,19 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     '写操作 Runtime/M5.3 未实现',
   ]) {
     assert.ok(m5.includes(s), `M5 设计缺少「${s}」`);
+  }
+
+  const gap = read('docs/M5_BATCH_C_GAP_REPORT.md');
+  for (const s of [
+    'execution_approvals',
+    'Review Acceptance',
+    'document_save_receipts',
+    'EditService.recover',
+    '多文件',
+    '未修改 `src/`',
+    '65e61f9',
+  ]) {
+    assert.ok(gap.includes(s), `Batch C 差异报告缺少「${s}」`);
   }
 });
 
