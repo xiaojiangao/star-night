@@ -1,14 +1,15 @@
 # StartNight
 
-> **v0.1 功能冻结（2026-11-14）**：不再新增功能，只做契约对齐、真实环境验证与发布工程。默认行为见 [`docs/V0_1_FREEZE.md`](docs/V0_1_FREEZE.md)，逐项发布门禁见 [`docs/V0_1_RELEASE_CHECKLIST.md`](docs/V0_1_RELEASE_CHECKLIST.md)，R1.1 分批修复计划见 [`docs/V0_1_R1_1_PLAN.md`](docs/V0_1_R1_1_PLAN.md)，数据库备份/恢复设计见 [`docs/V0_1_BACKUP_DESIGN.md`](docs/V0_1_BACKUP_DESIGN.md)，安装、自签名信任与更新包校验见 [`docs/V0_1_INSTALL_AND_TRUST.md`](docs/V0_1_INSTALL_AND_TRUST.md)，文件发现与证据有效性 P0 修复见 [`docs/FILE_DISCOVERY_FIX_REPORT.md`](docs/FILE_DISCOVERY_FIX_REPORT.md)，Router/工具/证据闭环见 [`docs/R1_1_ROUTER_FIX_REPORT.md`](docs/R1_1_ROUTER_FIX_REPORT.md)，Scope 与文件存在性语义见 [`docs/R1_1_SCOPE_FIX_REPORT.md`](docs/R1_1_SCOPE_FIX_REPORT.md)，会话级消歧见 [`docs/R1_1_ROUTER_004_FIX_REPORT.md`](docs/R1_1_ROUTER_004_FIX_REPORT.md)，文件打开与筛选见 [`docs/R1_1_ROUTER_005_FIX_REPORT.md`](docs/R1_1_ROUTER_005_FIX_REPORT.md)，会话最近打开见 [`docs/R1_1_ROUTER_006_FIX_REPORT.md`](docs/R1_1_ROUTER_006_FIX_REPORT.md)，默认项目与最近项目历史见 [`docs/PROJECT_HISTORY_AND_DEFAULT_FIX_REPORT.md`](docs/PROJECT_HISTORY_AND_DEFAULT_FIX_REPORT.md)，文件搜索结果指代见 [`docs/R1_1_ROUTER_007_FIX_REPORT.md`](docs/R1_1_ROUTER_007_FIX_REPORT.md)，连续对话测试设计见 [`docs/R1_1_CONVERSATION_TEST_DESIGN.md`](docs/R1_1_CONVERSATION_TEST_DESIGN.md)，Kernel 记忆架构 ADR 见 [`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`](docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md)，多格式摄取 ADR 见 [`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`](docs/adr/ADR-002-MULTIFORMAT-INGESTION.md)，B3 更新事务设计见 [`docs/R1_1_B3_UPDATE_TRANSACTION_DESIGN.md`](docs/R1_1_B3_UPDATE_TRANSACTION_DESIGN.md)，B3 真实 NSIS 更新/回滚/故障注入证据见 [`docs/B3_NSIS_E2E_REPORT.md`](docs/B3_NSIS_E2E_REPORT.md)。README 中 M0-A 时期的历史段落以冻结文档为准。
+> **产品方向（2026-11-15）**：StartNight 定位为 **Personal AI Workspace · 万能 AI Agent 工作台**。统一工作台要覆盖“文件 → 记忆 → Agent → 任务”，并支持“打开 → 理解 → 修改 → 验证 → 保存”的编辑闭环。产品愿景见 [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md)，需求见 [`docs/PRD.md`](docs/PRD.md)，技术设计见 [`docs/TECH_DESIGN.md`](docs/TECH_DESIGN.md)。  
+> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**文档编辑、版本、Diff、Office 编辑器尚未实现**。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
 
-本地优先、证据优先的 AI 工作台。以「文件 / 项目」为上下文，以「证据链」为信任层，以「任务队列」为执行层，把读资料、问问题、派任务放进同一个窗口。先读懂，再回答，最后才动手；结果可以全量或选择性地带到另一台电脑。
+本地优先、证据优先、模型无关、可扩展、用户掌控的 AI 工作台。以文件为工作落点，以证据链为信任层，以 Agent 与任务队列为执行层；AI 修改必须可预览、可审批、可撤销、可恢复。
 
 当前仓库包含三部分：
 
-- **产品设计文档**：PRD、技术设计、内核架构、知识库架构、竞品分析与验收矩阵。
-- **可点击交互原型**：纯静态 HTML/JS，覆盖读、问、做、记的主要交互。
-- **M0-A 最小运行时**：Node 24 + 内置 SQLite FTS5 + Ollama/Mock + 本地 Web 工作台。外壳按 PRD §5.1 与 `prototype/` 还原为「标题栏 + 图标栏 + 文件树 + 多标签预览 + 对话 + 状态栏 + 任务抽屉」，真实索引文件、真实调用本机模型、逐字核验引用、把 Run/Step/Citation 写入 Trace。已落地 ToolGateway、ContextManager、ModelRouter、KnowledgeService 四个显式契约，以及 Memory 内核与单 Agent 执行路径；尚未包含 Electron 打包、向量检索、Office/OCR 与完整知识库。
+- **产品设计文档**：愿景、PRD、技术设计、Kernel First 架构、知识库架构、竞品分析与验收矩阵。
+- **可点击交互原型**：纯静态 HTML/JS，覆盖读、问、做、记的既有交互；编辑工作台仍待实现。
+- **M0 产品化基线**：Node 24 + 内置 SQLite FTS5 + Ollama/Mock + React 工作台 + Electron 外壳。已落地索引、问答、引用核验、Trace、Memory、单 Agent、任务、同步、备份与 NSIS 更新；文件预览仍为只读，尚未实现文档编辑与版本闭环。
 
 ## 快速开始
 
@@ -97,7 +98,7 @@ open prototype/index.html
 
 ### 工作台外壳
 
-- 按 PRD §5.1 与 `prototype/` 还原：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签预览、右侧对话（上下文 chips / 引用 / 证据包）、底部状态栏。
+- 按 `prototype/` 与 PRD §7.4 的当前实现：标题栏、图标栏、项目侧栏（文件树 / 索引卡 / 项目规则）、中部多标签只读预览、右侧对话（上下文 chips / 引用 / 证据包）、底部状态栏。目标四区编辑工作台尚未实现。
 - 任务抽屉展示后台索引进度与最近 Run；命令面板（`Ctrl K` / `Ctrl P`）可打开文件、执行命令，或搜索全项目正文并跳到引用位置。
 - 打开项目对话框会记住最近 8 个项目，可一键切换或从列表移除。
 - 「未找到」时会给出可操作建议：换关键词、改为项目范围重试、更新索引。

@@ -9,6 +9,7 @@ const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 
 const REQUIRED_DOCS = [
   'README.md',
+  'docs/PRODUCT_VISION.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
@@ -25,6 +26,38 @@ const REQUIRED_DOCS = [
 test('文档集合完整', () => {
   for (const rel of REQUIRED_DOCS) {
     assert.ok(existsSync(path.join(root, rel)), `缺少 ${rel}`);
+  }
+});
+
+test('产品愿景覆盖六个系统、编辑闭环与状态边界', () => {
+  const vision = read('docs/PRODUCT_VISION.md');
+  const required = [
+    '万能 AI Agent 工作台',
+    '文件工作空间',
+    'AI 理解与记忆',
+    'Agent Runtime',
+    '多 Agent 协作',
+    '任务中心',
+    '工具与扩展',
+    'Workspace Document Model',
+    'AI 编辑协议',
+    'AI 默认不能静默覆盖用户文件',
+    '尚未完成编辑闭环',
+    '⛔',
+  ];
+  for (const s of required) {
+    assert.ok(vision.includes(s), `PRODUCT_VISION 缺少「${s}」`);
+  }
+});
+
+test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
+  const prd = read('docs/PRD.md');
+  const tech = read('docs/TECH_DESIGN.md');
+  for (const s of ['打开文件 → 理解 → 修改 → 验证 → 保存', 'AI 编辑提案与 Diff', '文件编辑（TXT/MD/JSON/CSV/代码）', '⛔']) {
+    assert.ok(prd.includes(s), `PRD 缺少编辑设计「${s}」`);
+  }
+  for (const s of ['Workspace Document Model', 'DocumentService', 'EditorAdapter', 'EditProposal', 'document_versions', 'edit_transactions', '任何应用写入必须带']) {
+    assert.ok(tech.includes(s), `TECH_DESIGN 缺少编辑设计「${s}」`);
   }
 });
 

@@ -1,209 +1,344 @@
 # StartNight 技术设计文档
 
-> 版本：v0.1 · 2026-11-13
-> 关联文档：[PRD](./PRD.md) · 交互原型：`prototype/index.html`
+> 版本：v0.2 · 2026-11-15  
+> 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
+> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线；文档编辑、版本、编辑器适配器尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 
 ---
 
-## 1. 技术选型
+## 1. 技术选型与现状
 
-| 层 | 选型 | 理由 |
+### 1.1 已落地技术栈
+
+| 层 | 当前实现 | 说明 |
 |---|---|---|
-| 桌面壳 | Electron 33+ | 预览生态成熟（PDF/Office/音视频/HTML），Node 侧解析与索引方便；Windows 首发 |
-| 前端 | React 18 + TypeScript + Vite | 组件化、生态成熟、与原型结构一致 |
-| 状态 | Zustand + TanStack Query | 轻量本地状态；索引/任务等异步数据缓存 |
-| 样式 | CSS Variables + CSS Modules | 主题切换简单，避免重型依赖；后续可换 Tailwind |
-| 编辑器 | CodeMirror 6 | 代码查看/小编辑、diff 视图；按需加载 |
-| 数据库 | SQLite（better-sqlite3） | 单文件、事务、FTS5、易备份 |
-| 向量 | sqlite-vec | 与 SQLite 同进程，免额外服务 |
-| 分词 | jieba-wasm / nodejieba | 中文检索；英文用 SQLite unicode61 |
-| 嵌入 | 本地 ONNX（bge-m3 / bge-small-zh）或 Provider API | 隐私与成本可控 |
-| 解析 | JS 库 + Python sidecar | 高频格式用 JS；复杂格式用 markitdown/unstructured |
-| 任务队列 | 自研 SQLite 队列 + worker_threads | 免 Redis；持久化、可恢复 |
-| 打包 | electron-builder + electron-updater | Windows NSIS；后续 dmg/AppImage |
-| 测试 | Vitest + Playwright | 单测 + 端到端（Electron） |
+| 桌面壳 | Electron 45.3.2 | Windows 首发；contextIsolation + sandbox；typed preload |
+| 前端 | React 19 + TypeScript + Vite 8 | 三栏工作台 + 对话 + 任务抽屉 |
+| 状态 | React state + localStorage | **未使用** Zustand / TanStack Query；复杂状态仍在 App.tsx |
+| 样式 | CSS Variables + 单一样式表 | 主题切换；无 CSS Modules/Tailwind |
+| 数据库 | Node 24 `node:sqlite` `DatabaseSync` | 单文件 SQLite、WAL、FTS5；无 better-sqlite3 |
+| 检索 | SQLite FTS5 BM25 + CJK bigram | 可选 embedding；hash 默认 |
+| 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
+| 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
+| 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
+| 测试 | Node test runner | 264 项测试；无 Vitest/Playwright 依赖 |
+| 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
-### 1.1 为什么不用 Tauri
+> 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
 
-Tauri 体积更小，但全格式预览、Office 解析、文档渲染、Python sidecar 管理需要更多自研轮子。v1 的目标是尽快验证“读—问—做”闭环，Electron 的综合成本更低。索引与解析全部在 worker / sidecar 中完成，主进程保持轻量；后续若体积成为问题，可把 UI 层迁移到 Tauri，服务层复用。
+### 1.2 编辑能力候选
+
+| 能力 | 候选 | 状态 |
+|---|---|---|
+| 文本/代码编辑器 | CodeMirror 6 | ⛔ 未安装；新 v0.1 首选 |
+| Markdown 预览/编辑 | 自研轻量渲染 + CodeMirror | ✅ 预览；⛔ 编辑 |
+| Office 文档编辑 | ONLYOFFICE / Collabora / 其他 | 🧪 待许可证、离线、嵌入、商业分发评估 |
+| PDF 编辑 | PDF.js 预览 + 独立编辑组件 | ✅ 预览；⛔ 编辑 |
+| 图片编辑 | 浏览器 Canvas / 原生组件 | ⛔ |
+| 表格编辑 | 轻量表格组件 / Office 引擎 | ⛔ |
+
+### 1.3 为什么不是 Tauri（当前决定不变）
+
+全格式预览、Office 嵌入、文件系统、SQLite、更新器在 Electron 上综合成本更低。未来若体积成为问题，Renderer 与服务层可迁移；Kernel Contracts 与 EditorAdapters 不绑定 Electron。
 
 ---
 
-## 2. 进程与模块架构
+## 2. 架构总览
 
-```
+### 2.1 进程与模块
+
+```text
 ┌──────────────────────────────────────────────────────────────────┐
 │ Renderer (Chromium, sandbox)                                      │
-│  React UI · 预览渲染器 · 对话 · 任务/待办视图 · 命令面板          │
-│  仅通过 preload 暴露的 IPC 调用主进程，无 Node 权限               │
+│  文件工作区 · 编辑器/预览 · AI 面板 · 任务/验证 · Trace            │
+│  只通过 typed preload / HTTP loopback 调用主进程                   │
 └───────────────────────────┬──────────────────────────────────────┘
-                            │ contextBridge / typed IPC
+                            │
 ┌───────────────────────────┴──────────────────────────────────────┐
 │ Main Process (Node)                                               │
-│  Window · Menu · Tray · Notification · globalShortcut             │
-│  Kernel: MemoryService · AgentRuntime · MessageBus · Verifier     │
-│  Cross-cutting: JobScheduler · SyncService · ConcurrencyLimiter  │
-│  ProjectService · FileService · ChatService · TaskService         │
-│  ReminderService · SettingsService · ProviderService             │
-│  SQLite (WAL) · 迁移 · 备份                                       │
+│  Window / Menu / IPC / Update                                     │
+│  Kernel: Memory · AgentRuntime · MessageBus · Interaction · Verifier│
+│  Workspace: DocumentService · EditorAdapters · EditTransactions   │
+│  Services: Project · Index · Knowledge · Provider · Job · Sync    │
+│  ToolGateway · PolicyEngine · Ownership · Audit                   │
+│  SQLite (WAL, single writer) · Worker threads                     │
 └───────┬───────────────────┬───────────────────┬──────────────────┘
         │                   │                   │
 ┌───────┴────────┐  ┌───────┴────────┐  ┌───────┴──────────────────┐
-│ Index Workers  │  │ Task Workers   │  │ Python Sidecar            │
-│ 解析 · 分块     │  │ 批量总结/导出   │  │ markitdown / OCR / 表格   │
-│ 嵌入 · 写索引   │  │ 调用 Agent     │  │ 独立进程，受限目录        │
-└────────────────┘  └────────────────┘  └───────────────────────────┘
-        │                   │
-        └──────────┬────────┘
-                   ▼
-       Provider APIs (Claude / OpenAI 兼容 / Ollama)
+│ Index Workers  │  │ Task Workers   │  │ External Providers        │
+│ 解析/分块/嵌入  │  │ Agent/批处理    │  │ Ollama / OpenAI 兼容 / ... │
+└────────────────┘  └────────────────┘  └──────────────────────────┘
 ```
 
-### 2.1 目录结构（建议）
+依赖方向：
 
+```text
+UI
+  → Workspace Document API / Kernel Contracts
+  → DocumentService / ToolGateway / JobScheduler / SyncService
+  → SQLite / 文件系统 / Provider / Worker
 ```
-startnight/
-├─ electron/
-│  ├─ main.ts                 # 入口、窗口、生命周期
-│  ├─ preload.ts              # contextBridge API
-│  ├─ ipc/                    # 按领域注册 IPC
-│  ├─ kernel/                 # 内核契约：events / agent-runtime / memory-api / verify-api
-│  ├─ services/
-│  │  ├─ project.ts
-│  │  ├─ files.ts
-│  │  ├─ chat.ts
-│  │  ├─ index.ts
-│  │  ├─ tasks.ts
-│  │  ├─ scheduler.ts        # lane / 优先级 / 租约 / 背压
-│  │  ├─ memory.ts           # 记忆写入、去重、冲突、检索
-│  │  ├─ agents/             # supervisor / specialists / 消息总线 / 预算
-│  │  ├─ sync.ts             # oplog、设备游标、选择性同步、冲突
-│  │  ├─ evolution.ts        # 提案、评测、灰度、回滚
-│  │  ├─ security.ts         # 能力令牌、污点、出站策略、审计链
-│  │  ├─ reminders.ts
-│  │  └─ settings.ts
-│  ├─ providers/
-│  │  ├─ types.ts
-│  │  ├─ anthropic.ts
-│  │  ├─ openai-compatible.ts
-│  │  ├─ ollama.ts
-│  │  └─ router.ts
-│  ├─ indexing/
-│  │  ├─ walker.ts
-│  │  ├─ chunker.ts
-│  │  ├─ embed.ts
-│  │  └─ search.ts
-│  ├─ workers/
-│  │  ├─ index.worker.ts
-│  │  └─ task.worker.ts
-│  └─ sidecar/
-├─ src/                       # React renderer
-│  ├─ app/
-│  ├─ components/
-│  ├─ previewers/             # 按格式注册
-│  ├─ stores/
-│  └─ styles/
-├─ shared/                    # 主/渲染共享类型与常量
-├─ sidecar/                   # Python 解析服务
-└─ resources/
-```
+
+功能代码不得直接写 SQLite、直接改文件、直接调用 Provider，或让 Agent 直接操作编辑器私有 API。
 
 ### 2.2 内核与插件：先定骨架，再长功能
 
-这版设计把「架子」具体化为 **5 个内核 + 1 个执行边界 + 1 个知识库领域契约 + 2 条横切骨架 + 1 个路由契约**（v1.1 口径 + 知识库补充）。内核不是微服务，而是稳定契约、持久化事实与可观测事件；功能是插件，只能通过契约接入。执行边界是 **ToolGateway**，知识库领域契约是 **KnowledgeService**，横切骨架是**调度**与**同步**，路由契约是 **ModelRouter**。它们不直接面向用户，但所有内核都要经过。
+保留五个内核：
 
-| 内核 | 负责 | 必须稳定的契约 | 主要持久化 | 不负责 |
-|---|---|---|---|---|
-| **记忆内核** Memory | 工作 / 会话 / 项目 / 全局记忆；候选 → 去重 → 冲突 → 审批 → 过期 → 导出 | `MemoryService.remember / recall / forget / export`；scope、版本、来源 | `memories`、`memory_links`、`memory_events`、`memory_vectors` | 文件原文（在 `chunks`）、聊天全文 |
-| **Agent 运行时** AgentRuntime | 角色注册、任务图、单 / 多 Agent 执行、预算、取消、恢复 | `AgentRuntime.run / resume / cancel`；`RoleSpec`；`Budget` | `agent_runs`、`jobs`、`agent_blackboard` | UI 呈现、具体业务 Prompt |
-| **消息总线** MessageBus | 结构化消息、事件、handoff、challenge、污点传播、回放 | `MessageEnvelope` + intent schema registry；`publish / subscribe / replay` | `agent_messages`、`job_events`、`tool_calls` | 业务决策、模型调用 |
-| **交互内核** Interaction | 会话状态机、上下文装配、流式输出、引用与澄清卡片 | `ChatSession.send / stream / clarify`；`ContextBundle`；`CitationRef` | `messages`、`clarifications`、`sessions` | 具体预览器、任务业务 |
-| **验证内核** Verifier | `verify_spec`、独立验证、证据留存、完成门禁 | `Verifier.verify(job, spec) → VerificationResult` | `jobs.verification`、`job_events` | 生成回答、修复逻辑 |
+1. **Memory**：上下文归属、记忆候选、冲突、导出。
+2. **AgentRuntime**：Run/Step、模型调用、工具编排、验证、Trace。
+3. **MessageBus**：结构化消息、持久化、重放。
+4. **Interaction**：澄清、流式、停止、恢复、选区上下文。
+5. **Verifier**：引用、claim、来源、支持、完成门禁。
 
-**v1.1 补充的三个正式契约**
+横切骨架：
 
-| 契约 | 负责 | 不负责 |
-|---|---|---|
-| **ToolGateway** | 工具注册、schema 校验、执行入口授权、风险分级、审批、沙箱、污点、审计 | 业务决策、模型调用 |
-| **ContextManager** | 当前项目 / 文件 / 选区 / 意图 / 运行中任务 / 上次产出；快照与失效 | 长期记忆（归 Memory） |
-| **ModelRouter** | 本地 / 云端模型选择、隐私、预算、限流、降级 | Prompt 组装、工具执行 |
+- **JobScheduler / LaneScheduler / WriteScheduler**：并发、背压、恢复。
+- **SyncService / Ownership / Handoff**：同步、所有权、交接。
 
-> 三者都不改变“功能只能通过契约接入”的规则。ToolGateway 是执行边界，ContextManager 属于 Interaction，ModelRouter 是 AgentRuntime 下的基础设施契约。
+新增能力必须通过契约接入：
 
-**知识库领域契约：KnowledgeService（2026-11-14 补充，非内核）**
+- 文件编辑 → `DocumentService`，不直连编辑器。
+- 工具副作用 → `ToolGateway`。
+- 长期结论 → Memory 候选，不直接写事实。
+- 外部消息 → Interaction，不直接进 MessageBus。
+- 新格式 → EditorAdapter，不改 AgentRuntime。
 
-| 契约 | 负责 | 不负责 | 详设 |
+### 2.3 Workspace Document Model（新增核心抽象）
+
+#### 2.3.1 目标
+
+让 Agent、UI、任务、编辑器共享同一套文档语义：
+
+- 文件是什么、当前版本是什么；
+- 谁打开了什么、选区是什么；
+- 修改提案是什么、如何校验、如何应用；
+- 保存后版本、失败恢复、外部修改冲突如何处理。
+
+#### 2.3.2 核心对象
+
+```ts
+type DocumentId = string;
+type DocumentVersionId = string;
+type EditTransactionId = string;
+
+interface DocumentRef {
+  projectId: string;
+  relPath: string;
+  contentHash: string;
+  size: number;
+  mtime: number;
+  kind: 'text'|'markdown'|'code'|'table'|'pdf'|'docx'|'pptx'|'image'|'other';
+}
+
+interface DocumentSession {
+  id: string;
+  documentId: DocumentId;
+  baseVersion: DocumentVersionId;
+  mode: 'edit'|'read';
+  dirty: boolean;
+  externalChange?: ExternalChange;
+}
+
+interface DocumentSnapshot {
+  versionId: DocumentVersionId;
+  contentHash: string;
+  bytes?: Buffer;
+  source: 'disk'|'save'|'undo'|'external';
+  createdAt: number;
+}
+
+interface Selection {
+  kind: 'text'|'cells'|'pages'|'image';
+  locator: string;
+  text?: string;
+  contentHash: string;
+}
+
+interface EditOperation {
+  op: 'replace_text'|'insert_text'|'delete_text'|'set_cell'|'add_row'|'remove_row'|
+      'replace_slide'|'comment'|'move_page'|'image_edit';
+  target: string;
+  before?: string;
+  after?: string;
+  formula?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface EditProposal {
+  id: string;
+  documentId: DocumentId;
+  baseVersion: DocumentVersionId;
+  baseContentHash: string;
+  selection?: Selection;
+  operations: EditOperation[];
+  reasoning: string;
+  diff: DocumentDiff;
+  risk: 'low'|'medium'|'high';
+  requiresApproval: boolean;
+  validation: ValidationResult;
+  createdAt: number;
+  expiresAt: number;
+}
+
+interface EditTransaction {
+  id: EditTransactionId;
+  documentId: DocumentId;
+  proposalId?: string;
+  baseVersion: DocumentVersionId;
+  targetVersion: DocumentVersionId;
+  operations: EditOperation[];
+  appliedAt: number;
+  savedAt?: number;
+  status: 'proposed'|'approved'|'applied'|'saved'|'failed'|'rolled_back';
+}
+```
+
+#### 2.3.3 不变量
+
+1. 任何应用写入必须带 `baseVersion + baseContentHash`；版本过期必须重新提案。
+2. 同一文档同一时刻只有一个 `apply` 写入者；并发提案排队或冲突。
+3. 保存前必须生成新版本；保存后旧版本可恢复。
+4. `diff` 与 `applied operations` 必须可互相验证。
+5. 外部修改不静默覆盖；未保存 buffer 不丢失。
+6. 失败保存不得破坏磁盘原文件；先写临时文件/快照，再原子替换。
+7. 撤销是编辑历史操作；版本恢复是创建新版本，两者都留审计。
+
+### 2.4 DocumentService API
+
+```ts
+interface DocumentService {
+  open(input: { projectId; relPath; mode?: 'edit'|'read' }): Promise<DocumentSession>;
+  read(input: { sessionId; range?: Selection }): Promise<{ content; version; selection? }>;
+  snapshot(input: { sessionId }): Promise<DocumentSnapshot>;
+  propose(input: {
+    sessionId;
+    selection: Selection;
+    instruction: string;
+    provider?: string;
+    model?: string;
+    budget?: number;
+  }): Promise<EditProposal>;
+  validate(input: { proposalId }): Promise<ValidationResult>;
+  diff(input: { proposalId }): Promise<DocumentDiff>;
+  apply(input: { proposalId; acceptedOperations?: string[]; approvalToken?: string }): Promise<EditTransaction>;
+  save(input: { sessionId; transactionId?; expectedVersion?: string }): Promise<SaveReceipt>;
+  undo(input: { sessionId }): Promise<EditTransaction>;
+  redo(input: { sessionId }): Promise<EditTransaction>;
+  versions(input: { documentId }): Promise<DocumentVersionSummary[]>;
+  restore(input: { documentId; versionId }): Promise<DocumentVersionId>;
+  close(input: { sessionId }): Promise<void>;
+  onExternalChange(cb: (event: ExternalChange) => void): () => void;
+}
+```
+
+Agent 侧只暴露受控工具：
+
+| 工具 | 语义 |
+|---|---|
+| `document.read` | 读取当前版本/选区，只读 |
+| `document.search` | 在文档内检索，带 locator |
+| `document.propose_edit` | 生成结构化提案，不写盘 |
+| `document.apply_edit` | 需审批，应用提案 |
+| `document.verify_edit` | 独立验证 |
+| `document.save` | 需审批，原子保存 + 版本 |
+
+Agent 不得直接获得编辑器实例、DOM、文件句柄或底层 SQLite 写入权。
+
+### 2.5 EditorAdapter 协议
+
+```ts
+interface EditorAdapter {
+  kind: DocumentRef['kind'];
+  capabilities: {
+    open: boolean;
+    edit: boolean;
+    diff: boolean;
+    applyPatch: boolean;
+    save: boolean;
+    structure: boolean;
+    search: boolean;
+  };
+
+  load(ref: DocumentRef): Promise<DocumentSession>;
+  read(session: DocumentSession, range?: Selection): Promise<string | StructuredDocument>;
+  apply(operations: EditOperation[]): Promise<ApplyResult>;
+  diff(before: unknown, after: unknown): DocumentDiff;
+  save(session: DocumentSession, bytes?: Buffer): Promise<SaveReceipt>;
+  close(session: DocumentSession): Promise<void>;
+}
+```
+
+适配器实现：
+
+| kind | 当前 | 目标实现 | 备注 |
 |---|---|---|---|
-| **KnowledgeService** | 集合 / 源 / 文档 / 片段、入库解析、去重、版本、混合检索、证据包、引用解析、导出迁移 | 长期结论（归 Memory）、当前工作集（归 ContextManager）、执行副作用（归 ToolGateway） | `KNOWLEDGE_BASE_ARCHITECTURE.md` |
+| text/markdown/code | 只读渲染 | CodeMirror 6（首选） | 自有轻量编辑器 |
+| table (csv/tsv/xlsx) | 只读表格 | 轻量表格 + 后续 Office 引擎 | 公式/格式需引擎 |
+| docx | 未解析 | ONLYOFFICE/Collabora 适配器 | 许可证/离线/嵌入评估 |
+| pptx | 未解析 | Office 引擎 | 后置 |
+| pdf | PDF 文本页只读 | PDF.js + 注解/表单适配器 | 内容编辑后置 |
+| image | 未实现 | Canvas/图像组件 | OCR 作为工具 |
+| other | 文本兜底 | 系统打开/扩展适配器 | 不自动编辑 |
 
-**三层边界**：知识库是**事实源**（原文、片段、locator），记忆是**结论**（必须带 `chunkId` 引用），上下文是**工作集**（按次装配）。冲突时原文优先于记忆，新版本优先于旧版本。
+适配器边界：
 
-**默认策略**：个人集合不自动参与检索，用户显式勾选；本地索引 + 本地嵌入默认；L3 零出站；源文件默认不同步，只同步清单、文本与引用；插件/MCP 只能走 `search_knowledge`，不能直读知识库。
+- 不把 Office 引擎私有对象泄漏给 Agent；统一转换为 `EditOperation`/`DocumentDiff`。
+- 引擎升级不改变 DocumentService 合约。
+- 任何适配器必须支持取消、超时、错误码与版本校验。
 
-**M0-A 最小集**：项目文件夹作为唯一隐式集合；md / txt / 代码 / PDF / CSV；FTS5 + 本地向量；引用可回跳；资料无答案时明确“未找到”。个人/主题集合、OCR/转写、实体图谱从 M1/M2 起逐步引入。
+### 2.6 AI 编辑协议
 
-**两条横切骨架 + 交接扩展**
-
-| 骨架 | 负责 | 契约 | 持久化 |
-|---|---|---|---|
-| **调度** JobScheduler | lane、优先级、租约、fencing、背压、取消、恢复 | `enqueue / claim / heartbeat / complete / cancel` | `jobs`、`job_events` |
-| **同步** SyncService | 变更出站、设备游标、选择性同步、冲突、加密传输 | `export / import / status / select / revoke` | `sync_ops`、`sync_devices`、`sync_cursors`、`sync_conflicts` |
-| **交接** HandoffService | 换机 / 换设备 / 任务移交：briefing、所有权、fencing、审批重确认 | `prepare / export / inspect / accept / decline / release` | `handoffs`、`handoff_events`、`sync_ops` |
-
-> HandoffService 建立在 SyncService 的传输与加密之上，但不是普通同步：它转移所有权与责任，目标确认后才成为唯一活跃所有者。
-
-**边缘适配：DockingService**
-
-| 类型 | 走哪条内核路径 | 所有权 |
-|---|---|---|
-| 工具对接（MCP / HTTP / CLI） | DockingService 协商能力，实际调用走 ToolGateway | 调用方保留 |
-| Agent 对接（A2A / 远程 Agent） | DockingService 建会话，任务走 AgentRuntime / MessageBus | 调用方保留 |
-| 工作区对接（另一台 StartNight） | DockingService 配对，数据走 SyncService，责任转移走 HandoffService | 同步不变；交接才转移 |
-
-DockingService 不是新内核，是边缘适配层；不能绕过 ToolGateway、AgentRuntime、SyncService、HandoffService 的权限与审计。
-
-**未来边缘适配（v1.4 预留，不实装）**
-
-| 适配层 | 建立在哪里 | 用途 |
-|---|---|---|
-| `CollaborationService` | SyncService + OwnershipAuthority + Verifier | 多人工作项切分、贡献、评审与合并 |
-| `CommunicationService` / `CommunicationHub` | DockingService + Interaction + EgressPolicy | 飞书 / 微信官方 / Slack / 邮件 / 内置通讯的收发与通知 |
-
-两者都不是内核；v0.1 只保留契约、预留表与 UI 占位，不进入 M0–M5 门禁。
-
-**依赖规则**
-
-```
-UI / 功能插件（预览、待办、导出、MCP、提醒）
-        ↓ 只能调用
-内核契约（MemoryService / AgentRuntime / MessageBus / Interaction / Verifier）
-        ↓
-执行边界 ToolGateway · 知识库契约 KnowledgeService · 路由契约 ModelRouter
-        ↓
-横切骨架（JobScheduler / SyncService）
-        ↓
-基础服务（SQLite、Provider、文件系统、Worker）
+```text
+instruction
+  → DocumentService.read(selection)
+  → Model/Agent proposes structured operations
+  → schema validation
+  → target/version validation
+  → DocumentService.diff
+  → user approval (per operation)
+  → DocumentService.apply (serialized, transaction)
+  → DocumentService.verify (independent)
+  → DocumentService.save (atomic + version)
 ```
 
-- 功能代码不得直接写 SQLite、直连 Provider、或自己拼 Agent 消息；否则换模型、加 Agent、做审计时都要重写。
-- 所有可同步的写入必须在**同一事务**里写业务表 + `sync_ops`；否则换机或同步时必然丢数据。
-- 内核之间只通过契约与事件通信；例如任务完成事件由 `JobScheduler` 发出，`Verifier` 消费，`MessageBus` 记录，UI 订阅。
-- 内核保持进程内模块 + typed interface，不引入分布式复杂度；未来要拆服务时，契约已经是边界。
+编辑提案 JSON（示意）：
 
-**垂直切片原则**
-
-每个里程碑都必须让一条真实用户路径穿透五个内核，而不是先做一堆孤立功能：
-
+```json
+{
+  "documentId": "doc_...",
+  "baseVersion": "v12",
+  "baseContentHash": "...",
+  "selection": { "kind": "text", "locator": "L10-L18", "contentHash": "..." },
+  "operations": [
+    { "op": "replace_text", "target": "L10-L18", "before": "...", "after": "..." }
+  ],
+  "reasoning": "…",
+  "risk": "medium",
+  "requiresApproval": true
+}
 ```
-打开文件 → 选区/问题 → 组装上下文 → 单 Agent 执行
-        → 流式回答 + 引用 → 独立验证 → done / partial
-        → 全程写入 trace，可回放
-```
 
-M0-A 只要求这条切片跑通；预览格式、提醒、导出、MCP 都是后续插件。M0-B/C 再补可靠性、安全与架构封口。
+校验：
 
-> 完整评审稿（五内核契约、时序、M0 开工清单）见 `KERNEL_ARCHITECTURE.md`；
-> 外部评审合并后的 v1.1 优化版（ToolGateway / ContextManager / ModelRouter / Query Run / M0-A/B/C）见 `KERNEL_ARCHITECTURE_V1.1.md`。
+- schema / operation allowlist；
+- target 是否存在；
+- baseVersion 是否当前；
+- 是否越过路径/权限；
+- 是否修改只读/受保护区域；
+- 变更大小/格式限制；
+- 是否产生非法结构（表格公式、Markdown、代码语法可选）；
+- 是否会在保存时覆盖外部修改。
+
+### 2.7 版本、并发与崩溃恢复
+
+- 版本：`document_versions`（hash、父版本、来源、事务、时间、字节/摘要）。
+- 保存：temp file + fsync + atomic rename；保留前版本；失败不破坏原文件。
+- 未保存：`document_sessions.draft` 或本地草稿；崩溃后恢复提示。
+- 外部修改：watcher + hash/mtime 检测；冲突进入 `document_conflicts`；可选择保留/合并/另存。
+- 并发：每文档串行应用队列；不同文档可并行；Agent 提案不持有写锁。
+- 撤销/重做：事务级命令栈；恢复版本创建新版本，不删除历史。
+- 多 Agent：同一文档的提案按版本串行；Reviewer 通过后才允许保存。
 
 ---
 
@@ -941,57 +1076,206 @@ CREATE TABLE comm_read_states (
 
 ---
 
-## 4. 文件预览引擎
+-- ---------------------------------------------------------------------------
+-- 新增：Workspace Document Model
+-- 说明：这些表是新 v0.1 设计，尚未在代码迁移中创建。所有内容写入由
+-- DocumentService 负责，Agent 不得直接写表。
+-- ---------------------------------------------------------------------------
 
-### 4.1 渲染器注册表
+CREATE TABLE documents (
+  id                TEXT PRIMARY KEY,
+  project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  rel_path          TEXT NOT NULL,
+  kind              TEXT NOT NULL,       -- text|markdown|code|table|pdf|docx|pptx|image|other
+  current_version_id TEXT,
+  current_hash      TEXT NOT NULL,
+  size              INTEGER NOT NULL,
+  mtime             INTEGER NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'active', -- active|missing|deleted|conflicted
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  UNIQUE(project_id, rel_path)
+);
+
+CREATE TABLE document_versions (
+  id              TEXT PRIMARY KEY,
+  document_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  parent_version_id TEXT REFERENCES document_versions(id) ON DELETE SET NULL,
+  content_hash    TEXT NOT NULL,
+  bytes           INTEGER NOT NULL,
+  locator_index   TEXT,                  -- JSON / 结构摘要；不存大原文
+  snapshot_path   TEXT,                  -- 内容寻址快照；可清理策略
+  source          TEXT NOT NULL,         -- disk|save|undo|restore|external|agent
+  transaction_id  TEXT,
+  created_at      INTEGER NOT NULL
+);
+
+CREATE TABLE document_sessions (
+  id                TEXT PRIMARY KEY,
+  document_id       TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  base_version_id   TEXT NOT NULL REFERENCES document_versions(id),
+  mode              TEXT NOT NULL,       -- edit|read
+  dirty             INTEGER NOT NULL DEFAULT 0,
+  draft_path        TEXT,                -- 未保存草稿；崩溃恢复
+  external_hash     TEXT,
+  external_mtime    INTEGER,
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL
+);
+
+CREATE TABLE edit_proposals (
+  id                TEXT PRIMARY KEY,
+  document_id       TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  base_version_id   TEXT NOT NULL REFERENCES document_versions(id),
+  base_content_hash TEXT NOT NULL,
+  selection         TEXT,                -- JSON
+  instruction       TEXT NOT NULL,
+  operations        TEXT NOT NULL,       -- JSON EditOperation[]
+  diff              TEXT NOT NULL,       -- JSON DocumentDiff
+  reasoning         TEXT,
+  risk              TEXT NOT NULL,       -- low|medium|high
+  requires_approval INTEGER NOT NULL DEFAULT 1,
+  validation        TEXT,                -- JSON ValidationResult
+  status            TEXT NOT NULL,       -- proposed|approved|rejected|expired|applied|failed
+  created_by        TEXT NOT NULL,       -- user|agent|system
+  run_id            TEXT,
+  created_at        INTEGER NOT NULL,
+  expires_at        INTEGER
+);
+
+CREATE TABLE edit_operations (
+  id            TEXT PRIMARY KEY,
+  proposal_id   TEXT NOT NULL REFERENCES edit_proposals(id) ON DELETE CASCADE,
+  op_index      INTEGER NOT NULL,
+  op            TEXT NOT NULL,
+  target        TEXT NOT NULL,
+  before_value  TEXT,
+  after_value   TEXT,
+  metadata      TEXT,
+  accepted      INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE edit_transactions (
+  id                TEXT PRIMARY KEY,
+  document_id       TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  proposal_id       TEXT REFERENCES edit_proposals(id) ON DELETE SET NULL,
+  base_version_id   TEXT NOT NULL,
+  target_version_id TEXT,
+  operations        TEXT NOT NULL,       -- JSON
+  status            TEXT NOT NULL,       -- approved|applied|saved|failed|rolled_back
+  error             TEXT,
+  applied_at        INTEGER,
+  saved_at          INTEGER,
+  created_at        INTEGER NOT NULL
+);
+
+CREATE TABLE document_save_receipts (
+  id              TEXT PRIMARY KEY,
+  transaction_id  TEXT NOT NULL REFERENCES edit_transactions(id) ON DELETE CASCADE,
+  document_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  version_id      TEXT NOT NULL REFERENCES document_versions(id),
+  content_hash    TEXT NOT NULL,
+  bytes           INTEGER NOT NULL,
+  atomic_method   TEXT NOT NULL,         -- temp+fsync+rename
+  saved_at        INTEGER NOT NULL
+);
+
+CREATE TABLE document_conflicts (
+  id              TEXT PRIMARY KEY,
+  document_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  session_id      TEXT,
+  expected_hash   TEXT NOT NULL,
+  actual_hash     TEXT NOT NULL,
+  expected_mtime  INTEGER,
+  actual_mtime    INTEGER,
+  kind            TEXT NOT NULL,         -- external_write|session_conflict|agent_conflict
+  status          TEXT NOT NULL,         -- open|resolved|discarded
+  resolution      TEXT,                  -- keep_disk|keep_buffer|merge|new_version
+  created_at      INTEGER NOT NULL,
+  resolved_at     INTEGER
+);
+
+## 4. 文档工作区：现有预览与目标编辑
+
+### 4.1 当前实现（只读）
+
+当前 Renderer 的 `kindOf` 只有五类：`md`、`table`、`pdf`、`code`、`text`。
+
+| 格式 | 当前实现 | 状态 |
+|---|---|---|
+| Markdown | 自研渲染，只读 | ✅ |
+| TXT / 日志 | 行号文本，只读 | ✅ |
+| 代码 | 行号 + 简单高亮，只读 | ✅ |
+| CSV / TSV | 原生表格，只读 | ✅ |
+| XLSX | ZIP/XML 解析为 CSV，仅首个 sheet，只读 | ✅ 部分 |
+| PDF | 提取文本页，只读 | ✅ 部分 |
+| DOCX / PPTX / 图片 / HTML / 音视频 / 压缩包 | 未实现 | ⛔ |
+| 编辑 / 保存 / Diff / 版本 / 撤销 | 未实现 | ⛔ |
+
+当前 `/api/file` 只返回 `text | pdf | table`；没有写入接口。`ToolGateway.file.write` 是核心能力，但缺少 API、UI、diff、快照、版本和撤销，不能当作编辑闭环。
+
+### 4.2 目标：EditorAdapter + Previewer 分离
+
+```text
+DocumentService
+  ├── PreviewAdapter（只读渲染，可并存）
+  └── EditorAdapter（可编辑缓冲区、结构、apply/save）
+```
+
+预览器能力：
 
 ```ts
-export interface Previewer {
+interface PreviewAdapter {
   id: string;
-  match: (file: FileMeta) => boolean;
-  load: (file: FileMeta, signal: AbortSignal) => Promise<PreviewPayload>;
-  Component: React.LazyExoticComponent<React.FC<PreviewProps>>;
+  match(ref: DocumentRef): boolean;
+  load(ref: DocumentRef): Promise<PreviewPayload>;
   capabilities: {
     textSelectable: boolean;
     searchable: boolean;
     paged: boolean;
     editable: boolean;
   };
+  getLocator(range: unknown): Locator;
 }
 ```
 
-- 主进程只负责读取元数据与按需字节流，解析优先在 renderer worker 或 sidecar。
-- 大于阈值（默认 20MB）的文件走流式/分片，禁止整份 `arrayBuffer()`。
-- 解码结果缓存到内存 LRU（按文件 hash 与 mtime），窗口关闭即释放。
+编辑器适配器见 §2.5。预览/编辑器必须共享同一 `DocumentRef`、版本、locator 和选区协议，避免“预览文件 hash”和“编辑 buffer 版本”两套事实。
 
-### 4.2 各格式实现
+### 4.3 格式与分阶段
 
-| 格式 | 方案 | 备注 |
-|---|---|---|
-| Markdown | `markdown-it` + Shiki + DOMPurify | 禁止原始 HTML 执行；本地图片走 `file://` 安全映射 |
-| 代码 | CodeMirror 6 只读 + 行号 + 折叠 | 大文件虚拟滚动；高亮按需加载语言 |
-| PDF | PDF.js | 文本层用于划词；首屏只渲染可视页 |
-| DOCX | `docx-preview` | 复杂排版降级；页眉页脚可选 |
-| XLSX | SheetJS | 只读，按 sheet 加载；超大表虚拟表格 |
-| CSV | 自研表格 + 虚拟滚动 | 分隔符探测；编码探测（UTF-8/GBK） |
-| 图片 | 原生 img + 缩放/平移 | SVG 走沙箱，过滤脚本 |
-| HTML | 沙箱 iframe（无 Node、无同源） | 禁止外链脚本；可选“纯文本视图” |
-| 音视频 | 原生 `<video>/<audio>` + 字幕轨 | 转写走队列（P1） |
-| 压缩包 | 列出条目，按需解压单项到临时目录 | 防 zip-slip；限制解压大小 |
-| 未知 | 文本/十六进制兜底 | 二进制前 4KB 探测 |
+| 阶段 | 格式 | 目标 | 依赖 |
+|---|---|---|---|
+| 新 v0.1-A | TXT / Markdown / JSON / XML / CSV / 代码 | 完整编辑、保存、diff、版本、撤销 | CodeMirror 6 / 轻量表格 |
+| 新 v0.1-B | XLSX（单元格/工作表） | 编辑 + 公式读取 + AI 填表 | 轻量表格或 Office 引擎 |
+| 新 v0.2 | DOCX | 段落/样式编辑；AI 改写 | ONLYOFFICE/Collabora 评估 |
+| 新 v0.2 | PDF | 注释/表单/页面 | PDF 编辑组件 |
+| 新 v0.3 | PPTX / 图片编辑 | 幻灯片/图像 | Office/图像组件 |
+| 后续 | HTML/音视频/压缩包/未知 | 预览 + 系统打开 | 按需适配器 |
 
-### 4.3 划词数据流
+### 4.4 划词与编辑数据流
 
-```
-mouseup → Selection.getRangeAt(0)
-        → 向上查找 closest('[data-file-id]')
-        → 计算行号/页码（渲染器提供 locator API）
-        → { fileId, text, locator, rect }
-        → 浮层工具条
-        → 提问时写入 message.context
+```text
+Selection (text / cells / pages)
+  → PreviewAdapter/EditorAdapter.getLocator
+  → SelectionContext { file, version, contentHash, locator, quote }
+  → AI panel / EditProposal
+  → DocumentService.diff
+  → Apply / Save
 ```
 
-每个预览器实现 `getLocator(range): Locator`，PDF 用文本层页码，代码用 CodeMirror 行列，Markdown 用渲染时注入的源行号映射（`data-source-line`）。
+要求：
+
+- locator 必须可回跳；PDF 页码、代码行列、Markdown 源行、表格单元格区域。
+- 选区必须绑定内容 hash/版本；文件变化后标记 stale，不能静默使用。
+- 编辑器 buffer 与磁盘版本分离；未保存状态可见。
+- 编辑器/预览关闭时释放大对象；大文件走流式/虚拟化。
+
+### 4.5 大文件与性能
+
+- 打开阈值：默认 20MB；超过走流式/分页/虚拟滚动。
+- 编辑器只加载可视区与必要结构；不要整份 DOM。
+- AI 编辑只读取选区 + 必要结构；不要默认读取整份大文件。
+- 保存采用 temp + fsync + atomic rename；不阻塞 UI（worker/主进程异步）。
 
 ---
 
@@ -1762,6 +2046,55 @@ interface ChannelAdapter {
 
 ---
 
+### 6.12 文档编辑与 Agent 集成
+
+Agent 只通过 DocumentService 工具操作文件：
+
+| 工具 | 权限 | 说明 |
+|---|---|---|
+| `document.read` | 只读 | 读取当前版本或选区，带 locator |
+| `document.search` | 只读 | 文档内检索 |
+| `document.propose_edit` | 只读（产生候选） | 结构化操作，不写盘 |
+| `document.apply_edit` | 审批 + 文档锁 | 应用提案；目标版本必须匹配 |
+| `document.verify_edit` | 只读 | 独立验证（不再复用生成时的自评） |
+| `document.save` | 审批 | 原子保存 + 版本记录 |
+
+约束：
+
+- Agent 不持有编辑器实例、DOM、文件句柄或 SQLite 写权。
+- 一次提案只针对一个 `baseVersion`；版本过期必须重新提案。
+- 同一文档同一时刻只有一个 `apply`；不同文档可并行。
+- 编辑提案进入 `edit_proposals`，应用进入 `edit_transactions`，保存进入 `document_save_receipts`。
+- 多 Agent 的 Operator 产生提案，Reviewer 独立验证；Supervisor 不能绕过审批直接保存。
+- 任何 diff 与最终保存内容必须可互相验证；不一致进入 `failed` / `RECOVERY_REQUIRED`。
+
+### 6.13 编辑验证与完成门禁
+
+编辑任务的验证项：
+
+1. schema 校验：操作类型、目标、before/after 合法。
+2. 版本校验：baseVersion、contentHash、文件未被外部修改。
+3. Diff 校验：操作应用后的内容与展示的 diff 一致。
+4. 格式校验：Markdown/代码/JSON/XML/CSV/表格结构合法（按适配器能力）。
+5. 证据校验：AI 修改的理由引用的代码/文档仍存在。
+6. 测试/类型检查：代码编辑可选运行项目命令（只在受控沙箱内）。
+7. 保存校验：写入字节/hash 与 buffer 一致；旧版本可恢复。
+8. Reviewer：多 Agent 场景必须独立复核。
+
+没有通过验证的编辑事务不能标记 `saved`；只能 `applied`（未保存）、`failed` 或 `partial`。保存后验证失败必须保留新版本与失败证据，并提供恢复上一版本。
+
+### 6.14 文件版本、并发与外部修改
+
+- 每个文档 `current_version_id` 指向当前版本；版本不可原地覆盖。
+- 提案必须绑定 `baseVersion + baseContentHash`。
+- 同一文档 `DocumentService` 使用串行队列；跨文档并行。
+- 文件 watcher 检测磁盘 hash/mtime；编辑会话未保存时出现外部修改，进入 `document_conflicts`。
+- 冲突解决：保留磁盘、保留 buffer、另存新版本、人工合并；不得静默覆盖。
+- 保存失败/崩溃：保留草稿、事务、原文件；重启提供恢复。
+- 撤销/重做是会话操作；恢复历史版本创建新版本，不删除历史。
+
+---
+
 ## 7. 任务队列
 
 ### 7.1 状态机
@@ -1914,6 +2247,28 @@ COMMIT;
 
 ---
 
+### 7.5 编辑与 Agent 任务模板
+
+新增任务类型：
+
+| kind | 输入 | 产物 | 验证 |
+|---|---|---|---|
+| `document.edit` | 文件、选区、指令 | EditProposal / EditTransaction | diff + schema + 版本 |
+| `document.batch_edit` | 文件集合、规则 | 多个提案 | 逐文件 diff + 汇总 |
+| `agent.document_task` | 项目任务 | 修改提案 + 报告 | Reviewer + 测试/引用 |
+| `document.verify` | 事务/文件 | 验证报告 | 独立执行 |
+| `document.export` | 版本/范围 | Markdown/HTML/PDF | 可打开 + hash |
+
+任务规则：
+
+- 编辑任务必须绑定 `baseVersion`；任务运行期间文件变化，提案失效，任务标记 `stale` / 重新生成。
+- 保存前必须进入 `verifying`；验证失败不能 `done`。
+- 多文件任务按文件串行/并行调度；同一文档不能并行 apply。
+- 任务取消时回滚未保存 buffer，保留提案和日志；已保存版本不回滚。
+- 长任务进入 Job 队列，可暂停/恢复；UI 不阻塞。
+
+---
+
 ## 8. 提醒与通知
 
 - 调度器运行在主进程，启动时加载未来 7 天提醒进内存最小堆；新提醒插入时重排。
@@ -2022,6 +2377,25 @@ interface Capability {
 
 ---
 
+### 9.8 文档编辑安全
+
+| 威胁 | 控制 |
+|---|---|
+| Agent 越权写文件 | DocumentService + ToolGateway；默认只读；审批令牌绑定目标/版本/操作 |
+| 静默覆盖 | baseVersion/hash 校验；无确认不 apply；外部修改冲突可见 |
+| 路径逃逸 / 符号链接 | 工作区 realpath + 最近祖先检查；编辑器适配器只能通过 DocumentRef |
+| 恶意文档内容（HTML/JS/宏） | 预览沙箱；不执行文档脚本/宏；外部内容 authority=data |
+| AI 生成非法操作 | schema allowlist、操作级校验、diff、事务回滚 |
+| 大文件/内存攻击 | 大小上限、流式/分页、worker、取消 |
+| 保存失败破坏文件 | temp + fsync + atomic rename；前版本/草稿保留 |
+| 多 Agent 覆盖 | 每文档串行 apply、版本绑定、Reviewer、审计 |
+| 编辑器供应链 | 固定版本/来源/哈希；许可证与签名审查；隔离进程 |
+| 同步/交接覆盖 | 版本/tombstone/冲突；不把编辑 buffer 当作已保存 |
+
+所有编辑事务、审批、应用、保存、撤销、版本恢复写 `audit_log`，并可在 Trace / 编辑历史中查看。
+
+---
+
 ## 10. 性能与可观测性
 
 - 启动：主窗口 `show: false` 直到首屏渲染；数据库迁移异步；不阻塞窗口。
@@ -2030,6 +2404,10 @@ interface Capability {
 - 内存：LRU 缓存上限可配（默认 256MB）；窗口隐藏 5 分钟后释放预览缓存。
 - 日志：结构化 JSON，按天轮转，默认保留 7 天；UI“导出诊断包”脱敏。
 - 指标：启动耗时、首屏、索引吞吐、检索延迟、首 token 延迟、任务失败率。
+- 编辑：打开 20MB 文本目标首屏 <1s；输入到渲染 <50ms；保存 + 版本记录 P95 <500ms；1000 行 diff <300ms。
+- 文档编辑内存：编辑器 buffer 只保留当前文档；关闭标签释放；大文件流式/虚拟化。
+- 编辑可靠性指标：保存失败率、草稿恢复率、外部冲突可见率、差异应用一致率。
+- 多 Agent 编辑：同一文档 apply 串行等待时间可观测；禁止无界队列。
 
 ---
 
@@ -2045,6 +2423,10 @@ interface Capability {
 | 兼容 | Windows 10/11；高 DPI；中文路径；超长路径；只读目录 |
 | AI 质量 | 固定问题集，人工评估引用正确率、“无依据拒答率”与“该问却没问率” |
 | 安全 | Prompt Injection 语料库、越权路径、L3 出站、记忆投毒、能力提升、审计链校验 |
+| 文档编辑 | 打开/编辑/保存字节一致、撤销/重做、版本恢复、外部修改冲突、保存失败恢复、并发 apply |
+| AI 编辑 | 结构化提案 schema、目标/版本校验、逐项接受/拒绝、diff 一致性、非法操作拒绝 |
+| 编辑器适配器 | 每种格式的 open/read/apply/diff/save/close；适配器替换不改 AgentRuntime |
+| 文档任务 | 多文件提案、stale 失效、Reviewer 验证、取消/恢复、保存门禁 |
 
 **发布门槛（v0.1）**
 
@@ -2059,6 +2441,9 @@ interface Capability {
 - 两台设备全量 / 项目 / 最近时间同步通过；冲突可见；断网重连幂等；换机可重绑路径并重建索引。
 - 同步包不含明文数据与密钥；吊销设备后不能再导入 / 导出。
 - 无 P0/P1 安全问题。
+- 文本/代码/CSV 编辑闭环通过：打开→提案→diff→逐项确认→apply→verify→save→版本恢复。
+- 并发编辑不丢数据；外部修改不静默覆盖；崩溃后草稿可恢复。
+- 编辑验证失败不得 `saved/done`；无证据只能 partial。
 
 ---
 
@@ -2069,6 +2454,13 @@ interface Capability {
 | M0-A | Electron / React 外壳、typed IPC、五个内核 + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约、**ToolGateway 最小权限（白名单/路径限制/写审批/外网关闭）**、单 Agent、Query Run、真实文件问答、基础引用、知识库项目集合最小集（KB-01～04）、Trace 记录 |
 | M0-B | SQLite 迁移与单 DatabaseWriter、Job 状态机、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架 |
 | M0-C | PolicyEngine、执行入口授权、污点传播、消息幂等、架构 lint、故障注入 |
+| **M0 产品化基线（当前仓库）** | 索引/问答/引用/验证/任务/同步/更新；只读预览；文档编辑未实现 |
+| **新 v0.1-A：文档工作区** | DocumentService、DocumentRef/Version/Session、文本/Markdown/代码/CSV 编辑、原子保存、草稿恢复、外部修改检测 |
+| **新 v0.1-B：AI 编辑** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、ToolGateway 审批、Validator |
+| **新 v0.1-C：版本与并发** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply、冲突 UI、崩溃恢复 |
+| **新 v0.1-D：验证闭环** | 编辑后独立验证、代码测试/格式检查、保存门禁、编辑任务入 Job、Trace/审计 |
+| **v0.2** | 项目记忆跨会话、多文件提案、批处理任务、Office（DOCX）适配器、后台 Agent 任务 |
+| **v0.3** | 多 Agent Operator/Reviewer 接编辑、MCP/外部工具、任务恢复、PPT/PDF/图片编辑 |
 | M1 | locator、划词与引用交互、会话状态机与流式、解析/分块/混合检索、claim-level 证据、项目记忆 v1、澄清机制 |
 | M2 | Supervisor + Researcher / Operator / Reviewer、角色注册、黑板、预算与仲裁、lane 调度、租约/背压、任务队列、同步文件夹、全量/项目同步 |
 | M3 | Handoff Protocol（prepare/accept/所有权/fencing/审批重确认/冲突/换机恢复）、类型化验收、失败降级、安全五层深化、待办/提醒/通知、最近时间/单条同步、设备吊销 |
@@ -2097,3 +2489,118 @@ interface Capability {
 15. 同步 op 的冲突率：两台设备真实编辑同一项目一周，统计字段冲突与规则 diff 的频率。
 16. 同步文件夹在 OneDrive / Dropbox / Syncthing 下的延迟、锁文件与冲突副本行为；manifest 原子替换是否可靠。
 17. 内容寻址 blob 在 1GB 级产物上的分块、断点续传与加密吞吐。
+
+18. ONLYOFFICE / Collabora 的**离线嵌入、许可证、商业分发、Windows 签名更新**组合是否可接受。
+19. 文档编辑器与 `DocumentService` 的边界：是否可以完全不暴露引擎对象；diff/操作转换是否稳定。
+20. 表格编辑的公式重算、合并单元格、格式保留与外部修改检测。
+21. 代码编辑：语法树/格式化工具是否作为可选验证器；大文件虚拟化。
+22. 文档版本存储：全文快照 vs 操作日志 + 周期快照；1GB/万版本的空间与恢复时间。
+23. 外部修改冲突：IDE/Office 同时打开时的锁文件、临时文件、保存策略和真实用户行为。
+24. 多 Agent 编辑同一文档的冲突率与 Reviewer 成本；串行化对任务时延的影响。
+25. 保存原子性：Windows 杀毒/同步盘对 temp+fsync+rename 的干扰；是否需目录 fsync 与备份副本。
+
+---
+
+## 14. 实现映射与能力盘点
+
+> 以当前仓库（2026-11-15，264 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+
+### 14.1 架构与内核
+
+| 能力 | 状态 | 代码/证据 |
+|---|---|---|
+| 五内核：Memory / AgentRuntime / MessageBus / Interaction / Verifier | ✅ | `src/core/`、`tests/architecture.test.mjs` |
+| ToolGateway / PolicyEngine / EgressPolicy / 审计 | ✅ | `tool-gateway.js`、`policy-engine.js`、`audit-log.js` |
+| 单写者 SQLite / 迁移 / WAL / 恢复 | ✅ | `db.js`、`project-store.js`、写入调度器 |
+| Job / Lane / 背压 / 状态版本 | ✅ | `job-service.js`、`lane-scheduler.js`、`write-scheduler.js` |
+| 同步 / 所有权 / 交接 / 局域网 | ✅ | `sync-*`、`ownership-service.js`、`handoff-envelope.js` |
+| Workspace Document Model | ⛔ | 本文设计；无代码/表 |
+| DocumentService / EditorAdapter | ⛔ | 未实现 |
+| 编辑事务 / Diff / 版本 / 撤销 | ⛔ | 未实现 |
+
+### 14.2 文件与预览
+
+| 能力 | 状态 | 代码/证据 |
+|---|---|---|
+| 真实文件清单 / 状态 / Scope | ✅ | `file-discovery.js`、FILE-001/ROUTER 测试 |
+| 直接读取 / 过期证据 / 目标绑定 | ✅ | `runtime.js`、`verifier.js` |
+| Markdown/TXT/代码/CSV/TSV 预览 | ✅ | `renderer/src/pure.ts`、`App.tsx` |
+| XLSX 转 CSV 预览 | ✅ 部分 | `xlsx.js`、`/api/file` |
+| PDF 文本页预览 | ✅ 部分 | `indexer.js`、`/api/file` |
+| DOCX/PPTX/图片/HTML/音视频预览 | ⛔ | 无解析/渲染 |
+| 文本/代码/表格编辑 | ⛔ | 无编辑器/保存 API |
+| Office/PDF/图片编辑 | ⛔ | 无适配器 |
+| 多标签 | ✅ | `openTabs` |
+| 多文件并排 / 布局保存 / 面板缩放 | ⛔ | 当前单中央区 |
+
+### 14.3 AI / 记忆 / Agent
+
+| 能力 | 状态 | 代码/证据 |
+|---|---|---|
+| FTS5 / BM25 / CJK bigram 检索 | ✅ | `retrieval.js`、`indexer.js` |
+| 可选 embedding | 🟡 | `embedding.js`；hash 默认；bge-m3 真实未验收 |
+| 引用 / locator / quote / claim 核验 | ✅ | `citations.js`、`claims.js`、`verifier.js` |
+| 未找到 / 来源失效 / Scope 语义 | ✅ | `runtime.js`、Router 测试 |
+| 项目记忆 / 显式写入 / 去重 / 冲突 | ✅ | `memory-service.js`、UI 记忆面板 |
+| 自动记忆提取 | ✅ | `memory-extraction.js`、测试 |
+| Global Memory / 跨项目知识网络 | ⛔/🧪 | ADR-001；未实现 |
+| 单 Agent / 流式 / 停止 / Trace | ✅ | `agent-runtime.js`、`runtime.js`、SSE |
+| 文件意图 / 消歧 / 会话指代 | ✅ | `intent-router.js`、`pending-disambiguation.js` |
+| 多 Agent 固定拓扑 | 🟡 后端 | `multi-agent.js`、`/api/agents/run`、无 UI |
+| 通用任务规划器 | ⛔ | 无 |
+| Agent 编辑工具 | ⛔ | 无 DocumentService 工具 |
+
+### 14.4 任务 / 工具 / 扩展
+
+| 能力 | 状态 | 代码/证据 |
+|---|---|---|
+| 索引任务 / 暂停 / 取消 / 恢复 | ✅ | index job、JobService、UI 抽屉 |
+| 待办 / 提醒 / 通知 | ✅ | `todo-service.js`、UI |
+| Job 验证后完成 | ✅ | `verifying`、verification |
+| ToolGateway 读/写/网络能力 | ✅ 核心 | `file.read`/`file.write`/`net.fetch` |
+| 写文件审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；无 UI/API 执行闭环 |
+| 文件编辑 Diff/快照/撤销 | ⛔ | `file.write` 明确不可逆、无备份 |
+| Docking HTTP/Agent | ✅ | `docking-service.js`、UI |
+| MCP / A2A | ⛔ | v0.1 不做 |
+| 插件运行时 / 市场 | 🧪 | `plugin-manifest.js` 仅校验 |
+
+### 14.5 安全 / 同步 / 发布
+
+| 能力 | 状态 | 代码/证据 |
+|---|---|---|
+| 路径沙箱 / symlink 拒绝 | ✅ | ToolGateway、SEC-04 |
+| 注入检测 / 污点 / untrusted-content | ✅ | `injection.js`、provenance |
+| 审批 / 所有权 fencing / Kill switch | ✅ | `tool-gateway.js`、ownership |
+| 备份 / 恢复 / 迁移回滚 | ✅ | `backup-service.js`、测试 |
+| 跨设备同步 / 交接 / LAN | ✅ | sync/handoff，测试 |
+| NSIS 更新 / 回滚 / 卸载 | ✅ 本机 | `B3_NSIS_E2E_REPORT.md` |
+| 干净 Windows / 跨机器信任 | ⬜ BLOCKED | B1/B4 |
+| 文档版本备份/恢复 | ⛔ | 随文档模型 |
+
+### 14.6 设计目标与未实现清单
+
+**文档编辑闭环（新 v0.1）尚未实现：**
+
+- 编辑器 UI、编辑 buffer、保存按钮/快捷键。
+- DocumentService、DocumentRef/Session/Version、EditorAdapter。
+- AI EditProposal、结构化操作、diff、逐项接受/拒绝。
+- 文档版本、撤销/重做、外部修改冲突、保存失败恢复。
+- 多文件并排、布局持久化、面板缩放。
+- Office/PDF/图片编辑适配器。
+- Agent Operator 编辑工具、多 Agent 编辑任务。
+- 编辑验收用例与真实环境证据。
+
+**不得宣称已实现：** DOCX/PPTX/图片预览、Office 编辑、PDF 编辑、文件版本历史、AI 直接修改文件、MCP、插件市场、跨项目全局记忆。
+
+---
+
+## 15. 迁移与实施顺序
+
+1. **先补契约与数据模型**：DocumentService/EditorAdapter/EditProposal/Version 表；不先做 UI。
+2. **文本编辑闭环**：TXT/Markdown/JSON/XML/CSV/代码；打开/编辑/保存/撤销/版本/外部修改。
+3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
+4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
+5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
+6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 264 项测试不回归。
+
+新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。
