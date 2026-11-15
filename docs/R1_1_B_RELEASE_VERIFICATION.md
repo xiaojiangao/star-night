@@ -32,12 +32,12 @@
 
 | 项 | 内容 |
 |---|---|
-| 操作 | 同一 RC setup 静默安装到 `D:\StartNightRC`，再重复安装一次 |
-| 实际 | 首次 EXIT=0；重复安装 EXIT=0；安装后 exe `Valid`、版本 0.1.0；随后静默卸载 EXIT=0，应用移除 |
+| 操作 | 同一 RC setup 静默安装到 `D:\StartNightRC`，再重复安装一次；另构建当前源码 0.1.0 baseline → 0.1.1 真实 NSIS 更新 |
+| 实际 | 同版本覆盖 EXIT=0；0.1.0→0.1.1 真实 `/S /D=` 更新 `COMMITTED`，应用/卸载器签名 Valid，注册表 `DisplayVersion=0.1.1`，快捷方式正确，项目数据库保留；卸载清理 |
 | 结果 | **PARTIAL** |
-| 说明 | 这是同版本覆盖安装，不是旧版→RC 的真实升级；未验证 schema 迁移、配置文件、索引、数据库、降级安装 |
+| 说明 | 0.1.0 baseline 由当前源码构建，不是历史发布版本；历史版本→RC、Schema 迁移差异、降级安装仍需历史 artifact 和干净环境 |
 
-真实升级需要旧版本 artifact 和干净环境，仍 BLOCKED。
+历史版本→RC 与干净环境仍 BLOCKED。
 
 ## B3：自动更新
 
@@ -75,7 +75,7 @@
 |---|---|
 | 本机签名 | `verify-release.ps1` → `ALL_ARTIFACTS_VERIFIED` |
 | 本机 TrustLocal | 当前证书已导入；`Get-AuthenticodeSignature` = Valid |
-| 未受信环境 | 未执行；未验证陌生机器导入前安装器提示 |
+| 未受信环境 | 本机临时移除 Root/TrustedPublisher 后 `UnknownError`，更新校验 `SIGNATURE_INVALID`；恢复信任后 `Valid`。陌生机器提示仍未验证 |
 | 其他机器 | 无第二台机器，BLOCKED |
 | 证书轮换 | 未实现新/旧指纹切换与旧证书失效提示，BLOCKED |
 | 结果 | **LOCAL PASS / CROSS-MACHINE BLOCKED** |
@@ -83,7 +83,7 @@
 ## 判定
 
 - B1：BLOCKED
-- B2：PARTIAL（同版本覆盖安装通过；真实升级未验证）
+- B2：PARTIAL（同版本覆盖安装与当前源码 0.1.0→0.1.1 真实 NSIS 升级通过；历史发布版→RC 未验证）
 - B3：本机 NSIS E2E PASS（B3.1–B3.5 真实 setup/回滚/卸载/故障注入通过）；最终 PASS 仍 BLOCKED：真实更新服务器、干净机器、机器重启、证书轮换、跨机器信任
 - B4：本机 PASS；跨机器与轮换 BLOCKED
 - **v0.1：No-Go**，不得签字。
