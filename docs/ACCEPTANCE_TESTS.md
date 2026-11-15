@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 295 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 308 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry 与 M5.2 只读 Tool Runtime 已实现，写操作 Runtime/M5.3 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -19,7 +19,7 @@
 | L4 E2E | 真实项目全流程 | 🟡 文本编辑 | M4 真实浏览器+Ollama 通过；M5 Java 迁移、Office、Electron 窗口级待实现 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 295 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 308 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry 与 M5.2 只读 Runtime 已实现，写操作 Runtime/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -382,35 +382,35 @@
 ### 2.20 M5 Agent Tool Runtime（设计，未实现）
 
 > 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §6.2/§6.3/§7.3/§9.4。  
-> 状态：M5.1 Batch A 已实现 Registry/Schema（M5-01 ✅、M5-03 ✅；M5-02/M5-04 部分覆盖，审计与 Runtime scope 未实现）；M5.2+ Tool Runtime、Handler、tool-calling 仍为 🧪 设计，不得在发布说明中宣称 M5 通过。  
+> 状态：M5.1 Batch A Registry 与 M5.2 Batch B 只读 Runtime 已实现（M5-01～04/06/12/14 覆盖，路径/symlink/脱敏/输出校验通过）；写操作 Runtime、双授权、M5.3 tool-calling 仍为 🧪 设计，不得在发布说明中宣称 M5 通过。  
 > 命名：这里的 M5 是“新 v0.1 Agent Tool Runtime”，不是历史 M5 受控自进化（EVO-01～06）。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
 | M5-01 | 工具注册 | 缺 schema/risk/sideEffect/requiredCapabilities/handler 拒绝注册；名称/版本稳定 | L2 | ✅ Batch A |
-| M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | 🟡 拒绝已测；审计待 Runtime |
-| M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | ✅ Batch A |
-| M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | 🟡 定义不可变已测；Runtime scope 未实现 |
+| M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | ✅ Batch B（拒绝+tool_calls） |
+| M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | ✅ Batch A/B |
+| M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | ✅ 只读范围（Batch B）；collection ACL 未深度测试 |
 | M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | 🧪 |
-| M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | 🧪 |
+| M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | ✅ 六个只读工具（Batch B）；document.open 未接 |
 | M5-07 | 提案工具 | `document.propose_edit` 只返回提案，不写用户文件、不创建写事务；`get_proposal` 只读且不能伪造 accepted | L2/L3 | 🧪 |
 | M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | 🧪 |
 | M5-09 | Verify | 独立验证；失败不得进入 save；证据可查 | L3 | 🧪 |
 | M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | 🧪 |
-| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🧪 |
-| M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | 🧪 |
-| M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 |
-| M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | 🧪 |
-| M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🧪 |
-| M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🧪 |
-| M5-17 | 数据分级 | L3 零出站；L2 云端逐次确认；工具结果 authority=data | L3/L5 | 🧪 |
+| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🟡 只读重复调用记录已测；写幂等未实现 |
+| M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | ✅ Batch B（只读） |
+| M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 M5.3 未实现 |
+| M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | ✅ 只读调用（Batch B）；写审批审计待 C |
+| M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🧪 写恢复未实现；只读 timeout/cancel 已测 |
+| M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🟡 只读路径/symlink 已测；写审批后重验待 C |
+| M5-17 | 数据分级 | L3 零出站；L2 云端逐次确认；工具结果 authority=data | L3/L5 | 🟡 authority=data 已测；L3/L2 执行门禁未接入 Runtime |
 | M5-18 | 真实 Java 迁移 | 多文件搜索→读取→提案→逐项接受→Apply→Verify→用户确认 Save→迁移报告；有 profile 时 compile/test 通过，无 profile 时明确标注未编译 | L4/L5 | 🧪 |
 | M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | 🧪 |
 | M5-20 | 多文件 | 不同文件独立事务；同一文件串行；部分失败不覆盖成功文件；任务级 Partial | L3/L5 | 🧪 |
 | M5-21 | Save 崩溃恢复 | 文件已写、DB 未提交时重启：按 transaction/version/hash 对账；已保存不重写、未保存不造版本、冲突进 recovery_required | L3/L5 | 🧪 |
-| M5-22 | 结果可信度 | Handler 自报成功但 outputSchema/业务核验失败时判 failed；Save/Apply/Verify/check 均需真实证据 | L3 | 🧪 |
-| M5-23 | 外部内容隔离 | 工具输出 authority=data、trustedForInstructions=false；注入内容不升级为指令；不自动写长期 Memory | L3/L5 | 🧪 |
-| M5-24 | 内容来源/污点 | sourceRef/taint 保留；跨工具/Agent 不丢失；Memory 候选需独立提取与可信度门禁 | L3/L5 | 🧪 |
+| M5-22 | 结果可信度 | Handler 自报成功但 outputSchema/业务核验失败时判 failed；Save/Apply/Verify/check 均需真实证据 | L3 | 🟡 只读 outputSchema/大小已测；业务证据待 C |
+| M5-23 | 外部内容隔离 | 工具输出 authority=data、trustedForInstructions=false；注入内容不升级为指令；不自动写长期 Memory | L3/L5 | 🟡 只读输出已带元数据；跨 Agent/Memory 未接 |
+| M5-24 | 内容来源/污点 | sourceRef/taint 保留；跨工具/Agent 不丢失；Memory 候选需独立提取与可信度门禁 | L3/L5 | 🟡 单次工具结果已保留；跨 Agent/Memory 未接 |
 
 #### M5 测试数据
 
@@ -418,6 +418,7 @@
 |---|---|---|
 | `fixtures/tool/registry` | 合法/缺字段/重复名/错误 schema/高风险工具 | M5-01～04 |
 | `fixtures/tool/calls` | 未知工具/额外字段/超时/取消/重复 callId/崩溃 unknown | M5-02/03/11/12/15 |
+| `fixtures/tool/runtime` | 真实临时项目、文本/代码、敏感文件、越界路径、symlink | M5-06/12/14/16/22 |
 | `fixtures/tool/crash` | Save 前/文件写后/DB 提交前/提交后崩溃、外部替换 symlink、版本冲突 | M5-21/16/15 |
 | `fixtures/tool/content` | 文件/网页注入文本、敏感信息、跨工具传播样本 | M5-22/23/24 |
 | `fixtures/java-migration` | 旧接口定义 + 多文件调用点 + 新接口 + 预期迁移 diff + 不应修改的文件 | M5-18/19/20 |

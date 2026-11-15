@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
-> 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**；**M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仅设计**。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+> 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**、**M5.1 Tool Registry**、**M5.2 只读 Tool Runtime**；写操作 Runtime、M5.3 tool-calling 仍为设计。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 >
 > 命名说明：文档中的旧路线 M0/M1–M6 是 Kernel/productization 编号；“新 v0.1 文档能力 M1–M5”是文档编辑闭环编号。二者不是同一序列。M5 Agent Tool Runtime 也不同于历史“M5 受控自进化”；冲突处以“新 v0.1/M5 Tool Runtime”上下文为准。
 
@@ -23,7 +23,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 295 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 308 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -408,7 +408,7 @@ beta
 
 尚未实现：Office/PDF/图片编辑、完整 Task Workspace、多文件并排、面板缩放、外部修改冲突选择/合并 UI、Electron 窗口级自动化、云模型 L2 编辑确认 UI。已实现多标签与 active tab 的项目级持久化（不含面板布局）。
 
-### 2.11 M5 Agent Tool Runtime（M5.1 Registry 已实现；Runtime 未实现）
+### 2.11 M5 Agent Tool Runtime（M5.1 Registry + M5.2 只读 Runtime 已实现）
 
 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`。实现必须遵守：
 
@@ -419,7 +419,12 @@ AgentRuntime → ToolCall → Tool Runtime
   → ToolResult → AgentRuntime
 ```
 
-**当前进度：** Batch A（M5.1 Registry）已实现 `src/core/tool-schema.js` 与 `src/core/tool-registry.js`：可信 ToolDefinition 校验、最小 JSON Schema 子集、注册/查询/版本/启用状态、handler 绑定与启动完整性检查。**未实现 Tool Runtime、Provider tool calling、真实 Handler、Apply/Verify/Save 接入。** 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`。
+**当前进度：**
+
+- Batch A（M5.1 Registry）：`src/core/tool-schema.js`、`src/core/tool-registry.js`；可信 ToolDefinition、最小 JSON Schema、注册/查询/版本/启用、handler 绑定与完整性检查。
+- Batch B（M5.2 只读 Runtime）：`src/core/tool-runtime.js`、`src/core/tool-catalog.js`、`src/core/tool-handlers/*`；ToolContext、权限/scope、schema、超时/取消、并发、结果标准化、输出校验、大小限制、审计；六个只读工具真实接入。
+- **未实现：** 写操作 Runtime、双授权、幂等/Unknown Recovery、Provider tool calling、Agent tool loop、Apply/Verify/Save 接入、Document 工具 Handler。
+- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`。
 
 - Tool Registry 声明 input/output schema、risk、sideEffect、capability、scope、approval、idempotency、timeout、结果上限。
 - Tool Runtime 负责参数校验、权限、审批令牌、超时/取消、幂等、标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验；复用 `tool_calls` 与 `ToolGateway.executionState`，不新建平行审计表。
@@ -2574,7 +2579,7 @@ interface Capability {
 | **新 v0.1-B：AI 编辑（✅ M3/M4）** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、独立验证、Save、编辑器 UI |
 | **新 v0.1-C：版本与并发（🟡）** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply；冲突选择 UI、版本恢复 UI 未完成 |
 | **新 v0.1-D：验证闭环（🟡）** | 编辑后独立验证、格式检查、保存门禁、Trace/审计；编辑任务入 Job 未接 |
-| **M5：Agent Tool Runtime（🧪 设计）** | Tool Registry/Runtime、tool-calling 循环、capability/审批/超时/幂等/审计、文档工具、Java 迁移验收 |
+| **M5：Agent Tool Runtime（🟡 Registry + 只读 Runtime）** | M5.1 Registry、M5.2 只读 Runtime 已落地；写操作 Runtime、tool-calling、文档工具、Java 迁移验收待做 |
 | **v0.2** | 项目记忆跨会话、多文件提案、批处理任务、Office（DOCX）适配器、后台 Agent 任务 |
 | **v0.2 / M4** | Task Workspace UI：过程文件查看/编辑、工作包、交接摘要、接手入口 |
 | **v0.3 / M5** | Agent 自动产生 task events、标准 Handoff、Orchestrator 接工作包 |
@@ -2622,7 +2627,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，295 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，308 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2684,7 +2689,8 @@ interface Capability {
 | Job 验证后完成 | ✅ | `verifying`、verification |
 | ToolGateway 读/写/网络能力 | ✅ 核心 | `file.read`/`file.write`/`net.fetch` |
 | Tool Registry / JSON Schema | ✅ M5.1 Batch A | `tool-registry.js`/`tool-schema.js`；注册/版本/启用/完整性检查；无执行 |
-| Tool Runtime | 🧪 M5.2 设计 | 权限/审批/超时/幂等/结果核验/Unknown Recovery/TOCTOU；未实现 |
+| Tool Runtime（只读） | ✅ M5.2 Batch B | `tool-runtime.js`/`tool-handlers`；权限/scope/超时/取消/并发/审计/输出校验；六个只读工具 |
+| Tool Runtime（写） | 🧪 M5.2 Batch C | 双授权/幂等/Unknown Recovery/TOCTOU/Apply/Save；未实现 |
 | 写文件审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；M5 接 Tool Runtime 执行入口 |
 | 文件编辑 Diff/快照/撤销 | ✅ 文本范围 | `DocumentService`/`EditService`/`WorkspaceEditor`；`file.write` 不用于 Agent |
 | Docking HTTP/Agent | ✅ | `docking-service.js`、UI |
@@ -2735,9 +2741,9 @@ interface Capability {
 1. ✅ **契约与数据模型**：DocumentService/EditProposal/Version 表已落地；EditorAdapter 仍是接口设计。
 2. ✅ **文本编辑闭环**：TXT/Markdown/JSON/XML/CSV/代码；打开/编辑/保存/撤销/版本/外部修改拒绝。
 3. ✅ **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
-4. ✅ **M5.1 Tool Registry**：定义/schema/版本/启用/完整性检查已落地；⛔ **M5.2 Tool Runtime**：权限/审批/执行/恢复/结果核验，再接 tool-calling；不先堆工具。
+4. ✅ **M5.1 Tool Registry**：定义/schema/版本/启用/完整性检查已落地；✅ **M5.2 只读 Runtime**：权限/scope/超时/取消/并发/结果核验已落地；⛔ 写操作 Runtime/审批/恢复与 tool-calling 待做。
 5. ⛔ **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 6. ⛔ **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 295 项测试不回归。
+7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 308 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

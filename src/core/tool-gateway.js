@@ -250,6 +250,79 @@ export class ToolGateway {
     }));
   }
 
+  /**
+   * M5.2 Runtime audit bridge. The Runtime owns tool policy/validation, but
+   * tool_calls remains the single persisted call ledger and state machine.
+   * These helpers never execute a tool.
+   */
+  beginCall({
+    tool,
+    args = {},
+    runId = null,
+    traceId = null,
+    risk = 'low',
+    reversibility = 'read-only',
+    policy = 'allow',
+    decision = 'auto',
+    toolVersion = null,
+  } = {}) {
+    const id = randomUUID();
+    this._insertCall({
+      id,
+      tool,
+      args,
+      policy,
+      decision,
+      status: 'executing',
+      risk,
+      reversibility,
+      runId,
+      traceId,
+      toolVersion,
+      auditStart: true,
+      startedAt: Date.now(),
+    });
+    return id;
+  }
+
+  finishCall(callId, {
+    status = 'succeeded',
+    resultHash = null,
+    error = null,
+    durationMs = null,
+    taint = null,
+  } = {}) {
+    this._finish(callId, { status, resultHash, error, durationMs, taint });
+    return { callId, status };
+  }
+
+  denyCall({
+    tool,
+    args = {},
+    runId = null,
+    traceId = null,
+    risk = 'low',
+    reversibility = 'read-only',
+    policy = 'deny',
+    error = '工具调用被拒绝。',
+    toolVersion = null,
+  } = {}) {
+    const callId = this._record({
+      tool,
+      args,
+      policy,
+      decision: 'denied',
+      status: 'denied',
+      risk,
+      reversibility,
+      runId,
+      traceId,
+      toolVersion,
+      error,
+    });
+    return { callId, status: 'denied' };
+  }
+
   async readFile(relPath, { runId = null, traceId = null } = {}) {
     const outcome = await this.execute('file.read', { path: relPath }, { runId, traceId });
     return outcome.result;
@@ -744,7 +817,7 @@ export class ToolGateway {
 
   _record({
     tool, args, policy, decision, status, risk, reversibility,
-    runId, traceId, error,
+    runId, traceId, error, toolVersion = null,
   }) {
     const id = randomUUID();
     this._insertCall({
@@ -758,11 +831,14 @@ export class ToolGateway {
       reversibility,
       runId,
       traceId,
+      toolVersion,
+      auditStart: true,
       startedAt: Date.now(),
     });
     this.db.prepare('UPDATE tool_calls SET error = ?, finished_at = ? WHERE id = ?')
       .run(error ?? null, Date.now(), id);
     this._audit('tool.denied', { tool, policy, decision, error });
+    return id;
   }
 
   _audit(action, payload) {
@@ -777,6 +853,7 @@ export class ToolGateway {
     id, tool, args, policy, decision, status, risk, reversibility,
     runId = null, traceId = null, approvalHash = null, approvalIdentity = null,
     approvalDeviceId = null, reconcileHash = null, startedAt = Date.now(),
+    toolVersion = null, auditStart = tool !== 'file.read',
   }) {
     this.db.prepare(`
       INSERT INTO tool_calls
@@ -803,10 +880,11 @@ export class ToolGateway {
       reconcileHash,
       startedAt,
     );
-    if (tool !== 'file.read') {
+    if (auditStart) {
       this._audit('tool.call', {
         callId: id,
         tool,
+        toolVersion,
         status,
         policy,
         args: JSON.parse(redactArgs(args)),
@@ -834,4 +912,18 @@ export class ToolGateway {
 
 export function createToolGateway(options) {
   return new ToolGateway(options);
+}
+
+/**
+ * Shared workspace-bound path resolution for read-only tool handlers.
+ * Resolution is repeated at execution time; callers must not cache it across
+ * approval/wait boundaries.
+ */
+export function resolveWorkspacePath(root, relPath) {
+  return insideWorkspace(root, relPath);
+}
+
+export function assertWorkspacePath(root, absolutePath) {
+  assertRealInside(root, absolutePath);
+  return absolutePath;
 }

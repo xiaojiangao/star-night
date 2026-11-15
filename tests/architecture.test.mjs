@@ -66,4 +66,14 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     }],
     'Registry 不能获得文件/数据库/Provider 能力',
   );
+
+  assert.deepEqual(
+    lintSource('src/core/tool-runtime.js', "import { createDocumentService } from './document-service.js';\n"),
+    [{
+      rule: 'tool-runtime-readonly-boundary',
+      file: 'src/core/tool-runtime.js',
+      message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
+    }],
+    '只读 Runtime 不能接入 Provider / 写服务',
+  );
 });

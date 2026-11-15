@@ -234,7 +234,7 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 | **v0.4** | 跨项目知识网络 + 主动任务 + 自动化工作流 | 跨项目知识关联、调度、触发器 |
 | **长期** | 个人 AI 工作操作系统 | 统一桌面环境、可扩展能力生态 |
 
-> 当前仓库已从 Kernel First 的 M0 基线推进到 **M1–M4 文本编辑闭环**：打开、编辑、AI 提案、逐项审阅、独立验证、保存均有真实 UI/模型证据。**M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为设计**；Office 编辑、Task Workspace 仍后置。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
+> 当前仓库已从 Kernel First 的 M0 基线推进到 **M1–M4 文本编辑闭环**：打开、编辑、AI 提案、逐项审阅、独立验证、保存均有真实 UI/模型证据。**M5.1 Tool Registry 与 M5.2 只读 Tool Runtime 已实现，写操作 Runtime/M5.3 仍为设计**；Office 编辑、Task Workspace 仍后置。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
 
 ---
 
@@ -293,10 +293,10 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 | Agent Runtime | 单 Agent、角色、流式、停止、恢复、Trace；多 Agent 后端 | 🟡 后端可用；通用 tool-calling 循环未实现（M5 设计） |
 | 多 Agent 协作 | Supervisor + Researcher + Reviewer 后端 | 🟡 无 UI，未接编辑、无 Task Workspace/Handoff |
 | 任务中心 | 索引任务、Jobs、暂停/恢复/重试、待办/提醒 | ✅ 基础可用；Task Workspace/接手未实现 |
-| 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking | 🟡 Agent Tool Registry/Runtime 仅设计（M5）；无 MCP |
+| 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking；M5.1 Registry + M5.2 只读 Runtime | 🟡 只读 Runtime 已落地；写 Runtime/tool-calling 未实现；无 MCP |
 | 文档编辑 | Document Core M1/M2 + AI 编辑事务 M3 + M4 文本编辑器/Diff 审阅 | ✅ 文本范围；Office 未实现 |
 | 版本/撤销/冲突 | 文档版本/快照/会话撤销、提案验证、编辑器保存；外部冲突提示待加强 | 🟡 核心 |
-| Agent 工具调用 | M5 契约/权限/协议/验收 | 🧪 设计，未实现 |
+| Agent 工具调用 | M5.1 Registry + M5.2 只读 Runtime | 🟡 六个只读工具真实执行；写操作/tool-calling 未实现 |
 | Office/PDF/图片编辑 | — | ⛔ 尚未实现 |
 
 详细盘点见 `docs/PRD.md` §3 和 `docs/TECH_DESIGN.md` §14。

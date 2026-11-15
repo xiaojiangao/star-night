@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 产品：**StartNight · Personal AI Workspace · 万能 AI Agent 工作台**  
-> 状态：方向确认；M1–M4 已完成文本编辑闭环，M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仅设计。  
+> 状态：方向确认；M1–M4 文本编辑闭环、M5.1 Registry 与 M5.2 只读 Runtime 已实现；M5.2 写操作安全、M5.3 tool-calling 仅设计。  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/TECH_DESIGN.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/ACCEPTANCE_TESTS.md`
 
 ---
@@ -179,9 +179,10 @@ StartNight 是：
 | 计划 / 多步工具执行 | 🟡 | 有固定检索问答与多 Agent 拓扑；通用 tool-calling 循环未实现 |
 | 文件编辑工具 | 🟡 | M3/M4 有 Proposal/Review/Apply/Verify/Save；未注册为 Agent 工具 |
 | 长任务执行 / 恢复 | 🟡 | Job 队列存在；Agent 任务编排未接 |
-| 工作区文档操作 | 🟡 | DocumentService/EditService 已落地；Agent 只能通过 M5 Tool Runtime 接入（设计） |
+| 工作区文档操作 | 🟡 | DocumentService/EditService 已落地；M5.2 只读 Runtime 可读工作区；文档写工具未接 |
 | Tool Registry | ✅ M5.1 Batch A | `tool-registry.js`/`tool-schema.js`；注册/版本/启用/完整性检查；不执行工具 |
-| Tool Runtime | 🧪 M5.2 设计 | 权限、审批、超时/幂等、结果核验、Unknown Recovery、TOCTOU 未实现 |
+| Tool Runtime（只读） | ✅ M5.2 Batch B | `tool-runtime.js` + 六个只读 Handler；权限/scope/超时/取消/并发/审计/输出校验 |
+| Tool Runtime（写操作） | 🧪 M5.2 Batch C | 双授权、幂等、Unknown Recovery、TOCTOU、Apply/Save 未实现 |
 
 ### 3.4 多 Agent 协作
 
@@ -215,7 +216,7 @@ StartNight 是：
 | 写入审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；无 UI 执行入口 |
 | 外网默认拒绝 / EgressPolicy | ✅ | net.fetch 默认 deny |
 | 审计 / tool_calls | ✅ | 记录与导出 |
-| Agent Tool Registry / Runtime | 🧪 M5 设计 | 初始工具集、schema、capability、调用协议、审批与验收见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` |
+| Agent Tool Registry / 只读 Runtime | ✅/🟡 M5.1/M5.2 | Registry/Schema + 六个只读工具已实现；写工具、审批、tool-calling 未实现 |
 | 文档编辑工具（propose/apply/verify/save） | 🧪 M5 设计 | 复用 M3 EditService；Agent 不得直接写文件；Save 必须用户确认 |
 | Docking 外部 HTTP / Agent | ✅ | 生命周期与能力卡；无 MCP/A2A |
 | MCP / A2A 协议适配 | ⛔ | v0.1 不做 |
@@ -405,12 +406,13 @@ StartNight 是：
 - 同步、所有权、交接、局域网。
 - 备份、迁移回滚、NSIS 更新/回滚。
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
-- 验收：现有 295 项测试 + 真实环境门禁。
+- 验收：现有 308 项测试 + 真实环境门禁。
 
-#### F15 Agent Tool Runtime（🟡 M5.1 Registry 已实现；Runtime 未实现）
+#### F15 Agent Tool Runtime（🟡 M5.1 Registry + M5.2 只读 Runtime 已实现；写操作/tool-calling 未实现）
 
 - Tool Registry：名称/版本/schema/风险/副作用/capability/审批/幂等/超时/结果上限；M5.1 Batch A 已实现 `tool-registry.js`/`tool-schema.js`，不执行工具。
-- Tool Runtime：参数校验、权限与 scope、审批令牌、超时/取消、并发、幂等、结果标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验。
+- Tool Runtime（只读）：M5.2 Batch B 已实现参数校验、权限/scope、超时/取消、并发、结果标准化、输出 schema、结果上限、审计；六个只读 Handler：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`project.status`。
+- Tool Runtime（写操作）：审批令牌、双授权、幂等、Unknown Recovery、TOCTOU、Apply/Save 仍为 Batch C 设计。
 - 调用协议：`ToolCall` → `ToolResult`，原生 tool use 与 JSON fallback 归一化；多轮预算/终止；工具输出 `authority=data`。
 - 初始工具：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`document.open/get_proposal/propose_edit/apply_edit/verify_edit/save`、`project.status`；`project.check` 仅在 M5.5 受控 profile 下可选。
 - 授权：Review Acceptance（用户接受哪些修改）与 Execution Approval（允许执行 Apply/Save）分离；Save 不继承 Apply 审批。
@@ -660,7 +662,7 @@ StartNight 是：
 |---|---|---|
 | **M0 内核骨架** | 五内核 + 调度/同步 + 读写问闭环 | ARCH-01～06 等；当前已落地 |
 | **M0-A/B/C** | 产品化基线：索引、问答、引用、任务、安全、发布 | 当前仓库 |
-| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 295 测试不回归；文档/版本/并发测试通过 |
+| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 308 测试不回归；文档/版本/并发测试通过 |
 | **M5 Agent Tool Runtime** | Tool Registry/Runtime + 受控 tool-calling + 权限/审批/审计 + 真实 Java 迁移任务 | M5-01～24；真实项目、真实模型、真实文件；Save 必须用户确认 |
 | **v0.2** | 项目记忆 + 多文件协作 + 后台任务 | 跨会话记忆、多文件提案、任务恢复 |
 | **M6 Task Workspace** | 任务工作空间 + Handoff + 接手 | TW-01～20 |
@@ -692,7 +694,7 @@ StartNight 是：
 
 | 域 | 现有验收 | 新 v0.1 新增 |
 |---|---|---|
-| 架构 | ARCH-01～10，295 项测试 | Workspace Document Model 边界 lint |
+| 架构 | ARCH-01～10，308 项测试 | Workspace Document Model 边界 lint |
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |

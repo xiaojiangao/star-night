@@ -44,6 +44,14 @@ const RULES = [
     message: 'M5.1 Registry/Schema 只能定义与校验，不得直接读写文件、数据库、Provider 或 Runtime。',
   },
   {
+    name: 'tool-runtime-readonly-boundary',
+    pattern: /from\s+['"][^'"]*(?:document-service|edit-service|provider|agent-runtime|runtime)\.js['"]/,
+    allow: [],
+    scope: (rel) => rel === 'src/core/tool-runtime.js'
+      || rel.startsWith('src/core/tool-handlers/'),
+    message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
+  },
+  {
     name: 'browser-no-node-core',
     pattern: /from\s+['"][^'"]*core\/(?:db|indexer|provider|runtime|tool-gateway)\.js['"]/,
     scope: (rel) => rel.startsWith('renderer/') || rel.startsWith('src/web/'),
