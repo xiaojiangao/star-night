@@ -23,6 +23,15 @@ const HAS_PDFTOTEXT = spawnSync('pdftotext', ['-v'], {
   stdio: 'ignore',
 }).status === 0;
 
+function cleanupRoot(root) {
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
+  } catch {
+    // Windows may still hold a watcher/DB handle after shutdown; temp cleanup
+    // is not a product assertion. Tests must not fail on antivirus/handle lag.
+  }
+}
+
 function makeScaleProject(count = 1000) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-scale-'));
   const families = ['md', 'ts', 'csv', 'txt'];
@@ -194,7 +203,7 @@ test('KB-01/02：1000 文件后台索引、取消、覆盖率与单文件增量'
     assert.match(asked.data.answer, /file-0004\.md/);
   } finally {
     await close(server);
-    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    cleanupRoot(root);
   }
 });
 
@@ -263,7 +272,7 @@ test('KB-01 UI：1000 文件首次索引时文件树 30s 内可用，界面保�
     if (oldHome === undefined) delete process.env.STARTNIGHT_HOME;
     else process.env.STARTNIGHT_HOME = oldHome;
     try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+      cleanupRoot(root);
     } catch (err) {
       // Windows can keep a transient handle on a 1000-file fixture. Cleanup is
       // best-effort: the OS temp folder will be reclaimed later.
