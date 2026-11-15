@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -371,13 +372,18 @@ export function operationsFromModelResponse(responseText, baseText, {
  * separate, explicit DocumentService write.
  */
 export class EditService {
-  constructor({ db, projectId, root, documentService = null, now = () => Date.now() } = {}) {
+  constructor({
+    db, projectId, root, documentService = null, now = () => Date.now(),
+    approvalService = null, toolGateway = null,
+  } = {}) {
     if (!db || !projectId || !root) throw new EditError('EDIT_ARGS', 'EditService 参数不完整。');
     this.db = db;
     this.projectId = projectId;
     this.root = path.resolve(root);
     this.now = now;
     this.docs = documentService ?? createDocumentService({ db, projectId, root, now });
+    this.approvalService = approvalService;
+    this.toolGateway = toolGateway;
   }
 
   _tx(fn) {
@@ -590,9 +596,15 @@ export class EditService {
     return this.db.prepare('SELECT * FROM edit_transactions WHERE proposal_id = ?').get(proposalId) ?? null;
   }
 
-  apply(proposalId, { idempotencyKey = null, appliedBy = 'user' } = {}) {
-    const existing = this._existingTransaction(proposalId, idempotencyKey);
-    if (existing) return { transaction: this._transactionView(existing), idempotent: true };
+  _existingApplyResult(row) {
+    return {
+      transaction: this._transactionView(row),
+      idempotent: true,
+      inProgress: row.status === 'preparing',
+    };
+  }
+
+  _applyPlan(proposalId) {
     const { proposal, operations } = this._proposalRows(proposalId);
     this._verifyProjectHash(proposal, operations);
     if (proposal.status === 'rejected') throw new EditError('PROPOSAL_REJECTED', '提案已被拒绝。');
@@ -601,7 +613,7 @@ export class EditService {
     }
     const accepted = operations.filter((row) => row.review_status === 'accepted');
     if (!accepted.length) throw new EditError('NO_ACCEPTED_OPERATIONS', '没有被接受的修改操作。');
-    this._assertBaseCurrent(proposal);
+    const document = this._assertBaseCurrent(proposal);
     const base = this._baseContent(proposal);
     const textAfter = applyOperations(base.text, accepted.map((row) => ({
       id: row.id,
@@ -611,36 +623,282 @@ export class EditService {
       after: row.after_value || '',
     })));
     const encoded = normalizeTextForSave(textAfter, base.format);
-    const hash = sha256(encoded);
-    const normalizedText = detectTextFormat(encoded).text;
     const id = randomUUID();
     const relative = path.posix.join('edit-transactions', id, 'working.bin');
-    const target = path.join(this.root, '.startnight', relative);
-    atomicWrite(target, encoded);
+    return {
+      id,
+      proposal,
+      document,
+      accepted,
+      encoded,
+      hash: sha256(encoded),
+      normalizedText: detectTextFormat(encoded).text,
+      relative,
+      target: path.join(this.root, '.startnight', relative),
+      targetPath: document.rel_path,
+    };
+  }
+
+  _insertPreparingRow(plan, {
+    idempotencyKey = null,
+    applyApprovalId = null,
+    applyToolCallId = null,
+  } = {}) {
+    this.db.prepare(`
+      INSERT INTO edit_transactions
+        (id, proposal_id, document_id, session_id, base_version_id, base_content_hash,
+         accepted_operations, working_content_hash, working_snapshot_path, status,
+         apply_approval_id, apply_tool_call_id, target_path,
+         idempotency_key, created_at, applied_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', ?, ?, ?, ?, ?, NULL)
+    `).run(
+      plan.id, plan.proposal.id, plan.proposal.document_id, plan.proposal.session_id,
+      plan.proposal.base_version_id, plan.proposal.base_content_hash,
+      JSON.stringify(plan.accepted.map((row) => row.id)), plan.hash, plan.relative,
+      applyApprovalId, applyToolCallId, plan.targetPath,
+      idempotencyKey, this.now(),
+    );
+  }
+
+  _markApplyApplied(plan) {
+    return this._tx(() => {
+      const result = this.db.prepare(`
+        UPDATE edit_transactions
+        SET status = 'applied', applied_at = ?, error = NULL
+        WHERE id = ? AND status = 'preparing'
+      `).run(this.now(), plan.id);
+      if (Number(result.changes) !== 1) {
+        throw new EditError('TRANSACTION_STATE', 'Apply Intent 状态已变化。');
+      }
+      this.db.prepare("UPDATE edit_proposals SET status = 'applied' WHERE id = ?")
+        .run(plan.proposal.id);
+    });
+  }
+
+  _markApplyFailure(planId, status, message) {
     try {
-      return this._tx(() => {
-        this.db.prepare(`
-          INSERT INTO edit_transactions
-            (id, proposal_id, document_id, session_id, base_version_id, base_content_hash,
-             accepted_operations, working_content_hash, working_snapshot_path, status,
-             idempotency_key, created_at, applied_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'applied', ?, ?, ?)
-        `).run(
-          id, proposalId, proposal.document_id, proposal.session_id, proposal.base_version_id,
-          proposal.base_content_hash, JSON.stringify(accepted.map((row) => row.id)),
-          hash, relative, idempotencyKey, this.now(), this.now(),
-        );
-        this.db.prepare("UPDATE edit_proposals SET status = 'applied' WHERE id = ?").run(proposalId);
-        return {
-          transaction: this._transactionView(this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(id)),
-          idempotent: false,
-          content: normalizedText,
-          appliedBy,
-        };
+      this._tx(() => {
+        this.db.prepare('UPDATE edit_transactions SET status = ?, error = ? WHERE id = ?')
+          .run(status, message, planId);
       });
+    } catch {
+      // The original failure remains the primary error.
+    }
+  }
+
+  apply(proposalId, { idempotencyKey = null, appliedBy = 'user' } = {}) {
+    const existing = this._existingTransaction(proposalId, idempotencyKey);
+    if (existing) return this._existingApplyResult(existing);
+
+    let plan;
+    try {
+      plan = this._applyPlan(proposalId);
+      this._tx(() => this._insertPreparingRow(plan, { idempotencyKey }));
     } catch (error) {
+      const raced = this._existingTransaction(proposalId, idempotencyKey);
+      if (raced) return this._existingApplyResult(raced);
       throw error;
     }
+
+    try {
+      atomicWrite(plan.target, plan.encoded);
+    } catch (error) {
+      this._markApplyFailure(plan.id, 'failed', error.message);
+      throw error;
+    }
+
+    try {
+      this._markApplyApplied(plan);
+    } catch (error) {
+      this._markApplyFailure(plan.id, 'recovery_required', error.message);
+      throw error;
+    }
+
+    return {
+      transaction: this._transactionView(
+        this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(plan.id),
+      ),
+      idempotent: false,
+      inProgress: false,
+      content: plan.normalizedText,
+      appliedBy,
+    };
+  }
+
+  /**
+   * C2.2: authenticated Apply. Approval consumption, ToolCall creation and
+   * preparing insert are one SQLite transaction; the working file is written
+   * only after that transaction commits.
+   */
+  applyWithApproval(proposalId, {
+    approvalId,
+    token,
+    identity,
+    deviceId = null,
+    idempotencyKey = null,
+    appliedBy = 'user',
+    runId = null,
+    traceId = null,
+    toolVersion = '1.0.0',
+    onIntentCommitted = null,
+  } = {}) {
+    if (!this.approvalService) {
+      throw new EditError('APPROVAL_SERVICE_REQUIRED', 'Apply 需要 ExecutionApprovalService。');
+    }
+    if (!this.toolGateway) {
+      throw new EditError('TOOL_GATEWAY_REQUIRED', 'Apply 需要 ToolGateway 审计。');
+    }
+    const existing = this._existingTransaction(proposalId, idempotencyKey);
+    if (existing) return this._existingApplyResult(existing);
+
+    let prepared;
+    try {
+      prepared = this._tx(() => {
+        const toolCallId = this.toolGateway.beginCall({
+          tool: 'document.apply_edit',
+          args: { proposalId, idempotencyKey },
+          runId,
+          traceId,
+          risk: 'medium',
+          reversibility: 'reversible',
+          policy: 'allow',
+          decision: 'auto',
+          toolVersion,
+        });
+        this.approvalService.consume({
+          approvalId,
+          token,
+          kind: 'apply',
+          identity,
+          deviceId,
+          proposalId,
+          transactionId: null,
+          callId: toolCallId,
+        });
+        const plan = this._applyPlan(proposalId);
+        this._insertPreparingRow(plan, {
+          idempotencyKey,
+          applyApprovalId: approvalId,
+          applyToolCallId: toolCallId,
+        });
+        return { plan, toolCallId };
+      });
+    } catch (error) {
+      const raced = this._existingTransaction(proposalId, idempotencyKey);
+      if (raced) return this._existingApplyResult(raced);
+      throw error;
+    }
+
+    if (typeof onIntentCommitted === 'function') {
+      // Test/fault-injection hook: the DB transaction is committed, the
+      // working file is not yet written.
+      onIntentCommitted({
+        transactionId: prepared.plan.id,
+        toolCallId: prepared.toolCallId,
+      });
+    }
+
+    try {
+      atomicWrite(prepared.plan.target, prepared.plan.encoded);
+    } catch (error) {
+      this._markApplyFailure(prepared.plan.id, 'failed', error.message);
+      this.toolGateway.finishCall(prepared.toolCallId, {
+        status: 'failed',
+        error: error.message,
+      });
+      throw error;
+    }
+
+    try {
+      this._markApplyApplied(prepared.plan);
+    } catch (error) {
+      this._markApplyFailure(prepared.plan.id, 'recovery_required', error.message);
+      this.toolGateway.finishCall(prepared.toolCallId, {
+        status: 'failed',
+        error: error.message,
+      });
+      throw error;
+    }
+
+    this.toolGateway.finishCall(prepared.toolCallId, {
+      status: 'succeeded',
+      resultHash: prepared.plan.hash,
+      durationMs: 0,
+      taint: null,
+    });
+    return {
+      transaction: this._transactionView(
+        this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(prepared.plan.id),
+      ),
+      idempotent: false,
+      inProgress: false,
+      content: prepared.plan.normalizedText,
+      appliedBy,
+      approvalId,
+      toolCallId: prepared.toolCallId,
+    };
+  }
+
+  /**
+   * C2.2 basic Apply recovery. Does not create a new transaction, version or
+   * receipt. If the working snapshot is missing, Apply is not assumed to have
+   * succeeded.
+   */
+  recoverApply(transactionId) {
+    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
+    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    if (row.status !== 'preparing') {
+      return { action: 'none', transaction: this._transactionView(row) };
+    }
+    if (!row.working_snapshot_path) {
+      this._markApplyFailure(transactionId, 'failed', 'Apply Intent 缺少工作副本路径。');
+      return {
+        action: 'failed',
+        transaction: this._transactionView(
+          this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+        ),
+      };
+    }
+    const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
+    if (!existsSync(workingPath)) {
+      this._markApplyFailure(transactionId, 'failed', '工作副本不存在，Apply 未被确认完成。');
+      return {
+        action: 'failed',
+        transaction: this._transactionView(
+          this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+        ),
+      };
+    }
+    const actualHash = sha256(readFileSync(workingPath));
+    if (actualHash !== row.working_content_hash) {
+      this._markApplyFailure(transactionId, 'recovery_required', '工作副本 Hash 与 Intent 不一致。');
+      return {
+        action: 'recovery_required',
+        transaction: this._transactionView(
+          this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+        ),
+      };
+    }
+    try {
+      this._markApplyApplied({
+        id: transactionId,
+        proposal: { id: row.proposal_id },
+      });
+    } catch (error) {
+      this._markApplyFailure(transactionId, 'recovery_required', error.message);
+      return {
+        action: 'recovery_required',
+        transaction: this._transactionView(
+          this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+        ),
+      };
+    }
+    return {
+      action: 'mark_applied',
+      transaction: this._transactionView(
+        this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+      ),
+    };
   }
 
   _transactionView(row) {
@@ -657,6 +915,12 @@ export class EditService {
       status: row.status,
       verification: parseJson(row.verification, null),
       savedVersionId: row.saved_version_id,
+      applyApprovalId: row.apply_approval_id ?? null,
+      saveApprovalId: row.save_approval_id ?? null,
+      applyToolCallId: row.apply_tool_call_id ?? null,
+      saveToolCallId: row.save_tool_call_id ?? null,
+      targetPath: row.target_path ?? null,
+      saveIntentCreatedAt: row.save_intent_created_at ?? null,
       error: row.error,
       createdAt: row.created_at,
       appliedAt: row.applied_at,

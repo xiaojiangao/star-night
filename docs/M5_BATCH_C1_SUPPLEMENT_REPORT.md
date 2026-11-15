@@ -115,7 +115,7 @@ C1 初版存在两个事务边界风险：
 ## 4. 测试结果
 
 - `npm run test:approval`：**16/16 PASS**（含 4 个事务专项）
-- `npm test`：**324/324 PASS**（C1 补充时；加入 C2.1 Schema 测试后当前为 **328/328**）
+- `npm test`：**324/324 PASS**（C1 补充时；加入 C2.1 Schema 测试后当前为 **333/333**）
 - `npm run test:docs`：**21/21 PASS**
 - `npm run test:arch`：**2/2 PASS**
 - `npm run arch:lint`：**PASS**

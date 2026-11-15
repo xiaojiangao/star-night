@@ -1,7 +1,7 @@
 # M5 Batch C2 差异报告（幂等与 Unknown Recovery）
 
 > 日期：2026-11-16  
-> 状态：**差异报告已评审；C2.1 Schema 已按补充决策实现；C2.2–C2.4 未实现**。  
+> 状态：**差异报告已评审；C2.1 Schema 与 C2.2 Apply Intent 已实现；C2.3–C2.4 未实现**。  
 > 基线：C1 双授权与事务边界已冻结（`bca3545`）；本报告回答 C2 接入前必须核实的 10 个问题。  
 > 关联：`docs/M5_BATCH_C_GAP_REPORT.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md` §2.20。
 
@@ -450,7 +450,7 @@ WHERE transaction_id IS NOT NULL AND status = 'saved';
 
 ## 13. 当前状态
 
-- C2 未实现（C2 **未实现**，仅完成差异报告）。
+- C2.1/C2.2 已实现；C2.3–C2.4 未实现。
 - C1 补充事务边界已实现，C2 报告仅为差异与准备。
 - 未修改 DocumentService、Apply/Save Handler、tool_calls 状态机或 M5.3。
 - 当前测试基线见 C1 补充报告；C2 崩溃注入必须在真实文件系统 + 子进程终止 + 数据库重开下执行，不能用同进程异常替代。

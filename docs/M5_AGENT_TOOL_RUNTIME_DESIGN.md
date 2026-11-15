@@ -1,7 +1,7 @@
 # M5 Agent Tool Runtime 设计（新 v0.1）
 
 > 版本：v0.2 设计补丁 · 2026-11-16  
-> 状态：**v0.2 设计补丁 + M5.1 Registry + M5.2 只读 Runtime + C1 双授权服务已实现；写 Handler/Recovery/M5.3 未实现**。  
+> 状态：**v0.2 设计补丁 + M5.1 Registry + M5.2 只读 Runtime + C1 双授权 + C2.2 Apply Intent 已实现；Save/Recovery/M5.3 未实现**。  
 > 前置基线：M1 Document Core、M2 文本保存、M3 AI 编辑事务、M4 文本编辑工作区  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/TECH_DESIGN.md`、`docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md`
 
@@ -1337,9 +1337,10 @@ Migration Work Package
 - 已实现 `src/core/tool-catalog.js`、`src/core/tool-handlers/*`：只读定义与真实文件系统 Handler；路径/symlink/sensitive 文件边界；输出保留 `authority=data`/`sourceRef`/`taint`。
 - 已实现 C1：`src/core/review-acceptance-service.js`、`src/core/execution-approval-service.js`、`src/core/host-identity.js`、`src/core/transaction.js`；迁移 34 新增 `edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`。
 - C1 事务边界：Review + Acceptance 同事务；Approval 校验 + 条件消费同事务；`runInTransaction` 支持外部事务加入，禁止跨连接嵌套。
-- C2.1（Schema）：迁移 35 增加 `edit_transactions.apply_tool_call_id/save_tool_call_id/target_path/save_intent_created_at`、`document_save_receipts.transaction_id`、成功 Receipt 部分唯一索引、EditTransaction 状态约束触发器。未接 Apply/Save Handler。
+- C2.1（Schema）：迁移 35 增加 `edit_transactions.apply_tool_call_id/save_tool_call_id/target_path/save_intent_created_at`、`document_save_receipts.transaction_id`、成功 Receipt 部分唯一索引、EditTransaction 状态约束触发器。
+- C2.2（Apply Intent）：`EditService.applyWithApproval()` 在单一事务内创建 ToolCall、消费 Apply Approval、插入 `preparing`；提交后写 working；`recoverApply()` 处理 preparing；真实 SIGKILL 子进程测试。Save 未接。
 - 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`、`tests/approval-transaction.test.mjs`、`tests/c2-schema.test.mjs`；架构 lint 增加 Registry/IO、只读 Runtime、审批边界。
-- **未实现**：C2.2–C2.4 Apply/Save Intent、幂等/Unknown Recovery、`recoverPending()`；C3 文件身份/TOCTOU 写入；C4 多文件；Provider tool calling、Agent tool loop。
+- **未实现**：C2.3–C2.4 Save Intent、Save 幂等/Unknown Recovery、`recoverPending()`；C3 文件身份/TOCTOU 写入；C4 多文件；Provider tool calling、Agent tool loop。
 - 下一步：C1 验收通过后做 C2（幂等与恢复）；M5.3 不提前。
 
 ---

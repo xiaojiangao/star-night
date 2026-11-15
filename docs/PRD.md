@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 产品：**StartNight · Personal AI Workspace · 万能 AI Agent 工作台**  
-> 状态：方向确认；M1–M4 文本编辑闭环、M5.1 Registry、M5.2 只读 Runtime、C1 双授权与 C2.1 执行意图 Schema 已实现；写操作 Handler、恢复设计与 M5.3 tool-calling 未实现。  
+> 状态：方向确认；M1–M4 文本编辑闭环、M5.1 Registry、M5.2 只读 Runtime、C1 双授权、C2.1 执行意图 Schema 与 C2.2 Apply Intent 已实现；Save Handler/恢复设计与 M5.3 tool-calling 未实现。  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/TECH_DESIGN.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/ACCEPTANCE_TESTS.md`
 
 ---
@@ -182,7 +182,7 @@ StartNight 是：
 | 工作区文档操作 | 🟡 | DocumentService/EditService 已落地；M5.2 只读 Runtime 可读工作区；文档写工具未接 |
 | Tool Registry | ✅ M5.1 Batch A | `tool-registry.js`/`tool-schema.js`；注册/版本/启用/完整性检查；不执行工具 |
 | Tool Runtime（只读） | ✅ M5.2 Batch B | `tool-runtime.js` + 六个只读 Handler；权限/scope/超时/取消/并发/审计/输出校验 |
-| Tool Runtime（写操作） | 🟡 M5 Batch C1/C2.1 | 双授权服务、执行意图 Schema/Receipt 关联已实现；Apply/Save Handler、幂等/Recovery/TOCTOU 未实现 |
+| Tool Runtime（写操作） | 🟡 M5 C1–C2.2 | 双授权、执行意图 Schema、Apply Intent/Approval 原子关联已实现；Save Handler、Recovery/TOCTOU 未实现 |
 
 ### 3.4 多 Agent 协作
 
@@ -406,9 +406,9 @@ StartNight 是：
 - 同步、所有权、交接、局域网。
 - 备份、迁移回滚、NSIS 更新/回滚。
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
-- 验收：现有 328 项测试 + 真实环境门禁。
+- 验收：现有 333 项测试 + 真实环境门禁。
 
-#### F15 Agent Tool Runtime（🟡 Registry + 只读 Runtime + C1 授权 + C2.1 Schema 已实现；写操作 Handler/tool-calling 未实现）
+#### F15 Agent Tool Runtime（🟡 Registry + 只读 Runtime + C1 授权 + C2.1/C2.2 Apply Intent 已实现；Save/tool-calling 未实现）
 
 - Tool Registry：名称/版本/schema/风险/副作用/capability/审批/幂等/超时/结果上限；M5.1 Batch A 已实现 `tool-registry.js`/`tool-schema.js`，不执行工具。
 - Tool Runtime（只读）：M5.2 Batch B 已实现参数校验、权限/scope、超时/取消、并发、结果标准化、输出 schema、结果上限、审计；六个只读 Handler：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`project.status`。
@@ -662,7 +662,7 @@ StartNight 是：
 |---|---|---|
 | **M0 内核骨架** | 五内核 + 调度/同步 + 读写问闭环 | ARCH-01～06 等；当前已落地 |
 | **M0-A/B/C** | 产品化基线：索引、问答、引用、任务、安全、发布 | 当前仓库 |
-| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 328 测试不回归；文档/版本/并发测试通过 |
+| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 333 测试不回归；文档/版本/并发测试通过 |
 | **M5 Agent Tool Runtime** | Tool Registry/Runtime + 受控 tool-calling + 权限/审批/审计 + 真实 Java 迁移任务 | M5-01～24；真实项目、真实模型、真实文件；Save 必须用户确认 |
 | **v0.2** | 项目记忆 + 多文件协作 + 后台任务 | 跨会话记忆、多文件提案、任务恢复 |
 | **M6 Task Workspace** | 任务工作空间 + Handoff + 接手 | TW-01～20 |
@@ -694,7 +694,7 @@ StartNight 是：
 
 | 域 | 现有验收 | 新 v0.1 新增 |
 |---|---|---|
-| 架构 | ARCH-01～10，328 项测试 | Workspace Document Model 边界 lint |
+| 架构 | ARCH-01～10，333 项测试 | Workspace Document Model 边界 lint |
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |

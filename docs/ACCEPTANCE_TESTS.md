@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 328 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry、M5.2 只读 Tool Runtime、C1 双授权与 C2.1 执行意图 Schema 已实现，写执行/C2.2–C4/M5.3 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 333 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry、M5.2 只读 Tool Runtime、C1 双授权、C2.1 Schema 与 C2.2 Apply Intent 已实现；Save/Recovery/C3/C4/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -19,7 +19,7 @@
 | L4 E2E | 真实项目全流程 | 🟡 文本编辑 | M4 真实浏览器+Ollama 通过；M5 Java 迁移、Office、Electron 窗口级待实现 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 328 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry、M5.2 只读 Runtime、C1 双授权与 C2.1 执行意图 Schema 已实现，写执行/C2.2–C4/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 333 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry、M5.2 只读 Runtime、C1 双授权、C2.1 Schema 与 C2.2 Apply Intent 已实现；Save/Recovery/C3/C4/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -394,10 +394,10 @@
 | M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | 🟡 C1 服务层通过；Apply Handler 未接 |
 | M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | ✅ 六个只读工具（Batch B）；document.open 未接 |
 | M5-07 | 提案工具 | `document.propose_edit` 只返回提案，不写用户文件、不创建写事务；`get_proposal` 只读且不能伪造 accepted | L2/L3 | 🧪 |
-| M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | 🧪 |
+| M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | 🟡 C2.2 Apply Intent/Approval 原子路径通过；M4 API 未强制 Approval |
 | M5-09 | Verify | 独立验证；失败不得进入 save；证据可查 | L3 | 🧪 |
 | M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | 🟡 C1 独立 Save Approval 服务已测；Save Handler 未接 |
-| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🟡 C1 token 一次性消费、C2.1 Schema 已测；写事务幂等/Recovery 未实现 |
+| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🟡 Apply key/token 幂等已测；Save 幂等/Recovery 未实现 |
 | M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | ✅ Batch B（只读） |
 | M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 M5.3 未实现 |
 | M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | ✅ 只读调用 + C1 Acceptance/Approval 审计；写执行审计待 C |
@@ -405,7 +405,7 @@
 | M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🟡 只读路径/symlink 已测；写审批后重验待 C |
 | M5-17 | 数据分级 | L3 零出站；L2 云端逐次确认；工具结果 authority=data | L3/L5 | 🟡 authority=data 已测；L3/L2 执行门禁未接入 Runtime |
 | M5-18 | 真实 Java 迁移 | 多文件搜索→读取→提案→逐项接受→Apply→Verify→用户确认 Save→迁移报告；有 profile 时 compile/test 通过，无 profile 时明确标注未编译 | L4/L5 | 🧪 |
-| M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | 🧪 |
+| M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | 🟡 Apply preparing 基本恢复已测；Save/C2.4 未实现 |
 | M5-20 | 多文件 | 不同文件独立事务；同一文件串行；部分失败不覆盖成功文件；任务级 Partial | L3/L5 | 🧪 |
 | M5-21 | Save 崩溃恢复 | 文件已写、DB 未提交时重启：按 transaction/version/hash 对账；已保存不重写、未保存不造版本、冲突进 recovery_required | L3/L5 | 🧪 |
 | M5-22 | 结果可信度 | Handler 自报成功但 outputSchema/业务核验失败时判 failed；Save/Apply/Verify/check 均需真实证据 | L3 | 🟡 只读 outputSchema/大小已测；业务证据待 C |

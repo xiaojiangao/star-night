@@ -5,6 +5,33 @@
 > 基线：C1 双授权 + 事务边界 `bca3545`。  
 > 边界：本批不接 Apply/Save Handler，不修改 DocumentService 写入顺序，不实现 recoverPending，不进入 M5.3。
 
+### C2.1 评审确认（2026-11-16）
+
+1. **新事务直接 INSERT `applied`**
+   - 当前迁移 35 的初始状态触发器仍允许 `applied`，这是为历史/兼容导入保留的宽松约束。
+   - C2.2 的 Apply 业务路径必须只先写 `preparing`，再由工作副本写入成功推进到 `applied`。
+   - C2.2 实施后，服务层拒绝新 Apply 直接写 `applied`；数据库初始触发器暂不收紧，避免历史导入/恢复被误伤。
+
+2. **Receipt `transaction_id` 外键**
+   - 迁移 35 只增加列/部分唯一索引，**没有**新增 FK；SQLite `ALTER TABLE ADD COLUMN` 不能直接补外键，重建表风险高。
+   - 历史 `NULL` 合法；C2.3 必须由业务事务验证 `transaction_id` 指向真实 EditTransaction。
+   - 部分唯一索引只保证成功 Receipt 数量，不证明文件已保存。
+
+3. **Approval / ToolCall / Transaction 关联**
+   - 当前是应用层关联，不是完整数据库外键链。
+   - C2.2/C2.3 必须在同一数据库事务中创建/确认 ToolCall、消费 Approval、创建/推进 Transaction，并校验 project/proposal/transaction 归属。
+   - 不能只依赖写入时碰巧填入相同 ID；恢复时必须重新核对 `apply_tool_call_id` / `save_tool_call_id` 与 Approval.used_call_id。
+
+4. **`save_approval_id` / `save_tool_call_id` 的语义**
+   - 单值字段只表示**当前或最近一次** Save 尝试，不是完整历史。
+   - 多次 Save 尝试的完整历史由多条 `execution_approvals` 及其 `used_call_id` 保留；C2.3 必须据此对账。
+   - 不允许把旧已消费 Approval 重放给新尝试。
+
+5. **`saving → verified` / `save_failed → verified`**
+   - 状态触发器只检查状态转换，不检查磁盘、文件身份、Version 或 Receipt。
+   - 这些恢复转换必须由 Recovery Service 在确认文件 hash/身份、源版本和证据后发起。
+   - `save_failed → verified` 必须重新 Verify，并使用新的 Save Approval；旧 Approval 已消费，不能复用。
+
 ---
 
 ## 1. Schema 变更
@@ -143,7 +170,7 @@ document_save_receipts
 运行结果：
 
 - `npm run test:c2-schema`：**4/4 PASS**
-- `npm test`：**328/328 PASS**
+- `npm test`：**333/333 PASS**
 - `npm run test:docs`：**21/21 PASS**
 - `npm run arch:lint`：**PASS**
 

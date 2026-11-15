@@ -1,7 +1,7 @@
 # StartNight
 
 > **产品方向（2026-11-15）**：StartNight 定位为 **Personal AI Workspace · 万能 AI Agent 工作台**。统一工作台要覆盖“文件 → 记忆 → Agent → 任务”，并支持“打开 → 理解 → 修改 → 验证 → 保存”的编辑闭环。产品愿景见 [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md)，需求见 [`docs/PRD.md`](docs/PRD.md)，技术设计见 [`docs/TECH_DESIGN.md`](docs/TECH_DESIGN.md)。  
-> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；**M5.1 Tool Registry、M5.2 只读 Tool Runtime 与 C1 双授权服务已实现，写 Handler/Recovery/M5.3 Tool Calling 仅设计**（[`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`](docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md)）；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
+> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；**M5.1 Tool Registry、M5.2 只读 Tool Runtime、C1 双授权与 C2.2 Apply Intent 已实现；Save/Recovery/M5.3 Tool Calling 仅设计**（[`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`](docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md)）；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
 
 本地优先、证据优先、模型无关、可扩展、用户掌控的 AI 工作台。以文件为工作落点，以证据链为信任层，以 Agent 与任务队列为执行层；AI 修改必须可预览、可审批、可撤销、可恢复。
 
@@ -283,12 +283,13 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 全部自动化检查（当前基线 328 项；以实际输出为准）
+npm test              # 全部自动化检查（当前基线 333 项；以实际输出为准）
 npm run test:docs     # 只跑文档契约
 npm run test:tool-registry # M5.1 Tool Registry / JSON Schema 最小子集
 npm run test:tool-runtime  # M5.2 只读 Runtime：权限、超时、取消、并发、审计
 npm run test:approval      # M5 C1 Review Acceptance / Execution Approval
 npm run test:c2-schema     # M5 C2.1 Schema 35 / Receipt / 状态约束
+npm run test:apply-intent  # M5 C2.2 Apply Intent / Approval 原子关联 / 子进程崩溃
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus / verify_spec
