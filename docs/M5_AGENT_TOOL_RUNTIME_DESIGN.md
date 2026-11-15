@@ -1,7 +1,7 @@
 # M5 Agent Tool Runtime 设计（新 v0.1）
 
 > 版本：v0.2 设计补丁 · 2026-11-16  
-> 状态：**v0.2 设计补丁 + M5.1 Registry + M5.2 只读 Runtime 已实现；写操作 Runtime/M5.3 未实现**。  
+> 状态：**v0.2 设计补丁 + M5.1 Registry + M5.2 只读 Runtime + C1 双授权服务已实现；写 Handler/Recovery/M5.3 未实现**。  
 > 前置基线：M1 Document Core、M2 文本保存、M3 AI 编辑事务、M4 文本编辑工作区  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/TECH_DESIGN.md`、`docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md`
 
@@ -1221,7 +1221,7 @@ Migration Work Package
 |---|---|---|
 | **Batch A：M5.1 Registry（✅ 已实现）** | ToolDefinition、JSON Schema 子集校验、Registry、名称/版本、Capability 元数据、handler 注册检查、未知工具拒绝、启动完整性检查 | M5-01～04；无真实模型、无 tool loop |
 | **Batch B：M5.2 只读 Runtime（✅ 已实现）** | ToolContext、权限/scope、只读执行、超时/取消、并发、结果标准化、状态追踪、outputSchema/大小校验、审计 | 六个只读工具真实文件系统验证；M5-06/12/14/16/22 |
-| **Batch C：M5.2 写操作安全（⛔ 未实现）** | Review Acceptance/Execution Approval、幂等、Unknown Recovery、TOCTOU、审计、Apply/Save 串行、EditService 接入 | M5-05/07～11/15/21/23/24；Save 崩溃测试 |
+| **Batch C：M5.2 写操作安全（C1 ✅；C2–C4 ⛔）** | C1 Review Acceptance/Execution Approval 服务与 Schema；C2 幂等/Unknown Recovery；C3 TOCTOU/业务核验；C4 多文件 | C1 审批/身份/一次性消费通过；C2–C4 仍需故障注入 |
 | **后续** | 真实工具 Handler 完整化、M5.3 tool calling、M5.5 真实任务 | 前一批通过后再排期 |
 
 阻塞顺序：
@@ -1329,15 +1329,16 @@ Migration Work Package
 
 ## 14. 当前状态
 
-- 本文件：**v0.2 设计补丁 + Batch A（M5.1 Registry）+ Batch B（M5.2 只读 Runtime）已实现**；写操作 Runtime、M5.3 未实现。
+- 本文件：**v0.2 设计补丁 + Batch A（M5.1 Registry）+ Batch B（M5.2 只读 Runtime）+ C1 双授权服务已实现**；写 Handler/Recovery/M5.3 未实现。
 - 设计补丁包含：双授权、Unknown Recovery、TOCTOU、结果核验、多文件 Partial、内容信任隔离。
 - 已实现 `src/core/tool-schema.js`：最小 JSON Schema 子集与值校验。
 - 已实现 `src/core/tool-registry.js`：ToolDefinition、注册/查询/枚举/版本、Capability/Handler 完整性、启用状态、未知工具拒绝、启动完整性检查；不执行 handler。
 - 已实现 `src/core/tool-runtime.js`：ToolContext、权限/scope、参数/输出 schema、超时/取消、并发、结果标准化、审计复用；只读工具：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`project.status`。
 - 已实现 `src/core/tool-catalog.js`、`src/core/tool-handlers/*`：只读定义与真实文件系统 Handler；路径/symlink/sensitive 文件边界；输出保留 `authority=data`/`sourceRef`/`taint`。
-- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`；架构 lint 增加 Registry/IO 与只读 Runtime 边界。
-- **未实现**：写操作 Runtime、双授权执行、幂等/Unknown Recovery、Provider tool calling、Agent tool loop、Apply/Verify/Save 接入。
-- 下一步：Batch B 验收通过后做 Batch C（写操作安全）；M5.3 不提前。
+- 已实现 C1：`src/core/review-acceptance-service.js`、`src/core/execution-approval-service.js`、`src/core/host-identity.js`；迁移 34 新增 `edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`。
+- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`；架构 lint 增加 Registry/IO、只读 Runtime、审批边界。
+- **未实现**：Apply/Save Handler、双授权执行接入、幂等/Unknown Recovery、文件身份/TOCTOU 写入、多文件编排、Provider tool calling、Agent tool loop。
+- 下一步：C1 验收通过后做 C2（幂等与恢复）；M5.3 不提前。
 
 ---
 

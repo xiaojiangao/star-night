@@ -1,9 +1,23 @@
 # M5 Batch C 差异报告（设计 vs 现有实现）
 
 > 日期：2026-11-16  
-> 状态：**仅差异分析与变更方案，未实现 C1–C4，未修改 Schema / 状态机 / M4 事务边界**。  
-> 基线：`65e61f9 feat：M5.2 只读 Tool Runtime`（Batch B），全量 308/308 通过。  
+> 状态：**差异报告已通过架构评审；C1 已按批准方案实现（Schema + 服务层）；C2–C4 未实现**。  
+> 基线：`65e61f9 feat：M5.2 只读 Tool Runtime`（Batch B）；C1 实现另见 C1 提交。  
 > 目标：在开始写操作前，明确现有 EditService / DocumentService / ToolGateway / M4 API 与 M5 v0.2 设计的差异，以及必须先拍板的 Schema 变更。
+
+### 评审后决策（2026-11-16）
+
+| 变更 | 决策 |
+|---|---|
+| `execution_approvals` | 批准新增，C1 已实现 |
+| `edit_review_acceptances` | 批准新增，C1 已实现 |
+| `edit_transactions.apply_approval_id/save_approval_id` | 批准新增，C1 已实现 |
+| `document_save_receipts.transaction_id` / 唯一约束 | 原则批准，C2 实现 |
+| `edit_transactions.save_receipt_id` | 暂缓 |
+| `edit_transactions.tool_call_id` | 不批准 |
+| `work_packages` / `work_package_files` | 暂缓，C4 再决定 |
+
+C1 只实现 Schema、ReviewAcceptanceService、ExecutionApprovalService、原子消费、身份注入与测试；**未注册 Apply/Save Handler，未修改 DocumentService 文件写入，未实现 C2–C4**。
 
 ---
 
@@ -413,8 +427,9 @@ C1 不通过，不进入 C2；C2 不通过，不接 Apply/Save 真实写；C3 �
 
 ## 10. 当前状态
 
-- 本文是**差异报告与变更方案**，不是实现。
-- 未修改 `src/`、Schema、`tool_calls` 状态机或 M4 事务边界。
-- Batch B 基线：`65e61f9`；全量 308/308、docs 21/21、arch lint PASS。
-- 需要评审：`execution_approvals` 新表、Save Receipt 关联、EditTransaction 关联字段、C4 工作包持久化方式。
-- 评审通过后才开始 C1。
+- 本文主体是**差异报告与变更方案**；C1 已按评审决定实现。
+- C1 已实现 Schema 34、`edit_review_acceptances`、`execution_approvals`、`apply_approval_id/save_approval_id`、双授权服务与测试。
+- C1 **未**修改 `tool_calls` 状态机、DocumentService 文件写入、Apply/Save Handler 或 C2–C4。
+- Batch B 基线：`65e61f9`；C1 完成后全量 320/320、docs 21/21、arch lint PASS。
+- 仍需后续评审：Save Receipt transaction 关联、C4 工作包持久化方式。
+- C1 验收通过后才进入 C2。

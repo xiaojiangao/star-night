@@ -31,6 +31,11 @@ import { DockError, createDockingService } from './core/docking-service.js';
 import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
+import { createHostIdentity } from './core/host-identity.js';
+import {
+  ReviewAcceptanceError,
+  createReviewAcceptanceService,
+} from './core/review-acceptance-service.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
@@ -2765,6 +2770,22 @@ function handleTrace(url, res) {
 }
 
 function editErrorToHttp(err) {
+  if (err instanceof ReviewAcceptanceError) {
+    const map = {
+      PROPOSAL_NOT_FOUND: 404,
+      ACCEPTANCE_NOT_FOUND: 404,
+      REVIEWER_REQUIRED: 400,
+      DEVICE_INVALID: 400,
+      PROPOSAL_REQUIRED: 400,
+      ACCEPTANCE_REQUIRED: 400,
+      ACCEPTANCE_SUPERSEDED: 409,
+      ACCEPTANCE_BINDING: 409,
+      ACCEPTANCE_HASH_MISMATCH: 409,
+      ACCEPTANCE_OPERATIONS_MISMATCH: 409,
+      PROPOSAL_STATE: 409,
+    };
+    return new HttpError(map[err.code] ?? 422, err.message);
+  }
   if (!(err instanceof EditError)) return err;
   const map = {
     PROPOSAL_NOT_FOUND: 404,
@@ -2912,18 +2933,30 @@ function handleProposalGet(url, res) {
   }
 }
 
-async function handleProposalReview(url, req, res) {
+async function handleProposalReview(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
-    const result = await project.writes.interactive(
-      () => editServiceFor(root, project).review(body.proposalId, {
+    const outcome = await project.writes.interactive(() => {
+      const edit = editServiceFor(root, project);
+      const proposal = edit.review(body.proposalId, {
         decisions: body.decisions || [],
-        reviewer: body.reviewer || 'user',
-      }),
-    );
-    return sendJson(res, 200, { root, proposal: result });
+        // C1: reviewer identity comes from the trusted host, never the body.
+        reviewer: context.hostIdentity.identity,
+      });
+      const reviewAcceptance = createReviewAcceptanceService({
+        db: project.db,
+        projectId: project.projectId,
+        editService: edit,
+      }).capture({
+        proposalId: body.proposalId,
+        reviewerIdentity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+      return { proposal, reviewAcceptance };
+    });
+    return sendJson(res, 200, { root, ...outcome });
   } catch (err) {
     throw editErrorToHttp(err);
   } finally {
@@ -2931,7 +2964,7 @@ async function handleProposalReview(url, req, res) {
   }
 }
 
-async function handleProposalApply(url, req, res) {
+async function handleProposalApply(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2939,7 +2972,8 @@ async function handleProposalApply(url, req, res) {
     const result = await project.writes.interactive(
       () => editServiceFor(root, project).apply(body.proposalId, {
         idempotencyKey: body.idempotencyKey ?? null,
-        appliedBy: body.appliedBy || 'user',
+        // C1: appliedBy is host metadata, not caller-supplied input.
+        appliedBy: context.hostIdentity.identity,
       }),
     );
     return sendJson(res, 200, { root, ...result });
@@ -3505,10 +3539,10 @@ async function route(req, res, context) {
     return handleProposalGet(url, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals/review') {
-    return handleProposalReview(url, req, res);
+    return handleProposalReview(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals/apply') {
-    return handleProposalApply(url, req, res);
+    return handleProposalApply(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/documents/edit-transactions') {
     return handleEditTransactionGet(url, res);
@@ -3607,10 +3641,12 @@ export function createServer({
   watch = false,
   watchDebounceMs = 1200,
   lanToken = null,
+  hostIdentity = createHostIdentity(),
 } = {}) {
   const context = {
     watch,
     watchDebounceMs,
+    hostIdentity,
     watchers: new Map(),
   };
   const handle = (req, res) => {
@@ -3707,12 +3743,13 @@ export function startServer({
   watch = true,
   lan = false,
   lanTokenFile = undefined,
+  hostIdentity = createHostIdentity(),
 } = {}) {
   defaultProjectRoot = path.resolve(root);
   const lanToken = lan ? loadOrCreateLanToken(
     lanTokenFile ? { filePath: lanTokenFile } : undefined,
   ) : null;
-  const server = createServer({ watch, lanToken });
+  const server = createServer({ watch, lanToken, hostIdentity });
   return new Promise((resolve, reject) => {
     const listenPrimary = () => server.listen(port, '127.0.0.1', () => {
       const primaryPort = server.address().port;

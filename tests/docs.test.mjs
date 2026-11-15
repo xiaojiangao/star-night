@@ -86,7 +86,11 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     '真实 Java',
     'v0.2 设计补丁 + Batch A',
     'M5.2 只读 Runtime（✅ 已实现）',
-    '写操作 Runtime/M5.3 未实现',
+    '写 Handler/Recovery/M5.3 未实现',
+    'C1 双授权服务',
+    'edit_review_acceptances',
+    'execution_approvals',
+    'execution-approval-service.js',
   ]) {
     assert.ok(m5.includes(s), `M5 设计缺少「${s}」`);
   }
@@ -98,7 +102,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     'document_save_receipts',
     'EditService.recover',
     '多文件',
-    '未修改 `src/`',
+    'C1 已按评审决定实现',
     '65e61f9',
   ]) {
     assert.ok(gap.includes(s), `Batch C 差异报告缺少「${s}」`);

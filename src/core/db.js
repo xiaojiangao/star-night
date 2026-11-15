@@ -974,6 +974,68 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 34,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS edit_review_acceptances (
+          id                       TEXT PRIMARY KEY,
+          proposal_id              TEXT NOT NULL,
+          proposal_hash            TEXT NOT NULL,
+          accepted_operations      TEXT NOT NULL,
+          accepted_operations_hash TEXT NOT NULL,
+          reviewer_identity        TEXT NOT NULL,
+          device_id                TEXT,
+          created_at               INTEGER NOT NULL,
+          supersedes_acceptance_id TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_review_acceptances_proposal
+          ON edit_review_acceptances(proposal_id, created_at DESC);
+
+        CREATE TRIGGER IF NOT EXISTS edit_review_acceptances_no_update
+        BEFORE UPDATE ON edit_review_acceptances
+        BEGIN
+          SELECT RAISE(ABORT, 'edit_review_acceptances is append-only');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS edit_review_acceptances_no_delete
+        BEFORE DELETE ON edit_review_acceptances
+        BEGIN
+          SELECT RAISE(ABORT, 'edit_review_acceptances is append-only');
+        END;
+
+        CREATE TABLE IF NOT EXISTS execution_approvals (
+          id                     TEXT PRIMARY KEY,
+          project_id             TEXT NOT NULL,
+          kind                   TEXT NOT NULL,
+          tool_name              TEXT NOT NULL,
+          proposal_id            TEXT,
+          transaction_id         TEXT,
+          review_acceptance_id   TEXT,
+          proposal_hash          TEXT,
+          accepted_operations_hash TEXT,
+          expected_version_id    TEXT,
+          content_hash           TEXT,
+          identity               TEXT NOT NULL,
+          device_id              TEXT,
+          token_hash             TEXT NOT NULL,
+          issued_at              INTEGER NOT NULL,
+          expires_at             INTEGER NOT NULL,
+          used_at                INTEGER,
+          used_call_id           TEXT,
+          revoked_at             INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_execution_approvals_project
+          ON execution_approvals(project_id, kind, issued_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_execution_approvals_proposal
+          ON execution_approvals(proposal_id);
+        CREATE INDEX IF NOT EXISTS idx_execution_approvals_transaction
+          ON execution_approvals(transaction_id);
+      `);
+      ensureColumn(db, 'edit_transactions', 'apply_approval_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'save_approval_id', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
