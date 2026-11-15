@@ -41,7 +41,8 @@ Runtime 用 FileDiscovery 同时验证两个解释：
 |---|---|
 | 只有 `t.md` 存在 | 打开 `t.md` |
 | 只有 `打开t.md` 存在 | 打开字面文件 `打开t.md` |
-| 两者都存在 | `AMBIGUOUS`，列候选，不打开；可继续 `第一个`/`第二个`/`打开第一个`/`打开第二个` |
+| 两者都存在 | **动作目标优先**：`打开t.md` 按 `t.md` 解析；多个 `t.md` 时返回这些候选，不把字面 `打开t.md` 当默认目标 |
+| 明确打开字面文件 | `打开 打开t.md` 或完整相对路径；只在动作目标无法解析时自动使用字面文件 |
 | `打开 docs/a.md` | 只按动作目标 `docs/a.md` |
 | 不存在 | `NOT_FOUND` |
 | DOC/DOCX | `UNSUPPORTED_FORMAT`，不伪造打开 |
@@ -108,9 +109,10 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 
 `fixture-open-both`：
 
-- `打开t.md` → `AMBIGUOUS`，候选 `t.md`、`打开t.md`
-- `打开第一个` → 打开候选 1，`action.path=t.md`
-- `打开第二个` → 打开候选 2，`action.path=打开t.md`
+- 实际 Workspace 有多个 `t.md` 和字面 `打开t.md`
+- `打开t.md` → `AMBIGUOUS`，候选是 9 个 `t.md`，**不包含**字面 `打开t.md`
+- `打开第一个` → 打开 `fixture/t.md`
+- `打开 打开t.md` → 进入字面文件候选，需再消歧（两个 `打开t.md`）
 - `打开 docs/design.md` → 打开成功
 - `打开 test.docx` → `UNSUPPORTED_FORMAT` / partial
 - `哪个md是设计文档` → `docs/design.md`，内容匹配
@@ -124,7 +126,9 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 
 - `real-router005-open-ambiguous.json`
 - `real-router005-open-literal-pick.json`
-- `real-router005-open-first.json` / `real-router005-open-second.json`
+- `real-router005-open-priority-ambiguous.json`
+- `real-router005-open-priority-first.json`
+- `real-router005-open-literal-named.json`
 - `real-router005-open-path.json`
 - `real-router005-open-unsupported.json`
 - `real-router005-open-literal-only.json`
@@ -137,7 +141,7 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 - 新增 `tests/router-005.test.mjs`：
   - 打开动作，不误吞中文前缀
   - 字面文件名 `打开t.md`
-  - 字面文件 + 动作目标同时存在 → 歧义
+  - 字面文件 + 动作目标同时存在 → 动作目标优先，不抢占 `t.md`
   - 文件筛选：md 内容匹配
   - doc 不支持解析 → partial
   - 不存在 → not_found
@@ -147,5 +151,5 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 - 文件筛选目前是确定性的文件名/内容关键词匹配，不是语义分类；复杂同义表达可能返回 partial/not_found。
 - 仅可读取 Markdown/Text/JSON/PDF 文本内容；DOC/DOCX 仍不支持解析。
 - `打开` 动作依赖 UI 处理 `action` 字段；API 调用方需自行打开预览。
-- 字面文件名与动作目标同时存在时要求用户消歧，这是有意行为，不自动猜测。
+- 动作目标优先；字面同名文件需 `打开 打开t.md` 或完整路径明确指向，避免抢占 `t.md`。
 - 路径长度排序规则仍为当前产品约定；如需改为内容长度/大小需要另行定义。

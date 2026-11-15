@@ -1008,18 +1008,20 @@ export async function ask({
           resolution: fileDiscovery.resolveCandidates(normalized),
         });
       };
-      if (intent.exactTarget) addAttempt('literal-filename', intent.exactTarget);
+      // The action interpretation is the default: "打开t.md" means open t.md.
+      // A literal file named 打开t.md is only used when the action target does
+      // not resolve at all. Users can still address it explicitly by path.
       if (intent.actionTarget) addAttempt('action-target', intent.actionTarget);
+      if (intent.exactTarget) addAttempt('literal-filename', intent.exactTarget);
 
-      const foundFiles = [];
-      const seenFiles = new Set();
-      for (const attempt of attempts) {
-        if (attempt.resolution.status !== 'found' || !attempt.resolution.file) continue;
-        const key = attempt.resolution.file.path.toLowerCase();
-        if (seenFiles.has(key)) continue;
-        seenFiles.add(key);
-        foundFiles.push({ ...attempt, file: attempt.resolution.file });
-      }
+      const actionAttempt = attempts.find((attempt) => attempt.label === 'action-target') ?? null;
+      const literalAttempt = attempts.find((attempt) => attempt.label === 'literal-filename') ?? null;
+      const chosenAttempt = actionAttempt && actionAttempt.resolution.status !== 'not_found'
+        ? actionAttempt
+        : (literalAttempt ?? actionAttempt ?? null);
+      const foundFiles = chosenAttempt?.resolution.status === 'found' && chosenAttempt.resolution.file
+        ? [{ ...chosenAttempt, file: chosenAttempt.resolution.file }]
+        : [];
 
       if (foundFiles.length > 1) {
         const candidates = foundFiles.map((item) => item.file).sort(compareByPathLength);
@@ -1095,10 +1097,7 @@ export async function ask({
         });
       }
 
-      const preferred = attempts.find((item) => item.resolution.status === 'ambiguous')
-        ?? attempts.find((item) => item.resolution.status === 'out_of_scope')
-        ?? attempts.find((item) => item.resolution.status === 'scan_incomplete')
-        ?? attempts[attempts.length - 1];
+      const preferred = chosenAttempt;
       if (!preferred) {
         return await finishDeterministic({
           answer: `文件不存在：${intent.fileName}`,

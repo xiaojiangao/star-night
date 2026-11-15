@@ -117,7 +117,7 @@ test('ROUTER-005：文件筛选按文件名/内容匹配，不落回 RAG', async
   }
 });
 
-test('ROUTER-005：字面文件与动作目标同时存在时返回歧义，不擅自打开', async () => {
+test('ROUTER-005：动作目标优先，字面文件不抢占 t.md', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-router-005-both-'));
   writeFileSync(path.join(root, 't.md'), '# T\n\nT-MARKER\n');
   writeFileSync(path.join(root, '打开t.md'), '# Literal\n\nLITERAL-MARKER\n');
@@ -126,19 +126,13 @@ test('ROUTER-005：字面文件与动作目标同时存在时返回歧义，不�
   const base = `http://127.0.0.1:${port}`;
   try {
     const result = await ask(base, root, '打开t.md');
-    assert.equal(result.verification.status, 'ambiguous');
-    assert.equal(result.action, null);
-    assert.deepEqual(result.candidates.sort(), ['t.md', '打开t.md']);
-    assert.equal(result.pendingDisambiguation.candidates[0].path, 't.md');
+    assert.equal(result.verification.status, 'verified');
+    assert.equal(result.action.path, 't.md');
 
-    const picked = await ask(base, root, '打开第一个');
-    assert.equal(picked.verification.status, 'verified');
-    assert.equal(picked.action.path, 't.md');
-
-    await ask(base, root, '打开t.md');
-    const second = await ask(base, root, '打开第二个');
-    assert.equal(second.verification.status, 'verified');
-    assert.equal(second.action.path, '打开t.md');
+    // The literal file is still reachable by naming it as the action target.
+    const literal = await ask(base, root, '打开 打开t.md');
+    assert.equal(literal.verification.status, 'verified');
+    assert.equal(literal.action.path, '打开t.md');
   } finally {
     await close(server);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
