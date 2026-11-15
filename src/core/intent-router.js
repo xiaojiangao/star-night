@@ -11,8 +11,12 @@ const METADATA_PATTERN = /(?:是否存在|存在吗|在不在|在哪里|在哪|�
 const CONTENT_PATTERN = /(?:写了什么|写了啥|写的什么|内容是什么|是什么内容|有什么内容|包含什么|有哪些字段|主要讲什么|讲了什么|说了什么|正文|第[一二三四五六七八九十百0-9]+(?:段|部分)|第二部分|介绍一下)/i;
 const ACTION_PATTERN = /^(?:(?:请|帮我|麻烦)\s*)?(?:打开|查看|预览|定位|显示|看一下|看看)\s*/i;
 const FILE_SEARCH_PATTERN = /^(?:哪个|哪些|哪一个|哪几个)\s*(?:文件|文档|doc|md|pdf|word)?\s*(?:是|属于|算)(.+)$/i;
+const FILE_SEARCH_WHERE_PATTERN = /^(.+?)(?:文档|文件)\s*(?:在哪|在哪里|在什么地方|是什么|是哪个)$/i;
+const BARE_OPEN_TARGET = /^(?:它|这个|该文件|那个文件|刚才那个|刚找到的|这个文件)$/;
 const SESSION_LAST_OPEN_PATTERN = /(?:我)?(?:上次|上一次|刚才|最近)\s*(?:打开|打开过|看的|查看)(?:的)?\s*(?:文件)?\s*(?:是)?\s*(?:哪个|哪一个|什么|哪个文件)?/i;
 const SESSION_UNFINISHED_PATTERN = /(?:打开|继续|恢复).*(?:上次|上一次).*(?:未完成|没完成|没做完)/i;
+
+const DOCUMENT_EXTENSIONS = ['.md', '.markdown', '.mdx', '.txt', '.doc', '.docx', '.pdf'];
 
 function explicitExtensions(question) {
   const lower = question.toLowerCase();
@@ -92,8 +96,22 @@ export function classifyQuestion(question, { fileName: defaultFileName = null } 
     const descriptor = fileSearch[1].trim();
     return {
       kind: 'file-search',
-      extensions: explicitExtensions(text),
+      extensions: explicitExtensions(text)
+        ?? (/(?:文档|文件)/.test(text) ? DOCUMENT_EXTENSIONS : null),
       descriptor,
+      target: 'workspace-files',
+      sourceKind: 'filesystem',
+      confidence: 'medium',
+    };
+  }
+
+  const whereSearch = text.match(FILE_SEARCH_WHERE_PATTERN);
+  if (whereSearch) {
+    return {
+      kind: 'file-search',
+      extensions: explicitExtensions(text)
+        ?? (/(?:文档|文件)/.test(text) ? DOCUMENT_EXTENSIONS : null),
+      descriptor: whereSearch[1].trim(),
       target: 'workspace-files',
       sourceKind: 'filesystem',
       confidence: 'medium',
@@ -117,6 +135,18 @@ export function classifyQuestion(question, { fileName: defaultFileName = null } 
         target: actionFile,
         sourceKind: 'filesystem',
         confidence: 'high',
+      };
+    }
+    if (!actionTarget || BARE_OPEN_TARGET.test(actionTarget)) {
+      return {
+        kind: 'file-open',
+        bare: true,
+        fileName: null,
+        actionTarget: null,
+        exactTarget: null,
+        target: 'last-search',
+        sourceKind: 'session_memory',
+        confidence: 'medium',
       };
     }
   }

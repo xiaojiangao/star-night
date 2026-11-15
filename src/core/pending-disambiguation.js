@@ -11,6 +11,19 @@ export class PendingDisambiguationStore {
     this.now = now;
     this.records = new Map();
     this.opens = new Map();
+    this.searches = new Map();
+  }
+
+  recordSearch(projectId, sessionId, { files = [], descriptor = '' } = {}) {
+    this.searches.set(this._key(projectId, sessionId), {
+      files: files.map((file) => (typeof file === 'string' ? file : file.path)).filter(Boolean),
+      descriptor: String(descriptor ?? ''),
+      at: this.now(),
+    });
+  }
+
+  lastSearch(projectId, sessionId) {
+    return this.searches.get(this._key(projectId, sessionId)) ?? null;
   }
 
   recordOpen(projectId, sessionId, file) {

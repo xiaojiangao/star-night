@@ -819,6 +819,7 @@ export async function ask({
       const readable = new Set(['.md', '.markdown', '.mdx', '.txt', '.log', '.json', '.jsonc', '.pdf']);
       const matches = [];
       const unsupported = [];
+      const unreadableCandidates = [];
       for (const file of files.slice(0, 24)) {
         const pathMatched = terms.some((term) => file.path.toLowerCase().includes(term.toLowerCase()));
         let contentMatched = false;
@@ -832,7 +833,8 @@ export async function ask({
             // A single unreadable file must not fake a classification.
           }
         } else if (!readable.has(file.ext)) {
-          unsupported.push(file);
+          unreadableCandidates.push(file);
+          if (pathMatched) unsupported.push(file);
         }
         if (pathMatched || contentMatched) {
           matches.push({
@@ -866,6 +868,10 @@ export async function ask({
       });
       const scopeText = formatScope(scope);
       const counts = `文件系统发现：${stats.filesystem}；Scope 允许：${stats.inScope}；Scope 排除：${stats.excluded}。`;
+      pendingStore?.recordSearch?.(projectId, sessionId, {
+        files: matches.map((item) => item.path),
+        descriptor,
+      });
       if (matches.length) {
         const answer = [
           scopeText,
@@ -894,16 +900,16 @@ export async function ask({
         scopeText,
         counts,
         `没有找到与“${descriptor}”匹配的文件。`,
-        ...(unsupported.length
-          ? [`其中 ${unsupported.length} 个候选格式暂不支持内容解析：${unsupported.map((item) => item.path).join('、')}`]
+        ...(unreadableCandidates.length
+          ? [`其中 ${unreadableCandidates.length} 个候选格式暂不支持内容解析：${unreadableCandidates.map((item) => item.path).join('、')}`]
           : []),
       ].join('\n');
       return await finishDeterministic({
         answer,
         verification: deterministicVerification(
           'file-search',
-          unsupported.length ? 'partial' : 'not_found',
-          unsupported.length
+          unreadableCandidates.length ? 'partial' : 'not_found',
+          unreadableCandidates.length
             ? ['候选存在但格式不支持内容解析，不能判定。']
             : ['完整文件清单中没有名称或内容匹配。'],
         ),
@@ -1063,6 +1069,112 @@ export async function ask({
     }
 
     if (fileDiscovery && intent.kind === 'file-open') {
+      const finishOpenFile = async (file) => {
+        if (!file.exists) {
+          return await finishDeterministic({
+            answer: `文件已删除：${file.path}。`,
+            verification: deterministicVerification('file-open', 'not_found', [file.reason], {
+              status: 'invalid', target: file.path, evidenceFiles: [], reason: file.reason,
+            }),
+            extra: { intent: intent.kind, file: file.path, scope },
+          });
+        }
+        const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
+        if (unsupported) {
+          return await finishDeterministic({
+            answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
+            verification: deterministicVerification('file-open', 'partial', [`UNSUPPORTED_FORMAT：${file.format}`], {
+              status: 'valid', target: file.path, evidenceFiles: [], reason: '目标已定位，但格式不支持打开。',
+            }),
+            extra: { intent: intent.kind, file: file.path, scope },
+          });
+        }
+        pendingStore?.recordOpen?.(projectId, sessionId, {
+          path: file.path,
+          format: file.format,
+          via: 'file-open',
+        });
+        return await finishDeterministic({
+          answer: `已定位文件：\n\n${formatFileMetadata(file, scope)}`,
+          verification: deterministicVerification('file-open', 'verified', ['文件已在当前 Scope 内定位。'], {
+            status: 'valid', target: file.path, evidenceFiles: [file.path], reason: `已定位 ${file.path}`,
+          }),
+          extra: {
+            intent: intent.kind,
+            file: file.path,
+            target: file.path,
+            action: { type: 'open-file', path: file.path, format: file.format },
+            scope,
+          },
+        });
+      };
+
+      if (intent.bare) {
+        const last = pendingStore && sessionId
+          ? pendingStore.lastSearch(projectId, sessionId)
+          : null;
+        if (!last || !last.files.length) {
+          return await finishDeterministic({
+            answer: '没有可打开的上一次文件搜索结果，请先说明要查找或打开的文件。',
+            verification: deterministicVerification('file-open', 'not_found', ['当前会话没有可用的文件搜索结果。'], {
+              status: 'invalid', target: null, evidenceFiles: [], reason: '没有可用的文件搜索结果。',
+            }),
+            extra: { intent: intent.kind, target: null, scope },
+          });
+        }
+        const resolvedFiles = [];
+        for (const filePath of last.files) {
+          const resolved = fileDiscovery.resolveCandidates(filePath, { allowScopeExtension: false });
+          if (resolved.status === 'found' && resolved.file?.exists) resolvedFiles.push(resolved.file);
+        }
+        if (resolvedFiles.length === 1) {
+          return await finishOpenFile(resolvedFiles[0]);
+        }
+        if (resolvedFiles.length > 1) {
+          const pendingDisambiguation = pendingStore && sessionId
+            ? pendingStore.set({
+              projectId,
+              sessionId,
+              intent: 'file-open',
+              target: last.descriptor || 'last-search',
+              candidates: resolvedFiles,
+              question,
+            })
+            : null;
+          return await finishDeterministic({
+            answer: formatAmbiguous(last.descriptor || '上一次文件搜索结果', {
+              inScopeCandidates: resolvedFiles,
+              excludedCandidates: [],
+            }),
+            verification: deterministicVerification(
+              'file-open',
+              'ambiguous',
+              ['上一次搜索命中多个文件，未打开。'],
+              {
+                status: 'ambiguous',
+                target: last.descriptor || null,
+                evidenceFiles: [],
+                reason: '上一次搜索命中多个文件。',
+              },
+            ),
+            extra: {
+              intent: intent.kind,
+              target: last.descriptor || null,
+              candidates: resolvedFiles.map((file) => file.path),
+              pendingDisambiguation,
+              scope,
+            },
+          });
+        }
+        return await finishDeterministic({
+          answer: '上一次文件搜索结果中的文件已不可用，请重新查找。',
+          verification: deterministicVerification('file-open', 'not_found', ['上一次搜索结果已失效。'], {
+            status: 'invalid', target: null, evidenceFiles: [], reason: '上一次搜索结果已失效。',
+          }),
+          extra: { intent: intent.kind, target: null, scope },
+        });
+      }
+
       const attempts = [];
       const seenTargets = new Set();
       const addAttempt = (label, target) => {
@@ -1131,44 +1243,7 @@ export async function ask({
       }
 
       if (foundFiles.length === 1) {
-        const { file } = foundFiles[0];
-        if (!file.exists) {
-          return await finishDeterministic({
-            answer: `文件已删除：${file.path}。`,
-            verification: deterministicVerification('file-open', 'not_found', [file.reason], {
-              status: 'invalid', target: file.path, evidenceFiles: [], reason: file.reason,
-            }),
-            extra: { intent: intent.kind, file: file.path, scope },
-          });
-        }
-        const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
-        if (unsupported) {
-          return await finishDeterministic({
-            answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
-            verification: deterministicVerification('file-open', 'partial', [`UNSUPPORTED_FORMAT：${file.format}`], {
-              status: 'valid', target: file.path, evidenceFiles: [], reason: '目标已定位，但格式不支持打开。',
-            }),
-            extra: { intent: intent.kind, file: file.path, scope },
-          });
-        }
-        pendingStore?.recordOpen?.(projectId, sessionId, {
-          path: file.path,
-          format: file.format,
-          via: 'file-open',
-        });
-        return await finishDeterministic({
-          answer: `已定位文件：\n\n${formatFileMetadata(file, scope)}`,
-          verification: deterministicVerification('file-open', 'verified', ['文件已在当前 Scope 内定位。'], {
-            status: 'valid', target: file.path, evidenceFiles: [file.path], reason: `已定位 ${file.path}`,
-          }),
-          extra: {
-            intent: intent.kind,
-            file: file.path,
-            target: file.path,
-            action: { type: 'open-file', path: file.path, format: file.format },
-            scope,
-          },
-        });
+        return await finishOpenFile(foundFiles[0].file);
       }
 
       const preferred = chosenAttempt;
