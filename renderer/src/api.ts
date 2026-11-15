@@ -145,6 +145,7 @@ export interface AskResult {
   intent?: string;
   target?: string | null;
   candidates?: string[];
+  action?: { type: string; path: string; format?: string } | null;
   scope?: {
     root: string;
     excludes?: string[];

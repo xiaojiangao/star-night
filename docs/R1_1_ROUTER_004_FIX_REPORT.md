@@ -108,7 +108,7 @@ verification:verified
 
 ## 6. 验收
 
-自动化：**204/204** 通过，`npm run arch:lint` 通过。
+自动化：**204/204** 通过（ROUTER-004 阶段；含 ROUTER-005 当前为 **208/208**），`npm run arch:lint` 通过。
 
 新增 `tests/router-004.test.mjs`：
 

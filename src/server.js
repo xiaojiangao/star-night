@@ -947,7 +947,7 @@ async function handleAsk(url, req, res) {
     const pendingReply = sessionId
       ? pendingDisambiguations.match(project.projectId, sessionId, question)
       : null;
-    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search']
       .includes(intent.kind)
       || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {
@@ -1060,7 +1060,7 @@ async function handleAskStream(url, req, res) {
     const pendingReply = sessionId
       ? pendingDisambiguations.match(project.projectId, sessionId, question)
       : null;
-    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content']
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search']
       .includes(intent.kind)
       || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {

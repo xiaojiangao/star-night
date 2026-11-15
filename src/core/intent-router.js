@@ -9,6 +9,8 @@ const ENUMERATE_PATTERN = /(?:有(?:哪些|什么|多少|几个)|列出|列一�
 const COUNT_PATTERN = /(?:多少|几个|数量|一共|总共)/;
 const METADATA_PATTERN = /(?:是否存在|存在吗|在不在|在哪里|在哪|路径|位置|是否(?:已经)?索引|索引状态|索引了吗|多少(?:个)?\s*(?:chunk|片段)|几个\s*(?:chunk|片段))/i;
 const CONTENT_PATTERN = /(?:写了什么|写了啥|写的什么|内容是什么|是什么内容|有什么内容|包含什么|有哪些字段|主要讲什么|讲了什么|说了什么|正文|第[一二三四五六七八九十百0-9]+(?:段|部分)|第二部分|介绍一下)/i;
+const ACTION_PATTERN = /^(?:(?:请|帮我|麻烦)\s*)?(?:打开|查看|预览|定位|显示|看一下|看看)\s*/i;
+const FILE_SEARCH_PATTERN = /^(?:哪个|哪些|哪一个|哪几个)\s*(?:文件|文档|doc|md|pdf|word)?\s*(?:是|属于|算)(.+)$/i;
 
 function explicitExtensions(question) {
   const lower = question.toLowerCase();
@@ -62,6 +64,40 @@ export function classifyQuestion(question, { fileName: defaultFileName = null } 
     return {
       kind: 'file-content', fileName, target: fileName, sourceKind: 'filesystem', confidence: 'high',
     };
+  }
+
+  const fileSearch = text.match(FILE_SEARCH_PATTERN);
+  if (fileSearch) {
+    const descriptor = fileSearch[1].trim();
+    return {
+      kind: 'file-search',
+      extensions: explicitExtensions(text),
+      descriptor,
+      target: 'workspace-files',
+      sourceKind: 'filesystem',
+      confidence: 'medium',
+    };
+  }
+
+  const actionMatch = text.match(ACTION_PATTERN);
+  if (actionMatch) {
+    const actionTarget = text.slice(actionMatch[0].length).trim()
+      .replace(/^["'“”‘’]|["'“”‘’]$/g, '');
+    const actionFile = actionTarget.match(FILE_TOKEN)?.[1] ?? null;
+    if (actionFile) {
+      const exactTarget = /[\s]/.test(text)
+        ? null
+        : text.replace(/^(?:请|帮我|麻烦)\s*/, '').trim();
+      return {
+        kind: 'file-open',
+        fileName: actionFile,
+        actionTarget,
+        exactTarget,
+        target: actionFile,
+        sourceKind: 'filesystem',
+        confidence: 'high',
+      };
+    }
   }
 
   if (isEnumeration(text)) {

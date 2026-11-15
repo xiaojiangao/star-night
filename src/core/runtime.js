@@ -1,5 +1,6 @@
 import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
+import { compareByPathLength } from './file-discovery.js';
 import { classifyQuestion } from './intent-router.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
@@ -444,6 +445,7 @@ export async function ask({
       target: targetFile ?? searched.target ?? null,
       candidates: extra.candidates ?? [],
       pendingDisambiguation: extra.pendingDisambiguation ?? null,
+      action: extra.action ?? null,
       runtimeMetadata,
     };
   };
@@ -559,8 +561,10 @@ export async function ask({
           });
           if (revalidated.status === 'found' && revalidated.file?.exists) {
             forcedIntent = {
-              kind: 'file-content',
+              kind: pending.intent === 'file-open' ? 'file-open' : 'file-content',
               fileName: revalidated.file.path,
+              actionTarget: revalidated.file.path,
+              exactTarget: revalidated.file.path,
               target: revalidated.file.path,
               sourceKind: 'filesystem',
               confidence: 'high',
@@ -733,6 +737,111 @@ export async function ask({
       });
     }
 
+    if (fileDiscovery && intent.kind === 'file-search') {
+      const files = fileDiscovery.inventory({ extensions: intent.extensions });
+      const stats = fileDiscovery.inventoryStats({ extensions: intent.extensions });
+      const descriptor = String(intent.descriptor ?? '')
+        .replace(/(?:文档|文件)$/g, '')
+        .trim();
+      const terms = [...new Set([
+        descriptor,
+        ...extractPhrases(descriptor),
+      ])].filter((term) => term.length >= 2 && !['文档', '文件'].includes(term));
+      const readable = new Set(['.md', '.markdown', '.mdx', '.txt', '.log', '.json', '.jsonc', '.pdf']);
+      const matches = [];
+      const unsupported = [];
+      for (const file of files.slice(0, 24)) {
+        const pathMatched = terms.some((term) => file.path.toLowerCase().includes(term.toLowerCase()));
+        let contentMatched = false;
+        if (readable.has(file.ext) && knowledge?.readDocument) {
+          try {
+            const read = await knowledge.readDocument(file.path);
+            const pages = Array.isArray(read?.pages) ? read.pages.map((page) => page.text).join('\n') : '';
+            const content = String(read?.content ?? (read?.buffer ? Buffer.from(read.buffer).toString('utf8') : pages));
+            contentMatched = terms.some((term) => content.toLowerCase().includes(term.toLowerCase()));
+          } catch {
+            // A single unreadable file must not fake a classification.
+          }
+        } else if (!readable.has(file.ext)) {
+          unsupported.push(file);
+        }
+        if (pathMatched || contentMatched) {
+          matches.push({
+            path: file.path,
+            format: file.format,
+            status: file.status,
+            pathMatched,
+            contentMatched,
+          });
+        }
+      }
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'file-search',
+        payload: {
+          tool: 'FileDiscovery',
+          args: { extensions: intent.extensions, descriptor, terms },
+          result: {
+            filesystem: stats.filesystem,
+            inScope: stats.inScope,
+            excluded: stats.excluded,
+            matched: matches.map((item) => item.path),
+            unsupported: unsupported.map((item) => item.path),
+          },
+          scope,
+        },
+      });
+      const scopeText = formatScope(scope);
+      const counts = `文件系统发现：${stats.filesystem}；Scope 允许：${stats.inScope}；Scope 排除：${stats.excluded}。`;
+      if (matches.length) {
+        const answer = [
+          scopeText,
+          counts,
+          `找到 ${matches.length} 个与“${descriptor}”匹配的文件：`,
+          '',
+          ...matches.map((item) => `- ${item.path}（${item.format}；${[
+            item.pathMatched ? '文件名匹配' : null,
+            item.contentMatched ? '内容匹配' : null,
+          ].filter(Boolean).join('、')}）`),
+          ...(unsupported.length
+            ? ['', `另有 ${unsupported.length} 个候选格式暂不支持内容解析：${unsupported.map((item) => item.path).join('、')}`]
+            : []),
+        ].join('\n');
+        return await finishDeterministic({
+          answer,
+          verification: deterministicVerification(
+            'file-search',
+            'verified',
+            ['文件搜索来自真实文件系统，并由文件名或当前内容匹配。'],
+          ),
+          extra: { intent: intent.kind, files: matches.map((item) => item.path), scope },
+        });
+      }
+      const answer = [
+        scopeText,
+        counts,
+        `没有找到与“${descriptor}”匹配的文件。`,
+        ...(unsupported.length
+          ? [`其中 ${unsupported.length} 个候选格式暂不支持内容解析：${unsupported.map((item) => item.path).join('、')}`]
+          : []),
+      ].join('\n');
+      return await finishDeterministic({
+        answer,
+        verification: deterministicVerification(
+          'file-search',
+          unsupported.length ? 'partial' : 'not_found',
+          unsupported.length
+            ? ['候选存在但格式不支持内容解析，不能判定。']
+            : ['完整文件清单中没有名称或内容匹配。'],
+        ),
+        extra: { intent: intent.kind, files: [], scope },
+      });
+    }
+
     if (fileDiscovery && intent.kind === 'file-metadata') {
       const resolution = fileDiscovery.resolveCandidates(intent.fileName, { preferredPath: filePath });
       recordLoopEvent(db, {
@@ -881,6 +990,181 @@ export async function ask({
           },
         ),
         extra: { intent: intent.kind, file: file.path, scope },
+      });
+    }
+
+    if (fileDiscovery && intent.kind === 'file-open') {
+      const attempts = [];
+      const seenTargets = new Set();
+      const addAttempt = (label, target) => {
+        const normalized = String(target ?? '').trim();
+        if (!normalized) return;
+        const key = normalized.toLowerCase();
+        if (seenTargets.has(key)) return;
+        seenTargets.add(key);
+        attempts.push({
+          label,
+          target: normalized,
+          resolution: fileDiscovery.resolveCandidates(normalized),
+        });
+      };
+      if (intent.exactTarget) addAttempt('literal-filename', intent.exactTarget);
+      if (intent.actionTarget) addAttempt('action-target', intent.actionTarget);
+
+      const foundFiles = [];
+      const seenFiles = new Set();
+      for (const attempt of attempts) {
+        if (attempt.resolution.status !== 'found' || !attempt.resolution.file) continue;
+        const key = attempt.resolution.file.path.toLowerCase();
+        if (seenFiles.has(key)) continue;
+        seenFiles.add(key);
+        foundFiles.push({ ...attempt, file: attempt.resolution.file });
+      }
+
+      if (foundFiles.length > 1) {
+        const candidates = foundFiles.map((item) => item.file).sort(compareByPathLength);
+        const pendingDisambiguation = pendingStore && sessionId
+          ? pendingStore.set({
+            projectId,
+            sessionId,
+            intent: 'file-open',
+            target: intent.fileName,
+            candidates,
+            question,
+          })
+          : null;
+        return await finishDeterministic({
+          answer: formatAmbiguous(intent.fileName, {
+            inScopeCandidates: candidates,
+            excludedCandidates: [],
+          }),
+          verification: deterministicVerification(
+            'file-open',
+            'ambiguous',
+            ['字面文件名与“动作+文件名”指向不同文件，未打开。'],
+            {
+              status: 'ambiguous',
+              target: intent.fileName,
+              evidenceFiles: [],
+              reason: '存在字面文件与动作目标两个不同文件。',
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: intent.fileName,
+            candidates: candidates.map((file) => file.path),
+            pendingDisambiguation,
+            scope,
+          },
+        });
+      }
+
+      if (foundFiles.length === 1) {
+        const { file } = foundFiles[0];
+        if (!file.exists) {
+          return await finishDeterministic({
+            answer: `文件已删除：${file.path}。`,
+            verification: deterministicVerification('file-open', 'not_found', [file.reason], {
+              status: 'invalid', target: file.path, evidenceFiles: [], reason: file.reason,
+            }),
+            extra: { intent: intent.kind, file: file.path, scope },
+          });
+        }
+        const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
+        if (unsupported) {
+          return await finishDeterministic({
+            answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
+            verification: deterministicVerification('file-open', 'partial', [`UNSUPPORTED_FORMAT：${file.format}`], {
+              status: 'valid', target: file.path, evidenceFiles: [], reason: '目标已定位，但格式不支持打开。',
+            }),
+            extra: { intent: intent.kind, file: file.path, scope },
+          });
+        }
+        return await finishDeterministic({
+          answer: `已定位文件：\n\n${formatFileMetadata(file, scope)}`,
+          verification: deterministicVerification('file-open', 'verified', ['文件已在当前 Scope 内定位。'], {
+            status: 'valid', target: file.path, evidenceFiles: [file.path], reason: `已定位 ${file.path}`,
+          }),
+          extra: {
+            intent: intent.kind,
+            file: file.path,
+            target: file.path,
+            action: { type: 'open-file', path: file.path, format: file.format },
+            scope,
+          },
+        });
+      }
+
+      const preferred = attempts.find((item) => item.resolution.status === 'ambiguous')
+        ?? attempts.find((item) => item.resolution.status === 'out_of_scope')
+        ?? attempts.find((item) => item.resolution.status === 'scan_incomplete')
+        ?? attempts[attempts.length - 1];
+      if (!preferred) {
+        return await finishDeterministic({
+          answer: `文件不存在：${intent.fileName}`,
+          verification: deterministicVerification('file-open', 'not_found', ['没有可解析的目标。'], {
+            status: 'invalid', target: intent.fileName, evidenceFiles: [], reason: '没有可解析的目标。',
+          }),
+          extra: { intent: intent.kind, target: intent.fileName, scope },
+        });
+      }
+      if (preferred.resolution.status === 'ambiguous') {
+        const pendingDisambiguation = pendingStore && sessionId
+          ? pendingStore.set({
+            projectId,
+            sessionId,
+            intent: 'file-open',
+            target: preferred.target,
+            candidates: preferred.resolution.inScopeCandidates,
+            question,
+          })
+          : null;
+        return await finishDeterministic({
+          answer: formatAmbiguous(preferred.target, preferred.resolution),
+          verification: deterministicVerification(
+            'file-open',
+            'ambiguous',
+            ['多个同名文件，未打开。'],
+            {
+              status: 'ambiguous',
+              target: preferred.target,
+              evidenceFiles: [],
+              reason: '多个可访问同名文件。',
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            target: preferred.target,
+            candidates: preferred.resolution.inScopeCandidates.map((file) => file.path),
+            pendingDisambiguation,
+            scope,
+          },
+        });
+      }
+      if (preferred.resolution.status === 'out_of_scope') {
+        return await finishDeterministic({
+          answer: formatOutOfScope(preferred.target, preferred.resolution, scope),
+          verification: deterministicVerification('file-open', 'out_of_scope', ['文件存在但不在 Scope。'], {
+            status: 'out_of_scope', target: preferred.target, evidenceFiles: [], reason: '文件存在但不在 Scope。',
+          }),
+          extra: { intent: intent.kind, target: preferred.target, scope },
+        });
+      }
+      if (preferred.resolution.status === 'scan_incomplete') {
+        return await finishDeterministic({
+          answer: formatScanIncomplete(preferred.target, preferred.resolution, scope),
+          verification: deterministicVerification('file-open', 'scan_incomplete', ['扫描不完整。'], {
+            status: 'unknown', target: preferred.target, evidenceFiles: [], reason: '扫描不完整。',
+          }),
+          extra: { intent: intent.kind, target: preferred.target, scope },
+        });
+      }
+      return await finishDeterministic({
+        answer: `${formatScope(scope)}\n\n文件不存在：${preferred.target}`,
+        verification: deterministicVerification('file-open', 'not_found', ['文件不存在。'], {
+          status: 'invalid', target: preferred.target, evidenceFiles: [], reason: '文件不存在。',
+        }),
+        extra: { intent: intent.kind, target: preferred.target, scope },
       });
     }
 
@@ -1390,6 +1674,7 @@ export async function ask({
       scope: searched.workspaceScope ?? null,
       target: targetFile ?? searched.target ?? null,
       pendingDisambiguation: null,
+      action: null,
       runtimeMetadata,
       memories: memories.map((memory) => ({
         id: memory.id,

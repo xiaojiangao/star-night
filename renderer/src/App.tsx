@@ -790,6 +790,9 @@ export default function App() {
         controller.signal,
       );
       updateAssistant({ status: 'done', result, time: timeNow() });
+      if (result.action?.type === 'open-file' && result.action.path) {
+        void openFile(result.action.path);
+      }
       await refreshStatus(true);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {

@@ -30,6 +30,7 @@ All notable changes to StartNight are documented in this file.
 - 增加会话级 Pending Disambiguation：候选歧义后支持“第一个/第二个/取消/换一个/路径后缀”，读取前重新校验存在性与 Scope。
 - UI 会话生成 sessionId；不同会话不继承候选，新问题取消旧 pending。
 - 消歧候选与文件枚举按相对路径长度升序排列（同长度字典序），不按 mtime/时间排序。
+- 新增文件打开动作与文件筛选：`打开t.md`、字面文件名 `打开t.md`、`哪个md是设计文档`。
 - 自签名 Windows 便携版与 NSIS 安装包；发布签名脚本。
 
 ### Changed
