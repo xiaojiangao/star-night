@@ -20,6 +20,14 @@ R1.2-B  Multi-format Ingestion（独立子里程碑）
 
 v0.1 当前处于功能冻结和发布门禁修复阶段；多格式解析属于冻结范围外的新能力，不进入当前 v0.1 发布承诺，避免继续扩大发布面。
 
+| 版本 | 范围 | 验收 |
+|---|---|---|
+| v0.1 | 冻结现有功能、安全、真实环境、安装发布 | 现有发布门禁，不含 DOCX/XLSX 新解析 |
+| R1.2-A | Project Memory 只读、跨 Session、Context Manifest | 独立验收 |
+| R1.2-B1 | DOCX/XLSX/Java 基础解析、NormalizedDocument、Locator、stale/reparse | 独立验收，不阻塞 A |
+| R1.5 | Excel 公式依赖、Java AST/调用关系、DOCX 复杂结构 | 新 ADR + 独立验收 |
+| R2 | PPTX、OCR、图片理解 | 新 ADR |
+
 ## 2. 当前能力（事实）
 
 | 格式 | 现状 |
@@ -41,7 +49,10 @@ interface NormalizedDocument {
   path: string;
   format: 'markdown' | 'text' | 'docx' | 'xlsx' | 'pdf' | 'code';
   contentHash: string;
+  parserVersion: string;       // 解析器升级后旧缓存可判定过期
+  parserOptions: Record<string, unknown>;
   parsedAt: number;
+  status: 'parsed' | 'partial' | 'failed' | 'unsupported';
 
   blocks: Array<Block>;
   metadata: Record<string, unknown>;
@@ -67,6 +78,15 @@ interface Locator {
   slide?: number;
   symbol?: string;
 }
+
+interface CellEvidence {
+  sheetName: string;
+  coordinate: string;          // A1 / B12
+  value?: string | number | boolean;
+  formula?: string;
+  cachedValue?: string | number | boolean; // 可能过期，不等于当前计算结果
+  mergedRange?: string;
+}
 ```
 
 原则：
@@ -80,6 +100,9 @@ interface Locator {
    - PDF：页码。
 4. Parser 不修改 RAG/Retriever；解析结果进入现有 chunks/evidence 通道。
 5. Memory 只能消费经过 Evidence 校验的事实，不能直接消费 Parser 私有对象。
+6. 文档版本身份 = `contentHash + parserVersion + parserOptions`。原文件没变但 Parser 升级时，旧缓存必须可判定为需要重新解析，而不是继续冒充当前证据。
+7. 增量解析失败时保留旧版本记录，但标记 `stale`/`failed`，不得把新旧解析结果混在同一个有效版本中。
+8. 新解析必须完整成功后再原子切换索引版本；切换前不得删除旧版本，避免半写。
 
 ## 4. 分批能力
 
@@ -101,7 +124,52 @@ interface Locator {
 
 - PPTX、图片 OCR、复杂扫描件；不在 R1.2 承诺。
 
-## 5. 验收
+## 5. 解析版本、原子切换与安全
+
+### 版本追踪
+
+每个文件解析版本至少记录：
+
+```text
+fileId
+canonicalPath
+contentHash
+size
+mtime
+parserVersion
+parserOptions
+parsedAt
+indexStatus: current | stale | failed | unsupported
+```
+
+规则：
+
+- 原文件 hash 变化 → 旧版本 `stale`，新版本解析成功前不参与当前证据。
+- Parser 升级 → 即使文件 hash 不变，也可标记需要重新解析。
+- 增量解析失败 → 保留旧记录但标记 stale/failed，不混用。
+- 新版本完整解析并通过校验后才原子替换索引；旧版本在新版本提交前保留。
+
+### 安全解析
+
+- 限制 ZIP 条目数、单条目解压大小、总解压大小、压缩比，防 zip bomb。
+- 限制 XML 深度、节点数、单文本大小；禁用外部实体/实体扩展。
+- 规范化 OOXML 内部路径，拒绝路径穿越；不访问外部链接。
+- 不执行宏、不渲染 HTML/脚本、不调用外部 Office 程序。
+- 解析失败必须释放临时文件，不留下半写索引。
+
+## 6. 架构红线：Evidence 与 Memory 分离
+
+```text
+Parser → Evidence Store
+Retriever → Evidence
+Verifier → Evidence
+Memory → 只能引用已经验证的 Evidence
+```
+
+Parser 不得直接写入 Project Memory 或 Global Memory。  
+Word/Excel/Java/PDF/网页内容被系统读取，不会自动变成可信长期记忆；需要经过来源校验、Scope 分类、用户批准后才能提升。
+
+## 7. 验收
 
 每个格式必须有真实文件、真实 API/Trace、可回跳证据：
 
@@ -112,7 +180,7 @@ interface Locator {
 - 不支持格式返回 `UNSUPPORTED_FORMAT`，不陷入 RAG 猜测。
 - 解析失败不删除原文件，不产生半写索引。
 
-## 6. 风险
+## 8. 风险
 
 - 范围膨胀：Office 格式无穷尽，必须按格式列验收，不做“支持 Office”的模糊承诺。
 - Excel 公式求值会引入计算语义和错误责任；ADR 明确只解析公式文本/缓存值。
@@ -120,8 +188,12 @@ interface Locator {
 - ZIP/OOXML 安全：zip bomb、路径穿越、超大 XML、宏/外部链接；解析器只读取数据，不执行宏/链接。
 - 证据预算：表格/单元格可能产生大量 chunk，必须限制并保留结构定位。
 - Memory 污染：解析出的内容仍按 Evidence/taint 处理，不能自动升级为 Project/Global Memory。
+- 缓存值过期：Excel `cachedValue` 可能陈旧，回答必须标注“公式未重算”。
+- Parser 升级：原文件不变但 Parser 变更，必须能识别旧缓存并重新解析。
+- 原子切换：新旧解析版本不得混用；失败回滚不能删除旧版本。
+- 附件安全：宏、外链、嵌入对象不执行；解析器不做 Office 进程自动化。
 
-## 7. 结论
+## 9. 结论
 
 同意在 R1.2 规划多格式能力，但作为 **R1.2-B 独立工作包**，与 R1.2-A Project Memory 分开验收。  
 当前 v0.1 不加入多格式解析；先完成发布门禁和 Project Memory 契约，再进入文档摄取。

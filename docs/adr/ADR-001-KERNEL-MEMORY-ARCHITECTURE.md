@@ -3,7 +3,7 @@
 - 状态：Accepted（架构基线；R1.1 不改代码）
 - 日期：2026-11-15
 - 决策范围：Global / Project / Task / Session Context，Evidence Store，Runtime Working State
-- 相关：`docs/KERNEL_ARCHITECTURE_V1.4.md`、`src/core/memory-service.js`、`src/core/context-manager.js`、`src/core/pending-disambiguation.js`
+- 相关：`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`、`src/core/memory-service.js`、`src/core/context-manager.js`、`src/core/pending-disambiguation.js`
 
 ## 1. 背景
 
