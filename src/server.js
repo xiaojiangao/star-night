@@ -101,7 +101,17 @@ const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const REACT_DIR = path.join(WEB_DIR, 'react');
 const MAX_BODY = 5 * 1024 * 1024;
 const DEFAULT_PORT = 4173;
-const APP_VERSION = process.env.npm_package_version || '0.1.0';
+function readAppVersion() {
+  if (process.env.npm_package_version) return process.env.npm_package_version;
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    return pkg.version || '0.1.0';
+  } catch {
+    return '0.1.0';
+  }
+}
+
+const APP_VERSION = readAppVersion();
 const providerConfig = createProviderConfigStore();
 const modelRouter = createDefaultRouter({
   localOnly: false,
@@ -2170,9 +2180,45 @@ async function handleTodosWrite(url, req, res) {
   }
 }
 
-function handleHealth(url, res) {
-  return sendJson(res, 200, {
-    ok: true,
+function handleHealth(req, url, res) {
+  let database = null;
+  const probeRoot = url.searchParams.get('probeRoot');
+  if (probeRoot) {
+    const expectedToken = process.env.STARTNIGHT_HEALTH_CHECK_TOKEN;
+    const actualToken = req.headers['x-startnight-health-token'];
+    if (!expectedToken || actualToken !== expectedToken) {
+      return sendJson(res, 403, {
+        ok: false,
+        name: 'StartNight',
+        error: '健康探针未授权',
+      });
+    }
+    try {
+      const root = resolveRoot(probeRoot);
+      const project = projects.acquire(root);
+      try {
+        const integrity = project.db.prepare('PRAGMA integrity_check').all()
+          .map((row) => Object.values(row)[0])
+          .join(';');
+        const schema = project.db.prepare(
+          'SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations',
+        ).get();
+        database = {
+          ok: integrity === 'ok',
+          integrity,
+          schemaVersion: Number(schema.version),
+          root,
+        };
+      } finally {
+        projects.release(project);
+      }
+    } catch (error) {
+      database = { ok: false, error: error.message };
+    }
+  }
+  const ok = database ? database.ok : true;
+  return sendJson(res, ok ? 200 : 503, {
+    ok,
     name: 'StartNight',
     version: APP_VERSION,
     schemaVersion: SCHEMA_VERSION,
@@ -2183,6 +2229,7 @@ function handleHealth(url, res) {
       configured: provider.configured,
     })),
     lan: Boolean(activeLan),
+    ...(database ? { database } : {}),
   });
 }
 
@@ -2943,7 +2990,7 @@ async function route(req, res, context) {
     return handleSyncConflicts(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return handleHealth(url, res);
+    return handleHealth(req, url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/todos') {
     return handleTodosGet(url, res);

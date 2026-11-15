@@ -33,6 +33,17 @@ export function compareVersions(left, right) {
   return 0;
 }
 
+function parseTimestamp(value, label) {
+  if (value === null || value === undefined || value === '') {
+    throw new UpdateVerificationError('MANIFEST_TIME_REQUIRED', `更新 manifest 缺少 ${label}。`);
+  }
+  const timestamp = typeof value === 'number' ? value : Date.parse(String(value));
+  if (!Number.isFinite(timestamp)) {
+    throw new UpdateVerificationError('MANIFEST_TIME_INVALID', `更新 manifest 的 ${label} 不是合法时间。`);
+  }
+  return timestamp;
+}
+
 export function parseUpdateManifest(rawInput) {
   let manifest;
   try {
@@ -49,10 +60,64 @@ export function parseUpdateManifest(rawInput) {
     throw new UpdateVerificationError('MANIFEST_PRODUCT', '更新包不属于 StartNight。');
   }
   parseVersion(manifest.version);
+  if (!Number.isInteger(manifest.sequence) || manifest.sequence < 1) {
+    throw new UpdateVerificationError('MANIFEST_SEQUENCE', '更新 manifest 缺少合法 sequence。');
+  }
+  const publishedAt = parseTimestamp(manifest.publishedAt, 'publishedAt');
+  const expiresAt = parseTimestamp(manifest.expiresAt, 'expiresAt');
+  if (expiresAt <= publishedAt) {
+    throw new UpdateVerificationError('MANIFEST_TIME_INVALID', '更新 manifest 的 expiresAt 必须晚于 publishedAt。');
+  }
+  if (manifest.minCurrentVersion !== undefined) {
+    parseVersion(manifest.minCurrentVersion);
+    if (compareVersions(manifest.minCurrentVersion, manifest.version) > 0) {
+      throw new UpdateVerificationError('MANIFEST_INVALID', 'minCurrentVersion 不能高于目标版本。');
+    }
+  }
   if (!Array.isArray(manifest.artifacts) || !manifest.artifacts.length) {
     throw new UpdateVerificationError('MANIFEST_INVALID', '更新 manifest 没有产物列表。');
   }
   return manifest;
+}
+
+/**
+ * Replay/rollback window. Signed-but-old manifests must not be usable after a
+ * newer manifest has been accepted.
+ */
+export function validateManifestWindow(manifest, {
+  now = Date.now(),
+  clockSkewMs = 5 * 60 * 1000,
+  currentVersion = null,
+  lastAcceptedSequence = null,
+  lastAcceptedVersion = null,
+} = {}) {
+  const publishedAt = parseTimestamp(manifest.publishedAt, 'publishedAt');
+  const expiresAt = parseTimestamp(manifest.expiresAt, 'expiresAt');
+  if (now + clockSkewMs < publishedAt) {
+    throw new UpdateVerificationError('MANIFEST_NOT_YET_VALID', '更新 manifest 尚未生效。');
+  }
+  if (now > expiresAt) {
+    throw new UpdateVerificationError('MANIFEST_EXPIRED', '更新 manifest 已过期。');
+  }
+  if (currentVersion) {
+    if (compareVersions(manifest.version, currentVersion) < 0) {
+      throw new UpdateVerificationError('MANIFEST_ROLLBACK', '拒绝低于当前版本的更新 manifest。');
+    }
+    if (manifest.minCurrentVersion
+      && compareVersions(currentVersion, manifest.minCurrentVersion) < 0) {
+      throw new UpdateVerificationError(
+        'UPDATE_PATH_REQUIRED',
+        `当前版本 ${currentVersion} 低于更新路径要求 ${manifest.minCurrentVersion}。`,
+      );
+    }
+  }
+  if (lastAcceptedSequence != null && manifest.sequence < Number(lastAcceptedSequence)) {
+    throw new UpdateVerificationError('MANIFEST_REPLAY', '拒绝旧 sequence 的更新 manifest。');
+  }
+  if (lastAcceptedVersion && compareVersions(manifest.version, lastAcceptedVersion) < 0) {
+    throw new UpdateVerificationError('MANIFEST_REPLAY', '拒绝低于已接受版本的更新 manifest。');
+  }
+  return { publishedAt, expiresAt };
 }
 
 export function readUpdateManifest(manifestFile) {
@@ -114,6 +179,15 @@ export function verifyManifestSignature({
     cert = new X509Certificate(certificate);
   } catch {
     throw new UpdateVerificationError('MANIFEST_CERT_INVALID', 'manifest 证书格式无效。');
+  }
+  const now = Date.now();
+  const validFrom = Date.parse(cert.validFrom);
+  const validTo = Date.parse(cert.validTo);
+  if (Number.isFinite(validFrom) && now < validFrom) {
+    throw new UpdateVerificationError('MANIFEST_CERT_NOT_YET_VALID', 'manifest 证书尚未生效。');
+  }
+  if (Number.isFinite(validTo) && now > validTo) {
+    throw new UpdateVerificationError('MANIFEST_CERT_EXPIRED', 'manifest 证书已过期。');
   }
   const sha1 = normalizeThumbprint(cert.fingerprint);
   const sha256 = normalizeThumbprint(cert.fingerprint256);
@@ -246,6 +320,7 @@ export function checkForUpdate({
   }
   const manifest = readUpdateManifest(manifestFile);
   parseVersion(currentVersion);
+  validateManifestWindow(manifest, { currentVersion });
   if (compareVersions(manifest.version, currentVersion) <= 0) {
     return { updateAvailable: false, currentVersion, latestVersion: manifest.version, manifest };
   }

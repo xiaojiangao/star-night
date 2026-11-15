@@ -43,11 +43,11 @@
 
 | 子项 | 状态 | 说明 |
 |---|---|---|
-| B3.1 更新检查 | ✅ 代码 + 测试 | `src/core/update-service.js`：拉取 manifest + detached signature，验证签名证书指纹、版本比较、选择 setup |
+| B3.1 更新检查 | ✅ 代码 + 测试 | `src/core/update-service.js`：拉取 manifest + detached signature，验证签名证书指纹、有效期、sequence/时间窗口、版本比较、选择 setup |
 | B3.2 下载与校验 | ✅ 代码 + 测试 | 流式下载；SHA-256、大小、Authenticode、证书指纹与 manifest 一致；失败删除临时文件 |
-| B3.3 静默安装 | ❌ 未实现 | 应用退出、安装器执行、进程恢复未接入 |
-| B3.4 启动健康检查 | ❌ 未实现 | 新版本启动/健康检查未定义 |
-| B3.5 失败回滚 | ❌ 未实现 | 应用目录备份/恢复、数据库兼容策略未实现 |
+| B3.3 静默安装 | 🟡 代码 + 单元/集成测试 | 独立 updater、应用目录外运行时、`/S /D=`、安装目录锁、主应用退出等待、崩溃恢复；未用真实 NSIS 安装包端到端 |
+| B3.4 启动健康检查 | 🟡 代码 + 真实 Electron smoke | 无窗口健康实例、随机端口、3 次健康、SQLite 完整性/schema、15s 崩溃窗口、2 次重试；本机 unpacked 应用通过 |
+| B3.5 失败回滚 | 🟡 代码 + 真实 Electron smoke | 应用目录备份/manifest/hash、staging 恢复、旧版健康检查、用户数据库不动；健康失败回滚已实测，NSIS 端到端未测 |
 
 已实现的安全边界：
 
@@ -57,8 +57,16 @@
 - 更新状态：`CHECKING → UPDATE_AVAILABLE / UP_TO_DATE`、`DOWNLOADING → VERIFYING → READY / FAILED`。
 - `READY` 只代表“已下载并校验”，**不代表已安装**。
 
-自动化：`tests/update-manifest-signature.test.mjs`、`tests/update-service.test.mjs`。  
-仍缺：安装、健康检查、应用版本回滚、更新 UI/入口、真实更新服务器。因此 **B3 整体仍 FAIL**。
+自动化：`tests/update-manifest-signature.test.mjs`、`tests/update-service.test.mjs`、`tests/update-transaction.test.mjs`、`tests/update-installer.test.mjs`、`tests/update-health.test.mjs`、`tests/update-handoff.test.mjs`、`tests/update-controller.test.mjs`、`tests/file-lock.test.mjs`。
+
+本机真实 Electron smoke：
+
+- `scripts/smoke-health-mode.mjs`：打包/解包应用无窗口启动，随机端口，`/api/health?probeRoot=` 返回 `integrity=ok`、schema 30。
+- `scripts/smoke-updater.mjs`：真实应用文件 + 模拟安装器目录复制；成功场景 `COMMITTED` 到 0.1.1，健康失败场景 `ROLLBACK_VERIFIED` 回 0.1.0，两次用户数据库标记均保留。
+- 注意：本机 smoke 使用现有 `release/win-unpacked`，应用资源从当前工作区刷新；它不是重新签名的 NSIS 发布候选，不能替代 B1/B2 的真实安装/升级证据。
+- 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\updater-smoke-20261115-4\`。
+
+仍缺：NSIS setup 真实替换、真实更新服务器/发布链、干净虚拟机、证书轮换与跨机器信任。因此 **B3 整体仍 PARTIAL，不得判 PASS**。
 
 ## B4：证书信任与轮换
 
@@ -75,7 +83,7 @@
 
 - B1：BLOCKED
 - B2：PARTIAL（同版本覆盖安装通过；真实升级未验证）
-- B3：PARTIAL（B3.1/B3.2 已实现并测试；B3.3/B3.4/B3.5 未实现，整体 FAIL）
+- B3：PARTIAL（B3.1–B3.5 核心已实现并测试；真实 NSIS/Authenticode 安装替换、真实更新服务器、干净机器未完成）
 - B4：本机 PASS；跨机器与轮换 BLOCKED
 - **v0.1：No-Go**，不得签字。
 

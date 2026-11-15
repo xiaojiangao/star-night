@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+import { FileLock } from './file-lock.js';
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS schema_meta (
   key   TEXT PRIMARY KEY,
@@ -839,6 +841,17 @@ function schemaVersionOf(db) {
  * restores that snapshot so the old application can still open the project.
  */
 function migrateWithRollback(db, dbPath) {
+  const lock = new FileLock(`${dbPath}.migration.lock`);
+  const owner = `${process.pid}:${randomUUID()}`;
+  lock.acquire(owner, { waitMs: 10_000 });
+  try {
+    return migrateWithRollbackLocked(db, dbPath);
+  } finally {
+    lock.release(owner);
+  }
+}
+
+function migrateWithRollbackLocked(db, dbPath) {
   const previousVersion = schemaVersionOf(db);
   let snapshotPath = null;
   if (previousVersion > 0 && previousVersion < SCHEMA_VERSION) {

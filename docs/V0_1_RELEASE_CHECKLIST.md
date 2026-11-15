@@ -61,7 +61,7 @@ npm run test:files
 通过标准：
 
 - [x] 全部通过
-- [x] 221/221（本机测试，不代表真实环境验收）
+- [x] 262/262（本机测试，不代表真实环境验收）
 
 ## 2. 真实环境门禁（当前未通过）
 
@@ -107,7 +107,7 @@ npm run test:files
 
 ## 4. 发布工程门禁（当前未通过）
 
-> 详细执行记录：`docs/R1_1_B_RELEASE_VERIFICATION.md`（B1 BLOCKED / B2 PARTIAL / B3 FAIL / B4 本机 PASS，跨机器 BLOCKED）。
+> 详细执行记录：`docs/R1_1_B_RELEASE_VERIFICATION.md`（B1 BLOCKED / B2 PARTIAL / B3 PARTIAL / B4 本机 PASS，跨机器 BLOCKED）。
 
 | 检查项 | 状态 | 验收标准 / 证据 |
 |---|---|---|
@@ -121,7 +121,7 @@ npm run test:files
 | 更新包签名验证 | ✅ | 真实签名 setup 通过；篡改/错误指纹拒绝；`tests/update-verifier.test.mjs` |
 | 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
 | 安装包（NSIS/MSI） | 🟡 | RC 已构建；`D:\StartNightRC` 安装→同版本覆盖→卸载均通过（签名 Valid）；真实旧版升级、干净虚拟机未做 |
-| 自动更新 | 🟡 | B3.1 签名 manifest 检查 + B3.2 下载/SHA/Authenticode/指纹校验已实现并测试；静默安装、健康检查、应用版本回滚未实现 |
+| 自动更新 | 🟡 | B3.1–B3.5 核心已实现并测试：签名/防重放 manifest、下载校验、独立 Updater、应用目录备份、静默安装入口、健康检查、失败回滚、用户数据不动；本机真实 Electron smoke 通过；真实 NSIS/Authenticode 端到端、更新服务器、证书轮换未验收 |
 | 版本信息 | ✅ | 应用、安装包、CHANGELOG 均为 0.1.0 |
 | 变更记录 | ✅ | `CHANGELOG.md` |
 | 构建产物 hash | ✅ | RC: portable `5249CECD…65F9E` / setup `EF016565…71DF2`；`R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |

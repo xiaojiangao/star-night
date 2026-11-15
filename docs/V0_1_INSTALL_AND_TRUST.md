@@ -1,6 +1,6 @@
 # v0.1 安装、自签名信任与更新校验
 
-> 状态：安装包、签名、发布清单与更新包校验已落地；干净虚拟机安装、自动下载安装、证书轮换与跨机器验证仍待完成。  
+> 状态：安装包、签名、发布清单、更新包校验与 B3.3–B3.5 更新事务核心已落地；真实 NSIS/Authenticode 更新链路、干净虚拟机、证书轮换与跨机器验证仍待完成。  
 > 公共 CA 签名不是 v0.1 强制门禁。
 
 ## 1. 产物
@@ -12,7 +12,7 @@
 | `release/StartNight-0.1.0-setup.exe` | NSIS 安装包（当前用户安装，可选择目录） |
 | `release/StartNight-0.1.0-portable.exe` | 免安装便携版 |
 | `release/win-unpacked/` | 解包目录，供签名与排查 |
-| `release/StartNight-0.1.0-setup.exe.blockmap` | 增量更新块信息（当前未接入自动更新） |
+| `release/StartNight-0.1.0-setup.exe.blockmap` | 增量更新块信息（当前未接入） |
 
 安装包内 `StartNight.exe` 必须在打包前签名；否则只签 setup 外层，装完后应用本身仍是未签名文件。
 
@@ -81,7 +81,34 @@ node src/cli.js update-verify release-manifest.json StartNight-0.1.1-setup.exe \
 3. Windows Authenticode 状态必须为 `Valid`。
 4. 实际签名者指纹必须在受信任列表中，并与 manifest 指纹一致。
 
-拒绝场景：未配置信任、hash 不符、未签名、发布者指纹不符、manifest 指纹与实际签名不符。
+拒绝场景：未配置信任、hash 不符、未签名、发布者指纹不符、manifest 指纹与实际签名不符、manifest 过期/未生效、sequence 回退、版本降级。
+
+### 自动更新入口（B3.3–B3.5）
+
+桌面端「帮助 → 检查更新…」。未配置更新服务器时只提示配置位置，不联网。
+
+配置位置：`%APPDATA%\StartNight\update-config.json`，或环境变量：
+
+```json
+{
+  "manifestUrl": "https://example/update/manifest.json",
+  "signatureUrl": "https://example/update/manifest.sig",
+  "certificateFile": "startnight-update.cer",
+  "trustedThumbprints": ["796A6788B504519270B1D980F6616C53320395B9"]
+}
+```
+
+流程：
+
+1. 下载并校验签名 manifest（sequence、生效/过期时间、minCurrentVersion、证书有效期与指纹）。
+2. 确认后流式下载 setup，校验字节数、SHA-256、Authenticode 与发布者指纹。
+3. 再确认后，把 Updater 运行时复制到 `%LOCALAPPDATA%\StartNight\updater`（应用目录之外），主应用退出。
+4. Updater 备份应用目录（manifest + SHA-256）、静默安装、启动无窗口健康实例。
+5. 健康检查通过 → `COMMITTED`；失败 → 停止新版本、恢复应用目录、启动旧版本健康检查 → `ROLLBACK_VERIFIED`。
+6. 备份损坏或旧版本无法启动 → `RECOVERY_REQUIRED`，保留备份、日志和数据库，不声称回滚成功。
+7. 回滚只恢复应用目录；项目 `.startnight`、SQLite 数据库、Provider 配置和项目文件不参与回滚。
+
+事务阶段、锁、健康阈值、数据库兼容规则见 `docs/R1_1_B3_UPDATE_TRANSACTION_DESIGN.md`。
 
 已验证：
 
@@ -92,10 +119,12 @@ node src/cli.js update-verify release-manifest.json StartNight-0.1.1-setup.exe \
 
 ## 6. 尚未完成
 
-- 自动检查/下载/静默安装更新：当前只提供可验证的更新包与 CLI，安装由用户确认执行。
-- 更新失败自动回滚：依赖 NSIS 覆盖安装，未实现双版本回滚。
-- 证书轮换：新证书发布与旧指纹失效提示未实现。
+- 真实 NSIS `/S /D=` 安装包替换 + Authenticode 更新链路的端到端验收；本机 updater smoke 使用模拟安装器目录复制。
+- 真实更新服务器、manifest 发布与签名流水线；当前桌面端需要本地配置才能检查更新。
+- 证书轮换：新证书发布、过渡期、旧指纹失效提示未实现。
 - 第二台干净 Windows 机器上的安装与信任验证。
 - 干净虚拟机上的覆盖升级、卸载与数据保留验收。
+- 本机 updater smoke 只覆盖成功与健康失败回滚；NSIS 安装失败、安装超时、磁盘满、权限拒绝仍需真实环境注入。
+- 应用目录回滚不恢复 NSIS 注册表/Add-Remove Programs 版本信息；真实升级回滚后可能显示新版本，需用旧安装器修复。该场景尚未验证。
 
 这些未完成项继续阻塞 R1.1-B 的“通过”结论。

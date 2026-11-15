@@ -13,7 +13,9 @@ import {
   UpdateVerificationError,
   checkForUpdate,
   compareVersions,
+  parseUpdateManifest,
   readUpdateManifest,
+  validateManifestWindow,
   verifyUpdateArtifact,
 } from '../src/core/update-verifier.js';
 
@@ -24,10 +26,15 @@ function fixture() {
   const artifactFile = path.join(dir, 'StartNight-0.1.1-setup.exe');
   const body = Buffer.from('fake installer payload');
   writeFileSync(artifactFile, body);
+  const now = Date.now();
   const manifest = {
     schemaVersion: 1,
     product: 'StartNight',
     version: '0.1.1',
+    sequence: 1,
+    publishedAt: new Date(now - 60_000).toISOString(),
+    expiresAt: new Date(now + 86_400_000).toISOString(),
+    minCurrentVersion: '0.1.0',
     artifacts: [{
       name: 'StartNight-0.1.1-setup.exe',
       bytes: body.length,
@@ -113,6 +120,55 @@ test('R1.1-B：未配置信任、hash 不符、未签名或错误指纹均拒绝
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('R1.1-B3：manifest 过期、时间异常、重放与降级均被拒绝', () => {
+  const now = Date.now();
+  const base = {
+    schemaVersion: 1,
+    product: 'StartNight',
+    version: '0.1.1',
+    sequence: 5,
+    publishedAt: new Date(now - 60_000).toISOString(),
+    expiresAt: new Date(now + 60_000).toISOString(),
+    artifacts: [],
+  };
+  assert.throws(
+    () => parseUpdateManifest(JSON.stringify({ ...base, sequence: 0 })),
+    (error) => error.code === 'MANIFEST_SEQUENCE',
+  );
+  assert.throws(
+    () => parseUpdateManifest(JSON.stringify({ ...base, expiresAt: undefined })),
+    (error) => error.code === 'MANIFEST_TIME_REQUIRED',
+  );
+  assert.throws(
+    () => validateManifestWindow({ ...base, expiresAt: new Date(now - 1_000).toISOString() }),
+    (error) => error.code === 'MANIFEST_EXPIRED',
+  );
+  assert.throws(
+    () => validateManifestWindow(base, { currentVersion: '0.1.0', lastAcceptedSequence: 6 }),
+    (error) => error.code === 'MANIFEST_REPLAY',
+  );
+  assert.throws(
+    () => validateManifestWindow(base, {
+      currentVersion: '0.1.0',
+      lastAcceptedVersion: '0.1.2',
+    }),
+    (error) => error.code === 'MANIFEST_REPLAY',
+  );
+  assert.throws(
+    () => validateManifestWindow(
+      { ...base, minCurrentVersion: '0.1.1' },
+      { currentVersion: '0.1.0' },
+    ),
+    (error) => error.code === 'UPDATE_PATH_REQUIRED',
+  );
+  assert.throws(
+    () => validateManifestWindow(base, { currentVersion: '0.1.2' }),
+    (error) => error.code === 'MANIFEST_ROLLBACK',
+  );
+  const window = validateManifestWindow(base, { currentVersion: '0.1.0' });
+  assert.ok(window.expiresAt > window.publishedAt);
 });
 
 test('R1.1-B：版本比较、同版本不提示更新、manifest 基本校验', () => {

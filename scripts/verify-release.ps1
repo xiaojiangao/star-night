@@ -1,7 +1,14 @@
 param(
   [string]$ReleaseDir = (Join-Path $PSScriptRoot '..\release'),
   [string]$ExpectedThumbprint = '',
-  [string]$JsonPath = ''
+  [string]$JsonPath = '',
+  [int]$Sequence = 1,
+  [string]$PublishedAt = (Get-Date).ToUniversalTime().ToString('o'),
+  [string]$ExpiresAt = (Get-Date).ToUniversalTime().AddDays(30).ToString('o'),
+  [string]$MinCurrentVersion = '0.0.0',
+  [ValidateSet('additive', 'breaking')]
+  [string]$SchemaStrategy = 'additive',
+  [bool]$RollbackReadable = $true
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,12 +61,26 @@ foreach ($file in $artifacts) {
 
 if ($JsonPath) {
   $package = Get-Content (Join-Path $PSScriptRoot '..\package.json') -Raw | ConvertFrom-Json
+  $dbFile = Join-Path $PSScriptRoot '..\src\core\db.js'
+  $dbUrl = ([System.Uri]$dbFile).AbsoluteUri
+  $schemaVersion = [int](& node --no-warnings -e "import(process.argv[1]).then(m=>process.stdout.write(String(m.SCHEMA_VERSION)))" $dbUrl)
   $manifest = [ordered]@{
     schemaVersion = 1
     product = 'StartNight'
     version = $package.version
+    sequence = $Sequence
+    publishedAt = $PublishedAt
+    expiresAt = $ExpiresAt
+    minCurrentVersion = $MinCurrentVersion
     generatedAt = (Get-Date).ToString('o')
     expectedThumbprint = $ExpectedThumbprint
+    schemaCompatibility = [ordered]@{
+      minCurrent = 0
+      maxCurrent = $schemaVersion
+      expectedSchemaVersion = $schemaVersion
+      strategy = $SchemaStrategy
+      rollbackReadable = $RollbackReadable
+    }
     artifacts = $results
     allVerified = ($failed -eq 0)
   }

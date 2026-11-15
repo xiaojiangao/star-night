@@ -74,6 +74,10 @@ test('R1.1-B3.1/B3.2：签名 manifest 检查、下载、hash 与发布者校验
       schemaVersion: 1,
       product: 'StartNight',
       version: '0.1.1',
+      sequence: 2,
+      publishedAt: new Date(Date.now() - 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      minCurrentVersion: '0.1.0',
       artifacts: [{
         name: 'StartNight-0.1.1-setup.exe',
         bytes: artifact.length,
@@ -143,6 +147,10 @@ test('R1.1-B3.2：篡改 manifest 或安装包时拒绝进入 READY', async (t) 
       schemaVersion: 1,
       product: 'StartNight',
       version: '0.1.1',
+      sequence: 2,
+      publishedAt: new Date(Date.now() - 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      minCurrentVersion: '0.1.0',
       artifacts: [{
         name: 'StartNight-0.1.1-setup.exe',
         bytes: goodArtifact.length,

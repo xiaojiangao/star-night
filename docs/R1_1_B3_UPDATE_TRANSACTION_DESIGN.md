@@ -1,9 +1,9 @@
 # R1.1-B3.3–B3.5 更新事务与恢复协议设计
 
 > 日期：2026-11-15  
-> 状态：Proposed（先设计，后编码）  
-> 前置：B3.1/B3.2 已实现；B3.3 安装、B3.4 健康检查、B3.5 回滚未实现  
-> 关联：`docs/R1_1_B_RELEASE_VERIFICATION.md`、`src/core/update-service.js`、`src/core/update-verifier.js`
+> 状态：B3.3–B3.5 核心已实现；本机真实 Electron 健康检查/回滚 smoke 通过；NSIS + Authenticode 端到端、真实更新服务器、干净机器仍未验收  
+> 前置：B3.1/B3.2 已实现  
+> 关联：`docs/R1_1_B_RELEASE_VERIFICATION.md`、`src/core/update-service.js`、`src/core/update-verifier.js`、`src/updater.js`、`src/core/update-installer.js`
 
 ## 0. 范围
 
@@ -27,6 +27,45 @@
 3. **READY ≠ COMMITTED。** `READY` 只代表安装包下载并通过验证；`COMMITTED` 代表新版本安装、启动、健康检查和数据库兼容确认完成。
 4. **事务必须先写日志再执行。** Updater 崩溃后能根据 journal 判断是否继续/回滚。
 5. **旧版本可恢复性优先。** 没有验证旧版本能读取当前数据库前，不得把应用回滚当作成功。
+
+## 1.1 崩溃一致性与幂等性（补充约束）
+
+### transaction.json 持久化
+
+不能直接覆盖 JSON：
+
+1. 写 `transaction.json.tmp`；
+2. `fsync` 临时文件；
+3. 原子 rename 为 `transaction.json`；
+4. 可能时同步父目录；
+5. 每个阶段有明确检查点。
+
+同时检查 `transaction.json` 与**实际文件状态**：
+
+- 当前应用文件/版本/指纹
+- 备份文件与 manifest
+- 安装器阶段标记
+- 主/Updater 进程
+- 文件哈希
+
+不能仅凭 `phase` 字段判断现场。
+
+### 阶段幂等性
+
+| 阶段 | 重启后的处理 |
+|---|---|
+| `RECEIVED` | 校验参数/锁，进入备份 |
+| `BACKUP_PENDING` | 检查备份完整性，必要时重做备份 |
+| `BACKUP_VERIFIED` | 保留备份，继续安装 |
+| `INSTALLING` | 检查新旧应用指纹，继续或回滚 |
+| `STARTING_NEW` | 检查新进程与健康状态 |
+| `HEALTH_CHECK` | 继续健康检查或进入回滚 |
+| `ROLLING_BACK` | 幂等恢复旧应用 |
+| `RESTORING_APP` | 校验备份后恢复 |
+| `ROLLBACK_VERIFIED` | 结束事务，保留最后可用备份 |
+| `RECOVERY_REQUIRED` | 不自动删除任何备份，等待人工 |
+
+任何操作必须允许重复执行而不破坏已有有效结果；不得覆盖最后一个有效备份。
 
 ## 2. 状态机
 
@@ -110,6 +149,29 @@ INSTALLING | STARTING_NEW | HEALTH_CHECK
   - `RECOVERY_REQUIRED` → 不自动删除任何备份，等待人工。
 - 任何阶段不得删除最后一个可恢复的备份。
 
+### 事务目录与锁
+
+```text
+transactions/<transactionId>/
+  transaction.json
+  backup/
+  manifest.json
+  backup.sha256
+  updater.log
+```
+
+- `transaction.json` 原子写入；
+- `manifest.json` 记录原/目标版本、文件相对路径、大小、SHA-256、备份时间、事务 ID；
+- `backup.sha256` 记录 manifest 自身 hash；
+- 恢复前必须校验 `backup.sha256`、manifest 和每个文件；缺失/不一致不得进入 `ROLLBACK_VERIFIED`。
+
+锁：
+
+- Updater 全局互斥锁（系统级文件锁/独占文件），防止两个 Updater 并行。
+- 安装目录锁：主应用退出时释放；Updater 持有，防止主应用与 Updater 同时修改安装目录。
+- 数据库迁移锁与应用替换锁分离：不能因为更新锁住数据库，导致正在运行的项目写入被阻塞。
+- 过期锁只有在确认持有进程不存在且超过安全时间后才可清理。
+
 ## 4. 应用目录备份边界
 
 只备份**应用程序目录**：
@@ -135,6 +197,8 @@ INSTALLING | STARTING_NEW | HEALTH_CHECK
 - 如果项目根目录等于安装目录（或 `.startnight` 在安装目录内），更新前必须拒绝/警告，避免把用户数据卷入应用回滚。
 - 备份复制到 updater 目录，带版本、时间、文件数；完成后写 manifest（hash/大小）。
 - 安装前验证备份完整；备份失败则不安装。
+- 备份 manifest 至少记录：原版本、目标版本、文件相对路径、大小、SHA-256、备份时间、事务 ID。
+- 恢复前必须验证 `backup.sha256` + manifest + 每个文件 hash；不能出现“备份缺失但显示回滚成功”。
 
 ## 5. 安装与健康检查
 
@@ -160,6 +224,17 @@ INSTALLING | STARTING_NEW | HEALTH_CHECK
 - Schema 版本符合预期。
 
 仅“进程存在”不算健康。
+
+明确默认阈值（可在发布配置调整）：
+
+- 启动超时：30s
+- `/api/health` 连续成功：3 次，间隔 1s
+- SQLite 打开 + `PRAGMA integrity_check` 通过
+- 核心服务初始化：健康响应包含 schemaVersion / providers
+- Schema 兼容检查：通过
+- 崩溃监控窗口：启动后 15s 内无异常退出/未处理错误
+- 健康检查最大重试：2 次；仍失败进入回滚
+- 健康检查期间 UI 必须显示“安装中/检查中”，不得显示“更新完成”
 
 ## 6. SQLite Schema 兼容策略
 
@@ -288,11 +363,32 @@ INSTALLING / STARTING_NEW / HEALTH_CHECK
 
 失败重跑不得覆盖原始证据。
 
-## 11. 当前判定
+## 11. 实现映射
+
+| 约束 / 阶段 | 实现 |
+|---|---|
+| 原子 `transaction.json` | `src/core/update-transaction.js`：temp + `fsync` + rename + 目录 fsync（尽力）；journal 不能单独作为现场结论 |
+| 幂等阶段 / 崩溃恢复 | 显式状态机与 `recover()`；按实际应用指纹、备份 hash/文件数、版本重建决策；测试 `tests/update-transaction.test.mjs` |
+| 备份完整性证明 | `manifest.json` + `backup.sha256` + 每个文件 SHA-256；`verifyBackup()` 失败不得进入 `ROLLBACK_VERIFIED` |
+| 应用目录备份/恢复 | `src/core/application-backup.js`：只复制安装目录；恢复前验证、staging、原子换目录、失败还原；不碰项目 `.startnight` |
+| 独立 Updater | `src/updater.js` + `src/core/update-handoff.js`：运行时复制到应用目录之外，`ELECTRON_RUN_AS_NODE` 启动；重新校验已签名 manifest 与安装包 |
+| 锁 | Updater 全局锁、安装目录锁、独立数据库迁移锁；主应用启动持有安装目录锁，退出释放；`src/core/file-lock.js` 用于每数据库迁移锁 |
+| 静默安装 | `runInstallerProcess()`：`setup.exe /S /D=<installDir>`，超时/非 0 退出进入回滚 |
+| 健康检查 | `src/core/update-health.js`：30s 启动、3 次连续 `/api/health`、SQLite 完整性/schema、15s 崩溃窗口、2 次重试；健康实例无窗口、随机端口 |
+| 应用回滚 | `UpdateInstaller._rollback()`：停止新版本、验证备份、恢复应用目录、启动旧版本并健康检查；旧版失败进入 `RECOVERY_REQUIRED` |
+| Schema 兼容 | `src/core/update-database.js` 读取 manifest `schemaCompatibility`；只读预检；不可逆/不可回读需显式确认且禁止自动应用回滚 |
+| Manifest 防重放 | sequence、publishedAt、expiresAt、minCurrentVersion、证书有效期；持久化最后接受 sequence/version；测试拒绝旧 sequence/降级/过期 |
+| 主应用入口 | `desktop/main.js` 菜单「检查更新…」、下载校验、交接、退出；启动时恢复未完成事务、展示上次结果；安装目录锁阻止更新中启动 |
+| 更新服务器配置 | `%APPDATA%\StartNight\update-config.json` 或 `STARTNIGHT_UPDATE_*` 环境变量；未配置时不联网 |
+
+## 12. 当前判定
 
 - B3.1/B3.2：代码与自动化完成；待真实更新服务器集成验证。
-- B3.3/B3.4/B3.5：**设计阶段，未实现。**
-- B3 整体：FAIL/PARTIAL。
+- B3.3/B3.4/B3.5：核心代码完成；本机用真实 Electron unpacked 版本完成健康检查成功、健康失败回滚、用户数据库保留 smoke（安装器替换为模拟目录复制，不是 NSIS 端到端；unpacked 应用资源从工作区刷新，exe 来自现有打包，不是新签名发布候选）。
+- 仍未完成：NSIS setup + Authenticode 的真实安装替换、真实更新服务器/manifest 签名发布链、干净 Windows 虚拟机、证书轮换、跨机器首次信任。
+- 已知限制：应用目录回滚不恢复 NSIS 注册表/Add-Remove Programs 中的版本信息；真实升级失败回滚后，安装器登记版本可能与实际 exe 不一致，需后续用旧安装器修复。该限制不得被描述为“完全回滚”。
+- B3 整体：**PARTIAL**，不得判 PASS。
 - v0.1：No-Go。
 
-在编码前必须先确认本设计；编码顺序：Updater 事务框架 → 应用目录备份/安装 → 健康检查 → 回滚与数据库兼容 → 故障注入。
+本机 smoke 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\updater-smoke-20261115-4\`  
+证据包含每个事务的 `transaction.json`、`manifest.json`、`backup.sha256`、`updater.log` 与 `SUMMARY.json`；`markerPreserved=true` 表示用户数据库标记在更新/回滚后仍存在。

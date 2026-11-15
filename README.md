@@ -143,7 +143,7 @@ open prototype/index.html
 - 单实例锁：再次启动会聚焦已有窗口，不会开第二个应用实例。
 - 打包：`npm run dist` 生成便携版 `release/StartNight-0.1.0-portable.exe`（asar 关闭、默认图标）。
 - 自签名（开发用）：`npm run sign:release` 使用本机 `CN=StartNight Dev` 证书签名最新便携版与 `win-unpacked/StartNight.exe`；`npm run sign:release:local` 同时在当前用户 Root / TrustedPublisher 信任该证书。
-- 自签名证书只在本机验证为 `Valid`；其他机器需手动导入 `%USERPROFILE%\.startnight\certs\startnight-dev.cer`，它不是公共信任证书。安装包 / 自动更新 / 公共受信签名仍未完成。
+- 自签名证书只在本机验证为 `Valid`；其他机器需手动导入 `%USERPROFILE%\.startnight\certs\startnight-dev.cer`，它不是公共信任证书。NSIS 安装包本机安装/卸载已通过；自动更新 B3.3–B3.5 核心（独立 Updater、应用目录备份、健康检查、失败回滚）已实现并在本机真实 Electron smoke 通过，但真实 NSIS/Authenticode 更新链路、干净机器与跨机器信任仍未验收；公共受信签名未完成。
 
 ### 记忆与单 Agent
 
@@ -355,7 +355,7 @@ npm run build:renderer # 构建 React 渲染层
 - HTTP / Web 测试：真实启动本地服务，用 Mock Provider 走通索引 → 提问 → 验证 → Trace → 原文回跳；浏览器测试需要本机 Edge 或 Chrome，找不到时可用 `EDGE_PATH` 指定。
 - 完整的验收矩阵、测试数据和里程碑门禁见 `docs/ACCEPTANCE_TESTS.md`。
 
-> **边界**：M0-A 门禁已全绿——垂直切片（打开资料 → 提问 → 带引用回答 → 验证 → Trace）与 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、角色配置、任务图、单写者 DatabaseWriter、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复均已落地。便携版已可打包；安装包 / 自动更新 / 签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
+> **边界**：M0-A 门禁已全绿——垂直切片（打开资料 → 提问 → 带引用回答 → 验证 → Trace）与 React 19 + TypeScript + Vite 渲染层、Electron 桌面壳 + typed IPC、ToolGateway 最小权限、PolicyEngine / EgressPolicy、来源标注、注入检测、四个显式契约、Memory 内核、单 Agent、角色配置、任务图、单写者 DatabaseWriter、流式回答与停止、项目规则编辑、文件监听、后台索引取消与任务持久化、1000 文件（含 PDF）规模测试、会话恢复均已落地。便携版与 NSIS 安装包已可构建；自动更新核心已实现但未完成真实端到端验收；公共受信签名未做；完整 Interaction 状态机（澄清、断线续传）属于 M1，尚未完成；Memory 只有显式写入，自动提取与向量召回未做；Office/OCR 预览未覆盖。并发、多 Agent、自进化、完整 PolicyEngine（所有权与审批策略）、交接、对接等后端能力**尚未实现**；多人协作与通讯中枢只做了 v1.4 预留设计，不进入 v0.1。
 
 ## 目录
 

@@ -19,6 +19,7 @@ import {
   normalizeThumbprint,
   parseUpdateManifest,
   selectInstaller,
+  validateManifestWindow,
   verifyManifestSignature,
 } from './update-verifier.js';
 
@@ -30,6 +31,7 @@ export const UPDATE_STATES = Object.freeze([
   'DOWNLOADING',
   'VERIFYING',
   'READY',
+  'HANDOFF_TO_UPDATER',
   'FAILED',
 ]);
 
@@ -134,6 +136,7 @@ export class UpdateService {
   }
 
   async check() {
+    const previous = this.state();
     this._persist('CHECKING', { error: null, update: null, download: null });
     const [manifestBuffer, signature, certificate] = await Promise.all([
       this._fetchBuffer(this.manifestUrl),
@@ -149,15 +152,32 @@ export class UpdateService {
         trustedThumbprints: this.trustedThumbprints,
       });
       manifest = parseUpdateManifest(manifestBuffer.toString('utf8'));
+      validateManifestWindow(manifest, {
+        currentVersion: this.currentVersion,
+        lastAcceptedSequence: previous.lastAcceptedSequence ?? null,
+        lastAcceptedVersion: previous.lastAcceptedVersion ?? null,
+      });
     } catch (err) {
       if (err instanceof UpdateVerificationError) {
         this._fail(err.code, err.message);
       }
       throw err;
     }
-
+    const accepted = {
+      lastAcceptedSequence: Math.max(
+        Number(previous.lastAcceptedSequence || 0),
+        manifest.sequence,
+      ),
+      lastAcceptedVersion: manifest.version,
+      lastAcceptedAt: Date.now(),
+      // The updater process re-verifies the exact signed bytes before install.
+      manifestRaw: manifestBuffer.toString('base64'),
+      manifestSignature: signature.toString('base64'),
+      manifestCertificate: certificate.toString('base64'),
+    };
     if (compareVersions(manifest.version, this.currentVersion) <= 0) {
       return this._persist('UP_TO_DATE', {
+        ...accepted,
         latestVersion: manifest.version,
         manifest,
         error: null,
@@ -165,6 +185,7 @@ export class UpdateService {
     }
     const installer = selectInstaller(manifest);
     return this._persist('UPDATE_AVAILABLE', {
+      ...accepted,
       latestVersion: manifest.version,
       manifest,
       installer,
@@ -248,6 +269,18 @@ export class UpdateService {
       if (err instanceof UpdateServiceError) throw err;
       this._fail('DOWNLOAD_FAILED', err.message);
     }
+  }
+
+  /**
+   * Called only after the independent updater process has been launched and
+   * the main application is about to exit. This is not COMMITTED.
+   */
+  markHandoff(patch = {}) {
+    const current = this.state();
+    if (current.state !== 'READY') {
+      throw new UpdateServiceError('UPDATE_NOT_READY', '只有 READY 状态可以交接给 Updater。');
+    }
+    return this._persist('HANDOFF_TO_UPDATER', { ...patch, error: null });
   }
 }
 
