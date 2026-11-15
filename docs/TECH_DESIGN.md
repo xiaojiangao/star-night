@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
-> 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**、**M5.1 Tool Registry**、**M5.2 只读 Tool Runtime**、**M5 C1 双授权服务层**；写操作 Handler、恢复/多文件、M5.3 tool-calling 仍为设计。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+> 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**、**M5.1 Tool Registry**、**M5.2 只读 Tool Runtime**、**M5 C1 双授权服务层**、**M5 C2.1 执行意图 Schema**；写操作 Handler、恢复/多文件、M5.3 tool-calling 仍为设计。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 >
 > 命名说明：文档中的旧路线 M0/M1–M6 是 Kernel/productization 编号；“新 v0.1 文档能力 M1–M5”是文档编辑闭环编号。二者不是同一序列。M5 Agent Tool Runtime 也不同于历史“M5 受控自进化”；冲突处以“新 v0.1/M5 Tool Runtime”上下文为准。
 
@@ -23,7 +23,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 324 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 328 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -408,7 +408,7 @@ beta
 
 尚未实现：Office/PDF/图片编辑、完整 Task Workspace、多文件并排、面板缩放、外部修改冲突选择/合并 UI、Electron 窗口级自动化、云模型 L2 编辑确认 UI。已实现多标签与 active tab 的项目级持久化（不含面板布局）。
 
-### 2.11 M5 Agent Tool Runtime（M5.1 Registry + M5.2 只读 Runtime + C1 双授权已实现）
+### 2.11 M5 Agent Tool Runtime（Registry + 只读 Runtime + C1 授权 + C2.1 Schema 已实现）
 
 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`。实现必须遵守：
 
@@ -424,8 +424,9 @@ AgentRuntime → ToolCall → Tool Runtime
 - Batch A（M5.1 Registry）：`src/core/tool-schema.js`、`src/core/tool-registry.js`；可信 ToolDefinition、最小 JSON Schema、注册/查询/版本/启用、handler 绑定与完整性检查。
 - Batch B（M5.2 只读 Runtime）：`src/core/tool-runtime.js`、`src/core/tool-catalog.js`、`src/core/tool-handlers/*`；ToolContext、权限/scope、schema、超时/取消、并发、结果标准化、输出校验、大小限制、审计；六个只读工具真实接入。
 - C1（M5 Batch C）：`edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`；`review-acceptance-service.js`、`execution-approval-service.js`、`host-identity.js`、`transaction.js`；Acceptance 追加式不可变，Approval token 只存 Hash，条件 UPDATE 一次性消费。
-- **未实现：** Apply/Save Handler、幂等/Unknown Recovery、文件身份/TOCTOU 写入、多文件编排、Provider tool calling、Agent tool loop。
-- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`。
+- C2.1（Schema 35）：`apply_tool_call_id/save_tool_call_id/target_path/save_intent_created_at`、`document_save_receipts.transaction_id`、成功 Receipt 部分唯一索引、EditTransaction 状态约束触发器。未接 Apply/Save Handler。
+- **未实现：** C2.2–C2.4 Apply/Save Intent、幂等/Unknown Recovery、`recoverPending()`；C3 文件身份/TOCTOU 写入；C4 多文件；Provider tool calling、Agent tool loop。
+- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`、`tests/approval-transaction.test.mjs`、`tests/c2-schema.test.mjs`。
 
 - Tool Registry 声明 input/output schema、risk、sideEffect、capability、scope、approval、idempotency、timeout、结果上限。
 - Tool Runtime 负责参数校验、权限、审批令牌、超时/取消、幂等、标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验；复用 `tool_calls` 与 `ToolGateway.executionState`，不新建平行审计表。
@@ -2663,7 +2664,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，324 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，328 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2782,6 +2783,6 @@ interface Capability {
 4. ✅ **M5.1 Tool Registry**：定义/schema/版本/启用/完整性检查已落地；✅ **M5.2 只读 Runtime**：权限/scope/超时/取消/并发/结果核验已落地；✅ **C1 双授权**：Acceptance/Approval 服务与 Schema 已落地；⛔ 写 Handler/恢复/多文件与 tool-calling 待做。
 5. ⛔ **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 6. ⛔ **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 324 项测试不回归。
+7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 328 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

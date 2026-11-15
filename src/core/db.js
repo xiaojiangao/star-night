@@ -1036,6 +1036,47 @@ const MIGRATIONS = [
       ensureColumn(db, 'edit_transactions', 'save_approval_id', 'TEXT');
     },
   },
+  {
+    version: 35,
+    up(db) {
+      ensureColumn(db, 'edit_transactions', 'apply_tool_call_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'save_tool_call_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'target_path', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'save_intent_created_at', 'INTEGER');
+      ensureColumn(db, 'document_save_receipts', 'transaction_id', 'TEXT');
+
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_save_receipt_transaction_success
+        ON document_save_receipts(transaction_id)
+        WHERE transaction_id IS NOT NULL AND status = 'saved';
+
+        CREATE TRIGGER IF NOT EXISTS edit_transactions_status_insert
+        BEFORE INSERT ON edit_transactions
+        WHEN NEW.status NOT IN ('preparing', 'applied', 'failed', 'recovery_required')
+        BEGIN
+          SELECT RAISE(ABORT, 'invalid edit_transaction initial status');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS edit_transactions_status_update
+        BEFORE UPDATE OF status ON edit_transactions
+        WHEN NEW.status NOT IN (
+          'preparing', 'applied', 'failed', 'recovery_required',
+          'verified', 'verify_failed', 'saving', 'saved', 'save_failed'
+        ) OR NOT (
+          NEW.status = OLD.status
+          OR (OLD.status = 'preparing' AND NEW.status IN ('applied', 'failed', 'recovery_required'))
+          OR (OLD.status = 'applied' AND NEW.status IN ('verified', 'verify_failed', 'failed', 'recovery_required'))
+          OR (OLD.status = 'verify_failed' AND NEW.status IN ('failed', 'recovery_required'))
+          OR (OLD.status = 'verified' AND NEW.status IN ('saving', 'failed', 'recovery_required'))
+          OR (OLD.status = 'saving' AND NEW.status IN ('saved', 'save_failed', 'verified', 'failed', 'recovery_required'))
+          OR (OLD.status = 'save_failed' AND NEW.status IN ('saving', 'saved', 'verified', 'failed', 'recovery_required'))
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'invalid edit_transaction status transition');
+        END;
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -283,11 +283,12 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 全部自动化检查（当前基线 324 项；以实际输出为准）
+npm test              # 全部自动化检查（当前基线 328 项；以实际输出为准）
 npm run test:docs     # 只跑文档契约
 npm run test:tool-registry # M5.1 Tool Registry / JSON Schema 最小子集
 npm run test:tool-runtime  # M5.2 只读 Runtime：权限、超时、取消、并发、审计
 npm run test:approval      # M5 C1 Review Acceptance / Execution Approval
+npm run test:c2-schema     # M5 C2.1 Schema 35 / Receipt / 状态约束
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus / verify_spec

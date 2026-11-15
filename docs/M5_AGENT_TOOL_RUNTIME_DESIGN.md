@@ -1337,8 +1337,9 @@ Migration Work Package
 - 已实现 `src/core/tool-catalog.js`、`src/core/tool-handlers/*`：只读定义与真实文件系统 Handler；路径/symlink/sensitive 文件边界；输出保留 `authority=data`/`sourceRef`/`taint`。
 - 已实现 C1：`src/core/review-acceptance-service.js`、`src/core/execution-approval-service.js`、`src/core/host-identity.js`、`src/core/transaction.js`；迁移 34 新增 `edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`。
 - C1 事务边界：Review + Acceptance 同事务；Approval 校验 + 条件消费同事务；`runInTransaction` 支持外部事务加入，禁止跨连接嵌套。
-- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`；架构 lint 增加 Registry/IO、只读 Runtime、审批边界。
-- **未实现**：Apply/Save Handler、双授权执行接入、幂等/Unknown Recovery、文件身份/TOCTOU 写入、多文件编排、Provider tool calling、Agent tool loop。
+- C2.1（Schema）：迁移 35 增加 `edit_transactions.apply_tool_call_id/save_tool_call_id/target_path/save_intent_created_at`、`document_save_receipts.transaction_id`、成功 Receipt 部分唯一索引、EditTransaction 状态约束触发器。未接 Apply/Save Handler。
+- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`、`tests/approval-transaction.test.mjs`、`tests/c2-schema.test.mjs`；架构 lint 增加 Registry/IO、只读 Runtime、审批边界。
+- **未实现**：C2.2–C2.4 Apply/Save Intent、幂等/Unknown Recovery、`recoverPending()`；C3 文件身份/TOCTOU 写入；C4 多文件；Provider tool calling、Agent tool loop。
 - 下一步：C1 验收通过后做 C2（幂等与恢复）；M5.3 不提前。
 
 ---

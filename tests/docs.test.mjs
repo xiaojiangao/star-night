@@ -16,6 +16,7 @@ const REQUIRED_DOCS = [
   'docs/M5_BATCH_C_GAP_REPORT.md',
   'docs/M5_BATCH_C1_SUPPLEMENT_REPORT.md',
   'docs/M5_BATCH_C2_GAP_REPORT.md',
+  'docs/M5_BATCH_C2_1_SCHEMA_REPORT.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
@@ -116,8 +117,15 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
 
   const c2 = read('docs/M5_BATCH_C2_GAP_REPORT.md');
-  for (const s of ['idempotency_key', 'preparing', 'transaction_id', 'recovery_required', 'C2 未实现']) {
+  for (const s of [
+    'idempotency_key', 'preparing', 'transaction_id', 'recovery_required', 'C2 未实现',
+    'target_path', 'save_intent_created_at', 'apply_tool_call_id', 'save_tool_call_id',
+  ]) {
     assert.ok(c2.includes(s), `C2 差异报告缺少「${s}」`);
+  }
+  const c21 = read('docs/M5_BATCH_C2_1_SCHEMA_REPORT.md');
+  for (const s of ['迁移版本：**35**', 'idx_save_receipt_transaction_success', 'preparing', '4/4 PASS', '328/328']) {
+    assert.ok(c21.includes(s), `C2.1 Schema 报告缺少「${s}」`);
   }
 });
 

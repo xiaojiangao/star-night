@@ -1,9 +1,35 @@
 # M5 Batch C2 差异报告（幂等与 Unknown Recovery）
 
 > 日期：2026-11-16  
-> 状态：**仅差异报告与实施准备，未实现 C2，未修改 DocumentService / Apply/Save Handler / Schema**。  
-> 基线：C1 双授权服务已实现；本报告只回答 C2 接入前必须核实的 10 个问题。  
+> 状态：**差异报告已评审；C2.1 Schema 已按补充决策实现；C2.2–C2.4 未实现**。  
+> 基线：C1 双授权与事务边界已冻结（`bca3545`）；本报告回答 C2 接入前必须核实的 10 个问题。  
 > 关联：`docs/M5_BATCH_C_GAP_REPORT.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md` §2.20。
+
+### C2 评审修订（2026-11-16）
+
+本修订在 C2 方向通过后补齐三个必须实现的设计点：
+
+1. **Approval 消费与执行意图同事务**
+   - Apply：`ToolCall executing` + Approval 消费 + `edit_transactions(preparing)` + `apply_approval_id/tool_call_id` 在同一事务提交。
+   - Save：`ToolCall executing` + Approval 消费 + `saving` + Save Intent + `save_approval_id/tool_call_id` 在同一事务提交。
+   - 文件写入在事务提交之后进行，不能把文件系统与 SQLite 假造成一个原子事务。
+2. **Save Intent 复用现有字段**
+   - `transactionId=id`、`proposalId=proposal_id`、`expectedVersionId=base_version_id`、`baseContentHash=base_content_hash`、`targetContentHash=working_content_hash`、`workingPath=working_snapshot_path`。
+   - 新增 `target_path`、`save_intent_created_at`、`save_tool_call_id`；Apply 使用 `created_at` 作为意图时间，新增 `apply_tool_call_id`。
+3. **Recovery 证据收紧**
+   - transaction + version + receipt 三者一致才可确认成功；
+   - 文件 hash 匹配不能单独证明保存成功；
+   - 不自动创建缺失的 Version/Receipt；
+   - 不确定一律 `recovery_required`。
+
+**C2 拆分：**
+
+| 批次 | 内容 |
+|---|---|
+| C2.1 | Schema/状态/Receipt 关联，不接 Handler |
+| C2.2 | Apply Intent、Approval 消费关联、孤儿恢复 |
+| C2.3 | Save Intent、Receipt 唯一性、重复请求语义 |
+| C2.4 | `recoverPending()`、启动接入、子进程强杀测试 |
 
 ---
 
@@ -362,6 +388,63 @@ C4 目标（暂不实现）：
 - 第二套 Save 幂等键；
 - `tool_calls` 的 `reconciled/queued/cancelled` 状态；
 - C4 Work Package 表（暂缓）。
+
+### 12.1 C2.1 Schema 设计（已评审）
+
+新增/复用字段：
+
+| 事实 | 字段 |
+|---|---|
+| Apply 授权 | `edit_transactions.apply_approval_id` |
+| Save 授权 | `edit_transactions.save_approval_id` |
+| Apply 工具调用 | `edit_transactions.apply_tool_call_id` |
+| Save 工具调用 | `edit_transactions.save_tool_call_id` |
+| Save 目标 | `edit_transactions.target_path` |
+| Save Intent 时间 | `edit_transactions.save_intent_created_at` |
+| Save 所属事务 | `document_save_receipts.transaction_id` |
+
+复用：
+
+- `id` = transactionId
+- `proposal_id`
+- `base_version_id` = expectedVersionId
+- `base_content_hash`
+- `working_content_hash` = targetContentHash
+- `working_snapshot_path`
+- `created_at` = Apply Intent 时间
+
+状态：
+
+```text
+preparing → applied → verified → saving → saved
+    │           │          │         │
+    ├→ failed   ├→ failed  ├→ failed ├→ save_failed → recovery_required
+    └→ recovery_required   └→ verify_failed
+```
+
+允许的额外恢复转移：
+
+- `saving → verified`（磁盘仍为 base，可安全重试）
+- `save_failed → verified`（重新核验后重试）
+- `saving/save_failed → saved`（Version + Receipt 一致，reconciled）
+- `preparing/applied/verified/saving/save_failed → recovery_required`
+
+禁止：
+
+- `preparing → saved` 直接跳级；
+- `saved → *` 重新打开；
+- 未知状态字符串；
+- 没有 Version/Receipt 证据时自动补成功。
+
+Receipt：
+
+```sql
+CREATE UNIQUE INDEX idx_save_receipt_transaction_success
+ON document_save_receipts(transaction_id)
+WHERE transaction_id IS NOT NULL AND status = 'saved';
+```
+
+历史 NULL `transaction_id` 保持兼容；失败尝试可多条。
 
 ---
 
