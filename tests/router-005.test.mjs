@@ -131,9 +131,14 @@ test('ROUTER-005：字面文件与动作目标同时存在时返回歧义，不�
     assert.deepEqual(result.candidates.sort(), ['t.md', '打开t.md']);
     assert.equal(result.pendingDisambiguation.candidates[0].path, 't.md');
 
-    const picked = await ask(base, root, '第一个');
+    const picked = await ask(base, root, '打开第一个');
     assert.equal(picked.verification.status, 'verified');
     assert.equal(picked.action.path, 't.md');
+
+    await ask(base, root, '打开t.md');
+    const second = await ask(base, root, '打开第二个');
+    assert.equal(second.verification.status, 'verified');
+    assert.equal(second.action.path, '打开t.md');
   } finally {
     await close(server);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

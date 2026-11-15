@@ -41,7 +41,7 @@ Runtime 用 FileDiscovery 同时验证两个解释：
 |---|---|
 | 只有 `t.md` 存在 | 打开 `t.md` |
 | 只有 `打开t.md` 存在 | 打开字面文件 `打开t.md` |
-| 两者都存在 | `AMBIGUOUS`，列候选，不打开；可继续 `第一个`/`第二个` |
+| 两者都存在 | `AMBIGUOUS`，列候选，不打开；可继续 `第一个`/`第二个`/`打开第一个`/`打开第二个` |
 | `打开 docs/a.md` | 只按动作目标 `docs/a.md` |
 | 不存在 | `NOT_FOUND` |
 | DOC/DOCX | `UNSUPPORTED_FORMAT`，不伪造打开 |
@@ -109,7 +109,8 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 `fixture-open-both`：
 
 - `打开t.md` → `AMBIGUOUS`，候选 `t.md`、`打开t.md`
-- `第二个` → 打开 `打开t.md`，`action.path=打开t.md`
+- `打开第一个` → 打开候选 1，`action.path=t.md`
+- `打开第二个` → 打开候选 2，`action.path=打开t.md`
 - `打开 docs/design.md` → 打开成功
 - `打开 test.docx` → `UNSUPPORTED_FORMAT` / partial
 - `哪个md是设计文档` → `docs/design.md`，内容匹配
@@ -123,6 +124,7 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 
 - `real-router005-open-ambiguous.json`
 - `real-router005-open-literal-pick.json`
+- `real-router005-open-first.json` / `real-router005-open-second.json`
 - `real-router005-open-path.json`
 - `real-router005-open-unsupported.json`
 - `real-router005-open-literal-only.json`

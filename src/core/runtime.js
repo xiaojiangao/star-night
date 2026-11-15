@@ -561,7 +561,7 @@ export async function ask({
           });
           if (revalidated.status === 'found' && revalidated.file?.exists) {
             forcedIntent = {
-              kind: pending.intent === 'file-open' ? 'file-open' : 'file-content',
+              kind: (reply.action || pending.intent === 'file-open') ? 'file-open' : 'file-content',
               fileName: revalidated.file.path,
               actionTarget: revalidated.file.path,
               exactTarget: revalidated.file.path,

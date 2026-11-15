@@ -151,10 +151,17 @@ function parseChineseNumber(value) {
  * Anything else is a new topic and must not silently reuse an old selection.
  */
 export function parseDisambiguationReply(question, candidates = []) {
+  let action = false;
   let text = String(question ?? '').trim()
     .replace(/[呢吗？?。！!]+$/g, '')
-    .replace(/^(那|那么|还有|再看|我要|我想|换成|改成)\s*[，,]?\s*/, '')
-    .trim();
+    .replace(/^(?:请|帮我|麻烦)\s*/, '');
+  text = text
+    .replace(/^(?:打开|查看|预览|定位|显示|看一下|看看)\s*/, (match) => {
+      action = true;
+      return '';
+    })
+    .replace(/^(那|那么|还有|再看|我要|我想|换成|改成)\s*[，,]?\s*/, '');
+  text = text.trim();
   if (!text) return { kind: 'other' };
   if (/^(取消|算了|不用了|cancel|stop)$/i.test(text)) return { kind: 'cancel' };
   if (/(换一个|换个文件|重新找|重新发现|重新选择)/.test(text)) return { kind: 'restart' };
@@ -167,7 +174,7 @@ export function parseDisambiguationReply(question, candidates = []) {
   const ordinalMatch = text.match(/^(?:第)?\s*([一二两三四五六七八九十\d]+)\s*(?:个|条|项)?\s*(?:文件)?$/);
   if (ordinalMatch) {
     const index = parseChineseNumber(ordinalMatch[1]);
-    return index == null ? { kind: 'other' } : { kind: 'ordinal', index };
+    return index == null ? { kind: 'other' } : { kind: 'ordinal', index, action };
   }
 
   const normalized = text.replace(/^["'“”‘’]|["'“”‘’]$/g, '').replace(/\\/g, '/');
@@ -177,8 +184,8 @@ export function parseDisambiguationReply(question, candidates = []) {
   });
   if (pathMatches.length) {
     return pathMatches.length === 1
-      ? { kind: 'path', path: pathMatches[0].path }
-      : { kind: 'path-ambiguous', paths: pathMatches.map((candidate) => candidate.path) };
+      ? { kind: 'path', path: pathMatches[0].path, action }
+      : { kind: 'path-ambiguous', paths: pathMatches.map((candidate) => candidate.path), action };
   }
   return { kind: 'other' };
 }
