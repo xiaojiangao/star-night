@@ -1335,7 +1335,8 @@ Migration Work Package
 - 已实现 `src/core/tool-registry.js`：ToolDefinition、注册/查询/枚举/版本、Capability/Handler 完整性、启用状态、未知工具拒绝、启动完整性检查；不执行 handler。
 - 已实现 `src/core/tool-runtime.js`：ToolContext、权限/scope、参数/输出 schema、超时/取消、并发、结果标准化、审计复用；只读工具：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`project.status`。
 - 已实现 `src/core/tool-catalog.js`、`src/core/tool-handlers/*`：只读定义与真实文件系统 Handler；路径/symlink/sensitive 文件边界；输出保留 `authority=data`/`sourceRef`/`taint`。
-- 已实现 C1：`src/core/review-acceptance-service.js`、`src/core/execution-approval-service.js`、`src/core/host-identity.js`；迁移 34 新增 `edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`。
+- 已实现 C1：`src/core/review-acceptance-service.js`、`src/core/execution-approval-service.js`、`src/core/host-identity.js`、`src/core/transaction.js`；迁移 34 新增 `edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`。
+- C1 事务边界：Review + Acceptance 同事务；Approval 校验 + 条件消费同事务；`runInTransaction` 支持外部事务加入，禁止跨连接嵌套。
 - 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`；架构 lint 增加 Registry/IO、只读 Runtime、审批边界。
 - **未实现**：Apply/Save Handler、双授权执行接入、幂等/Unknown Recovery、文件身份/TOCTOU 写入、多文件编排、Provider tool calling、Agent tool loop。
 - 下一步：C1 验收通过后做 C2（幂等与恢复）；M5.3 不提前。

@@ -32,6 +32,7 @@ import { EditError, createEditService, operationsFromModelResponse } from './cor
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { createHostIdentity } from './core/host-identity.js';
+import { runInTransaction } from './core/transaction.js';
 import {
   ReviewAcceptanceError,
   createReviewAcceptanceService,
@@ -2938,7 +2939,7 @@ async function handleProposalReview(url, req, res, context) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
-    const outcome = await project.writes.interactive(() => {
+    const outcome = await project.writes.interactive(() => runInTransaction(project.db, () => {
       const edit = editServiceFor(root, project);
       const proposal = edit.review(body.proposalId, {
         decisions: body.decisions || [],
@@ -2955,7 +2956,7 @@ async function handleProposalReview(url, req, res, context) {
         deviceId: context.hostIdentity.deviceId,
       });
       return { proposal, reviewAcceptance };
-    });
+    }));
     return sendJson(res, 200, { root, ...outcome });
   } catch (err) {
     throw editErrorToHttp(err);

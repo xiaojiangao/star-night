@@ -76,4 +76,14 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     }],
     '只读 Runtime 不能接入 Provider / 写服务',
   );
+
+  assert.deepEqual(
+    lintSource('src/core/agent-runtime.js', "import { createExecutionApprovalService } from './execution-approval-service.js';\n"),
+    [{
+      rule: 'approval-issuer-boundary',
+      file: 'src/core/agent-runtime.js',
+      message: 'Execution Approval 只能由受信宿主/审批组合根签发；Agent/Runtime 不得直接签发。',
+    }],
+    'Agent 不能直接签发执行审批',
+  );
 });

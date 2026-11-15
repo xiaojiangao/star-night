@@ -6,6 +6,7 @@ import {
 } from 'node:crypto';
 
 import { AuditLog } from './audit-log.js';
+import { runInTransaction } from './transaction.js';
 import { ReviewAcceptanceError } from './review-acceptance-service.js';
 
 const APPROVAL_KINDS = new Set(['apply', 'save']);
@@ -271,8 +272,7 @@ export class ExecutionApprovalService {
       fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
     }
     const at = this.now();
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return runInTransaction(this.db, () => {
       const row = this._row(approvalId);
       if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');
       if (!tokenMatches(row.token_hash, token)) {
@@ -386,7 +386,6 @@ export class ExecutionApprovalService {
         transactionId: row.transaction_id,
         usedCallId: callId,
       });
-      this.db.exec('COMMIT');
       return {
         approvalId,
         kind,
@@ -398,10 +397,7 @@ export class ExecutionApprovalService {
         usedAt: at,
         usedCallId: callId ?? null,
       };
-    } catch (error) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw error;
-    }
+    });
   }
 
   revoke({ approvalId, identity, deviceId = null } = {}) {
@@ -483,15 +479,7 @@ export class ExecutionApprovalService {
   }
 
   _transaction(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = fn();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw error;
-    }
+    return runInTransaction(this.db, fn);
   }
 
   _view(row) {

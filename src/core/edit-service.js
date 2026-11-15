@@ -19,6 +19,7 @@ import {
   encodeText,
   normalizeTextForSave,
 } from './document-service.js';
+import { runInTransaction } from './transaction.js';
 
 export class EditError extends Error {
   constructor(code, message) {
@@ -380,15 +381,9 @@ export class EditService {
   }
 
   _tx(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const value = fn();
-      this.db.exec('COMMIT');
-      return value;
-    } catch (error) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw error;
-    }
+    // An outer transaction (for example Review + Acceptance) owns commit/
+    // rollback; joining it is intentional and avoids nested BEGIN failures.
+    return runInTransaction(this.db, fn);
   }
 
   _document(documentId) {

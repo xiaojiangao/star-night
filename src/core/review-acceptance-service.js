@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { AuditLog } from './audit-log.js';
+import { runInTransaction } from './transaction.js';
 
 function sha256(value) {
   return createHash('sha256').update(String(value ?? '')).digest('hex');
@@ -207,15 +208,7 @@ export class ReviewAcceptanceService {
   }
 
   _transaction(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = fn();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw error;
-    }
+    return runInTransaction(this.db, fn);
   }
 }
 

@@ -23,7 +23,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 320 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 324 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -423,7 +423,7 @@ AgentRuntime → ToolCall → Tool Runtime
 
 - Batch A（M5.1 Registry）：`src/core/tool-schema.js`、`src/core/tool-registry.js`；可信 ToolDefinition、最小 JSON Schema、注册/查询/版本/启用、handler 绑定与完整性检查。
 - Batch B（M5.2 只读 Runtime）：`src/core/tool-runtime.js`、`src/core/tool-catalog.js`、`src/core/tool-handlers/*`；ToolContext、权限/scope、schema、超时/取消、并发、结果标准化、输出校验、大小限制、审计；六个只读工具真实接入。
-- C1（M5 Batch C）：`edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`；`review-acceptance-service.js`、`execution-approval-service.js`、`host-identity.js`；Acceptance 追加式不可变，Approval token 只存 Hash，条件 UPDATE 一次性消费。
+- C1（M5 Batch C）：`edit_review_acceptances`、`execution_approvals`、`edit_transactions.apply_approval_id/save_approval_id`；`review-acceptance-service.js`、`execution-approval-service.js`、`host-identity.js`、`transaction.js`；Acceptance 追加式不可变，Approval token 只存 Hash，条件 UPDATE 一次性消费。
 - **未实现：** Apply/Save Handler、幂等/Unknown Recovery、文件身份/TOCTOU 写入、多文件编排、Provider tool calling、Agent tool loop。
 - 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`、`tests/tool-runtime.test.mjs`、`tests/approval-service.test.mjs`。
 
@@ -2663,7 +2663,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，320 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，324 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2782,6 +2782,6 @@ interface Capability {
 4. ✅ **M5.1 Tool Registry**：定义/schema/版本/启用/完整性检查已落地；✅ **M5.2 只读 Runtime**：权限/scope/超时/取消/并发/结果核验已落地；✅ **C1 双授权**：Acceptance/Approval 服务与 Schema 已落地；⛔ 写 Handler/恢复/多文件与 tool-calling 待做。
 5. ⛔ **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 6. ⛔ **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 320 项测试不回归。
+7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 324 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

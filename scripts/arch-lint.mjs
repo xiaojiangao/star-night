@@ -52,6 +52,12 @@ const RULES = [
     message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
   },
   {
+    name: 'approval-issuer-boundary',
+    pattern: /(?:createExecutionApprovalService|\.issueApply\s*\(|\.issueSave\s*\()/,
+    allow: ['src/core/execution-approval-service.js', 'scripts/arch-lint.mjs'],
+    message: 'Execution Approval 只能由受信宿主/审批组合根签发；Agent/Runtime 不得直接签发。',
+  },
+  {
     name: 'browser-no-node-core',
     pattern: /from\s+['"][^'"]*core\/(?:db|indexer|provider|runtime|tool-gateway)\.js['"]/,
     scope: (rel) => rel.startsWith('renderer/') || rel.startsWith('src/web/'),

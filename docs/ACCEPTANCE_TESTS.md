@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 320 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry、M5.2 只读 Tool Runtime 与 C1 双授权服务已实现，写执行/C2–C4/M5.3 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 324 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry、M5.2 只读 Tool Runtime 与 C1 双授权服务已实现，写执行/C2–C4/M5.3 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -19,7 +19,7 @@
 | L4 E2E | 真实项目全流程 | 🟡 文本编辑 | M4 真实浏览器+Ollama 通过；M5 Java 迁移、Office、Electron 窗口级待实现 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 320 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry、M5.2 只读 Runtime 与 C1 双授权服务已实现，写执行/C2–C4/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 324 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry、M5.2 只读 Runtime 与 C1 双授权服务已实现，写执行/C2–C4/M5.3 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 

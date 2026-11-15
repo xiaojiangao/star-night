@@ -430,6 +430,6 @@ C1 不通过，不进入 C2；C2 不通过，不接 Apply/Save 真实写；C3 �
 - 本文主体是**差异报告与变更方案**；C1 已按评审决定实现。
 - C1 已实现 Schema 34、`edit_review_acceptances`、`execution_approvals`、`apply_approval_id/save_approval_id`、双授权服务与测试。
 - C1 **未**修改 `tool_calls` 状态机、DocumentService 文件写入、Apply/Save Handler 或 C2–C4。
-- Batch B 基线：`65e61f9`；C1 完成后全量 320/320、docs 21/21、arch lint PASS。
+- Batch B 基线：`65e61f9`；C1 完成后全量 324/324、docs 21/21、arch lint PASS。
 - 仍需后续评审：Save Receipt transaction 关联、C4 工作包持久化方式。
 - C1 验收通过后才进入 C2。
