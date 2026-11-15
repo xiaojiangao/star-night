@@ -459,7 +459,7 @@ export async function ask({
     if (scope) searched.workspaceScope = scope;
     let forcedIntent = null;
     const pending = fileDiscovery && pendingStore && sessionId
-      ? pendingStore.get(projectId, sessionId)
+      ? pendingStore.getContext(projectId, sessionId)
       : null;
 
     if (pending) {
@@ -542,7 +542,6 @@ export async function ask({
 
         if (selected) {
           const revalidated = fileDiscovery.resolveCandidates(selected.path, { allowScopeExtension: false });
-          pendingStore.resolve(projectId, sessionId);
           recordLoopEvent(db, {
             projectId,
             runId,
@@ -567,14 +566,16 @@ export async function ask({
               confidence: 'high',
             };
             supportQuestion = pending.question || question;
-            answerQuestion = pending.question || question;
+            answerQuestion = `${pending.question || question}\n（用户已选择候选 ${referenceIndex ?? ''}：${revalidated.file.path}）`;
             searched.pendingResolution = {
               pendingId: pending.id,
               index: referenceIndex,
               path: revalidated.file.path,
               scopeRevalidation: 'passed',
             };
+            pendingStore.resolve(projectId, sessionId, referenceIndex);
           } else {
+            pendingStore.cancel(projectId, sessionId);
             const fresh = fileDiscovery.resolveCandidates(pending.target);
             if (fresh.status === 'ambiguous') {
               const nextPending = pendingStore.set({

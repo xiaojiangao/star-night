@@ -33,6 +33,7 @@ PendingDisambiguationStore
 - key = `projectId::sessionId`，不同会话不能互相继承候选
 - 新会话 / 新项目 / `newChat` 生成新的 `sessionId`
 - 新的无关问题会取消旧 pending，避免错误复用
+- **选中第一个后保留 RESOLVED 候选上下文**，同一会话可以继续 `那第二个呢`、`那第三个呢`，同时每次读取前重新校验；取消/新话题/过期后关闭
 
 ## 2. 支持的交互
 
@@ -40,6 +41,7 @@ PendingDisambiguationStore
 |---|---|
 | `第一个` / `第1个` / `1` / `第一个文件` | 选择候选 1 |
 | `第二个` | 选择候选 2 |
+| `那第二个呢` / `第二个呢` | 在上一轮已选第一个后继续选择候选 2 |
 | `第六个` | 选择候选 6 |
 | `第七个`（超出范围） | 提示候选只有 N 个，保留 pending |
 | `不是这个，第二个` | 更新为候选 2 |
@@ -112,6 +114,7 @@ verification:verified
 |---|---|
 | 6 候选 → 第一个 | DirectRead 候选 1 |
 | 6 候选 → 第二个 | DirectRead 候选 2 |
+| 6 候选 → 第一个 → `那第二个呢` → `那第三个呢` | 连续读取候选 1/2/3，读取前重新校验 |
 | 6 候选 → 第六个 | 候选 6 |
 | 6 候选 → 第七个 | 提示超出范围，保留 pending |
 | 6 候选 → 取消 | CANCELLED |
@@ -124,7 +127,9 @@ verification:verified
 真实 DeepSeek（`acceptance/real-router004-*.json`）：
 
 - `t.md写了什么` → `AMBIGUOUS`，6 候选
-- `第二个` → `FOUND`，直接读取 `fixture-accept/t.md`，targetBinding=valid
+- `第一个` → 直接读取 `fixture/t.md`
+- `那第二个呢` → 直接读取 `fixture-accept/t.md`
+- `那第三个呢` → 直接读取 `fixture-degradation/t.md`
 - 再次歧义 → `取消` → `CANCELLED`
 - 其他 session `第一个` → 不继承候选
 

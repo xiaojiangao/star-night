@@ -17,7 +17,11 @@ export class PendingDisambiguationStore {
   }
 
   _expire(record) {
-    if (record && record.expiresAt <= this.now() && record.status === 'PENDING') {
+    if (
+      record
+      && record.expiresAt <= this.now()
+      && ['PENDING', 'RESOLVED'].includes(record.status)
+    ) {
       record.status = 'EXPIRED';
       return true;
     }
@@ -46,6 +50,7 @@ export class PendingDisambiguationStore {
         fileId: file.fileId ?? null,
       })),
       question,
+      lastSelectedIndex: null,
       createdAt: now,
       expiresAt: now + this.ttlMs,
       status: 'PENDING',
@@ -65,25 +70,43 @@ export class PendingDisambiguationStore {
     return record;
   }
 
+  /**
+   * A resolved selection stays available as short-lived conversation context:
+   * "第一个" followed by "那第二个呢" should select the second candidate
+   * without re-discovering the whole workspace.
+   */
+  getContext(projectId, sessionId) {
+    const key = this._key(projectId, sessionId);
+    const record = this.records.get(key);
+    if (!record) return null;
+    if (this._expire(record) || !['PENDING', 'RESOLVED'].includes(record.status)) {
+      this.records.delete(key);
+      return null;
+    }
+    return record;
+  }
+
   match(projectId, sessionId, question) {
-    const record = this.get(projectId, sessionId);
+    const record = this.getContext(projectId, sessionId);
     if (!record) return null;
     return parseDisambiguationReply(question, record.candidates);
   }
 
-  resolve(projectId, sessionId) {
-    const record = this.get(projectId, sessionId);
+  resolve(projectId, sessionId, selectedIndex = null) {
+    const record = this.getContext(projectId, sessionId);
     if (!record) return null;
     record.status = 'RESOLVED';
-    this.records.delete(this._key(projectId, sessionId));
+    record.lastSelectedIndex = selectedIndex;
+    record.expiresAt = this.now() + this.ttlMs;
     return this.public(record);
   }
 
   cancel(projectId, sessionId) {
-    const record = this.get(projectId, sessionId);
+    const key = this._key(projectId, sessionId);
+    const record = this.records.get(key);
     if (!record) return null;
     record.status = 'CANCELLED';
-    this.records.delete(this._key(projectId, sessionId));
+    this.records.delete(key);
     return this.public(record);
   }
 
@@ -94,6 +117,7 @@ export class PendingDisambiguationStore {
       intent: record.intent,
       target: record.target,
       candidates: record.candidates.map((candidate) => ({ ...candidate })),
+      lastSelectedIndex: record.lastSelectedIndex ?? null,
       createdAt: record.createdAt,
       expiresAt: record.expiresAt,
       status: record.status,
@@ -127,7 +151,10 @@ function parseChineseNumber(value) {
  * Anything else is a new topic and must not silently reuse an old selection.
  */
 export function parseDisambiguationReply(question, candidates = []) {
-  const text = String(question ?? '').trim();
+  let text = String(question ?? '').trim()
+    .replace(/[呢吗？?。！!]+$/g, '')
+    .replace(/^(那|那么|还有|再看|我要|我想|换成|改成)\s*[，,]?\s*/, '')
+    .trim();
   if (!text) return { kind: 'other' };
   if (/^(取消|算了|不用了|cancel|stop)$/i.test(text)) return { kind: 'cancel' };
   if (/(换一个|换个文件|重新找|重新发现|重新选择)/.test(text)) return { kind: 'restart' };

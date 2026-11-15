@@ -63,9 +63,15 @@ test('ROUTER-004：会话内序号、路径、取消与会话隔离', async () =
     assert.deepEqual(first.evidence.map((item) => item.file), ['dir1/t.md']);
     assert.equal(first.verification.dimensions.targetBinding.status, 'valid');
 
-    await ask(base, root, 't.md写了什么', 'session-a');
-    const second = await ask(base, root, '不是这个，第二个', 'session-a');
+    // A resolved selection remains usable as short-lived conversation context.
+    const second = await ask(base, root, '那第二个呢', 'session-a');
     assert.equal(second.target, 'dir2/t.md');
+    assert.equal(second.searched.pendingResolution.index, 2);
+    assert.deepEqual(second.evidence.map((item) => item.file), ['dir2/t.md']);
+
+    await ask(base, root, 't.md写了什么', 'session-a');
+    const otherPick = await ask(base, root, '不是这个，第三个', 'session-a');
+    assert.equal(otherPick.target, 'dir3/t.md');
 
     await ask(base, root, 't.md写了什么', 'session-a');
     const pathPick = await ask(base, root, 'dir6/t.md', 'session-a');
