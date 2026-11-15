@@ -117,7 +117,7 @@ t.md写了什么 → AMBIGUOUS（dir1/dir2/dir3）
 - `real-conv-last-open.json`
 - `real-conv-other-session.json`
 
-自动化：`tests/conversation-flow.test.mjs`，全量 **218/218** 通过。
+自动化：`tests/conversation-flow.test.mjs`；连续对话阶段 218/218，含后续更新测试当前全量 **221/221** 通过。
 
 ## 6. 非目标
 

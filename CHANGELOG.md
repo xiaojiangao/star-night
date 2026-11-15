@@ -31,6 +31,7 @@ All notable changes to StartNight are documented in this file.
 - UI 会话生成 sessionId；不同会话不继承候选，新问题取消旧 pending。
 - 消歧候选与文件枚举按相对路径长度升序排列（同长度字典序），不按 mtime/时间排序。
 - 新增文件打开动作与文件筛选：`打开t.md`、字面文件名 `打开t.md`、`打开第一个`、`哪个md是设计文档`。
+- 更新检查/下载基础：签名 manifest、流式下载、SHA-256、Authenticode 与发布者指纹校验；安装/回滚尚未实现。
 - 打开动作目标优先：`打开t.md` 指向 `t.md`，不会被字面文件 `打开t.md` 抢占。
 - 记录当前会话最近打开文件，支持“我上次打开是哪个”；“未完成”明确不猜测。
 - 桌面版持久化最近项目与 lastRoot；固定桌面端口保持 localStorage；启动自动进入上次项目。

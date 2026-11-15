@@ -1,5 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import {
+  constants,
+  createHash,
+  verify as verifySignature,
+  X509Certificate,
+} from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -28,10 +33,10 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-export function readUpdateManifest(manifestFile) {
+export function parseUpdateManifest(rawInput) {
   let manifest;
   try {
-    const raw = readFileSync(manifestFile, 'utf8').replace(/^﻿/, '');
+    const raw = String(rawInput ?? '').replace(/^﻿/, '');
     manifest = JSON.parse(raw);
   } catch (err) {
     if (err instanceof UpdateVerificationError) throw err;
@@ -48,6 +53,15 @@ export function readUpdateManifest(manifestFile) {
     throw new UpdateVerificationError('MANIFEST_INVALID', '更新 manifest 没有产物列表。');
   }
   return manifest;
+}
+
+export function readUpdateManifest(manifestFile) {
+  try {
+    return parseUpdateManifest(readFileSync(manifestFile, 'utf8'));
+  } catch (err) {
+    if (err instanceof UpdateVerificationError) throw err;
+    throw new UpdateVerificationError('MANIFEST_INVALID', '更新 manifest 不是合法 JSON。');
+  }
 }
 
 export function selectInstaller(manifest) {
@@ -75,6 +89,58 @@ export function selectInstaller(manifest) {
 
 export function normalizeThumbprint(value) {
   return String(value ?? '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+}
+
+/**
+ * The update manifest itself must be signed. Authenticode protects the setup
+ * binary, but a replaced manifest could point at a different signed binary.
+ * Signature algorithm: RSA PKCS#1 v1.5 / SHA-256 over the exact manifest bytes.
+ */
+export function verifyManifestSignature({
+  manifest,
+  signature,
+  certificate,
+  trustedThumbprints = [],
+} = {}) {
+  if (!manifest || !signature || !certificate) {
+    throw new UpdateVerificationError('MANIFEST_SIGNATURE_REQUIRED', '缺少 manifest 签名或证书。');
+  }
+  const trusted = new Set(trustedThumbprints.map(normalizeThumbprint).filter(Boolean));
+  if (!trusted.size) {
+    throw new UpdateVerificationError('TRUST_NOT_CONFIGURED', '没有配置受信任的 manifest 发布者指纹。');
+  }
+  let cert;
+  try {
+    cert = new X509Certificate(certificate);
+  } catch {
+    throw new UpdateVerificationError('MANIFEST_CERT_INVALID', 'manifest 证书格式无效。');
+  }
+  const sha1 = normalizeThumbprint(cert.fingerprint);
+  const sha256 = normalizeThumbprint(cert.fingerprint256);
+  const thumbprint = sha1 || sha256;
+  if (!trusted.has(sha1) && !trusted.has(sha256)) {
+    throw new UpdateVerificationError('MANIFEST_PUBLISHER_UNTRUSTED', 'manifest 证书不在受信任指纹列表中。');
+  }
+  const key = cert.publicKey;
+  const options = key.asymmetricKeyType === 'rsa'
+    ? { key, padding: constants.RSA_PKCS1_PADDING }
+    : { key };
+  let valid = false;
+  try {
+    valid = verifySignature('sha256', manifest, options, signature);
+  } catch {
+    valid = false;
+  }
+  if (!valid) {
+    throw new UpdateVerificationError('MANIFEST_SIGNATURE_INVALID', 'manifest 签名校验失败。');
+  }
+  return {
+    valid: true,
+    thumbprint,
+    subject: cert.subject,
+    validFrom: cert.validFrom,
+    validTo: cert.validTo,
+  };
 }
 
 /**
@@ -157,6 +223,8 @@ export function verifyUpdateArtifact({
 
 export function checkForUpdate({
   manifestFile,
+  signatureFile = null,
+  certificateFile = null,
   artifactFile,
   currentVersion,
   trustedThumbprints = [],
@@ -164,6 +232,17 @@ export function checkForUpdate({
 } = {}) {
   if (!manifestFile) {
     throw new UpdateVerificationError('MANIFEST_REQUIRED', '缺少更新 manifest。');
+  }
+  if (signatureFile) {
+    if (!certificateFile) {
+      throw new UpdateVerificationError('MANIFEST_CERT_REQUIRED', '签名 manifest 需要发布者证书。');
+    }
+    verifyManifestSignature({
+      manifest: readFileSync(manifestFile),
+      signature: readFileSync(signatureFile),
+      certificate: readFileSync(certificateFile),
+      trustedThumbprints,
+    });
   }
   const manifest = readUpdateManifest(manifestFile);
   parseVersion(currentVersion);

@@ -41,15 +41,24 @@
 
 ## B3：自动更新
 
-| 项 | 内容 |
-|---|---|
-| 当前能力 | 只有 `src/core/update-verifier.js` 与 CLI `update-verify`：SHA-256、Authenticode、指纹、拒绝不可信包 |
-| 缺失 | 更新检查、下载、进度、静默安装、安装失败回滚、应用启动失败回滚 |
-| 预期 | 下载→hash→签名→指纹→安装→失败恢复旧版本；不覆盖用户数据库 |
-| 实际 | 未实现自动更新；不能执行端到端验收 |
-| 结果 | **FAIL / BLOCKED** |
+| 子项 | 状态 | 说明 |
+|---|---|---|
+| B3.1 更新检查 | ✅ 代码 + 测试 | `src/core/update-service.js`：拉取 manifest + detached signature，验证签名证书指纹、版本比较、选择 setup |
+| B3.2 下载与校验 | ✅ 代码 + 测试 | 流式下载；SHA-256、大小、Authenticode、证书指纹与 manifest 一致；失败删除临时文件 |
+| B3.3 静默安装 | ❌ 未实现 | 应用退出、安装器执行、进程恢复未接入 |
+| B3.4 启动健康检查 | ❌ 未实现 | 新版本启动/健康检查未定义 |
+| B3.5 失败回滚 | ❌ 未实现 | 应用目录备份/恢复、数据库兼容策略未实现 |
 
-已通过的部分：合法 setup 通过校验；篡改包、错误指纹、未签名/不可信包被拒绝（`tests/update-verifier.test.mjs`）。这不等于自动更新通过。
+已实现的安全边界：
+
+- manifest 本身使用 RSA/SHA-256 detached signature；证书指纹必须 pinned。
+- 只下载 manifest 指向的 setup，校验 SHA-256 + 大小 + Authenticode + 发布者指纹。
+- 篡改 manifest、错误证书、篡改安装包均拒绝。
+- 更新状态：`CHECKING → UPDATE_AVAILABLE / UP_TO_DATE`、`DOWNLOADING → VERIFYING → READY / FAILED`。
+- `READY` 只代表“已下载并校验”，**不代表已安装**。
+
+自动化：`tests/update-manifest-signature.test.mjs`、`tests/update-service.test.mjs`。  
+仍缺：安装、健康检查、应用版本回滚、更新 UI/入口、真实更新服务器。因此 **B3 整体仍 FAIL**。
 
 ## B4：证书信任与轮换
 
@@ -66,7 +75,7 @@
 
 - B1：BLOCKED
 - B2：PARTIAL（同版本覆盖安装通过；真实升级未验证）
-- B3：FAIL/BLOCKED
+- B3：PARTIAL（B3.1/B3.2 已实现并测试；B3.3/B3.4/B3.5 未实现，整体 FAIL）
 - B4：本机 PASS；跨机器与轮换 BLOCKED
 - **v0.1：No-Go**，不得签字。
 
@@ -74,5 +83,5 @@
 
 1. 提供干净 Windows VM/机器（或启用 Sandbox），完成 B1。
 2. 构建旧版本→当前 RC 的真实升级路径，验证数据/索引/配置保留，B2。
-3. 实现自动更新下载/校验/安装/回滚；回滚只恢复应用版本，不动用户数据库，B3。
+3. 在现有 B3.1/B3.2 之上实现安装、健康检查与应用版本回滚；回滚只恢复应用版本，不动用户数据库，B3.3–B3.5。
 4. 第二台机器导入 CER，验证首次信任、未信任行为、证书轮换，B4。
