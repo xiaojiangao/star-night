@@ -118,11 +118,11 @@ npm run test:files
 | 证书更新流程 | ⬜ | 新旧指纹切换有提示；旧指纹不静默接受 |
 | 更新包签名验证 | ✅ | 真实签名 setup 通过；篡改/错误指纹拒绝；`tests/update-verifier.test.mjs` |
 | 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
-| 安装包（NSIS/MSI） | 🟡 | NSIS 已构建并本机静默安装到 `D:\StartNight`；干净虚拟机安装/卸载/覆盖升级未做 |
+| 安装包（NSIS/MSI） | 🟡 | RC 已构建；自定义目录 `D:\StartNightRC` 静默安装/卸载通过（签名 Valid）；干净虚拟机、覆盖升级未做 |
 | 自动更新 | ⬜ | 仅提供更新包校验 CLI；下载、静默安装与失败回滚未实现 |
 | 版本信息 | ✅ | 应用、安装包、CHANGELOG 均为 0.1.0 |
 | 变更记录 | ✅ | `CHANGELOG.md` |
-| 构建产物 hash | ✅ | `R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |
+| 构建产物 hash | ✅ | RC: portable `5249CECD…65F9E` / setup `EF016565…71DF2`；`R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |
 | 干净 Windows 安装验收 | ⬜ | 独立机器/虚拟机 |
 
 > **公共 CA 签名不是强制门禁**。v0.1 接受自签名，但必须完成指纹校验、首次信任、证书更新、更新包签名验证、拒绝不可信更新，并在其他机器验证导入证书后的安装/更新。
