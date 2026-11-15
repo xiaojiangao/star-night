@@ -1,6 +1,6 @@
 # ADR-002：多格式文档摄取与结构化证据
 
-- 状态：Proposed
+- 状态：Accepted（架构基线；v0.1 不实施）
 - 日期：2026-11-15
 - 范围：DOCX / XLSX / Java 等格式的解析、统一文档模型、证据定位
 - 关联：ADR-001、`src/core/indexer.js`、`src/core/xlsx.js`、`src/core/tool-gateway.js`
