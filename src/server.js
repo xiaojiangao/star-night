@@ -36,6 +36,11 @@ import { createKnowledgeService } from './core/knowledge-service.js';
 import { createFileDiscoveryService } from './core/file-discovery.js';
 import { classifyQuestion } from './core/intent-router.js';
 import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
+import {
+  loadProjectHistory,
+  recordProjectOpen,
+  removeRecentProject,
+} from './core/project-history.js';
 import { parseXlsx } from './core/xlsx.js';
 import {
   LAN_ALLOWED_PREFIXES,
@@ -2656,6 +2661,27 @@ function handleSession(url, res) {
   }
 }
 
+function handleProjectsRecent(url, res) {
+  return sendJson(res, 200, loadProjectHistory());
+}
+
+async function handleProjectsRecentWrite(url, req, res) {
+  const body = await readJson(req);
+  const action = String(body.action || 'record');
+  try {
+    if (action === 'remove') {
+      if (!body.root) throw new HttpError(400, '缺少项目目录。');
+      return sendJson(res, 200, removeRecentProject(body.root));
+    }
+    if (!body.root) throw new HttpError(400, '缺少项目目录。');
+    const entry = recordProjectOpen(body.root, body.name);
+    return sendJson(res, 200, { ...loadProjectHistory(), recorded: entry });
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400, err.message);
+  }
+}
+
 async function handleSessionOpen(url, req, res) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -2987,6 +3013,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/events') {
     return handleEvents(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/projects/recent') {
+    return handleProjectsRecent(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/projects/recent') {
+    return handleProjectsRecentWrite(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/session') {
     return handleSession(url, res);

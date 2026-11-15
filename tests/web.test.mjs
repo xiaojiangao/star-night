@@ -40,6 +40,7 @@ before(async () => {
   }
 
   root = mkdtempSync(path.join(os.tmpdir(), 'startnight-web-'));
+  process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(
     path.join(root, 'docs', 'auth.md'),

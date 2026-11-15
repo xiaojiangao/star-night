@@ -33,6 +33,7 @@ All notable changes to StartNight are documented in this file.
 - 新增文件打开动作与文件筛选：`打开t.md`、字面文件名 `打开t.md`、`打开第一个`、`哪个md是设计文档`。
 - 打开动作目标优先：`打开t.md` 指向 `t.md`，不会被字面文件 `打开t.md` 抢占。
 - 记录当前会话最近打开文件，支持“我上次打开是哪个”；“未完成”明确不猜测。
+- 桌面版持久化最近项目与 lastRoot；固定桌面端口保持 localStorage；启动自动进入上次项目。
 - 自签名 Windows 便携版与 NSIS 安装包；发布签名脚本。
 
 ### Changed

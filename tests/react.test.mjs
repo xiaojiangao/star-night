@@ -19,6 +19,7 @@ import {
 let server = null;
 let browser = null;
 let root = '';
+let oldHome;
 let skipReason = '';
 
 function listen(httpServer) {
@@ -39,6 +40,8 @@ before(async () => {
     return;
   }
   root = mkdtempSync(path.join(os.tmpdir(), 'startnight-react-'));
+  oldHome = process.env.STARTNIGHT_HOME;
+  process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(
     path.join(root, 'docs', 'auth.md'),
@@ -59,6 +62,8 @@ before(async () => {
 after(async () => {
   if (browser) await browser.close();
   if (server) await closeServer(server);
+  if (oldHome === undefined) delete process.env.STARTNIGHT_HOME;
+  else process.env.STARTNIGHT_HOME = oldHome;
   if (root) rmSync(root, { recursive: true, force: true });
 });
 

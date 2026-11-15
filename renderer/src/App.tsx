@@ -73,7 +73,7 @@ type Message = {
 };
 type Cached = FileContent & { locator?: string };
 type Toast = { id: number; title: string; desc?: string; type?: string };
-type Recent = { root: string; name: string };
+type Recent = { root: string; name: string; lastOpenedAt?: number };
 type TreeNode = { folders: Map<string, TreeNode>; files: ProjectFile[] };
 
 const PROVIDER_DEFAULTS: Record<string, string> = {
@@ -259,12 +259,18 @@ export default function App() {
   }
 
   function rememberRecent(data: ProjectSummary) {
-    const next = [
-      { root: data.root, name: data.name },
-      ...recent.filter((item) => item.root !== data.root),
-    ].slice(0, 8);
-    setRecent(next);
-    localStorage.setItem('startnight.recent', JSON.stringify(next));
+    setRecent((prev) => {
+      const next = [
+        { root: data.root, name: data.name, lastOpenedAt: Date.now() },
+        ...prev.filter((item) => item.root !== data.root),
+      ].slice(0, 8);
+      localStorage.setItem('startnight.recent', JSON.stringify(next));
+      return next;
+    });
+    void api('/api/projects/recent', {
+      method: 'POST',
+      body: JSON.stringify({ root: data.root, name: data.name }),
+    }).catch(() => {});
   }
 
   function applySummary(data: ProjectSummary) {
@@ -1358,7 +1364,32 @@ export default function App() {
   useEffect(() => {
     if (openedRef.current) return;
     openedRef.current = true;
-    if (root) openRoot(root, true);
+    let cancelled = false;
+    void (async () => {
+      let history: { lastRoot?: string | null; recent?: Recent[] } | null = null;
+      try {
+        history = await api<{ lastRoot?: string | null; recent?: Recent[] }>('/api/projects/recent');
+      } catch {
+        history = null;
+      }
+      if (cancelled) return;
+      if (history?.recent?.length) {
+        // Server history is authoritative; localStorage can contain stale
+        // entries from an old origin or a removed test workspace.
+        const serverRecent = history.recent.slice(0, 8);
+        setRecent(serverRecent);
+        localStorage.setItem('startnight.recent', JSON.stringify(serverRecent));
+      } else if (recent.length) {
+        localStorage.setItem('startnight.recent', JSON.stringify(recent));
+      }
+      // Server-side lastRoot is the source of truth; localStorage may be from
+      // an older origin or a deleted test workspace.
+      const target = history?.lastRoot || root || '';
+      if (target) await openRoot(target, true);
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -3086,6 +3117,10 @@ export default function App() {
                       const next = recent.filter((entry) => entry.root !== item.root);
                       setRecent(next);
                       localStorage.setItem('startnight.recent', JSON.stringify(next));
+                      void api('/api/projects/recent', {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'remove', root: item.root }),
+                      }).catch(() => {});
                     }}
                   >
                     <Icon name="x" />

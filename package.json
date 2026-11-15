@@ -72,7 +72,7 @@
     "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs",
     "test:backup": "node --no-warnings --test tests/backup.test.mjs tests/backup-api.test.mjs",
     "test:update": "node --no-warnings --test tests/update-verifier.test.mjs",
-    "test:files": "node --no-warnings --test tests/file-discovery.test.mjs tests/intent-router.test.mjs tests/file-intent-api.test.mjs tests/evidence-verification.test.mjs tests/router-002.test.mjs tests/router-004.test.mjs tests/router-005.test.mjs tests/router-006.test.mjs",
+    "test:files": "node --no-warnings --test tests/file-discovery.test.mjs tests/intent-router.test.mjs tests/file-intent-api.test.mjs tests/evidence-verification.test.mjs tests/router-002.test.mjs tests/router-004.test.mjs tests/router-005.test.mjs tests/router-006.test.mjs tests/project-history.test.mjs",
     "sign:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1",
     "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal",
     "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1"

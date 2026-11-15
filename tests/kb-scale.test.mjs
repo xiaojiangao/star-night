@@ -206,6 +206,8 @@ test('KB-01 UI：1000 文件首次索引时文件树 30s 内可用，界面保�
   }
 
   const root = makeScaleProject(1000);
+  const oldHome = process.env.STARTNIGHT_HOME;
+  process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
   const server = createServer();
   const port = await listen(server);
   const browser = await launchBrowser(exe, `http://127.0.0.1:${port}/`);
@@ -258,6 +260,8 @@ test('KB-01 UI：1000 文件首次索引时文件树 30s 内可用，界面保�
   } finally {
     await browser.close();
     await close(server);
+    if (oldHome === undefined) delete process.env.STARTNIGHT_HOME;
+    else process.env.STARTNIGHT_HOME = oldHome;
     try {
       rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
     } catch (err) {

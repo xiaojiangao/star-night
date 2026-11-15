@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { startServer } from '../src/server.js';
+import { loadProjectHistory } from '../src/core/project-history.js';
 import {
   appInfo,
   isTrustedSender,
@@ -145,10 +146,20 @@ async function createWindow() {
   // Never use the install directory (process.cwd()) as the default project:
   // scanning the packaged app would hash hundreds of MB of binaries on first
   // launch. Use a dedicated empty workspace until the user opens a project.
+  const history = loadProjectHistory();
   const defaultRoot = process.env.STARTNIGHT_PROJECT_ROOT
+    || history.lastRoot
     || path.join(app.getPath('documents'), 'StartNight');
   mkdirSync(defaultRoot, { recursive: true });
-  serverInfo = await startServer({ port: 0, root: defaultRoot });
+  // A stable origin keeps localStorage (theme/provider/recent UI state) across
+  // launches. Fall back to an ephemeral port only if the port is occupied.
+  const preferredPort = Number(process.env.STARTNIGHT_DESKTOP_PORT) || 43117;
+  try {
+    serverInfo = await startServer({ port: preferredPort, root: defaultRoot });
+  } catch (err) {
+    if (err?.code !== 'EADDRINUSE') throw err;
+    serverInfo = await startServer({ port: 0, root: defaultRoot });
+  }
   trustedOrigin = `http://127.0.0.1:${serverInfo.port}`;
 
   mainWindow = new BrowserWindow({
