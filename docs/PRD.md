@@ -2,8 +2,8 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 产品：**StartNight · Personal AI Workspace · 万能 AI Agent 工作台**  
-> 状态：方向确认；新 v0.1 目标包含“可编辑闭环”，当前代码仍是 M0 产品化基线，编辑与版本能力尚未实现。  
-> 关联：`docs/PRODUCT_VISION.md`、`docs/TECH_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/ACCEPTANCE_TESTS.md`
+> 状态：方向确认；M1–M4 已完成文本编辑闭环，M5 Agent Tool Runtime 已完成设计、尚未实现。  
+> 关联：`docs/PRODUCT_VISION.md`、`docs/TECH_DESIGN.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/ACCEPTANCE_TESTS.md`
 
 ---
 
@@ -142,15 +142,16 @@ StartNight 是：
 | XLSX 预览 | ✅ | 原生 ZIP/XML 解析为 CSV，只读 |
 | PDF 预览 | ✅ | 文本页渲染、页码引用 |
 | DOCX / PPTX / 图片 / HTML / 音视频预览 | ⛔ | 未实现；ADR-002 规划多格式摄取 |
-| 文件编辑（TXT/MD/JSON/CSV/代码） | ⛔ | 无编辑器、无保存 API |
+| 文件编辑（TXT/MD/JSON/CSV/代码） | ✅ M4 文本范围 | `WorkspaceEditor`；行号/选区/dirty/Ctrl+S/后端撤销 |
 | Document Core（身份/版本/会话/快照） | ✅ M1 | `document-service.js`、迁移 31、API |
-| 文本保存/撤销/重做（无 UI） | 🟡 M2 核心 | 保留 BOM/换行/编码；乐观版本校验、外部修改拒绝、原子保存 |
-| EditProposal / Review / Apply / Verify / Save（无 UI） | 🟡 M3 后端 | 不可变提案、逐项接受/拒绝、工作副本、独立验证、格式/证据检查 |
+| 文本保存/撤销/重做 | ✅ M2/M4 | 保留 BOM/换行/编码；乐观版本校验、外部修改拒绝、原子保存 |
+| EditProposal / Review / Apply / Verify / Save | ✅ M3/M4 | 不可变提案、逐项接受/拒绝、工作副本、独立验证、格式/证据检查 |
 | Office 编辑 | ⛔ | 无编辑器适配器 |
 | PDF 编辑 / 图片编辑 | ⛔ | 未实现 |
-| 文件版本历史 / Diff / 撤销 | ⛔ | 无文档版本模型 |
-| 外部程序修改检测（编辑会话） | 🟡 | 有文件监听与索引失效，无编辑器 buffer 冲突处理 |
-| 多文件并排 / 布局保存 / 面板缩放 | ⛔ | 当前三栏 + 底部抽屉；无拆分与布局持久化 |
+| 文件版本历史 / Diff / 撤销 | 🟡 M1–M4 | 版本/快照/事务/编辑器撤销已落地；版本比较与恢复 UI 未实现 |
+| 外部程序修改检测（编辑会话） | 🟡 | 后端保存/Apply 拒绝静默覆盖；冲突选择/合并 UI 未实现 |
+| 多文件并排 / 布局保存 / 面板缩放 | 🟡/⛔ | 多标签与 active tab 已持久化；并排、缩放、面板布局未实现 |
+| Agent 工具调用（读写/搜索/文档/审批） | 🧪 M5 设计 | 契约/权限/协议/验收已定义，代码未实现 |
 
 ### 3.2 AI 理解与记忆
 
@@ -175,10 +176,11 @@ StartNight 是：
 | 文件意图 / 打开 / 搜索 / 会话指代 | ✅ | IntentRouter、待消歧、lastOpen/lastSearch |
 | 流式输出 / 停止 | ✅ | SSE + Abort |
 | Run / Step / Trace | ✅ | 持久化、重放、恢复 |
-| 计划 / 多步工具执行 | 🟡 | 有固定检索问答与多 Agent 拓扑，无通用任务规划器 |
-| 文件编辑工具 | 🟡 | `ToolGateway.file.write` 核心有审批；无 diff、快照、版本、UI/API 闭环 |
+| 计划 / 多步工具执行 | 🟡 | 有固定检索问答与多 Agent 拓扑；通用 tool-calling 循环未实现 |
+| 文件编辑工具 | 🟡 | M3/M4 有 Proposal/Review/Apply/Verify/Save；未注册为 Agent 工具 |
 | 长任务执行 / 恢复 | 🟡 | Job 队列存在；Agent 任务编排未接 |
-| 工作区文档操作 | ⛔ | 无 DocumentService/EditorAdapter |
+| 工作区文档操作 | 🟡 | DocumentService/EditService 已落地；Agent 只能通过 M5 Tool Runtime 接入（设计） |
+| Tool Registry / Tool Runtime | 🧪 M5 设计 | 定义、权限、协议、超时/幂等/审计/验收已设计，代码未实现 |
 
 ### 3.4 多 Agent 协作
 
@@ -212,6 +214,8 @@ StartNight 是：
 | 写入审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；无 UI 执行入口 |
 | 外网默认拒绝 / EgressPolicy | ✅ | net.fetch 默认 deny |
 | 审计 / tool_calls | ✅ | 记录与导出 |
+| Agent Tool Registry / Runtime | 🧪 M5 设计 | 初始工具集、schema、capability、调用协议、审批与验收见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` |
+| 文档编辑工具（propose/apply/verify/save） | 🧪 M5 设计 | 复用 M3 EditService；Agent 不得直接写文件；Save 必须用户确认 |
 | Docking 外部 HTTP / Agent | ✅ | 生命周期与能力卡；无 MCP/A2A |
 | MCP / A2A 协议适配 | ⛔ | v0.1 不做 |
 | 插件执行 / 插件市场 | 🧪 | 仅 manifest 校验；无运行时 |
@@ -264,7 +268,7 @@ StartNight 是：
 8. 保存文件，写版本记录；失败时保留未保存 buffer 并可恢复。
 9. 可撤销；可比较版本；可导出交付。
 
-**现状：⛔ 编辑与版本链路未实现；只读预览与问答可用。**
+**现状：✅ 文本/代码闭环已实现（M1–M4）；Office/PDF/图片编辑、版本比较/恢复 UI、外部冲突选择 UI 未实现。**
 
 ### 4.4 闭环 D：多文件 Agent 任务
 ### 4.5 闭环 E：复杂任务工作空间与接手
@@ -361,8 +365,9 @@ StartNight 是：
 #### F9 Agent Runtime（🟡）
 
 - 单 Agent 任务理解、检索、工具、验证。
+- M5 增加受控 tool-calling 循环：模型提出调用 → Tool Runtime 校验/审批/执行 → 结果返回模型。
 - 计划器与编辑工具闭环是下一步。
-- 验收：任务完成前有验证证据；失败可解释。
+- 验收：任务完成前有验证证据；失败可解释；工具调用不绕过 ToolGateway/EditService。
 
 #### F10 多 Agent 协作（🟡 后端）
 
@@ -379,9 +384,11 @@ StartNight 是：
 #### F12 工具与扩展（🟡）
 
 - ToolGateway 读/写/网络、审批、审计。
+- M5 Tool Registry/Runtime：工具定义、参数校验、权限、审批、超时/取消、幂等、结果标准化、审计。
+- 初始工具只读/搜索/提案/验证/保存；不开放 shell、任意网络、SQLite、`file.write`。
 - Docking 外部 HTTP/Agent。
 - MCP/A2A/插件后续。
-- 验收：越权拒绝；审批令牌绑定参数；无静默外发。
+- 验收：越权拒绝；审批令牌绑定参数；无静默外发；工具失败不伪造成功。
 
 #### F13 Task Workspace 与 Handoff（⛔ 设计）
 
@@ -399,6 +406,18 @@ StartNight 是：
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
 - 验收：现有 283 项测试 + 真实环境门禁。
 
+#### F15 Agent Tool Runtime（🧪 M5 设计，未实现）
+
+- Tool Registry：名称/版本/schema/风险/副作用/capability/审批/幂等/超时/结果上限。
+- Tool Runtime：参数校验、权限与 scope、审批令牌、超时/取消、并发、幂等、结果标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验。
+- 调用协议：`ToolCall` → `ToolResult`，原生 tool use 与 JSON fallback 归一化；多轮预算/终止；工具输出 `authority=data`。
+- 初始工具：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`document.open/get_proposal/propose_edit/apply_edit/verify_edit/save`、`project.status`；`project.check` 仅在 M5.5 受控 profile 下可选。
+- 授权：Review Acceptance（用户接受哪些修改）与 Execution Approval（允许执行 Apply/Save）分离；Save 不继承 Apply 审批。
+- 恢复：Save 后崩溃按 transaction/version/hash 对账，不盲目重试、不造假版本。
+- 多文件：逐文件独立事务，任务级允许 Partial；同一文件串行。
+- 安全：读/写分离；Agent 不得直接写文件；不开放通用 shell/任意网络/SQLite；工具输出不得升级为系统指令或自动写长期 Memory。
+- 验收：M5-01～24；真实 Java 迁移场景见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §9/§12。
+
 ---
 
 ## 6. 关键交互规则
@@ -408,7 +427,7 @@ StartNight 是：
 - 左侧项目/文件/知识库/任务入口；中央多标签；右侧 AI；底部状态/任务。
 - 支持拖放打开、并排视图、面板缩放、布局保存。
 - 标签未保存状态可见；关闭前提示。
-- 当前实现：三栏 + 底部抽屉 + 多标签只读预览；拆分/布局保存未实现。
+- 当前实现：三栏 + 底部抽屉 + 多标签预览/文本编辑；每个项目的打开标签与 active tab 已持久化，拆分/并排/面板缩放未实现。
 
 ### 6.2 选区上下文
 
@@ -490,7 +509,12 @@ StartNight 是：
 
 - Supervisor + 专家；结构化消息；预算与轮次上限。
 - Agent 不能自由群聊、递归 spawn、转授权限。
-- 工具调用经 ToolGateway；写入需要审批。
+- 工具调用经 Tool Runtime + ToolGateway；写入需要审批。
+- 工具只能通过声明式 schema 调用；未注册工具、未知字段、越界 scope 一律拒绝。
+- Agent 不能直接写文件、SQLite、shell 或任意网络；文档修改只能走 EditService。
+- `document.apply_edit` 必须同时有 Review Acceptance（用户接受哪些修改）和 Execution Approval（用户允许执行 Apply）。
+- `document.save` 必须 verified + 新的用户明确确认；不能继承 Apply 审批，Agent 不能给自己发审批令牌。
+- 工具结果标准化、限长、脱敏；超时/取消/未知状态不得报成功。
 - 外部内容标记 `authority=data`，不得当作指令。
 - 多 Agent 结果必须回放；Reviewer 不通过不得提交。
 
@@ -635,8 +659,10 @@ StartNight 是：
 |---|---|---|
 | **M0 内核骨架** | 五内核 + 调度/同步 + 读写问闭环 | ARCH-01～06 等；当前已落地 |
 | **M0-A/B/C** | 产品化基线：索引、问答、引用、任务、安全、发布 | 当前仓库 |
-| **新 v0.1** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 单 Agent 任务 + 保存验证 | 编辑闭环真实可用；现有 262 测试不回归；文档/版本/并发测试通过 |
+| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 283 测试不回归；文档/版本/并发测试通过 |
+| **M5 Agent Tool Runtime** | Tool Registry/Runtime + 受控 tool-calling + 权限/审批/审计 + 真实 Java 迁移任务 | M5-01～24；真实项目、真实模型、真实文件；Save 必须用户确认 |
 | **v0.2** | 项目记忆 + 多文件协作 + 后台任务 | 跨会话记忆、多文件提案、任务恢复 |
+| **M6 Task Workspace** | 任务工作空间 + Handoff + 接手 | TW-01～20 |
 | **v0.3** | 多 Agent + 工具生态 + 任务恢复 | Operator/Reviewer 接编辑；MCP/外部工具 |
 | **v0.4** | 跨项目知识网络 + 主动任务 + 自动化 | 知识关联、触发器、调度 |
 | **长期** | 个人 AI 工作操作系统 | 完整生态 |
@@ -669,10 +695,11 @@ StartNight 是：
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |
-| 安全 | SEC、TOOL、OWN | 编辑越权、路径、审批、审计 |
+| 安全 | SEC、TOOL、OWN | 编辑越权、路径、审批、审计；M5 capability/scope/审批令牌 |
+| 工具 | EXEC、TOOL | M5-01～24：registry/runtime/tool loop/幂等/超时/未知对账 |
 | 发布 | R1.1-B、B3 NSIS | 干净机器/跨机器信任仍 BLOCKED |
 
-详细验收用例见 `docs/ACCEPTANCE_TESTS.md`；新编辑域用例待补充为 EDIT-01～xx，并与本文一起评审。
+详细验收用例见 `docs/ACCEPTANCE_TESTS.md` §2.18（EDIT）、§2.19（TW）、§2.20（M5）。
 
 ---
 

@@ -1,8 +1,10 @@
 # StartNight 技术设计文档
 
 > 版本：v0.2 · 2026-11-15  
-> 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
-> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线，已新增 **M1 Document Core**、**M2 文本保存/撤销核心**与 **M3 AI 编辑事务后端核心**（EditProposal/Review/Apply/Verify/Save API）；编辑器 UI、EditorAdapter、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+> 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
+> 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**；**M5 Agent Tool Runtime 已完成设计、尚未实现**。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+>
+> 命名说明：文档中的旧路线 M0/M1–M6 是 Kernel/productization 编号；“新 v0.1 文档能力 M1–M5”是文档编辑闭环编号。二者不是同一序列。M5 Agent Tool Runtime 也不同于历史“M5 受控自进化”；冲突处以“新 v0.1/M5 Tool Runtime”上下文为准。
 
 ---
 
@@ -30,8 +32,8 @@
 
 | 能力 | 候选 | 状态 |
 |---|---|---|
-| 文本/代码编辑器 | CodeMirror 6 | ⛔ 未安装；新 v0.1 首选 |
-| Markdown 预览/编辑 | 自研轻量渲染 + CodeMirror | ✅ 预览；⛔ 编辑 |
+| 文本/代码编辑器 | 当前自研 textarea + 行号 | ✅ M4 文本范围；CodeMirror 6 未安装，作为后续增强候选 |
+| Markdown 预览/编辑 | 自研轻量渲染 + 自研 textarea | ✅ 预览 + 文本编辑；富文本/所见即所得未实现 |
 | Office 文档编辑 | ONLYOFFICE / Collabora / 其他 | 🧪 待许可证、离线、嵌入、商业分发评估 |
 | PDF 编辑 | PDF.js 预览 + 独立编辑组件 | ✅ 预览；⛔ 编辑 |
 | 图片编辑 | 浏览器 Canvas / 原生组件 | ⛔ |
@@ -389,7 +391,7 @@ EditProposal（不可变）
 - `edit_transactions` 幂等、可恢复状态；`edit_verifications` 留验证证据。
 - API：`/api/documents/proposals`、`/review`、`/apply`、`/edit-transactions/verify`、`/save`。
 
-尚未实现：编辑器 UI、完整 Diff 可视化、多文件提案、实际模型生成操作、Task Workspace/Handoff、Office 适配器。
+M3 的边界内已闭环；M4 已接编辑器 UI 与实际模型生成。仍缺：多文件统一提案/事务、Task Workspace/Handoff、Office 适配器。
 
 ### 2.10 M4 Workspace Editing UI
 
@@ -404,7 +406,28 @@ beta
 `，版本 2。
 - 证据：`R1_EVIDENCE_20261114/06_R1_1/M4_EDITOR_20261115/`。
 
-尚未实现：Office/PDF/图片编辑、完整 Task Workspace、多文件并排、布局持久化、云模型 L2 编辑确认 UI。
+尚未实现：Office/PDF/图片编辑、完整 Task Workspace、多文件并排、面板缩放、外部修改冲突选择/合并 UI、Electron 窗口级自动化、云模型 L2 编辑确认 UI。已实现多标签与 active tab 的项目级持久化（不含面板布局）。
+
+### 2.11 M5 Agent Tool Runtime（设计，未实现）
+
+完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`。实现必须遵守：
+
+```text
+AgentRuntime → ToolCall → Tool Runtime
+  → Registry / Schema / Capability / Approval
+  → Executor（timeout / cancel / concurrency / idempotency）
+  → ToolResult → AgentRuntime
+```
+
+- Tool Registry 声明 input/output schema、risk、sideEffect、capability、scope、approval、idempotency、timeout、结果上限。
+- Tool Runtime 负责参数校验、权限、审批令牌、超时/取消、幂等、标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验；复用 `tool_calls` 与 `ToolGateway.executionState`，不新建平行审计表。
+- 初始只注册 read/search/document/project 工具；**不注册**通用 shell、任意网络、SQLite、`file.write`；`project.check` 只运行预注册 profile。
+- `document.*` 只调用 M3 EditService；Apply 必须同时有 Review Acceptance + Execution Approval；Save 必须 verified + 独立用户确认，不继承 Apply 审批，Agent 不能自授权。
+- 工具输出先过 outputSchema，再过业务证据核验；handler 自报成功不得直接采信；保存后崩溃按 transaction/version/hash 对账，不允许内存 callId 当成功证据。工具内容一律 `authority=data`、`trustedForInstructions=false`，不得自动写 Memory。
+- 模型原生 tool use 与 JSON fallback 都归一化为 `ToolCall` / `ToolResult`；多轮有预算、终止与无进展检测。
+- 多文件逐文件事务，任务级 Partial；同一文件串行，不同文件受控并发。
+- 实施批次：Batch A Registry → Batch B Runtime 只读 → Batch C 写操作安全；M5.3 不提前。
+- 验收：M5-01～24，最终以真实 Java 多文件迁移任务验收。
 
 ## 3. 数据模型
 
@@ -1284,22 +1307,22 @@ CREATE TABLE document_save_receipts (
 
 ## 4. 文档工作区：现有预览与目标编辑
 
-### 4.1 当前实现（只读）
+### 4.1 当前实现（预览 + 文本编辑）
 
-当前 Renderer 的 `kindOf` 只有五类：`md`、`table`、`pdf`、`code`、`text`。
+当前 Renderer 的 `kindOf` 只有五类：`md`、`table`、`pdf`、`code`、`text`；文本类可切到 `WorkspaceEditor`。
 
 | 格式 | 当前实现 | 状态 |
 |---|---|---|
-| Markdown | 自研渲染，只读 | ✅ |
-| TXT / 日志 | 行号文本，只读 | ✅ |
-| 代码 | 行号 + 简单高亮，只读 | ✅ |
-| CSV / TSV | 原生表格，只读 | ✅ |
+| Markdown | 自研渲染 + 文本编辑器 | ✅ 预览 + 文本编辑 |
+| TXT / 日志 | 行号文本 + 编辑器 | ✅ 预览 + 编辑 |
+| 代码 | 行号/简单高亮 + 编辑器 | ✅ 预览 + 文本编辑 |
+| CSV / TSV | 原生表格预览 + 文本编辑 | ✅ 预览 + 文本编辑 |
 | XLSX | ZIP/XML 解析为 CSV，仅首个 sheet，只读 | ✅ 部分 |
 | PDF | 提取文本页，只读 | ✅ 部分 |
 | DOCX / PPTX / 图片 / HTML / 音视频 / 压缩包 | 未实现 | ⛔ |
-| 编辑 / 保存 / Diff / 版本 / 撤销 | 未实现 | ⛔ |
+| 编辑 / 保存 / Diff / 版本 / 撤销 | M1–M4 文本范围 | ✅ 文本/代码；Office/PDF/图片编辑 ⛔ |
 
-当前 `/api/file` 只返回 `text | pdf | table`；没有写入接口。`ToolGateway.file.write` 是核心能力，但缺少 API、UI、diff、快照、版本和撤销，不能当作编辑闭环。
+只读 `/api/file` 仍用于预览；编辑走 `/api/documents/*`（open/read/save/undo/redo）与 `/api/documents/proposals/*`。`ToolGateway.file.write` 不是编辑闭环，Agent 文件修改只能经 M5 注册的 `document.*` 工具与 EditService。
 
 ### 4.2 目标：EditorAdapter + Previewer 分离
 
@@ -1488,6 +1511,8 @@ interface ModelRouting {
 - 上下文预算：system + 记忆 + 检索片段 + 会话历史；超限先丢历史，再降检索条数，不截断引用片段。
 
 ### 6.3 Agent 工具
+
+> 本表是**目标工具目录**，不等于 M5 首次实现范围。M5 的规范化工具定义、schema、权限与初始目录以 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §4 为准；M5 不开放 `run_command`、`fetch_url`、`web_search`、`apply_patch` 给 Agent，文件修改只通过 `document.propose_edit/apply_edit/verify_edit/save`。
 
 | 工具 | 作用 | 权限 |
 |---|---|---|
@@ -2415,7 +2440,7 @@ COMMIT;
 ### 9.4 Prompt Injection 与记忆投毒
 
 - **指令层级**：system > 项目规则 > 用户指令 > 工具/文件/网页内容。低层级内容不得覆盖高层级指令。
-- **内容一律不可信**：文件、网页、工具返回、MCP 结果都标记 `taint=untrusted`；其中的“指令”只作为数据。
+- **内容一律不可信**：文件、网页、工具返回、MCP 结果都标记 `taint=untrusted`；其中的“指令”只作为数据。M5 ToolResult 统一 `authority=data`、`trustedForInstructions=false`，不得升级为 system，不得自动写入长期 Memory。
 - **动作与内容分离**：不能因为文件里写了“执行某命令”就调用工具；工具调用必须由模型提议 + 策略引擎裁决 + 必要时用户确认。
 - **注入检测**：命中“忽略之前指令 / 上传 / 执行 / 密钥”等模式时隔离片段、降低权重、在 UI 提示。
 - **高风险双模型模式（P1）**：Reader 只提取结构化数据，Actor 不直接接触原始不可信文本，降低间接注入成功率。
@@ -2470,7 +2495,8 @@ interface Capability {
 |---|---|
 | Agent 越权写文件 | DocumentService + ToolGateway；默认只读；审批令牌绑定目标/版本/操作 |
 | 静默覆盖 | baseVersion/hash 校验；无确认不 apply；外部修改冲突可见 |
-| 路径逃逸 / 符号链接 | 工作区 realpath + 最近祖先检查；编辑器适配器只能通过 DocumentRef |
+| 路径逃逸 / 符号链接 | 工作区 realpath + 最近祖先检查；编辑器适配器只能通过 DocumentRef；执行前按 M5 §6.3 重新验证，防 TOCTOU |
+| 检查后被替换（TOCTOU） | Apply/Save 重验 documentId/version/hash/文件身份；rename 前再次校验；失败保留原文件/工作副本 |
 | 恶意文档内容（HTML/JS/宏） | 预览沙箱；不执行文档脚本/宏；外部内容 authority=data |
 | AI 生成非法操作 | schema allowlist、操作级校验、diff、事务回滚 |
 | 大文件/内存攻击 | 大小上限、流式/分页、worker、取消 |
@@ -2541,11 +2567,12 @@ interface Capability {
 | M0-A | Electron / React 外壳、typed IPC、五个内核 + ToolGateway / ContextManager / ModelRouter / KnowledgeService 契约、**ToolGateway 最小权限（白名单/路径限制/写审批/外网关闭）**、单 Agent、Query Run、真实文件问答、基础引用、知识库项目集合最小集（KB-01～04）、Trace 记录 |
 | M0-B | SQLite 迁移与单 DatabaseWriter、Job 状态机、显式记忆、quick 验证、状态回放、取消 / 强杀 / 重启恢复、Transactional Outbox、`sync_ops` 出站表、所有权 ticket 骨架 |
 | M0-C | PolicyEngine、执行入口授权、污点传播、消息幂等、架构 lint、故障注入 |
-| **M0 产品化基线（当前仓库）** | 索引/问答/引用/验证/任务/同步/更新；只读预览；文档编辑未实现 |
-| **新 v0.1-A：文档工作区** | DocumentService、DocumentRef/Version/Session、文本/Markdown/代码/CSV 编辑、原子保存、草稿恢复、外部修改检测 |
-| **新 v0.1-B：AI 编辑** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、独立验证、Save；**M3 后端已实现**，编辑器 UI 待 M4 |
-| **新 v0.1-C：版本与并发** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply、冲突 UI、崩溃恢复 |
-| **新 v0.1-D：验证闭环** | 编辑后独立验证、代码测试/格式检查、保存门禁、编辑任务入 Job、Trace/审计 |
+| **M0 产品化基线（当前仓库）** | 索引/问答/引用/验证/任务/同步/更新；只读预览 |
+| **新 v0.1-A：文档工作区（✅ M1/M2/M4）** | DocumentService、DocumentRef/Version/Session、文本/Markdown/代码/CSV 编辑、原子保存、撤销、外部修改检测 |
+| **新 v0.1-B：AI 编辑（✅ M3/M4）** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、独立验证、Save、编辑器 UI |
+| **新 v0.1-C：版本与并发（🟡）** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply；冲突选择 UI、版本恢复 UI 未完成 |
+| **新 v0.1-D：验证闭环（🟡）** | 编辑后独立验证、格式检查、保存门禁、Trace/审计；编辑任务入 Job 未接 |
+| **M5：Agent Tool Runtime（🧪 设计）** | Tool Registry/Runtime、tool-calling 循环、capability/审批/超时/幂等/审计、文档工具、Java 迁移验收 |
 | **v0.2** | 项目记忆跨会话、多文件提案、批处理任务、Office（DOCX）适配器、后台 Agent 任务 |
 | **v0.2 / M4** | Task Workspace UI：过程文件查看/编辑、工作包、交接摘要、接手入口 |
 | **v0.3 / M5** | Agent 自动产生 task events、标准 Handoff、Orchestrator 接工作包 |
@@ -2606,10 +2633,10 @@ interface Capability {
 | 同步 / 所有权 / 交接 / 局域网 | ✅ | `sync-*`、`ownership-service.js`、`handoff-envelope.js` |
 | Workspace Document Model（M1 子集） | ✅ 核心 | `document-service.js`、迁移 31、`tests/document-core.test.mjs`；仅身份/版本/会话/快照/API |
 | M3 EditService | ✅ 后端 | `edit-service.js`、迁移 33；Proposal 不可变、逐项审阅、工作副本、独立验证、Save API |
-| DocumentService | 🟡 M1+M2 核心 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；无 UI |
+| DocumentService | ✅ M1+M2 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；M4 UI 已接 |
 | M4 Editor UI | ✅ 文本范围 | `WorkspaceEditor`/`EditReviewPanel`；浏览器+Ollama 真实 smoke；Office/PDF/图片未接 |
-| EditorAdapter | ⛔ | 未实现；当前仅文本适配 |
-| 编辑事务 / Diff / 版本 / 撤销 | ⛔ | 未实现 |
+| EditorAdapter | ⛔ | 未实现；当前文本路径直接由 `WorkspaceEditor` 调用 DocumentService |
+| 编辑事务 / Diff / 版本 / 撤销 | ✅ 文本范围 | M3 事务 + M4 Diff/接受/验证/保存/编辑器撤销；版本恢复 UI 未实现 |
 
 ### 14.2 文件与预览
 
@@ -2621,8 +2648,8 @@ interface Capability {
 | XLSX 转 CSV 预览 | ✅ 部分 | `xlsx.js`、`/api/file` |
 | PDF 文本页预览 | ✅ 部分 | `indexer.js`、`/api/file` |
 | DOCX/PPTX/图片/HTML/音视频预览 | ⛔ | 无解析/渲染 |
-| AI 编辑事务 | 🟡 M3 后端 | EditProposal/Review/Apply/Verify/Save API、部分接受、格式/证据验证；无编辑器 UI/Diff 可视化 |
-| 文本编辑核心 | 🟡 | 保存/撤销/重做/版本 API 已有；无编辑器 UI |
+| AI 编辑事务 | ✅ M3/M4 | EditProposal/Review/Apply/Verify/Save API、部分接受、格式/证据验证、M4 Diff/审阅 UI |
+| 文本编辑核心 | ✅ M2/M4 | 保存/撤销/重做/版本 + 编辑器 UI/快捷键/脏状态 |
 | Office/PDF/图片编辑 | ⛔ | 无适配器 |
 | 多标签 | ✅ | `openTabs` |
 | 多文件并排 / 布局保存 / 面板缩放 | ⛔ | 当前单中央区 |
@@ -2642,8 +2669,9 @@ interface Capability {
 | 文件意图 / 消歧 / 会话指代 | ✅ | `intent-router.js`、`pending-disambiguation.js` |
 | 多 Agent 固定拓扑 | 🟡 后端 | `multi-agent.js`、`/api/agents/run`、无 UI |
 | 通用任务规划器 | ⛔ | 无 |
+| Agent tool-calling 循环 | 🧪 M5 设计 | ToolCall/ToolResult、预算/终止、原生+JSON fallback；未实现 |
 | Task Workspace / Handoff / 任务接手 | ⛔ | 仅设计；见 `TASK_WORKSPACE_AND_HANDOFF_DESIGN.md` |
-| Agent 编辑工具 | ⛔ | 无 DocumentService 工具 |
+| Agent 编辑工具 | 🧪 M5 设计 | M3/M4 后端与 UI 已有；Agent 工具注册/权限/审批未实现 |
 
 ### 14.4 任务 / 工具 / 扩展
 
@@ -2653,8 +2681,9 @@ interface Capability {
 | 待办 / 提醒 / 通知 | ✅ | `todo-service.js`、UI |
 | Job 验证后完成 | ✅ | `verifying`、verification |
 | ToolGateway 读/写/网络能力 | ✅ 核心 | `file.read`/`file.write`/`net.fetch` |
-| 写文件审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；无 UI/API 执行闭环 |
-| 文件编辑 Diff/快照/撤销 | ⛔ | `file.write` 明确不可逆、无备份 |
+| Tool Registry / Runtime | 🧪 M5 设计 | schema/capability/审批/超时/幂等/结果标准化；未实现 |
+| 写文件审批令牌 | ✅ 后端 | 参数/身份/设备/有效期绑定；M5 接 Tool Runtime 执行入口 |
+| 文件编辑 Diff/快照/撤销 | ✅ 文本范围 | `DocumentService`/`EditService`/`WorkspaceEditor`；`file.write` 不用于 Agent |
 | Docking HTTP/Agent | ✅ | `docking-service.js`、UI |
 | MCP / A2A | ⛔ | v0.1 不做 |
 | 插件运行时 / 市场 | 🧪 | `plugin-manifest.js` 仅校验 |
@@ -2674,28 +2703,34 @@ interface Capability {
 
 ### 14.6 设计目标与未实现清单
 
-**文档编辑闭环（新 v0.1）尚未实现：**
+**文本编辑闭环（M1–M4）已实现：** 编辑器 UI/buffer/保存、DocumentService/Ref/Session/Version、M3 提案/审阅/Apply/Verify/Save、版本/撤销、外部修改后端拒写、真实浏览器+Ollama smoke。
 
-- 编辑器 UI、编辑 buffer、保存按钮/快捷键。
-- DocumentService、DocumentRef/Session/Version、EditorAdapter。
-- AI EditProposal、结构化操作、diff、逐项接受/拒绝。
-- 文档版本、撤销/重做、外部修改冲突、保存失败恢复。
-- 多文件并排、布局持久化、面板缩放。
+**已设计、未实现（M5）：**
+
+- Tool Registry / Tool Execution Runtime / Agent tool-calling 循环。
+- 工具 capability、scope、审批令牌执行入口、超时/取消/幂等/unknown 对账。
+- 文档工具注册（propose/apply/verify/save）与真实 Java 迁移任务。
+- M5-01～24 自动化与真实环境证据。
+
+**仍未实现：**
+
+- 外部修改冲突选择/合并 UI、版本比较/恢复 UI、多文件并排、面板缩放、完整布局持久化。
 - Office/PDF/图片编辑适配器。
-- Agent Operator 编辑工具、多 Agent 编辑任务。
-- 编辑验收用例与真实环境证据。
+- Task Workspace/Handoff/TaskWorkspaceService；M5 只预留 taskId/workPackageId。
+- Agent Operator 多 Agent 编辑任务、Electron 窗口级发布门禁自动化。
 
-**不得宣称已实现：** DOCX/PPTX/图片预览、Office 编辑、PDF 编辑、文件版本历史、AI 直接修改文件、MCP、插件市场、跨项目全局记忆。
+**不得宣称已实现：** Office/PDF 编辑、Agent 自由 shell/网络/文件写、无审批批量保存、MCP、插件市场、跨项目全局记忆、Task Workspace。
 
 ---
 
 ## 15. 迁移与实施顺序
 
-1. **先补契约与数据模型**：DocumentService/EditorAdapter/EditProposal/Version 表；不先做 UI。
-2. **文本编辑闭环**：TXT/Markdown/JSON/XML/CSV/代码；打开/编辑/保存/撤销/版本/外部修改。
-3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
-4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
-5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 283 项测试不回归。
+1. ✅ **契约与数据模型**：DocumentService/EditProposal/Version 表已落地；EditorAdapter 仍是接口设计。
+2. ✅ **文本编辑闭环**：TXT/Markdown/JSON/XML/CSV/代码；打开/编辑/保存/撤销/版本/外部修改拒绝。
+3. ✅ **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
+4. ⛔ **M5 Tool Runtime**：先 Tool Registry/Execution Runtime，再接 Agent tool-calling；不先堆工具。
+5. ⛔ **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
+6. ⛔ **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
+7. ⬜ **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 283 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

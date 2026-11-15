@@ -2,7 +2,7 @@
 
 > 版本：Vision v1.0 · 2026-11-15  
 > 定位：**StartNight · Personal AI Workspace · 万能 AI Agent 工作台**  
-> 状态：产品方向已确认；本文描述长期目标与新 v0.1 目标。当前仓库是 Kernel First 的 M0 产品化基线，**尚未完成编辑闭环**。  
+> 状态：产品方向已确认；本文描述长期目标与新 v0.1 目标。当前仓库是 Kernel First 的 M0 产品化基线，**M1–M4 文本编辑闭环已完成**；M5 Agent Tool Runtime 仅完成设计。  
 > 关联：`docs/PRD.md`、`docs/TECH_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`
 
 ---
@@ -226,13 +226,15 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 
 | 阶段 | 目标能力 | 说明 |
 |---|---|---|
-| **v0.1** | 文件工作空间 + 编辑 + AI 问答 + 单 Agent 任务执行 | 完成“打开→理解→修改→验证→保存”闭环；轻量文本/Markdown/CSV/代码编辑优先，Office 编辑可分期 |
+| **v0.1（M1–M4）** | 文件工作空间 + 编辑 + AI 问答 | 完成“打开→理解→修改→验证→保存”闭环；轻量文本/Markdown/CSV/代码编辑优先，Office 编辑可分期 |
+| **M5 Agent Tool Runtime** | 受控工具调用 + 真实单 Agent 任务 | Tool Registry/Runtime、权限/审批、tool-calling 循环、真实 Java 迁移任务；不堆工具数量 |
 | **v0.2** | 项目记忆 + 多文件协作 + 后台任务 | 跨会话项目记忆、多文件编辑提案、长任务 |
+| **M6 Task Workspace** | 任务工作空间 + Handoff + 接手 | 公共事实、可编辑过程、可恢复/接手 |
 | **v0.3** | 多 Agent 协作 + 工具生态 + 任务恢复 | 编辑器与 Agent 深度打通；MCP/外部工具；崩溃恢复 |
 | **v0.4** | 跨项目知识网络 + 主动任务 + 自动化工作流 | 跨项目知识关联、调度、触发器 |
 | **长期** | 个人 AI 工作操作系统 | 统一桌面环境、可扩展能力生态 |
 
-> 当前仓库实现进度低于新 v0.1 目标：它是 Kernel First 的 M0 产品化基线，主要覆盖“读 / 问 / 任务 / 预览”，**编辑与版本闭环尚未实现**。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
+> 当前仓库已从 Kernel First 的 M0 基线推进到 **M1–M4 文本编辑闭环**：打开、编辑、AI 提案、逐项审阅、独立验证、保存均有真实 UI/模型证据。**M5 Agent Tool Runtime 已完成契约设计、尚未实现**；Office 编辑、Task Workspace 仍后置。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
 
 ---
 
@@ -286,14 +288,15 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 
 | 系统 | 当前能力 | 状态 |
 |---|---|---|
-| 文件工作空间 | 项目打开、文件树、多标签预览、搜索、索引；TXT/MD/代码/CSV/TSV/XLSX/PDF 只读 | ✅ 基础可用；编辑缺失 |
+| 文件工作空间 | 项目打开、文件树、多标签、搜索、索引；TXT/MD/代码/CSV/TSV/XLSX/PDF 预览 | ✅ 基础可用；文本编辑见下 |
 | AI 理解与记忆 | 项目 RAG、引用、claim 核验、项目记忆、澄清、会话 | ✅ 大部分可用；Global Memory 未做 |
-| Agent Runtime | 单 Agent、角色、流式、停止、恢复、Trace；多 Agent 后端 | 🟡 后端可用，编辑/规划闭环不足 |
+| Agent Runtime | 单 Agent、角色、流式、停止、恢复、Trace；多 Agent 后端 | 🟡 后端可用；通用 tool-calling 循环未实现（M5 设计） |
 | 多 Agent 协作 | Supervisor + Researcher + Reviewer 后端 | 🟡 无 UI，未接编辑、无 Task Workspace/Handoff |
 | 任务中心 | 索引任务、Jobs、暂停/恢复/重试、待办/提醒 | ✅ 基础可用；Task Workspace/接手未实现 |
-| 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking | 🟡 写文件核心存在，无编辑 UI/API；无 MCP |
+| 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking | 🟡 Agent Tool Registry/Runtime 仅设计（M5）；无 MCP |
 | 文档编辑 | Document Core M1/M2 + AI 编辑事务 M3 + M4 文本编辑器/Diff 审阅 | ✅ 文本范围；Office 未实现 |
 | 版本/撤销/冲突 | 文档版本/快照/会话撤销、提案验证、编辑器保存；外部冲突提示待加强 | 🟡 核心 |
+| Agent 工具调用 | M5 契约/权限/协议/验收 | 🧪 设计，未实现 |
 | Office/PDF/图片编辑 | — | ⛔ 尚未实现 |
 
 详细盘点见 `docs/PRD.md` §3 和 `docs/TECH_DESIGN.md` §14。

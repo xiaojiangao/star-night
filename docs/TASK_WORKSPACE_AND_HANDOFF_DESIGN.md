@@ -683,6 +683,8 @@ M4 最小 UI：
 
 ## 14. 分阶段实施（不改变 M3 主线）
 
+> **编号澄清：** 下表的 M3/M4/M5/M6 是 Task Workspace 自身分期，不是“新 v0.1 文档 M1–M4”，也不是 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` 的 M5 Tool Runtime。实际推进顺序：M1–M4 文本编辑已冻结 → M5 Tool Runtime（设计，下一步）→ Task Workspace 重新基线；不得把本表 M5 当作已排期或已实现。
+
 | 阶段 | 内容 | 与当前路线关系 |
 |---|---|---|
 | **M3 当前** | EditProposal/Review/Apply/Verify/Save 后端已实现，`taskId`/`workPackageId` 已预留；不实现完整 Task Workspace | AI 编辑事务后端完成 |

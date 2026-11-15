@@ -1,7 +1,7 @@
 # M4 Workspace Editing Experience 验收记录
 
 > 日期：2026-11-15  
-> 状态：**文本范围 PASS / 完整 M4 PARTIAL**  
+> 状态：**文本范围 PASS / 完整 M4 PARTIAL / 文本编辑闭环冻结**  
 > 基线：M1 Document Core、M2 文本保存核心、M3 AI 编辑事务后端  
 > 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\M4_EDITOR_20261115\`
 
@@ -114,4 +114,18 @@ Generate Proposal → Review → Apply(working copy)
 | M4.6 工作区 | 🟡 多标签/关闭保护；布局/并排/缩放未完成 |
 | M4 整体 | 🟡 PARTIAL（文本编辑闭环可用，完整工作区未完成） |
 
-下一步：M4.6 布局持久化/多文件并排、Electron 窗口级验收、Office/PDF 适配器按阶段推进。
+### 5.1 冻结与后续
+
+**M4 文本编辑闭环冻结。** 不再为 M4 扩展 Office/PDF、评论、协同编辑或完整工作区。
+
+M4.6 拆分：
+
+| 项目 | 处理 |
+|---|---|
+| 外部修改冲突选择/合并 UI | **优先补**（数据安全体验），M5 前/M5 早期 |
+| Electron 窗口级自动化 | 发布门禁前补 |
+| 版本比较/恢复 UI | 进入后续编辑工作区排期 |
+| 面板拖拽缩放、多文件并排、完整布局持久化 | 延后，不作为 M4 文本闭环门禁 |
+| Office/PDF/图片编辑 | 独立适配器阶段，不塞回 M4 |
+
+下一步：按 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` 先实现 M5.1 Tool Registry / M5.2 Tool Runtime，再接 tool-calling；不先堆工具数量。

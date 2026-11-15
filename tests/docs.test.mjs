@@ -12,6 +12,7 @@ const REQUIRED_DOCS = [
   'docs/PRODUCT_VISION.md',
   'docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md',
   'docs/M4_EDITOR_REPORT.md',
+  'docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
@@ -44,7 +45,8 @@ test('产品愿景覆盖六个系统、编辑闭环与状态边界', () => {
     'Workspace Document Model',
     'AI 编辑协议',
     'AI 默认不能静默覆盖用户文件',
-    '尚未完成编辑闭环',
+    'M1–M4 文本编辑闭环',
+    'M5 Agent Tool Runtime',
     '⛔',
   ];
   for (const s of required) {
@@ -55,11 +57,35 @@ test('产品愿景覆盖六个系统、编辑闭环与状态边界', () => {
 test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const prd = read('docs/PRD.md');
   const tech = read('docs/TECH_DESIGN.md');
-  for (const s of ['打开文件 → 理解 → 修改 → 验证 → 保存', 'AI 编辑提案与 Diff', '文件编辑（TXT/MD/JSON/CSV/代码）', '⛔']) {
+  for (const s of ['打开文件 → 理解 → 修改 → 验证 → 保存', 'AI 编辑提案与 Diff', '文件编辑（TXT/MD/JSON/CSV/代码）', 'Agent Tool Runtime', 'M5-01', '⛔']) {
     assert.ok(prd.includes(s), `PRD 缺少编辑设计「${s}」`);
   }
-  for (const s of ['Workspace Document Model', 'DocumentService', 'EditorAdapter', 'EditProposal', 'document_versions', 'edit_transactions', '任何应用写入必须带']) {
+  for (const s of ['Workspace Document Model', 'DocumentService', 'EditorAdapter', 'EditProposal', 'document_versions', 'edit_transactions', '任何应用写入必须带', 'M5 Agent Tool Runtime']) {
     assert.ok(tech.includes(s), `TECH_DESIGN 缺少编辑设计「${s}」`);
+  }
+  const m5 = read('docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md');
+  for (const s of [
+    '工具权限模型',
+    'ToolCall',
+    'ToolResult',
+    'document.propose_edit',
+    'document.apply_edit',
+    'document.verify_edit',
+    'document.save',
+    'Agent 永远不能自己给自己发 save 权限',
+    'Review Acceptance',
+    'Execution Approval',
+    'Unknown Recovery',
+    'TOCTOU',
+    'TOOL_PROOF_FAILED',
+    'trustedForInstructions',
+    'Multi-file Work Package',
+    'M5-01',
+    'M5-24',
+    '真实 Java',
+    '设计补丁，未实现',
+  ]) {
+    assert.ok(m5.includes(s), `M5 设计缺少「${s}」`);
   }
 });
 

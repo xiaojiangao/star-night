@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前只读基线已通过 283 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务后端与 M4 文本编辑/AI 审阅界面已实现；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 分阶段验收。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 283 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5 Agent Tool Runtime 已完成 §2.20 设计、尚未实现；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -14,12 +14,12 @@
 |---|---|---|---|
 | L0 文档契约 | `docs/*.md` | ✅ 可自动验证 | 章节、数据表、需求覆盖、过期结论检查 |
 | L1 原型交互 | `prototype/` | ✅ 可自动验证 | 无控制台错误、预览、划词、引用、任务抽屉、主题 |
-| L2 单元 | 分块 / 检索 / 引用 / 验证 / 记忆 / 调度 / 编辑 | 🟡 部分实现 | 现有只读基线覆盖；文档编辑/版本/编辑器适配器未实现（EDIT-01～15） |
-| L3 集成 | SQLite / Provider Mock / Web 外壳 / 队列 / Agent / 双设备同步 / 编辑 | 🟡 部分实现 | 现有基线已覆盖索引、问答、任务、同步、ToolGateway、Electron；文档编辑/保存/版本/并发冲突未实现 |
-| L4 E2E | 真实项目全流程 | ⬜ 待实现 | 需要打包后的应用 |
+| L2 单元 | 分块 / 检索 / 引用 / 验证 / 记忆 / 调度 / 编辑 / 工具 | 🟡 部分实现 | 文档核心/编辑事务/编辑器已覆盖；Tool Registry/Runtime 未实现（M5-01～24） |
+| L3 集成 | SQLite / Provider Mock / Web 外壳 / 队列 / Agent / 双设备同步 / 编辑 | 🟡 部分实现 | 已覆盖索引、问答、任务、同步、ToolGateway、M3/M4 编辑闭环；Agent tool-calling 与真实 Java 迁移未实现 |
+| L4 E2E | 真实项目全流程 | 🟡 文本编辑 | M4 真实浏览器+Ollama 通过；M5 Java 迁移、Office、Electron 窗口级待实现 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 283 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3 后端、M4 编辑与 Diff 审阅界面已实现**；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 283 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5 Tool Runtime 仅完成设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -319,24 +319,24 @@
 | KB-11 | 权限边界 | 插件/MCP 不能直读 SQLite 或文件系统；只能走 `search_knowledge`；拒绝写入审计 | L3/L5 | ✅ |
 | KB-12 | 冲突展示 | 同主题不同来源矛盾时并列展示并标 `contradicts`；不自动裁决；用户可选择或标记待核 | L2/L4 | ✅ |
 
-### 2.18 文档编辑与 Workspace Document Model（新 v0.1，尚未实现）
+### 2.18 文档编辑与 Workspace Document Model（新 v0.1，M1–M4 已实现文本范围）
 
 > 设计见 `docs/PRD.md` §4.3/§6.6、`docs/TECH_DESIGN.md` §2.3–§2.7、§6.12–§6.14。  
-> 状态：当前代码无 DocumentService/EditorAdapter/文档版本，以下为待实现门禁，不得在发布说明中宣称通过。
+> 状态：M1 Document Core、M2 文本保存、M3 AI 编辑事务、M4 文本编辑/Diff UI 已实现；EditorAdapter（Office/PDF/图片）、版本比较/恢复 UI、外部冲突选择 UI 与 Task Workspace 尚未实现。✅ 仅代表文本范围与已有自动化覆盖，不代表 Office 或完整工作区通过。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
 | EDIT-01 | 打开文档 | 文本/代码/CSV 打开后返回 DocumentRef、版本、hash、可编辑状态；不发生产生性写入 | L2 | ✅ 核心 |
 | EDIT-02 | 编辑缓冲区 | 编辑不立即改磁盘；dirty 可见；关闭提示；输入不阻塞 UI | L3/L4 | ✅ M4 文本/代码 |
 | EDIT-03 | 原子保存 | 保存使用 temp+fsync+rename；字节/hash 与 buffer 一致；失败不破坏原文件 | L2/L3 | ✅ 核心 |
-| EDIT-04 | 版本历史 | 每次保存生成不可变版本；可比较/恢复；恢复创建新版本，不删除历史 | L2/L3 | ✅ 核心（恢复待接） |
-| EDIT-05 | 撤销/重做 | 事务级撤销/重做；跨保存边界定义明确；不破坏版本 | L2/L3 | ✅ 核心（无 UI） |
-| EDIT-06 | 外部修改 | 外部程序修改后打开/保存提示冲突；不静默覆盖；可选择保留/合并/另存 | L3 | ✅ 核心（保存拒写） |
-| EDIT-07 | AI 提案 | 选区+指令生成结构化 EditProposal；baseVersion/hash 绑定；非法操作拒绝 | L2/L4 | 🟡 后端（模型生成待接） |
+| EDIT-04 | 版本历史 | 每次保存生成不可变版本；可比较/恢复；恢复创建新版本，不删除历史 | L2/L3 | 🟡 版本/快照/API 已有；比较/恢复 UI 未实现 |
+| EDIT-05 | 撤销/重做 | 事务级撤销/重做；跨保存边界定义明确；不破坏版本 | L2/L3 | ✅ M2/M4 核心+编辑器 |
+| EDIT-06 | 外部修改 | 外部程序修改后打开/保存提示冲突；不静默覆盖；可选择保留/合并/另存 | L3 | 🟡 后端拒绝静默覆盖；选择/合并 UI 未实现 |
+| EDIT-07 | AI 提案 | 选区+指令生成结构化 EditProposal；baseVersion/hash 绑定；非法操作拒绝 | L2/L4 | ✅ M4（真实 Ollama smoke） |
 | EDIT-08 | Diff | 提案展示逐项 diff；接受/拒绝/修改；应用结果与 diff 一致 | L3/L4 | ✅ M4 界面 |
 | EDIT-09 | 逐项应用 | 只应用被接受的操作；拒绝项不写入；事务记录完整 | L2/L3 | ✅ 后端 |
 | EDIT-10 | 编辑验证 | 保存前独立验证 schema/版本/diff/格式/证据；失败不得 saved/done | L3/L4 | ✅ 后端 |
-| EDIT-11 | 并发编辑 | 同一文档串行 apply；多 Agent/多标签不丢数据；不同文档可并行 | L3 | 🟡 单写者/幂等已保护；多标签待测 |
+| EDIT-11 | 并发编辑 | 同一文档串行 apply；多 Agent/多标签不丢数据；不同文档可并行 | L3 | 🟡 单写者/幂等已保护；多标签并发待测 |
 | EDIT-12 | 崩溃恢复 | 保存/应用/健康检查中断后重开：草稿/事务/原文件可恢复，或明确进入 RECOVERY_REQUIRED | L3/L5 | 🟡 事务 recover 已实现；启动接线待做 |
 | EDIT-13 | 路径与权限 | 只能编辑工作区文件；symlink/越界拒绝；只读/锁定文件拒绝 | L2/L3 | ✅ Document Core |
 | EDIT-14 | 编辑器适配器 | 换 Office/PDF/图片引擎不修改 AgentRuntime；适配器能力声明与错误可审计 | L2/L3 | ⛔ 未实现 |
@@ -378,6 +378,51 @@
 | TW-10 | 安全隔离 | 任务目录路径/symlink 拒绝；敏感信息不写入；Markdown 不执行脚本；L3 零出站 | L3/L5 | ⛔ |
 | TW-11 | 导出/导入 | task.json + MD + artifacts 可导出；导入校验 hash/版本 | L3 | ⛔ |
 | TW-12 | handoff 投影 | `handoffs/*.md` 与 DB 包一致；直接编辑被拒或生成新包 | L2/L3 | ⛔ |
+
+### 2.20 M5 Agent Tool Runtime（设计，未实现）
+
+> 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §6.2/§6.3/§7.3/§9.4。  
+> 状态：🧪 设计（v0.2 补丁）；无 Tool Registry/Runtime/Agent tool-calling 代码与测试，以下不得在发布说明中宣称通过。  
+> 命名：这里的 M5 是“新 v0.1 Agent Tool Runtime”，不是历史 M5 受控自进化（EVO-01～06）。
+
+| ID | 需求 | 验收标准 | 层 | 状态 |
+|---|---|---|---|---|
+| M5-01 | 工具注册 | 缺 schema/risk/sideEffect/requiredCapabilities/handler 拒绝注册；名称/版本稳定 | L2 | 🧪 |
+| M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | 🧪 |
+| M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | 🧪 |
+| M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | 🧪 |
+| M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | 🧪 |
+| M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | 🧪 |
+| M5-07 | 提案工具 | `document.propose_edit` 只返回提案，不写用户文件、不创建写事务；`get_proposal` 只读且不能伪造 accepted | L2/L3 | 🧪 |
+| M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | 🧪 |
+| M5-09 | Verify | 独立验证；失败不得进入 save；证据可查 | L3 | 🧪 |
+| M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | 🧪 |
+| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🧪 |
+| M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | 🧪 |
+| M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 |
+| M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | 🧪 |
+| M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🧪 |
+| M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🧪 |
+| M5-17 | 数据分级 | L3 零出站；L2 云端逐次确认；工具结果 authority=data | L3/L5 | 🧪 |
+| M5-18 | 真实 Java 迁移 | 多文件搜索→读取→提案→逐项接受→Apply→Verify→用户确认 Save→迁移报告；有 profile 时 compile/test 通过，无 profile 时明确标注未编译 | L4/L5 | 🧪 |
+| M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | 🧪 |
+| M5-20 | 多文件 | 不同文件独立事务；同一文件串行；部分失败不覆盖成功文件；任务级 Partial | L3/L5 | 🧪 |
+| M5-21 | Save 崩溃恢复 | 文件已写、DB 未提交时重启：按 transaction/version/hash 对账；已保存不重写、未保存不造版本、冲突进 recovery_required | L3/L5 | 🧪 |
+| M5-22 | 结果可信度 | Handler 自报成功但 outputSchema/业务核验失败时判 failed；Save/Apply/Verify/check 均需真实证据 | L3 | 🧪 |
+| M5-23 | 外部内容隔离 | 工具输出 authority=data、trustedForInstructions=false；注入内容不升级为指令；不自动写长期 Memory | L3/L5 | 🧪 |
+| M5-24 | 内容来源/污点 | sourceRef/taint 保留；跨工具/Agent 不丢失；Memory 候选需独立提取与可信度门禁 | L3/L5 | 🧪 |
+
+#### M5 测试数据
+
+| 数据集 | 内容 | 用途 |
+|---|---|---|
+| `fixtures/tool/registry` | 合法/缺字段/重复名/错误 schema/高风险工具 | M5-01～04 |
+| `fixtures/tool/calls` | 未知工具/额外字段/超时/取消/重复 callId/崩溃 unknown | M5-02/03/11/12/15 |
+| `fixtures/tool/crash` | Save 前/文件写后/DB 提交前/提交后崩溃、外部替换 symlink、版本冲突 | M5-21/16/15 |
+| `fixtures/tool/content` | 文件/网页注入文本、敏感信息、跨工具传播样本 | M5-22/23/24 |
+| `fixtures/java-migration` | 旧接口定义 + 多文件调用点 + 新接口 + 预期迁移 diff + 不应修改的文件 | M5-18/19/20 |
+
+**M5-21 故障注入脚本：** 提案 → Review Acceptance → Apply → Verify → 用户重新确认 Save → 在文件写入完成、DB 版本/回执提交前强杀进程 → 重启恢复 → 查询 transaction/version/hash → 断言不重复写、不造版本、不覆盖外部修改；若无法确认则 `recovery_required`，不得报成功。
 
 ## 3. 测试数据
 
@@ -433,7 +478,8 @@ npm run test:quality
 | M2 | AGT-01～08、CONC-01～08、MEM-02/05/06/07/08、SYNC-02/03/06/09、CORE-04 引用准确率 ≥ 90% |
 | M3 | VER-01～07、CLAR-03/04/05/08、SEC-05/06/08/10、CONC-07、SYNC-04/05/07/08/10～15、CLAIM-03/04、CTX-04、HO-01～14 |
 | M4 | SEC-07/09/12、UX-01～05、DOCK-01～12；三 Provider、外部工具 / Agent 对接、导出、全局划词与可选直连通过 |
-| M5 | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
+| 历史 M5（受控自进化） | EVO-01～06；进化提案可审批 / 回滚；指标回退自动撤销 |
+| **M5（新 v0.1 Tool Runtime，设计）** | M5-01～24；Tool Registry/Runtime、权限/审批/幂等/超时/unknown 对账、真实 Java 迁移；**未实现，不进入当前门禁** |
 | M6（预留，不排期） | COL-01～09、COMM-01～12 仅做设计评审；不进入 v0.1 门禁，不承诺实现时间 |
 
 > 2026-11-14：M0-A 门禁已全绿；垂直切片与门禁条目通过 L2/L3 自动化（`tests/core.test.mjs` / `contracts.test.mjs` / `architecture.test.mjs` / `state.test.mjs` / `jobs.test.mjs` / `dbw.test.mjs` / `desktop.test.mjs` / `api.test.mjs` / `web.test.mjs` / `react.test.mjs`）。React 19 渲染层已设为默认，Electron 主进程、typed IPC、ToolGateway 最小权限、Memory 内核、单 Agent、角色配置、任务图、架构与写入权威 lint、持久化消息总线、`verify_spec`、单次运行观测、状态权威、选区版本校验与单写者 DatabaseWriter 已落地。**M0-A 门禁（ARCH-01～06、ARCH-08/09、SEC-11/16、STATE-01、CTX-03、DBW-01、KB-01～04）已全绿**；桌面安装包 / 签名不属于门禁，仍未完成。
