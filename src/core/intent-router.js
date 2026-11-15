@@ -11,6 +11,8 @@ const METADATA_PATTERN = /(?:是否存在|存在吗|在不在|在哪里|在哪|�
 const CONTENT_PATTERN = /(?:写了什么|写了啥|写的什么|内容是什么|是什么内容|有什么内容|包含什么|有哪些字段|主要讲什么|讲了什么|说了什么|正文|第[一二三四五六七八九十百0-9]+(?:段|部分)|第二部分|介绍一下)/i;
 const ACTION_PATTERN = /^(?:(?:请|帮我|麻烦)\s*)?(?:打开|查看|预览|定位|显示|看一下|看看)\s*/i;
 const FILE_SEARCH_PATTERN = /^(?:哪个|哪些|哪一个|哪几个)\s*(?:文件|文档|doc|md|pdf|word)?\s*(?:是|属于|算)(.+)$/i;
+const SESSION_LAST_OPEN_PATTERN = /(?:我)?(?:上次|上一次|刚才|最近)\s*(?:打开|打开过|看的|查看)(?:的)?\s*(?:文件)?\s*(?:是)?\s*(?:哪个|哪一个|什么|哪个文件)?/i;
+const SESSION_UNFINISHED_PATTERN = /(?:打开|继续|恢复).*(?:上次|上一次).*(?:未完成|没完成|没做完)/i;
 
 function explicitExtensions(question) {
   const lower = question.toLowerCase();
@@ -39,6 +41,25 @@ function isEnumeration(question) {
 export function classifyQuestion(question, { fileName: defaultFileName = null } = {}) {
   const text = String(question ?? '').trim();
   if (!text) return { kind: 'knowledge' };
+
+  if (SESSION_UNFINISHED_PATTERN.test(text)) {
+    return {
+      kind: 'session-recall',
+      field: 'unfinished',
+      target: 'session',
+      sourceKind: 'session_memory',
+      confidence: 'medium',
+    };
+  }
+  if (SESSION_LAST_OPEN_PATTERN.test(text)) {
+    return {
+      kind: 'session-recall',
+      field: 'last-open',
+      target: 'session',
+      sourceKind: 'session_memory',
+      confidence: 'high',
+    };
+  }
 
   if (MODEL_PATTERN.test(text)) {
     return {

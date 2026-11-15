@@ -639,6 +639,12 @@ export default function App() {
     if (!rel) return;
     setOpenTabs((prev) => (prev.includes(rel) ? prev : [...prev, rel]));
     setActiveTab(rel);
+    if (root) {
+      void api('/api/session/open', {
+        method: 'POST',
+        body: JSON.stringify({ root, path: rel, sessionId }),
+      }).catch(() => {});
+    }
     if (cache[rel]) {
       setCache((prev) => ({ ...prev, [rel]: { ...prev[rel], locator } }));
       return;

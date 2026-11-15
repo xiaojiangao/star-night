@@ -10,6 +10,27 @@ export class PendingDisambiguationStore {
     this.ttlMs = ttlMs;
     this.now = now;
     this.records = new Map();
+    this.opens = new Map();
+  }
+
+  recordOpen(projectId, sessionId, file) {
+    const key = this._key(projectId, sessionId);
+    const previous = this.opens.get(key);
+    const entry = {
+      path: String(file.path ?? ''),
+      format: file.format ?? null,
+      at: this.now(),
+      via: file.via ?? 'runtime',
+    };
+    this.opens.set(key, {
+      last: entry,
+      recent: [entry, ...(previous?.recent ?? [])].slice(0, 10),
+    });
+    return entry;
+  }
+
+  lastOpen(projectId, sessionId) {
+    return this.opens.get(this._key(projectId, sessionId))?.last ?? null;
   }
 
   _key(projectId, sessionId) {

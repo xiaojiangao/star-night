@@ -947,7 +947,7 @@ async function handleAsk(url, req, res) {
     const pendingReply = sessionId
       ? pendingDisambiguations.match(project.projectId, sessionId, question)
       : null;
-    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search']
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search', 'session-recall']
       .includes(intent.kind)
       || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {
@@ -1060,7 +1060,7 @@ async function handleAskStream(url, req, res) {
     const pendingReply = sessionId
       ? pendingDisambiguations.match(project.projectId, sessionId, question)
       : null;
-    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search']
+    const discoveryOnly = ['runtime-metadata', 'file-enumeration', 'file-metadata', 'file-content', 'file-open', 'file-search', 'session-recall']
       .includes(intent.kind)
       || Boolean(pendingReply && pendingReply.kind !== 'other');
     if (!discoveryOnly) {
@@ -2656,6 +2656,25 @@ function handleSession(url, res) {
   }
 }
 
+async function handleSessionOpen(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const relPath = String(body.path ?? '').trim();
+  if (!relPath) throw new HttpError(400, '缺少文件路径。');
+  const sessionId = body.sessionId ? String(body.sessionId).slice(0, 200) : null;
+  const project = projects.acquire(root);
+  try {
+    const lastOpened = pendingDisambiguations.recordOpen(project.projectId, sessionId, {
+      path: relPath,
+      format: path.extname(relPath).replace(/^\./, '') || null,
+      via: 'ui',
+    });
+    return sendJson(res, 200, { ok: true, lastOpened });
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleTrace(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const runId = url.searchParams.get('runId');
@@ -2971,6 +2990,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/session') {
     return handleSession(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/session/open') {
+    return handleSessionOpen(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/trace') {
     return handleTrace(url, res);

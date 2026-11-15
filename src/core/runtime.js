@@ -704,6 +704,75 @@ export async function ask({
       });
     }
 
+    if (fileDiscovery && intent.kind === 'session-recall') {
+      const last = pendingStore && sessionId
+        ? pendingStore.lastOpen(projectId, sessionId)
+        : null;
+      recordLoopEvent(db, {
+        projectId,
+        runId,
+        step: ordinal,
+        from: 'route',
+        to: 'tool',
+        reason: 'session-recall',
+        payload: {
+          tool: 'SessionContext',
+          field: intent.field,
+          result: last ? { path: last.path, at: last.at, via: last.via } : null,
+        },
+      });
+      if (intent.field === 'last-open') {
+        if (!last) {
+          return await finishDeterministic({
+            answer: '当前会话还没有打开记录。',
+            verification: deterministicVerification(
+              'session-recall',
+              'not_found',
+              ['当前 session 没有文件打开记录。'],
+            ),
+            extra: { intent: intent.kind, field: intent.field },
+          });
+        }
+        return await finishDeterministic({
+          answer: `你上次打开的是：${last.path}`,
+          verification: deterministicVerification(
+            'session-recall',
+            'verified',
+            ['来自当前会话的文件打开记录。'],
+            {
+              status: 'valid',
+              target: last.path,
+              evidenceFiles: [],
+              reason: `当前会话最近打开：${last.path}`,
+            },
+          ),
+          extra: {
+            intent: intent.kind,
+            field: intent.field,
+            file: last.path,
+            lastOpened: last,
+          },
+        });
+      }
+      return await finishDeterministic({
+        answer: last
+          ? `当前会话没有“未完成”状态记录；最近打开的是：${last.path}。请说明要打开的文件或未完成任务。`
+          : '当前会话没有打开记录，也没有可确定的“上次未完成”目标。请说明文件或任务。',
+        verification: deterministicVerification(
+          'session-recall',
+          'partial',
+          ['“未完成”状态尚未在当前会话中建模，不能猜测。'],
+          {
+            status: 'unknown',
+            target: last?.path ?? null,
+            evidenceFiles: [],
+            reason: '无法确定“上次未完成”的目标。',
+          },
+        ),
+        extra: { intent: intent.kind, field: intent.field, lastOpened: last },
+      });
+    }
+
     if (fileDiscovery && intent.kind === 'file-enumeration') {
       const files = fileDiscovery.inventory({ extensions: intent.extensions });
       const stats = fileDiscovery.inventoryStats({ extensions: intent.extensions });
@@ -1082,6 +1151,11 @@ export async function ask({
             extra: { intent: intent.kind, file: file.path, scope },
           });
         }
+        pendingStore?.recordOpen?.(projectId, sessionId, {
+          path: file.path,
+          format: file.format,
+          via: 'file-open',
+        });
         return await finishDeterministic({
           answer: `已定位文件：\n\n${formatFileMetadata(file, scope)}`,
           verification: deterministicVerification('file-open', 'verified', ['文件已在当前 Scope 内定位。'], {

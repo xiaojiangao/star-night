@@ -136,7 +136,7 @@ DOC/DOCX 无法解析内容时，列出候选并明确“不支持内容解析�
 
 ## 5. 回归
 
-- `npm test`：**208/208**
+- `npm test`：**208/208**（ROUTER-005 阶段；含 ROUTER-006 当前为 **209/209**）
 - `npm run arch:lint`：通过
 - 新增 `tests/router-005.test.mjs`：
   - 打开动作，不误吞中文前缀
