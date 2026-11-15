@@ -1,0 +1,792 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  accessSync,
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from 'node:fs';
+import path from 'node:path';
+
+export class DocumentError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'DocumentError';
+    this.code = code;
+  }
+}
+
+const TEXT_EXT = new Set(['txt', 'log', 'text', 'ini', 'env', 'csv', 'tsv']);
+const MD_EXT = new Set(['md', 'markdown', 'mdx']);
+const CODE_EXT = new Set([
+  'js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'py', 'go', 'rs',
+  'java', 'kt', 'kts', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'rb',
+  'sh', 'bash', 'ps1', 'sql', 'html', 'htm', 'css', 'scss', 'less',
+  'json', 'jsonc', 'yaml', 'yml', 'toml', 'xml', 'svg',
+]);
+const TABLE_EXT = new Set(['csv', 'tsv', 'xlsx']);
+const PDF_EXT = new Set(['pdf']);
+const DOCX_EXT = new Set(['docx']);
+const PPTX_EXT = new Set(['pptx']);
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico']);
+
+function extOf(relPath) {
+  return path.extname(String(relPath ?? '')).slice(1).toLowerCase();
+}
+
+export function documentKind(relPath) {
+  const ext = extOf(relPath);
+  if (MD_EXT.has(ext)) return 'markdown';
+  if (TABLE_EXT.has(ext)) return 'table';
+  if (PDF_EXT.has(ext)) return 'pdf';
+  if (DOCX_EXT.has(ext)) return 'docx';
+  if (PPTX_EXT.has(ext)) return 'pptx';
+  if (IMAGE_EXT.has(ext)) return 'image';
+  if (CODE_EXT.has(ext)) return 'code';
+  if (TEXT_EXT.has(ext)) return 'text';
+  return 'other';
+}
+
+function sha256(buffer) {
+  return createHash('sha256').update(buffer).digest('hex');
+}
+
+export function detectTextFormat(buffer) {
+  let encoding = 'utf8';
+  let bom = false;
+  let body = buffer;
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    encoding = 'utf8';
+    bom = true;
+    body = buffer.subarray(3);
+  } else if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    encoding = 'utf16le';
+    bom = true;
+    body = buffer.subarray(2);
+  } else if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    encoding = 'utf16be';
+    bom = true;
+    const swapped = Buffer.alloc(body.length - 2);
+    for (let i = 2; i + 1 < buffer.length; i += 2) {
+      swapped[i - 2] = buffer[i + 1];
+      swapped[i - 1] = buffer[i];
+    }
+    body = swapped;
+  }
+
+  let text;
+  if (encoding === 'utf16le') {
+    text = body.toString('utf16le');
+  } else if (encoding === 'utf16be') {
+    text = body.toString('utf16le');
+  } else {
+    const probe = body.subarray(0, Math.min(body.length, 8192));
+    if (!bom && probe.includes(0)) {
+      return {
+        isText: false,
+        encoding: 'binary',
+        bom: false,
+        lineEnding: null,
+        finalNewline: null,
+        text: null,
+      };
+    }
+    text = body.toString('utf8');
+  }
+
+  const crlf = (text.match(/\r\n/g) || []).length;
+  const crOnly = (text.match(/\r(?!\n)/g) || []).length;
+  const lfOnly = (text.match(/(?<!\r)\n/g) || []).length;
+  let lineEnding = null;
+  if (crlf && !crOnly && !lfOnly) lineEnding = 'CRLF';
+  else if (!crlf && !crOnly && lfOnly) lineEnding = 'LF';
+  else if (!crlf && crOnly && !lfOnly) lineEnding = 'CR';
+  else if (crlf || crOnly || lfOnly) lineEnding = 'mixed';
+
+  return {
+    isText: true,
+    encoding,
+    bom,
+    lineEnding,
+    finalNewline: /(?:\r\n|\r|\n)$/.test(text),
+    text,
+  };
+}
+
+function encodeText(text, format = {}) {
+  const body = Buffer.from(String(text ?? ''), format.encoding === 'utf16le' || format.encoding === 'utf16be' ? 'utf16le' : 'utf8');
+  if (!format.bom) {
+    if (format.encoding === 'utf16be') {
+      const swapped = Buffer.alloc(body.length);
+      for (let i = 0; i + 1 < body.length; i += 2) {
+        swapped[i] = body[i + 1];
+        swapped[i + 1] = body[i];
+      }
+      return swapped;
+    }
+    return body;
+  }
+  if (format.encoding === 'utf16le') {
+    return Buffer.concat([Buffer.from([0xff, 0xfe]), body]);
+  }
+  if (format.encoding === 'utf16be') {
+    const swapped = Buffer.alloc(body.length);
+    for (let i = 0; i + 1 < body.length; i += 2) {
+      swapped[i] = body[i + 1];
+      swapped[i + 1] = body[i];
+    }
+    return Buffer.concat([Buffer.from([0xfe, 0xff]), swapped]);
+  }
+  return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), body]);
+}
+
+function fsyncDir(dir) {
+  let fd;
+  try {
+    fd = openSync(dir, 'r');
+    fsyncSync(fd);
+  } catch {
+    // Windows directory fsync is best-effort.
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function atomicWriteFile(file, buffer) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  const fd = openSync(temp, 'w', 0o600);
+  try {
+    writeSync(fd, buffer);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(temp, file);
+  fsyncDir(path.dirname(file));
+}
+
+function renameWithRetry(source, target) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      renameSync(source, target);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  throw lastError;
+}
+
+function atomicReplace(file, buffer, expectedHash) {
+  const dir = path.dirname(file);
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const fd = openSync(temp, 'w', 0o600);
+  try {
+    writeSync(fd, buffer);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    const current = sha256(readFileSync(file));
+    if (current !== expectedHash) {
+      throw new DocumentError('EXTERNAL_CHANGE', '文件已被外部修改，拒绝覆盖。');
+    }
+    renameWithRetry(temp, file);
+    fsyncDir(dir);
+  } catch (error) {
+    try { rmSync(temp, { force: true }); } catch { /* ignore */ }
+    throw error;
+  }
+}
+
+function normalizeTextForSave(text, format = {}) {
+  let value = String(text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (format.lineEnding === 'CRLF') value = value.replace(/\n/g, '\r\n');
+  else if (format.lineEnding === 'CR') value = value.replace(/\n/g, '\r');
+  if (format.finalNewline && !/(?:\r\n|\r|\n)$/.test(value)) value += '\n';
+  return encodeText(value, format);
+}
+
+function inside(root, absolute) {
+  const relative = path.relative(root, absolute);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+function assertSafeRelative(relPath) {
+  if (typeof relPath !== 'string' || !relPath.trim()) {
+    throw new DocumentError('BAD_PATH', '文件路径不能为空。');
+  }
+  if (path.isAbsolute(relPath)) {
+    throw new DocumentError('ABSOLUTE_PATH', '只允许工作区内的相对路径。');
+  }
+  const normalized = path.posix.normalize(relPath.replace(/\\/g, '/'));
+  if (normalized.startsWith('../') || normalized === '..' || normalized.startsWith('/')) {
+    throw new DocumentError('PATH_OUTSIDE_WORKSPACE', '文件路径越出工作区。');
+  }
+  return normalized;
+}
+
+function resolveWorkspaceFile(rootInput, relPathInput) {
+  const root = realpathSync(path.resolve(rootInput));
+  const relPath = assertSafeRelative(relPathInput);
+  const absolute = path.resolve(root, relPath);
+  if (!inside(root, absolute)) {
+    throw new DocumentError('PATH_OUTSIDE_WORKSPACE', '文件路径越出工作区。');
+  }
+  if (!existsSync(absolute)) {
+    throw new DocumentError('DOCUMENT_NOT_FOUND', `文件不存在：${relPath}`);
+  }
+  const link = lstatSync(absolute);
+  if (link.isSymbolicLink()) {
+    throw new DocumentError('SYMLINK_DOCUMENT', '拒绝打开符号链接文件。');
+  }
+  if (!link.isFile()) {
+    throw new DocumentError('NOT_A_FILE', `不是普通文件：${relPath}`);
+  }
+  const real = realpathSync(absolute);
+  if (!inside(root, real)) {
+    throw new DocumentError('PATH_OUTSIDE_WORKSPACE', '文件真实路径越出工作区。');
+  }
+  return { root, relPath, absolute: real };
+}
+
+function isWritable(file) {
+  try {
+    accessSync(file, fsConstants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function versionView(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    documentId: row.document_id,
+    versionNumber: row.version_number,
+    parentVersionId: row.parent_version_id,
+    contentHash: row.content_hash,
+    bytes: row.bytes,
+    encoding: row.encoding,
+    bom: Boolean(row.bom),
+    lineEnding: row.line_ending,
+    finalNewline: row.final_newline == null ? null : Boolean(row.final_newline),
+    format: row.format_json ? JSON.parse(row.format_json) : null,
+    snapshotPath: row.snapshot_path,
+    source: row.source,
+    createdAt: row.created_at,
+  };
+}
+
+function documentView(row) {
+  if (!row) return null;
+  return {
+    documentId: row.id,
+    id: row.id,
+    projectId: row.project_id,
+    relPath: row.rel_path,
+    kind: row.kind,
+    status: row.status,
+    currentVersionId: row.current_version_id,
+    currentVersionNumber: row.current_version_number,
+    currentHash: row.current_hash,
+    size: row.size,
+    mtime: row.mtime,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function sessionView(row) {
+  if (!row) return null;
+  return {
+    sessionId: row.id,
+    documentId: row.document_id,
+    baseVersionId: row.base_version_id,
+    initialVersionId: row.initial_version_id ?? row.base_version_id,
+    mode: row.mode,
+    dirty: Boolean(row.dirty),
+    historyCursor: Number(row.history_cursor || 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    closedAt: row.closed_at,
+  };
+}
+
+/**
+ * M1 Document Core: stable document identity, version history, sessions,
+ * snapshots, path rebinding and workspace confinement. It does not edit or
+ * save document contents yet; those are M2/M3.
+ */
+export class DocumentService {
+  constructor({
+    db,
+    projectId,
+    root,
+    now = () => Date.now(),
+    maxTextBytes = 20 * 1024 * 1024,
+    maxSnapshotBytes = 50 * 1024 * 1024,
+  } = {}) {
+    if (!db) throw new DocumentError('DB_REQUIRED', 'DocumentService 需要数据库连接。');
+    if (!projectId) throw new DocumentError('PROJECT_REQUIRED', 'DocumentService 需要 projectId。');
+    if (!root) throw new DocumentError('ROOT_REQUIRED', 'DocumentService 需要工作区根目录。');
+    this.db = db;
+    this.projectId = projectId;
+    this.root = path.resolve(root);
+    this.now = now;
+    this.maxTextBytes = maxTextBytes;
+    this.maxSnapshotBytes = maxSnapshotBytes;
+  }
+
+  _transaction(fn) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw error;
+    }
+  }
+
+  _safePath(relPath) {
+    return resolveWorkspaceFile(this.root, relPath);
+  }
+
+  _writeSnapshot(buffer, hash) {
+    if (buffer.length > this.maxSnapshotBytes) return null;
+    const relative = path.posix.join('documents', 'snapshots', hash);
+    const absolute = path.join(this.root, '.startnight', relative);
+    if (!existsSync(absolute)) atomicWriteFile(absolute, buffer);
+    return relative;
+  }
+
+  _insertVersion(document, buffer, source, mtime = null) {
+    const hash = sha256(buffer);
+    const format = detectTextFormat(buffer);
+    const number = Number(document.current_version_number || 0) + 1;
+    const id = randomUUID();
+    const at = this.now();
+    const snapshotPath = this._writeSnapshot(buffer, hash);
+    const formatJson = JSON.stringify({
+      isText: format.isText,
+      encoding: format.encoding,
+      bom: format.bom,
+      lineEnding: format.lineEnding,
+      finalNewline: format.finalNewline,
+    });
+    this.db.prepare(`
+      INSERT INTO document_versions
+        (id, document_id, version_number, parent_version_id, content_hash, bytes,
+         encoding, bom, line_ending, final_newline, format_json, snapshot_path, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      document.id,
+      number,
+      document.current_version_id || null,
+      hash,
+      buffer.length,
+      format.encoding,
+      format.bom ? 1 : 0,
+      format.lineEnding,
+      format.finalNewline == null ? null : (format.finalNewline ? 1 : 0),
+      formatJson,
+      snapshotPath,
+      source,
+      at,
+    );
+    this.db.prepare(`
+      UPDATE documents
+      SET current_version_id = ?, current_version_number = ?, current_hash = ?,
+          size = ?, mtime = ?, status = 'active', updated_at = ?
+      WHERE id = ?
+    `).run(
+      id,
+      number,
+      hash,
+      buffer.length,
+      mtime ?? statSync(this._safePath(document.rel_path).absolute).mtimeMs,
+      at,
+      document.id,
+    );
+    return {
+      version: this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(id),
+      changed: true,
+    };
+  }
+
+  _versionForContent(document, buffer, source) {
+    const hash = sha256(buffer);
+    const current = document.current_version_id
+      ? this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(document.current_version_id)
+      : null;
+    if (current && current.content_hash === hash) return { version: current, changed: false };
+    return this._insertVersion(document, buffer, source);
+  }
+
+  _findDocument(relPath) {
+    return this.db.prepare(
+      'SELECT * FROM documents WHERE project_id = ? AND rel_path = ?',
+    ).get(this.projectId, relPath);
+  }
+
+  _documentById(documentId) {
+    return this.db.prepare(
+      'SELECT * FROM documents WHERE id = ? AND project_id = ?',
+    ).get(documentId, this.projectId);
+  }
+
+  _ensureDocument(relPath, buffer, mtime) {
+    const hash = sha256(buffer);
+    const existing = this._findDocument(relPath);
+    const kind = documentKind(relPath);
+    const at = this.now();
+    if (!existing) {
+      const id = randomUUID();
+      this.db.prepare(`
+        INSERT INTO documents
+          (id, project_id, rel_path, kind, current_version_id, current_version_number,
+           current_hash, size, mtime, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, NULL, 0, ?, ?, ?, 'active', ?, ?)
+      `).run(id, this.projectId, relPath, kind, hash, buffer.length, mtime, at, at);
+      this.db.prepare(`
+        INSERT INTO document_path_history (id, document_id, rel_path, from_at, to_at)
+        VALUES (?, ?, ?, ?, NULL)
+      `).run(randomUUID(), id, relPath, at);
+      return this._documentById(id);
+    }
+    if (existing.status !== 'active') {
+      this.db.prepare('UPDATE documents SET status = ?, updated_at = ? WHERE id = ?')
+        .run('active', at, existing.id);
+    }
+    return this._documentById(existing.id);
+  }
+
+  open({ relPath, mode = 'read' } = {}) {
+    const resolved = this._safePath(relPath);
+    const stat = statSync(resolved.absolute);
+    if (stat.size > this.maxTextBytes && documentKind(resolved.relPath) !== 'other') {
+      // Binary documents may be large; text documents are bounded for reading.
+      if (['text', 'markdown', 'code'].includes(documentKind(resolved.relPath))) {
+        throw new DocumentError('DOCUMENT_TOO_LARGE', `文档超过 ${this.maxTextBytes} 字节限制。`);
+      }
+    }
+    const buffer = readFileSync(resolved.absolute);
+    const editable = isWritable(resolved.absolute);
+    if (mode === 'edit' && !editable) {
+      throw new DocumentError('DOCUMENT_READ_ONLY', '文件不可写。');
+    }
+    return this._transaction(() => {
+      const document = this._ensureDocument(resolved.relPath, buffer, stat.mtimeMs);
+      const { version, changed } = this._versionForContent(document, buffer, 'disk');
+      const currentDocument = this._documentById(document.id);
+      const sessionId = randomUUID();
+      const at = this.now();
+      this.db.prepare(`
+        INSERT INTO document_sessions
+          (id, document_id, base_version_id, initial_version_id, mode, dirty,
+           history_cursor, created_at, updated_at, closed_at)
+        VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, NULL)
+      `).run(sessionId, document.id, version.id, version.id, mode, at, at);
+      return {
+        document: documentView(currentDocument),
+        session: sessionView(this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId)),
+        version: versionView(version),
+        changed,
+        editable,
+      };
+    });
+  }
+
+  _session(sessionId) {
+    const session = this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId);
+    if (!session || session.document_id == null) {
+      throw new DocumentError('SESSION_NOT_FOUND', '找不到文档会话。');
+    }
+    const document = this._documentById(session.document_id);
+    if (!document) throw new DocumentError('DOCUMENT_NOT_FOUND', '会话对应文档不存在。');
+    return { session, document };
+  }
+
+  read(sessionId) {
+    const { session, document } = this._session(sessionId);
+    if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
+    const resolved = this._safePath(document.rel_path);
+    const buffer = readFileSync(resolved.absolute);
+    const hash = sha256(buffer);
+    const base = this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(session.base_version_id);
+    if (!base) throw new DocumentError('VERSION_NOT_FOUND', '会话基础版本不存在。');
+    const format = detectTextFormat(buffer);
+    const stale = hash !== base.content_hash;
+    return {
+      document: documentView(document),
+      session: sessionView(session),
+      baseVersion: versionView(base),
+      observedHash: hash,
+      observedBytes: buffer.length,
+      observedMtime: statSync(resolved.absolute).mtimeMs,
+      stale,
+      editable: isWritable(resolved.absolute),
+      format: {
+        isText: format.isText,
+        encoding: format.encoding,
+        bom: format.bom,
+        lineEnding: format.lineEnding,
+        finalNewline: format.finalNewline,
+      },
+      content: format.isText && buffer.length <= this.maxTextBytes ? format.text : null,
+    };
+  }
+
+  _formatFromVersion(version) {
+    if (version?.format_json) {
+      try { return JSON.parse(version.format_json); } catch { /* fall through */ }
+    }
+    return {
+      isText: version?.encoding && version.encoding !== 'binary',
+      encoding: version?.encoding || 'utf8',
+      bom: Boolean(version?.bom),
+      lineEnding: version?.line_ending || null,
+      finalNewline: version?.final_newline == null ? null : Boolean(version.final_newline),
+    };
+  }
+
+  _historyContent(session, seq) {
+    if (seq === 0) {
+      const initialId = session.initial_version_id || session.base_version_id;
+      const version = this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(initialId);
+      if (!version?.snapshot_path) throw new DocumentError('UNDO_UNAVAILABLE', '初始版本没有可恢复快照。');
+      return { version, buffer: readFileSync(path.join(this.root, '.startnight', version.snapshot_path)) };
+    }
+    const row = this.db.prepare(
+      'SELECT * FROM document_session_history WHERE session_id = ? AND seq = ?',
+    ).get(session.id, seq);
+    if (!row?.snapshot_path) throw new DocumentError('UNDO_UNAVAILABLE', '该编辑历史没有可恢复快照。');
+    const version = this.db.prepare('SELECT * FROM document_versions WHERE content_hash = ? ORDER BY created_at DESC LIMIT 1')
+      .get(row.content_hash);
+    return {
+      version: version || { content_hash: row.content_hash, bytes: row.bytes },
+      buffer: readFileSync(path.join(this.root, '.startnight', row.snapshot_path)),
+    };
+  }
+
+  save({ sessionId, content, expectedVersionId = null, expectedHash = null } = {}) {
+    const { session, document } = this._session(sessionId);
+    if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
+    if (session.mode !== 'edit') throw new DocumentError('DOCUMENT_READ_ONLY', '会话不是编辑模式。');
+    const base = this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(session.base_version_id);
+    if (!base) throw new DocumentError('VERSION_NOT_FOUND', '会话基础版本不存在。');
+    if (expectedVersionId && expectedVersionId !== base.id) {
+      throw new DocumentError('VERSION_CONFLICT', '提案/编辑基于的版本已过期。');
+    }
+    if (expectedHash && expectedHash !== base.content_hash) {
+      throw new DocumentError('VERSION_CONFLICT', '提案/编辑基于的内容 hash 已过期。');
+    }
+    const resolved = this._safePath(document.rel_path);
+    const oldBuffer = readFileSync(resolved.absolute);
+    if (sha256(oldBuffer) !== base.content_hash) {
+      throw new DocumentError('EXTERNAL_CHANGE', '文件已被外部修改，请重新打开或先处理冲突。');
+    }
+    const format = this._formatFromVersion(base);
+    let newBuffer;
+    if (Buffer.isBuffer(content)) {
+      newBuffer = content;
+    } else if (format.isText) {
+      newBuffer = normalizeTextForSave(content ?? '', format);
+    } else {
+      throw new DocumentError('UNSUPPORTED_CONTENT', '二进制文档必须提交 Buffer 内容。');
+    }
+    if (newBuffer.length > this.maxTextBytes && format.isText) {
+      throw new DocumentError('DOCUMENT_TOO_LARGE', `文档超过 ${this.maxTextBytes} 字节限制。`);
+    }
+    const newHash = sha256(newBuffer);
+    if (newHash === base.content_hash) {
+      return {
+        changed: false,
+        version: versionView(base),
+        session: sessionView(session),
+      };
+    }
+    atomicReplace(resolved.absolute, newBuffer, base.content_hash);
+    let version;
+    try {
+      version = this._transaction(() => {
+        const currentDocument = this._documentById(document.id);
+        const inserted = this._insertVersion(currentDocument, newBuffer, 'save', Date.now()).version;
+        const at = this.now();
+        const cursor = Number(session.history_cursor || 0);
+        const nextSeq = cursor + 1;
+        this.db.prepare('DELETE FROM document_session_history WHERE session_id = ? AND seq > ?')
+          .run(sessionId, cursor);
+        this.db.prepare(`
+          INSERT INTO document_session_history
+            (id, session_id, seq, content_hash, bytes, snapshot_path, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(randomUUID(), sessionId, nextSeq, newHash, newBuffer.length, inserted.snapshot_path, at);
+        this.db.prepare(`
+          UPDATE document_sessions
+          SET base_version_id = ?, dirty = 0, history_cursor = ?, updated_at = ?
+          WHERE id = ?
+        `).run(inserted.id, nextSeq, at, sessionId);
+        this.db.prepare(`
+          INSERT INTO document_save_receipts
+            (id, session_id, document_id, version_id, content_hash, bytes, status, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'saved', ?)
+        `).run(randomUUID(), sessionId, document.id, inserted.id, newHash, newBuffer.length, at);
+        return inserted;
+      });
+    } catch (error) {
+      try {
+        atomicReplace(resolved.absolute, oldBuffer, newHash);
+      } catch (restoreError) {
+        throw new DocumentError(
+          'SAVE_RECOVERY_FAILED',
+          `保存后数据库写入失败，且无法恢复旧文件：${error.message} / ${restoreError.message}`,
+        );
+      }
+      throw new DocumentError('SAVE_FAILED', `保存事务失败，已恢复旧文件：${error.message}`);
+    }
+    return {
+      changed: true,
+      version: versionView(version),
+      session: sessionView(this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId)),
+    };
+  }
+
+  _historyMax(sessionId) {
+    const row = this.db.prepare(
+      'SELECT COALESCE(MAX(seq), 0) AS seq FROM document_session_history WHERE session_id = ?',
+    ).get(sessionId);
+    return Number(row?.seq || 0);
+  }
+
+  undo(sessionId) {
+    const { session } = this._session(sessionId);
+    if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
+    const cursor = Number(session.history_cursor || 0);
+    if (cursor <= 0) throw new DocumentError('UNDO_EMPTY', '没有可撤销的编辑。');
+    const next = cursor - 1;
+    const { version, buffer } = this._historyContent(session, next);
+    const at = this.now();
+    this.db.prepare('UPDATE document_sessions SET history_cursor = ?, dirty = 1, updated_at = ? WHERE id = ?')
+      .run(next, at, sessionId);
+    const format = this._formatFromVersion(version);
+    return {
+      historyCursor: next,
+      version: versionView(version),
+      content: format.isText ? detectTextFormat(buffer).text : null,
+      buffer,
+    };
+  }
+
+  redo(sessionId) {
+    const { session } = this._session(sessionId);
+    if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
+    const cursor = Number(session.history_cursor || 0);
+    const max = this._historyMax(sessionId);
+    if (cursor >= max) throw new DocumentError('REDO_EMPTY', '没有可重做的编辑。');
+    const next = cursor + 1;
+    const { version, buffer } = this._historyContent(session, next);
+    const at = this.now();
+    this.db.prepare('UPDATE document_sessions SET history_cursor = ?, dirty = ?, updated_at = ? WHERE id = ?')
+      .run(next, next === max ? 0 : 1, at, sessionId);
+    const format = this._formatFromVersion(version);
+    return {
+      historyCursor: next,
+      version: versionView(version),
+      content: format.isText ? detectTextFormat(buffer).text : null,
+      buffer,
+    };
+  }
+
+  snapshot(sessionId) {
+    const { session, document } = this._session(sessionId);
+    if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
+    const base = this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(session.base_version_id);
+    if (!base) throw new DocumentError('VERSION_NOT_FOUND', '会话基础版本不存在。');
+    if (base.snapshot_path) return versionView(base);
+    const resolved = this._safePath(document.rel_path);
+    const buffer = readFileSync(resolved.absolute);
+    if (sha256(buffer) !== base.content_hash) {
+      throw new DocumentError('SESSION_STALE', '磁盘内容已变化，拒绝静默快照；请重新打开或生成新版本。');
+    }
+    const snapshotPath = this._writeSnapshot(buffer, base.content_hash);
+    if (!snapshotPath) throw new DocumentError('SNAPSHOT_TOO_LARGE', '文档超过快照大小限制。');
+    this.db.prepare('UPDATE document_versions SET snapshot_path = ? WHERE id = ?')
+      .run(snapshotPath, base.id);
+    return versionView(this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(base.id));
+  }
+
+  versions(documentId) {
+    const document = this._documentById(documentId);
+    if (!document) throw new DocumentError('DOCUMENT_NOT_FOUND', '文档不存在。');
+    return this.db.prepare(`
+      SELECT * FROM document_versions WHERE document_id = ?
+      ORDER BY version_number DESC
+    `).all(documentId).map(versionView);
+  }
+
+  close(sessionId) {
+    const { session } = this._session(sessionId);
+    if (!session.closed_at) {
+      const at = this.now();
+      this.db.prepare('UPDATE document_sessions SET closed_at = ?, updated_at = ? WHERE id = ?')
+        .run(at, at, sessionId);
+    }
+    return { sessionId, closed: true };
+  }
+
+  rebindPath(documentId, relPath) {
+    const document = this._documentById(documentId);
+    if (!document) throw new DocumentError('DOCUMENT_NOT_FOUND', '文档不存在。');
+    const resolved = this._safePath(relPath);
+    const other = this._findDocument(resolved.relPath);
+    if (other && other.id !== documentId) {
+      throw new DocumentError('PATH_IN_USE', '目标路径已绑定其他文档。');
+    }
+    const buffer = readFileSync(resolved.absolute);
+    const hash = sha256(buffer);
+    if (hash !== document.current_hash) {
+      throw new DocumentError('REBIND_CONTENT_MISMATCH', '目标文件内容与文档当前版本不一致，拒绝静默改绑。');
+    }
+    return this._transaction(() => {
+      const at = this.now();
+      this.db.prepare(`
+        UPDATE document_path_history SET to_at = ?
+        WHERE document_id = ? AND to_at IS NULL
+      `).run(at, documentId);
+      this.db.prepare(`
+        INSERT INTO document_path_history (id, document_id, rel_path, from_at, to_at)
+        VALUES (?, ?, ?, ?, NULL)
+      `).run(randomUUID(), documentId, resolved.relPath, at);
+      this.db.prepare(`
+        UPDATE documents SET rel_path = ?, kind = ?, status = 'active', updated_at = ?
+        WHERE id = ?
+      `).run(resolved.relPath, documentKind(resolved.relPath), at, documentId);
+      return documentView(this._documentById(documentId));
+    });
+  }
+}
+
+export function createDocumentService(options) {
+  return new DocumentService(options);
+}
+
+export { encodeText, sha256 as hashDocumentBuffer };

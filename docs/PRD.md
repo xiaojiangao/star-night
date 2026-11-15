@@ -143,6 +143,8 @@ StartNight 是：
 | PDF 预览 | ✅ | 文本页渲染、页码引用 |
 | DOCX / PPTX / 图片 / HTML / 音视频预览 | ⛔ | 未实现；ADR-002 规划多格式摄取 |
 | 文件编辑（TXT/MD/JSON/CSV/代码） | ⛔ | 无编辑器、无保存 API |
+| Document Core（身份/版本/会话/快照） | ✅ M1 | `document-service.js`、迁移 31、API |
+| 文本保存/撤销/重做（无 UI） | 🟡 M2 核心 | 保留 BOM/换行/编码；乐观版本校验、外部修改拒绝、原子保存 |
 | Office 编辑 | ⛔ | 无编辑器适配器 |
 | PDF 编辑 / 图片编辑 | ⛔ | 未实现 |
 | 文件版本历史 / Diff / 撤销 | ⛔ | 无文档版本模型 |
@@ -370,7 +372,7 @@ StartNight 是：
 - 同步、所有权、交接、局域网。
 - 备份、迁移回滚、NSIS 更新/回滚。
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
-- 验收：现有 264 项测试 + 真实环境门禁。
+- 验收：现有 272 项测试 + 真实环境门禁。
 
 ---
 
@@ -627,7 +629,7 @@ StartNight 是：
 
 | 域 | 现有验收 | 新 v0.1 新增 |
 |---|---|---|
-| 架构 | ARCH-01～10，264 项测试 | Workspace Document Model 边界 lint |
+| 架构 | ARCH-01～10，272 项测试 | Workspace Document Model 边界 lint |
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |

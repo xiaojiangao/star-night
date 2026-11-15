@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
-> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线；文档编辑、版本、编辑器适配器尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线，已新增 **M1 Document Core**（文档身份/版本/会话/快照/API）；编辑、保存、Diff、EditorAdapter 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 
 ---
 
@@ -21,7 +21,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 264 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 272 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -1193,6 +1193,29 @@ CREATE TABLE document_conflicts (
   resolution      TEXT,                  -- keep_disk|keep_buffer|merge|new_version
   created_at      INTEGER NOT NULL,
   resolved_at     INTEGER
+);
+
+-- M2: 会话内撤销/重做历史与保存凭据
+CREATE TABLE document_session_history (
+  id             TEXT PRIMARY KEY,
+  session_id     TEXT NOT NULL,
+  seq            INTEGER NOT NULL,
+  content_hash   TEXT NOT NULL,
+  bytes          INTEGER NOT NULL,
+  snapshot_path  TEXT,
+  created_at     INTEGER NOT NULL,
+  UNIQUE(session_id, seq)
+);
+
+CREATE TABLE document_save_receipts (
+  id             TEXT PRIMARY KEY,
+  session_id     TEXT NOT NULL,
+  document_id    TEXT NOT NULL,
+  version_id     TEXT NOT NULL,
+  content_hash   TEXT NOT NULL,
+  bytes          INTEGER NOT NULL,
+  status         TEXT NOT NULL,
+  created_at     INTEGER NOT NULL
 );
 
 ## 4. 文档工作区：现有预览与目标编辑
@@ -2503,7 +2526,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，264 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，272 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2514,8 +2537,9 @@ interface Capability {
 | 单写者 SQLite / 迁移 / WAL / 恢复 | ✅ | `db.js`、`project-store.js`、写入调度器 |
 | Job / Lane / 背压 / 状态版本 | ✅ | `job-service.js`、`lane-scheduler.js`、`write-scheduler.js` |
 | 同步 / 所有权 / 交接 / 局域网 | ✅ | `sync-*`、`ownership-service.js`、`handoff-envelope.js` |
-| Workspace Document Model | ⛔ | 本文设计；无代码/表 |
-| DocumentService / EditorAdapter | ⛔ | 未实现 |
+| Workspace Document Model（M1 子集） | ✅ 核心 | `document-service.js`、迁移 31、`tests/document-core.test.mjs`；仅身份/版本/会话/快照/API |
+| DocumentService | 🟡 M1+M2 核心 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；无 UI/Diff/AI 提案 |
+| EditorAdapter | ⛔ | 未实现 |
 | 编辑事务 / Diff / 版本 / 撤销 | ⛔ | 未实现 |
 
 ### 14.2 文件与预览
@@ -2528,7 +2552,7 @@ interface Capability {
 | XLSX 转 CSV 预览 | ✅ 部分 | `xlsx.js`、`/api/file` |
 | PDF 文本页预览 | ✅ 部分 | `indexer.js`、`/api/file` |
 | DOCX/PPTX/图片/HTML/音视频预览 | ⛔ | 无解析/渲染 |
-| 文本/代码/表格编辑 | ⛔ | 无编辑器/保存 API |
+| 文本编辑核心 | 🟡 | 保存/撤销/重做/版本 API 已有；无编辑器 UI、Diff、AI 提案 |
 | Office/PDF/图片编辑 | ⛔ | 无适配器 |
 | 多标签 | ✅ | `openTabs` |
 | 多文件并排 / 布局保存 / 面板缩放 | ⛔ | 当前单中央区 |
@@ -2601,6 +2625,6 @@ interface Capability {
 3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
 4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 264 项测试不回归。
+6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 272 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

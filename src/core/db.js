@@ -794,6 +794,107 @@ const MIGRATIONS = [
       ensureColumn(db, 'tool_calls', 'state_version', 'INTEGER NOT NULL DEFAULT 1');
     },
   },
+  {
+    version: 31,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS documents (
+          id                    TEXT PRIMARY KEY,
+          project_id            TEXT NOT NULL,
+          rel_path              TEXT NOT NULL,
+          kind                  TEXT NOT NULL DEFAULT 'other',
+          current_version_id    TEXT,
+          current_version_number INTEGER NOT NULL DEFAULT 0,
+          current_hash          TEXT NOT NULL,
+          size                  INTEGER NOT NULL,
+          mtime                 INTEGER NOT NULL,
+          status                TEXT NOT NULL DEFAULT 'active',
+          created_at            INTEGER NOT NULL,
+          updated_at            INTEGER NOT NULL,
+          UNIQUE(project_id, rel_path)
+        );
+        CREATE INDEX IF NOT EXISTS idx_documents_project_status
+          ON documents(project_id, status, rel_path);
+
+        CREATE TABLE IF NOT EXISTS document_path_history (
+          id          TEXT PRIMARY KEY,
+          document_id TEXT NOT NULL,
+          rel_path    TEXT NOT NULL,
+          from_at     INTEGER NOT NULL,
+          to_at       INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_document_path_history_doc
+          ON document_path_history(document_id, from_at);
+
+        CREATE TABLE IF NOT EXISTS document_versions (
+          id                TEXT PRIMARY KEY,
+          document_id       TEXT NOT NULL,
+          version_number    INTEGER NOT NULL,
+          parent_version_id TEXT,
+          content_hash      TEXT NOT NULL,
+          bytes             INTEGER NOT NULL,
+          encoding          TEXT,
+          bom               INTEGER NOT NULL DEFAULT 0,
+          line_ending       TEXT,
+          final_newline     INTEGER,
+          format_json       TEXT,
+          snapshot_path     TEXT,
+          source            TEXT NOT NULL,
+          created_at        INTEGER NOT NULL,
+          UNIQUE(document_id, version_number)
+        );
+        CREATE INDEX IF NOT EXISTS idx_document_versions_doc
+          ON document_versions(document_id, version_number DESC);
+
+        CREATE TABLE IF NOT EXISTS document_sessions (
+          id              TEXT PRIMARY KEY,
+          document_id     TEXT NOT NULL,
+          base_version_id TEXT NOT NULL,
+          mode            TEXT NOT NULL DEFAULT 'read',
+          dirty           INTEGER NOT NULL DEFAULT 0,
+          created_at      INTEGER NOT NULL,
+          updated_at      INTEGER NOT NULL,
+          closed_at       INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_document_sessions_doc
+          ON document_sessions(document_id, closed_at);
+      `);
+    },
+  },
+  {
+    version: 32,
+    up(db) {
+      ensureColumn(db, 'document_sessions', 'initial_version_id', 'TEXT');
+      ensureColumn(db, 'document_sessions', 'history_cursor', 'INTEGER NOT NULL DEFAULT 0');
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS document_session_history (
+          id             TEXT PRIMARY KEY,
+          session_id     TEXT NOT NULL,
+          seq            INTEGER NOT NULL,
+          content_hash   TEXT NOT NULL,
+          bytes          INTEGER NOT NULL,
+          snapshot_path  TEXT,
+          created_at     INTEGER NOT NULL,
+          UNIQUE(session_id, seq)
+        );
+        CREATE INDEX IF NOT EXISTS idx_document_session_history_session
+          ON document_session_history(session_id, seq);
+
+        CREATE TABLE IF NOT EXISTS document_save_receipts (
+          id             TEXT PRIMARY KEY,
+          session_id     TEXT NOT NULL,
+          document_id    TEXT NOT NULL,
+          version_id     TEXT NOT NULL,
+          content_hash   TEXT NOT NULL,
+          bytes          INTEGER NOT NULL,
+          status         TEXT NOT NULL,
+          created_at     INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_document_save_receipts_doc
+          ON document_save_receipts(document_id, created_at DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

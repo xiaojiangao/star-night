@@ -26,6 +26,7 @@ import {
 import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
+import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -2762,6 +2763,188 @@ function handleTrace(url, res) {
   }
 }
 
+function documentErrorToHttp(err) {
+  if (!(err instanceof DocumentError)) return err;
+  const map = {
+    DOCUMENT_NOT_FOUND: 404,
+    SESSION_NOT_FOUND: 404,
+    VERSION_NOT_FOUND: 404,
+    DOCUMENT_READ_ONLY: 403,
+    SYMLINK_DOCUMENT: 403,
+    PATH_OUTSIDE_WORKSPACE: 403,
+    ABSOLUTE_PATH: 400,
+    BAD_PATH: 400,
+    NOT_A_FILE: 400,
+    DOCUMENT_TOO_LARGE: 413,
+    SNAPSHOT_TOO_LARGE: 413,
+    SESSION_STALE: 409,
+    VERSION_CONFLICT: 409,
+    EXTERNAL_CHANGE: 409,
+    UNDO_EMPTY: 409,
+    REDO_EMPTY: 409,
+    UNDO_UNAVAILABLE: 409,
+    SAVE_FAILED: 500,
+    SAVE_RECOVERY_FAILED: 500,
+    PATH_IN_USE: 409,
+    REBIND_CONTENT_MISMATCH: 409,
+    SESSION_CLOSED: 409,
+  };
+  return new HttpError(map[err.code] ?? 422, err.message);
+}
+
+function documentServiceFor(root, project) {
+  return createDocumentService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
+}
+
+async function handleDocumentOpen(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const relPath = body.file ?? body.path ?? url.searchParams.get('file');
+  const mode = body.mode === 'edit' ? 'edit' : 'read';
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(() => documentServiceFor(root, project).open({ relPath, mode }));
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentSave(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => documentServiceFor(root, project).save({
+        sessionId: body.sessionId,
+        content: body.content,
+        expectedVersionId: body.expectedVersionId ?? null,
+        expectedHash: body.expectedHash ?? null,
+      }),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentUndo(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => documentServiceFor(root, project).undo(body.sessionId),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentRedo(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => documentServiceFor(root, project).redo(body.sessionId),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleDocumentRead(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const sessionId = url.searchParams.get('sessionId');
+  const project = projects.acquire(root);
+  try {
+    const result = documentServiceFor(root, project).read(sessionId);
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleDocumentVersions(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const documentId = url.searchParams.get('documentId');
+  const project = projects.acquire(root);
+  try {
+    const versions = documentServiceFor(root, project).versions(documentId);
+    return sendJson(res, 200, { root, documentId, versions });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentSnapshot(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const version = await project.writes.interactive(
+      () => documentServiceFor(root, project).snapshot(body.sessionId),
+    );
+    return sendJson(res, 200, { root, version });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentClose(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => documentServiceFor(root, project).close(body.sessionId),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleDocumentRebind(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const document = await project.writes.interactive(
+      () => documentServiceFor(root, project).rebindPath(body.documentId, body.file),
+    );
+    return sendJson(res, 200, { root, document });
+  } catch (err) {
+    throw documentErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleFile(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const relPath = url.searchParams.get('file');
@@ -3078,6 +3261,33 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/file') {
     return handleFile(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/open') {
+    return handleDocumentOpen(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/save') {
+    return handleDocumentSave(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/undo') {
+    return handleDocumentUndo(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/redo') {
+    return handleDocumentRedo(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/documents/read') {
+    return handleDocumentRead(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/documents/versions') {
+    return handleDocumentVersions(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/snapshot') {
+    return handleDocumentSnapshot(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/close') {
+    return handleDocumentClose(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/rebind') {
+    return handleDocumentRebind(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/providers') {
     return sendJson(res, 200, {

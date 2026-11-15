@@ -16,6 +16,8 @@ All notable changes to StartNight are documented in this file.
 - 跨设备同步包、局域网直连、所有权 lease 与设备交接。
 - Docking（通用 HTTP 工具 / Agent）、受控自进化、任务、待办、提醒、审计与 Kill switch。
 - 数据库备份 / 校验 / 恢复到新目录；恢复失败与迁移失败自动回滚。
+- Document Core（M1）：稳定 documentId、文档版本号与内容 Hash 分离、DocumentSession、内容寻址快照、路径改绑、工作区权限与 `documents/*` API。
+- 文本编辑核心（M2）：保留 UTF-8 BOM/UTF-16、CRLF/LF、末尾换行；乐观版本校验、外部修改拒绝、temp+fsync+原子替换保存、会话内撤销/重做；尚无编辑器 UI/Diff/AI 提案。
 - 产品方向更新为 Personal AI Workspace / 万能 AI Agent 工作台；新增 `docs/PRODUCT_VISION.md`，重写 PRD/TECH_DESIGN 的定位、能力盘点与 Workspace Document Model/EditorAdapter/AI 编辑协议设计；明确当前代码尚无编辑/版本闭环。
 - 独立文件发现：文件枚举、存在性、路径、格式、索引状态；未索引格式不再消失。
 - 指定文件直接读取当前原文件；DOC/DOCX 明确标注不支持解析。
