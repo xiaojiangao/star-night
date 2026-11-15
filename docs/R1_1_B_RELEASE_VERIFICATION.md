@@ -1,0 +1,78 @@
+# R1.1-B 发布验证记录
+
+> 日期：2026-11-15  
+> 范围：干净环境、覆盖升级、自动更新、证书信任  
+> 结论：**No-Go with blockers**。本机安装/卸载与签名验证通过，但干净环境、真正升级、自动更新、跨机器信任仍未通过。  
+> 原始证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\`
+
+## 环境
+
+- Windows 11 Pro 10.0.26200 x64
+- Node v24.14.0
+- Electron 45.3.2 / electron-builder 26.18.0
+- Release candidate:
+  - portable: `5249CECD7F175745F1C6C3F15F7B21665A114D9041FC9B58AA87C47F79965F9E`
+  - setup: `EF016565163FB369CC9D679C7F3656627E8F9971AC4DE31C46E90F5214271DF2`
+- 证书指纹：`796A6788B504519270B1D980F6616C53320395B9`
+
+## B1：干净 Windows 环境
+
+| 项 | 内容 |
+|---|---|
+| 环境 | 当前开发机，不是干净 VM |
+| 操作 | 检查 Windows Sandbox / Hyper-V 可用性 |
+| 预期 | 独立干净 Windows，无 Node/Python，首次安装、启动、数据初始化、卸载 |
+| 实际 | Windows Sandbox `Containers-DisposableClientVM` = Disabled；Hyper-V enabled 但无 VM/ISO |
+| 结果 | **BLOCKED** |
+| 证据 | 本文件；未执行干净环境安装 |
+
+不能用本机安装替代。
+
+## B2：覆盖升级
+
+| 项 | 内容 |
+|---|---|
+| 操作 | 同一 RC setup 静默安装到 `D:\StartNightRC`，再重复安装一次 |
+| 实际 | 首次 EXIT=0；重复安装 EXIT=0；安装后 exe `Valid`、版本 0.1.0；随后静默卸载 EXIT=0，应用移除 |
+| 结果 | **PARTIAL** |
+| 说明 | 这是同版本覆盖安装，不是旧版→RC 的真实升级；未验证 schema 迁移、配置文件、索引、数据库、降级安装 |
+
+真实升级需要旧版本 artifact 和干净环境，仍 BLOCKED。
+
+## B3：自动更新
+
+| 项 | 内容 |
+|---|---|
+| 当前能力 | 只有 `src/core/update-verifier.js` 与 CLI `update-verify`：SHA-256、Authenticode、指纹、拒绝不可信包 |
+| 缺失 | 更新检查、下载、进度、静默安装、安装失败回滚、应用启动失败回滚 |
+| 预期 | 下载→hash→签名→指纹→安装→失败恢复旧版本；不覆盖用户数据库 |
+| 实际 | 未实现自动更新；不能执行端到端验收 |
+| 结果 | **FAIL / BLOCKED** |
+
+已通过的部分：合法 setup 通过校验；篡改包、错误指纹、未签名/不可信包被拒绝（`tests/update-verifier.test.mjs`）。这不等于自动更新通过。
+
+## B4：证书信任与轮换
+
+| 项 | 内容 |
+|---|---|
+| 本机签名 | `verify-release.ps1` → `ALL_ARTIFACTS_VERIFIED` |
+| 本机 TrustLocal | 当前证书已导入；`Get-AuthenticodeSignature` = Valid |
+| 未受信环境 | 未执行；未验证陌生机器导入前安装器提示 |
+| 其他机器 | 无第二台机器，BLOCKED |
+| 证书轮换 | 未实现新/旧指纹切换与旧证书失效提示，BLOCKED |
+| 结果 | **LOCAL PASS / CROSS-MACHINE BLOCKED** |
+
+## 判定
+
+- B1：BLOCKED
+- B2：PARTIAL（同版本覆盖安装通过；真实升级未验证）
+- B3：FAIL/BLOCKED
+- B4：本机 PASS；跨机器与轮换 BLOCKED
+- **v0.1：No-Go**，不得签字。
+
+## 下一批
+
+1. 提供干净 Windows VM/机器（或启用 Sandbox），完成 B1。
+2. 构建旧版本→当前 RC 的真实升级路径，验证数据/索引/配置保留，B2。
+3. 实现自动更新下载/校验/安装/回滚；回滚只恢复应用版本，不动用户数据库，B3。
+4. 第二台机器导入 CER，验证首次信任、未信任行为、证书轮换，B4。

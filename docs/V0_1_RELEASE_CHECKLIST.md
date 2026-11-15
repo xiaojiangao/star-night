@@ -107,6 +107,8 @@ npm run test:files
 
 ## 4. 发布工程门禁（当前未通过）
 
+> 详细执行记录：`docs/R1_1_B_RELEASE_VERIFICATION.md`（B1 BLOCKED / B2 PARTIAL / B3 FAIL / B4 本机 PASS，跨机器 BLOCKED）。
+
 | 检查项 | 状态 | 验收标准 / 证据 |
 |---|---|---|
 | 便携版构建 | ✅ | `npm run dist` |
@@ -118,8 +120,8 @@ npm run test:files
 | 证书更新流程 | ⬜ | 新旧指纹切换有提示；旧指纹不静默接受 |
 | 更新包签名验证 | ✅ | 真实签名 setup 通过；篡改/错误指纹拒绝；`tests/update-verifier.test.mjs` |
 | 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
-| 安装包（NSIS/MSI） | 🟡 | RC 已构建；自定义目录 `D:\StartNightRC` 静默安装/卸载通过（签名 Valid）；干净虚拟机、覆盖升级未做 |
-| 自动更新 | ⬜ | 仅提供更新包校验 CLI；下载、静默安装与失败回滚未实现 |
+| 安装包（NSIS/MSI） | 🟡 | RC 已构建；`D:\StartNightRC` 安装→同版本覆盖→卸载均通过（签名 Valid）；真实旧版升级、干净虚拟机未做 |
+| 自动更新 | ❌ | 仅提供更新包校验 CLI；下载、静默安装、启动失败回滚未实现 |
 | 版本信息 | ✅ | 应用、安装包、CHANGELOG 均为 0.1.0 |
 | 变更记录 | ✅ | `CHANGELOG.md` |
 | 构建产物 hash | ✅ | RC: portable `5249CECD…65F9E` / setup `EF016565…71DF2`；`R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |
