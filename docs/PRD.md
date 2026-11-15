@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 产品：**StartNight · Personal AI Workspace · 万能 AI Agent 工作台**  
-> 状态：方向确认；M1–M4 已完成文本编辑闭环，M5 Agent Tool Runtime 已完成设计、尚未实现。  
+> 状态：方向确认；M1–M4 已完成文本编辑闭环，M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仅设计。  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/TECH_DESIGN.md`、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/ACCEPTANCE_TESTS.md`
 
 ---
@@ -151,7 +151,7 @@ StartNight 是：
 | 文件版本历史 / Diff / 撤销 | 🟡 M1–M4 | 版本/快照/事务/编辑器撤销已落地；版本比较与恢复 UI 未实现 |
 | 外部程序修改检测（编辑会话） | 🟡 | 后端保存/Apply 拒绝静默覆盖；冲突选择/合并 UI 未实现 |
 | 多文件并排 / 布局保存 / 面板缩放 | 🟡/⛔ | 多标签与 active tab 已持久化；并排、缩放、面板布局未实现 |
-| Agent 工具调用（读写/搜索/文档/审批） | 🧪 M5 设计 | 契约/权限/协议/验收已定义，代码未实现 |
+| Agent 工具调用（读写/搜索/文档/审批） | 🟡 M5.1 Registry | `tool-registry.js`/`tool-schema.js`：定义/注册/版本/完整性检查；Runtime/Handler 未实现 |
 
 ### 3.2 AI 理解与记忆
 
@@ -180,7 +180,8 @@ StartNight 是：
 | 文件编辑工具 | 🟡 | M3/M4 有 Proposal/Review/Apply/Verify/Save；未注册为 Agent 工具 |
 | 长任务执行 / 恢复 | 🟡 | Job 队列存在；Agent 任务编排未接 |
 | 工作区文档操作 | 🟡 | DocumentService/EditService 已落地；Agent 只能通过 M5 Tool Runtime 接入（设计） |
-| Tool Registry / Tool Runtime | 🧪 M5 设计 | 定义、权限、协议、超时/幂等/审计/验收已设计，代码未实现 |
+| Tool Registry | ✅ M5.1 Batch A | `tool-registry.js`/`tool-schema.js`；注册/版本/启用/完整性检查；不执行工具 |
+| Tool Runtime | 🧪 M5.2 设计 | 权限、审批、超时/幂等、结果核验、Unknown Recovery、TOCTOU 未实现 |
 
 ### 3.4 多 Agent 协作
 
@@ -404,11 +405,11 @@ StartNight 是：
 - 同步、所有权、交接、局域网。
 - 备份、迁移回滚、NSIS 更新/回滚。
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
-- 验收：现有 283 项测试 + 真实环境门禁。
+- 验收：现有 295 项测试 + 真实环境门禁。
 
-#### F15 Agent Tool Runtime（🧪 M5 设计，未实现）
+#### F15 Agent Tool Runtime（🟡 M5.1 Registry 已实现；Runtime 未实现）
 
-- Tool Registry：名称/版本/schema/风险/副作用/capability/审批/幂等/超时/结果上限。
+- Tool Registry：名称/版本/schema/风险/副作用/capability/审批/幂等/超时/结果上限；M5.1 Batch A 已实现 `tool-registry.js`/`tool-schema.js`，不执行工具。
 - Tool Runtime：参数校验、权限与 scope、审批令牌、超时/取消、并发、幂等、结果标准化、业务结果核验、审计、Unknown Recovery、TOCTOU 重验。
 - 调用协议：`ToolCall` → `ToolResult`，原生 tool use 与 JSON fallback 归一化；多轮预算/终止；工具输出 `authority=data`。
 - 初始工具：`workspace.list`、`file.stat`、`file.read`、`file.search`、`knowledge.search`、`document.open/get_proposal/propose_edit/apply_edit/verify_edit/save`、`project.status`；`project.check` 仅在 M5.5 受控 profile 下可选。
@@ -659,7 +660,7 @@ StartNight 是：
 |---|---|---|
 | **M0 内核骨架** | 五内核 + 调度/同步 + 读写问闭环 | ARCH-01～06 等；当前已落地 |
 | **M0-A/B/C** | 产品化基线：索引、问答、引用、任务、安全、发布 | 当前仓库 |
-| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 283 测试不回归；文档/版本/并发测试通过 |
+| **新 v0.1（M1–M4）** | 文件工作空间 + 文本编辑 + AI 编辑提案/Diff + 版本/撤销 + 保存验证 | 编辑闭环真实可用；现有 295 测试不回归；文档/版本/并发测试通过 |
 | **M5 Agent Tool Runtime** | Tool Registry/Runtime + 受控 tool-calling + 权限/审批/审计 + 真实 Java 迁移任务 | M5-01～24；真实项目、真实模型、真实文件；Save 必须用户确认 |
 | **v0.2** | 项目记忆 + 多文件协作 + 后台任务 | 跨会话记忆、多文件提案、任务恢复 |
 | **M6 Task Workspace** | 任务工作空间 + Handoff + 接手 | TW-01～20 |
@@ -691,7 +692,7 @@ StartNight 是：
 
 | 域 | 现有验收 | 新 v0.1 新增 |
 |---|---|---|
-| 架构 | ARCH-01～10，283 项测试 | Workspace Document Model 边界 lint |
+| 架构 | ARCH-01～10，295 项测试 | Workspace Document Model 边界 lint |
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |

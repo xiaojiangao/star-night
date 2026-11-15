@@ -37,6 +37,13 @@ const RULES = [
     message: 'ARCH-10：内核不得依赖可选插件；插件只能通过受控入口接入。',
   },
   {
+    name: 'tool-registry-no-io',
+    pattern: /(?:from\s+['"]node:(?:fs|sqlite)['"]|from\s+['"][^'"]*(?:tool-gateway|document-service|edit-service|provider|runtime)\.js['"])/,
+    allow: [],
+    scope: (rel) => rel === 'src/core/tool-registry.js' || rel === 'src/core/tool-schema.js',
+    message: 'M5.1 Registry/Schema 只能定义与校验，不得直接读写文件、数据库、Provider 或 Runtime。',
+  },
+  {
     name: 'browser-no-node-core',
     pattern: /from\s+['"][^'"]*core\/(?:db|indexer|provider|runtime|tool-gateway)\.js['"]/,
     scope: (rel) => rel.startsWith('renderer/') || rel.startsWith('src/web/'),

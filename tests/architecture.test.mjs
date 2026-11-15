@@ -56,4 +56,14 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     }],
     '绕过 MemoryService 的写入必须被拒绝',
   );
+
+  assert.deepEqual(
+    lintSource('src/core/tool-registry.js', "import { readFileSync } from 'node:fs';\n"),
+    [{
+      rule: 'tool-registry-no-io',
+      file: 'src/core/tool-registry.js',
+      message: 'M5.1 Registry/Schema 只能定义与校验，不得直接读写文件、数据库、Provider 或 Runtime。',
+    }],
+    'Registry 不能获得文件/数据库/Provider 能力',
+  );
 });

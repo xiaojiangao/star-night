@@ -1,7 +1,7 @@
 # M5 Agent Tool Runtime 设计（新 v0.1）
 
 > 版本：v0.2 设计补丁 · 2026-11-16  
-> 状态：**设计，未实现**。本轮只补设计契约、权限语义、恢复协议与验收，不实现工具代码。  
+> 状态：**v0.2 设计补丁 + M5.1 Tool Registry 已实现；M5.2 Tool Runtime 未实现**。  
 > 前置基线：M1 Document Core、M2 文本保存、M3 AI 编辑事务、M4 文本编辑工作区  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/TECH_DESIGN.md`、`docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`、`docs/ACCEPTANCE_TESTS.md`
 
@@ -1187,7 +1187,7 @@ Migration Work Package
 
 | 子阶段 | 交付 | 完成标准 |
 |---|---|---|
-| M5.1 Tool Registry | 工具定义/版本/schema/capability/风险 | registry 校验；未知工具拒绝 |
+| M5.1 Tool Registry（✅ Batch A） | 工具定义/版本/schema/capability/风险 | registry 校验；未知工具拒绝；handler 不执行 |
 | M5.2 Tool Execution Runtime | 校验/权限/审批/超时/取消/幂等/审计/结果标准化/结果核验/TOCTOU/unknown 对账 | 单元/集成测试通过；Save 崩溃对账通过；不得虚假成功 |
 | M5.3 Agent Tool Calling | 原生/JSON tool call 适配、多轮循环、预算 | Mock/真实模型工具循环通过 |
 | M5.4 安全与权限 | capability/scope/审批/路径/L3/审计 | 越权/过期令牌/重复执行全部拒绝 |
@@ -1329,12 +1329,13 @@ Migration Work Package
 
 ## 14. 当前状态
 
-- 本文件：**v0.2 设计补丁，未实现**。
-- 本轮只修订设计：双授权、Unknown Recovery、TOCTOU、结果核验、多文件 Partial、内容信任隔离；**未写 M5 代码**。
-- 当前 M4 文本编辑闭环可作为 M5 工具的后端基础。
-- AgentRuntime 当前没有工具循环；ToolGateway 有读/写/网络核心但未注册为 Agent 工具。
-- 未创建 Tool Registry、Tool Runtime、tool schemas 或 M5 测试。
-- 下一步：设计补丁评审通过后，先做 Batch A（M5.1 Registry），再做 Batch B/C（M5.2 Runtime）；M5.3 不提前。
+- 本文件：**v0.2 设计补丁 + Batch A（M5.1 Registry）已实现**；M5.2 Runtime 未实现。
+- 设计补丁包含：双授权、Unknown Recovery、TOCTOU、结果核验、多文件 Partial、内容信任隔离。
+- 已实现 `src/core/tool-schema.js`：最小 JSON Schema 子集与值校验。
+- 已实现 `src/core/tool-registry.js`：ToolDefinition、注册/查询/枚举/版本、Capability/Handler 完整性、启用状态、未知工具拒绝、启动完整性检查；不执行 handler。
+- 测试：`tests/tool-schema.test.mjs`、`tests/tool-registry.test.mjs`；架构 lint 增加 `tool-registry-no-io`。
+- **未实现**：Tool Runtime、Provider tool calling、真实 Handler、Apply/Verify/Save 接入、审计、审批令牌、Unknown Recovery、TOCTOU 执行。
+- 下一步：Batch A 验收通过后做 Batch B（M5.2 Runtime 基础，只读），再做 Batch C（写操作安全）；M5.3 不提前。
 
 ---
 

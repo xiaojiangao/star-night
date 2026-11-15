@@ -83,7 +83,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     'M5-01',
     'M5-24',
     '真实 Java',
-    '设计补丁，未实现',
+    'v0.2 设计补丁 + Batch A',
+    '未实现**：Tool Runtime',
   ]) {
     assert.ok(m5.includes(s), `M5 设计缺少「${s}」`);
   }

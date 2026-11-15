@@ -74,6 +74,7 @@
     "test:update": "node --no-warnings --test tests/update-verifier.test.mjs tests/update-manifest-signature.test.mjs tests/update-service.test.mjs tests/update-transaction.test.mjs tests/update-installer.test.mjs tests/update-health.test.mjs tests/update-handoff.test.mjs tests/update-controller.test.mjs tests/file-lock.test.mjs",
     "test:documents": "node --no-warnings --test tests/document-core.test.mjs",
     "test:edits": "node --no-warnings --test tests/edit-service.test.mjs",
+    "test:tool-registry": "node --no-warnings --test tests/tool-schema.test.mjs tests/tool-registry.test.mjs",
     "test:m4": "node --no-warnings --test tests/m4-editor.test.mjs",
     "m4:ui": "node --no-warnings scripts/m4-ui-smoke.mjs",
     "test:files": "node --no-warnings --test tests/file-discovery.test.mjs tests/intent-router.test.mjs tests/file-intent-api.test.mjs tests/evidence-verification.test.mjs tests/router-002.test.mjs tests/router-004.test.mjs tests/router-005.test.mjs tests/router-006.test.mjs tests/router-007.test.mjs tests/project-history.test.mjs tests/conversation-flow.test.mjs",

@@ -234,7 +234,7 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 | **v0.4** | 跨项目知识网络 + 主动任务 + 自动化工作流 | 跨项目知识关联、调度、触发器 |
 | **长期** | 个人 AI 工作操作系统 | 统一桌面环境、可扩展能力生态 |
 
-> 当前仓库已从 Kernel First 的 M0 基线推进到 **M1–M4 文本编辑闭环**：打开、编辑、AI 提案、逐项审阅、独立验证、保存均有真实 UI/模型证据。**M5 Agent Tool Runtime 已完成契约设计、尚未实现**；Office 编辑、Task Workspace 仍后置。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
+> 当前仓库已从 Kernel First 的 M0 基线推进到 **M1–M4 文本编辑闭环**：打开、编辑、AI 提案、逐项审阅、独立验证、保存均有真实 UI/模型证据。**M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为设计**；Office 编辑、Task Workspace 仍后置。详见 PRD 能力盘点和 TECH_DESIGN 实现映射。
 
 ---
 

@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 283 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5 Agent Tool Runtime 已完成 §2.20 设计、尚未实现；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前基线已通过 295 项测试；新 v0.1 的 M1/M2 文档核心、M3 AI 编辑事务、M4 文本编辑/AI 审阅界面已实现；M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为 §2.20 设计；Task Workspace、Office/PDF/图片编辑仍由 §2.18 EDIT-01～15 / §2.19 分阶段验收。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -19,7 +19,7 @@
 | L4 E2E | 真实项目全流程 | 🟡 文本编辑 | M4 真实浏览器+Ollama 通过；M5 Java 迁移、Office、Electron 窗口级待实现 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 283 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5 Tool Runtime 仅完成设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 295 项自动化测试。文本/Markdown/JSON/XML/CSV/代码已经可编辑并通过 DocumentService 保存；**Document Core M1/M2、AI 编辑事务 M3、M4 编辑与 Diff 审阅界面已实现**；M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仍为设计；Task Workspace、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 / M5-01～24 为分阶段门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -382,15 +382,15 @@
 ### 2.20 M5 Agent Tool Runtime（设计，未实现）
 
 > 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §6.2/§6.3/§7.3/§9.4。  
-> 状态：🧪 设计（v0.2 补丁）；无 Tool Registry/Runtime/Agent tool-calling 代码与测试，以下不得在发布说明中宣称通过。  
+> 状态：M5.1 Batch A 已实现 Registry/Schema（M5-01 ✅、M5-03 ✅；M5-02/M5-04 部分覆盖，审计与 Runtime scope 未实现）；M5.2+ Tool Runtime、Handler、tool-calling 仍为 🧪 设计，不得在发布说明中宣称 M5 通过。  
 > 命名：这里的 M5 是“新 v0.1 Agent Tool Runtime”，不是历史 M5 受控自进化（EVO-01～06）。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| M5-01 | 工具注册 | 缺 schema/risk/sideEffect/requiredCapabilities/handler 拒绝注册；名称/版本稳定 | L2 | 🧪 |
-| M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | 🧪 |
-| M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | 🧪 |
-| M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | 🧪 |
+| M5-01 | 工具注册 | 缺 schema/risk/sideEffect/requiredCapabilities/handler 拒绝注册；名称/版本稳定 | L2 | ✅ Batch A |
+| M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | 🟡 拒绝已测；审计待 Runtime |
+| M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | ✅ Batch A |
+| M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | 🟡 定义不可变已测；Runtime scope 未实现 |
 | M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | 🧪 |
 | M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | 🧪 |
 | M5-07 | 提案工具 | `document.propose_edit` 只返回提案，不写用户文件、不创建写事务；`get_proposal` 只读且不能伪造 accepted | L2/L3 | 🧪 |

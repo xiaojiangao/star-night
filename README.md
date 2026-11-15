@@ -1,7 +1,7 @@
 # StartNight
 
 > **产品方向（2026-11-15）**：StartNight 定位为 **Personal AI Workspace · 万能 AI Agent 工作台**。统一工作台要覆盖“文件 → 记忆 → Agent → 任务”，并支持“打开 → 理解 → 修改 → 验证 → 保存”的编辑闭环。产品愿景见 [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md)，需求见 [`docs/PRD.md`](docs/PRD.md)，技术设计见 [`docs/TECH_DESIGN.md`](docs/TECH_DESIGN.md)。  
-> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；**M5 Agent Tool Runtime 已完成设计、尚未实现**（[`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`](docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md)）；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
+> **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；**M5.1 Tool Registry 已实现，M5.2 Tool Runtime 仅设计**（[`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`](docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md)）；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
 
 本地优先、证据优先、模型无关、可扩展、用户掌控的 AI 工作台。以文件为工作落点，以证据链为信任层，以 Agent 与任务队列为执行层；AI 修改必须可预览、可审批、可撤销、可恢复。
 
@@ -283,8 +283,9 @@ open prototype/index.html
 ## 测试与验收
 
 ```bash
-npm test              # 全部自动化检查（当前基线 283 项；以实际输出为准）
+npm test              # 全部自动化检查（当前基线 295 项；以实际输出为准）
 npm run test:docs     # 只跑文档契约
+npm run test:tool-registry # M5.1 Tool Registry / JSON Schema 最小子集
 npm run test:prototype
 npm run test:core     # 分块、FTS、引用、验证、增量索引
 npm run test:contracts # ToolGateway / ContextManager / ModelRouter / KnowledgeService / MessageBus / verify_spec
