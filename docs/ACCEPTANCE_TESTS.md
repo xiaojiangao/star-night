@@ -1,6 +1,6 @@
 # StartNight 验收测试计划
 
-> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前只读基线已通过 272 项测试；新 v0.1 的文档编辑/版本闭环由 §2.18 EDIT-01～15 定义，**尚未实现**。
+> **状态（2026-11-15）**：验收表 ✅ 表示测试覆盖范围内通过，不替代真实模型 / 真实数据 / 安装升级的独立验收。当前只读基线已通过 273 项测试；新 v0.1 的文档编辑/版本闭环由 §2.18 EDIT-01～15 定义，**尚未实现**。
 
 > 目的：把「需求写了」变成「能证明达到要求」。
 >
@@ -19,7 +19,7 @@
 | L4 E2E | 真实项目全流程 | ⬜ 待实现 | 需要打包后的应用 |
 | L5 质量与安全 | 引用准确率 / 注入 / 并发压测 | ⬜ 待实现 | 需要固定语料与混沌测试 |
 
-**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 272 项自动化测试。文件预览仍为只读；**Workspace Document Model 的 M1 核心（身份/版本/会话/快照/API）已实现**；文档编辑、保存、Diff、撤销、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 为待实现门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
+**重要声明**：当前仓库包含设计文档、静态原型，以及 **M0 产品化基线**（`src/` + `renderer/`：SQLite FTS5、Node 24、React 19、Electron、ToolGateway、Kernel 五内核、单 Agent、多 Agent 后端、任务、同步、备份与 NSIS 更新）。已跑通「打开项目 → 后台索引 → 提问 → 带引用回答 → 验证 → Trace」垂直切片，并通过 273 项自动化测试。文件预览仍为只读；**Workspace Document Model 的 M1 核心（身份/版本/会话/快照/API）已实现**；文档编辑、保存、Diff、撤销、Office/PDF/图片编辑尚未实现，对应 EDIT-01～15 为待实现门禁。多人协作与通讯中枢仍是预留设计。下表中标为 🟡/⬜/⚪ 的条目是验收用例或预留项，不是已通过项。
 
 ## 1. 测试分层与门禁
 
@@ -358,6 +358,26 @@
 - 不允许 Agent 直接改文件后再说“已验证”；验证必须独立执行。
 - 不允许无版本、无审批、无 diff 的自动批量覆盖。
 - 编辑器供应商/许可证未确认前，Office 编辑保持 ⛔，不得用“预览”冒充“编辑”。
+
+### 2.19 Task Workspace & Handoff（设计，未实现）
+
+> 完整用例、协议、数据模型见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md` §15。  
+> 状态：⛔ 设计，M4/M5/M6 分阶段实现；当前不得在发布说明中宣称可用。
+
+| ID | 需求 | 验收标准 | 层 | 状态 |
+|---|---|---|---|---|
+| TW-01 | 任务工作空间 | `.startnight/tasks/<taskId>/` 含 task.json/PLAN/QUESTIONS/DECISIONS/PROGRESS/EVIDENCE/RESULT/artifacts/handoffs；DB 与目录一致 | L2/L3 | ⛔ |
+| TW-02 | 过程文件版本 | 用户/Agent 编辑生成新版本/hash/事件；旧版本可恢复；不静默覆盖 | L2/L3 | ⛔ |
+| TW-03 | 三层状态 | Task/WorkPackage/Agent 状态分离；Task running 与 WorkPackage blocked 可共存 | L2/L3 | ⛔ |
+| TW-04 | Handoff 完整 | 缺 evidenceRefs/unresolvedQuestions/sourceVersions/constraints 拒绝接受 | L3 | ⛔ |
+| TW-05 | Handoff 幂等 | delivered→accepted 幂等；重复 accept 不重复执行；不接受旧 Agent 写权 | L3 | ⛔ |
+| TW-06 | Handoff 退回 | 缺证据/版本过期可退回并带原因；工作包回 pending/blocked | L3/L4 | ⛔ |
+| TW-07 | 任务接手 | 新 Agent/用户读取 ContextPacket 接手；旧 lease/fencing 失效 | L3/L5 | ⛔ |
+| TW-08 | 用户介入 | 编辑 PLAN/QUESTIONS/DECISIONS 生成版本/事件；stale 工作包重新调度 | L3/L4 | ⛔ |
+| TW-09 | 崩溃恢复 | 重启后 Task/WorkPackage/Handoff 恢复；无伪造完成 | L3/L5 | ⛔ |
+| TW-10 | 安全隔离 | 任务目录路径/symlink 拒绝；敏感信息不写入；Markdown 不执行脚本；L3 零出站 | L3/L5 | ⛔ |
+| TW-11 | 导出/导入 | task.json + MD + artifacts 可导出；导入校验 hash/版本 | L3 | ⛔ |
+| TW-12 | handoff 投影 | `handoffs/*.md` 与 DB 包一致；直接编辑被拒或生成新包 | L2/L3 | ⛔ |
 
 ## 3. 测试数据
 

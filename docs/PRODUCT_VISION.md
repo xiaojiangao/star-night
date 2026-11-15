@@ -83,6 +83,18 @@ StartNight 不追求“功能最多的聊天框”，也不追求“一键生成
 - 任务完成前必须进入验证；没有证据只能标记 partial。
 
 ### 3.6 工具与扩展
+### 3.7 跨系统基础设施：Task Workspace & Handoff
+
+复杂任务需要一个可持久化、可查看、可编辑、可移交的 **Task Workspace**：
+
+- 计划、问题、决策、进度、证据、结果、artifacts 和 handoffs 都存在任务工作空间；
+- 数据库负责任务/工作包/交接状态，Markdown 负责人和 Agent 可读；
+- Agent 交接的是工作包、证据、未解决问题和源文件版本，不是聊天历史；
+- 用户可以修改计划、回答问题、接手任务，系统重新评估受影响工作包；
+- 任务可暂停、恢复、换 Agent 或由用户自己接手。
+
+Task Workspace 是「任务中心」与「多 Agent 协作」之间的桥梁，不是 Agent 私有上下文，也不是日志目录。详细设计见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`。
+
 
 - 本地工具、外部 API、Docking、Provider、插件。
 - 最小权限、能力令牌、审批、沙箱、审计。
@@ -277,8 +289,8 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 | 文件工作空间 | 项目打开、文件树、多标签预览、搜索、索引；TXT/MD/代码/CSV/TSV/XLSX/PDF 只读 | ✅ 基础可用；编辑缺失 |
 | AI 理解与记忆 | 项目 RAG、引用、claim 核验、项目记忆、澄清、会话 | ✅ 大部分可用；Global Memory 未做 |
 | Agent Runtime | 单 Agent、角色、流式、停止、恢复、Trace；多 Agent 后端 | 🟡 后端可用，编辑/规划闭环不足 |
-| 多 Agent 协作 | Supervisor + Researcher + Reviewer 后端 | 🟡 无 UI，未接编辑 |
-| 任务中心 | 索引任务、Jobs、暂停/恢复/重试、待办/提醒 | ✅ 基础可用；长 Agent 任务编排不足 |
+| 多 Agent 协作 | Supervisor + Researcher + Reviewer 后端 | 🟡 无 UI，未接编辑、无 Task Workspace/Handoff |
+| 任务中心 | 索引任务、Jobs、暂停/恢复/重试、待办/提醒 | ✅ 基础可用；Task Workspace/接手未实现 |
 | 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking | 🟡 写文件核心存在，无编辑 UI/API；无 MCP |
 | 文档编辑 | — | ⛔ 尚未实现 |
 | 版本/撤销/冲突 | 知识库版本、同步版本、备份；文档版本无 | ⛔ 文档版本闭环缺失 |

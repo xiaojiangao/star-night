@@ -200,6 +200,7 @@ StartNight 是：
 | 待办 / 提醒 / 通知 | ✅ | TodoService + UI |
 | 验证后完成 | ✅ | Job `verifying` 门禁 |
 | 长 Agent 任务模板 | 🟡 | 部分任务类型；通用 Agent 任务未闭环 |
+| Task Workspace / Handoff / 接手 | ⛔ | 仅设计；无表、服务、UI |
 | 任务产物编辑/交付 | ⛔ | 无文档编辑产物 |
 
 ### 3.6 工具与扩展
@@ -265,6 +266,20 @@ StartNight 是：
 **现状：⛔ 编辑与版本链路未实现；只读预览与问答可用。**
 
 ### 4.4 闭环 D：多文件 Agent 任务
+### 4.5 闭环 E：复杂任务工作空间与接手
+
+复杂任务（跨文件分析、文档修改、代码审查）不应只留下聊天记录：
+
+1. Supervisor 创建 Task Workspace，写 PLAN/QUESTIONS/PROGRESS。
+2. Researcher 按工作包执行，产出结论、证据和 handoff。
+3. Reviewer 独立验证，可退回工作包。
+4. 用户可直接编辑 PLAN/QUESTIONS/DECISIONS；系统版本化并标记受影响工作包 stale。
+5. 关闭应用后，Task/WorkPackage/Handoff 可恢复。
+6. 新 Agent 或用户读取工作空间和最新 handoff 接手，不需要重读全部聊天。
+7. 最终 RESULT/artifacts 经 Verifier 验证后交付。
+
+**现状：⛔ Task Workspace、Handoff Protocol、任务接手均未实现；设计见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`。**
+
 
 例：
 
@@ -367,12 +382,21 @@ StartNight 是：
 - MCP/A2A/插件后续。
 - 验收：越权拒绝；审批令牌绑定参数；无静默外发。
 
-#### F13 同步、交接、安全与发布（✅/🟡）
+#### F13 Task Workspace 与 Handoff（⛔ 设计）
+
+- 复杂任务有独立 `.startnight/tasks/<taskId>/` 工作空间；
+- Task / WorkPackage / Agent 三层状态分离；
+- 标准 handoff 包含结论、证据、未解决问题、artifacts、约束、sourceVersions；
+- 用户可编辑 PLAN/QUESTIONS/DECISIONS，系统版本化并重新评估；
+- 任务可暂停、恢复、换 Agent 或用户接手；
+- 验收见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md` §15。
+
+#### F14 同步、交接、安全与发布（✅/🟡）
 
 - 同步、所有权、交接、局域网。
 - 备份、迁移回滚、NSIS 更新/回滚。
 - 干净机器、跨机器信任、证书轮换仍 BLOCKED。
-- 验收：现有 272 项测试 + 真实环境门禁。
+- 验收：现有 273 项测试 + 真实环境门禁。
 
 ---
 
@@ -514,6 +538,17 @@ StartNight 是：
 - 草稿版本与发送幂等分离；账号可撤销。
 - 不进入 v0.1 门禁；详细设计见 KERNEL_ARCHITECTURE_V1.4。
 
+### 6.18 Task Workspace 与 Agent 交接
+
+- 任务工作空间是任务公共事实来源，不是 Agent 私有上下文/日志目录。
+- 过程文件：PLAN、QUESTIONS、DECISIONS、PROGRESS、EVIDENCE、RESULT、artifacts、handoffs。
+- DB 负责状态/事件/版本/交接；Markdown 负责可读、可编辑、可审阅。
+- Agent 交接必须带 evidenceRefs、unresolvedQuestions、sourceVersions、constraints、nextActions。
+- 交接状态：proposed → delivered → accepted；可 returned/rejected/expired/superseded。
+- 用户直接编辑计划/问题/决策会产生新版本、事件和 stale 工作包；不静默覆盖。
+- 任务可恢复、换 Agent 或用户接手；旧 Agent 的 lease/fencing 失效。
+- 详细数据模型、服务边界、协议与验收见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`。
+
 ### 6.17 文档版本与外部修改
 
 - 每次保存生成版本记录（内容 hash、时间、编辑事务、来源）。
@@ -629,7 +664,7 @@ StartNight 是：
 
 | 域 | 现有验收 | 新 v0.1 新增 |
 |---|---|---|
-| 架构 | ARCH-01～10，272 项测试 | Workspace Document Model 边界 lint |
+| 架构 | ARCH-01～10，273 项测试 | Workspace Document Model 边界 lint |
 | 文件 | FILE-001、ROUTER-002～007 | 打开/编辑/保存/版本/冲突 |
 | AI | CORE、M1、M2、M3 | AI 编辑提案、Diff、逐项接受 |
 | 任务 | CORE-05、STATE-02/03 | 编辑任务、保存恢复、崩溃恢复 |

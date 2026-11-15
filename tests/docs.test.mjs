@@ -10,6 +10,7 @@ const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 const REQUIRED_DOCS = [
   'README.md',
   'docs/PRODUCT_VISION.md',
+  'docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
@@ -58,6 +59,36 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   for (const s of ['Workspace Document Model', 'DocumentService', 'EditorAdapter', 'EditProposal', 'document_versions', 'edit_transactions', '任何应用写入必须带']) {
     assert.ok(tech.includes(s), `TECH_DESIGN 缺少编辑设计「${s}」`);
+  }
+});
+
+test('Task Workspace 与 Agent Handoff 设计覆盖数据/协议/接手/阶段', () => {
+  const doc = read('docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md');
+  const required = [
+    'Task Workspace',
+    'Agent 交接的是工作，不是对话',
+    'PLAN.md',
+    'QUESTIONS.md',
+    'DECISIONS.md',
+    'PROGRESS.md',
+    'EVIDENCE.md',
+    'RESULT.md',
+    'handoffs/',
+    'task_work_packages',
+    'task_handoffs',
+    'evidenceRefs',
+    'unresolvedQuestions',
+    'sourceVersions',
+    'TaskOrchestrator',
+    'TaskWorkspaceService',
+    'Verifier',
+    '任务可以被重新接手',
+    'TW-01',
+    'TW-20',
+    '⛔ 设计',
+  ];
+  for (const s of required) {
+    assert.ok(doc.includes(s), `Task Workspace 设计缺少「${s}」`);
   }
 });
 

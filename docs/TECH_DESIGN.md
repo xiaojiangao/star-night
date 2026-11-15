@@ -21,7 +21,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 272 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 273 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -341,6 +341,30 @@ instruction
 - 多 Agent：同一文档的提案按版本串行；Reviewer 通过后才允许保存。
 
 ---
+
+### 2.8 Task Workspace & Handoff（设计）
+
+复杂任务使用独立的 Task Workspace（`.startnight/tasks/<taskId>/`）保存过程事实：
+
+```text
+Task
+  ├── TaskWorkspace: PLAN / QUESTIONS / DECISIONS / PROGRESS / EVIDENCE / RESULT
+  ├── work packages（pending → assigned → running → review → completed）
+  ├── handoffs（proposed → delivered → accepted / returned / rejected）
+  └── artifacts / attachments
+```
+
+边界：
+
+- **TaskOrchestrator** 调度；**AgentRuntime** 执行；**TaskWorkspaceService** 持久化；
+- **HandoffService** 负责交接包、接受/退回、sourceVersions 校验；
+- **Verifier** 独立验证结论、证据、artifacts 和完成门禁；
+- Task Workspace 不复制 Agent 聊天、不替代 Memory、不直接写用户文件；
+- Agent 只接收 `TaskContextPacket`（目标、工作包、依赖 handoff、证据、问题、决策、版本、能力），不接收完整会话。
+
+数据库负责状态/事件/版本/交接；Markdown 负责可读、可编辑、可审阅。用户编辑 PLAN/QUESTIONS/DECISIONS 产生新版本与 stale 工作包；handoffs 是只读投影，退回/新交接生成新包。
+
+完整数据模型、服务接口、Handoff JSON、状态机、任务接手和 TW-01～20 验收见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`。实现阶段：M3 预留 `taskId`；M4 工作空间 UI；M5 Agent 自动事件与 handoff；M6 TaskWorkspaceService/恢复/接手。
 
 ## 3. 数据模型
 
@@ -2483,6 +2507,9 @@ interface Capability {
 | **新 v0.1-C：版本与并发** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply、冲突 UI、崩溃恢复 |
 | **新 v0.1-D：验证闭环** | 编辑后独立验证、代码测试/格式检查、保存门禁、编辑任务入 Job、Trace/审计 |
 | **v0.2** | 项目记忆跨会话、多文件提案、批处理任务、Office（DOCX）适配器、后台 Agent 任务 |
+| **v0.2 / M4** | Task Workspace UI：过程文件查看/编辑、工作包、交接摘要、接手入口 |
+| **v0.3 / M5** | Agent 自动产生 task events、标准 Handoff、Orchestrator 接工作包 |
+| **v0.4 / M6** | TaskWorkspaceService、任务恢复、跨 Agent 委派、导出/导入 |
 | **v0.3** | 多 Agent Operator/Reviewer 接编辑、MCP/外部工具、任务恢复、PPT/PDF/图片编辑 |
 | M1 | locator、划词与引用交互、会话状态机与流式、解析/分块/混合检索、claim-level 证据、项目记忆 v1、澄清机制 |
 | M2 | Supervisor + Researcher / Operator / Reviewer、角色注册、黑板、预算与仲裁、lane 调度、租约/背压、任务队列、同步文件夹、全量/项目同步 |
@@ -2526,7 +2553,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，272 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，273 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2572,6 +2599,7 @@ interface Capability {
 | 文件意图 / 消歧 / 会话指代 | ✅ | `intent-router.js`、`pending-disambiguation.js` |
 | 多 Agent 固定拓扑 | 🟡 后端 | `multi-agent.js`、`/api/agents/run`、无 UI |
 | 通用任务规划器 | ⛔ | 无 |
+| Task Workspace / Handoff / 任务接手 | ⛔ | 仅设计；见 `TASK_WORKSPACE_AND_HANDOFF_DESIGN.md` |
 | Agent 编辑工具 | ⛔ | 无 DocumentService 工具 |
 
 ### 14.4 任务 / 工具 / 扩展
@@ -2625,6 +2653,6 @@ interface Capability {
 3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
 4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 272 项测试不回归。
+6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 273 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。
