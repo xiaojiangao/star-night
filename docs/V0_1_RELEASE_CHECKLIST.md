@@ -96,7 +96,7 @@ npm run test:files
 | 检查项 | 状态 | 验收标准 / 证据 |
 |---|---|---|
 | 全新 Windows 安装 | ⬜ | 干净机器安装并打开项目 |
-| 覆盖升级 | ⬜ | 旧版本数据保留；schema 迁移成功 |
+| 覆盖升级 | 🟡 | 真实 NSIS 0.1.0（当前源码 baseline）→0.1.1 通过，数据保留；历史发布版→RC 未验证 |
 | 数据库备份 | ✅ | UI / API / CLI 入口；`VACUUM INTO` 一致快照 + manifest + SHA-256；`tests/backup.test.mjs` |
 | 数据库恢复 | ✅ | 恢复到新目录；规则 / 记忆 / 会话 / 任务 / 引用 / 索引完整；失败回滚；`tests/backup.test.mjs` |
 | 迁移失败回滚 | ✅ | 迁移前快照；失败自动恢复；`tests/backup.test.mjs` 构造 v28→v29 失败 |
@@ -107,7 +107,7 @@ npm run test:files
 
 ## 4. 发布工程门禁（当前未通过）
 
-> 详细执行记录：`docs/R1_1_B_RELEASE_VERIFICATION.md`（B1 BLOCKED / B2 PARTIAL / B3 PARTIAL / B4 本机 PASS，跨机器 BLOCKED）。
+> 详细执行记录：`docs/R1_1_B_RELEASE_VERIFICATION.md`、`docs/B3_NSIS_E2E_REPORT.md`（B1 BLOCKED / B2 PARTIAL / B3 本机 NSIS PASS、最终 BLOCKED / B4 本机 PASS，跨机器 BLOCKED）。
 
 | 检查项 | 状态 | 验收标准 / 证据 |
 |---|---|---|
@@ -121,7 +121,8 @@ npm run test:files
 | 更新包签名验证 | ✅ | 真实签名 setup 通过；篡改/错误指纹拒绝；`tests/update-verifier.test.mjs` |
 | 其他机器导入自签名证书 | ⬜ | 验证安装与更新均可完成 |
 | 安装包（NSIS/MSI） | 🟡 | RC 已构建；`D:\StartNightRC` 安装→同版本覆盖→卸载均通过（签名 Valid）；真实旧版升级、干净虚拟机未做 |
-| 自动更新 | 🟡 | B3.1–B3.5 核心已实现并测试：签名/防重放 manifest、下载校验、独立 Updater、应用目录备份、静默安装入口、健康检查、失败回滚、用户数据不动；本机真实 Electron smoke 通过；真实 NSIS/Authenticode 端到端、更新服务器、证书轮换未验收 |
+| 自动更新 | ✅ 本机 | 签名/防重放 manifest、下载校验、独立 Updater、真实 NSIS `/S /D=`、应用目录 + Windows 安装元数据备份/回滚、健康检查、卸载清理；故障注入通过；真实更新服务器、干净机器、重启、证书轮换未验收 |
+| 真实 NSIS 更新/回滚 | ✅ 本机 | 0.1.0→0.1.1 `COMMITTED`；坏健康→`ROLLBACK_VERIFIED`；注册表/快捷方式/卸载器签名一致；用户数据库保留；证据 `B3_NSIS_E2E_20261115/final2/` |
 | 版本信息 | ✅ | 应用、安装包、CHANGELOG 均为 0.1.0 |
 | 变更记录 | ✅ | `CHANGELOG.md` |
 | 构建产物 hash | ✅ | RC: portable `5249CECD…65F9E` / setup `EF016565…71DF2`；`R1_EVIDENCE_20261114/06_R1_1/B_release/release-manifest.json` |

@@ -378,17 +378,21 @@ INSTALLING / STARTING_NEW / HEALTH_CHECK
 | 应用回滚 | `UpdateInstaller._rollback()`：停止新版本、验证备份、恢复应用目录、启动旧版本并健康检查；旧版失败进入 `RECOVERY_REQUIRED` |
 | Schema 兼容 | `src/core/update-database.js` 读取 manifest `schemaCompatibility`；只读预检；不可逆/不可回读需显式确认且禁止自动应用回滚 |
 | Manifest 防重放 | sequence、publishedAt、expiresAt、minCurrentVersion、证书有效期；持久化最后接受 sequence/version；测试拒绝旧 sequence/降级/过期 |
+| Windows 安装状态 | `src/core/windows-install.js`：更新前快照 Uninstall 注册表全量值/默认值/快捷方式/卸载器签名；安装后校验 `DisplayVersion`/`DisplayName`/卸载入口/签名；回滚后逐项恢复并校验，不一致进入 `RECOVERY_REQUIRED` |
+| 更新/卸载竞争 | 更新前检测安装目录内的卸载程序进程，发现即拒绝；安装目录锁 + 元数据快照应对中途竞争 |
+| 可重复构建 | `scripts/build-signed-release.mjs`：固定 electronDist、lockfile、Node/Electron/electron-builder 版本；`BUILD.json` 记录 git clean、SHA-256、签名/时间戳 |
 | 主应用入口 | `desktop/main.js` 菜单「检查更新…」、下载校验、交接、退出；启动时恢复未完成事务、展示上次结果；安装目录锁阻止更新中启动 |
 | 更新服务器配置 | `%APPDATA%\StartNight\update-config.json` 或 `STARTNIGHT_UPDATE_*` 环境变量；未配置时不联网 |
 
 ## 12. 当前判定
 
 - B3.1/B3.2：代码与自动化完成；待真实更新服务器集成验证。
-- B3.3/B3.4/B3.5：核心代码完成；本机用真实 Electron unpacked 版本完成健康检查成功、健康失败回滚、用户数据库保留 smoke（安装器替换为模拟目录复制，不是 NSIS 端到端；unpacked 应用资源从工作区刷新，exe 来自现有打包，不是新签名发布候选）。
-- 仍未完成：NSIS setup + Authenticode 的真实安装替换、真实更新服务器/manifest 签名发布链、干净 Windows 虚拟机、证书轮换、跨机器首次信任。
-- 已知限制：应用目录回滚不恢复 NSIS 注册表/Add-Remove Programs 中的版本信息；真实升级失败回滚后，安装器登记版本可能与实际 exe 不一致，需后续用旧安装器修复。该限制不得被描述为“完全回滚”。
-- B3 整体：**PARTIAL**，不得判 PASS。
+- B3.3/B3.4/B3.5：**本机真实 NSIS E2E PASS**。真实签名 0.1.0 setup 安装 → Updater 使用真实 `/S /D=` 更新到 0.1.1 → 健康检查 → 校验应用/卸载器签名、卸载注册表、快捷方式、项目数据库 → 静默卸载清理。健康失败回滚验证了应用文件 + Windows 安装元数据 + 用户数据库保留。
+- 故障注入：安装器强杀、Updater 在 INSTALLING/HEALTH_CHECK/ROLLING_BACK 强杀后恢复、卸载竞争、权限不足、磁盘满均得到明确结果（回滚/提交/FAILED/RECOVERY_REQUIRED，无假成功）。
+- 仍未完成：真实更新服务器/manifest 发布链、干净 Windows 虚拟机、机器重启恢复、证书轮换、跨机器首次信任。
+- 已知限制：0.1.0 baseline 是从当前源码构建的测试 baseline，不是历史发布版；NSIS 回滚恢复应用目录/卸载注册表/快捷方式，但不声称恢复系统上所有可能的安装器临时状态。
+- B3 整体：**本机 PASS，最终发布验收 BLOCKED**，不得判 PASS。
 - v0.1：No-Go。
 
-本机 smoke 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\updater-smoke-20261115-4\`  
-证据包含每个事务的 `transaction.json`、`manifest.json`、`backup.sha256`、`updater.log` 与 `SUMMARY.json`；`markerPreserved=true` 表示用户数据库标记在更新/回滚后仍存在。
+本机真实 NSIS 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\B3_NSIS_E2E_20261115\final2\`  
+详见 `docs/B3_NSIS_E2E_REPORT.md`。

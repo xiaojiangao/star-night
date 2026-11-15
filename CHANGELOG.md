@@ -32,9 +32,11 @@ All notable changes to StartNight are documented in this file.
 - 消歧候选与文件枚举按相对路径长度升序排列（同长度字典序），不按 mtime/时间排序。
 - 新增文件打开动作与文件筛选：`打开t.md`、字面文件名 `打开t.md`、`打开第一个`、`哪个md是设计文档`。
 - 更新检查/下载：签名 manifest（含 sequence、生效/过期时间、minCurrentVersion 防重放）、流式下载、SHA-256、Authenticode 与发布者指纹校验。
-- 独立 Updater：应用目录之外运行、原子事务 journal、全局/安装目录/数据库迁移锁、应用目录备份 manifest+hash、静默安装入口、崩溃恢复。
+- 独立 Updater：应用目录之外运行、原子事务 journal、全局/安装目录/数据库迁移锁、应用目录备份 manifest+hash、真实 NSIS `/S /D=` 静默安装、崩溃恢复。
 - 更新健康检查：无窗口随机端口实例、连续 `/api/health`、SQLite 完整性与 schema、崩溃窗口与重试。
-- 更新失败回滚：只恢复应用目录，启动旧版本并健康检查；备份损坏或旧版不可启动进入 RECOVERY_REQUIRED；用户项目数据库不参与回滚。
+- Windows 安装状态：更新前快照 Uninstall 注册表、快捷方式、卸载器/应用签名；回滚恢复并逐项校验，不一致进入 RECOVERY_REQUIRED。
+- 更新失败回滚：恢复应用目录与 Windows 安装元数据，启动旧版本并健康检查；用户项目数据库不参与回滚。
+- 可重复签名构建与 B3 NSIS E2E/故障注入脚本：安装器强杀、Updater 强杀、回滚强杀、权限不足、磁盘满、卸载竞争。
 - 数据库迁移锁：每个项目数据库迁移使用独立文件锁，不与更新安装目录锁混用。
 - 打开动作目标优先：`打开t.md` 指向 `t.md`，不会被字面文件 `打开t.md` 抢占。
 - 记录当前会话最近打开文件，支持“我上次打开是哪个”；“未完成”明确不猜测。

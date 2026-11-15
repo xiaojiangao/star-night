@@ -368,9 +368,10 @@ async function runUninstallerGuard() {
   const realUninstaller = path.join(installDir, 'Uninstall StartNight.exe');
   const backup = `${realUninstaller}.real`;
   renameSync(realUninstaller, backup);
-  copyFileSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', realUninstaller);
+  copyFileSync('C:\\Windows\\System32\\ping.exe', realUninstaller);
+  let journal = null;
   try {
-    const fake = spawn(realUninstaller, ['-NoProfile', '-Command', 'Start-Sleep -Seconds 60'], {
+    const fake = spawn(realUninstaller, ['-n', '60', '127.0.0.1'], {
       windowsHide: true, stdio: 'ignore',
     });
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -381,18 +382,19 @@ async function runUninstallerGuard() {
     writeFileSync(path.join(root, 'guard.log'), `${result.stdout || ''}${result.stderr || ''}`);
     fake.kill();
     fake.unref();
-    const journal = journalState();
-    if (journal?.error?.code !== 'UNINSTALL_IN_PROGRESS') {
-      throw new Error(`未拒绝并发卸载：${JSON.stringify(journal?.error)}`);
-    }
-    if (readApplicationVersion(installDir) !== baselineVersion) throw new Error('并发卸载测试修改了应用版本');
-    assertRegistryVersion(baselineVersion);
-    summary.transaction = copyTransactionEvidence();
+    journal = journalState();
   } finally {
     taskkill('Uninstall StartNight.exe');
+    await new Promise((resolve) => setTimeout(resolve, 500));
     if (existsSync(realUninstaller)) rmSync(realUninstaller, { force: true });
     if (existsSync(backup)) renameSync(backup, realUninstaller);
   }
+  if (journal?.error?.code !== 'UNINSTALL_IN_PROGRESS') {
+    throw new Error(`未拒绝并发卸载：${JSON.stringify(journal?.error)}`);
+  }
+  if (readApplicationVersion(installDir) !== baselineVersion) throw new Error('并发卸载测试修改了应用版本');
+  assertRegistryVersion(baselineVersion);
+  summary.transaction = copyTransactionEvidence();
 }
 
 async function runPermissionDenied() {

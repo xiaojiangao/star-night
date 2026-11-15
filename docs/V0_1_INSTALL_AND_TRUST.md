@@ -1,6 +1,6 @@
 # v0.1 安装、自签名信任与更新校验
 
-> 状态：安装包、签名、发布清单、更新包校验与 B3.3–B3.5 更新事务核心已落地；真实 NSIS/Authenticode 更新链路、干净虚拟机、证书轮换与跨机器验证仍待完成。  
+> 状态：安装包、签名、发布清单、更新包校验与 B3.3–B3.5 真实 NSIS 更新/回滚/卸载已在本机通过；真实更新服务器、干净虚拟机、机器重启、证书轮换与跨机器验证仍待完成。  
 > 公共 CA 签名不是 v0.1 强制门禁。
 
 ## 1. 产物
@@ -106,7 +106,7 @@ node src/cli.js update-verify release-manifest.json StartNight-0.1.1-setup.exe \
 4. Updater 备份应用目录（manifest + SHA-256）、静默安装、启动无窗口健康实例。
 5. 健康检查通过 → `COMMITTED`；失败 → 停止新版本、恢复应用目录、启动旧版本健康检查 → `ROLLBACK_VERIFIED`。
 6. 备份损坏或旧版本无法启动 → `RECOVERY_REQUIRED`，保留备份、日志和数据库，不声称回滚成功。
-7. 回滚只恢复应用目录；项目 `.startnight`、SQLite 数据库、Provider 配置和项目文件不参与回滚。
+7. 回滚恢复应用目录、Uninstall 注册表值、开始菜单/桌面快捷方式；项目 `.startnight`、SQLite 数据库、Provider 配置和项目文件不参与回滚。应用与卸载器签名必须重新校验，元数据不一致进入 `RECOVERY_REQUIRED`。
 
 事务阶段、锁、健康阈值、数据库兼容规则见 `docs/R1_1_B3_UPDATE_TRANSACTION_DESIGN.md`。
 
@@ -115,16 +115,20 @@ node src/cli.js update-verify release-manifest.json StartNight-0.1.1-setup.exe \
 - 真实签名 setup + 正确指纹 → 通过。
 - 错误指纹 → `PUBLISHER_UNTRUSTED`。
 - setup 追加一个字节 → `HASH_MISMATCH`。
+- 临时移除本机证书 Root 信任后，`Get-AuthenticodeSignature=UnknownError`，更新校验返回 `SIGNATURE_INVALID`；恢复信任后复核 `Valid`。
 - 自动化测试覆盖未配置信任、未签名、manifest 篡改。
+- 真实 NSIS：0.1.0 安装 → 0.1.1 更新 → 应用/卸载器签名 Valid → 注册表 `DisplayVersion=0.1.1` → 快捷方式/项目数据保留 → 静默卸载清理。
+- 真实 NSIS 回滚：坏健康 0.1.1 → `ROLLBACK_VERIFIED`，应用文件、卸载注册表、快捷方式恢复至 0.1.0 快照，用户数据库保留。
+- 详见 `docs/B3_NSIS_E2E_REPORT.md` 与 `B3_NSIS_E2E_20261115/final2/` 证据。
 
 ## 6. 尚未完成
 
-- 真实 NSIS `/S /D=` 安装包替换 + Authenticode 更新链路的端到端验收；本机 updater smoke 使用模拟安装器目录复制。
 - 真实更新服务器、manifest 发布与签名流水线；当前桌面端需要本地配置才能检查更新。
-- 证书轮换：新证书发布、过渡期、旧指纹失效提示未实现。
-- 第二台干净 Windows 机器上的安装与信任验证。
+- 证书轮换：新证书发布、过渡期、旧证书撤销、旧指纹失效提示未实现。
+- 第二台干净 Windows 机器上的安装、首次信任与跨机器更新验证。
 - 干净虚拟机上的覆盖升级、卸载与数据保留验收。
-- 本机 updater smoke 只覆盖成功与健康失败回滚；NSIS 安装失败、安装超时、磁盘满、权限拒绝仍需真实环境注入。
-- 应用目录回滚不恢复 NSIS 注册表/Add-Remove Programs 版本信息；真实升级回滚后可能显示新版本，需用旧安装器修复。该场景尚未验证。
+- 机器重启恢复未执行；安装器/Updater 强杀、权限不足、磁盘满、卸载竞争已在本机注入。
+- 0.1.0 baseline 是从当前源码构建的测试 baseline，不是历史发布版本；真实历史版本→RC 升级仍需历史 artifact。
+- 磁盘满场景按设计进入 `RECOVERY_REQUIRED` 并保留事务/备份证据，但安装目录可能已被 NSIS 部分移除；恢复需要人工使用备份。
 
 这些未完成项继续阻塞 R1.1-B 的“通过”结论。

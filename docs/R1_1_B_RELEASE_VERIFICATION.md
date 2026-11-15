@@ -45,9 +45,9 @@
 |---|---|---|
 | B3.1 更新检查 | ✅ 代码 + 测试 | `src/core/update-service.js`：拉取 manifest + detached signature，验证签名证书指纹、有效期、sequence/时间窗口、版本比较、选择 setup |
 | B3.2 下载与校验 | ✅ 代码 + 测试 | 流式下载；SHA-256、大小、Authenticode、证书指纹与 manifest 一致；失败删除临时文件 |
-| B3.3 静默安装 | 🟡 代码 + 单元/集成测试 | 独立 updater、应用目录外运行时、`/S /D=`、安装目录锁、主应用退出等待、崩溃恢复；未用真实 NSIS 安装包端到端 |
-| B3.4 启动健康检查 | 🟡 代码 + 真实 Electron smoke | 无窗口健康实例、随机端口、3 次健康、SQLite 完整性/schema、15s 崩溃窗口、2 次重试；本机 unpacked 应用通过 |
-| B3.5 失败回滚 | 🟡 代码 + 真实 Electron smoke | 应用目录备份/manifest/hash、staging 恢复、旧版健康检查、用户数据库不动；健康失败回滚已实测，NSIS 端到端未测 |
+| B3.3 静默安装 | ✅ 本机真实 NSIS PASS | 独立 updater、应用目录外运行时、真实 `/S /D=`、安装目录锁、主应用退出等待、崩溃恢复 |
+| B3.4 启动健康检查 | ✅ 本机真实 NSIS PASS | 无窗口健康实例、随机端口、3 次健康、SQLite 完整性/schema、15s 崩溃窗口、2 次重试 |
+| B3.5 失败回滚 | ✅ 本机真实 NSIS PASS | 应用目录备份/manifest/hash、staging 恢复、**Uninstall 注册表/快捷方式/卸载器签名恢复**、旧版健康检查、用户数据库不动 |
 
 已实现的安全边界：
 
@@ -59,14 +59,15 @@
 
 自动化：`tests/update-manifest-signature.test.mjs`、`tests/update-service.test.mjs`、`tests/update-transaction.test.mjs`、`tests/update-installer.test.mjs`、`tests/update-health.test.mjs`、`tests/update-handoff.test.mjs`、`tests/update-controller.test.mjs`、`tests/file-lock.test.mjs`。
 
-本机真实 Electron smoke：
+本机真实 NSIS E2E：
 
-- `scripts/smoke-health-mode.mjs`：打包/解包应用无窗口启动，随机端口，`/api/health?probeRoot=` 返回 `integrity=ok`、schema 30。
-- `scripts/smoke-updater.mjs`：真实应用文件 + 模拟安装器目录复制；成功场景 `COMMITTED` 到 0.1.1，健康失败场景 `ROLLBACK_VERIFIED` 回 0.1.0，两次用户数据库标记均保留。
-- 注意：本机 smoke 使用现有 `release/win-unpacked`，应用资源从当前工作区刷新；它不是重新签名的 NSIS 发布候选，不能替代 B1/B2 的真实安装/升级证据。
-- 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\updater-smoke-20261115-4\`。
+- `scripts/build-signed-release.mjs`：固定 Electron/electron-builder/Node 与 lockfile，签名 app/portable/setup/uninstaller，生成 `BUILD.json`（含 git clean 状态、SHA-256、签名和时间戳）。
+- `scripts/e2e-nsis.mjs`：真实 setup `/S /D=` 安装 0.1.0 → Updater 更新 0.1.1 → 校验应用签名、注册表 `DisplayVersion`/卸载入口、快捷方式、项目数据库 → 静默卸载并验证清理。
+- 回滚场景：真实 bad-health 0.1.1 → `ROLLBACK_VERIFIED`，应用文件、卸载注册表、快捷方式全部回到 0.1.0 快照，用户数据库保留。
+- 故障注入：安装器强杀、Updater 在 INSTALLING/HEALTH_CHECK/ROLLING_BACK 强杀并恢复、卸载程序竞争、安装目录权限不足、磁盘满；结果见 `docs/B3_NSIS_E2E_REPORT.md`。
+- 证据：`D:\AI workspace\R1_EVIDENCE_20261114\06_R1_1\B_release\B3_NSIS_E2E_20261115\final2\`（`BUILD.json`、`e2e-success/SUMMARY.json`、`e2e-rollback/SUMMARY.json`、`fault-*/SUMMARY.json`）。
 
-仍缺：NSIS setup 真实替换、真实更新服务器/发布链、干净虚拟机、证书轮换与跨机器信任。因此 **B3 整体仍 PARTIAL，不得判 PASS**。
+仍缺：真实更新服务器/发布链、干净 Windows / 第二台机器、机器重启、证书轮换与跨机器首次信任。因此 **B3.3–B3.5 本机 PASS，B3 最终发布验收仍 PARTIAL，不得判 PASS**。
 
 ## B4：证书信任与轮换
 
@@ -83,7 +84,7 @@
 
 - B1：BLOCKED
 - B2：PARTIAL（同版本覆盖安装通过；真实升级未验证）
-- B3：PARTIAL（B3.1–B3.5 核心已实现并测试；真实 NSIS/Authenticode 安装替换、真实更新服务器、干净机器未完成）
+- B3：本机 NSIS E2E PASS（B3.1–B3.5 真实 setup/回滚/卸载/故障注入通过）；最终 PASS 仍 BLOCKED：真实更新服务器、干净机器、机器重启、证书轮换、跨机器信任
 - B4：本机 PASS；跨机器与轮换 BLOCKED
 - **v0.1：No-Go**，不得签字。
 

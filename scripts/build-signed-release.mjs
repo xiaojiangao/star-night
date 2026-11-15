@@ -18,9 +18,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  ftruncateSync,
   mkdirSync,
+  openSync,
   readFileSync,
   rmSync,
   statSync,
@@ -41,6 +44,7 @@ const output = path.resolve(args.get('output') || `release-e2e-${version?.replac
 const subject = args.get('subject') || 'CN=StartNight Dev, O=StartNight, C=CN';
 const clean = args.get('clean') !== 'false';
 const breakHealth = args.has('break-health');
+const extraPayloadMb = Number(args.get('extra-payload-mb') || 0);
 if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
   console.error('用法：node scripts/build-signed-release.mjs --version 0.1.0 --output <dir>');
   process.exit(2);
@@ -104,6 +108,15 @@ if (breakHealth) {
     mainFile,
     `${readFileSync(mainFile, 'utf8')}\nif (process.argv.includes('--health-check')) process.exit(71);\n`,
   );
+}
+if (Number.isFinite(extraPayloadMb) && extraPayloadMb > 0) {
+  const payload = path.join(output, 'win-unpacked', 'resources', 'app', 'disk-full-payload.bin');
+  const fd = openSync(payload, 'w');
+  try {
+    ftruncateSync(fd, extraPayloadMb * 1024 * 1024);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 run('installer build from signed app', [
@@ -193,6 +206,7 @@ const metadata = {
   requestedVersion: version,
   packageVersion: packageJson.version,
   breakHealth,
+  extraPayloadMb,
   node: process.version,
   npm: execFileSync('cmd.exe', ['/d', '/s', '/c', 'npm --version'], { encoding: 'utf8' }).trim(),
   electron: electronVersion,
