@@ -43,6 +43,18 @@ function normalizeRel(value) {
   return String(value ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
+/**
+ * Candidate / listing order is deterministic and independent of mtime:
+ * shorter relative paths first, then lexical order. "第一个" must not depend
+ * on which file happened to be scanned or modified last.
+ */
+export function compareByPathLength(a, b) {
+  const left = normalizeRel(a?.path ?? a?.relPath ?? '');
+  const right = normalizeRel(b?.path ?? b?.relPath ?? '');
+  if (left.length !== right.length) return left.length - right.length;
+  return left.localeCompare(right);
+}
+
 function fileHash(absPath, stat) {
   if (stat.size > MAX_HASH_BYTES) return null;
   const cached = HASH_CACHE.get(absPath);
@@ -409,13 +421,13 @@ export class FileDiscoveryService {
     const source = includeExcluded
       ? snapshot.files
       : snapshot.inScope;
-    const files = wanted
+    const files = (wanted
       ? source.filter((file) => wanted.has(file.ext))
-      : source;
+      : source).slice().sort(compareByPathLength);
     if (!includeDeleted) return files;
-    const deleted = wanted
+    const deleted = (wanted
       ? snapshot.deleted.filter((file) => wanted.has(file.ext))
-      : snapshot.deleted;
+      : snapshot.deleted).slice().sort(compareByPathLength);
     return [...files, ...deleted.filter((file) => includeExcluded || file.inScope)];
   }
 
@@ -564,11 +576,14 @@ export class FileDiscoveryService {
     const matches = physical.filter(
       (file) => file.relPath.split('/').pop().toLowerCase() === wanted,
     );
-    const all = matches.map((file) => this._evaluate(file, this._row(file.relPath), scope));
+    const all = matches
+      .map((file) => this._evaluate(file, this._row(file.relPath), scope))
+      .sort(compareByPathLength);
     const deleted = this._deletedCandidates(wanted, scope)
-      .filter((file) => !all.some((item) => item.path === file.path));
-    const inScope = all.filter((file) => file.inScope);
-    const excluded = all.filter((file) => !file.inScope);
+      .filter((file) => !all.some((item) => item.path === file.path))
+      .sort(compareByPathLength);
+    const inScope = all.filter((file) => file.inScope).sort(compareByPathLength);
+    const excluded = all.filter((file) => !file.inScope).sort(compareByPathLength);
     const candidates = [...all, ...deleted];
 
     if (preferredPath) {

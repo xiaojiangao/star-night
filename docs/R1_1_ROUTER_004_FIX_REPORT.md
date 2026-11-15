@@ -37,6 +37,8 @@ PendingDisambiguationStore
 
 ## 2. 支持的交互
 
+候选顺序固定为：**相对路径长度升序，长度相同按字典序**，不按 mtime、扫描时间或索引时间排序。用户看到的“第一个”与实际读取的候选始终一致。
+
 | 输入 | 行为 |
 |---|---|
 | `第一个` / `第1个` / `1` / `第一个文件` | 选择候选 1 |
@@ -106,13 +108,14 @@ verification:verified
 
 ## 6. 验收
 
-自动化：**203/203** 通过，`npm run arch:lint` 通过。
+自动化：**204/204** 通过，`npm run arch:lint` 通过。
 
 新增 `tests/router-004.test.mjs`：
 
 | 测试 | 结果 |
 |---|---|
 | 6 候选 → 第一个 | DirectRead 候选 1 |
+| 长路径更新但更深的 `t.md` vs 短路径旧文件 | 第一候选是短路径 `z/t.md`，不按 mtime |
 | 6 候选 → 第二个 | DirectRead 候选 2 |
 | 6 候选 → 第一个 → `那第二个呢` → `那第三个呢` | 连续读取候选 1/2/3，读取前重新校验 |
 | 6 候选 → 第六个 | 候选 6 |
@@ -126,8 +129,9 @@ verification:verified
 
 真实 DeepSeek（`acceptance/real-router004-*.json`）：
 
-- `t.md写了什么` → `AMBIGUOUS`，6 候选
+- `t.md写了什么` → `AMBIGUOUS`，6 候选（路径长度升序）
 - `第一个` → 直接读取 `fixture/t.md`
+- 长度排序夹具：`z/t.md` 虽更旧，仍在更深的 `a/deep/path/t.md` 之前；真实 DeepSeek `第一个` 读取 `z/t.md`
 - `那第二个呢` → 直接读取 `fixture-accept/t.md`
 - `那第三个呢` → 直接读取 `fixture-degradation/t.md`
 - 再次歧义 → `取消` → `CANCELLED`

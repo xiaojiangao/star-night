@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -112,6 +113,37 @@ test('ROUTER-004：会话内序号、路径、取消与会话隔离', async () =
     assert.ok([200, 202].includes(afterNewTopicResponse.status));
     assert.equal(afterNewTopic.searched?.pendingResolution, undefined);
     assert.notEqual(afterNewTopic.verification?.status, 'verified');
+  } finally {
+    await close(server);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('ROUTER-004：候选按路径长度排序，不按 mtime 排序', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-router-004-length-'));
+  mkdirSync(path.join(root, 'z'), { recursive: true });
+  mkdirSync(path.join(root, 'a', 'deep', 'path'), { recursive: true });
+  const shortPath = path.join(root, 'z', 't.md');
+  const longPath = path.join(root, 'a', 'deep', 'path', 't.md');
+  writeFileSync(shortPath, '# Short\n\nSHORT\n');
+  writeFileSync(longPath, '# Long\n\nLONG\n');
+  // Make the longer path the newest file; length ordering must ignore mtime.
+  const now = new Date();
+  utimesSync(shortPath, new Date(now.getTime() - 60_000), new Date(now.getTime() - 60_000));
+  utimesSync(longPath, now, now);
+
+  const server = createServer({ watch: false });
+  const port = await listen(server);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const ambiguous = await ask(base, root, 't.md写了什么', 'session-length');
+    assert.equal(ambiguous.verification.status, 'ambiguous');
+    assert.equal(ambiguous.pendingDisambiguation.candidates[0].path, 'z/t.md');
+    assert.equal(ambiguous.pendingDisambiguation.candidates[1].path, 'a/deep/path/t.md');
+
+    const first = await ask(base, root, '第一个', 'session-length');
+    assert.equal(first.target, 'z/t.md');
+    assert.deepEqual(first.evidence.map((item) => item.file), ['z/t.md']);
   } finally {
     await close(server);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
