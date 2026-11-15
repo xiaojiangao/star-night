@@ -75,6 +75,21 @@ function fsyncDir(dir) {
   }
 }
 
+function renameWithRetry(source, target) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      renameSync(source, target);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  throw lastError;
+}
+
 function atomicWriteText(file, text) {
   mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
@@ -85,7 +100,7 @@ function atomicWriteText(file, text) {
   } finally {
     closeSync(fd);
   }
-  renameSync(temp, file);
+  renameWithRetry(temp, file);
   fsyncDir(path.dirname(file));
 }
 
