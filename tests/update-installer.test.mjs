@@ -83,6 +83,31 @@ function orchestratorFor(ctx, overrides = {}) {
     toVersion: '0.1.1',
     projectRoots: [ctx.projectRoot],
     schemaCompatibility: compatibility(),
+    trustedThumbprints: ['ABC'],
+    windowsInstall: {
+      capture: () => ({
+        snapshot: {
+          registryKey: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\test',
+          capturedAt: new Date(0).toISOString(),
+          values: [],
+        },
+        hash: 'snapshot-hash',
+      }),
+      verifySignatures: () => [{ status: 'Valid' }],
+      verifyAfterUpdate: () => ({
+        snapshot: {
+          registryKey: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\test',
+          values: [
+            { name: 'DisplayName', value: 'StartNight 0.1.1' },
+            { name: 'DisplayVersion', value: '0.1.1' },
+          ],
+        },
+        signatures: [{ status: 'Valid' }],
+      }),
+      restore: () => ({ restored: true }),
+      verifyAfterRollback: () => ({ snapshot: {}, signatures: [{ status: 'Valid' }] }),
+      assertNoUninstallerRunning: () => ({ running: false }),
+    },
     policy: {
       installTimeoutMs: 5_000,
       mainExitTimeoutMs: 100,

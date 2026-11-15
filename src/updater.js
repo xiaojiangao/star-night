@@ -119,6 +119,7 @@ function installArgsFromJob(job) {
     toVersion: job.toVersion,
     projectRoots: job.projectRoots,
     schemaCompatibility: job.manifest.schemaCompatibility,
+    trustedThumbprints: job.trustedThumbprints,
     mainPid: job.mainPid,
   };
 }

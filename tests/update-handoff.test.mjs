@@ -107,6 +107,7 @@ test('updater runtime is copied outside the app with its module graph', () => {
   assert.ok(existsSync(path.join(runtime.runtimeDir, 'src', 'core', 'db.js')));
   assert.ok(existsSync(path.join(runtime.runtimeDir, 'src', 'core', 'audit-log.js')));
   assert.ok(existsSync(path.join(runtime.runtimeDir, 'src', 'core', 'file-lock.js')));
+  assert.ok(existsSync(path.join(runtime.runtimeDir, 'src', 'core', 'windows-install.js')));
   assert.equal(JSON.parse(readFileSync(path.join(runtime.runtimeDir, 'package.json'), 'utf8')).type, 'module');
   const original = readFileSync(runtime.runtimeExe, 'utf8');
   const again = prepareUpdaterRuntime({ execPath: fakeExe, sourceRoot: repoRoot, updaterDir });

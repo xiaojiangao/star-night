@@ -28,7 +28,9 @@ import {
   DEFAULT_HEALTH_CHECK_POLICY,
   UpdateTransactionError,
   createUpdateTransactionStore,
+  hashFileSync,
 } from './update-transaction.js';
+import { windowsInstall as defaultWindowsInstall } from './windows-install.js';
 
 export const DEFAULT_UPDATE_POLICY = Object.freeze({
   installTimeoutMs: 10 * 60 * 1000,
@@ -155,8 +157,10 @@ export class UpdateInstaller {
     toVersion,
     projectRoots = [],
     schemaCompatibility,
+    trustedThumbprints = [],
     mainPid = null,
     policy = {},
+    windowsInstall = null,
     now = () => Date.now(),
     inspectApp = inspectApplication,
     fingerprintApp = applicationFingerprint,
@@ -184,6 +188,8 @@ export class UpdateInstaller {
     this.toVersion = toVersion;
     this.projectRoots = projectRoots.map((root) => path.resolve(root));
     this.schemaCompatibility = schemaCompatibility;
+    this.trustedThumbprints = trustedThumbprints;
+    this.windowsInstall = windowsInstall ?? defaultWindowsInstall;
     this.mainPid = mainPid;
     this.policy = {
       ...DEFAULT_UPDATE_POLICY,
@@ -327,6 +333,10 @@ export class UpdateInstaller {
         '自动更新至少需要一个已存在的项目目录用于数据库兼容检查。',
       );
     }
+    if (!Array.isArray(this.trustedThumbprints) || !this.trustedThumbprints.length) {
+      throw new UpdateInstallError('TRUST_NOT_CONFIGURED', '自动更新缺少受信任发布者指纹。');
+    }
+    this.windowsInstall.assertNoUninstallerRunning({ installDir: this.installDir });
     assertSafeInstallBoundary({
       installDir: this.installDir,
       updaterDir: this.updaterDir,
@@ -369,8 +379,36 @@ export class UpdateInstaller {
     if (!(await this._waitMainExit())) {
       throw new UpdateInstallError('MAIN_STILL_RUNNING', '主应用未退出，取消安装。');
     }
+    // Capture what Windows believes is installed before NSIS touches the
+    // registry, uninstaller or shortcuts. Files alone are not installation
+    // state. A retry after a crash must keep the original snapshot.
+    let windowsBefore;
+    if (journal.windowsInstall?.snapshotFile) {
+      if (!existsSync(journal.windowsInstall.snapshotFile)) {
+        throw new UpdateInstallError('WINDOWS_SNAPSHOT_MISSING', '事务的 Windows 安装元数据快照文件丢失。');
+      }
+      if (hashFileSync(journal.windowsInstall.snapshotFile) !== journal.windowsInstall.snapshotHash) {
+        throw new UpdateInstallError('WINDOWS_SNAPSHOT_CHANGED', 'Windows 安装元数据快照被修改。');
+      }
+      windowsBefore = {
+        snapshot: { registryKey: journal.windowsInstall.registryKey, capturedAt: journal.windowsInstall.capturedAt },
+        hash: journal.windowsInstall.snapshotHash,
+      };
+    } else {
+      windowsBefore = this.windowsInstall.capture({
+        store: this.store,
+        transactionId,
+        installDir: this.installDir,
+        trustedThumbprints: this.trustedThumbprints,
+      });
+    }
     this.store.transition(transactionId, 'INSTALLING', {
       installStartedAt: this.now(),
+      windowsBefore: {
+        registryKey: windowsBefore.snapshot.registryKey,
+        snapshotHash: windowsBefore.hash,
+        capturedAt: windowsBefore.snapshot.capturedAt,
+      },
       error: null,
     });
     await this.runInstaller({
@@ -390,9 +428,24 @@ export class UpdateInstaller {
     if (journal.oldFingerprint && installed.fingerprint === journal.oldFingerprint) {
       throw new UpdateInstallError('INSTALL_NOT_APPLIED', '安装器没有改变应用文件。');
     }
+    this.windowsInstall.verifySignatures({
+      installDir: this.installDir,
+      trustedThumbprints: this.trustedThumbprints,
+    });
+    const windowsAfter = this.windowsInstall.verifyAfterUpdate({
+      installDir: this.installDir,
+      expectedVersion: this.toVersion,
+      trustedThumbprints: this.trustedThumbprints,
+    });
     this.store.transition(transactionId, 'STARTING_NEW', {
       newFingerprint: installed.fingerprint,
       installFinishedAt: this.now(),
+      windowsAfter: {
+        registryKey: windowsAfter.snapshot.registryKey,
+        displayName: windowsAfter.snapshot.values.find((v) => v.name === 'DisplayName')?.value ?? null,
+        displayVersion: windowsAfter.snapshot.values.find((v) => v.name === 'DisplayVersion')?.value ?? null,
+        signatures: windowsAfter.signatures,
+      },
     });
     return this._healthNew(transactionId);
   }
@@ -404,8 +457,22 @@ export class UpdateInstaller {
       throw new UpdateInstallError('APP_STATE_UNKNOWN', '无法确认安装目录状态，需要人工恢复。');
     }
     if (observed.version === this.toVersion) {
+      this.windowsInstall.verifySignatures({
+        installDir: this.installDir,
+        trustedThumbprints: this.trustedThumbprints,
+      });
+      const windowsAfter = this.windowsInstall.verifyAfterUpdate({
+        installDir: this.installDir,
+        expectedVersion: this.toVersion,
+        trustedThumbprints: this.trustedThumbprints,
+      });
       this.store.transition(transactionId, 'STARTING_NEW', {
         newFingerprint: observed.fingerprint,
+        windowsAfter: {
+          registryKey: windowsAfter.snapshot.registryKey,
+          displayVersion: windowsAfter.snapshot.values.find((v) => v.name === 'DisplayVersion')?.value ?? null,
+          signatures: windowsAfter.signatures,
+        },
       });
       return this._healthNew(transactionId);
     }
@@ -522,6 +589,15 @@ export class UpdateInstaller {
       return this._result(this.store.read(transactionId), { recoveryRequired: true });
     }
     try {
+      this.windowsInstall.assertNoUninstallerRunning({ installDir: this.installDir });
+    } catch (error) {
+      this.store.transition(transactionId, 'RECOVERY_REQUIRED', {
+        error: { code: error.code ?? 'UNINSTALL_IN_PROGRESS', message: error.message },
+        recoveryRequiredAt: this.now(),
+      });
+      return this._result(this.store.read(transactionId), { recoveryRequired: true });
+    }
+    try {
       this.store.verifyBackup(transactionId);
     } catch (error) {
       this.store.transition(transactionId, 'RECOVERY_REQUIRED', {
@@ -560,9 +636,35 @@ export class UpdateInstaller {
       });
       return this._result(this.store.read(transactionId), { recoveryRequired: true });
     }
+    try {
+      this.windowsInstall.restore({
+        store: this.store,
+        transactionId,
+        installDir: this.installDir,
+      });
+      this.windowsInstall.verifyAfterRollback({
+        store: this.store,
+        transactionId,
+        installDir: this.installDir,
+        trustedThumbprints: this.trustedThumbprints,
+      });
+    } catch (error) {
+      this.store.transition(transactionId, 'RECOVERY_REQUIRED', {
+        error: {
+          code: 'WINDOWS_METADATA_ROLLBACK_FAILED',
+          message: `应用文件已恢复，但 Windows 安装状态未恢复：${error.message}`,
+        },
+        recoveryRequiredAt: this.now(),
+      });
+      return this._result(this.store.read(transactionId), { recoveryRequired: true });
+    }
     this.store.transition(transactionId, 'STARTING_OLD', {
       restoredFingerprint: restored.fingerprint,
       restoredAt: this.now(),
+      windowsRollback: {
+        registryKey: this.store.read(transactionId).windowsInstall?.registryKey ?? null,
+        verifiedAt: this.now(),
+      },
     });
     return this._healthOld(transactionId);
   }

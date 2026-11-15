@@ -76,6 +76,7 @@ export async function startHealthApplication({
     STARTNIGHT_HEALTH_CHECK_TOKEN: healthToken,
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
+  delete childEnv.ELECTRON_NO_ASAR;
   let child;
   try {
     child = spawnImpl(exe, [

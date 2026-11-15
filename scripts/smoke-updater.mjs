@@ -115,6 +115,23 @@ async function scenario({ name, targetVersion, breakHealth }) {
       strategy: 'additive',
       rollbackReadable: true,
     },
+    trustedThumbprints: ['796A6788B504519270B1D980F6616C53320395B9'],
+    // This smoke uses directory copies rather than a real NSIS install, so
+    // there is no Windows uninstall registry/shortcut state to snapshot.
+    windowsInstall: {
+      capture: () => ({
+        snapshot: { registryKey: 'simulated', capturedAt: new Date().toISOString(), values: [] },
+        hash: 'simulated',
+      }),
+      verifySignatures: () => [],
+      verifyAfterUpdate: () => ({
+        snapshot: { registryKey: 'simulated', values: [] },
+        signatures: [],
+      }),
+      restore: () => ({ restored: true }),
+      verifyAfterRollback: () => ({ snapshot: {}, signatures: [] }),
+      assertNoUninstallerRunning: () => ({ running: false }),
+    },
     policy: {
       installTimeoutMs: 120_000,
       mainExitTimeoutMs: 5_000,

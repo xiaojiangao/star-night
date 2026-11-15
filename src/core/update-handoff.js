@@ -27,6 +27,7 @@ export const UPDATER_MODULES = Object.freeze([
   'src/core/update-installer.js',
   'src/core/update-transaction.js',
   'src/core/update-verifier.js',
+  'src/core/windows-install.js',
 ]);
 
 export class UpdateHandoffError extends Error {
@@ -178,6 +179,7 @@ export function launchUpdater({
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
+        ELECTRON_NO_ASAR: '1',
         STARTNIGHT_UPDATER: '1',
       },
       detached: true,
