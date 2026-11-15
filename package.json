@@ -5,7 +5,7 @@
   "type": "module",
   "description": "StartNight — 本地优先、证据优先的项目工作台（设计文档 + 交互原型 + M0-A 运行时与契约层）",
   "scripts": {
-    "test": "node --no-warnings --test \"tests/*.test.mjs\"",
+    "test": "node --no-warnings --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "test:docs": "node --no-warnings --test tests/docs.test.mjs",
     "test:prototype": "node --no-warnings --test tests/prototype.test.mjs",
     "test:core": "node --no-warnings --test tests/core.test.mjs",
