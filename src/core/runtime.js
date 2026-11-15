@@ -664,6 +664,14 @@ export async function ask({
       ? classifyQuestion(question, { fileName: filePath })
       : { kind: 'knowledge' });
     searched.intent = intent.kind;
+    if (
+      fileDiscovery
+      && pendingStore
+      && sessionId
+      && !['file-open', 'file-search'].includes(intent.kind)
+    ) {
+      pendingStore.clearSearch?.(projectId, sessionId);
+    }
     if (intent.target) {
       searched.target = intent.target;
       if (intent.kind === 'knowledge') targetFile = intent.target;
@@ -1070,6 +1078,20 @@ export async function ask({
 
     if (fileDiscovery && intent.kind === 'file-open') {
       const finishOpenFile = async (file) => {
+        recordLoopEvent(db, {
+          projectId,
+          runId,
+          step: ordinal,
+          from: 'route',
+          to: 'tool',
+          reason: 'file-open',
+          payload: {
+            tool: 'FileDiscovery',
+            args: { target: file.path },
+            result: { status: file.exists ? 'found' : 'missing', path: file.path },
+            scope,
+          },
+        });
         if (!file.exists) {
           return await finishDeterministic({
             answer: `文件已删除：${file.path}。`,

@@ -26,6 +26,10 @@ export class PendingDisambiguationStore {
     return this.searches.get(this._key(projectId, sessionId)) ?? null;
   }
 
+  clearSearch(projectId, sessionId) {
+    this.searches.delete(this._key(projectId, sessionId));
+  }
+
   recordOpen(projectId, sessionId, file) {
     const key = this._key(projectId, sessionId);
     const previous = this.opens.get(key);
