@@ -685,14 +685,14 @@ M4 最小 UI：
 
 | 阶段 | 内容 | 与当前路线关系 |
 |---|---|---|
-| **M3 当前** | EditProposal 增加 `taskId`、修改原因、证据、验证结果；不实现完整 Task Workspace | 不阻塞 AI 编辑闭环 |
+| **M3 当前** | EditProposal/Review/Apply/Verify/Save 后端已实现，`taskId`/`workPackageId` 已预留；不实现完整 Task Workspace | AI 编辑事务后端完成 |
 | **M4** | Task Workspace UI：过程文件查看/编辑、工作包、交接摘要、接手入口 | 与编辑器 UI 同期 |
 | **M5** | Agent 工具自动产生 task events、标准 Handoff 包；Orchestrator 接入工作包 | Agent 执行闭环 |
 | **M6** | TaskWorkspaceService、恢复、跨 Agent 委派、任务导出/导入、完整 Orchestrator | 任务系统完整化 |
 
 明确：
 
-- 现在不暂停 M3；M3 只在 `EditProposal` 预留 `taskId` 关联，避免未来迁移。
+- M3 后端已完成（`edit-service.js`），EditProposal 已预留 `taskId`/`workPackageId`；Task Workspace 本身仍未实现。
 - 不在 M3 建完整 Task Workspace 表/服务，除非数据结构已验证。
 - M4 先做只读+基础编辑；M5/M6 再做自动事件和完整编排。
 
@@ -744,9 +744,9 @@ M4 最小 UI：
 
 - 本文件：**设计，未实现**。
 - 当前 M1 Document Core / M2 文本保存核心已实现，可作为任务 artifacts/sourceVersions 的文档版本基础。
-- M3 尚未实现 EditProposal；只在设计中预留 `taskId`。
+- M3 已实现 EditProposal/Review/Apply/Verify/Save 后端；Task Workspace/Handoff/接手仍未实现。
 - Task Workspace 服务、表、UI、Handoff 均未创建；不得在发布说明中宣称可用。
-- 下一步：先完成 M3 AI 编辑闭环；M4 接 Task Workspace UI；M5/M6 再实现完整 Handoff/Orchestrator。
+- 下一步：M4 编辑器 UI；M5/M6 再接 Task Workspace 与 Handoff。
 
 ---
 

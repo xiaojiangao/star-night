@@ -895,6 +895,85 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 33,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS edit_proposals (
+          id                  TEXT PRIMARY KEY,
+          task_id             TEXT,
+          work_package_id     TEXT,
+          document_id         TEXT NOT NULL,
+          session_id          TEXT NOT NULL,
+          base_version_id     TEXT NOT NULL,
+          base_content_hash   TEXT NOT NULL,
+          rationale           TEXT NOT NULL,
+          evidence_refs       TEXT,
+          verification_plan   TEXT,
+          proposal_hash       TEXT NOT NULL,
+          status              TEXT NOT NULL DEFAULT 'proposed',
+          created_by          TEXT NOT NULL,
+          run_id              TEXT,
+          created_at          INTEGER NOT NULL,
+          expires_at          INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_proposals_doc
+          ON edit_proposals(document_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS edit_operations (
+          id              TEXT PRIMARY KEY,
+          proposal_id     TEXT NOT NULL,
+          op_index        INTEGER NOT NULL,
+          op              TEXT NOT NULL,
+          target          TEXT,
+          before_value    TEXT,
+          after_value     TEXT,
+          metadata        TEXT,
+          review_status   TEXT NOT NULL DEFAULT 'pending',
+          reviewed_by     TEXT,
+          reviewed_at     INTEGER,
+          UNIQUE(proposal_id, op_index)
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_operations_proposal
+          ON edit_operations(proposal_id, op_index);
+
+        CREATE TABLE IF NOT EXISTS edit_transactions (
+          id                    TEXT PRIMARY KEY,
+          proposal_id           TEXT NOT NULL,
+          document_id           TEXT NOT NULL,
+          session_id            TEXT NOT NULL,
+          base_version_id       TEXT NOT NULL,
+          base_content_hash     TEXT NOT NULL,
+          accepted_operations   TEXT NOT NULL,
+          working_content_hash  TEXT NOT NULL,
+          working_snapshot_path TEXT NOT NULL,
+          status                TEXT NOT NULL,
+          verification          TEXT,
+          saved_version_id      TEXT,
+          idempotency_key       TEXT UNIQUE,
+          error                 TEXT,
+          created_at            INTEGER NOT NULL,
+          applied_at            INTEGER,
+          verified_at           INTEGER,
+          saved_at              INTEGER,
+          UNIQUE(proposal_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_transactions_doc
+          ON edit_transactions(document_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS edit_verifications (
+          id            TEXT PRIMARY KEY,
+          transaction_id TEXT NOT NULL,
+          status        TEXT NOT NULL,
+          evidence      TEXT,
+          verified_by   TEXT NOT NULL,
+          created_at    INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_edit_verifications_tx
+          ON edit_verifications(transaction_id, created_at DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

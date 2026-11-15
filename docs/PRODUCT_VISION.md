@@ -292,8 +292,9 @@ StartNight 的竞争壁垒不是模型，也不是功能数量，而是四条同
 | 多 Agent 协作 | Supervisor + Researcher + Reviewer 后端 | 🟡 无 UI，未接编辑、无 Task Workspace/Handoff |
 | 任务中心 | 索引任务、Jobs、暂停/恢复/重试、待办/提醒 | ✅ 基础可用；Task Workspace/接手未实现 |
 | 工具与扩展 | ToolGateway 读/写/网络策略、审批、Docking | 🟡 写文件核心存在，无编辑 UI/API；无 MCP |
-| 文档编辑 | — | ⛔ 尚未实现 |
-| 版本/撤销/冲突 | 知识库版本、同步版本、备份；文档版本无 | ⛔ 文档版本闭环缺失 |
+| 文档编辑 | Document Core M1/M2 + AI 编辑事务 M3 后端；无编辑器 UI/Diff 可视化 | 🟡 后端核心 |
+| 版本/撤销/冲突 | 文档版本/快照/会话撤销、提案验证；编辑器 UI 与外部冲突 UI 未接 | 🟡 后端核心 |
+| Office/PDF/图片编辑 | — | ⛔ 尚未实现 |
 
 详细盘点见 `docs/PRD.md` §3 和 `docs/TECH_DESIGN.md` §14。
 

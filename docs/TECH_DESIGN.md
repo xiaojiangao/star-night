@@ -2,7 +2,7 @@
 
 > 版本：v0.2 · 2026-11-15  
 > 关联：`docs/PRODUCT_VISION.md`、`docs/PRD.md`、`docs/KERNEL_ARCHITECTURE_V1.4.md`、`docs/adr/ADR-001-KERNEL-MEMORY-ARCHITECTURE.md`、`docs/adr/ADR-002-MULTIFORMAT-INGESTION.md`  
-> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线，已新增 **M1 Document Core**（文档身份/版本/会话/快照/API）；编辑、保存、Diff、EditorAdapter 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
+> 状态：Kernel First 架构 + Workspace Document Model 设计。当前代码是 M0 产品化基线，已新增 **M1 Document Core**、**M2 文本保存/撤销核心**与 **M3 AI 编辑事务后端核心**（EditProposal/Review/Apply/Verify/Save API）；编辑器 UI、EditorAdapter、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 
 ---
 
@@ -21,7 +21,7 @@
 | 模型 | 原生 `fetch` + Provider 适配 | Mock / Ollama / Anthropic / OpenAI-compatible / DeepSeek |
 | 解析 | JS 原生解析 | PDF 文本页、XLSX ZIP/XML、Markdown/代码/CSV；**无 Python sidecar** |
 | 打包 | electron-builder 26.18.0 + NSIS | 自签名 Authenticode；真实 NSIS 更新/回滚本机通过 |
-| 测试 | Node test runner | 273 项测试；无 Vitest/Playwright 依赖 |
+| 测试 | Node test runner | 281 项测试；无 Vitest/Playwright 依赖 |
 | 运行依赖 | 无 | `package.json` 无 runtime dependencies；只依赖 Node/Electron 内置能力 |
 
 > 旧版本文档中列出的 Zustand、TanStack Query、CodeMirror 6、sqlite-vec、jieba、Python sidecar 等是**目标/候选**，不是当前已安装实现。不得在验收中把它们当作既有能力。
@@ -365,6 +365,31 @@ Task
 数据库负责状态/事件/版本/交接；Markdown 负责可读、可编辑、可审阅。用户编辑 PLAN/QUESTIONS/DECISIONS 产生新版本与 stale 工作包；handoffs 是只读投影，退回/新交接生成新包。
 
 完整数据模型、服务接口、Handoff JSON、状态机、任务接手和 TW-01～20 验收见 `docs/TASK_WORKSPACE_AND_HANDOFF_DESIGN.md`。实现阶段：M3 预留 `taskId`；M4 工作空间 UI；M5 Agent 自动事件与 handoff；M6 TaskWorkspaceService/恢复/接手。
+
+### 2.9 M3 AI 编辑事务实现
+
+已实现 `src/core/edit-service.js`：
+
+```text
+EditProposal（不可变）
+  → edit_operations（稳定 ID / 逐项审阅）
+  → apply（受控工作副本，不改原文件）
+  → verify（独立重算 + 格式/证据检查）
+  → save（显式 DocumentService 原子写入 + 新版本）
+```
+
+已落地约束：
+
+- Proposal hash 持久化并在读取/审阅/应用前复算；篡改即 `PROPOSAL_TAMPERED`。
+- `taskId` / `workPackageId` 可空，为 Task Workspace 预留。
+- 每个操作有独立 ID、`before/after`、review 状态；接受/拒绝互不影响。
+- Apply 只写 `.startnight/edit-transactions/<tx>/working.bin`，不碰用户文件。
+- Verify 从基础版本重算接受操作，不信任 Agent 报告；检查 JSON/XML/CSV/JS 语法与证据时效。
+- Save 前必须 `verified`；DocumentService 再做外部修改/版本校验和原子保存。
+- `edit_transactions` 幂等、可恢复状态；`edit_verifications` 留验证证据。
+- API：`/api/documents/proposals`、`/review`、`/apply`、`/edit-transactions/verify`、`/save`。
+
+尚未实现：编辑器 UI、完整 Diff 可视化、多文件提案、实际模型生成操作、Task Workspace/Handoff、Office 适配器。
 
 ## 3. 数据模型
 
@@ -2503,7 +2528,7 @@ interface Capability {
 | M0-C | PolicyEngine、执行入口授权、污点传播、消息幂等、架构 lint、故障注入 |
 | **M0 产品化基线（当前仓库）** | 索引/问答/引用/验证/任务/同步/更新；只读预览；文档编辑未实现 |
 | **新 v0.1-A：文档工作区** | DocumentService、DocumentRef/Version/Session、文本/Markdown/代码/CSV 编辑、原子保存、草稿恢复、外部修改检测 |
-| **新 v0.1-B：AI 编辑** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、ToolGateway 审批、Validator |
+| **新 v0.1-B：AI 编辑** | EditProposal、结构化操作、版本校验、Diff、逐项接受/拒绝、独立验证、Save；**M3 后端已实现**，编辑器 UI 待 M4 |
 | **新 v0.1-C：版本与并发** | document_versions、edit_transactions、save receipts、undo/redo、每文档串行 apply、冲突 UI、崩溃恢复 |
 | **新 v0.1-D：验证闭环** | 编辑后独立验证、代码测试/格式检查、保存门禁、编辑任务入 Job、Trace/审计 |
 | **v0.2** | 项目记忆跨会话、多文件提案、批处理任务、Office（DOCX）适配器、后台 Agent 任务 |
@@ -2553,7 +2578,7 @@ interface Capability {
 
 ## 14. 实现映射与能力盘点
 
-> 以当前仓库（2026-11-15，273 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
+> 以当前仓库（2026-11-15，281 项测试）为准。状态：✅ 已实现；🟡 后端/部分；🧪 设计/原型；⛔ 未实现。
 
 ### 14.1 架构与内核
 
@@ -2565,7 +2590,8 @@ interface Capability {
 | Job / Lane / 背压 / 状态版本 | ✅ | `job-service.js`、`lane-scheduler.js`、`write-scheduler.js` |
 | 同步 / 所有权 / 交接 / 局域网 | ✅ | `sync-*`、`ownership-service.js`、`handoff-envelope.js` |
 | Workspace Document Model（M1 子集） | ✅ 核心 | `document-service.js`、迁移 31、`tests/document-core.test.mjs`；仅身份/版本/会话/快照/API |
-| DocumentService | 🟡 M1+M2 核心 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；无 UI/Diff/AI 提案 |
+| M3 EditService | ✅ 后端 | `edit-service.js`、迁移 33；Proposal 不可变、逐项审阅、工作副本、独立验证、Save API |
+| DocumentService | 🟡 M1+M2 核心 | 打开/读取/版本/快照/关闭/改绑；文本保存、BOM/换行保留、撤销/重做、外部修改拒绝；无 UI |
 | EditorAdapter | ⛔ | 未实现 |
 | 编辑事务 / Diff / 版本 / 撤销 | ⛔ | 未实现 |
 
@@ -2579,7 +2605,8 @@ interface Capability {
 | XLSX 转 CSV 预览 | ✅ 部分 | `xlsx.js`、`/api/file` |
 | PDF 文本页预览 | ✅ 部分 | `indexer.js`、`/api/file` |
 | DOCX/PPTX/图片/HTML/音视频预览 | ⛔ | 无解析/渲染 |
-| 文本编辑核心 | 🟡 | 保存/撤销/重做/版本 API 已有；无编辑器 UI、Diff、AI 提案 |
+| AI 编辑事务 | 🟡 M3 后端 | EditProposal/Review/Apply/Verify/Save API、部分接受、格式/证据验证；无编辑器 UI/Diff 可视化 |
+| 文本编辑核心 | 🟡 | 保存/撤销/重做/版本 API 已有；无编辑器 UI |
 | Office/PDF/图片编辑 | ⛔ | 无适配器 |
 | 多标签 | ✅ | `openTabs` |
 | 多文件并排 / 布局保存 / 面板缩放 | ⛔ | 当前单中央区 |
@@ -2653,6 +2680,6 @@ interface Capability {
 3. **AI 编辑闭环**：选区→提案→校验→diff→逐项接受→apply→verify→save。
 4. **任务/多 Agent 接入**：编辑任务入 Job；Operator/Reviewer 接提案；保存门禁。
 5. **Office/PDF/图片适配器**：先预览/注释，后编辑；许可证与离线验证。
-6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 273 项测试不回归。
+6. **真实环境验收**：干净机器、跨机器、崩溃/并发/大文件；现有 281 项测试不回归。
 
 新增能力不得绕过：DocumentService（文件写）、ToolGateway（副作用）、Verifier（完成门禁）、JobScheduler（后台任务）、Memory 候选（长期结论）、Sync/Handoff（跨设备）。

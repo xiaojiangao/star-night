@@ -28,6 +28,7 @@ import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
+import { EditError, createEditService } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
@@ -2763,6 +2764,154 @@ function handleTrace(url, res) {
   }
 }
 
+function editErrorToHttp(err) {
+  if (!(err instanceof EditError)) return err;
+  const map = {
+    PROPOSAL_NOT_FOUND: 404,
+    TRANSACTION_NOT_FOUND: 404,
+    PROPOSAL_TAMPERED: 409,
+    PROPOSAL_STATE: 409,
+    PROPOSAL_REJECTED: 409,
+    PROPOSAL_EXPIRED: 409,
+    OPERATION_NOT_FOUND: 404,
+    OPERATION_INVALID: 400,
+    OPERATION_BEFORE_MISMATCH: 409,
+    OPERATION_OVERLAP: 409,
+    OPERATION_STALE: 409,
+    OPERATIONS_REQUIRED: 400,
+    RATIONALE_REQUIRED: 400,
+    NO_ACCEPTED_OPERATIONS: 409,
+    VERSION_CONFLICT: 409,
+    SESSION_STALE: 409,
+    EXTERNAL_CHANGE: 409,
+    EDIT_ARGS: 400,
+    UNSUPPORTED_FORMAT: 422,
+    TRANSACTION_NOT_VERIFIED: 409,
+    TRANSACTION_STATE: 409,
+    IDEMPOTENCY_CONFLICT: 409,
+  };
+  return new HttpError(map[err.code] ?? 422, err.message);
+}
+
+function editServiceFor(root, project) {
+  return createEditService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
+}
+
+async function handleProposalCreate(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(() => editServiceFor(root, project).createProposal(body));
+    return sendJson(res, 200, { root, proposal: result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleProposalGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = editServiceFor(root, project).getProposal(url.searchParams.get('proposalId'));
+    return sendJson(res, 200, { root, proposal: result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleProposalReview(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => editServiceFor(root, project).review(body.proposalId, {
+        decisions: body.decisions || [],
+        reviewer: body.reviewer || 'user',
+      }),
+    );
+    return sendJson(res, 200, { root, proposal: result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleProposalApply(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => editServiceFor(root, project).apply(body.proposalId, {
+        idempotencyKey: body.idempotencyKey ?? null,
+        appliedBy: body.appliedBy || 'user',
+      }),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleEditTransactionGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const row = project.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(url.searchParams.get('transactionId'));
+    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    return sendJson(res, 200, { root, transaction: row });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleEditVerify(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => editServiceFor(root, project).verify(body.transactionId, { verifiedBy: body.verifiedBy || 'verifier' }),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleEditSave(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(
+      () => editServiceFor(root, project).save(body.transactionId, { sessionId: body.sessionId || null }),
+    );
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
 function documentErrorToHttp(err) {
   if (!(err instanceof DocumentError)) return err;
   const map = {
@@ -3261,6 +3410,27 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/file') {
     return handleFile(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/proposals') {
+    return handleProposalCreate(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/documents/proposals') {
+    return handleProposalGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/proposals/review') {
+    return handleProposalReview(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/proposals/apply') {
+    return handleProposalApply(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/documents/edit-transactions') {
+    return handleEditTransactionGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/edit-transactions/verify') {
+    return handleEditVerify(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/edit-transactions/save') {
+    return handleEditSave(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/open') {
     return handleDocumentOpen(url, req, res);

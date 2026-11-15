@@ -213,7 +213,7 @@ function atomicReplace(file, buffer, expectedHash) {
   }
 }
 
-function normalizeTextForSave(text, format = {}) {
+export function normalizeTextForSave(text, format = {}) {
   let value = String(text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   if (format.lineEnding === 'CRLF') value = value.replace(/\n/g, '\r\n');
   else if (format.lineEnding === 'CR') value = value.replace(/\n/g, '\r');
