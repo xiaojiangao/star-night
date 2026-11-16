@@ -23,6 +23,7 @@ export const TOOL_REVERSIBILITY = new Set([
 export const TOOL_APPROVAL = new Set(['never', 'when-write', 'always']);
 export const TOOL_SCOPES = new Set(['project', 'collection', 'file', 'task']);
 export const TOOL_VERIFICATION = new Set(['schema-only', 'business-proof']);
+export const TOOL_AUDIT_OWNERS = new Set(['runtime', 'handler']);
 export const TOOL_PROOF_KINDS = new Set([
   'proposal-hash',
   'version-record',
@@ -190,6 +191,7 @@ export function validateToolDefinition(definition) {
     'category', 'risk', 'sideEffect', 'reversibility', 'requiredCapabilities',
     'scopes', 'approval', 'capabilities', 'timeoutMs', 'maxConcurrent',
     'resultLimitBytes', 'redact', 'enabledByDefault', 'verification', 'proofKind',
+    'audit',
   ]);
   for (const key of Object.keys(definition)) {
     if (!allowedKeys.has(key)) {
@@ -251,6 +253,15 @@ export function validateToolDefinition(definition) {
       });
     }
   }
+  const audit = definition.audit === undefined ? 'runtime' : definition.audit;
+  assertEnum(audit, 'audit', TOOL_AUDIT_OWNERS);
+  if (audit === 'handler'
+    && definition.sideEffect !== 'write'
+    && definition.sideEffect !== 'exec') {
+    fail('TOOL_DEFINITION_INVALID', 'audit=handler 只允许 write/exec 工具。', {
+      field: 'audit',
+    });
+  }
   if (definition.verification === 'business-proof' && !definition.proofKind) {
     fail('TOOL_DEFINITION_INVALID', 'business-proof 工具必须声明 proofKind。', {
       field: 'proofKind',
@@ -283,6 +294,7 @@ export function validateToolDefinition(definition) {
     redact,
     enabledByDefault,
     verification: definition.verification,
+    audit,
     ...(definition.proofKind ? { proofKind: definition.proofKind } : {}),
   };
 }
