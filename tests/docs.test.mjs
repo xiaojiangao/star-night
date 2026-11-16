@@ -18,6 +18,7 @@ const REQUIRED_DOCS = [
   'docs/M5_BATCH_C2_GAP_REPORT.md',
   'docs/M5_BATCH_C2_1_SCHEMA_REPORT.md',
   'docs/M5_BATCH_C2_2_APPLY_REPORT.md',
+  'docs/HANDOFF_M5_C2_20261116.md',
   'docs/PRD.md',
   'docs/TECH_DESIGN.md',
   'docs/COMPETITIVE_ANALYSIS.md',
