@@ -1159,6 +1159,25 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // C3.1.2: content-verified backup evidence with explicit lifecycle and
+    // failure reasons. Only one ready backup per transaction.
+    version: 38,
+    up(db) {
+      ensureColumn(db, 'file_save_backups', 'status', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'failure_reason', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'base_identity_hash', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'base_content_hash', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'backup_hash', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'updated_at', 'INTEGER');
+
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_file_save_backups_ready
+        ON file_save_backups(transaction_id)
+        WHERE status = 'ready';
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

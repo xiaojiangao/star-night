@@ -20,6 +20,7 @@ import {
   identityHash,
   identitySupportOf,
 } from './file-identity.js';
+import { createSaveBackupService } from './save-backup-service.js';
 import {
   DocumentError,
   createDocumentService,
@@ -381,7 +382,7 @@ export function operationsFromModelResponse(responseText, baseText, {
 export class EditService {
   constructor({
     db, projectId, root, documentService = null, now = () => Date.now(),
-    approvalService = null, toolGateway = null,
+    approvalService = null, toolGateway = null, backupService = null,
   } = {}) {
     if (!db || !projectId || !root) throw new EditError('EDIT_ARGS', 'EditService 参数不完整。');
     this.db = db;
@@ -391,6 +392,7 @@ export class EditService {
     this.docs = documentService ?? createDocumentService({ db, projectId, root, now });
     this.approvalService = approvalService;
     this.toolGateway = toolGateway;
+    this.backupService = backupService ?? createSaveBackupService({ db, projectId, root, now });
   }
 
   _tx(fn) {
@@ -1239,6 +1241,12 @@ export class EditService {
     const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
     const proposal = this.db.prepare('SELECT * FROM edit_proposals WHERE id = ?').get(row.proposal_id);
 
+    // C3.1.2: backup from the verified handle BEFORE consuming Save Approval.
+    let backup = null;
+    if (this.backupService) {
+      backup = this.backupService.prepare({ transactionId });
+    }
+
     let intent;
     try {
       intent = this._tx(() => {
@@ -1285,6 +1293,7 @@ export class EditService {
         return { toolCallId, document };
       });
     } catch (error) {
+      if (backup?.id) this.backupService.abandon(backup.id, error.message);
       throw error;
     }
 
