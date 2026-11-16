@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -11,12 +13,16 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
+import { createHash } from 'node:crypto';
+
 import { closeProject, openProject } from '../src/core/db.js';
 import { DocumentService } from '../src/core/document-service.js';
 import { EditService } from '../src/core/edit-service.js';
 import { createExecutionApprovalService } from '../src/core/execution-approval-service.js';
 import { createReviewAcceptanceService } from '../src/core/review-acceptance-service.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
+import { exportProject } from '../src/core/transfer-service.js';
+import { exportProjectSync } from '../src/core/sync-service.js';
 
 const roots = [];
 
@@ -260,6 +266,156 @@ test('C3.1.2-08：迁移 38 字段存在且 ready 备份唯一', () => {
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_file_save_backups_ready'",
     ).get();
     assert.ok(indexes);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.1.2-09：记录目录 fsync 能力，不假装成功', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const backup = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    assert.ok(['ok', 'unsupported'].includes(backup.dirFsync));
+    if (backup.dirFsync === 'unsupported') assert.ok(backup.dirFsyncError);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-10：崩溃后遗留的最终备份按 Hash/长度恢复登记', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const row = fixture.project.db.prepare(
+      'SELECT base_content_hash, base_size FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    const dir = path.join(fixture.root, '.startnight', 'save-backups', prepared.transactionId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${row.base_content_hash}.bin`), 'alpha\nbeta\n');
+    // Simulate crash before the DB ready row: only the file exists.
+    const backup = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    assert.equal(backup.status, 'ready');
+    assert.equal(backup.recovered, true);
+    assert.equal(backup.bytes, row.base_size);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-11：不匹配的孤立备份被隔离，不登记 ready', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const row = fixture.project.db.prepare(
+      'SELECT base_content_hash FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    const dir = path.join(fixture.root, '.startnight', 'save-backups', prepared.transactionId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${row.base_content_hash}.bin`), 'not the bound content');
+    const backup = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    assert.equal(backup.status, 'ready');
+    assert.equal(backup.recovered, false);
+    const failed = fixture.project.db.prepare(`
+      SELECT failure_reason FROM file_save_backups
+      WHERE transaction_id = ? AND status = 'failed'
+      ORDER BY created_at DESC LIMIT 1
+    `).get(prepared.transactionId);
+    assert.match(failed.failure_reason, /orphan backup/);
+    const quarantined = readdirSync(dir).filter((name) => name.startsWith('quarantine-'));
+    assert.ok(quarantined.length >= 1);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-12：复用校验失败时不无条件复用旧 ready 备份', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const first = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    writeFileSync(path.join(fixture.root, first.backupPath), 'tampered');
+    const second = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    assert.notEqual(second.id, first.id);
+    assert.equal(second.status, 'ready');
+    assert.equal(fixture.project.db.prepare(
+      'SELECT status FROM file_save_backups WHERE id = ?',
+    ).get(first.id).status, 'superseded');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-13：ready 备份可独立复核，损坏后拒绝', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const backup = fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    assert.equal(fixture.edits.backupService.verify(backup.id).id, backup.id);
+    writeFileSync(path.join(fixture.root, backup.backupPath), 'corrupted');
+    assert.throws(
+      () => fixture.edits.backupService.verify(backup.id),
+      (error) => error.code === 'BACKUP_CORRUPT',
+    );
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-14：读取长度与审批绑定的 base_size 不一致时中止', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    fixture.project.db.prepare(
+      'UPDATE edit_transactions SET base_size = 999 WHERE id = ?',
+    ).run(prepared.transactionId);
+    assert.throws(
+      () => fixture.edits.backupService.prepare({ transactionId: prepared.transactionId }),
+      (error) => error.code === 'EXTERNAL_CHANGE',
+    );
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.2-15：迁移 39 字段存在', () => {
+  const fixture = setup();
+  try {
+    for (const [table, column] of [
+      ['edit_proposals', 'base_size'],
+      ['edit_transactions', 'base_size'],
+      ['file_save_backups', 'dir_fsync'],
+      ['file_save_backups', 'recovered'],
+    ]) {
+      const columns = fixture.project.db.prepare(`PRAGMA table_info(${table})`).all()
+        .map((row) => row.name);
+      assert.ok(columns.includes(column), `${table} 缺少 ${column}`);
+    }
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.1.2-16：项目导出/同步默认不包含备份副本', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    fixture.edits.backupService.prepare({ transactionId: prepared.transactionId });
+    const exported = exportProject({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+      includeRuns: false,
+    });
+    assert.ok(!JSON.stringify(exported).includes('save-backups'));
+    const syncPackage = exportProjectSync({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+    });
+    assert.ok(!JSON.stringify(syncPackage).includes('save-backups'));
   } finally {
     closeProject(fixture.project);
   }

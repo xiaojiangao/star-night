@@ -8,6 +8,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeSync,
 } from 'node:fs';
@@ -30,6 +31,26 @@ function stableEqual(a, b) {
     && a.ctimeNs === b.ctimeNs
     && a.dev === b.dev
     && a.ino === b.ino;
+}
+
+/**
+ * File fsync does not persist a newly linked directory entry. Directory fsync
+ * is best-effort: Windows cannot fsync a directory, so the evidence records
+ * `dir_fsync = 'unsupported'` instead of pretending it succeeded.
+ */
+function fsyncDirectory(dir) {
+  let fd = null;
+  try {
+    fd = openSync(dir, 'r');
+    fsyncSync(fd);
+    return { ok: true, error: null };
+  } catch (error) {
+    return { ok: false, error: error.code || error.message };
+  } finally {
+    if (fd != null) {
+      try { closeSync(fd); } catch { /* ignore */ }
+    }
+  }
 }
 
 export class SaveBackupError extends Error {
@@ -79,8 +100,11 @@ export class SaveBackupService {
     ).get(row.document_id);
     if (!document) fail('DOCUMENT_NOT_FOUND', '备份目标文档不存在。');
 
-    const existing = this._readyBackup(transactionId, row.base_content_hash);
-    if (existing) return this._view(existing);
+    const reusable = this._reusableBackup(row);
+    if (reusable) return reusable;
+
+    const adopted = this._adoptOrphan(row);
+    if (adopted) return adopted;
 
     const absolute = path.join(this.root, document.rel_path);
     const id = this.idFactory();
@@ -116,10 +140,18 @@ export class SaveBackupService {
       if (!stableEqual(before, after) || buffer.length !== Number(before.size)) {
         fail('EXTERNAL_CHANGE', '读取期间文件发生变化，备份无效。');
       }
+      if (row.base_size != null && buffer.length !== Number(row.base_size)) {
+        fail('EXTERNAL_CHANGE', '读取长度与审批绑定的基础长度不一致。');
+      }
       const contentHash = sha256(buffer);
       if (contentHash !== row.base_content_hash) {
         fail('EXTERNAL_CHANGE', '备份内容 Hash 与审批绑定的基础 Hash 不一致。');
       }
+
+      // No writable handle is kept; the read-only handle is closed before the
+      // backup is linked to its final name.
+      closeSync(fd);
+      fd = null;
 
       const dir = path.join(this.root, '.startnight', 'save-backups', transactionId);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -132,7 +164,6 @@ export class SaveBackupService {
       } finally {
         closeSync(out);
       }
-      let reused = false;
       try {
         linkSync(tempPath, finalPath);
       } catch (error) {
@@ -141,10 +172,14 @@ export class SaveBackupService {
         if (existingHash !== contentHash) {
           fail('SAVE_BACKUP_CONFLICT', '备份目标已存在且内容不一致。');
         }
-        reused = true;
-      } finally {
-        try { unlinkSync(tempPath); } catch { /* ignore */ }
       }
+      const fsyncAfterLink = fsyncDirectory(dir);
+      try {
+        unlinkSync(tempPath);
+      } catch { /* ignore */ }
+      const fsyncAfterUnlink = fsyncDirectory(dir);
+      const dirFsync = fsyncAfterLink.ok && fsyncAfterUnlink.ok ? 'ok' : 'unsupported';
+      const dirFsyncError = fsyncAfterLink.error || fsyncAfterUnlink.error || null;
 
       if (typeof hooks?.afterBackupWrite === 'function') {
         hooks.afterBackupWrite({ finalPath });
@@ -161,14 +196,14 @@ export class SaveBackupService {
             (id, transaction_id, document_id, content_hash, evidence,
              source_scheme, source_file_id, backup_path, bytes, created_at,
              status, failure_reason, base_identity_hash, base_content_hash,
-             backup_hash, updated_at)
-          VALUES (?, ?, ?, ?, 'content-verified', ?, ?, ?, ?, ?, 'ready', NULL, ?, ?, ?, ?)
+             backup_hash, updated_at, dir_fsync, dir_fsync_error, recovered)
+          VALUES (?, ?, ?, ?, 'content-verified', ?, ?, ?, ?, ?, 'ready', NULL, ?, ?, ?, ?, ?, ?, 0)
         `).run(
           id, transactionId, row.document_id, contentHash,
           actual.scheme, actual.fileId ?? null,
           path.relative(this.root, finalPath), buffer.length, at,
           row.base_identity_hash ?? null, row.base_content_hash,
-          contentHash, at,
+          contentHash, at, dirFsync, dirFsyncError,
         );
         this.db.prepare(
           "UPDATE edit_transactions SET backup_evidence = 'content-verified' WHERE id = ?",
@@ -182,7 +217,6 @@ export class SaveBackupService {
         documentId: row.document_id,
         baseContentHash: row.base_content_hash,
         baseIdentityHash: row.base_identity_hash ?? null,
-        contentHash: null,
         reason: error.message,
       });
       throw error;
@@ -191,6 +225,25 @@ export class SaveBackupService {
         try { closeSync(fd); } catch { /* ignore */ }
       }
     }
+  }
+
+  /**
+   * Re-verify a ready backup before it is used as recovery evidence.
+   */
+  verify(id) {
+    const row = this.db.prepare(
+      'SELECT * FROM file_save_backups WHERE id = ?',
+    ).get(id);
+    if (!row) fail('BACKUP_NOT_FOUND', '备份记录不存在。');
+    if (row.status !== 'ready') fail('BACKUP_NOT_READY', `备份状态不是 ready：${row.status}`);
+    const absolute = path.join(this.root, row.backup_path);
+    if (!existsSync(absolute)) fail('BACKUP_MISSING', '备份文件不存在。');
+    const buffer = readFileSync(absolute);
+    const hash = sha256(buffer);
+    if (hash !== row.content_hash || hash !== row.backup_hash || buffer.length !== Number(row.bytes)) {
+      fail('BACKUP_CORRUPT', '备份文件与记录不一致。');
+    }
+    return this._view(row);
   }
 
   get(id) {
@@ -214,17 +267,92 @@ export class SaveBackupService {
     return this.get(id);
   }
 
-  _readyBackup(transactionId, baseContentHash) {
-    const row = this.db.prepare(`
+  _reusableBackup(row) {
+    const existing = this.db.prepare(`
       SELECT * FROM file_save_backups
-      WHERE transaction_id = ? AND status = 'ready' AND base_content_hash = ?
+      WHERE transaction_id = ? AND status = 'ready'
       ORDER BY created_at DESC LIMIT 1
-    `).get(transactionId, baseContentHash);
-    if (!row) return null;
-    const absolute = path.join(this.root, row.backup_path);
-    if (!existsSync(absolute)) return null;
-    if (sha256(readFileSync(absolute)) !== row.content_hash) return null;
-    return row;
+    `).get(row.id);
+    if (!existing) return null;
+    if (this._isValidFor(existing, row)) return this._view(existing);
+    // The record no longer matches this transaction's binding: do not reuse,
+    // and quarantine the old file so orphan adoption cannot resurrect it.
+    const absolute = path.join(this.root, existing.backup_path);
+    if (existsSync(absolute)) {
+      const quarantine = path.join(
+        path.dirname(absolute),
+        `quarantine-${this.idFactory()}.bin`,
+      );
+      try { renameSync(absolute, quarantine); } catch { /* keep in place */ }
+    }
+    this.db.prepare(`
+      UPDATE file_save_backups
+      SET status = 'superseded', failure_reason = 'reuse-validation-failed', updated_at = ?
+      WHERE id = ? AND status = 'ready'
+    `).run(this.now(), existing.id);
+    return null;
+  }
+
+  _isValidFor(existing, row) {
+    if (existing.evidence !== 'content-verified') return false;
+    if (existing.base_content_hash !== row.base_content_hash) return false;
+    if (existing.base_identity_hash !== (row.base_identity_hash ?? null)) return false;
+    const absolute = path.join(this.root, existing.backup_path);
+    if (!existsSync(absolute)) return false;
+    const buffer = readFileSync(absolute);
+    const hash = sha256(buffer);
+    if (hash !== existing.content_hash || hash !== row.base_content_hash) return false;
+    if (buffer.length !== Number(existing.bytes)) return false;
+    if (row.base_size != null && buffer.length !== Number(row.base_size)) return false;
+    return true;
+  }
+
+  /**
+   * Crash between `link(temp → final)` and the DB ready row: adopt the file
+   * only when its hash/length match the transaction binding; otherwise move it
+   * to quarantine and record failure. File existence alone is never enough.
+   */
+  _adoptOrphan(row) {
+    const dir = path.join(this.root, '.startnight', 'save-backups', row.id);
+    const finalPath = path.join(dir, `${row.base_content_hash}.bin`);
+    if (!existsSync(finalPath)) return null;
+    const buffer = readFileSync(finalPath);
+    const hash = sha256(buffer);
+    const lengthOk = row.base_size == null || buffer.length === Number(row.base_size);
+    if (hash !== row.base_content_hash || !lengthOk) {
+      const quarantine = path.join(dir, `quarantine-${this.idFactory()}.bin`);
+      try { renameSync(finalPath, quarantine); } catch { /* keep in place */ }
+      this._recordFailure({
+        id: this.idFactory(),
+        transactionId: row.id,
+        documentId: row.document_id,
+        baseContentHash: row.base_content_hash,
+        baseIdentityHash: row.base_identity_hash ?? null,
+        reason: 'orphan backup does not match transaction binding (quarantined)',
+      });
+      return null;
+    }
+    const id = this.idFactory();
+    const now = this.now();
+    this._transaction(() => {
+      this.db.prepare(`
+        INSERT INTO file_save_backups
+          (id, transaction_id, document_id, content_hash, evidence,
+           source_scheme, source_file_id, backup_path, bytes, created_at,
+           status, failure_reason, base_identity_hash, base_content_hash,
+           backup_hash, updated_at, dir_fsync, dir_fsync_error, recovered)
+        VALUES (?, ?, ?, ?, 'content-verified', ?, ?, ?, ?, ?, 'ready', NULL, ?, ?, ?, ?, 'unknown', NULL, 1)
+      `).run(
+        id, row.id, row.document_id, hash,
+        row.base_identity_scheme ?? 'hash-only', row.base_file_id ?? null,
+        path.relative(this.root, finalPath), buffer.length, now,
+        row.base_identity_hash ?? null, row.base_content_hash, hash, now,
+      );
+      this.db.prepare(
+        "UPDATE edit_transactions SET backup_evidence = 'content-verified' WHERE id = ?",
+      ).run(row.id);
+    });
+    return this.get(id);
   }
 
   _recordFailure({ id, transactionId, documentId, baseContentHash, baseIdentityHash, reason }) {
@@ -235,9 +363,9 @@ export class SaveBackupService {
             (id, transaction_id, document_id, content_hash, evidence,
              source_scheme, source_file_id, backup_path, bytes, created_at,
              status, failure_reason, base_identity_hash, base_content_hash,
-             backup_hash, updated_at)
+             backup_hash, updated_at, dir_fsync, dir_fsync_error, recovered)
           VALUES (?, ?, ?, '', 'content-verified', NULL, NULL, '', 0, ?,
-                  'failed', ?, ?, ?, NULL, ?)
+                  'failed', ?, ?, ?, NULL, ?, NULL, NULL, 0)
         `).run(
           id, transactionId, documentId, this.now(),
           reason, baseIdentityHash, baseContentHash, this.now(),
@@ -269,6 +397,9 @@ export class SaveBackupService {
       baseIdentityHash: row.base_identity_hash,
       baseContentHash: row.base_content_hash,
       backupHash: row.backup_hash,
+      dirFsync: row.dir_fsync ?? null,
+      dirFsyncError: row.dir_fsync_error ?? null,
+      recovered: row.recovered === 1,
       identitySupport: row.source_scheme === 'hash-only' ? 'hash-only' : 'strong',
     };
   }

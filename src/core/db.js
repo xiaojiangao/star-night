@@ -1178,6 +1178,18 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // C3.1.2 follow-up: base size binding, directory fsync evidence, and
+    // crash-orphan backup adoption.
+    version: 39,
+    up(db) {
+      ensureColumn(db, 'edit_proposals', 'base_size', 'INTEGER');
+      ensureColumn(db, 'edit_transactions', 'base_size', 'INTEGER');
+      ensureColumn(db, 'file_save_backups', 'dir_fsync', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'dir_fsync_error', 'TEXT');
+      ensureColumn(db, 'file_save_backups', 'recovered', 'INTEGER DEFAULT 0');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

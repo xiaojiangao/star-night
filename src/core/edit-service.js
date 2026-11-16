@@ -575,14 +575,15 @@ export class EditService {
           (id, task_id, work_package_id, document_id, session_id, base_version_id,
            base_content_hash, rationale, evidence_refs, verification_plan, proposal_hash,
            status, created_by, run_id, created_at, expires_at,
-           base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support,
+           base_size)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id, taskId, workPackageId, read.document.documentId, sessionId, read.baseVersion.id,
         read.baseVersion.contentHash, String(rationale ?? ''), JSON.stringify(evidenceRefs), JSON.stringify(plan),
         hash, createdBy, runId, this.now(), this.now() + 24 * 60 * 60 * 1000,
         baseIdentity.scheme, baseIdentity.volumeId, baseIdentity.fileId,
-        identityHash(baseIdentity), identitySupportOf(baseIdentity),
+        identityHash(baseIdentity), identitySupportOf(baseIdentity), baseIdentity.size,
       );
       const insert = this.db.prepare(`
         INSERT INTO edit_operations
@@ -708,8 +709,9 @@ export class EditService {
          accepted_operations, working_content_hash, working_snapshot_path, status,
          apply_approval_id, apply_tool_call_id, target_path,
          idempotency_key, created_at, applied_at,
-         base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+         base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support,
+         base_size)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
     `).run(
       plan.id, plan.proposal.id, plan.proposal.document_id, plan.proposal.session_id,
       plan.proposal.base_version_id, plan.proposal.base_content_hash,
@@ -721,6 +723,7 @@ export class EditService {
       plan.proposal.base_file_id ?? null,
       plan.proposal.base_identity_hash ?? null,
       plan.proposal.identity_support ?? null,
+      plan.proposal.base_size ?? null,
     );
   }
 
