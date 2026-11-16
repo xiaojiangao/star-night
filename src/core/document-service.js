@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   accessSync,
+  chmodSync,
   closeSync,
   constants as fsConstants,
   existsSync,
   fsyncSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -13,9 +15,12 @@ import {
   renameSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeSync,
 } from 'node:fs';
 import path from 'node:path';
+
+import { captureFileIdentity, compareFileIdentity, identityHash } from './file-identity.js';
 
 export class DocumentError extends Error {
   constructor(code, message) {
@@ -214,6 +219,21 @@ function atomicReplace(file, buffer, expectedHash, hooks = null) {
   } catch (error) {
     try { rmSync(temp, { force: true }); } catch { /* ignore */ }
     throw error;
+  }
+}
+
+function fsyncDirectory(dir) {
+  let fd = null;
+  try {
+    fd = openSync(dir, 'r');
+    fsyncSync(fd);
+    return { ok: true, error: null };
+  } catch (error) {
+    return { ok: false, error: error.code || error.message };
+  } finally {
+    if (fd != null) {
+      try { closeSync(fd); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -598,6 +618,10 @@ export class DocumentService {
     expectedHash = null,
     transactionId = null,
     hooks = null,
+    expectedIdentity = null,
+    identitySupport = null,
+    backupEvidence = null,
+    replacementHooks = null,
   } = {}) {
     const { session, document } = this._session(sessionId);
     if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
@@ -635,11 +659,23 @@ export class DocumentService {
         session: sessionView(session),
       };
     }
-    atomicReplace(resolved.absolute, newBuffer, base.content_hash, hooks);
-    const writtenHash = sha256(readFileSync(resolved.absolute));
-    if (writtenHash !== newHash) {
-      try { atomicReplace(resolved.absolute, oldBuffer, writtenHash); } catch { /* keep evidence */ }
-      throw new DocumentError('SAVE_VERIFY_FAILED', '保存后回读的文件 Hash 与预期不一致。');
+    let replacement = null;
+    if (transactionId) {
+      replacement = this._linkAwayReplace({
+        absolute: resolved.absolute,
+        buffer: newBuffer,
+        expectedHash: base.content_hash,
+        expectedIdentity,
+        transactionId,
+        hooks: replacementHooks,
+      });
+    } else {
+      atomicReplace(resolved.absolute, newBuffer, base.content_hash, hooks);
+      const writtenHash = sha256(readFileSync(resolved.absolute));
+      if (writtenHash !== newHash) {
+        try { atomicReplace(resolved.absolute, oldBuffer, writtenHash); } catch { /* keep evidence */ }
+        throw new DocumentError('SAVE_VERIFY_FAILED', '保存后回读的文件 Hash 与预期不一致。');
+      }
     }
     let version;
     let receiptId;
@@ -674,11 +710,16 @@ export class DocumentService {
         this.db.prepare(`
           INSERT INTO document_save_receipts
             (id, session_id, document_id, version_id, content_hash, bytes, status,
-             transaction_id, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, 'saved', ?, ?)
+             transaction_id, created_at, identity_support, backup_evidence,
+             base_identity_hash, displaced_identity_hash, result_identity_hash)
+          VALUES (?, ?, ?, ?, ?, ?, 'saved', ?, ?, ?, ?, ?, ?, ?)
         `).run(
           receiptId, sessionId, document.id, inserted.id, newHash, newBuffer.length,
-          transactionId, at,
+          transactionId, at, identitySupport,
+          backupEvidence,
+          expectedIdentity ? identityHash(expectedIdentity) : null,
+          replacement?.displacedIdentityHash ?? null,
+          replacement?.resultIdentityHash ?? null,
         );
         return inserted;
       });
@@ -697,8 +738,136 @@ export class DocumentService {
       changed: true,
       version: versionView(version),
       receiptId: receiptId ?? null,
+      replacement,
       session: sessionView(this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId)),
     };
+  }
+
+  /**
+   * C3.1.3: move the target object into an exclusive displaced directory, then
+   * place the new content with no-replace link. Never unlink the user path.
+   */
+  _linkAwayReplace({
+    absolute,
+    buffer,
+    expectedHash,
+    expectedIdentity = null,
+    transactionId,
+    hooks = null,
+  }) {
+    const parent = path.join(this.root, '.startnight', 'displaced');
+    mkdirSync(parent, { recursive: true, mode: 0o700 });
+    const dir = path.join(parent, `${transactionId}-${randomUUID()}`);
+    mkdirSync(dir, { recursive: false, mode: 0o700 });
+    const displacedPath = path.join(dir, 'original.bin');
+    const targetDir = path.dirname(absolute);
+    const mode = statSync(absolute).mode & 0o777;
+    let moved = false;
+    let linked = false;
+    let tempPath = null;
+    let displacedIdentity = null;
+    try {
+      if (typeof hooks?.beforeRenameAway === 'function') {
+        hooks.beforeRenameAway({ targetPath: absolute });
+      }
+      renameSync(absolute, displacedPath);
+      moved = true;
+      const targetFsync = fsyncDirectory(targetDir);
+      const displacedFsync = fsyncDirectory(dir);
+      if (typeof hooks?.afterRenameAway === 'function') {
+        hooks.afterRenameAway({ targetPath: absolute, displacedPath });
+      }
+      displacedIdentity = captureFileIdentity(displacedPath);
+      const compared = expectedIdentity
+        ? compareFileIdentity(expectedIdentity, displacedIdentity)
+        : { match: displacedIdentity.contentHash === expectedHash, reason: 'content' };
+      if (!compared.match) {
+        // An external object was at the target path. Move it back, never delete.
+        try {
+          if (typeof hooks?.beforeRestore === 'function') {
+            hooks.beforeRestore({ targetPath: absolute, displacedPath });
+          }
+          linkSync(displacedPath, absolute);
+          unlinkSync(displacedPath);
+          fsyncDirectory(targetDir);
+          fsyncDirectory(dir);
+        } catch (restoreError) {
+          if (restoreError.code === 'EEXIST') {
+            throw new DocumentError('REPLACE_CONFLICT', '恢复外部文件时目标路径已被占用。');
+          }
+          throw new DocumentError('REPLACE_RECOVERY_REQUIRED', '无法恢复被移走的外部对象。');
+        }
+        throw new DocumentError(
+          compared.reason === 'file-object-changed' ? 'FILE_IDENTITY_CHANGED' : 'EXTERNAL_CHANGE',
+          compared.reason === 'file-object-changed'
+            ? 'target 在替换前指向了另一个文件对象。'
+            : 'target 在替换前内容已变化。',
+        );
+      }
+
+      tempPath = `${absolute}.${transactionId}.${randomUUID()}.startnight-tmp`;
+      const fd = openSync(tempPath, 'w', 0o600);
+      try {
+        writeSync(fd, buffer);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      try { chmodSync(tempPath, mode); } catch { /* best effort */ }
+      const tempIdentity = captureFileIdentity(tempPath, { contentHash: sha256(buffer) });
+
+      if (typeof hooks?.beforeLinkTarget === 'function') {
+        hooks.beforeLinkTarget({ targetPath: absolute, tempPath });
+      }
+      try {
+        linkSync(tempPath, absolute);
+        linked = true;
+      } catch (linkError) {
+        if (linkError.code === 'EEXIST') {
+          throw new DocumentError('REPLACE_CONFLICT', 'target 在目标缺失窗口被外部创建。');
+        }
+        throw linkError;
+      }
+      fsyncDirectory(targetDir);
+      unlinkSync(tempPath);
+      tempPath = null;
+      fsyncDirectory(targetDir);
+
+      const verifyBuffer = readFileSync(absolute);
+      const verifyHash = sha256(verifyBuffer);
+      if (verifyHash !== sha256(buffer)) {
+        throw new DocumentError('SAVE_VERIFY_FAILED', '替换后回读内容与工作副本不一致。');
+      }
+      const resultIdentity = captureFileIdentity(absolute, { contentHash: verifyHash });
+      const identityCompared = compareFileIdentity(tempIdentity, resultIdentity);
+      if (!identityCompared.match) {
+        throw new DocumentError('SAVE_VERIFY_FAILED', 'target 不是本次 temp 对象。');
+      }
+      if (typeof hooks?.afterPlacement === 'function') {
+        hooks.afterPlacement({ targetPath: absolute, displacedPath });
+      }
+      return {
+        displacedPath: path.relative(this.root, displacedPath),
+        displacedIdentity,
+        displacedIdentityHash: identityHash(displacedIdentity),
+        resultIdentity,
+        resultIdentityHash: identityHash(resultIdentity),
+        dirFsync: targetFsync.ok && displacedFsync.ok ? 'ok' : 'unsupported',
+      };
+    } catch (error) {
+      if (moved && !linked && !existsSync(absolute)) {
+        try {
+          linkSync(displacedPath, absolute);
+          unlinkSync(displacedPath);
+          fsyncDirectory(targetDir);
+          fsyncDirectory(dir);
+        } catch { /* keep displaced as evidence */ }
+      }
+      if (tempPath) {
+        try { unlinkSync(tempPath); } catch { /* ignore */ }
+      }
+      throw error;
+    }
   }
 
   _historyMax(sessionId) {

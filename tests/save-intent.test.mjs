@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -303,12 +303,19 @@ test('C2.3-03R：真实子进程在 Save Intent COMMIT 后、写文件前被强�
   }
 });
 
-test('C2.3-04：真实子进程在临时文件写完后、替换前被强杀，原文件不被破坏', () => {
+test('C2.3-04：真实子进程在 link 放置前被强杀，base 对象保留在 displaced', () => {
   const fixture = setup();
   try {
     const prepared = prepareVerified(fixture);
-    assertKilled(runSaveCrash(fixture, prepared, 'before-replace'));
-    assert.equal(readFileSync(path.join(fixture.root, 'doc.txt'), 'utf8'), 'alpha\nbeta\n');
+    assertKilled(runSaveCrash(fixture, prepared, 'before-link'));
+    assert.equal(existsSync(path.join(fixture.root, 'doc.txt')), false);
+    const displacedRoot = path.join(fixture.root, '.startnight', 'displaced');
+    const dirs = readdirSync(displacedRoot);
+    assert.ok(dirs.length >= 1);
+    assert.equal(
+      readFileSync(path.join(displacedRoot, dirs[0], 'original.bin'), 'utf8'),
+      'alpha\nbeta\n',
+    );
     const row = fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
       .get(prepared.transactionId);
     assert.equal(row.status, 'saving');
@@ -316,7 +323,7 @@ test('C2.3-04：真实子进程在临时文件写完后、替换前被强杀，�
       "SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?",
     ).get(prepared.transactionId).count, 0);
     const recovered = fixture.edits.recover(prepared.transactionId);
-    assert.equal(recovered.action, 'retry_save');
+    assert.equal(recovered.action, 'recovery_required');
   } finally {
     closeProject(fixture.project);
   }
@@ -326,7 +333,7 @@ test('C2.3-05：真实子进程在文件替换后、Receipt 前被强杀，恢�
   const fixture = setup();
   try {
     const prepared = prepareVerified(fixture);
-    assertKilled(runSaveCrash(fixture, prepared, 'after-replace'));
+    assertKilled(runSaveCrash(fixture, prepared, 'after-placement'));
     assert.equal(readFileSync(path.join(fixture.root, 'doc.txt'), 'utf8'), 'ALPHA\nbeta\n');
     assert.equal(fixture.project.db.prepare(
       'SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?',

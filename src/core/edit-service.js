@@ -1248,6 +1248,8 @@ export class EditService {
     let backup = null;
     if (this.backupService) {
       backup = this.backupService.prepare({ transactionId });
+      // C3.1.3: the ready flag is not trusted blindly; re-verify the bytes.
+      this.backupService.verify(backup.id);
     }
 
     let intent;
@@ -1314,9 +1316,16 @@ export class EditService {
         expectedHash: row.base_content_hash,
         transactionId,
         hooks,
+        expectedIdentity: identityFromRow(row, 'base'),
+        identitySupport: row.identity_support ?? null,
+        backupEvidence: backup?.evidence ?? null,
+        replacementHooks: hooks,
       });
     } catch (error) {
-      this._markSaveFailure(transactionId, 'save_failed', error.message);
+      const status = ['REPLACE_CONFLICT', 'REPLACE_RECOVERY_REQUIRED'].includes(error.code)
+        ? 'recovery_required'
+        : 'save_failed';
+      this._markSaveFailure(transactionId, status, error.message);
       this.toolGateway.finishCall(intent.toolCallId, {
         status: 'failed',
         error: error.message,
@@ -1326,11 +1335,29 @@ export class EditService {
 
     try {
       this._tx(() => {
+        const replacement = saved.replacement ?? null;
         const updated = this.db.prepare(`
           UPDATE edit_transactions
-          SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL
+          SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL,
+              backup_evidence = ?,
+              displaced_path = ?,
+              displaced_identity_scheme = ?, displaced_volume_id = ?, displaced_file_id = ?, displaced_content_hash = ?,
+              result_identity_scheme = ?, result_volume_id = ?, result_file_id = ?, result_content_hash = ?
           WHERE id = ? AND status = 'saving'
-        `).run(saved.version.id, this.now(), transactionId);
+        `).run(
+          saved.version.id, this.now(),
+          backup?.evidence ?? null,
+          replacement?.displacedPath ?? null,
+          replacement?.displacedIdentity?.scheme ?? null,
+          replacement?.displacedIdentity?.volumeId ?? null,
+          replacement?.displacedIdentity?.fileId ?? null,
+          replacement?.displacedIdentity?.contentHash ?? null,
+          replacement?.resultIdentity?.scheme ?? null,
+          replacement?.resultIdentity?.volumeId ?? null,
+          replacement?.resultIdentity?.fileId ?? null,
+          replacement?.resultIdentity?.contentHash ?? null,
+          transactionId,
+        );
         if (Number(updated.changes) !== 1) {
           throw new EditError('TRANSACTION_STATE', '保存结果与事务状态不一致。');
         }
@@ -1392,7 +1419,12 @@ export class EditService {
       return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
     }
     const document = this._document(row.document_id);
-    const diskHash = sha256(readFileSync(path.join(this.root, document.rel_path)));
+    const targetPath = path.join(this.root, document.rel_path);
+    if (!existsSync(targetPath)) {
+      this._markSaveFailure(transactionId, 'recovery_required', '目标文件缺失，等待恢复。', guard);
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const diskHash = sha256(readFileSync(targetPath));
 
     if (diskHash === row.working_content_hash) {
       const version = this.db.prepare(

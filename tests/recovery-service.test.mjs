@@ -191,8 +191,8 @@ test('C2.4-03：文件已替换但 Receipt 缺失时进入 recovery_required，�
       token: prepared.saveApproval.token,
       identity: 'alice',
       deviceId: 'device-a',
-      hooks: { afterReplace: () => { throw new Error('crash after replace'); } },
-    }), /crash after replace/);
+      hooks: { afterPlacement: () => { throw new Error('crash after placement'); } },
+    }), /crash after placement/);
     assert.equal(readFileSync(path.join(fixture.root, 'doc.txt'), 'utf8'), 'ALPHA\nbeta\n');
     assert.equal(fixture.project.db.prepare(
       'SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?',
