@@ -426,27 +426,31 @@
 
 **M5-21 故障注入脚本：** 提案 → Review Acceptance → Apply → Verify → 用户重新确认 Save → 在文件写入完成、DB 版本/回执提交前强杀进程 → 重启恢复 → 查询 transaction/version/hash → 断言不重复写、不造版本、不覆盖外部修改；若无法确认则 `recovery_required`，不得报成功。
 
-#### 2.20.1 C3 文件身份与 TOCTOU（设计，未实施）
+#### 2.20.1 C3.1 文件身份与安全替换（范围冻结，未实施）
 
-> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`。以下用例在 C3 实施前只做设计评审，状态为 🧪。
-> C3 开工前必须先完成跨进程并发恢复（C3-P1/C3-P2）。
+> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`（v2）。C3.0 已完成；C3.1 范围与验收标准已冻结，代码未开始。
+> 关键原则：回读 Hash 只能证明“最终内容是我们写的”，不能证明“过程中没有覆盖外部写入”。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| C3-01 | 正常保存 | 身份 + 内容校验通过，Version + Receipt，备份存在 | L3 | 🧪 |
-| C3-02 | 同路径不同文件 | 路径相同、文件身份不同、内容相同 → 拒绝 `FILE_IDENTITY_CHANGED`，不消费 Approval | L3 | 🧪 |
-| C3-03 | 外部修改 | 身份相同、内容被改 → 拒绝 `EXTERNAL_CHANGE`，原文件保留 | L3 | 🧪 |
+| C3-01 | 正常保存 | Version + Receipt；记录 base/displaced/result 身份；备份来自已验证句柄 | L3 | 🧪 |
+| C3-02 | 同路径不同文件 | 身份不同、内容相同 → `FILE_IDENTITY_CHANGED`；不消费 Approval | L3 | 🧪 |
+| C3-03 | 外部修改 | 身份相同、内容被改 → `EXTERNAL_CHANGE`；原文件保留 | L3 | 🧪 |
 | C3-04 | 审批后替换 | Save Intent 前文件被替换 → Approval 失效 | L3 | 🧪 |
-| C3-05 | 检查与替换竞态 | 子进程在 rename 前写入 → 中止或回读检测，不得静默覆盖 | L3/L5 | 🧪 |
-| C3-06 | 替换后回读失败 | 回读 Hash 不一致 → 从备份恢复 → `recovery_required` | L3/L5 | 🧪 |
-| C3-07 | 备份失败 | 保存中止，原文件不变 | L3 | 🧪 |
-| C3-08 | rename 失败 | EBUSY/EACCES 重试后失败，原文件不变，错误可解释 | L3 | 🧪 |
-| C3-09 | 只读文件 | 明确失败，不自动改属性 | L3 | 🧪 |
-| C3-10 | 符号链接 / junction | 指向工作区外 → 拒绝 | L3 | 🧪 |
-| C3-11 | 临时文件写入中强杀 | 原文件不变，事务 `save_failed`，恢复可判定 | L3/L5 | 🧪 |
-| C3-12 | 替换后 Receipt 前强杀 | `recovery_required`，备份可人工恢复 | L3/L5 | 🧪 |
-| C3-13 | 双进程同时 Save | 一个成功；另一个检测变化并拒绝；不产生两个成功 Receipt | L3/L5 | 🧪 |
-| C3-14 | 文件系统不支持身份 | 降级为 Hash 校验，UI/审计标注能力降级 | L3 | 🧪 |
+| C3-05 | 校验后/rename-away 前外部写入 | 外部内容进入 displaced 并被识别；不报成功；外部内容不丢失 | L3/L5 | 🧪 |
+| C3-06 | rename-away 后/link 前外部创建 | `link` EEXIST；外部文件保留；不覆盖 | L3/L5 | 🧪 |
+| C3-07 | rename-away 后崩溃 | target 缺失、displaced 完整；`recovery_required`，不伪造成功 | L3/L5 | 🧪 |
+| C3-08 | link 后/Receipt 前崩溃 | target 完整；恢复核对 Receipt/Version，不重复写 | L3/L5 | 🧪 |
+| C3-09 | 备份不一致 | 备份 Hash/长度与句柄记录不符 → 中止，不消费 Approval | L3 | 🧪 |
+| C3-10 | rename 失败 | EBUSY/EACCES 重试后失败；原文件不变 | L3 | 🧪 |
+| C3-11 | 只读文件 | 明确失败；不自动改属性 | L3 | 🧪 |
+| C3-12 | 符号链接 / junction | 指向工作区外 → 拒绝 | L3 | 🧪 |
+| C3-13 | 文件系统不支持身份 | UI/Receipt/Audit 标注 `hash-only`；不声称身份校验 | L3 | 🧪 |
+| C3-14 | 双进程同时 Save | 一个成功；另一个冲突；外部内容保留；不产生两个成功 Receipt | L3/L5 | 🧪 |
+| C3-15 | displaced 身份不符 | 识别外部写入；恢复/冲突；不继续 | L3 | 🧪 |
+| C3-16 | Receipt 完整性 | 含 base/displaced/result 与 `identity_support` | L3 | 🧪 |
+| C3-17 | 审计完整性 | 记录三身份、能力等级、拒绝原因 | L3 | 🧪 |
+| C3-18 | Windows 矩阵 | 占用/只读/长路径/junction/SMB 逐项符合设计 §8 | L3 | 🧪 |
 
 #### 2.20.2 独立能力模块（设计，未实施）
 

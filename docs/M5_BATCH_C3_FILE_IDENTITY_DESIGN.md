@@ -1,219 +1,227 @@
-# M5 Batch C3 — 文件身份与 TOCTOU 设计
+# M5 Batch C3.1 — 文件身份与安全替换设计（v2，范围冻结）
 
 > 日期：2026-11-16
-> 状态：**设计稿，未实施**。评审通过后再进入 C3。
-> 前置：C2.4 评审通过；C3 开工前先补跨进程并发恢复验收。
-> 范围：单文件保存的身份校验与安全替换。不包含多文件事务（C4）、文件重命名跟踪、ACL、云盘协同。
+> 状态：**C3.1 范围与验收标准冻结；未写代码**。
+> 前置：C3.0 源码核查 48/48 通过；C3.0 长时压测暂缓，不阻塞 C3.1。
+> 本版替换 v1 中不可成立的 TOCTOU 承诺。v1 的“回读 Hash 一致即成功”不再作为并发覆盖的证据。
 
-## 1. 目标
+## 1. C3.1 范围冻结
 
-确保 AI 修改的是**用户授权的那一个文件**，而不是路径恰好相同、内容恰好相同的另一个文件。
+### 1.1 范围内
 
-C3 要回答四个问题：
+- `FileIdentity`：路径、文件身份、内容 Hash、业务版本四要素。
+- 身份沿 Proposal → Review Acceptance → Apply Approval → Save Approval → Save Intent 绑定。
+- `baseFileIdentity` / `displacedFileIdentity` / `resultFileIdentity` 三身份区分。
+- 备份必须来自经过验证的同一文件对象（句柄读取），不能先 stat 路径再复制。
+- 安全替换协议：**rename-away + no-replace link**（见 §5）。
+- 替换后的身份与内容核验；失败/崩溃后的收敛与恢复。
+- 身份能力降级（`strong` / `hash-only`）在 UI、Receipt、Audit 中显式标注。
+- Windows 文件占用、只读、长路径、junction、SMB 降级的验证。
+- 迁移 37（身份字段与备份表）。
 
-1. 我们怎么知道“这个路径现在指向的还是当初那个文件”？
-2. 从检查到替换之间，文件被外部改动了怎么办？
-3. 替换失败或进程崩溃后，用户原来的文件能不能恢复？
-4. 在 Windows 上，文件被占用、只读、长路径、junction 时，行为是否仍然可解释？
+### 1.2 范围外
 
-C3 不试图消除跨系统原子性，也不承诺“绝对不会被并发覆盖”。它承诺的是：**能检测、能拒绝、能恢复、能解释**。
+- C4 多文件事务、目录级事务。
+- 文件重命名/移动后的身份跟随。
+- 原生扩展 / `renameat2` / 内核 Fork。
+- 跨机器共享数据库。
+- 自动清除只读属性、强制结束占用进程。
+- 把“回读 Hash 一致”描述成并发安全。
 
-## 2. 非目标
+## 2. 目标
 
-- 多文件 / 目录级事务（C4）。
-- 文件重命名、移动后的身份跟随。
-- 网络盘 / SMB 上的一致性承诺。
-- ACL、EFS、云同步冲突合并。
-- 自动清除只读属性、强制结束占用文件的进程。
-- 用系统级文件锁替代用户授权。
+确保 AI 修改的是**用户授权的那一个文件对象**，并且：
 
-## 3. 前置门槛：跨进程并发恢复
+1. 路径相同但文件身份不同 → 拒绝。
+2. 检查与替换之间外部写入 → 不静默覆盖，外部内容必须可被保留和识别。
+3. 替换失败或崩溃 → 原文件或外部写入至少有一份完整副本，可恢复。
+4. 文件系统不支持身份 → 明确降级，不冒充强身份。
 
-C2.4 的恢复只在单进程内串行。C3 开工前必须先补：
-
-**C3-P1 跨进程并发恢复**
-
-- 两个独立进程同时打开同一项目并调用 `RecoveryService.recover()`。
-- 同一事务只能发生一次有效状态迁移。
-- 不重复执行 Apply/Save，不重复消费 Approval，不重复写审计。
-- 另一进程观察到 `scanned: 0` 或 `action: none`，而不是错误收敛。
-- 真实 SQLite 文件、真实文件系统、真实子进程，不用同进程模拟。
-
-**C3-P2 恢复锁语义**
-
-- 明确采用哪种互斥：SQLite `BEGIN IMMEDIATE` + 条件 UPDATE，还是项目级租约（`ownership_leases` / 新增 recovery lease）。
-- 必须说明锁超时、持锁崩溃、锁被抢走时的行为。
-- 不允许把“单写者调度”当作跨进程互斥。
-
-## 4. 文件身份模型
+## 3. 文件身份模型
 
 ```ts
 interface FileIdentity {
-  path: string;              // 工作区相对路径
-  volumeId: string | null;   // Windows 卷序列号 / POSIX dev
-  fileId: string | null;     // NTFS file index / POSIX inode
+  path: string;
+  volumeId: string | null;
+  fileId: string | null;
+  contentHash: string;
   size: number;
-  mtimeMs: number;
-  contentHash: string;       // sha256(文件字节)
   capturedAt: number;
+  support: 'strong' | 'hash-only';
 }
 ```
 
-四个概念必须分开：
+三身份必须分开：
 
-| 概念 | 回答的问题 | 是否稳定 |
+| 身份 | 含义 | 何时采集 |
 |---|---|---|
-| 路径 `path` | 用户看到的是哪个文件 | 可被移动 / 替换 |
-| 身份 `volumeId + fileId` | 这是不是同一个文件对象 | 同一文件重命名后仍稳定；复制、另存为会变 |
-| 内容 `contentHash` | 当前字节是什么 | 任何写入都会变 |
-| 版本 `versionId` | 业务上这是第几版 | 由 DocumentService 维护 |
+| `baseFileIdentity` | 用户批准修改时指向的原文件对象 | Proposal / Acceptance / Approval 绑定 |
+| `displacedFileIdentity` | 替换时被移走的那个文件对象 | rename-away 后立即采集 |
+| `resultFileIdentity` | 保存成功后目标路径上的新文件对象 | link + 回读后采集 |
 
-**判定规则**：
+**不能把 `target_file_id` 同时用于保存前和保存后。** rename/link 后目标通常是新文件对象，身份必然变化。
 
-- 路径、身份、内容三者都一致 → 同一个文件、同一份内容。
-- 路径相同、身份不同 → **拒绝**，即使内容 Hash 相同（复制/替换攻击、另存为覆盖）。
-- 身份相同、内容不同 → 外部修改，拒绝或进入冲突。
-- 身份为空（文件系统不支持）→ 降级为“路径 + 内容 Hash”，并在 UI 与审计中标注“身份能力降级”。
+判定：
 
-**采集方式**：
+- 路径同、`baseFileIdentity` 不同 → `FILE_IDENTITY_CHANGED`，拒绝。
+- 身份同、内容 Hash 不同 → 外部修改，拒绝。
+- `support = hash-only` → 只能承诺“内容相同”，不能承诺“同一文件对象”。
 
-- POSIX：`fs.stat` 的 `dev` + `ino`。
-- Windows：优先 `fs.stat` 的 `dev` + `ino`（libuv 从 `BY_HANDLE_FILE_INFORMATION` 取值）；若为 0 或不可靠，标记 `fileId=null`。
-- 网络盘、FAT、部分虚拟文件系统：不承诺身份稳定，降级处理。
-- 采集必须基于**打开的文件句柄**（`fs.open` + `FileHandle.stat`），避免路径解析与 stat 之间的替换。
+## 4. 身份绑定点
 
-## 5. 身份绑定点
-
-身份不能只在保存前检查一次，必须沿事务链绑定：
-
-| 阶段 | 绑定内容 | 失败处理 |
+| 阶段 | 绑定 | 失效条件 |
 |---|---|---|
-| 生成提案 | 目标路径 + 基础身份 + 基础内容 Hash + 版本 | 记录到 Proposal |
-| Review Acceptance | 绑定上述身份指纹 | 身份变化 → Acceptance 失效 |
-| Apply Approval | 绑定身份指纹 + 基础 Hash | 签发后变化 → Approval 失效 |
-| Apply Intent | 再次校验目标身份 | 不匹配 → 拒绝，不写工作副本 |
-| Save Approval | 绑定身份指纹 + 工作副本 Hash | 变化 → 拒绝签发或消费失败 |
-| Save Intent | 事务内再次校验 | 不匹配 → 回滚，不消费 Approval |
-| 替换前 | 打开句柄校验身份 + 内容 | 不匹配 → `EXTERNAL_CHANGE` |
-| 替换后 | 重新打开校验内容 Hash 与新身份 | 不匹配 → 从备份恢复，进入 `recovery_required` |
+| 生成提案 | 路径 + base 身份 + 基础 Hash + 版本 | 目标身份或内容变化 |
+| Review Acceptance | base 身份指纹 | 同上 |
+| Apply Approval | base 身份指纹 + 基础 Hash | 同上 |
+| Apply Intent | 再次校验目标身份 | 不匹配拒绝 |
+| Save Approval | base 身份 + 工作副本 Hash | 目标变化 |
+| Save Intent | 事务内再次校验 | 回滚，不消费 Approval |
+| 替换前 | 已验证句柄的 identity + hash | 不匹配 `EXTERNAL_CHANGE` |
+| rename-away 后 | displaced 身份 + hash | 与 base 不符 → 外部写入被发现 |
+| link + 回读后 | result 身份 + 内容 Hash | 不一致 → 恢复/`recovery_required` |
 
-## 6. TOCTOU：能做什么，不能做什么
+Approval 必须绑定 `target_identity_hash = sha256(volumeId|fileId|contentHash)`；`support = hash-only` 时绑定内容 Hash，并在审批记录中标注。
 
-必须诚实：**在没有操作系统级事务文件系统的前提下，检查与替换之间永远存在窗口。**
+## 5. TOCTOU：为什么 v1 不成立，以及 v2 协议
 
-C3 的防护目标是“缩小窗口 + 可检测 + 可恢复”，不是“消灭窗口”。
-
-### 6.1 机制
-
-1. 打开目标文件句柄，读取身份与内容 Hash（`fstat` + 读取）。
-2. 在同目录写临时文件，`fsync`。
-3. 再次通过句柄校验身份与内容 Hash。
-4. 关闭句柄，立即原子 `rename` 临时文件到目标。
-5. 重新打开目标，校验内容 Hash 与新身份。
-6. 记录“检查时间、替换时间、回读时间、身份指纹、内容 Hash”到审计。
-
-### 6.2 为什么不能一直持有句柄
-
-- Windows 上目标文件被打开时，`rename` 可能因共享模式失败（Excel / Word / 杀毒软件常见）。
-- 因此只能在替换前关闭句柄，窗口无法完全消除。
-- Linux/macOS 可以 rename 覆盖打开的文件，但跨平台行为不一致，不能依赖。
-
-### 6.3 残余风险与承诺
-
-- 如果外部进程恰好在“关闭句柄 → rename”之间写入，可能覆盖或产生混合结果。
-- C3 承诺：**替换后立即回读校验；不一致则从备份恢复并标记 `recovery_required`**。
-- C3 不承诺：零窗口、跨进程互斥、对外部编辑器加锁。
-- UI 文案不得写“绝对不会覆盖”，只能写“检测到外部修改会阻止保存”。
-
-### 6.4 可选增强（评审决定是否纳入）
-
-- 同目录锁文件 `<name>.startnight.lock`：只约束 StartNight 自身，外部程序不遵守。
-- Windows `LockFileEx` / POSIX `flock`：需要原生扩展，与“零依赖”冲突，暂不纳入。
-- 保存前提示用户关闭占用程序：产品层缓解，不是技术保证。
-
-## 7. 安全替换协议
+### 5.1 v1 的逻辑漏洞
 
 ```text
-1. 校验阶段
-   打开目标句柄
-   读取 FileIdentity + contentHash
-   与 Save Intent 中绑定的身份比较
-
-2. 备份阶段
-   将原文件复制到 .startnight/save-backups/<transactionId>/<hash>.bin
-   fsync 备份文件
-   记录备份 Hash 与大小
-
-3. 写入阶段
-   同目录临时文件
-   写入工作副本
-   fsync 文件
-
-4. 替换阶段
-   再次校验身份与内容
-   关闭句柄
-   rename（同卷；Windows 失败重试 EPERM/EACCES/EBUSY）
-   fsync 目录（Windows 上失败视为 best-effort）
-
-5. 验证阶段
-   重新打开目标
-   校验 contentHash == 工作副本 Hash
-   校验新身份（若文件系统支持）
-   不一致 → 从备份恢复 → recovery_required
-
-6. 证据阶段
-   Version
-   Receipt（transaction_id）
-   审计：身份指纹、Hash、时间、备份路径、结果
+检查 F1/A → 备份 A → 再检查 F1/A → 关闭句柄 → rename(B)
+                                                      ↑
+                                        外部写入 C 发生在这里
 ```
 
-失败语义：
+`rename(B)` 直接覆盖 C；回读 B 的 Hash 正确，系统误以为保存成功。备份 A 不能恢复 C。
 
-| 失败点 | 处理 |
+**结论：回读 Hash 只能证明“最终内容是我们写的”，不能证明“过程中没有覆盖别人的写入”。**
+
+### 5.2 平台能力核查
+
+| 能力 | 可用性 | 结论 |
+|---|---|---|
+| POSIX `renameat2(RENAME_EXCHANGE)` | Linux 3.15+；macOS 无 | Node 不暴露，需原生扩展 |
+| Windows `ReplaceFile` / 事务化替换 | Win32 API；Node 不暴露 | 需原生扩展 |
+| Node `fs.rename` | 跨平台 | 覆盖式，不保留被替换对象 |
+| Node `fs.link` + `fs.unlink` | 同卷硬链接；NTFS/APFS/ext4 支持 | **可用作 no-replace 放置** |
+
+不引入原生扩展。C3.1 采用 **rename-away + no-replace link**，放弃“原子交换”的说法。
+
+### 5.3 选定协议
+
+```text
+1. 打开目标句柄，fstat + 从句柄读取内容
+   校验 baseFileIdentity 与 contentHash
+2. 从同一句柄数据写备份（temp + fsync + rename）
+3. 写新内容到同目录 temp，fsync
+   将 temp 的 mode 设为原文件 mode（best-effort；所有权/ACL 不强制）
+4. 再次通过句柄校验 identity + contentHash
+5. rename(target → displaced)          // 原子移走，保留被替换对象
+6. 采集 displaced 身份与 Hash
+   若与 base 不符 → 外部写入被发现：恢复/冲突，不继续
+7. link(temp → target)                 // no-replace：target 已存在则 EEXIST
+   若 EEXIST → 外部在窗口中创建了文件：保留它，不覆盖，进入冲突/恢复
+8. unlink(temp)；fsync 目录
+9. 重新打开 target，校验内容 Hash
+   采集 resultFileIdentity
+10. Version + Receipt（记录 base / displaced / result 与 capability）
+```
+
+### 5.4 这个协议保证了什么
+
+- 外部在步骤 4 前写入 → displaced 或内容校验发现，拒绝。
+- 外部在步骤 5 前写入 → 被 rename 到 displaced，步骤 6 发现身份/内容不符；外部内容被保留。
+- 外部在步骤 5–7 之间创建 target → `link` 返回 EEXIST；外部文件保留，不覆盖。
+- 外部在步骤 9 前修改 target → 回读 Hash 不符；不报成功，进入恢复。
+- 崩溃在任何一步 → displaced / temp / target 至少保留一份完整副本。
+
+### 5.5 残余窗口（必须如实披露）
+
+1. 步骤 5–7 之间 target 短暂不存在；其他进程可能观察到“文件消失”。
+2. `fs.link` 在 FAT / 部分 SMB / 不支持硬链接的文件系统上失败 → 降级为 rename 覆盖，或直接拒绝保存（见 §8）。
+3. 崩溃恢复依赖 displaced/temp 的命名与审计；不是跨系统原子事务。
+4. 不承诺零窗口、不承诺阻止外部进程写入；承诺“不静默丢失外部内容 + 可检测 + 可恢复”。
+5. 新文件对象**不保证继承**原文件的 ACL、NTFS ADS、创建时间与所有者；mode 只做 best-effort 保留。需要完整保留时，应使用平台 API 或明确告知用户。
+6. `fs.link` 是硬链接；在 FAT、部分 SMB、权限受限目录会失败。失败时不得静默退回覆盖式 rename。
+
+### 5.6 明确拒绝的说法
+
+- “回读 Hash 一致，所以没有并发覆盖。”
+- “原子 rename 解决了 TOCTOU。”
+- “绝对不会覆盖用户的新内容。”
+
+## 6. 备份
+
+- 来源：步骤 1 的**已验证句柄数据**，不是重新按路径读取。
+- 校验：备份 Hash、长度与句柄采集记录一致；不一致中止。
+- 路径：`.startnight/save-backups/<transactionId>/<contentHash>.bin`。
+- 写入：temp + fsync + rename。
+- 保留：恢复成功前不清理；`recovery_required` 时保留现场。
+- displaced 文件保留到事务终态，供人工恢复与审计。
+
+## 7. 身份能力降级
+
+```ts
+type IdentitySupport = 'strong' | 'hash-only';
+```
+
+降级条件：`volumeId` / `fileId` 不可用（FAT、部分 SMB、虚拟文件系统、权限不足）。
+
+必须显式出现在：
+
+| 位置 | 内容 |
 |---|---|
-| 校验失败 | 不写临时文件，不消费 Approval |
-| 备份失败 | 中止保存，不消费 Approval（或消费后回滚） |
-| 临时文件写入失败 | 删除临时文件，原文件不变 |
-| rename 失败 | 删除临时文件，原文件不变，`save_failed` |
-| 替换后回读不一致 | 从备份恢复；恢复失败 → `recovery_required` + 人工介入 |
-| 备份也损坏 | 停止自动恢复，保留现场，提示人工处理 |
+| Proposal / Acceptance / Approval | `identitySupport` 与身份指纹 |
+| Save Receipt | `identity_support`、base/displaced/result 身份 |
+| Audit | 能力等级与降级原因 |
+| UI 保存确认 | “当前文件系统只能校验内容，不能校验文件身份” |
 
-## 8. 备份策略
+`hash-only` 不得显示“身份已验证”，只能显示“内容一致”。
 
-- 路径：`.startnight/save-backups/<transactionId>/<contentHash>.bin`
-- 保留：至少最近一次成功保存的前一版；按项目配置保留 N 份或 N 天。
-- 备份不进入同步包默认范围；属于本机恢复证据。
-- 备份文件 `0600`，路径不写入普通日志。
-- 恢复成功后保留备份直到事务终态；`recovery_required` 时不得自动清理。
-
-## 9. Windows 验证矩阵
+## 8. Windows / 文件系统矩阵
 
 | 场景 | 期望 |
 |---|---|
-| 文件被 Excel 占用 | rename 失败 → 明确错误，原文件不变，可重试 |
-| 文件只读 | 保存失败，不自动清除只读属性 |
-| 长路径 > 260 | 使用 Node 长路径支持或 `\\?\`，失败时给出可读错误 |
-| 符号链接 / junction | 解析真实路径；指向工作区外 → 拒绝 |
-| 杀毒软件短暂锁定 | EPERM/EBUSY 重试；超时后失败并保留现场 |
-| 文件在审批后被替换成同名副本 | 身份不同 → 拒绝，即使内容相同 |
-| 保存中进程被强杀 | 原文件或工作副本至少有一个完整；恢复可判定 |
-| 目录 fsync 失败 | 记录 best-effort，不据此宣称失败或成功 |
-| SMB / 网络盘 | 身份能力降级，UI 标注，不承诺强身份 |
+| Excel/Word 占用 | rename-away 失败 → 明确错误，原文件不变 |
+| 只读文件 | 失败，不自动改属性 |
+| 长路径 > 260 | Node 长路径支持或 `\\?\`；失败给可读错误 |
+| junction / symlink | 解析真实路径；指向工作区外拒绝 |
+| FAT / 无硬链接 SMB | `link` 失败 → 标记 `hash-only` 或拒绝保存，不静默降级为覆盖 |
+| NTFS ACL / ADS / 创建时间 | 新文件对象可能不继承；明确披露，不承诺保留 |
+| 杀毒软件短暂锁定 | EPERM/EBUSY 重试；超时失败并保留现场 |
+| 双进程同时 Save | 一个成功；另一个 EEXIST/身份不符，外部内容保留 |
+| 崩溃在 rename-away 后 | target 缺失、displaced 完整；恢复可判定 |
+| 崩溃在 link 后 | target 完整、temp 残留；清理并核对 Receipt |
 
-## 10. 数据模型建议（迁移 36，未实施）
+## 9. 数据模型（迁移 37，未实施）
 
 ```sql
 ALTER TABLE edit_transactions ADD COLUMN base_volume_id TEXT;
 ALTER TABLE edit_transactions ADD COLUMN base_file_id TEXT;
-ALTER TABLE edit_transactions ADD COLUMN target_volume_id TEXT;
-ALTER TABLE edit_transactions ADD COLUMN target_file_id TEXT;
-ALTER TABLE edit_transactions ADD COLUMN target_identity_hash TEXT;
+ALTER TABLE edit_transactions ADD COLUMN base_identity_hash TEXT;
+ALTER TABLE edit_transactions ADD COLUMN displaced_volume_id TEXT;
+ALTER TABLE edit_transactions ADD COLUMN displaced_file_id TEXT;
+ALTER TABLE edit_transactions ADD COLUMN displaced_content_hash TEXT;
+ALTER TABLE edit_transactions ADD COLUMN result_volume_id TEXT;
+ALTER TABLE edit_transactions ADD COLUMN result_file_id TEXT;
+ALTER TABLE edit_transactions ADD COLUMN result_content_hash TEXT;
+ALTER TABLE edit_transactions ADD COLUMN identity_support TEXT;
+
+ALTER TABLE execution_approvals ADD COLUMN target_identity_hash TEXT;
+ALTER TABLE execution_approvals ADD COLUMN identity_support TEXT;
+
+ALTER TABLE document_save_receipts ADD COLUMN identity_support TEXT;
+ALTER TABLE document_save_receipts ADD COLUMN base_identity_hash TEXT;
+ALTER TABLE document_save_receipts ADD COLUMN displaced_identity_hash TEXT;
+ALTER TABLE document_save_receipts ADD COLUMN result_identity_hash TEXT;
 
 CREATE TABLE file_save_backups (
   id             TEXT PRIMARY KEY,
   transaction_id TEXT NOT NULL,
   document_id    TEXT NOT NULL,
   content_hash   TEXT NOT NULL,
+  source_file_id TEXT,
   backup_path    TEXT NOT NULL,
   bytes          INTEGER NOT NULL,
   created_at     INTEGER NOT NULL
@@ -222,57 +230,69 @@ CREATE TABLE file_save_backups (
 
 约束：
 
-- 不重做迁移 35。
-- 身份字段允许 NULL，兼容历史事务与不支持身份的文件系统。
-- `target_identity_hash = sha256(volumeId|fileId|contentHash)`，用于 Approval/Acceptance 绑定。
+- 迁移 36 已用于恢复租约；身份迁移为 **37**。
+- 身份字段允许 NULL，兼容历史事务与 `hash-only`。
+- 不重做迁移 35/36。
 
-## 11. 验收标准（C3-01 .. C3-14）
+## 10. 恢复集成
 
-所有竞态用例必须使用独立子进程与真实文件系统；同进程钩子只能作为补充。
+- 安全替换在 C3.0 的 Save Intent 事务之后执行；fencing 保护数据库状态，不保护文件系统。
+- 崩溃状态：
+  - target 存在且 Hash = working → 完成 Version/Receipt 校验。
+  - target 缺失、displaced 存在、temp 存在 → 不自动完成，进入 `recovery_required`，保留现场。
+  - target 存在但 Hash = displaced（外部内容）→ 不覆盖，进入冲突。
+- 恢复不得伪造 Version/Receipt；不得删除 displaced 证据。
+
+## 11. C3.1 验收标准（C3-01 .. C3-18）
 
 | ID | 场景 | 期望 |
 |---|---|---|
-| C3-01 | 正常保存 | 身份 + 内容校验通过，Version + Receipt，备份存在 |
-| C3-02 | 路径相同、文件身份不同、内容相同 | 拒绝，`FILE_IDENTITY_CHANGED`，不消费 Approval |
-| C3-03 | 路径相同、身份相同、内容被外部修改 | 拒绝，`EXTERNAL_CHANGE`，原文件保留 |
-| C3-04 | 审批后、Save Intent 前文件被替换 | Save Approval 失效，拒绝执行 |
-| C3-05 | 检查通过、rename 前外部写入（子进程，确定性钩子） | 中止或回读检测；不得静默覆盖 |
-| C3-06 | rename 成功后、回读前被外部修改 | 回读 Hash 不一致 → 从备份恢复 → `recovery_required` |
-| C3-07 | 备份创建失败 | 保存中止，原文件不变 |
-| C3-08 | rename EBUSY / EACCES | 重试后失败，原文件不变，错误可解释 |
-| C3-09 | 只读文件 | 明确失败，不自动改属性 |
-| C3-10 | 符号链接 / junction 指向工作区外 | 拒绝 |
-| C3-11 | 临时文件写入中强杀 | 原文件不变，事务 `save_failed`，恢复可判定 |
-| C3-12 | 替换后、Receipt 前强杀 | `recovery_required`，备份可人工恢复 |
-| C3-13 | 两个真实进程同时 Save 同一文件 | 一个成功，另一个检测到身份/内容变化并拒绝；不产生两个成功 Receipt |
-| C3-14 | 不支持文件身份的文件系统 | 降级为 Hash 校验，UI/审计明确标注能力降级 |
+| C3-01 | 正常保存（strong） | Version + Receipt；记录 base/displaced/result；备份来自句柄 |
+| C3-02 | 路径同、身份不同、内容相同 | `FILE_IDENTITY_CHANGED`；不消费 Approval |
+| C3-03 | 身份同、内容被外部修改 | `EXTERNAL_CHANGE`；原文件保留 |
+| C3-04 | 审批后文件被替换 | Save Approval 失效 |
+| C3-05 | 第二次校验后、rename-away 前外部写入 | 外部内容进入 displaced 并被识别；不报成功；外部内容不丢失 |
+| C3-06 | rename-away 后、link 前外部创建 target | `link` EEXIST；外部文件保留；不覆盖 |
+| C3-07 | rename-away 后崩溃 | target 缺失、displaced 完整；`recovery_required`，不伪造成功 |
+| C3-08 | link 后、Receipt 前崩溃 | target 完整；恢复核对 Receipt/Version，不重复写 |
+| C3-09 | 备份 Hash/长度与句柄记录不符 | 中止保存，不消费 Approval |
+| C3-10 | rename EBUSY/EACCES | 重试后失败；原文件不变 |
+| C3-11 | 只读文件 | 明确失败；不改属性 |
+| C3-12 | symlink/junction 指向工作区外 | 拒绝 |
+| C3-13 | hash-only 文件系统 | UI/Receipt/Audit 标注降级；不声称身份校验 |
+| C3-14 | 两个真实进程同时保存 | 一个成功；另一个冲突；外部内容保留；不产生两个成功 Receipt |
+| C3-15 | displaced 身份与 base 不符 | 识别外部写入；恢复/冲突；不继续 |
+| C3-16 | Receipt 完整性 | 含 base/displaced/result 与 identity_support |
+| C3-17 | 审计完整性 | 记录三身份、能力等级、拒绝原因 |
+| C3-18 | Windows 矩阵 | 占用/只读/长路径/junction/SMB/ACL/ADS 逐项符合 §8；不承诺未验证的属性保留 |
+
+C3-05 的验收重点是：**外部写入的内容必须仍然存在**（displaced 或 target），而不是“回读 B 的 Hash 正确”。
 
 ## 12. 实施阶段
 
 | 阶段 | 内容 | 门禁 |
 |---|---|---|
-| C3.0 | 跨进程并发恢复（C3-P1/P2） | 双进程测试通过 |
-| C3.1 | `FileIdentity` 采集与绑定（Proposal → Acceptance → Approval → Intent） | C3-02/03/04 |
-| C3.2 | 备份与安全替换协议 | C3-01/07/08/09/11 |
-| C3.3 | 替换后回读、恢复与审计 | C3-05/06/12 |
-| C3.4 | Windows 矩阵与符号链接 | C3-09/10/13/14 |
-| C3.5 | 报告与评审 | 全量测试 + 真实故障证据 |
+| C3.1.1 | FileIdentity 采集、绑定、迁移 37 | C3-02/03/04/13/16/17 |
+| C3.1.2 | 备份（句柄来源）与替换协议 | C3-01/05/06/09/10/11/12/15 |
+| C3.1.3 | 崩溃恢复与 Receipt 校验 | C3-07/08/14 |
+| C3.1.4 | Windows / 文件系统矩阵 | C3-18 |
+| C3.1.5 | 报告与评审 | 全量 + 真实故障证据 |
 
-每个阶段独立提交；不得提前进入 C4。
+每阶段独立提交；不进入 C4。
 
-## 13. 设计与评审检查表
+## 13. 评审检查表
 
-- [ ] 身份四要素（路径 / 身份 / 内容 / 版本）是否在事务链每一环都绑定？
-- [ ] “路径相同、身份不同”是否被明确拒绝，而不是只比 Hash？
-- [ ] TOCTOU 的残余窗口是否在文档和 UI 中如实说明？
-- [ ] 替换失败、回读失败、备份失败是否都有确定语义？
-- [ ] 备份是否在恢复成功前不被清理？
-- [ ] Windows 九个场景是否有可执行用例，而不是口头承诺？
-- [ ] 是否出现“已彻底解决并发覆盖”这类过度声明？
-- [ ] 是否引入原生依赖或破坏零依赖基线？
-- [ ] 迁移 36 是否与 35 兼容，历史 NULL 是否合法？
-- [ ] 跨进程并发恢复是否作为 C3 前置门槛完成？
+- [ ] 是否承认“回读 Hash 不能证明没有并发覆盖”？
+- [ ] 是否保留 displaced 对象，并能采集其身份与内容？
+- [ ] 是否在 link 失败/EEXIST 时保留外部内容，而不是覆盖或删除？
+- [ ] 备份是否来自已验证句柄，而不是路径二次读取？
+- [ ] base/displaced/result 三身份是否分开存储与审计？
+- [ ] `hash-only` 是否在 UI/Receipt/Audit 全部显式降级？
+- [ ] 是否明确残余窗口（target 短暂缺失、SMB/FAT 不支持 link）？
+- [ ] 是否出现“彻底解决 TOCTOU”“绝不会覆盖”的过度声明？
+- [ ] 是否引入原生依赖或 Fork 内核？
+- [ ] 迁移 37 是否与 35/36 兼容，历史 NULL 是否合法？
 
 ## 14. 一句话
 
-**C3 不追求“不会发生竞态”，而是让每一次保存都能回答：改的是不是这个文件、有没有被外部改过、失败后能不能恢复。**
+**C3.1 不承诺消灭竞态；它承诺：被移走的文件可验证，被外部写入的内容不会静默消失，失败可以解释和恢复。**
