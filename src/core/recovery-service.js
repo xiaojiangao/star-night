@@ -129,9 +129,13 @@ export class RecoveryService {
         const before = row.status;
         let outcome;
         try {
-          outcome = before === 'preparing'
-            ? this.editService.recoverApply(row.id, { guard })
-            : this.editService.recover(row.id, { guard });
+          if (before === 'preparing') {
+            outcome = this.editService.recoverApply(row.id, { guard });
+          } else if (before === 'saving' || before === 'save_failed') {
+            outcome = this.editService.recoverFile(row.id, { guard });
+          } else {
+            outcome = this.editService.recover(row.id, { guard });
+          }
         } catch (error) {
           if (this._isOwnershipError(error)) {
             this._safeAudit('recovery.owner-lost', {

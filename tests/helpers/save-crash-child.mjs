@@ -53,6 +53,9 @@ edits.toolGateway = gateway;
 const kill = () => process.kill(process.pid, 'SIGKILL');
 const options = { approvalId, token, identity, deviceId };
 if (mode === 'after-intent') options.onIntentCommitted = kill;
+if (mode === 'after-rename') options.hooks = { afterRenameAway: kill };
+if (mode === 'after-temp') options.hooks = { afterTempReady: kill };
+if (mode === 'after-link') options.hooks = { afterLinkTarget: kill };
 if (mode === 'before-link') options.hooks = { beforeLinkTarget: kill };
 if (mode === 'after-placement') options.hooks = { afterPlacement: kill };
 

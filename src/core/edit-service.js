@@ -4,9 +4,12 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   renameSync,
   writeSync,
   unlinkSync,
@@ -1289,9 +1292,13 @@ export class EditService {
         const updated = this.db.prepare(`
           UPDATE edit_transactions
           SET status = 'saving', save_approval_id = ?, save_tool_call_id = ?,
-              target_path = ?, save_intent_created_at = ?, error = NULL
+              target_path = ?, temp_path = ?, save_intent_created_at = ?, error = NULL
           WHERE id = ? AND status = 'verified'
-        `).run(approvalId, toolCallId, document.rel_path, this.now(), transactionId);
+        `).run(
+          approvalId, toolCallId, document.rel_path,
+          `${document.rel_path}.${transactionId}.startnight-tmp`,
+          this.now(), transactionId,
+        );
         if (Number(updated.changes) !== 1) {
           throw new EditError('TRANSACTION_STATE', 'Save Intent 状态已变化。');
         }
@@ -1321,6 +1328,12 @@ export class EditService {
         identitySupport: row.identity_support ?? null,
         backupEvidence: backup?.evidence ?? null,
         replacementHooks: hooks,
+        onDisplacedReady: ({ displacedPath, displacedIdentity }) => {
+          this._recordPlacementEvidence(transactionId, { displacedPath, displacedIdentity });
+        },
+        onTempReady: ({ tempPath, tempIdentity }) => {
+          this._recordPlacementEvidence(transactionId, { tempPath, tempIdentity });
+        },
       });
     } catch (error) {
       const status = ['REPLACE_CONFLICT', 'REPLACE_RECOVERY_REQUIRED', 'REPLACE_NON_REGULAR'].includes(error.code)
@@ -1390,6 +1403,166 @@ export class EditService {
       approvalId,
       toolCallId: intent.toolCallId,
     };
+  }
+
+  _recordPlacementEvidence(transactionId, {
+    displacedPath = null,
+    displacedIdentity = null,
+    tempPath = null,
+    tempIdentity = null,
+  }) {
+    const sets = [];
+    const params = [];
+    const add = (prefix, absolutePath, identity) => {
+      if (absolutePath) {
+        sets.push(`${prefix}_path = ?`);
+        params.push(path.relative(this.root, absolutePath));
+      }
+      if (identity) {
+        sets.push(`${prefix}_identity_scheme = ?`, `${prefix}_volume_id = ?`,
+          `${prefix}_file_id = ?`, `${prefix}_content_hash = ?`);
+        params.push(identity.scheme ?? null, identity.volumeId ?? null,
+          identity.fileId ?? null, identity.contentHash ?? null);
+      }
+    };
+    add('displaced', displacedPath, displacedIdentity);
+    add('temp', tempPath, tempIdentity);
+    if (!sets.length) return;
+    this._tx(() => {
+      this.db.prepare(`UPDATE edit_transactions SET ${sets.join(', ')} WHERE id = ?`)
+        .run(...params, transactionId);
+    });
+  }
+
+  /**
+   * C3.1.4: decide from file-system evidence whether a save was not started,
+   * partially completed, fully placed, or cannot be attributed. Never perform
+   * a second replacement; never delete displaced/temp before a terminal state.
+   */
+  recoverFile(transactionId, { guard = null } = {}) {
+    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
+    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    if (!['saving', 'save_failed'].includes(row.status)) {
+      return { action: 'none', transaction: this._transactionView(row) };
+    }
+    const document = this._document(row.document_id);
+    if (!document) {
+      this._markSaveFailure(transactionId, 'recovery_required', '恢复时找不到目标文档。', guard);
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const targetPath = path.join(this.root, document.rel_path);
+    const displacedPath = this._displacedPathFor(row);
+    const tempPath = row.temp_path
+      ? path.join(this.root, row.temp_path)
+      : `${targetPath}.${row.id}.startnight-tmp`;
+
+    if (existsSync(targetPath)) {
+      const buffer = readFileSync(targetPath);
+      const hash = sha256(buffer);
+      if (hash === row.base_content_hash) {
+        return { action: 'retry_save', ...this.recover(transactionId, { guard }) };
+      }
+      if (hash !== row.working_content_hash) {
+        this._markSaveFailure(transactionId, 'recovery_required', '目标内容既不是 base 也不是工作副本。', guard);
+        return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+      }
+      let tempIdentity = row.temp_identity_scheme ? identityFromRow(row, 'temp') : null;
+      if (!tempIdentity && existsSync(tempPath)) {
+        tempIdentity = captureFileIdentity(tempPath, { contentHash: hash });
+      }
+      const resultIdentity = captureFileIdentity(targetPath, { contentHash: hash });
+      const compared = tempIdentity
+        ? compareFileIdentity(tempIdentity, resultIdentity)
+        : { match: false };
+      if (!compared.match) {
+        this._markSaveFailure(
+          transactionId, 'recovery_required',
+          'target 内容相同但不是本事务的 temp 对象。', guard,
+        );
+        return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+      }
+      let displacedIdentity = row.displaced_identity_scheme
+        ? identityFromRow(row, 'displaced')
+        : null;
+      if (!displacedIdentity && displacedPath && existsSync(displacedPath)) {
+        displacedIdentity = captureFileIdentity(displacedPath);
+      }
+      const completed = this.docs.completeSaveFromEvidence({
+        transactionId,
+        content: buffer,
+        expectedHash: row.working_content_hash,
+        identitySupport: row.identity_support ?? null,
+        backupEvidence: row.backup_evidence ?? null,
+        baseIdentityHash: row.base_identity_hash ?? null,
+        displacedIdentityHash: displacedIdentity ? identityHash(displacedIdentity) : null,
+        resultIdentityHash: identityHash(resultIdentity),
+      });
+      this._tx(() => {
+        const updated = this.db.prepare(`
+          UPDATE edit_transactions
+          SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL,
+              result_identity_scheme = ?, result_volume_id = ?, result_file_id = ?, result_content_hash = ?
+          WHERE id = ? AND status IN ('saving', 'save_failed')
+        `).run(
+          completed.version.id, this.now(),
+          resultIdentity.scheme, resultIdentity.volumeId, resultIdentity.fileId, resultIdentity.contentHash,
+          transactionId,
+        );
+        if (Number(updated.changes) !== 1) {
+          throw new EditError('TRANSACTION_STATE', '恢复完成与事务状态不一致。');
+        }
+        this.db.prepare("UPDATE edit_proposals SET status = 'saved' WHERE id = ?").run(row.proposal_id);
+      });
+      return { action: 'complete_saved', transaction: this._recoveryView(transactionId) };
+    }
+
+    if (!displacedPath || !existsSync(displacedPath)) {
+      this._markSaveFailure(transactionId, 'recovery_required', 'target 缺失且没有 displaced 证据。', guard);
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const displacedStat = lstatSync(displacedPath);
+    if (!displacedStat.isFile()) {
+      this._markSaveFailure(transactionId, 'recovery_required', 'displaced 不是普通文件，保留等待人工处理。', guard);
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const displacedBuffer = readFileSync(displacedPath);
+    const displacedHash = sha256(displacedBuffer);
+    const expected = identityFromRow(row, 'base');
+    const actual = captureFileIdentity(displacedPath, { contentHash: displacedHash });
+    const compared = expected
+      ? compareFileIdentity(expected, actual)
+      : { match: displacedHash === row.base_content_hash };
+    const sizeOk = row.base_size == null || displacedBuffer.length === Number(row.base_size);
+    if (!compared.match || !sizeOk) {
+      this._markSaveFailure(
+        transactionId, 'recovery_required',
+        'displaced 不是审批绑定的 base 对象，保留证据。', guard,
+      );
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    try {
+      linkSync(displacedPath, targetPath);
+      unlinkSync(displacedPath);
+    } catch (error) {
+      this._markSaveFailure(
+        transactionId, 'recovery_required',
+        `恢复 base 到 target 失败：${error.message}`, guard,
+      );
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const outcome = this.recover(transactionId, { guard });
+    return { ...outcome, action: 'restore_base' };
+  }
+
+  _displacedPathFor(row) {
+    if (row.displaced_path) return path.join(this.root, row.displaced_path);
+    const root = path.join(this.root, '.startnight', 'displaced');
+    if (!existsSync(root)) return null;
+    const prefix = `${row.id}-`;
+    const dir = readdirSync(root).find((name) => name.startsWith(prefix));
+    if (!dir) return null;
+    const candidate = path.join(root, dir, 'original.bin');
+    return existsSync(candidate) ? candidate : null;
   }
 
   _recoveryView(transactionId) {

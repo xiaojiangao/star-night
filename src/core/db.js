@@ -1190,6 +1190,18 @@ const MIGRATIONS = [
       ensureColumn(db, 'file_save_backups', 'recovered', 'INTEGER DEFAULT 0');
     },
   },
+  {
+    // C3.1.4: persist temp object evidence before placement so crash recovery
+    // can attribute the final target to this transaction, not just by hash.
+    version: 40,
+    up(db) {
+      ensureColumn(db, 'edit_transactions', 'temp_path', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'temp_identity_scheme', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'temp_volume_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'temp_file_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'temp_content_hash', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

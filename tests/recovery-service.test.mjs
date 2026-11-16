@@ -182,7 +182,7 @@ test('C2.4-02：saving 崩溃恢复回到 verified，旧 Save ToolCall 不再停
   }
 });
 
-test('C2.4-03：文件已替换但 Receipt 缺失时进入 recovery_required，不补证据', () => {
+test('C2.4-03：放置完成但 Receipt 缺失，恢复补齐证据且不重复替换', () => {
   const fixture = setup();
   try {
     const prepared = prepareVerified(fixture);
@@ -199,9 +199,20 @@ test('C2.4-03：文件已替换但 Receipt 缺失时进入 recovery_required，�
     ).get(prepared.transactionId).count, 0);
 
     const result = fixture.recovery.recover();
-    assert.equal(result.actions[0].action, 'recovery_required');
+    assert.equal(result.actions[0].action, 'complete_saved');
     assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
-      .get(prepared.transactionId).status, 'recovery_required');
+      .get(prepared.transactionId).status, 'saved');
+    assert.equal(fixture.project.db.prepare(
+      "SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?",
+    ).get(prepared.transactionId).count, 1);
+    const versions = fixture.project.db.prepare(
+      'SELECT COUNT(*) AS count FROM document_versions',
+    ).get().count;
+    const again = fixture.recovery.recover();
+    assert.equal(again.scanned, 0);
+    assert.equal(fixture.project.db.prepare(
+      'SELECT COUNT(*) AS count FROM document_versions',
+    ).get().count, versions);
   } finally {
     closeProject(fixture.project);
   }

@@ -623,6 +623,8 @@ export class DocumentService {
     identitySupport = null,
     backupEvidence = null,
     replacementHooks = null,
+    onDisplacedReady = null,
+    onTempReady = null,
   } = {}) {
     const { session, document } = this._session(sessionId);
     if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
@@ -670,6 +672,8 @@ export class DocumentService {
         expectedSize,
         transactionId,
         hooks: replacementHooks,
+        onDisplacedReady,
+        onTempReady,
       });
     } else {
       atomicReplace(resolved.absolute, newBuffer, base.content_hash, hooks);
@@ -746,6 +750,85 @@ export class DocumentService {
   }
 
   /**
+   * C3.1.4: complete a save whose file placement is already verified, without
+   * touching the file again. Used only by recovery; idempotent by transaction.
+   */
+  completeSaveFromEvidence({
+    transactionId,
+    content,
+    expectedHash,
+    identitySupport = null,
+    backupEvidence = null,
+    baseIdentityHash = null,
+    displacedIdentityHash = null,
+    resultIdentityHash = null,
+  }) {
+    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
+    if (!row) throw new DocumentError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    if (!['saving', 'save_failed'].includes(row.status)) {
+      throw new DocumentError('TRANSACTION_STATE', `恢复不能完成该状态：${row.status}`);
+    }
+    if (!Buffer.isBuffer(content)) throw new DocumentError('UNSUPPORTED_CONTENT', '恢复内容必须是 Buffer。');
+    if (sha256(content) !== row.working_content_hash || sha256(content) !== expectedHash) {
+      throw new DocumentError('EXTERNAL_CHANGE', '工作副本内容与事务证据不一致。');
+    }
+    const existing = this.db.prepare(`
+      SELECT * FROM document_save_receipts WHERE transaction_id = ? AND status = 'saved'
+      ORDER BY created_at DESC LIMIT 1
+    `).get(transactionId);
+    if (existing) {
+      return {
+        changed: false,
+        version: versionView(this.db.prepare('SELECT * FROM document_versions WHERE id = ?').get(existing.version_id)),
+        receiptId: existing.id,
+      };
+    }
+    const document = this._documentById(row.document_id);
+    if (!document) throw new DocumentError('DOCUMENT_NOT_FOUND', '目标文档不存在。');
+    const session = this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(row.session_id);
+    if (!session) throw new DocumentError('SESSION_NOT_FOUND', '文档会话不存在。');
+    let receiptId = null;
+    let version = null;
+    this._transaction(() => {
+      const intent = this.db.prepare(
+        'SELECT id, document_id, status FROM edit_transactions WHERE id = ?',
+      ).get(transactionId);
+      if (!intent || intent.document_id !== document.id || !['saving', 'save_failed'].includes(intent.status)) {
+        throw new DocumentError('TRANSACTION_BINDING', '恢复完成与事务状态不匹配。');
+      }
+      version = this._insertVersion(document, content, 'save', this.now()).version;
+      const at = this.now();
+      const cursor = Number(session.history_cursor || 0);
+      const nextSeq = cursor + 1;
+      this.db.prepare('DELETE FROM document_session_history WHERE session_id = ? AND seq > ?')
+        .run(session.id, cursor);
+      this.db.prepare(`
+        INSERT INTO document_session_history
+          (id, session_id, seq, content_hash, bytes, snapshot_path, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(randomUUID(), session.id, nextSeq, row.working_content_hash, content.length, version.snapshot_path, at);
+      this.db.prepare(`
+        UPDATE document_sessions
+        SET base_version_id = ?, dirty = 0, history_cursor = ?, updated_at = ?
+        WHERE id = ?
+      `).run(version.id, nextSeq, at, session.id);
+      receiptId = randomUUID();
+      this.db.prepare(`
+        INSERT INTO document_save_receipts
+          (id, session_id, document_id, version_id, content_hash, bytes, status,
+           transaction_id, created_at, identity_support, backup_evidence,
+           base_identity_hash, displaced_identity_hash, result_identity_hash)
+        VALUES (?, ?, ?, ?, ?, ?, 'saved', ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        receiptId, session.id, document.id, version.id, row.working_content_hash,
+        content.length, transactionId, at, identitySupport, backupEvidence,
+        baseIdentityHash, displacedIdentityHash, resultIdentityHash,
+      );
+    });
+    return { changed: true, version: versionView(version), receiptId };
+  }
+
+  /**
    * C3.1.3: move the target object into an exclusive displaced directory, then
    * place the new content with no-replace link. Never unlink the user path.
    */
@@ -757,6 +840,8 @@ export class DocumentService {
     expectedSize = null,
     transactionId,
     hooks = null,
+    onDisplacedReady = null,
+    onTempReady = null,
   }) {
     const parent = path.join(this.root, '.startnight', 'displaced');
     mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -819,7 +904,11 @@ export class DocumentService {
         );
       }
 
-      tempPath = `${absolute}.${transactionId}.${randomUUID()}.startnight-tmp`;
+      if (typeof onDisplacedReady === 'function') {
+        onDisplacedReady({ displacedPath, displacedIdentity });
+      }
+      tempPath = `${absolute}.${transactionId}.startnight-tmp`;
+      try { unlinkSync(tempPath); } catch { /* stale temp is private */ }
       const fd = openSync(tempPath, 'w', 0o600);
       try {
         writeSync(fd, buffer);
@@ -829,7 +918,13 @@ export class DocumentService {
       }
       try { chmodSync(tempPath, mode); } catch { /* best effort */ }
       const tempIdentity = captureFileIdentity(tempPath, { contentHash: sha256(buffer) });
+      if (typeof onTempReady === 'function') {
+        onTempReady({ tempPath, tempIdentity });
+      }
 
+      if (typeof hooks?.afterTempReady === 'function') {
+        hooks.afterTempReady({ targetPath: absolute, tempPath });
+      }
       if (typeof hooks?.beforeLinkTarget === 'function') {
         hooks.beforeLinkTarget({ targetPath: absolute, tempPath });
       }
@@ -843,6 +938,9 @@ export class DocumentService {
         throw linkError;
       }
       fsyncDirectory(targetDir);
+      if (typeof hooks?.afterLinkTarget === 'function') {
+        hooks.afterLinkTarget({ targetPath: absolute, tempPath });
+      }
       unlinkSync(tempPath);
       tempPath = null;
       fsyncDirectory(targetDir);
