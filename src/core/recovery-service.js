@@ -1,27 +1,35 @@
+import { randomUUID } from 'node:crypto';
+
 import { AuditLog } from './audit-log.js';
+import { runInTransaction } from './transaction.js';
 
 const TERMINAL_SUCCESS = new Set(['applied', 'saved']);
 const TERMINAL_FAILURE = new Set(['failed', 'verify_failed', 'recovery_required']);
+const DEFAULT_LEASE_MS = 30_000;
 
-function parseJson(value, fallback) {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
+export class RecoveryError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'RecoveryError';
+    this.code = code;
+    Object.assign(this, details);
   }
 }
 
+function fail(code, message, details = {}) {
+  throw new RecoveryError(code, message, details);
+}
+
 /**
- * C2.4: cross-check unfinished edit transactions against the file system,
- * Version/Receipt evidence and ToolCall state.
+ * C3.0: cross-process recovery ownership.
  *
- * Principles:
- *  - never re-execute a completed operation;
- *  - never re-consume an Approval;
- *  - never fabricate Version/Receipt evidence;
- *  - uncertain outcomes become `recovery_required`;
- *  - every decision is written to the hash-chained audit log;
- *  - running twice is a no-op for already resolved rows.
+ * Two layers:
+ *  - project lease: only one process recovers a project at a time;
+ *  - per-transaction claim with a monotonic fencing token: a stale owner that
+ *    resumes after another process took over cannot commit its old result.
+ *
+ * Every recovery write runs its guard inside the same SQLite transaction as
+ * the state change, so claim/lease checks and updates are atomic.
  */
 export class RecoveryService {
   constructor({
@@ -32,6 +40,7 @@ export class RecoveryService {
     toolGateway,
     audit = null,
     now = () => Date.now(),
+    ownerId = null,
   }) {
     if (!db) throw new Error('RecoveryService 需要数据库连接。');
     if (!editService) throw new Error('RecoveryService 需要 EditService。');
@@ -43,72 +52,265 @@ export class RecoveryService {
     this.toolGateway = toolGateway;
     this.audit = audit ?? new AuditLog({ db, projectId });
     this.now = now;
+    this.ownerId = ownerId ?? `recovery-${process.pid}-${randomUUID().slice(0, 8)}`;
   }
 
   /**
    * Reconcile every unfinished transaction, then any ToolCall left in
    * `executing` state whose transaction is already terminal.
+   *
+   * If another process holds a live lease this returns `{ skipped: true }`
+   * instead of running twice.
    */
-  recover({ limit = 200 } = {}) {
-    const rows = this.db.prepare(`
-      SELECT id, status FROM edit_transactions
-      WHERE status IN ('preparing', 'saving', 'save_failed')
-      ORDER BY created_at ASC
-      LIMIT ?
-    `).all(limit);
-
-    const actions = [];
-    for (const row of rows) {
-      const before = row.status;
-      let outcome;
-      try {
-        outcome = before === 'preparing'
-          ? this.editService.recoverApply(row.id)
-          : this.editService.recover(row.id);
-      } catch (error) {
-        this._audit('recovery.transaction.error', {
-          transactionId: row.id,
-          before,
-          error: error.message,
-        });
-        actions.push({ transactionId: row.id, before, action: 'error', status: null });
-        continue;
+  recover({ ttlMs = DEFAULT_LEASE_MS, afterClaim = null } = {}) {
+    let lease;
+    try {
+      lease = this.claimProject(ttlMs);
+    } catch (error) {
+      if (error instanceof RecoveryError && error.code === 'RECOVERY_LEASE_HELD') {
+        return {
+          skipped: true,
+          reason: 'lease-held',
+          holder: error.holder ?? null,
+          scanned: 0,
+          actions: [],
+          toolCalls: [],
+        };
       }
-      const after = outcome.transaction?.status ?? null;
-      actions.push({ transactionId: row.id, before, action: outcome.action, status: after });
-      this._audit('recovery.transaction', {
-        transactionId: row.id,
-        before,
-        action: outcome.action,
-        after,
-      });
-      this._reconcileTransactionToolCall(row.id);
+      throw this._mapBusy(error);
     }
 
-    const toolCalls = this._reconcileOrphanCalls();
-    this._audit('recovery.run', {
-      scanned: rows.length,
-      actions: actions.length,
-      toolCalls: toolCalls.length,
-      at: this.now(),
-    });
-    return { scanned: rows.length, actions, toolCalls };
+    const projectGuard = this._projectGuard(lease);
+    try {
+      if (typeof afterClaim === 'function') afterClaim({ lease });
+
+      const rows = this.db.prepare(`
+        SELECT id, status FROM edit_transactions
+        WHERE status IN ('preparing', 'saving', 'save_failed')
+        ORDER BY created_at ASC
+        LIMIT 200
+      `).all();
+
+      const actions = [];
+      let leaseLost = false;
+      for (const row of rows) {
+        try {
+          this._touchProject(lease, ttlMs);
+        } catch (error) {
+          if (this._isOwnershipError(error)) {
+            this._safeAudit('recovery.owner-lost', {
+              transactionId: null,
+              code: error.code,
+              phase: 'touch-lease',
+            });
+            actions.push({ transactionId: null, action: 'owner-lost', code: error.code });
+            leaseLost = true;
+            break;
+          }
+          throw error;
+        }
+        let claim;
+        try {
+          claim = this.claimTransaction(row.id, ttlMs);
+        } catch (error) {
+          throw this._mapBusy(error);
+        }
+        if (!claim) {
+          actions.push({
+            transactionId: row.id,
+            before: row.status,
+            action: 'skipped',
+            reason: 'claim-held',
+          });
+          continue;
+        }
+        const guard = this._guardFor(row.id, claim, lease);
+        const before = row.status;
+        let outcome;
+        try {
+          outcome = before === 'preparing'
+            ? this.editService.recoverApply(row.id, { guard })
+            : this.editService.recover(row.id, { guard });
+        } catch (error) {
+          if (this._isOwnershipError(error)) {
+            this._safeAudit('recovery.owner-lost', {
+              transactionId: row.id,
+              code: error.code,
+            });
+            actions.push({ transactionId: row.id, before, action: 'owner-lost', code: error.code });
+            leaseLost = true;
+            break;
+          }
+          this._safeAudit('recovery.transaction.error', {
+            transactionId: row.id,
+            before,
+            error: error.message,
+          });
+          actions.push({ transactionId: row.id, before, action: 'error', status: null });
+          continue;
+        }
+        const after = outcome.transaction?.status ?? null;
+        actions.push({ transactionId: row.id, before, action: outcome.action, status: after });
+        this._auditGuarded(guard, 'recovery.transaction', {
+          transactionId: row.id,
+          before,
+          action: outcome.action,
+          after,
+        });
+        this._reconcileTransactionToolCall(row.id, guard);
+      }
+
+      const toolCalls = leaseLost ? [] : this._reconcileOrphanCalls(projectGuard);
+      const summary = {
+        scanned: rows.length,
+        actions,
+        toolCalls,
+        ownerId: lease.ownerId,
+        fencingToken: lease.fencingToken,
+        leaseLost,
+      };
+      try {
+        this._auditGuarded(projectGuard, 'recovery.run', {
+          scanned: summary.scanned,
+          actions: summary.actions.length,
+          toolCalls: summary.toolCalls.length,
+          ownerId: lease.ownerId,
+          fencingToken: lease.fencingToken,
+          leaseLost,
+          at: this.now(),
+        });
+      } catch (error) {
+        if (!this._isOwnershipError(error)) throw error;
+        this._safeAudit('recovery.run.owner-lost', {
+          ownerId: lease.ownerId,
+          fencingToken: lease.fencingToken,
+        });
+        summary.leaseLost = true;
+      }
+      return summary;
+    } catch (error) {
+      throw this._mapBusy(error);
+    } finally {
+      this.releaseProject(lease);
+    }
   }
 
-  _reconcileTransactionToolCall(transactionId) {
+  claimProject(ttlMs = DEFAULT_LEASE_MS) {
+    return runInTransaction(this.db, () => {
+      const at = this.now();
+      const row = this.db.prepare(
+        'SELECT * FROM recovery_leases WHERE project_id = ?',
+      ).get(this.projectId);
+      if (row && row.owner_id !== this.ownerId && Number(row.expires_at) > at) {
+        fail('RECOVERY_LEASE_HELD', '另一个进程正在执行恢复。', {
+          holder: { ownerId: row.owner_id, expiresAt: row.expires_at, fencingToken: row.fencing_token },
+        });
+      }
+      const fencingToken = Number(row?.fencing_token ?? 0) + 1;
+      const expiresAt = at + ttlMs;
+      this.db.prepare(`
+        INSERT INTO recovery_leases
+          (project_id, owner_id, fencing_token, acquired_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(project_id) DO UPDATE SET
+          owner_id = excluded.owner_id,
+          fencing_token = excluded.fencing_token,
+          acquired_at = excluded.acquired_at,
+          expires_at = excluded.expires_at
+      `).run(this.projectId, this.ownerId, fencingToken, at, expiresAt);
+      return { ownerId: this.ownerId, fencingToken, expiresAt };
+    });
+  }
+
+  claimTransaction(transactionId, ttlMs = DEFAULT_LEASE_MS) {
+    return runInTransaction(this.db, () => {
+      const at = this.now();
+      const row = this.db.prepare(
+        'SELECT * FROM recovery_claims WHERE transaction_id = ?',
+      ).get(transactionId);
+      if (row && row.owner_id !== this.ownerId && Number(row.expires_at) > at) {
+        return null;
+      }
+      const fencingToken = Number(row?.fencing_token ?? 0) + 1;
+      const expiresAt = at + ttlMs;
+      this.db.prepare(`
+        INSERT INTO recovery_claims
+          (transaction_id, owner_id, fencing_token, expires_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(transaction_id) DO UPDATE SET
+          owner_id = excluded.owner_id,
+          fencing_token = excluded.fencing_token,
+          expires_at = excluded.expires_at
+      `).run(transactionId, this.ownerId, fencingToken, expiresAt);
+      return { transactionId, ownerId: this.ownerId, fencingToken, expiresAt };
+    });
+  }
+
+  releaseProject(lease) {
+    if (!lease) return;
+    this.db.prepare(`
+      DELETE FROM recovery_leases
+      WHERE project_id = ? AND owner_id = ? AND fencing_token = ?
+    `).run(this.projectId, lease.ownerId, lease.fencingToken);
+  }
+
+  _touchProject(lease, ttlMs) {
+    const result = this.db.prepare(`
+      UPDATE recovery_leases SET expires_at = ?
+      WHERE project_id = ? AND owner_id = ? AND fencing_token = ?
+    `).run(this.now() + ttlMs, this.projectId, lease.ownerId, lease.fencingToken);
+    if (Number(result.changes) !== 1) {
+      fail('RECOVERY_LEASE_LOST', '恢复租约已失效。');
+    }
+  }
+
+  _projectGuard(lease) {
+    return () => {
+      const at = this.now();
+      const row = this.db.prepare(
+        'SELECT owner_id, fencing_token, expires_at FROM recovery_leases WHERE project_id = ?',
+      ).get(this.projectId);
+      if (!row
+        || row.owner_id !== lease.ownerId
+        || Number(row.fencing_token) !== lease.fencingToken
+        || Number(row.expires_at) <= at) {
+        fail('RECOVERY_LEASE_LOST', '恢复租约已被其他进程接管。');
+      }
+    };
+  }
+
+  _guardFor(transactionId, claim, lease) {
+    const projectGuard = this._projectGuard(lease);
+    return () => {
+      projectGuard();
+      const at = this.now();
+      const row = this.db.prepare(`
+        SELECT owner_id, fencing_token, expires_at
+        FROM recovery_claims WHERE transaction_id = ?
+      `).get(transactionId);
+      if (!row
+        || row.owner_id !== claim.ownerId
+        || Number(row.fencing_token) !== claim.fencingToken
+        || Number(row.expires_at) <= at) {
+        fail('RECOVERY_CLAIM_LOST', '恢复声明已被其他进程接管。');
+      }
+    };
+  }
+
+  _reconcileTransactionToolCall(transactionId, guard) {
     const row = this.db.prepare(
       'SELECT * FROM edit_transactions WHERE id = ?',
     ).get(transactionId);
     if (!row) return null;
     const callId = row.save_tool_call_id ?? row.apply_tool_call_id ?? null;
     if (!callId) return null;
-    return this._reconcileCall(callId, row);
+    return this._reconcileCall(callId, row, guard);
   }
 
-  _reconcileOrphanCalls() {
+  _reconcileOrphanCalls(projectGuard) {
     const calls = this.db.prepare(`
       SELECT id FROM tool_calls
-      WHERE status = 'executing'
+      WHERE status IN ('executing', 'unknown')
         AND tool IN ('document.apply_edit', 'document.save')
       ORDER BY created_at ASC
     `).all();
@@ -120,35 +322,30 @@ export class RecoveryService {
         LIMIT 1
       `).get(call.id, call.id);
       if (!row) {
-        // No transaction owns this call: it cannot be proven successful.
         if (this._finishIfExecuting(call.id, {
           status: 'failed',
           error: '孤儿 ToolCall：没有对应的编辑事务。',
           reason: 'orphan',
-        })) {
+        }, projectGuard)) {
           reconciled.push({ callId: call.id, action: 'failed', reason: 'orphan' });
         }
         continue;
       }
       if (TERMINAL_SUCCESS.has(row.status) || TERMINAL_FAILURE.has(row.status)) {
-        const result = this._reconcileCall(call.id, row);
+        const result = this._reconcileCall(call.id, row, projectGuard);
         if (result) reconciled.push(result);
       }
-      // preparing/saving are handled by the transaction scan above.
     }
     return reconciled;
   }
 
-  _reconcileCall(callId, transactionRow) {
-    const call = this.db.prepare('SELECT status FROM tool_calls WHERE id = ?').get(callId);
-    if (!call || call.status !== 'executing') return null;
-
+  _reconcileCall(callId, transactionRow, guard) {
     if (TERMINAL_SUCCESS.has(transactionRow.status)) {
       const ok = this._finishIfExecuting(callId, {
         status: 'succeeded',
         resultHash: transactionRow.working_content_hash ?? null,
         reason: 'transaction-succeeded',
-      });
+      }, guard);
       return ok ? { callId, action: 'succeeded', reason: 'transaction-succeeded' } : null;
     }
     if (TERMINAL_FAILURE.has(transactionRow.status)) {
@@ -156,37 +353,59 @@ export class RecoveryService {
         status: 'failed',
         error: `恢复判定：事务状态为 ${transactionRow.status}。`,
         reason: 'transaction-failed',
-      });
+      }, guard);
       return ok ? { callId, action: 'failed', reason: 'transaction-failed' } : null;
     }
-    // `verified` after recovery means the previous attempt did not complete;
-    // the retry needs a new Approval, so the old call is a failed attempt.
     if (transactionRow.status === 'verified') {
       const ok = this._finishIfExecuting(callId, {
         status: 'failed',
         error: '保存尝试中断；重试需要新的 Save Approval。',
         reason: 'retry-requires-approval',
-      });
+      }, guard);
       return ok ? { callId, action: 'failed', reason: 'retry-requires-approval' } : null;
     }
     return null;
   }
 
-  _finishIfExecuting(callId, { status, resultHash = null, error = null, reason }) {
-    const call = this.db.prepare('SELECT status FROM tool_calls WHERE id = ?').get(callId);
-    if (!call || call.status !== 'executing') return false;
-    this.toolGateway.finishCall(callId, { status, resultHash, error });
-    this._audit('recovery.toolcall', {
-      callId,
-      status,
-      error,
-      reason,
+  _finishIfExecuting(callId, { status, resultHash = null, error = null, reason }, guard) {
+    return runInTransaction(this.db, () => {
+      guard();
+      const call = this.db.prepare('SELECT status FROM tool_calls WHERE id = ?').get(callId);
+      // `unknown` is what startup recovery leaves behind for a crashed
+      // executing call; both states are reconciled from transaction evidence.
+      if (!call || !['executing', 'unknown'].includes(call.status)) return false;
+      const result = this.toolGateway.reconcileByEvidence(callId, { status, resultHash, error });
+      if (!result.reconciled) return false;
+      this.audit.append('recovery.toolcall', { callId, status, error, reason });
+      return true;
     });
-    return true;
   }
 
-  _audit(action, payload) {
-    this.audit.append(action, payload);
+  _safeAudit(action, payload) {
+    try {
+      this.audit.append(action, payload);
+    } catch {
+      // Audit is evidence, not a reason to crash the recovery loop.
+    }
+  }
+
+  _auditGuarded(guard, action, payload) {
+    runInTransaction(this.db, () => {
+      guard();
+      this.audit.append(action, payload);
+    });
+  }
+
+  _isOwnershipError(error) {
+    return error instanceof RecoveryError
+      || String(error?.code || '').startsWith('RECOVERY_');
+  }
+
+  _mapBusy(error) {
+    if (/SQLITE_BUSY|database (?:table )?is locked/i.test(String(error?.message || ''))) {
+      return new RecoveryError('RECOVERY_BUSY', '数据库繁忙，恢复未获得写锁，请重试。');
+    }
+    return error;
   }
 }
 

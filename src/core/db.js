@@ -1077,6 +1077,30 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // C3.0: cross-process recovery ownership. The lease is project-scoped;
+    // claims fence individual transactions so a stale owner cannot commit
+    // after another process has taken over.
+    version: 36,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS recovery_leases (
+          project_id    TEXT PRIMARY KEY,
+          owner_id      TEXT NOT NULL,
+          fencing_token INTEGER NOT NULL,
+          acquired_at   INTEGER NOT NULL,
+          expires_at    INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS recovery_claims (
+          transaction_id TEXT PRIMARY KEY,
+          owner_id       TEXT NOT NULL,
+          fencing_token  INTEGER NOT NULL,
+          expires_at     INTEGER NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

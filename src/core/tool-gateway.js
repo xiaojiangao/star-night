@@ -646,6 +646,40 @@ export class ToolGateway {
    * file.write is reconciled by comparing the target bytes with the hash of the
    * requested content; the call is never blindly replayed.
    */
+  /**
+   * C3.0: reconcile a call from transaction evidence (not from the tool's own
+   * output). Accepts `executing` (normal finish) and `unknown` (after restart).
+   * The state machine already allows unknown -> succeeded/failed.
+   */
+  reconcileByEvidence(callId, { status, resultHash = null, error = null } = {}) {
+    if (!['succeeded', 'failed'].includes(status)) {
+      throw new ToolError('TOOL_STATE', `不支持的对账结果：${status}`);
+    }
+    const row = this.db.prepare(
+      'SELECT status FROM tool_calls WHERE id = ? AND project_id = ?',
+    ).get(callId, this.projectId);
+    if (!row) throw new ToolError('TOOL_CALL_NOT_FOUND', '找不到工具调用。');
+    if (row.status === 'executing') {
+      const finished = this.finishCall(callId, { status, resultHash, error });
+      return { callId, reconciled: true, status: finished.status };
+    }
+    if (row.status !== 'unknown') {
+      return { callId, reconciled: false, status: row.status };
+    }
+    assertTransition('tool_call', row.status, status);
+    const finishedAt = Date.now();
+    const result = this.db.prepare(`
+      UPDATE tool_calls
+      SET status = ?, result_hash = ?, error = ?, finished_at = ?
+      WHERE id = ? AND project_id = ? AND status = 'unknown'
+    `).run(status, resultHash, error, finishedAt, callId, this.projectId);
+    if (Number(result.changes) !== 1) {
+      return { callId, reconciled: false, status: 'unknown' };
+    }
+    this._audit('tool.result', { callId, status, error, reconciled: true });
+    return { callId, reconciled: true, status };
+  }
+
   reconcile(callId) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',

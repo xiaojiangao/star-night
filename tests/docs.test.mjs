@@ -148,6 +148,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(c24.includes(s), `C2.4 Recovery 报告缺少「${s}」`);
   }
+  const c30 = read('docs/M5_BATCH_C3_0_RECOVERY_CONCURRENCY_REPORT.md');
+  for (const s of [
+    'recovery_leases', 'recovery_claims', 'fencing_token', 'RECOVERY_BUSY',
+    'reconcileByEvidence', '迁移 **36**', 'skipped',
+  ]) {
+    assert.ok(c30.includes(s), `C3.0 并发恢复报告缺少「${s}」`);
+  }
   const c3 = read('docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md');
   for (const s of [
     'FileIdentity', 'TOCTOU', 'FILE_IDENTITY_CHANGED', 'C3-P1', 'C3-14',

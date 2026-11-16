@@ -392,6 +392,18 @@ export class EditService {
     return runInTransaction(this.db, fn);
   }
 
+  /**
+   * C3.0: recovery-only transaction. The optional guard runs inside the same
+   * SQLite transaction as the state change, so a stale recovery owner cannot
+   * commit after another process has taken over the claim.
+   */
+  _recoveryTx(guard, fn) {
+    return this._tx(() => {
+      if (typeof guard === 'function') guard();
+      return fn();
+    });
+  }
+
   _document(documentId) {
     return this.db.prepare(
       'SELECT * FROM documents WHERE id = ? AND project_id = ?',
@@ -660,8 +672,8 @@ export class EditService {
     );
   }
 
-  _markApplyApplied(plan) {
-    return this._tx(() => {
+  _markApplyApplied(plan, guard = null) {
+    return this._recoveryTx(guard, () => {
       const result = this.db.prepare(`
         UPDATE edit_transactions
         SET status = 'applied', applied_at = ?, error = NULL
@@ -675,14 +687,15 @@ export class EditService {
     });
   }
 
-  _markApplyFailure(planId, status, message) {
+  _markApplyFailure(planId, status, message, guard = null) {
     try {
-      this._tx(() => {
+      this._recoveryTx(guard, () => {
         this.db.prepare('UPDATE edit_transactions SET status = ?, error = ? WHERE id = ?')
           .run(status, message, planId);
       });
-    } catch {
-      // The original failure remains the primary error.
+    } catch (error) {
+      // Ownership loss must abort the recovery, not be swallowed.
+      if (String(error?.code || '').startsWith('RECOVERY_')) throw error;
     }
   }
 
@@ -849,14 +862,14 @@ export class EditService {
    * receipt. If the working snapshot is missing, Apply is not assumed to have
    * succeeded.
    */
-  recoverApply(transactionId) {
+  recoverApply(transactionId, { guard = null } = {}) {
     const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
     if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
     if (row.status !== 'preparing') {
       return { action: 'none', transaction: this._transactionView(row) };
     }
     if (!row.working_snapshot_path) {
-      this._markApplyFailure(transactionId, 'failed', 'Apply Intent 缺少工作副本路径。');
+      this._markApplyFailure(transactionId, 'failed', 'Apply Intent 缺少工作副本路径。', guard);
       return {
         action: 'failed',
         transaction: this._transactionView(
@@ -866,7 +879,7 @@ export class EditService {
     }
     const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
     if (!existsSync(workingPath)) {
-      this._markApplyFailure(transactionId, 'failed', '工作副本不存在，Apply 未被确认完成。');
+      this._markApplyFailure(transactionId, 'failed', '工作副本不存在，Apply 未被确认完成。', guard);
       return {
         action: 'failed',
         transaction: this._transactionView(
@@ -876,7 +889,7 @@ export class EditService {
     }
     const actualHash = sha256(readFileSync(workingPath));
     if (actualHash !== row.working_content_hash) {
-      this._markApplyFailure(transactionId, 'recovery_required', '工作副本 Hash 与 Intent 不一致。');
+      this._markApplyFailure(transactionId, 'recovery_required', '工作副本 Hash 与 Intent 不一致。', guard);
       return {
         action: 'recovery_required',
         transaction: this._transactionView(
@@ -888,9 +901,9 @@ export class EditService {
       this._markApplyApplied({
         id: transactionId,
         proposal: { id: row.proposal_id },
-      });
+      }, guard);
     } catch (error) {
-      this._markApplyFailure(transactionId, 'recovery_required', error.message);
+      this._markApplyFailure(transactionId, 'recovery_required', error.message, guard);
       return {
         action: 'recovery_required',
         transaction: this._transactionView(
@@ -1031,11 +1044,11 @@ export class EditService {
     };
   }
 
-  _recordVerification(transactionId, proposal, verification, ok, previousStatus) {
+  _recordVerification(transactionId, proposal, verification, ok, previousStatus, guard = null) {
     // saving/save_failed cannot move to verify_failed under the C2.1 trigger;
     // a failed retry-verification becomes `failed` instead.
     const failureStatus = previousStatus === 'save_failed' ? 'failed' : 'verify_failed';
-    this._tx(() => {
+    this._recoveryTx(guard, () => {
       this.db.prepare(`
         INSERT INTO edit_verifications (id, transaction_id, status, evidence, verified_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
@@ -1113,14 +1126,15 @@ export class EditService {
     });
   }
 
-  _markSaveFailure(transactionId, status, message) {
+  _markSaveFailure(transactionId, status, message, guard = null) {
     try {
-      this._tx(() => {
+      this._recoveryTx(guard, () => {
         this.db.prepare('UPDATE edit_transactions SET status = ?, error = ? WHERE id = ?')
           .run(status, message, transactionId);
       });
-    } catch {
-      // The original failure remains the primary error.
+    } catch (error) {
+      // Ownership loss must abort the recovery, not be swallowed.
+      if (String(error?.code || '').startsWith('RECOVERY_')) throw error;
     }
   }
 
@@ -1292,7 +1306,7 @@ export class EditService {
    * at the base version, verification is re-run before the transaction becomes
    * saveable again — and the retry still needs a new Save Approval.
    */
-  recover(transactionId) {
+  recover(transactionId, { guard = null } = {}) {
     const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
     if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
     if (!['saving', 'save_failed'].includes(row.status)) {
@@ -1300,11 +1314,11 @@ export class EditService {
     }
     const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
     if (!existsSync(workingPath)) {
-      this._markSaveFailure(transactionId, 'recovery_required', '工作副本不存在，无法确认保存状态。');
+      this._markSaveFailure(transactionId, 'recovery_required', '工作副本不存在，无法确认保存状态。', guard);
       return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
     }
     if (sha256(readFileSync(workingPath)) !== row.working_content_hash) {
-      this._markSaveFailure(transactionId, 'recovery_required', '工作副本 Hash 与执行意图不一致。');
+      this._markSaveFailure(transactionId, 'recovery_required', '工作副本 Hash 与执行意图不一致。', guard);
       return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
     }
     const document = this._document(row.document_id);
@@ -1321,11 +1335,11 @@ export class EditService {
       if (!version || !receipt) {
         this._markSaveFailure(
           transactionId, 'recovery_required',
-          '磁盘已是工作副本，但缺少 Version 或 Receipt 证据。',
+          '磁盘已是工作副本，但缺少 Version 或 Receipt 证据。', guard,
         );
         return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
       }
-      this._tx(() => {
+      this._recoveryTx(guard, () => {
         this.db.prepare(`
           UPDATE edit_transactions SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL
           WHERE id = ?
@@ -1341,18 +1355,18 @@ export class EditService {
       try {
         outcome = this._verificationFor(row, proposal, 'recovery');
       } catch (error) {
-        this._markSaveFailure(transactionId, 'recovery_required', `恢复校验失败：${error.message}`);
+        this._markSaveFailure(transactionId, 'recovery_required', `恢复校验失败：${error.message}`, guard);
         return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
       }
       if (!outcome.ok) {
-        this._markSaveFailure(transactionId, 'failed', '恢复时重新验证未通过。');
+        this._markSaveFailure(transactionId, 'failed', '恢复时重新验证未通过。', guard);
         return { action: 'verify_failed', transaction: this._recoveryView(transactionId) };
       }
-      this._recordVerification(transactionId, proposal, outcome.verification, true, row.status);
+      this._recordVerification(transactionId, proposal, outcome.verification, true, row.status, guard);
       return { action: 'retry_save', transaction: this._recoveryView(transactionId) };
     }
 
-    this._markSaveFailure(transactionId, 'recovery_required', '磁盘版本既不是基础版本也不是工作副本。');
+    this._markSaveFailure(transactionId, 'recovery_required', '磁盘版本既不是基础版本也不是工作副本。', guard);
     return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
   }
 }

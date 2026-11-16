@@ -65,7 +65,11 @@ function receipt(db, {
 test('C2.1：Schema 35 字段、索引、触发器与重复迁移保护', () => {
   const { root, project } = setup();
   try {
-    assert.equal(SCHEMA_VERSION, 35);
+    // Later migrations may exist; migration 35 must be part of the chain.
+    assert.ok(SCHEMA_VERSION >= 35);
+    assert.ok(project.db.prepare(
+      'SELECT 1 FROM schema_migrations WHERE version = 35',
+    ).get());
     const transactionColumns = columns(project.db, 'edit_transactions');
     for (const column of [
       'apply_approval_id', 'save_approval_id',
@@ -181,7 +185,10 @@ test('C2.1：模拟旧库升级 34 → 35，补齐字段、索引和触发器', 
 
   const upgraded = openProject(root);
   try {
-    assert.equal(SCHEMA_VERSION, 35);
+    assert.ok(SCHEMA_VERSION >= 35);
+    assert.ok(upgraded.db.prepare(
+      'SELECT 1 FROM schema_migrations WHERE version = 35',
+    ).get());
     assert.ok(columns(upgraded.db, 'edit_transactions').includes('target_path'));
     assert.ok(columns(upgraded.db, 'document_save_receipts').includes('transaction_id'));
     const objects = upgraded.db.prepare(
