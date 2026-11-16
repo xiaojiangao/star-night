@@ -1,9 +1,18 @@
 # M5.3-B B1 实施报告
 
 > 日期：2026-11-16
-> 状态：**B1 已实现，待验收；B2 未启动**。
+> 状态：**B1 已验收冻结（2026-11-16）；B2.1 进行中**。
 > 设计基线：`docs/M5_3_B_WRITE_HANDLERS_DESIGN.md` v3（已冻结）。
 > 说明：B1 通过不代表 M5.3-B 完成；Apply/Verify/Save、waiting_approval、Kill Switch 均未实现。
+
+## 0. 验收记录
+
+- **2026-11-16：B1 正式验收通过，冻结 B1 完成边界，允许进入 B2。**
+- 验收范围：B1.1–B1.5、权限边界、负向测试、审计所有权、Proposal 与文件完整性、架构 lint、全量回归。
+- 全量回归报告值 **474/474**（由本报告提供，非验收人独立环境重跑）。
+- 已知限制：真实 Provider 未验证；Approval Token 尚无专门日志扫描器。两项不阻塞 B1，但必须在后续发布门禁补齐。
+- B1 冻结后开放：`document.open`、`document.propose_edit`、`document.get_proposal`、受控 Tool Loop。
+- B1 冻结后仍未开放：`apply_edit`、`verify_edit`、`save`、`waiting_approval/resume`、Kill Switch/统一撤销。
 
 ## 1. B1 范围与提交
 
