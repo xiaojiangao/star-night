@@ -158,7 +158,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const cap = read('docs/CAPABILITY_MODULE_ARCHITECTURE.md');
   for (const s of [
     'Capability Registry', 'CapabilityDescriptor', 'ModuleManifest',
-    'Browser Module', 'Video Module', 'CAP-14', 'authority=data', '未实施',
+    'Browser Module', 'Video Module', 'CAP-14', 'CAP-48', 'authority=data', '未实施',
+    'Module Host', 'Prompt Injection', 'uninstall_pending',
   ]) {
     assert.ok(cap.includes(s), `能力模块架构缺少「${s}」`);
   }
@@ -525,6 +526,7 @@ test('跨设备同步覆盖全量、选择性、冲突与换机恢复', () => {
   assert.ok(plan.includes('SYNC-01') && plan.includes('SYNC-15'), '验收计划同步用例不完整');
   assert.ok(plan.includes('COL-06') && plan.includes('COL-09'), '验收计划协作用例不完整');
   assert.ok(plan.includes('COMM-08') && plan.includes('COMM-12'), '验收计划通讯用例不完整');
+  assert.ok(plan.includes('CAP-15') && plan.includes('CAP-48'), '验收计划能力模块用例不完整');
 });
 
 test('PRD 不再保留“没人覆盖读问做”的过期判断', () => {
