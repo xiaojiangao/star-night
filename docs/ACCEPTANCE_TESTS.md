@@ -428,7 +428,7 @@
 
 #### 2.20.1 C3.1 文件身份与安全替换（范围冻结，未实施）
 
-> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`（v4）。C3.0 已完成；C3.1 代码未开始。
+> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`（v4）。C3.1.1–C3.1.5 已实现并冻结；实现与未验证边界见 `docs/M5_BATCH_C3_1_CLOSURE.md`。
 > 核心：不按路径删除用户文件；先把 target 上的对象整体移走并保留，再用 no-replace link 放入新内容。
 > 回读 Hash 只能证明“最终内容是我们写的”；不能证明“过程中没有覆盖外部写入”。
 
