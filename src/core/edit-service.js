@@ -962,12 +962,7 @@ export class EditService {
     return { ok: stale.length === 0, total: refs.length, stale };
   }
 
-  verify(transactionId, { verifiedBy = 'verifier' } = {}) {
-    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
-    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
-    if (row.status === 'verified') return { ...this._transactionView(row), idempotent: true };
-    if (row.status !== 'applied') throw new EditError('TRANSACTION_STATE', `事务不能验证：${row.status}`);
-    const proposal = this.db.prepare('SELECT * FROM edit_proposals WHERE id = ?').get(row.proposal_id);
+  _verificationFor(row, proposal, verifiedBy) {
     this._assertBaseCurrent(proposal);
     const base = this._baseContent(proposal);
     const accepted = parseJson(row.accepted_operations, []);
@@ -1019,25 +1014,52 @@ export class EditService {
     const evidence = this._evidenceStatus(proposal);
     checks.push({ check: 'evidence_current', ok: evidence.ok, ...(evidence.ok ? {} : { error: '证据已过期' }) });
     const ok = checks.every((check) => check.ok);
-    const verification = {
-      status: ok ? 'verified' : 'failed',
-      checks,
-      evidence,
-      verifiedBy,
-      at: this.now(),
+    return {
+      ok,
+      verification: {
+        status: ok ? 'verified' : 'failed',
+        checks,
+        evidence,
+        verifiedBy,
+        at: this.now(),
+      },
     };
+  }
+
+  _recordVerification(transactionId, proposal, verification, ok, previousStatus) {
+    // saving/save_failed cannot move to verify_failed under the C2.1 trigger;
+    // a failed retry-verification becomes `failed` instead.
+    const failureStatus = previousStatus === 'save_failed' ? 'failed' : 'verify_failed';
     this._tx(() => {
       this.db.prepare(`
         INSERT INTO edit_verifications (id, transaction_id, status, evidence, verified_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(randomUUID(), transactionId, verification.status, JSON.stringify(verification), verifiedBy, this.now());
+      `).run(
+        randomUUID(), transactionId, verification.status, JSON.stringify(verification),
+        verification.verifiedBy, this.now(),
+      );
       this.db.prepare(`
         UPDATE edit_transactions SET status = ?, verification = ?, verified_at = ?, error = ?
         WHERE id = ?
-      `).run(ok ? 'verified' : 'verify_failed', JSON.stringify(verification), ok ? this.now() : null, ok ? null : '验证失败', transactionId);
+      `).run(
+        ok ? 'verified' : failureStatus, JSON.stringify(verification),
+        ok ? this.now() : null, ok ? null : '验证失败', transactionId,
+      );
       this.db.prepare('UPDATE edit_proposals SET status = ? WHERE id = ?')
         .run(ok ? 'verified' : 'verify_failed', proposal.id);
     });
+  }
+
+  verify(transactionId, { verifiedBy = 'verifier' } = {}) {
+    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
+    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    if (row.status === 'verified') return { ...this._transactionView(row), idempotent: true };
+    if (!['applied', 'save_failed'].includes(row.status)) {
+      throw new EditError('TRANSACTION_STATE', `事务不能验证：${row.status}`);
+    }
+    const proposal = this.db.prepare('SELECT * FROM edit_proposals WHERE id = ?').get(row.proposal_id);
+    const { verification, ok } = this._verificationFor(row, proposal, verifiedBy);
+    this._recordVerification(transactionId, proposal, verification, ok, row.status);
     return {
       ...this._transactionView(this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId)),
       verification,
@@ -1085,42 +1107,247 @@ export class EditService {
     });
   }
 
+  _markSaveFailure(transactionId, status, message) {
+    try {
+      this._tx(() => {
+        this.db.prepare('UPDATE edit_transactions SET status = ?, error = ? WHERE id = ?')
+          .run(status, message, transactionId);
+      });
+    } catch {
+      // The original failure remains the primary error.
+    }
+  }
+
+  /**
+   * C2.3: authenticated Save. Save Approval consumption, ToolCall creation and
+   * the `saving` Intent are one SQLite transaction. The user's file is only
+   * touched after that transaction commits, and success is only recorded after
+   * the file has been re-read and its hash verified.
+   */
+  saveWithApproval(transactionId, {
+    approvalId,
+    token,
+    identity,
+    deviceId = null,
+    sessionId = null,
+    idempotencyKey = null,
+    runId = null,
+    traceId = null,
+    toolVersion = '1.0.0',
+    onIntentCommitted = null,
+    hooks = null,
+  } = {}) {
+    if (!this.approvalService) {
+      throw new EditError('APPROVAL_SERVICE_REQUIRED', 'Save 需要 ExecutionApprovalService。');
+    }
+    if (!this.toolGateway) {
+      throw new EditError('TOOL_GATEWAY_REQUIRED', 'Save 需要 ToolGateway 审计。');
+    }
+    const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
+    if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+    if (idempotencyKey != null && row.idempotency_key != null
+      && idempotencyKey !== row.idempotency_key) {
+      throw new EditError('IDEMPOTENCY_CONFLICT', '幂等键与编辑事务不一致。');
+    }
+    if (row.status === 'saved') {
+      return { transaction: this._transactionView(row), idempotent: true };
+    }
+    if (row.status === 'saving') {
+      return { transaction: this._transactionView(row), idempotent: true, inProgress: true };
+    }
+    if (row.status !== 'verified') {
+      throw new EditError('TRANSACTION_NOT_VERIFIED', '未通过独立验证，不能保存。');
+    }
+    const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
+    const proposal = this.db.prepare('SELECT * FROM edit_proposals WHERE id = ?').get(row.proposal_id);
+
+    let intent;
+    try {
+      intent = this._tx(() => {
+        const toolCallId = this.toolGateway.beginCall({
+          tool: 'document.save',
+          args: { transactionId, proposalId: row.proposal_id, targetPath: row.target_path ?? null },
+          runId,
+          traceId,
+          risk: 'high',
+          reversibility: 'irreversible',
+          policy: 'allow',
+          decision: 'auto',
+          toolVersion,
+        });
+        this.approvalService.consume({
+          approvalId,
+          token,
+          kind: 'save',
+          identity,
+          deviceId,
+          transactionId,
+          callId: toolCallId,
+        });
+        if (!existsSync(workingPath)) {
+          throw new EditError('WORKING_MISSING', '工作副本不存在，不能保存。');
+        }
+        if (sha256(readFileSync(workingPath)) !== row.working_content_hash) {
+          throw new EditError('WORKING_CHANGED', '工作副本 Hash 与执行意图不一致，不能保存。');
+        }
+        // Re-check the target before touching it: external edits since Apply
+        // must block the save inside the same transaction that consumes the
+        // approval, so a rejected save never burns the approval.
+        this._assertBaseCurrent(proposal);
+        const document = this._document(row.document_id);
+        const updated = this.db.prepare(`
+          UPDATE edit_transactions
+          SET status = 'saving', save_approval_id = ?, save_tool_call_id = ?,
+              target_path = ?, save_intent_created_at = ?, error = NULL
+          WHERE id = ? AND status = 'verified'
+        `).run(approvalId, toolCallId, document.rel_path, this.now(), transactionId);
+        if (Number(updated.changes) !== 1) {
+          throw new EditError('TRANSACTION_STATE', 'Save Intent 状态已变化。');
+        }
+        return { toolCallId, document };
+      });
+    } catch (error) {
+      throw error;
+    }
+
+    if (typeof onIntentCommitted === 'function') {
+      onIntentCommitted({ transactionId, toolCallId: intent.toolCallId });
+    }
+
+    let saved;
+    try {
+      const working = readFileSync(workingPath);
+      saved = this.docs.save({
+        sessionId: sessionId || row.session_id,
+        content: working,
+        expectedVersionId: row.base_version_id,
+        expectedHash: row.base_content_hash,
+        transactionId,
+        hooks,
+      });
+    } catch (error) {
+      this._markSaveFailure(transactionId, 'save_failed', error.message);
+      this.toolGateway.finishCall(intent.toolCallId, {
+        status: 'failed',
+        error: error.message,
+      });
+      throw error;
+    }
+
+    try {
+      this._tx(() => {
+        const updated = this.db.prepare(`
+          UPDATE edit_transactions
+          SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL
+          WHERE id = ? AND status = 'saving'
+        `).run(saved.version.id, this.now(), transactionId);
+        if (Number(updated.changes) !== 1) {
+          throw new EditError('TRANSACTION_STATE', '保存结果与事务状态不一致。');
+        }
+        this.db.prepare("UPDATE edit_proposals SET status = 'saved' WHERE id = ?").run(row.proposal_id);
+      });
+    } catch (error) {
+      // The file and receipt exist, but the transaction row could not be
+      // advanced. Do not fabricate success; let C2.4/recovery reconcile.
+      this._markSaveFailure(transactionId, 'recovery_required', error.message);
+      this.toolGateway.finishCall(intent.toolCallId, {
+        status: 'failed',
+        error: error.message,
+      });
+      throw error;
+    }
+
+    this.toolGateway.finishCall(intent.toolCallId, {
+      status: 'succeeded',
+      resultHash: saved.version.contentHash,
+      durationMs: 0,
+      taint: null,
+    });
+    return {
+      transaction: this._transactionView(
+        this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId),
+      ),
+      save: saved,
+      idempotent: false,
+      approvalId,
+      toolCallId: intent.toolCallId,
+    };
+  }
+
+  _recoveryView(transactionId) {
+    return this._transactionView(this.db.prepare(
+      'SELECT * FROM edit_transactions WHERE id = ?',
+    ).get(transactionId));
+  }
+
+  /**
+   * C2.3 basic Save recovery. Success requires Transaction + Version + Receipt
+   * to agree; a matching file hash alone is not proof. When the file is still
+   * at the base version, verification is re-run before the transaction becomes
+   * saveable again — and the retry still needs a new Save Approval.
+   */
   recover(transactionId) {
     const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
     if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
     if (!['saving', 'save_failed'].includes(row.status)) {
       return { action: 'none', transaction: this._transactionView(row) };
     }
-    const working = readFileSync(path.join(this.root, '.startnight', row.working_snapshot_path));
-    const document = this._document(row.document_id);
-    const disk = readFileSync(path.join(this.root, document.rel_path));
-    const diskHash = sha256(disk);
-    if (diskHash === row.base_content_hash) {
-      this._tx(() => {
-        this.db.prepare("UPDATE edit_transactions SET status = 'verified', error = NULL WHERE id = ?").run(transactionId);
-      });
-      return { action: 'retry_save', transaction: this._transactionView(this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId)) };
+    const workingPath = path.join(this.root, '.startnight', row.working_snapshot_path);
+    if (!existsSync(workingPath)) {
+      this._markSaveFailure(transactionId, 'recovery_required', '工作副本不存在，无法确认保存状态。');
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
     }
+    if (sha256(readFileSync(workingPath)) !== row.working_content_hash) {
+      this._markSaveFailure(transactionId, 'recovery_required', '工作副本 Hash 与执行意图不一致。');
+      return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+    }
+    const document = this._document(row.document_id);
+    const diskHash = sha256(readFileSync(path.join(this.root, document.rel_path)));
+
     if (diskHash === row.working_content_hash) {
       const version = this.db.prepare(
-        'SELECT id FROM document_versions WHERE document_id = ? AND content_hash = ? ORDER BY version_number DESC LIMIT 1',
+        'SELECT id, content_hash FROM document_versions WHERE document_id = ? AND content_hash = ? ORDER BY version_number DESC LIMIT 1',
       ).get(row.document_id, row.working_content_hash);
-      if (version) {
-        this._tx(() => {
-          this.db.prepare(`
-            UPDATE edit_transactions SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL
-            WHERE id = ?
-          `).run(version.id, this.now(), transactionId);
-          this.db.prepare("UPDATE edit_proposals SET status = 'saved' WHERE id = ?").run(row.proposal_id);
-        });
-        return { action: 'mark_saved', transaction: this._transactionView(this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId)) };
+      const receipt = this.db.prepare(`
+        SELECT id FROM document_save_receipts
+        WHERE transaction_id = ? AND status = 'saved' AND content_hash = ?
+      `).get(transactionId, row.working_content_hash);
+      if (!version || !receipt) {
+        this._markSaveFailure(
+          transactionId, 'recovery_required',
+          '磁盘已是工作副本，但缺少 Version 或 Receipt 证据。',
+        );
+        return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
       }
+      this._tx(() => {
+        this.db.prepare(`
+          UPDATE edit_transactions SET status = 'saved', saved_version_id = ?, saved_at = ?, error = NULL
+          WHERE id = ?
+        `).run(version.id, this.now(), transactionId);
+        this.db.prepare("UPDATE edit_proposals SET status = 'saved' WHERE id = ?").run(row.proposal_id);
+      });
+      return { action: 'mark_saved', transaction: this._recoveryView(transactionId) };
     }
-    this._tx(() => {
-      this.db.prepare("UPDATE edit_transactions SET status = 'recovery_required', error = ? WHERE id = ?")
-        .run('磁盘版本既不是基础版本也不是工作副本', transactionId);
-    });
-    return { action: 'recovery_required', transaction: this._transactionView(this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId)) };
+
+    if (diskHash === row.base_content_hash) {
+      const proposal = this.db.prepare('SELECT * FROM edit_proposals WHERE id = ?').get(row.proposal_id);
+      let outcome;
+      try {
+        outcome = this._verificationFor(row, proposal, 'recovery');
+      } catch (error) {
+        this._markSaveFailure(transactionId, 'recovery_required', `恢复校验失败：${error.message}`);
+        return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
+      }
+      if (!outcome.ok) {
+        this._markSaveFailure(transactionId, 'failed', '恢复时重新验证未通过。');
+        return { action: 'verify_failed', transaction: this._recoveryView(transactionId) };
+      }
+      this._recordVerification(transactionId, proposal, outcome.verification, true, row.status);
+      return { action: 'retry_save', transaction: this._recoveryView(transactionId) };
+    }
+
+    this._markSaveFailure(transactionId, 'recovery_required', '磁盘版本既不是基础版本也不是工作副本。');
+    return { action: 'recovery_required', transaction: this._recoveryView(transactionId) };
   }
 }
 

@@ -133,6 +133,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['BEGIN IMMEDIATE', 'applyWithApproval', 'SIGKILL', 'recoverApply', '333/333']) {
     assert.ok(c22.includes(s), `C2.2 Apply 报告缺少「${s}」`);
   }
+  const c23 = read('docs/M5_BATCH_C2_3_SAVE_REPORT.md');
+  for (const s of [
+    'saveWithApproval', 'transaction_id', 'recovery_required', 'SIGKILL',
+    'retry_save', 'before-replace', 'after-replace',
+  ]) {
+    assert.ok(c23.includes(s), `C2.3 Save 报告缺少「${s}」`);
+  }
 });
 
 test('Task Workspace 与 Agent Handoff 设计覆盖数据/协议/接手/阶段', () => {

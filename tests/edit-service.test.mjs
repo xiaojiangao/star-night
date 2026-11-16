@@ -240,7 +240,7 @@ test('verification checks XML, CSV columns and JavaScript syntax independently',
   }
 });
 
-test('recovery reconciles a crash after the file save but before transaction commit', () => {
+test('recovery does not claim success without a transaction-bound receipt', () => {
   const { root, project, documents, edits } = setup('one\n');
   try {
     const opened = documents.open({ relPath: 'doc.txt', mode: 'edit' });
@@ -257,7 +257,8 @@ test('recovery reconciles a crash after the file save but before transaction com
     const transaction = edits.db.prepare('SELECT * FROM edit_transactions WHERE id = ?')
       .get(applied.transaction.transactionId);
     const working = readFileSync(path.join(root, '.startnight', transaction.working_snapshot_path));
-    // Simulate the crash window: file/save completed, transaction still says saving.
+    // Simulate the crash window: the file/version exist, but the receipt was
+    // written outside this transaction (transaction_id NULL).
     documents.save({
       sessionId: opened.session.sessionId,
       content: working,
@@ -267,8 +268,10 @@ test('recovery reconciles a crash after the file save but before transaction com
     edits.db.prepare("UPDATE edit_transactions SET status = 'saving' WHERE id = ?")
       .run(transaction.id);
     const recovered = edits.recover(transaction.id);
-    assert.equal(recovered.action, 'mark_saved');
-    assert.equal(recovered.transaction.status, 'saved');
+    // C2.3: a matching file hash is not enough; without a transaction-bound
+    // receipt the honest outcome is recovery_required, not "saved".
+    assert.equal(recovered.action, 'recovery_required');
+    assert.equal(recovered.transaction.status, 'recovery_required');
   } finally {
     closeProject(project);
   }

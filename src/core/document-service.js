@@ -190,7 +190,7 @@ function renameWithRetry(source, target) {
   throw lastError;
 }
 
-function atomicReplace(file, buffer, expectedHash) {
+function atomicReplace(file, buffer, expectedHash, hooks = null) {
   const dir = path.dirname(file);
   const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   const fd = openSync(temp, 'w', 0o600);
@@ -205,8 +205,12 @@ function atomicReplace(file, buffer, expectedHash) {
     if (current !== expectedHash) {
       throw new DocumentError('EXTERNAL_CHANGE', '文件已被外部修改，拒绝覆盖。');
     }
+    // Test-only fault injection: the file is fully written and synced but not
+    // yet renamed. Production callers never pass hooks.
+    if (typeof hooks?.beforeReplace === 'function') hooks.beforeReplace(file);
     renameWithRetry(temp, file);
     fsyncDir(dir);
+    if (typeof hooks?.afterReplace === 'function') hooks.afterReplace(file);
   } catch (error) {
     try { rmSync(temp, { force: true }); } catch { /* ignore */ }
     throw error;
@@ -587,7 +591,14 @@ export class DocumentService {
     };
   }
 
-  save({ sessionId, content, expectedVersionId = null, expectedHash = null } = {}) {
+  save({
+    sessionId,
+    content,
+    expectedVersionId = null,
+    expectedHash = null,
+    transactionId = null,
+    hooks = null,
+  } = {}) {
     const { session, document } = this._session(sessionId);
     if (session.closed_at) throw new DocumentError('SESSION_CLOSED', '文档会话已关闭。');
     if (session.mode !== 'edit') throw new DocumentError('DOCUMENT_READ_ONLY', '会话不是编辑模式。');
@@ -624,10 +635,24 @@ export class DocumentService {
         session: sessionView(session),
       };
     }
-    atomicReplace(resolved.absolute, newBuffer, base.content_hash);
+    atomicReplace(resolved.absolute, newBuffer, base.content_hash, hooks);
+    const writtenHash = sha256(readFileSync(resolved.absolute));
+    if (writtenHash !== newHash) {
+      try { atomicReplace(resolved.absolute, oldBuffer, writtenHash); } catch { /* keep evidence */ }
+      throw new DocumentError('SAVE_VERIFY_FAILED', '保存后回读的文件 Hash 与预期不一致。');
+    }
     let version;
+    let receiptId;
     try {
       version = this._transaction(() => {
+        if (transactionId) {
+          const intent = this.db.prepare(
+            'SELECT id, document_id, status FROM edit_transactions WHERE id = ?',
+          ).get(transactionId);
+          if (!intent || intent.document_id !== document.id || intent.status !== 'saving') {
+            throw new DocumentError('TRANSACTION_BINDING', 'Save Intent 与当前文档或状态不匹配。');
+          }
+        }
         const currentDocument = this._documentById(document.id);
         const inserted = this._insertVersion(currentDocument, newBuffer, 'save', Date.now()).version;
         const at = this.now();
@@ -645,11 +670,16 @@ export class DocumentService {
           SET base_version_id = ?, dirty = 0, history_cursor = ?, updated_at = ?
           WHERE id = ?
         `).run(inserted.id, nextSeq, at, sessionId);
+        receiptId = randomUUID();
         this.db.prepare(`
           INSERT INTO document_save_receipts
-            (id, session_id, document_id, version_id, content_hash, bytes, status, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, 'saved', ?)
-        `).run(randomUUID(), sessionId, document.id, inserted.id, newHash, newBuffer.length, at);
+            (id, session_id, document_id, version_id, content_hash, bytes, status,
+             transaction_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'saved', ?, ?)
+        `).run(
+          receiptId, sessionId, document.id, inserted.id, newHash, newBuffer.length,
+          transactionId, at,
+        );
         return inserted;
       });
     } catch (error) {
@@ -666,6 +696,7 @@ export class DocumentService {
     return {
       changed: true,
       version: versionView(version),
+      receiptId: receiptId ?? null,
       session: sessionView(this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId)),
     };
   }
