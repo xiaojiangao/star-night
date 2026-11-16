@@ -77,6 +77,12 @@ const RULES = [
     message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
   },
   {
+    name: 'agent-run-approval-host-only',
+    pattern: /from\s+['"][^'"]*agent-run-approval-service\.js['"]/,
+    allow: ['src/server.js', 'src/cli.js'],
+    message: 'AgentRun Approval 只能由宿主组合根签发；Runtime/Handler 不得接入。',
+  },
+  {
     name: 'approval-issuer-boundary',
     pattern: /(?:createExecutionApprovalService|\.issueApply\s*\(|\.issueSave\s*\()/,
     allow: [

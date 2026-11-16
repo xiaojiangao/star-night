@@ -1,0 +1,179 @@
+/**
+ * M5.3-B B2.2.1: trusted host composition for issuing approvals against a
+ * pending AgentRun Wait.
+ *
+ * This service may issue approvals because it is constructed by the host
+ * composition root. ToolRuntime / AgentRuntime / document handlers must never
+ * import or call it. The returned token is handed to the host and is never
+ * persisted in agent_run_waits, checkpoint, ToolResult or logs.
+ */
+
+import { runInTransaction } from './transaction.js';
+
+export class AgentRunApprovalError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'AgentRunApprovalError';
+    this.code = code;
+    Object.assign(this, details);
+  }
+}
+
+function fail(code, message, details = {}) {
+  throw new AgentRunApprovalError(code, message, details);
+}
+
+function requiredString(value, label) {
+  if (typeof value !== 'string' || !value.trim()) {
+    fail('APPROVAL_ARGUMENT_INVALID', `${label} 必须是非空字符串。`, { field: label });
+  }
+  return value;
+}
+
+function optionalString(value, label) {
+  if (value != null && (typeof value !== 'string' || !value.trim())) {
+    fail('APPROVAL_ARGUMENT_INVALID', `${label} 必须是非空字符串或 null。`, { field: label });
+  }
+  return value == null ? null : value;
+}
+
+function assertWaitUsable(wait, {
+  kind,
+  processInstanceId,
+  identity,
+  deviceId,
+  now,
+}) {
+  if (!wait) fail('APPROVAL_WAIT_NOT_FOUND', 'Wait 不存在。');
+  if (wait.status !== 'pending') {
+    fail('APPROVAL_WAIT_STATE', `Wait 状态是 ${wait.status}，不能签发 Approval。`);
+  }
+  if (wait.approvalKind !== kind) {
+    fail('APPROVAL_WAIT_KIND', `Wait 类型是 ${wait.approvalKind}，不能签发 ${kind} Approval。`);
+  }
+  if (wait.processInstanceId !== processInstanceId) {
+    fail('APPROVAL_PROCESS_MISMATCH', 'Wait 属于其他进程实例。');
+  }
+  if (Number(wait.expiresAt) <= now) {
+    fail('APPROVAL_WAIT_EXPIRED', 'Wait 已过期。');
+  }
+  if (wait.identity !== identity) {
+    fail('APPROVAL_IDENTITY', 'Wait 属于其他身份。');
+  }
+  if ((wait.deviceId ?? null) !== (deviceId ?? null)) {
+    fail('APPROVAL_DEVICE', 'Wait 属于其他设备。');
+  }
+  if (wait.approvalId) {
+    fail('APPROVAL_ALREADY_BOUND', 'Wait 已绑定 Approval。', {
+      approvalId: wait.approvalId,
+    });
+  }
+}
+
+export class AgentRunApprovalService {
+  constructor({
+    db,
+    projectId,
+    waitService,
+    approvalIssuer,
+    now = () => Date.now(),
+  }) {
+    if (!db) throw new Error('AgentRunApprovalService 需要数据库连接。');
+    if (!projectId) throw new Error('AgentRunApprovalService 需要 projectId。');
+    if (!waitService) throw new Error('AgentRunApprovalService 需要 AgentRunWaitService。');
+    if (!approvalIssuer || typeof approvalIssuer.issueApplyApproval !== 'function'
+      || typeof approvalIssuer.issueSaveApproval !== 'function') {
+      throw new Error('AgentRunApprovalService 需要宿主 ApprovalIssuer。');
+    }
+    this.db = db;
+    this.projectId = projectId;
+    this.waitService = waitService;
+    this.approvalIssuer = approvalIssuer;
+    this.now = now;
+  }
+
+  issueApply({
+    waitId,
+    acceptanceId,
+    identity,
+    deviceId = null,
+    processInstanceId,
+    ttlMs = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(acceptanceId, 'acceptanceId');
+    requiredString(identity, 'identity');
+    requiredString(processInstanceId, 'processInstanceId');
+    optionalString(deviceId, 'deviceId');
+    const wait = this.waitService.get(waitId);
+    assertWaitUsable(wait, {
+      kind: 'apply',
+      processInstanceId,
+      identity,
+      deviceId,
+      now: this.now(),
+    });
+    if (wait.reviewAcceptanceId && wait.reviewAcceptanceId !== acceptanceId) {
+      fail('APPROVAL_ACCEPTANCE_MISMATCH', 'Acceptance 与 Wait 绑定不一致。');
+    }
+    return runInTransaction(this.db, () => {
+      const approval = this.approvalIssuer.issueApplyApproval({
+        proposalId: wait.proposalId,
+        acceptanceId,
+        identity,
+        deviceId,
+        ttlMs,
+      });
+      const boundWait = this.waitService.bindApproval({
+        waitId,
+        approvalId: approval.id,
+        reviewAcceptanceId: acceptanceId,
+      });
+      return { approval, wait: boundWait };
+    });
+  }
+
+  issueSave({
+    waitId,
+    identity,
+    deviceId = null,
+    processInstanceId,
+    expectedVersionId = null,
+    contentHash = null,
+    ttlMs = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(identity, 'identity');
+    requiredString(processInstanceId, 'processInstanceId');
+    optionalString(deviceId, 'deviceId');
+    optionalString(expectedVersionId, 'expectedVersionId');
+    optionalString(contentHash, 'contentHash');
+    const wait = this.waitService.get(waitId);
+    assertWaitUsable(wait, {
+      kind: 'save',
+      processInstanceId,
+      identity,
+      deviceId,
+      now: this.now(),
+    });
+    return runInTransaction(this.db, () => {
+      const approval = this.approvalIssuer.issueSaveApproval({
+        transactionId: wait.transactionId,
+        identity,
+        deviceId,
+        expectedVersionId,
+        contentHash,
+        ttlMs,
+      });
+      const boundWait = this.waitService.bindApproval({
+        waitId,
+        approvalId: approval.id,
+      });
+      return { approval, wait: boundWait };
+    });
+  }
+}
+
+export function createAgentRunApprovalService(options) {
+  return new AgentRunApprovalService(options);
+}

@@ -227,6 +227,39 @@ export class AgentRunWaitService {
     `).all(this.projectId, limit).map((row) => this._view(row));
   }
 
+  bindApproval({
+    waitId,
+    approvalId,
+    reviewAcceptanceId = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(approvalId, 'approvalId');
+    optionalString(reviewAcceptanceId, 'reviewAcceptanceId');
+    return runInTransaction(this.db, () => {
+      const row = this.db.prepare(`
+        SELECT * FROM agent_run_waits WHERE id = ? AND project_id = ?
+      `).get(waitId, this.projectId);
+      if (!row) fail('WAIT_NOT_FOUND', 'Wait 不存在。');
+      if (row.status !== 'pending') {
+        fail('WAIT_NOT_PENDING', `Wait 状态是 ${row.status}，不能绑定 Approval。`);
+      }
+      if (row.approval_id) {
+        fail('WAIT_ALREADY_APPROVED', 'Wait 已绑定 Approval。', {
+          approvalId: row.approval_id,
+        });
+      }
+      const updated = this.db.prepare(`
+        UPDATE agent_run_waits
+        SET approval_id = ?, review_acceptance_id = COALESCE(?, review_acceptance_id)
+        WHERE id = ? AND project_id = ? AND status = 'pending' AND approval_id IS NULL
+      `).run(approvalId, reviewAcceptanceId, waitId, this.projectId);
+      if (Number(updated.changes) !== 1) {
+        fail('WAIT_BIND_FAILED', 'Approval 绑定失败。');
+      }
+      return this.get(waitId);
+    });
+  }
+
   resolve({
     waitId,
     resolution,

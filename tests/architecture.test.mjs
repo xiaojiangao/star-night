@@ -107,6 +107,21 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
   );
 
   assert.deepEqual(
+    lintSource('src/core/agent-runtime.js', "import { createAgentRunApprovalService } from './agent-run-approval-service.js';\n"),
+    [{
+      rule: 'agent-run-approval-host-only',
+      file: 'src/core/agent-runtime.js',
+      message: 'AgentRun Approval 只能由宿主组合根签发；Runtime/Handler 不得接入。',
+    }],
+    'AgentRuntime 不能接入 Wait Approval 签发',
+  );
+  assert.deepEqual(
+    lintSource('src/server.js', "import { createAgentRunApprovalService } from './core/agent-run-approval-service.js';\n"),
+    [],
+    '宿主组合根可以接入 Wait Approval 签发',
+  );
+
+  assert.deepEqual(
     lintSource('src/core/agent-runtime.js', "import { createExecutionApprovalService } from './execution-approval-service.js';\n"),
     [{
       rule: 'approval-issuer-boundary',
