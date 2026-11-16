@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { AuditLog } from '../src/core/audit-log.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { DocumentService } from '../src/core/document-service.js';
 import { EditService } from '../src/core/edit-service.js';
@@ -330,6 +331,35 @@ test('C3.0-05：SQLite 写锁竞争有明确的 RECOVERY_BUSY 语义', async () 
     );
     const done = await locker.done;
     assert.equal(done.json?.ok, true, done.stderr);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.0-SRC-39：两进程并发写审计后 hash chain 完整', async () => {
+  const fixture = setup();
+  try {
+    const start = path.join(fixture.root, 'audit-start.marker');
+    const common = {
+      STARTNIGHT_C30_ROOT: fixture.root,
+      STARTNIGHT_C30_MODE: 'audit',
+      STARTNIGHT_C30_START_FILE: start,
+      STARTNIGHT_C30_AUDIT_COUNT: '40',
+    };
+    const first = spawnRecovery({ ...common, STARTNIGHT_C30_OWNER: 'audit-a' });
+    const second = spawnRecovery({ ...common, STARTNIGHT_C30_OWNER: 'audit-b' });
+    writeFileSync(start, 'go');
+    const [a, b] = await Promise.all([first.done, second.done]);
+    assert.equal(a.json?.ok, true, a.stderr);
+    assert.equal(b.json?.ok, true, b.stderr);
+    const audit = new AuditLog({ db: fixture.project.db, projectId: fixture.project.projectId });
+    const verified = audit.verify();
+    assert.equal(verified.valid, true, JSON.stringify(verified));
+    const count = fixture.project.db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action = 'audit.stress'",
+    ).get().count;
+    assert.equal(count, 80);
   } finally {
     closeProject(fixture.project);
   }

@@ -14,6 +14,7 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 
+import { AuditLog } from '../../src/core/audit-log.js';
 import { openProject } from '../../src/core/db.js';
 import { DocumentService } from '../../src/core/document-service.js';
 import { EditService } from '../../src/core/edit-service.js';
@@ -51,6 +52,15 @@ function output(value) {
 try {
   waitForStart();
   const project = openProject(root);
+
+  if (mode === 'audit') {
+    const audit = new AuditLog({ db: project.db, projectId: project.projectId });
+    for (let i = 0; i < Number(process.env.STARTNIGHT_C30_AUDIT_COUNT || 25); i += 1) {
+      audit.append('audit.stress', { owner, i });
+    }
+    output({ ok: true, mode, count: Number(process.env.STARTNIGHT_C30_AUDIT_COUNT || 25) });
+    process.exit(0);
+  }
 
   if (mode === 'hold-db-lock') {
     project.db.exec('BEGIN IMMEDIATE');

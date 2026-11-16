@@ -680,6 +680,30 @@ export class ToolGateway {
     return { callId, reconciled: true, status };
   }
 
+  /**
+   * C3.0: move a stuck `executing` call to `unknown` when there is no evidence
+   * to decide success or failure. `unknown` is a valid resting state; it must
+   * not be forced to succeeded/failed without evidence.
+   */
+  markUnknown(callId, reason = '结果未知，等待对账') {
+    const row = this.db.prepare(
+      'SELECT status FROM tool_calls WHERE id = ? AND project_id = ?',
+    ).get(callId, this.projectId);
+    if (!row) throw new ToolError('TOOL_CALL_NOT_FOUND', '找不到工具调用。');
+    if (row.status === 'unknown') return { callId, marked: false, status: 'unknown' };
+    if (row.status !== 'executing') return { callId, marked: false, status: row.status };
+    assertTransition('tool_call', row.status, 'unknown');
+    const result = this.db.prepare(`
+      UPDATE tool_calls SET status = 'unknown', error = ?, finished_at = ?
+      WHERE id = ? AND project_id = ? AND status = 'executing'
+    `).run(reason, Date.now(), callId, this.projectId);
+    if (Number(result.changes) !== 1) {
+      return { callId, marked: false, status: 'unknown' };
+    }
+    this._audit('tool.result', { callId, status: 'unknown', error: reason, deferred: true });
+    return { callId, marked: true, status: 'unknown' };
+  }
+
   reconcile(callId) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',

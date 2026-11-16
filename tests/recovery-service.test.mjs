@@ -8,7 +8,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { DocumentService } from '../src/core/document-service.js';
 import { EditService } from '../src/core/edit-service.js';
 import { createExecutionApprovalService } from '../src/core/execution-approval-service.js';
-import { createRecoveryService } from '../src/core/recovery-service.js';
+import { RecoveryError, createRecoveryService } from '../src/core/recovery-service.js';
 import { createReviewAcceptanceService } from '../src/core/review-acceptance-service.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
 
@@ -234,5 +234,157 @@ test('C2.4-04：已完成事务的孤儿 executing ToolCall 被对账为 succeed
     assert.equal(second.toolCalls.length, 0);
   } finally {
     closeProject(fixture.project);
+  }
+});
+
+
+test('C3.0-SRC-19：项目租约失效后不能继续认领事务', () => {
+  const fixture = setup();
+  try {
+    const lease = fixture.recovery.claimProject(1000);
+    fixture.project.db.prepare(
+      'UPDATE recovery_leases SET expires_at = 0 WHERE project_id = ?',
+    ).run(fixture.project.projectId);
+    assert.throws(
+      () => fixture.recovery.claimTransaction('any-transaction', 1000, lease),
+      (error) => error instanceof RecoveryError && error.code === 'RECOVERY_LEASE_LOST',
+    );
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.0-SRC-33：没有事务证据的孤儿 ToolCall 保持 unknown', () => {
+  const fixture = setup();
+  try {
+    const callId = fixture.gateway.beginCall({
+      tool: 'document.save',
+      args: {},
+      risk: 'high',
+      reversibility: 'irreversible',
+      policy: 'allow',
+      decision: 'auto',
+    });
+    const first = fixture.recovery.recover();
+    assert.ok(first.toolCalls.some(
+      (item) => item.callId === callId && item.action === 'deferred' && item.reason === 'no-transaction',
+    ));
+    assert.equal(fixture.project.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
+      .get(callId).status, 'unknown');
+
+    const second = fixture.recovery.recover();
+    assert.ok(second.toolCalls.some(
+      (item) => item.callId === callId && item.action === 'deferred' && item.reason === 'insufficient-evidence',
+    ));
+    assert.equal(fixture.project.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
+      .get(callId).status, 'unknown');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.0-SRC-34：verified 事务的 Apply ToolCall 对账为 succeeded，而不是 failed', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const row = fixture.project.db.prepare(
+      'SELECT apply_tool_call_id FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    fixture.project.db.prepare(
+      "UPDATE tool_calls SET status = 'unknown', finished_at = NULL WHERE id = ?",
+    ).run(row.apply_tool_call_id);
+    const result = fixture.recovery.recover();
+    assert.ok(result.toolCalls.some(
+      (item) => item.callId === row.apply_tool_call_id && item.action === 'succeeded',
+    ));
+    assert.equal(fixture.project.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
+      .get(row.apply_tool_call_id).status, 'succeeded');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.0-SRC-40：审计写入失败时显式 auditDegraded，不谎报完整成功', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    assert.throws(() => fixture.edits.saveWithApproval(prepared.transactionId, {
+      approvalId: prepared.saveApproval.id,
+      token: prepared.saveApproval.token,
+      identity: 'alice',
+      deviceId: 'device-a',
+      onIntentCommitted: () => { throw new Error('crash after save intent'); },
+    }), /crash after save intent/);
+    fixture.project.db.exec('DROP TABLE audit_log;');
+    const result = fixture.recovery.recover();
+    assert.equal(result.actions[0].action, 'retry_save');
+    assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
+      .get(prepared.transactionId).status, 'verified');
+    assert.equal(result.auditDegraded, true);
+    assert.ok(result.auditErrors.length > 0);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.0-SRC-46：迁移 36 可重复打开且恢复表存在', () => {
+  const fixture = setup();
+  try {
+    const again = openProject(fixture.root);
+    try {
+      for (const table of ['recovery_leases', 'recovery_claims']) {
+        assert.ok(again.db.prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+        ).get(table), `缺少表 ${table}`);
+      }
+    } finally {
+      closeProject(again);
+    }
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.0-SRC-34b：saved 事务缺少 Receipt 时不把 ToolCall 判成功', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const saved = fixture.edits.saveWithApproval(prepared.transactionId, {
+      approvalId: prepared.saveApproval.id,
+      token: prepared.saveApproval.token,
+      identity: 'alice',
+      deviceId: 'device-a',
+    });
+    const callId = saved.transaction.saveToolCallId;
+    fixture.project.db.prepare(
+      'DELETE FROM document_save_receipts WHERE transaction_id = ?',
+    ).run(prepared.transactionId);
+    fixture.project.db.prepare(
+      "UPDATE tool_calls SET status = 'unknown', finished_at = NULL WHERE id = ?",
+    ).run(callId);
+    const result = fixture.recovery.recover();
+    assert.ok(result.toolCalls.some(
+      (item) => item.callId === callId && item.action === 'deferred' && item.reason === 'missing-receipt',
+    ));
+    assert.equal(fixture.project.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
+      .get(callId).status, 'unknown');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.0-SRC-45：不同项目的恢复租约互不影响', () => {
+  const first = setup();
+  const second = setup();
+  try {
+    const leaseA = first.recovery.claimProject(1000);
+    const leaseB = second.recovery.claimProject(1000);
+    assert.equal(leaseA.ownerId, first.recovery.ownerId);
+    assert.equal(leaseB.ownerId, second.recovery.ownerId);
+    assert.equal(leaseB.fencingToken, 1);
+  } finally {
+    closeProject(first.project);
+    closeProject(second.project);
   }
 });

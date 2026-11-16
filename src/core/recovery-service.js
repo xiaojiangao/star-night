@@ -92,6 +92,7 @@ export class RecoveryService {
       `).all();
 
       const actions = [];
+      const auditErrors = [];
       let leaseLost = false;
       for (const row of rows) {
         try {
@@ -111,7 +112,7 @@ export class RecoveryService {
         }
         let claim;
         try {
-          claim = this.claimTransaction(row.id, ttlMs);
+          claim = this.claimTransaction(row.id, ttlMs, lease);
         } catch (error) {
           throw this._mapBusy(error);
         }
@@ -151,16 +152,46 @@ export class RecoveryService {
         }
         const after = outcome.transaction?.status ?? null;
         actions.push({ transactionId: row.id, before, action: outcome.action, status: after });
-        this._auditGuarded(guard, 'recovery.transaction', {
-          transactionId: row.id,
-          before,
-          action: outcome.action,
-          after,
-        });
-        this._reconcileTransactionToolCall(row.id, guard);
+        try {
+          this._auditGuarded(guard, 'recovery.transaction', {
+            transactionId: row.id,
+            before,
+            action: outcome.action,
+            after,
+            ownerId: claim.ownerId,
+            fencingToken: claim.fencingToken,
+          });
+        } catch (error) {
+          if (this._isOwnershipError(error)) {
+            this._safeAudit('recovery.owner-lost', { transactionId: row.id, code: error.code });
+            actions.push({ transactionId: row.id, before, action: 'owner-lost', code: error.code });
+            leaseLost = true;
+            break;
+          }
+          auditErrors.push({
+            action: 'recovery.transaction',
+            transactionId: row.id,
+            error: error.message,
+          });
+        }
+        try {
+          this._reconcileTransactionToolCall(row.id, guard);
+        } catch (error) {
+          if (this._isOwnershipError(error)) {
+            this._safeAudit('recovery.owner-lost', { transactionId: row.id, code: error.code });
+            actions.push({ transactionId: row.id, before, action: 'owner-lost', code: error.code });
+            leaseLost = true;
+            break;
+          }
+          auditErrors.push({
+            action: 'recovery.toolcall',
+            transactionId: row.id,
+            error: error.message,
+          });
+        }
       }
 
-      const toolCalls = leaseLost ? [] : this._reconcileOrphanCalls(projectGuard);
+      const toolCalls = leaseLost ? [] : this._reconcileOrphanCalls(projectGuard, auditErrors);
       const summary = {
         scanned: rows.length,
         actions,
@@ -168,6 +199,8 @@ export class RecoveryService {
         ownerId: lease.ownerId,
         fencingToken: lease.fencingToken,
         leaseLost,
+        auditErrors,
+        auditDegraded: auditErrors.length > 0,
       };
       try {
         this._auditGuarded(projectGuard, 'recovery.run', {
@@ -180,12 +213,17 @@ export class RecoveryService {
           at: this.now(),
         });
       } catch (error) {
-        if (!this._isOwnershipError(error)) throw error;
-        this._safeAudit('recovery.run.owner-lost', {
-          ownerId: lease.ownerId,
-          fencingToken: lease.fencingToken,
-        });
-        summary.leaseLost = true;
+        if (this._isOwnershipError(error)) {
+          this._safeAudit('recovery.run.owner-lost', {
+            ownerId: lease.ownerId,
+            fencingToken: lease.fencingToken,
+          });
+          summary.leaseLost = true;
+        } else {
+          auditErrors.push({ action: 'recovery.run', error: error.message });
+          summary.auditErrors = auditErrors;
+          summary.auditDegraded = true;
+        }
       }
       return summary;
     } catch (error) {
@@ -222,8 +260,11 @@ export class RecoveryService {
     });
   }
 
-  claimTransaction(transactionId, ttlMs = DEFAULT_LEASE_MS) {
+  claimTransaction(transactionId, ttlMs = DEFAULT_LEASE_MS, lease = null) {
     return runInTransaction(this.db, () => {
+      // A transaction claim must never be created or renewed by an owner whose
+      // project lease has already expired or been taken over.
+      if (lease) this._assertProjectLease(lease);
       const at = this.now();
       const row = this.db.prepare(
         'SELECT * FROM recovery_claims WHERE transaction_id = ?',
@@ -264,19 +305,21 @@ export class RecoveryService {
     }
   }
 
+  _assertProjectLease(lease) {
+    const at = this.now();
+    const row = this.db.prepare(
+      'SELECT owner_id, fencing_token, expires_at FROM recovery_leases WHERE project_id = ?',
+    ).get(this.projectId);
+    if (!row
+      || row.owner_id !== lease.ownerId
+      || Number(row.fencing_token) !== lease.fencingToken
+      || Number(row.expires_at) <= at) {
+      fail('RECOVERY_LEASE_LOST', '恢复租约已被其他进程接管。');
+    }
+  }
+
   _projectGuard(lease) {
-    return () => {
-      const at = this.now();
-      const row = this.db.prepare(
-        'SELECT owner_id, fencing_token, expires_at FROM recovery_leases WHERE project_id = ?',
-      ).get(this.projectId);
-      if (!row
-        || row.owner_id !== lease.ownerId
-        || Number(row.fencing_token) !== lease.fencingToken
-        || Number(row.expires_at) <= at) {
-        fail('RECOVERY_LEASE_LOST', '恢复租约已被其他进程接管。');
-      }
-    };
+    return () => this._assertProjectLease(lease);
   }
 
   _guardFor(transactionId, claim, lease) {
@@ -304,10 +347,11 @@ export class RecoveryService {
     if (!row) return null;
     const callId = row.save_tool_call_id ?? row.apply_tool_call_id ?? null;
     if (!callId) return null;
-    return this._reconcileCall(callId, row, guard);
+    const role = row.apply_tool_call_id === callId ? 'apply' : 'save';
+    return this._reconcileCall(callId, row, guard, role);
   }
 
-  _reconcileOrphanCalls(projectGuard) {
+  _reconcileOrphanCalls(projectGuard, auditErrors = []) {
     const calls = this.db.prepare(`
       SELECT id FROM tool_calls
       WHERE status IN ('executing', 'unknown')
@@ -316,34 +360,51 @@ export class RecoveryService {
     `).all();
     const reconciled = [];
     for (const call of calls) {
-      const row = this.db.prepare(`
-        SELECT * FROM edit_transactions
-        WHERE apply_tool_call_id = ? OR save_tool_call_id = ?
-        LIMIT 1
-      `).get(call.id, call.id);
-      if (!row) {
-        if (this._finishIfExecuting(call.id, {
-          status: 'failed',
-          error: '孤儿 ToolCall：没有对应的编辑事务。',
-          reason: 'orphan',
-        }, projectGuard)) {
-          reconciled.push({ callId: call.id, action: 'failed', reason: 'orphan' });
+      try {
+        const row = this.db.prepare(`
+          SELECT * FROM edit_transactions
+          WHERE apply_tool_call_id = ? OR save_tool_call_id = ?
+          LIMIT 1
+        `).get(call.id, call.id);
+        if (!row) {
+          // No transaction evidence: do not guess. Leave `unknown` alone and
+          // only move a stuck `executing` call to `unknown`.
+          const deferred = this._deferOrphan(call.id, projectGuard);
+          if (deferred) reconciled.push(deferred);
+          continue;
         }
-        continue;
-      }
-      if (TERMINAL_SUCCESS.has(row.status) || TERMINAL_FAILURE.has(row.status)) {
-        const result = this._reconcileCall(call.id, row, projectGuard);
-        if (result) reconciled.push(result);
+        if (TERMINAL_SUCCESS.has(row.status)
+          || TERMINAL_FAILURE.has(row.status)
+          || row.status === 'verified') {
+          const role = row.apply_tool_call_id === call.id ? 'apply' : 'save';
+          const result = this._reconcileCall(call.id, row, projectGuard, role);
+          if (result) reconciled.push(result);
+        }
+      } catch (error) {
+        if (this._isOwnershipError(error)) throw error;
+        auditErrors.push({ action: 'recovery.toolcall', callId: call.id, error: error.message });
       }
     }
     return reconciled;
   }
 
-  _reconcileCall(callId, transactionRow, guard) {
+  _reconcileCall(callId, transactionRow, guard, role = 'save') {
     if (TERMINAL_SUCCESS.has(transactionRow.status)) {
+      // `saved` must have a transaction-bound success Receipt. A transaction
+      // status alone is not enough evidence.
+      if (transactionRow.status === 'saved') {
+        const receipt = this.db.prepare(`
+          SELECT 1 FROM document_save_receipts
+          WHERE transaction_id = ? AND status = 'saved' AND content_hash = ?
+        `).get(transactionRow.id, transactionRow.working_content_hash);
+        if (!receipt) return this._deferCall(callId, guard, 'missing-receipt');
+      }
+      if (!transactionRow.working_content_hash) {
+        return this._deferCall(callId, guard, 'missing-content-hash');
+      }
       const ok = this._finishIfExecuting(callId, {
         status: 'succeeded',
-        resultHash: transactionRow.working_content_hash ?? null,
+        resultHash: transactionRow.working_content_hash,
         reason: 'transaction-succeeded',
       }, guard);
       return ok ? { callId, action: 'succeeded', reason: 'transaction-succeeded' } : null;
@@ -357,6 +418,17 @@ export class RecoveryService {
       return ok ? { callId, action: 'failed', reason: 'transaction-failed' } : null;
     }
     if (transactionRow.status === 'verified') {
+      // A verified transaction means Apply completed, but Save did not finish.
+      // The Apply call is successful; the Save attempt is a failed attempt that
+      // needs a new Save Approval.
+      if (role === 'apply') {
+        const ok = this._finishIfExecuting(callId, {
+          status: 'succeeded',
+          resultHash: transactionRow.working_content_hash ?? null,
+          reason: 'apply-completed',
+        }, guard);
+        return ok ? { callId, action: 'succeeded', reason: 'apply-completed' } : null;
+      }
       const ok = this._finishIfExecuting(callId, {
         status: 'failed',
         error: '保存尝试中断；重试需要新的 Save Approval。',
@@ -365,6 +437,48 @@ export class RecoveryService {
       return ok ? { callId, action: 'failed', reason: 'retry-requires-approval' } : null;
     }
     return null;
+  }
+
+  _deferCall(callId, guard, reason) {
+    return runInTransaction(this.db, () => {
+      guard();
+      const call = this.db.prepare('SELECT status FROM tool_calls WHERE id = ?').get(callId);
+      if (!call || !['executing', 'unknown'].includes(call.status)) return null;
+      if (call.status === 'executing') {
+        this.toolGateway.markUnknown(callId, `证据不足：${reason}`);
+      }
+      this.audit.append('recovery.toolcall.deferred', { callId, reason });
+      return { callId, action: 'deferred', reason };
+    });
+  }
+
+  _deferOrphan(callId, guard) {
+    return runInTransaction(this.db, () => {
+      guard();
+      const call = this.db.prepare('SELECT status FROM tool_calls WHERE id = ?').get(callId);
+      if (!call) return null;
+      if (call.status === 'executing') {
+        const result = this.toolGateway.markUnknown(callId, '孤儿 ToolCall：没有对应事务，结果未知。');
+        if (result.marked) {
+          this.audit.append('recovery.toolcall.deferred', {
+            callId,
+            reason: 'no-transaction',
+            from: 'executing',
+            to: 'unknown',
+          });
+          return { callId, action: 'deferred', reason: 'no-transaction' };
+        }
+        return null;
+      }
+      if (call.status === 'unknown') {
+        this.audit.append('recovery.toolcall.deferred', {
+          callId,
+          reason: 'insufficient-evidence',
+        });
+        return { callId, action: 'deferred', reason: 'insufficient-evidence' };
+      }
+      return null;
+    });
   }
 
   _finishIfExecuting(callId, { status, resultHash = null, error = null, reason }, guard) {

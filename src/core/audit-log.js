@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { runInTransaction } from './transaction.js';
+
 function hash(value) {
   return createHash('sha256').update(String(value ?? '')).digest('hex');
 }
@@ -15,19 +17,23 @@ export class AuditLog {
   }
 
   append(action, payload = {}) {
-    const last = this.db.prepare(`
-      SELECT seq, hash FROM audit_log
-      WHERE project_id = ? ORDER BY seq DESC LIMIT 1
-    `).get(this.projectId);
-    const prevHash = last?.hash ?? 'GENESIS';
-    const createdAt = Date.now();
-    const body = JSON.stringify({ action, payload });
-    const seal = hash(`${prevHash}|${action}|${body}|${createdAt}`);
-    this.db.prepare(`
-      INSERT INTO audit_log (project_id, action, payload, prev_hash, hash, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(this.projectId, action, body, prevHash, seal, createdAt);
-    return { seq: last ? last.seq + 1 : 1, hash: seal };
+    // The hash chain is read-then-write. Holding a write transaction across
+    // both steps prevents two processes from sealing the same prev_hash.
+    return runInTransaction(this.db, () => {
+      const last = this.db.prepare(`
+        SELECT seq, hash FROM audit_log
+        WHERE project_id = ? ORDER BY seq DESC LIMIT 1
+      `).get(this.projectId);
+      const prevHash = last?.hash ?? 'GENESIS';
+      const createdAt = Date.now();
+      const body = JSON.stringify({ action, payload });
+      const seal = hash(`${prevHash}|${action}|${body}|${createdAt}`);
+      this.db.prepare(`
+        INSERT INTO audit_log (project_id, action, payload, prev_hash, hash, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(this.projectId, action, body, prevHash, seal, createdAt);
+      return { seq: last ? last.seq + 1 : 1, hash: seal };
+    });
   }
 
   entries({ limit = 200 } = {}) {
