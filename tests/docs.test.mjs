@@ -167,10 +167,14 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['SRC-01', 'SRC-48', 'PASS', 'SRC-34b', 'auditDegraded', 'SRC-39']) {
     assert.ok(srcAudit.includes(s), `C3.0 源码核查报告缺少「${s}」`);
   }
+  const c311 = read('docs/M5_BATCH_C3_1_IDENTITY_REPORT.md');
+  for (const s of ['FileIdentity', '迁移 37', 'FILE_IDENTITY_CHANGED', 'identity_support', 'C3.1.2']) {
+    assert.ok(c311.includes(s), `C3.1.1 身份报告缺少「${s}」`);
+  }
   const c3 = read('docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md');
   for (const s of [
     'C3.1 范围冻结', 'rename-away', 'displacedFileIdentity', 'resultFileIdentity',
-    'hash-only', '迁移 37', 'C3-22', '未写代码', '断电', 'content-verified',
+    'hash-only', '迁移 37', 'C3-22', '设计冻结', '断电', 'content-verified',
   ]) {
     assert.ok(c3.includes(s), `C3 文件身份设计缺少「${s}」`);
   }

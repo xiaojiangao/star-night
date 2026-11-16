@@ -98,8 +98,8 @@ export class ReviewAcceptanceService {
         INSERT INTO edit_review_acceptances
           (id, proposal_id, proposal_hash, accepted_operations,
            accepted_operations_hash, reviewer_identity, device_id, created_at,
-           supersedes_acceptance_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           supersedes_acceptance_id, base_identity_hash, identity_support)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         proposalId,
@@ -110,6 +110,8 @@ export class ReviewAcceptanceService {
         deviceId,
         at,
         previous?.id ?? null,
+        proposal.baseIdentity?.identityHash ?? null,
+        proposal.baseIdentity?.support ?? null,
       );
       this.audit.append('document.review.accepted', {
         acceptanceId: id,
@@ -120,6 +122,8 @@ export class ReviewAcceptanceService {
         reviewerIdentity,
         deviceId,
         supersedesAcceptanceId: previous?.id ?? null,
+        baseIdentityHash: proposal.baseIdentity?.identityHash ?? null,
+        identitySupport: proposal.baseIdentity?.support ?? null,
       });
     });
 
@@ -190,6 +194,12 @@ export class ReviewAcceptanceService {
     if (expectedHash !== acceptance.acceptedOperationsHash) {
       fail('ACCEPTANCE_HASH_MISMATCH', 'Acceptance 内容 Hash 不一致。');
     }
+    const currentIdentityHash = proposal.baseIdentity?.identityHash ?? null;
+    if (acceptance.baseIdentityHash != null
+      && currentIdentityHash != null
+      && acceptance.baseIdentityHash !== currentIdentityHash) {
+      fail('ACCEPTANCE_BINDING', '提案绑定的文件身份与 Acceptance 不一致。');
+    }
     return { acceptance, proposal, acceptedOperationIds };
   }
 
@@ -204,6 +214,8 @@ export class ReviewAcceptanceService {
       deviceId: row.device_id,
       createdAt: row.created_at,
       supersedesAcceptanceId: row.supersedes_acceptance_id,
+      baseIdentityHash: row.base_identity_hash ?? null,
+      identitySupport: row.identity_support ?? null,
     };
   }
 

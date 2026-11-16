@@ -1101,6 +1101,64 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // C3.1: file object identity. Path, file object identity, content hash and
+    // business version stay separate. Columns are nullable for historical rows
+    // and for `hash-only` filesystems.
+    version: 37,
+    up(db) {
+      ensureColumn(db, 'edit_proposals', 'base_identity_scheme', 'TEXT');
+      ensureColumn(db, 'edit_proposals', 'base_volume_id', 'TEXT');
+      ensureColumn(db, 'edit_proposals', 'base_file_id', 'TEXT');
+      ensureColumn(db, 'edit_proposals', 'base_identity_hash', 'TEXT');
+      ensureColumn(db, 'edit_proposals', 'identity_support', 'TEXT');
+
+      ensureColumn(db, 'edit_review_acceptances', 'base_identity_hash', 'TEXT');
+      ensureColumn(db, 'edit_review_acceptances', 'identity_support', 'TEXT');
+
+      ensureColumn(db, 'execution_approvals', 'target_identity_hash', 'TEXT');
+      ensureColumn(db, 'execution_approvals', 'identity_support', 'TEXT');
+
+      ensureColumn(db, 'edit_transactions', 'base_identity_scheme', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'base_volume_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'base_file_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'base_identity_hash', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'identity_support', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'displaced_identity_scheme', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'displaced_volume_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'displaced_file_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'displaced_content_hash', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'displaced_path', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'result_identity_scheme', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'result_volume_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'result_file_id', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'result_content_hash', 'TEXT');
+      ensureColumn(db, 'edit_transactions', 'backup_evidence', 'TEXT');
+
+      ensureColumn(db, 'document_save_receipts', 'identity_support', 'TEXT');
+      ensureColumn(db, 'document_save_receipts', 'backup_evidence', 'TEXT');
+      ensureColumn(db, 'document_save_receipts', 'base_identity_hash', 'TEXT');
+      ensureColumn(db, 'document_save_receipts', 'displaced_identity_hash', 'TEXT');
+      ensureColumn(db, 'document_save_receipts', 'result_identity_hash', 'TEXT');
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS file_save_backups (
+          id             TEXT PRIMARY KEY,
+          transaction_id TEXT NOT NULL,
+          document_id    TEXT NOT NULL,
+          content_hash   TEXT NOT NULL,
+          evidence       TEXT NOT NULL,
+          source_scheme  TEXT,
+          source_file_id TEXT,
+          backup_path    TEXT NOT NULL,
+          bytes          INTEGER NOT NULL,
+          created_at     INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_file_save_backups_transaction
+          ON file_save_backups(transaction_id);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

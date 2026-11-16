@@ -14,6 +14,13 @@ import {
 import path from 'node:path';
 
 import {
+  captureFileIdentity,
+  compareFileIdentity,
+  identityFromRow,
+  identityHash,
+  identitySupportOf,
+} from './file-identity.js';
+import {
   DocumentError,
   createDocumentService,
   detectTextFormat,
@@ -449,8 +456,22 @@ export class EditService {
   _assertBaseCurrent(proposal) {
     const document = this._document(proposal.document_id);
     if (!document) throw new EditError('DOCUMENT_NOT_FOUND', '提案文档不存在。');
-    const disk = readFileSync(path.join(this.root, document.rel_path));
-    if (sha256(disk) !== proposal.base_content_hash) {
+    const absolute = path.join(this.root, document.rel_path);
+    const disk = readFileSync(absolute);
+    const diskHash = sha256(disk);
+    if (proposal.base_identity_scheme) {
+      const expected = identityFromRow(proposal, 'base');
+      const actual = captureFileIdentity(absolute, { contentHash: diskHash });
+      const compared = compareFileIdentity(expected, actual);
+      if (!compared.match) {
+        throw new EditError(
+          compared.reason === 'file-object-changed' ? 'FILE_IDENTITY_CHANGED' : 'EXTERNAL_CHANGE',
+          compared.reason === 'file-object-changed'
+            ? '路径相同，但文件对象已变化。'
+            : '文件内容已变化，提案基础版本过期。',
+        );
+      }
+    } else if (diskHash !== proposal.base_content_hash) {
       throw new EditError('EXTERNAL_CHANGE', '文件已变化，提案基础版本过期。');
     }
     return document;
@@ -472,10 +493,26 @@ export class EditService {
       proposalId: row.id,
       taskId: row.task_id,
       workPackageId: row.work_package_id,
+      baseIdentity: row.base_identity_scheme ? {
+        scheme: row.base_identity_scheme,
+        volumeId: row.base_volume_id ?? null,
+        fileId: row.base_file_id ?? null,
+        contentHash: row.base_content_hash ?? null,
+        identityHash: row.base_identity_hash ?? null,
+        support: row.identity_support ?? null,
+      } : null,
       documentId: row.document_id,
       sessionId: row.session_id,
       baseVersionId: row.base_version_id,
       baseContentHash: row.base_content_hash,
+      baseIdentity: row.base_identity_scheme ? {
+        scheme: row.base_identity_scheme,
+        volumeId: row.base_volume_id ?? null,
+        fileId: row.base_file_id ?? null,
+        contentHash: row.base_content_hash ?? null,
+        identityHash: row.base_identity_hash ?? null,
+        support: row.identity_support ?? null,
+      } : null,
       rationale: row.rationale,
       evidenceRefs: parseJson(row.evidence_refs, []),
       verificationPlan: parseJson(row.verification_plan, null),
@@ -512,6 +549,10 @@ export class EditService {
     }
     const normalized = operations.map((operation, index) => normalizeOperation(operation, index, read.content));
     validateNoOverlap(normalized);
+    const baseIdentity = captureFileIdentity(
+      path.join(this.root, read.document.relPath),
+      { contentHash: read.baseVersion.contentHash },
+    );
     const plan = verificationPlan ?? { checks: defaultChecks(read.document.relPath) };
     const id = randomUUID();
     const hash = proposalHash({
@@ -531,12 +572,15 @@ export class EditService {
         INSERT INTO edit_proposals
           (id, task_id, work_package_id, document_id, session_id, base_version_id,
            base_content_hash, rationale, evidence_refs, verification_plan, proposal_hash,
-           status, created_by, run_id, created_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+           status, created_by, run_id, created_at, expires_at,
+           base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id, taskId, workPackageId, read.document.documentId, sessionId, read.baseVersion.id,
         read.baseVersion.contentHash, String(rationale ?? ''), JSON.stringify(evidenceRefs), JSON.stringify(plan),
         hash, createdBy, runId, this.now(), this.now() + 24 * 60 * 60 * 1000,
+        baseIdentity.scheme, baseIdentity.volumeId, baseIdentity.fileId,
+        identityHash(baseIdentity), identitySupportOf(baseIdentity),
       );
       const insert = this.db.prepare(`
         INSERT INTO edit_operations
@@ -661,14 +705,20 @@ export class EditService {
         (id, proposal_id, document_id, session_id, base_version_id, base_content_hash,
          accepted_operations, working_content_hash, working_snapshot_path, status,
          apply_approval_id, apply_tool_call_id, target_path,
-         idempotency_key, created_at, applied_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', ?, ?, ?, ?, ?, NULL)
+         idempotency_key, created_at, applied_at,
+         base_identity_scheme, base_volume_id, base_file_id, base_identity_hash, identity_support)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
     `).run(
       plan.id, plan.proposal.id, plan.proposal.document_id, plan.proposal.session_id,
       plan.proposal.base_version_id, plan.proposal.base_content_hash,
       JSON.stringify(plan.accepted.map((row) => row.id)), plan.hash, plan.relative,
       applyApprovalId, applyToolCallId, plan.targetPath,
       idempotencyKey, this.now(),
+      plan.proposal.base_identity_scheme ?? null,
+      plan.proposal.base_volume_id ?? null,
+      plan.proposal.base_file_id ?? null,
+      plan.proposal.base_identity_hash ?? null,
+      plan.proposal.identity_support ?? null,
     );
   }
 
@@ -927,6 +977,14 @@ export class EditService {
       sessionId: row.session_id,
       baseVersionId: row.base_version_id,
       baseContentHash: row.base_content_hash,
+      baseIdentity: row.base_identity_scheme ? {
+        scheme: row.base_identity_scheme,
+        volumeId: row.base_volume_id ?? null,
+        fileId: row.base_file_id ?? null,
+        contentHash: row.base_content_hash ?? null,
+        identityHash: row.base_identity_hash ?? null,
+        support: row.identity_support ?? null,
+      } : null,
       acceptedOperations: parseJson(row.accepted_operations, []),
       workingContentHash: row.working_content_hash,
       workingSnapshotPath: row.working_snapshot_path,

@@ -135,6 +135,8 @@ export class ExecutionApprovalService {
         acceptedOperationsHash: current.acceptance.acceptedOperationsHash,
         expectedVersionId: current.proposal.baseVersionId,
         contentHash: null,
+        targetIdentityHash: current.proposal.baseIdentity?.identityHash ?? null,
+        identitySupport: current.proposal.baseIdentity?.support ?? null,
         identity,
         deviceId,
         tokenHash: sha256(token),
@@ -148,6 +150,8 @@ export class ExecutionApprovalService {
         acceptanceId,
         proposalHash: current.proposal.proposalHash,
         expectedVersionId: current.proposal.baseVersionId,
+        targetIdentityHash: current.proposal.baseIdentity?.identityHash ?? null,
+        identitySupport: current.proposal.baseIdentity?.support ?? null,
         identity,
         deviceId,
         expiresAt,
@@ -164,6 +168,8 @@ export class ExecutionApprovalService {
       acceptedOperationsHash: current.acceptance.acceptedOperationsHash,
       expectedVersionId: current.proposal.baseVersionId,
       contentHash: null,
+      targetIdentityHash: current.proposal.baseIdentity?.identityHash ?? null,
+      identitySupport: current.proposal.baseIdentity?.support ?? null,
       identity,
       deviceId,
       expiresAt,
@@ -215,6 +221,8 @@ export class ExecutionApprovalService {
         acceptedOperationsHash: null,
         expectedVersionId: expected,
         contentHash: expectedContentHash,
+        targetIdentityHash: transaction.base_identity_hash ?? null,
+        identitySupport: transaction.identity_support ?? null,
         identity,
         deviceId,
         tokenHash: sha256(token),
@@ -228,6 +236,8 @@ export class ExecutionApprovalService {
         proposalId: transaction.proposal_id,
         expectedVersionId: expected,
         contentHash: expectedContentHash,
+        targetIdentityHash: transaction.base_identity_hash ?? null,
+        identitySupport: transaction.identity_support ?? null,
         identity,
         deviceId,
         expiresAt,
@@ -244,6 +254,8 @@ export class ExecutionApprovalService {
       acceptedOperationsHash: null,
       expectedVersionId: expected,
       contentHash: expectedContentHash,
+      targetIdentityHash: transaction.base_identity_hash ?? null,
+      identitySupport: transaction.identity_support ?? null,
       identity,
       deviceId,
       expiresAt,
@@ -333,6 +345,12 @@ export class ExecutionApprovalService {
           || (expectedVersionId != null && expectedVersionId !== expectedVersion)) {
           fail('APPROVAL_STALE', '预期版本已变化。');
         }
+        const expectedIdentity = current.proposal.baseIdentity?.identityHash ?? null;
+        if (row.target_identity_hash != null
+          && expectedIdentity != null
+          && row.target_identity_hash !== expectedIdentity) {
+          fail('APPROVAL_STALE', '文件身份已变化。');
+        }
       } else {
         requiredString(transactionId, 'transactionId');
         if (row.transaction_id !== transactionId) {
@@ -359,6 +377,11 @@ export class ExecutionApprovalService {
         if (row.content_hash !== transaction.working_content_hash
           || (contentHash != null && contentHash !== row.content_hash)) {
           fail('APPROVAL_STALE', '内容 Hash 绑定不一致。');
+        }
+        if (row.target_identity_hash != null
+          && transaction.base_identity_hash != null
+          && row.target_identity_hash !== transaction.base_identity_hash) {
+          fail('APPROVAL_STALE', '文件身份绑定不一致。');
         }
       }
 
@@ -457,20 +480,22 @@ export class ExecutionApprovalService {
   _insert({
     id, kind, toolName, proposalId, transactionId, reviewAcceptanceId,
     proposalHash, acceptedOperationsHash, expectedVersionId, contentHash,
+    targetIdentityHash = null, identitySupport = null,
     identity, deviceId, tokenHash, issuedAt, expiresAt,
   }) {
     this.db.prepare(`
       INSERT INTO execution_approvals
         (id, project_id, kind, tool_name, proposal_id, transaction_id,
          review_acceptance_id, proposal_hash, accepted_operations_hash,
-         expected_version_id, content_hash, identity, device_id, token_hash,
-         issued_at, expires_at, used_at, used_call_id, revoked_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)
+         expected_version_id, content_hash, target_identity_hash, identity_support,
+         identity, device_id, token_hash, issued_at, expires_at,
+         used_at, used_call_id, revoked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)
     `).run(
       id, this.projectId, kind, toolName, proposalId, transactionId,
       reviewAcceptanceId, proposalHash, acceptedOperationsHash,
-      expectedVersionId, contentHash, identity, deviceId, tokenHash,
-      issuedAt, expiresAt,
+      expectedVersionId, contentHash, targetIdentityHash, identitySupport,
+      identity, deviceId, tokenHash, issuedAt, expiresAt,
     );
   }
 
@@ -494,6 +519,8 @@ export class ExecutionApprovalService {
       acceptedOperationsHash: row.accepted_operations_hash,
       expectedVersionId: row.expected_version_id,
       contentHash: row.content_hash,
+      targetIdentityHash: row.target_identity_hash ?? null,
+      identitySupport: row.identity_support ?? null,
       identity: row.identity,
       deviceId: row.device_id,
       issuedAt: row.issued_at,
