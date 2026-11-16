@@ -619,6 +619,7 @@ export class DocumentService {
     transactionId = null,
     hooks = null,
     expectedIdentity = null,
+    expectedSize = null,
     identitySupport = null,
     backupEvidence = null,
     replacementHooks = null,
@@ -666,6 +667,7 @@ export class DocumentService {
         buffer: newBuffer,
         expectedHash: base.content_hash,
         expectedIdentity,
+        expectedSize,
         transactionId,
         hooks: replacementHooks,
       });
@@ -752,6 +754,7 @@ export class DocumentService {
     buffer,
     expectedHash,
     expectedIdentity = null,
+    expectedSize = null,
     transactionId,
     hooks = null,
   }) {
@@ -764,6 +767,7 @@ export class DocumentService {
     const mode = statSync(absolute).mode & 0o777;
     let moved = false;
     let linked = false;
+    let restorable = false;
     let tempPath = null;
     let displacedIdentity = null;
     try {
@@ -777,11 +781,21 @@ export class DocumentService {
       if (typeof hooks?.afterRenameAway === 'function') {
         hooks.afterRenameAway({ targetPath: absolute, displacedPath });
       }
+      const displacedStat = lstatSync(displacedPath);
+      if (!displacedStat.isFile()) {
+        throw new DocumentError(
+          'REPLACE_NON_REGULAR',
+          '被移走的对象不是普通文件；保留 displaced，进入人工恢复。',
+        );
+      }
+      restorable = true;
       displacedIdentity = captureFileIdentity(displacedPath);
       const compared = expectedIdentity
         ? compareFileIdentity(expectedIdentity, displacedIdentity)
         : { match: displacedIdentity.contentHash === expectedHash, reason: 'content' };
-      if (!compared.match) {
+      const sizeMatches = expectedSize == null
+        || Number(displacedIdentity.size) === Number(expectedSize);
+      if (!compared.match || !sizeMatches) {
         // An external object was at the target path. Move it back, never delete.
         try {
           if (typeof hooks?.beforeRestore === 'function') {
@@ -855,7 +869,7 @@ export class DocumentService {
         dirFsync: targetFsync.ok && displacedFsync.ok ? 'ok' : 'unsupported',
       };
     } catch (error) {
-      if (moved && !linked && !existsSync(absolute)) {
+      if (moved && restorable && !linked && !existsSync(absolute)) {
         try {
           linkSync(displacedPath, absolute);
           unlinkSync(displacedPath);

@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  statSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -259,4 +262,55 @@ test('C3.1.3-06：协议不按路径 unlink 用户文件', () => {
     'utf8',
   );
   assert.ok(!/unlinkSync\((?:absolute|resolved\.absolute)\)/.test(source));
+});
+
+
+test('C3.1.3-07：同一文件对象内容被外部修改，identity 相同也必须拒绝', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const target = path.join(fixture.root, 'doc.txt');
+    assert.throws(
+      () => fixture.edits.saveWithApproval(prepared.transactionId, saveArgs(prepared, {
+        hooks: {
+          beforeRenameAway: ({ targetPath }) => writeFileSync(targetPath, 'modified in place' + String.fromCharCode(10)),
+        },
+      })),
+      (error) => error.code === 'EXTERNAL_CHANGE',
+    );
+    assert.equal(readFileSync(target, 'utf8'), 'modified in place' + String.fromCharCode(10));
+    assert.equal(fixture.project.db.prepare(
+      'SELECT status FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId).status, 'save_failed');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.3-08：displaced 是目录时不做普通文件恢复，保留证据', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const target = path.join(fixture.root, 'doc.txt');
+    assert.throws(
+      () => fixture.edits.saveWithApproval(prepared.transactionId, saveArgs(prepared, {
+        hooks: {
+          beforeRenameAway: ({ targetPath }) => {
+            unlinkSync(targetPath);
+            mkdirSync(targetPath);
+          },
+        },
+      })),
+      (error) => error.code === 'REPLACE_NON_REGULAR',
+    );
+    assert.equal(existsSync(target), false);
+    const displaced = displacedFiles(fixture);
+    assert.equal(displaced.length, 1);
+    assert.equal(statSync(displaced[0]).isDirectory(), true);
+    assert.equal(fixture.project.db.prepare(
+      'SELECT status FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId).status, 'recovery_required');
+  } finally {
+    closeProject(fixture.project);
+  }
 });

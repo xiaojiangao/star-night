@@ -1317,12 +1317,13 @@ export class EditService {
         transactionId,
         hooks,
         expectedIdentity: identityFromRow(row, 'base'),
+        expectedSize: row.base_size ?? null,
         identitySupport: row.identity_support ?? null,
         backupEvidence: backup?.evidence ?? null,
         replacementHooks: hooks,
       });
     } catch (error) {
-      const status = ['REPLACE_CONFLICT', 'REPLACE_RECOVERY_REQUIRED'].includes(error.code)
+      const status = ['REPLACE_CONFLICT', 'REPLACE_RECOVERY_REQUIRED', 'REPLACE_NON_REGULAR'].includes(error.code)
         ? 'recovery_required'
         : 'save_failed';
       this._markSaveFailure(transactionId, status, error.message);
