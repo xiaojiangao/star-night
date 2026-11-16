@@ -31,7 +31,10 @@ export default function EditReviewPanel({
   transaction,
   busy,
   error,
+  cloudConfirm,
   onGenerate,
+  onGenerateConfirmed,
+  onCancelCloudConfirm,
   onReview,
   onApply,
   onVerify,
@@ -50,7 +53,10 @@ export default function EditReviewPanel({
   transaction: any;
   busy: boolean;
   error: string;
+  cloudConfirm: boolean;
   onGenerate: () => void;
+  onGenerateConfirmed: () => void;
+  onCancelCloudConfirm: () => void;
   onReview: (decisions: Array<{ operationId: string; decision: 'accept' | 'reject' }>) => void;
   onApply: () => void;
   onVerify: () => void;
@@ -105,6 +111,19 @@ export default function EditReviewPanel({
             </button>
             {proposal && <button className="btn-ghost sm" type="button" onClick={onClear}>清除提案</button>}
           </div>
+          {cloudConfirm && (
+            <div className="edit-warning edit-cloud-confirm">
+              本次会把当前文件内容（L2）发送到云端模型处理，确认后才会发送。
+              <div className="edit-actions">
+                <button className="btn-primary sm" type="button" data-action="confirm" onClick={onGenerateConfirmed} disabled={busy}>
+                   确认并发送
+                </button>
+                <button className="btn-ghost sm" type="button" data-action="cancel" onClick={onCancelCloudConfirm} disabled={busy}>
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
           {error && <div className="edit-warning error">{error}</div>}
           {proposal && (
             <div className="edit-proposal">

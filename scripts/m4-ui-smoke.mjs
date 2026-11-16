@@ -5,7 +5,7 @@
  * This is intentionally separate from `npm test` because it needs a model and
  * a browser; run it on the machine where the UI is being accepted.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -13,8 +13,22 @@ import { createServer } from '../src/server.js';
 import { findBrowser, launchBrowser, waitFor } from '../tests/helpers/browser.mjs';
 
 const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-m4-ui-'));
-process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
+const home = path.join(root, '.startnight-home');
+process.env.STARTNIGHT_HOME = home;
 mkdirSync(root, { recursive: true });
+mkdirSync(home, { recursive: true });
+// Real-model acceptance uses DeepSeek. Copy the user's encrypted provider
+// profiles into the isolated home; no secret is read or printed here.
+const realHome = process.env.STARTNIGHT_REAL_HOME || path.join(os.homedir(), '.startnight');
+for (const name of ['providers.json', 'provider.key']) {
+  const source = path.join(realHome, name);
+  if (existsSync(source)) copyFileSync(source, path.join(home, name));
+}
+let deepseekProfile = null;
+try {
+  const config = JSON.parse(readFileSync(path.join(home, 'providers.json'), 'utf8'));
+  deepseekProfile = (config.profiles || []).find((item) => item.provider === 'deepseek') || null;
+} catch { /* no provider profile configured */ }
 writeFileSync(path.join(root, 'note.txt'), 'alpha\nbeta\n');
 const server = createServer();
 const port = await new Promise((resolve, reject) => {
@@ -29,6 +43,24 @@ if (!exe) {
 }
 const browser = await launchBrowser(exe, `http://127.0.0.1:${port}/`);
 const { evaluate, cdp } = browser;
+if (deepseekProfile) {
+  await evaluate(`(() => {
+    localStorage.setItem('startnight.provider', 'deepseek');
+    localStorage.setItem('startnight.profileId', ${JSON.stringify(deepseekProfile.id)});
+    localStorage.setItem('startnight.model', ${JSON.stringify(deepseekProfile.model || 'deepseek-chat')});
+    location.reload();
+    return true;
+  })()`);
+} else {
+  await evaluate(`(() => {
+    localStorage.setItem('startnight.provider', 'mock');
+    localStorage.setItem('startnight.profileId', 'mock');
+    localStorage.setItem('startnight.model', 'mock');
+    location.reload();
+    return true;
+  })()`);
+}
+await waitFor(() => evaluate('!!document.querySelector("#projectSwitchBtn")'), 15000, 80);
 const evidenceDir = process.env.STARTNIGHT_M4_EVIDENCE
   ? path.resolve(process.env.STARTNIGHT_M4_EVIDENCE)
   : null;
@@ -70,12 +102,20 @@ try {
     return true;
   })()`);
   await waitFor(() => evaluate('!!document.querySelector(".workspace-editor .editor-textarea")'), 15000, 80);
-  console.error('STEP choose-ollama');
-  await evaluate('document.querySelector("#modelPill").click()');
-  await waitFor(() => evaluate('document.querySelector("#popover")?.classList.contains("open")'), 5000, 50);
-  await evaluate('document.querySelector("#popover [data-provider=ollama]").click()');
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  console.error('MODEL_UI', await evaluate('document.querySelector("#statusModel")?.textContent || ""'), await evaluate('localStorage.getItem("startnight.provider") + "|" + localStorage.getItem("startnight.model") + "|" + localStorage.getItem("startnight.profileId")'));
+  console.error('STEP model');
+  const modelUi = await evaluate(`(() => ({
+    status: document.querySelector("#statusModel")?.textContent || "",
+    provider: localStorage.getItem("startnight.provider") || "",
+    profileId: localStorage.getItem("startnight.profileId") || "",
+    model: localStorage.getItem("startnight.model") || "",
+  }))()`);
+  if (deepseekProfile && modelUi.provider !== 'deepseek') {
+    throw new Error(`模型未切到 DeepSeek：${JSON.stringify(modelUi)}`);
+  }
+  if (!deepseekProfile && modelUi.provider !== 'mock') {
+    throw new Error(`未配置 DeepSeek，且未回退到 Mock：${JSON.stringify(modelUi)}`);
+  }
+  console.error('MODEL_UI', JSON.stringify(modelUi));
 
   console.error('STEP edit-panel');
   await evaluate(`(() => {
@@ -100,10 +140,19 @@ try {
     return true;
   })()`);
   await waitFor(
-    () => evaluate(`!!document.querySelector('.edit-proposal') || !!document.querySelector('.edit-warning.error')`),
+    () => evaluate(`!!document.querySelector('.edit-proposal') || !!document.querySelector('.edit-warning.error') || !!document.querySelector('.edit-cloud-confirm')`),
     180000,
     200,
   );
+  if (await evaluate(`!!document.querySelector('.edit-cloud-confirm [data-action=confirm]')`)) {
+    console.error('STEP confirm-cloud');
+    await evaluate(`document.querySelector('.edit-cloud-confirm [data-action=confirm]').click()`);
+    await waitFor(
+      () => evaluate(`!!document.querySelector('.edit-proposal') || !!document.querySelector('.edit-warning.error')`),
+      180000,
+      200,
+    );
+  }
   const proposalState = await evaluate(`(() => ({
     proposal: !!document.querySelector('.edit-proposal'),
     error: document.querySelector('.edit-warning.error')?.textContent || '',
@@ -166,6 +215,8 @@ try {
   const finalScreenshot = await capture('m4-saved');
   summary = {
     status: 'PASS',
+    provider: modelUi.provider,
+    model: modelUi.model,
     proposalItems: proposalState.items,
     file: finalText,
     version: await evaluate('document.querySelector(".workspace-editor")?.dataset.versionNumber'),

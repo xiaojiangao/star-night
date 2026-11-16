@@ -241,6 +241,7 @@ export default function App() {
   const [editTransaction, setEditTransaction] = useState<any>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
+  const [editCloudConfirm, setEditCloudConfirm] = useState(false);
 
   const previewRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -891,7 +892,7 @@ export default function App() {
     }
   }
 
-  async function generateEditProposal() {
+  async function generateEditProposal(confirmed = false) {
     const state = activeTab ? editorStates[activeTab] : null;
     if (!root || !activeTab || !state?.session?.sessionId) return;
     if (state.dirty) {
@@ -918,13 +919,21 @@ export default function App() {
           profileId: profileId || undefined,
           model: provider === 'mock' ? 'mock' : model,
           sensitivity: 'L2',
+          confirmed: confirmed === true,
         }),
       });
       setEditProposal(data.proposal);
       setEditTransaction(null);
+      setEditCloudConfirm(false);
       setAiView('edit');
     } catch (err) {
-      setEditError((err as Error).message);
+      const message = (err as Error).message;
+      // L2 内容走云端需要逐次确认；确认后重试同一次请求。
+      if (!confirmed && /需要确认/.test(message)) {
+        setEditCloudConfirm(true);
+      } else {
+        setEditError(message);
+      }
     } finally {
       setEditBusy(false);
     }
@@ -2726,12 +2735,15 @@ export default function App() {
                 transaction={editTransaction}
                 busy={editBusy}
                 error={editError}
+                cloudConfirm={editCloudConfirm}
                 onGenerate={() => void generateEditProposal()}
+                onGenerateConfirmed={() => void generateEditProposal(true)}
+                onCancelCloudConfirm={() => setEditCloudConfirm(false)}
                 onReview={(decisions) => void reviewEditProposal(decisions)}
                 onApply={() => void applyEditProposal()}
                 onVerify={() => void verifyEditTransaction()}
                 onSave={() => void saveEditTransaction()}
-                onClear={() => { setEditProposal(null); setEditTransaction(null); setEditError(''); }}
+                onClear={() => { setEditProposal(null); setEditTransaction(null); setEditError(''); setEditCloudConfirm(false); }}
                 onBack={() => setAiView('chat')}
               />
             )}
