@@ -168,7 +168,7 @@ test('C2.4-02：saving 崩溃恢复回到 verified，旧 Save ToolCall 不再停
 
     const result = fixture.recovery.recover();
     assert.equal(result.scanned, 1);
-    assert.equal(result.actions[0].action, 'retry_save');
+    assert.equal(result.actions[0].action, 'resume_pre_placement');
     const row = fixture.project.db.prepare('SELECT * FROM edit_transactions WHERE id = ?')
       .get(prepared.transactionId);
     assert.equal(row.status, 'verified');
@@ -328,7 +328,7 @@ test('C3.0-SRC-40：审计写入失败时显式 auditDegraded，不谎报完整�
     }), /crash after save intent/);
     fixture.project.db.exec('DROP TABLE audit_log;');
     const result = fixture.recovery.recover();
-    assert.equal(result.actions[0].action, 'retry_save');
+    assert.equal(result.actions[0].action, 'resume_pre_placement');
     assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
       .get(prepared.transactionId).status, 'verified');
     assert.equal(result.auditDegraded, true);

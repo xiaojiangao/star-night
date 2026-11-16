@@ -401,8 +401,19 @@ export class DocumentService {
     return relative;
   }
 
-  _insertVersion(document, buffer, source, mtime = null) {
+  _insertVersion(document, buffer, source, mtime = null, transactionId = null) {
     const hash = sha256(buffer);
+    if (transactionId) {
+      const existing = this.db.prepare(
+        'SELECT * FROM document_versions WHERE transaction_id = ?',
+      ).get(transactionId);
+      if (existing) {
+        if (existing.document_id !== document.id || existing.content_hash !== hash) {
+          throw new DocumentError('VERSION_CONFLICT', '事务已有不同内容或不同文档的版本。');
+        }
+        return { version: existing, reused: true };
+      }
+    }
     const format = detectTextFormat(buffer);
     const number = Number(document.current_version_number || 0) + 1;
     const id = randomUUID();
@@ -418,8 +429,9 @@ export class DocumentService {
     this.db.prepare(`
       INSERT INTO document_versions
         (id, document_id, version_number, parent_version_id, content_hash, bytes,
-         encoding, bom, line_ending, final_newline, format_json, snapshot_path, source, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         encoding, bom, line_ending, final_newline, format_json, snapshot_path, source, created_at,
+         transaction_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       document.id,
@@ -435,6 +447,7 @@ export class DocumentService {
       snapshotPath,
       source,
       at,
+      transactionId,
     );
     this.db.prepare(`
       UPDATE documents
@@ -696,7 +709,7 @@ export class DocumentService {
           }
         }
         const currentDocument = this._documentById(document.id);
-        const inserted = this._insertVersion(currentDocument, newBuffer, 'save', Date.now()).version;
+        const inserted = this._insertVersion(currentDocument, newBuffer, 'save', Date.now(), transactionId).version;
         const at = this.now();
         const cursor = Number(session.history_cursor || 0);
         const nextSeq = cursor + 1;
@@ -796,7 +809,7 @@ export class DocumentService {
       if (!intent || intent.document_id !== document.id || !['saving', 'save_failed'].includes(intent.status)) {
         throw new DocumentError('TRANSACTION_BINDING', '恢复完成与事务状态不匹配。');
       }
-      version = this._insertVersion(document, content, 'save', this.now()).version;
+      version = this._insertVersion(document, content, 'save', this.now(), transactionId).version;
       const at = this.now();
       const cursor = Number(session.history_cursor || 0);
       const nextSeq = cursor + 1;
@@ -845,9 +858,12 @@ export class DocumentService {
   }) {
     const parent = path.join(this.root, '.startnight', 'displaced');
     mkdirSync(parent, { recursive: true, mode: 0o700 });
-    const dir = path.join(parent, `${transactionId}-${randomUUID()}`);
-    mkdirSync(dir, { recursive: false, mode: 0o700 });
+    const dir = path.join(parent, transactionId);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     const displacedPath = path.join(dir, 'original.bin');
+    if (existsSync(displacedPath)) {
+      throw new DocumentError('REPLACE_RECOVERY_REQUIRED', 'displaced 已存在，先处理旧证据。');
+    }
     const targetDir = path.dirname(absolute);
     const mode = statSync(absolute).mode & 0o777;
     let moved = false;

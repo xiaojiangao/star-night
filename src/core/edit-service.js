@@ -1292,11 +1292,12 @@ export class EditService {
         const updated = this.db.prepare(`
           UPDATE edit_transactions
           SET status = 'saving', save_approval_id = ?, save_tool_call_id = ?,
-              target_path = ?, temp_path = ?, save_intent_created_at = ?, error = NULL
+              target_path = ?, temp_path = ?, displaced_path = ?, save_intent_created_at = ?, error = NULL
           WHERE id = ? AND status = 'verified'
         `).run(
           approvalId, toolCallId, document.rel_path,
           `${document.rel_path}.${transactionId}.startnight-tmp`,
+          path.posix.join('.startnight', 'displaced', transactionId, 'original.bin'),
           this.now(), transactionId,
         );
         if (Number(updated.changes) !== 1) {
@@ -1460,7 +1461,7 @@ export class EditService {
       const buffer = readFileSync(targetPath);
       const hash = sha256(buffer);
       if (hash === row.base_content_hash) {
-        return { action: 'retry_save', ...this.recover(transactionId, { guard }) };
+        return { action: 'resume_pre_placement', ...this.recover(transactionId, { guard }) };
       }
       if (hash !== row.working_content_hash) {
         this._markSaveFailure(transactionId, 'recovery_required', '目标内容既不是 base 也不是工作副本。', guard);
@@ -1639,7 +1640,7 @@ export class EditService {
         return { action: 'verify_failed', transaction: this._recoveryView(transactionId) };
       }
       this._recordVerification(transactionId, proposal, outcome.verification, true, row.status, guard);
-      return { action: 'retry_save', transaction: this._recoveryView(transactionId) };
+      return { action: 'resume_pre_placement', transaction: this._recoveryView(transactionId) };
     }
 
     this._markSaveFailure(transactionId, 'recovery_required', '磁盘版本既不是基础版本也不是工作副本。', guard);

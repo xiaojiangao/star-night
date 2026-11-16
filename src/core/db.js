@@ -1202,6 +1202,19 @@ const MIGRATIONS = [
       ensureColumn(db, 'edit_transactions', 'temp_content_hash', 'TEXT');
     },
   },
+  {
+    // C3.1.4: a transaction may create at most one document version, even if
+    // recovery runs after a partial database write.
+    version: 41,
+    up(db) {
+      ensureColumn(db, 'document_versions', 'transaction_id', 'TEXT');
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_document_versions_transaction
+        ON document_versions(transaction_id)
+        WHERE transaction_id IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -147,6 +147,11 @@ test('C3.1.4-01：rename 后崩溃，恢复 base 到 target，不重复替换', 
     const prepared = prepareVerified(fixture);
     assertKilled(runSaveCrash(fixture, prepared, 'after-rename'));
     assert.equal(existsSync(path.join(fixture.root, 'doc.txt')), false);
+    const intent = fixture.project.db.prepare(
+      'SELECT displaced_path, displaced_identity_scheme, temp_path FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    assert.ok(intent.displaced_path);
+    assert.equal(intent.displaced_identity_scheme, null);
     const result = fixture.recovery.recover();
     assert.equal(result.actions[0].action, 'restore_base');
     assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
@@ -219,6 +224,71 @@ test('C3.1.4-04：内容 Hash 相同但不是本事务对象时，不误判成�
     assert.equal(fixture.project.db.prepare(
       'SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?',
     ).get(prepared.transactionId).count, 0);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.1.4-06：Version 已存在但 Receipt 缺失，恢复复用 Version 补齐 Receipt', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    assertKilled(runSaveCrash(fixture, prepared, 'after-placement'));
+    const transaction = fixture.project.db.prepare(
+      'SELECT * FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    const document = fixture.project.db.prepare(
+      'SELECT * FROM documents WHERE id = ?',
+    ).get(transaction.document_id);
+    const buffer = readFileSync(path.join(fixture.root, 'doc.txt'));
+    const inserted = fixture.documents._insertVersion(
+      document, buffer, 'save', Date.now(), prepared.transactionId,
+    ).version;
+    const versionsBefore = fixture.project.db.prepare(
+      'SELECT COUNT(*) AS count FROM document_versions',
+    ).get().count;
+    const result = fixture.recovery.recover();
+    assert.equal(result.actions[0].action, 'complete_saved');
+    assert.equal(fixture.project.db.prepare(
+      'SELECT COUNT(*) AS count FROM document_versions',
+    ).get().count, versionsBefore);
+    const receipt = fixture.project.db.prepare(
+      'SELECT version_id FROM document_save_receipts WHERE transaction_id = ?',
+    ).get(prepared.transactionId);
+    assert.equal(receipt.version_id, inserted.id);
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+test('C3.1.4-07：Approval 已消费、rename 未发生，恢复只回到可重试状态', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    assertKilled(runSaveCrash(fixture, prepared, 'after-intent'));
+    const result = fixture.recovery.recover();
+    assert.equal(result.actions[0].action, 'resume_pre_placement');
+    assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
+      .get(prepared.transactionId).status, 'verified');
+    assert.ok(fixture.approvals.get(prepared.saveApproval.id).usedAt);
+    assert.throws(
+      () => fixture.edits.saveWithApproval(prepared.transactionId, {
+        approvalId: prepared.saveApproval.id,
+        token: prepared.saveApproval.token,
+        identity: 'alice',
+        deviceId: 'device-a',
+      }),
+      (error) => error.code === 'APPROVAL_USED',
+    );
+    const next = fixture.approvals.issueSave({
+      transactionId: prepared.transactionId,
+      identity: 'alice',
+      deviceId: 'device-a',
+    });
+    assert.ok(next.id);
+    assert.equal(fixture.project.db.prepare('SELECT status FROM edit_transactions WHERE id = ?')
+      .get(prepared.transactionId).status, 'verified');
   } finally {
     closeProject(fixture.project);
   }

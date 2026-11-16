@@ -184,7 +184,7 @@ test('C2.3-03：Intent COMMIT 后崩溃保留 saving，恢复需重新验证且�
     ).get(row.save_tool_call_id).status, 'executing');
 
     const recovered = fixture.edits.recover(prepared.transactionId);
-    assert.equal(recovered.action, 'retry_save');
+    assert.equal(recovered.action, 'resume_pre_placement');
     assert.equal(recovered.transaction.status, 'verified');
 
     assert.throws(() => fixture.edits.saveWithApproval(prepared.transactionId, saveArgs(prepared)), (error) => {
@@ -296,7 +296,7 @@ test('C2.3-03R：真实子进程在 Save Intent COMMIT 后、写文件前被强�
     assert.equal(fixture.project.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
       .get(row.save_tool_call_id).status, 'executing');
     const recovered = fixture.edits.recover(prepared.transactionId);
-    assert.equal(recovered.action, 'retry_save');
+    assert.equal(recovered.action, 'resume_pre_placement');
     assert.equal(recovered.transaction.status, 'verified');
   } finally {
     closeProject(fixture.project);
