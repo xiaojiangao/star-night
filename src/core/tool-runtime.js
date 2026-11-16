@@ -39,6 +39,14 @@ const HANDLER_CODES = new Set([
   'BAD_PATH',
   'PATH_UNRESOLVABLE',
   'SYMLINK_OUTSIDE_WORKSPACE',
+  'SYMLINK_DOCUMENT',
+  'DOCUMENT_NOT_FOUND',
+  'DOCUMENT_TOO_LARGE',
+  'DOCUMENT_READ_ONLY',
+  'SESSION_NOT_FOUND',
+  'SESSION_CLOSED',
+  'VERSION_NOT_FOUND',
+  'EXTERNAL_CHANGE',
 ]);
 
 function sha256(value) {
@@ -85,7 +93,7 @@ function mapHandlerError(error, { timedOut, cancelled }) {
   if (error?.code && HANDLER_CODES.has(error.code)) {
     const scopeDenied = ['SYMLINK_NOT_ALLOWED', 'SENSITIVE_PATH', 'PATH_OUTSIDE_WORKSPACE',
       'ABSOLUTE_PATH', 'BAD_PATH', 'PATH_UNRESOLVABLE',
-      'SYMLINK_OUTSIDE_WORKSPACE'].includes(error.code);
+      'SYMLINK_OUTSIDE_WORKSPACE', 'SYMLINK_DOCUMENT'].includes(error.code);
     return {
       code: scopeDenied ? 'TOOL_SCOPE_DENIED' : `TOOL_${error.code}`,
       status: 'failed',
