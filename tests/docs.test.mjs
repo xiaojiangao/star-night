@@ -171,6 +171,10 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['C3.1.1', 'C3.1.5', 'NTFS', 'ADS', 'ACL', 'C4', '401/401']) {
     assert.ok(c31close.includes(s), `C3.1 收口文档缺少「${s}」`);
   }
+  const handoff = read('docs/HANDOFF_M5_C3_1_20261116.md');
+  for (const s of ['401/401', 'C4', 'recovery_required', 'NTFS', 'M5.3']) {
+    assert.ok(handoff.includes(s), `M5 C3.1 交接文档缺少「${s}」`);
+  }
   const roadmap = read('docs/M5_ROADMAP_STATUS.md');
   for (const s of ['C4', 'M5.3', 'M5.5', 'M5.4', '依赖关系', '部分成功', '不按完成顺序自动推进']) {
     assert.ok(roadmap.includes(s), `M5 路线图缺少「${s}」`);
