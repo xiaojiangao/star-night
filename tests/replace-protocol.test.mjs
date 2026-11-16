@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -310,6 +311,29 @@ test('C3.1.3-08：displaced 是目录时不做普通文件恢复，保留证据'
     assert.equal(fixture.project.db.prepare(
       'SELECT status FROM edit_transactions WHERE id = ?',
     ).get(prepared.transactionId).status, 'recovery_required');
+  } finally {
+    closeProject(fixture.project);
+  }
+});
+
+
+test('C3.1.3-09：只读目标拒绝保存且不消费 Approval', () => {
+  const fixture = setup();
+  try {
+    const prepared = prepareVerified(fixture);
+    const target = path.join(fixture.root, 'doc.txt');
+    chmodSync(target, 0o444);
+    try {
+      assert.throws(
+        () => fixture.edits.saveWithApproval(prepared.transactionId, saveArgs(prepared)),
+        (error) => error.code === 'FILE_READ_ONLY',
+      );
+      assert.equal(fixture.approvals.get(prepared.saveApproval.id).usedAt, null);
+      assert.equal(readFileSync(target, 'utf8'), 'alpha' + String.fromCharCode(10) + 'beta' + String.fromCharCode(10));
+      assert.equal(statSync(target).mode & 0o200, 0);
+    } finally {
+      chmodSync(target, 0o644);
+    }
   } finally {
     closeProject(fixture.project);
   }

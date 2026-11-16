@@ -865,7 +865,11 @@ export class DocumentService {
       throw new DocumentError('REPLACE_RECOVERY_REQUIRED', 'displaced 已存在，先处理旧证据。');
     }
     const targetDir = path.dirname(absolute);
-    const mode = statSync(absolute).mode & 0o777;
+    const targetStat = statSync(absolute);
+    if ((targetStat.mode & 0o200) === 0) {
+      throw new DocumentError('FILE_READ_ONLY', '目标文件是只读的，拒绝保存。');
+    }
+    const mode = targetStat.mode & 0o777;
     let moved = false;
     let linked = false;
     let restorable = false;
@@ -875,7 +879,14 @@ export class DocumentService {
       if (typeof hooks?.beforeRenameAway === 'function') {
         hooks.beforeRenameAway({ targetPath: absolute });
       }
-      renameSync(absolute, displacedPath);
+      try {
+        renameSync(absolute, displacedPath);
+      } catch (error) {
+        if (error.code === 'EXDEV') {
+          throw new DocumentError('UNSUPPORTED_REPLACE', '跨卷替换不受支持。');
+        }
+        throw error;
+      }
       moved = true;
       const targetFsync = fsyncDirectory(targetDir);
       const displacedFsync = fsyncDirectory(dir);
@@ -950,6 +961,9 @@ export class DocumentService {
       } catch (linkError) {
         if (linkError.code === 'EEXIST') {
           throw new DocumentError('REPLACE_CONFLICT', 'target 在目标缺失窗口被外部创建。');
+        }
+        if (['EPERM', 'EXDEV', 'ENOTSUP', 'EINVAL'].includes(linkError.code)) {
+          throw new DocumentError('UNSUPPORTED_REPLACE', '当前文件系统不支持安全放置。');
         }
         throw linkError;
       }

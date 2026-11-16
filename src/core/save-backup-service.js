@@ -113,6 +113,9 @@ export class SaveBackupService {
     try {
       fd = openSync(absolute, 'r');
       const before = fstatSync(fd, { bigint: true });
+      if ((Number(before.mode) & 0o200) === 0) {
+        fail('FILE_READ_ONLY', '目标文件是只读的，拒绝保存。');
+      }
       const expected = identityFromRow(row, 'base');
       const actual = identityFromStat(before, {
         contentHash: row.base_content_hash,
@@ -167,7 +170,12 @@ export class SaveBackupService {
       try {
         linkSync(tempPath, finalPath);
       } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
+        if (error.code !== 'EEXIST') {
+          if (['EPERM', 'EXDEV', 'ENOTSUP', 'EINVAL'].includes(error.code)) {
+            fail('UNSUPPORTED_REPLACE', '当前文件系统不支持安全备份放置。');
+          }
+          throw error;
+        }
         const existingHash = sha256(readFileSync(finalPath));
         if (existingHash !== contentHash) {
           fail('SAVE_BACKUP_CONFLICT', '备份目标已存在且内容不一致。');

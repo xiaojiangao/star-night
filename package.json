@@ -86,6 +86,7 @@
     "test:backup": "node --no-warnings --test tests/save-backup.test.mjs",
     "test:replace": "node --no-warnings --test tests/replace-protocol.test.mjs",
     "test:recovery-file": "node --no-warnings --test tests/recovery-file.test.mjs",
+    "test:windows": "node --no-warnings --test tests/windows-platform.test.mjs",
     "test:m4": "node --no-warnings --test tests/m4-editor.test.mjs",
     "m4:ui": "node --no-warnings scripts/m4-ui-smoke.mjs",
     "test:files": "node --no-warnings --test tests/file-discovery.test.mjs tests/intent-router.test.mjs tests/file-intent-api.test.mjs tests/evidence-verification.test.mjs tests/router-002.test.mjs tests/router-004.test.mjs tests/router-005.test.mjs tests/router-006.test.mjs tests/router-007.test.mjs tests/project-history.test.mjs tests/conversation-flow.test.mjs",
