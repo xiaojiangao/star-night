@@ -169,8 +169,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const c3 = read('docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md');
   for (const s of [
-    'C3.1 范围冻结', 'link-away', 'displacedFileIdentity', 'resultFileIdentity',
-    'hash-only', '迁移 37', 'C3-21', '未写代码', '断电',
+    'C3.1 范围冻结', 'rename-away', 'displacedFileIdentity', 'resultFileIdentity',
+    'hash-only', '迁移 37', 'C3-22', '未写代码', '断电', 'content-verified',
   ]) {
     assert.ok(c3.includes(s), `C3 文件身份设计缺少「${s}」`);
   }
