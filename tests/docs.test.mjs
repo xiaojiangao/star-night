@@ -171,6 +171,10 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['C3.1.1', 'C3.1.5', 'NTFS', 'ADS', 'ACL', 'C4', '401/401']) {
     assert.ok(c31close.includes(s), `C3.1 收口文档缺少「${s}」`);
   }
+  const roadmap = read('docs/M5_ROADMAP_STATUS.md');
+  for (const s of ['C4', 'M5.3', 'M5.5', 'M5.4', '依赖关系', '部分成功', '不按完成顺序自动推进']) {
+    assert.ok(roadmap.includes(s), `M5 路线图缺少「${s}」`);
+  }
   const c315 = read('docs/M5_BATCH_C3_1_5_WINDOWS_REPORT.md');
   for (const s of ['win-volume-fileindex', 'UNSUPPORTED_REPLACE', 'FILE_READ_ONLY', 'NOT VERIFIED', 'C4']) {
     assert.ok(c315.includes(s), `C3.1.5 Windows 报告缺少「${s}」`);

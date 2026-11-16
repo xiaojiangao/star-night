@@ -1329,6 +1329,8 @@ Migration Work Package
 
 ## 14. 当前状态
 
+> **注意**：本节内容停留在 C1 阶段。C2/C3.1 已完成并冻结；最新阶段清单与剩余任务见 `docs/M5_ROADMAP_STATUS.md`。
+
 - 本文件：**v0.2 设计补丁 + Batch A（M5.1 Registry）+ Batch B（M5.2 只读 Runtime）+ C1 双授权服务已实现**；写 Handler/Recovery/M5.3 未实现。
 - 设计补丁包含：双授权、Unknown Recovery、TOCTOU、结果核验、多文件 Partial、内容信任隔离。
 - 已实现 `src/core/tool-schema.js`：最小 JSON Schema 子集与值校验。

@@ -382,7 +382,7 @@
 ### 2.20 M5 Agent Tool Runtime（Registry/只读 Runtime/C1 已实现；写执行/M5.3 未实现）
 
 > 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §6.2/§6.3/§7.3/§9.4。  
-> 状态：M5.1 Registry、M5.2 只读 Runtime 与 C1 双授权服务已实现（Acceptance/Approval Schema、身份、一次性消费）；Apply/Save Handler、C2–C4、M5.3 仍为 🧪 设计，不得宣称 M5 通过。  
+> 状态：M5.1、M5.2 与 C1–C3.1 已实现并冻结；C4、M5.3、M5.5 未开始。最新阶段清单见 `docs/M5_ROADMAP_STATUS.md`；行内状态可能滞后于该文件。  
 > 命名：这里的 M5 是“新 v0.1 Agent Tool Runtime”，不是历史 M5 受控自进化（EVO-01～06）。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
