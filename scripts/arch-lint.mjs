@@ -83,6 +83,12 @@ const RULES = [
     message: 'Approval 的 assertUsable/assertBinding 只能由宿主审批组合根调用。',
   },
   {
+    name: 'agent-run-resume-host-only',
+    pattern: /from\s+['"][^'"]*agent-run-resume-service\.js['"]/,
+    allow: ['src/server.js', 'src/cli.js'],
+    message: 'AgentRun Resume 只能由宿主组合根调用；Runtime/Handler 不得接入。',
+  },
+  {
     name: 'agent-run-approval-host-only',
     pattern: /from\s+['"][^'"]*agent-run-approval-service\.js['"]/,
     allow: ['src/server.js', 'src/cli.js'],

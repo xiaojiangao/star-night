@@ -121,6 +121,21 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     '宿主组合根可以接入 Wait Approval 签发',
   );
   assert.deepEqual(
+    lintSource('src/core/agent-runtime.js', "import { createAgentRunResumeService } from './agent-run-resume-service.js';\n"),
+    [{
+      rule: 'agent-run-resume-host-only',
+      file: 'src/core/agent-runtime.js',
+      message: 'AgentRun Resume 只能由宿主组合根调用；Runtime/Handler 不得接入。',
+    }],
+    'AgentRuntime 不能接入 Wait Resume',
+  );
+  assert.deepEqual(
+    lintSource('src/server.js', "import { createAgentRunResumeService } from './core/agent-run-resume-service.js';\n"),
+    [],
+    '宿主组合根可以接入 Wait Resume',
+  );
+
+  assert.deepEqual(
     lintSource('src/core/agent-runtime.js', "approvalService.assertUsable({});\n"),
     [{
       rule: 'approval-validation-host-only',
