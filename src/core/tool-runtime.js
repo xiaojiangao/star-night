@@ -1,13 +1,15 @@
 /**
- * M5.2 Batch B: read-only Tool Runtime.
+ * M5 Tool Runtime.
  *
- * This is an execution boundary, not an Agent loop:
- *   Registry definition → context/permission/scope/schema checks → handler
+ * Default mode is read-only (Batch B). M5.3-B adds an opt-in write mode:
+ *   Registry definition → context/permission/scope/schema checks
+ *   → ApprovalGate / ApprovalGrant check → handler
  *   → timeout/abort/concurrency → output schema + size checks → ToolResult
  *
- * All calls are audited through the existing ToolGateway/tool_calls ledger.
- * No provider tool-calling, Agent multi-turn loop, or write tool is implemented
- * here. Write tools belong to Batch C.
+ * The Runtime never issues approvals and never writes user files itself.
+ * `audit:'runtime'` records through ToolGateway/tool_calls; `audit:'handler'`
+ * leaves the single audit row to the handler (for EditService apply/save).
+ * Provider tool-calling and the Agent loop live outside this module.
  */
 import { createHash } from 'node:crypto';
 
@@ -103,6 +105,38 @@ function resultHash(value) {
   return `sha256:${sha256(JSON.stringify(value ?? null))}`;
 }
 
+function stableStringify(value) {
+  if (value == null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
+}
+
+export function toolArgsHash(args) {
+  return `sha256:${sha256(stableStringify(args ?? {}))}`;
+}
+
+const APPROVAL_KINDS = new Set(['apply', 'save']);
+
+function validateApprovalGrant(value) {
+  if (!isPlainObject(value)) return null;
+  for (const key of ['waitId', 'modelCallId', 'tool', 'argsHash', 'approvalId', 'identity']) {
+    if (typeof value[key] !== 'string' || !value[key]) return null;
+  }
+  if (!APPROVAL_KINDS.has(value.approvalKind)) return null;
+  if (value.deviceId != null && typeof value.deviceId !== 'string') return null;
+  return Object.freeze({
+    waitId: value.waitId,
+    modelCallId: value.modelCallId,
+    tool: value.tool,
+    argsHash: value.argsHash,
+    approvalId: value.approvalId,
+    approvalKind: value.approvalKind,
+    identity: value.identity,
+    deviceId: value.deviceId ?? null,
+  });
+}
+
 export class ToolRuntime {
   constructor({
     db,
@@ -115,9 +149,22 @@ export class ToolRuntime {
     maxConcurrent = 4,
     maxResultBytes = 4 * 1024 * 1024,
     allowedTools = READ_ONLY_TOOL_NAMES,
+    allowWrite = false,
+    approvalGate = null,
   }) {
     if (!db) throw new Error('ToolRuntime 需要数据库连接。');
     if (!registry) throw new Error('ToolRuntime 需要 ToolRegistry。');
+    if (typeof allowWrite !== 'boolean') {
+      throw new Error('ToolRuntime allowWrite 必须是 boolean。');
+    }
+    const gateFn = typeof approvalGate === 'function'
+      ? approvalGate
+      : (typeof approvalGate?.describe === 'function'
+        ? approvalGate.describe.bind(approvalGate)
+        : null);
+    if (approvalGate != null && typeof gateFn !== 'function') {
+      throw new Error('ToolRuntime approvalGate 必须是函数或 { describe } 对象。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.root = root;
@@ -127,6 +174,8 @@ export class ToolRuntime {
     this.maxConcurrent = Math.max(1, Number(maxConcurrent) || 1);
     this.maxResultBytes = Math.max(1, Number(maxResultBytes) || 1);
     this.allowedTools = new Set(allowedTools);
+    this.allowWrite = allowWrite;
+    this.approvalGate = gateFn;
     this.gateway = gateway ?? createToolGateway({
       db,
       projectId,
@@ -152,11 +201,15 @@ export class ToolRuntime {
       deviceId: this.deviceId,
       signal: null,
       idempotencyKey: null,
+      approvalGrant: null,
+      approvalToken: null,
+      toolVersion: null,
+      waitId: null,
       ...overrides,
     };
   }
 
-  async execute(name, args = {}, { context = null, version = null } = {}) {
+  async execute(name, args = {}, { context = null, version = null, callId = null } = {}) {
     const ctx = this._normalizeContext(context ?? this.createContext());
     if (!ctx.ok) {
       return this._failure({
@@ -192,14 +245,26 @@ export class ToolRuntime {
         message: `Batch B 只允许只读工具：${name}`,
       });
     }
-    if (definition.sideEffect !== 'read' || definition.verification !== 'schema-only') {
+    if (this.allowWrite) {
+      const allowedEffects = new Set(['none', 'read', 'proposal', 'session', 'write']);
+      if (!allowedEffects.has(definition.sideEffect)) {
+        return this._deny({
+          name,
+          args,
+          ctx: ctx.value,
+          definition,
+          code: 'TOOL_NOT_ALLOWED',
+          message: `写模式不允许 sideEffect=${definition.sideEffect}。`,
+        });
+      }
+    } else if (definition.sideEffect !== 'read' || definition.verification !== 'schema-only') {
       return this._deny({
         name,
         args,
         ctx: ctx.value,
         definition,
         code: 'TOOL_NOT_ALLOWED',
-        message: 'Batch B 不允许写操作或以业务副作用核验的工具。',
+        message: 'Batch B 只允许只读工具。',
       });
     }
 
@@ -269,41 +334,77 @@ export class ToolRuntime {
       }
     }
 
-    let callId;
-    try {
-      callId = this.gateway.beginCall({
-        tool: name,
+    const auditOwner = definition.audit ?? 'runtime';
+    const approval = await this._approvalFor(definition, name, args, ctx.value, callId);
+    if (!approval.ok) {
+      return this._deny({
+        name,
         args,
-        runId: ctx.value.runId,
-        traceId: ctx.value.traceId,
-        risk: definition.risk,
-        reversibility: definition.reversibility,
-        policy: 'allow',
-        decision: 'auto',
-        toolVersion: definition.version,
+        ctx: ctx.value,
+        definition,
+        code: approval.code,
+        message: approval.message,
       });
-    } catch (error) {
-      return this._failure({
+    }
+    if (approval.wait) {
+      return this._awaiting({
+        callId: approval.callId,
         tool: name,
         version: definition.version,
-        status: 'failed',
-        code: 'TOOL_AUDIT_FAILED',
-        message: `无法记录工具调用：${error.message}`,
+        approval: approval.wait,
+        startedAt: Date.now(),
       });
+    }
+    const handlerContext = approval.granted
+      ? ctx.value
+      : this._withoutApproval(ctx.value);
+
+    let auditCallId = null;
+    if (auditOwner === 'runtime') {
+      try {
+        auditCallId = this.gateway.beginCall({
+          tool: name,
+          args,
+          runId: handlerContext.runId,
+          traceId: handlerContext.traceId,
+          risk: definition.risk,
+          reversibility: definition.reversibility,
+          policy: 'allow',
+          decision: 'auto',
+          toolVersion: definition.version,
+        });
+      } catch (error) {
+        return this._failure({
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code: 'TOOL_AUDIT_FAILED',
+          message: `无法记录工具调用：${error.message}`,
+        });
+      }
+    } else {
+      auditCallId = callId ?? null;
     }
 
     const startedAt = Date.now();
     let release;
     try {
-      release = await this._acquire(definition, ctx.value.signal);
+      release = await this._acquire(definition, handlerContext.signal);
     } catch (error) {
-      this.gateway.finishCall(callId, {
-        status: 'failed',
-        error: 'TOOL_CANCELLED: 工具在排队期间被取消。',
-        durationMs: Date.now() - startedAt,
-      });
+      if (auditOwner === 'runtime') {
+        this.gateway.finishCall(auditCallId, {
+          status: 'failed',
+          error: 'TOOL_CANCELLED: 工具在排队期间被取消。',
+          durationMs: Date.now() - startedAt,
+        });
+      } else {
+        this._recordHandlerAuditFailure(
+          name, args, handlerContext, definition,
+          'TOOL_CANCELLED: 工具在排队期间被取消。',
+        );
+      }
       return this._failure({
-        callId,
+        callId: auditCallId,
         tool: name,
         version: definition.version,
         status: 'cancelled',
@@ -319,7 +420,7 @@ export class ToolRuntime {
       const output = await this._runHandler(
         entry.handler,
         args,
-        ctx.value,
+        handlerContext,
         definition,
         () => { timedOut = true; },
         () => { cancelled = true; },
@@ -345,14 +446,18 @@ export class ToolRuntime {
 
       const taint = Array.isArray(output?.taint) ? output.taint.map(String) : [];
       const durationMs = Date.now() - startedAt;
-      this.gateway.finishCall(callId, {
-        status: 'succeeded',
-        resultHash: resultHash(content),
-        durationMs,
-        taint: taint.join(',') || null,
-      });
+      if (auditOwner === 'runtime') {
+        this.gateway.finishCall(auditCallId, {
+          status: 'succeeded',
+          resultHash: resultHash(content),
+          durationMs,
+          taint: taint.join(',') || null,
+        });
+      }
       return this._success({
-        callId,
+        callId: auditOwner === 'handler'
+          ? (output?.auditCallId ?? callId ?? null)
+          : auditCallId,
         tool: name,
         version: definition.version,
         content,
@@ -365,13 +470,22 @@ export class ToolRuntime {
       });
     } catch (error) {
       const mapped = mapHandlerError(error, { timedOut, cancelled });
-      this.gateway.finishCall(callId, {
-        status: 'failed',
-        error: `${mapped.code}: ${mapped.message}`,
-        durationMs: Date.now() - startedAt,
-      });
+      if (auditOwner === 'runtime') {
+        this.gateway.finishCall(auditCallId, {
+          status: 'failed',
+          error: `${mapped.code}: ${mapped.message}`,
+          durationMs: Date.now() - startedAt,
+        });
+      } else if (!error?.auditRecorded && !error?.auditCallId) {
+        this._recordHandlerAuditFailure(
+          name, args, handlerContext, definition,
+          `${mapped.code}: ${mapped.message}`,
+        );
+      }
       return this._failure({
-        callId,
+        callId: auditOwner === 'handler'
+          ? (error?.auditCallId ?? callId ?? null)
+          : auditCallId,
         tool: name,
         version: definition.version,
         status: mapped.status,
@@ -421,6 +535,163 @@ export class ToolRuntime {
     });
   }
 
+  async _approvalFor(definition, name, args, context, callId) {
+    if (definition.approval === 'never') {
+      return { ok: true, granted: false, wait: null };
+    }
+    if (!this.approvalGate) {
+      return {
+        ok: false,
+        code: 'APPROVAL_GATE_REQUIRED',
+        message: '审批工具需要宿主注入 ApprovalGate。',
+      };
+    }
+    if (typeof callId !== 'string' || !callId) {
+      return {
+        ok: false,
+        code: 'APPROVAL_CALL_ID_REQUIRED',
+        message: '审批工具需要原始模型 callId。',
+      };
+    }
+    let descriptor;
+    try {
+      descriptor = await this.approvalGate({
+        tool: name,
+        args,
+        context,
+        definition,
+        callId,
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        code: error?.code ?? 'APPROVAL_GATE_ERROR',
+        message: error?.message ?? 'ApprovalGate 执行失败。',
+      };
+    }
+    if (descriptor?.error) {
+      return {
+        ok: false,
+        code: descriptor.error.code ?? 'APPROVAL_GATE_ERROR',
+        message: descriptor.error.message ?? '审批门槛拒绝。',
+      };
+    }
+    if (!descriptor || !APPROVAL_KINDS.has(descriptor.kind)) {
+      return {
+        ok: false,
+        code: 'APPROVAL_GATE_INVALID',
+        message: 'ApprovalGate 必须返回 apply/save 描述。',
+      };
+    }
+    if (descriptor.kind === 'apply'
+      && (typeof descriptor.proposalId !== 'string' || !descriptor.proposalId)) {
+      return {
+        ok: false,
+        code: 'APPROVAL_GATE_INVALID',
+        message: 'Apply 审批缺少 proposalId。',
+      };
+    }
+    if (descriptor.kind === 'save'
+      && (typeof descriptor.transactionId !== 'string' || !descriptor.transactionId)) {
+      return {
+        ok: false,
+        code: 'APPROVAL_GATE_INVALID',
+        message: 'Save 审批缺少 transactionId。',
+      };
+    }
+
+    const grant = validateApprovalGrant(context.approvalGrant);
+    const token = typeof context.approvalToken === 'string' && context.approvalToken
+      ? context.approvalToken
+      : null;
+    if (!grant && !token) {
+      return { ok: true, granted: false, wait: descriptor, callId };
+    }
+    if (!grant || !token) {
+      return {
+        ok: false,
+        code: 'APPROVAL_GRANT_MISMATCH',
+        message: 'ApprovalGrant 与 token 必须同时由宿主注入。',
+      };
+    }
+    const expected = {
+      waitId: context.waitId,
+      modelCallId: callId,
+      tool: name,
+      argsHash: toolArgsHash(args),
+      approvalKind: descriptor.kind,
+      identity: context.identity,
+      deviceId: context.deviceId,
+    };
+    for (const key of Object.keys(expected)) {
+      if (grant[key] !== expected[key]) {
+        return {
+          ok: false,
+          code: 'APPROVAL_GRANT_MISMATCH',
+          message: `ApprovalGrant 不匹配：${key}`,
+        };
+      }
+    }
+    return { ok: true, granted: true, wait: null, grant };
+  }
+
+  _withoutApproval(context) {
+    return Object.freeze({
+      ...context,
+      approvalGrant: null,
+      approvalToken: null,
+      waitId: null,
+    });
+  }
+
+  _awaiting({ callId, tool, version, approval, startedAt }) {
+    return {
+      type: 'tool_result',
+      callId,
+      tool,
+      toolVersion: version,
+      status: 'awaiting_approval',
+      summary: `${tool} 等待宿主授权。`,
+      approval,
+      sideEffects: [],
+      verification: {
+        outputSchema: 'not_applicable',
+        business: 'not_applicable',
+        checks: [],
+        verifiedAt: Date.now(),
+      },
+      execution: {
+        startedAt,
+        durationMs: 0,
+        state: 'awaiting_approval',
+        outcome: 'none',
+      },
+    };
+  }
+
+  _recordHandlerAuditFailure(name, args, context, definition, errorMessage) {
+    try {
+      const callId = this.gateway.beginCall({
+        tool: name,
+        args,
+        runId: context.runId,
+        traceId: context.traceId,
+        risk: definition.risk,
+        reversibility: definition.reversibility,
+        policy: 'allow',
+        decision: 'auto',
+        toolVersion: definition.version,
+      });
+      this.gateway.finishCall(callId, {
+        status: 'failed',
+        error: errorMessage,
+        durationMs: 0,
+      });
+    } catch {
+      // Audit failure must not mask the original handler failure.
+    }
+  }
+
   _normalizeContext(context) {
     if (!isPlainObject(context)) {
       return { ok: false, message: 'ToolContext 必须是对象。' };
@@ -461,6 +732,22 @@ export class ToolRuntime {
     if (context.idempotencyKey != null && typeof context.idempotencyKey !== 'string') {
       return { ok: false, message: 'idempotencyKey 必须是字符串或 null。' };
     }
+    if (context.approvalToken != null && typeof context.approvalToken !== 'string') {
+      return { ok: false, message: 'approvalToken 必须是字符串或 null。' };
+    }
+    if (context.toolVersion != null && typeof context.toolVersion !== 'string') {
+      return { ok: false, message: 'toolVersion 必须是字符串或 null。' };
+    }
+    if (context.waitId != null && typeof context.waitId !== 'string') {
+      return { ok: false, message: 'waitId 必须是字符串或 null。' };
+    }
+    let approvalGrant = null;
+    if (context.approvalGrant != null) {
+      approvalGrant = validateApprovalGrant(context.approvalGrant);
+      if (!approvalGrant) {
+        return { ok: false, message: 'approvalGrant 字段不完整或不合法。' };
+      }
+    }
     return {
       ok: true,
       value: Object.freeze({
@@ -476,6 +763,10 @@ export class ToolRuntime {
         deviceId: context.deviceId ?? null,
         signal: context.signal ?? null,
         idempotencyKey: context.idempotencyKey ?? null,
+        approvalGrant,
+        approvalToken: context.approvalToken ?? null,
+        toolVersion: context.toolVersion ?? null,
+        waitId: context.waitId ?? null,
       }),
     };
   }
