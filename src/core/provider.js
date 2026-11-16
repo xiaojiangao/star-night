@@ -1,6 +1,7 @@
 import { buildPrompt } from './prompt.js';
 import { AnthropicTransport } from './providers/anthropic.js';
 import { OpenAICompatibleTransport } from './providers/openai.js';
+import { buildOllamaToolBody, parseOllamaToolTurn } from './providers/tool-adapter.js';
 
 const DEFAULT_OLLAMA = 'http://127.0.0.1:11434';
 const DEFAULT_MODEL = 'qwen3:30b-a3b';
@@ -80,6 +81,44 @@ export class MockProvider {
   }
 }
 
+/**
+ * Deterministic tool-call provider for M5.3 tests. Each script entry is either
+ * a turn object or a function receiving { messages, tools, turnIndex }.
+ * It never executes tools; the loop must send results through ToolRuntime.
+ */
+export class MockToolProvider {
+  constructor({ name = 'mock-tools', script = [], finalText = '（Mock 工具循环结束）' } = {}) {
+    this.name = name;
+    this.toolProtocol = 'mock';
+    this.script = Array.isArray(script) ? script : [];
+    this.finalText = finalText;
+    this.turnIndex = 0;
+  }
+
+  async generateToolTurn({ system = '', messages = [], tools = [] } = {}) {
+    this.lastSystem = system;
+    const index = this.turnIndex;
+    this.turnIndex += 1;
+    const spec = index < this.script.length
+      ? this.script[index]
+      : { text: this.finalText };
+    const turn = typeof spec === 'function'
+      ? spec({ system, messages, tools, turnIndex: index })
+      : spec;
+    if (!turn || typeof turn !== 'object' || Array.isArray(turn)) {
+      throw new Error('MockToolProvider 的脚本必须返回工具回合对象。');
+    }
+    const toolCalls = Array.isArray(turn.toolCalls) ? turn.toolCalls : [];
+    return {
+      text: typeof turn.text === 'string' ? turn.text : '',
+      toolCalls,
+      stopReason: turn.stopReason ?? (toolCalls.length ? 'tool_use' : 'end'),
+      usage: turn.usage ?? { provider: this.name },
+      raw: null,
+    };
+  }
+}
+
 export class OllamaProvider {
   constructor({
     baseUrl = process.env.OLLAMA_HOST || DEFAULT_OLLAMA,
@@ -90,6 +129,47 @@ export class OllamaProvider {
     this.model = model;
     this.timeoutMs = timeoutMs;
     this.name = 'ollama';
+    this.toolProtocol = 'ollama';
+  }
+
+  async generateToolTurn({
+    system = '',
+    messages = [],
+    tools = [],
+    model,
+    maxTokens = null,
+    signal = null,
+  } = {}) {
+    const targetModel = model || this.model;
+    let response;
+    try {
+      response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(buildOllamaToolBody({
+          model: targetModel,
+          system,
+          messages,
+          tools,
+          maxTokens,
+        })),
+        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (err) {
+      const hint = err.name === 'TimeoutError'
+        ? `请求超过 ${Math.round(this.timeoutMs / 1000)} 秒`
+        : err.message;
+      throw new Error(
+        `无法连接 Ollama（${this.baseUrl}）：${hint}。请确认已运行 ollama serve 并已拉取 ${targetModel}，或改用 --mock。`,
+      );
+    }
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      throw new Error(`Ollama 返回 HTTP ${response.status}：${body.slice(0, 500)}`);
+    }
+    const data = await response.json();
+    if (data.error) throw new Error(`Ollama 错误：${data.error}`);
+    return parseOllamaToolTurn(data);
   }
 
   async generate({ question, evidence, model, prompt }) {
@@ -231,12 +311,17 @@ export class AnthropicProvider {
   constructor(options = {}) {
     this.transport = new AnthropicTransport(options);
     this.name = 'anthropic';
+    this.toolProtocol = 'anthropic';
     this.model = this.transport.model;
   }
 
   async generate({ question, evidence, model, prompt, signal }) {
     const built = prompt ?? buildPrompt({ question, evidence });
     return this.transport.generate({ prompt: built, model, signal });
+  }
+
+  async generateToolTurn(options) {
+    return this.transport.generateToolTurn(options);
   }
 
   async *generateStream({ question, evidence, model, prompt, signal }) {
@@ -249,12 +334,17 @@ export class OpenAICompatibleProvider {
   constructor({ providerName = 'openai', ...options } = {}) {
     this.transport = new OpenAICompatibleTransport({ providerName, ...options });
     this.name = providerName;
+    this.toolProtocol = 'openai';
     this.model = this.transport.model;
   }
 
   async generate({ question, evidence, model, prompt, signal }) {
     const built = prompt ?? buildPrompt({ question, evidence });
     return this.transport.generate({ prompt: built, model, signal });
+  }
+
+  async generateToolTurn(options) {
+    return this.transport.generateToolTurn(options);
   }
 
   async *generateStream({ question, evidence, model, prompt, signal }) {
@@ -274,6 +364,7 @@ export function createProvider({
   maxTokens,
 } = {}) {
   if (provider === 'mock') return new MockProvider();
+  if (provider === 'mock-tools') return new MockToolProvider();
   if (provider === 'ollama') {
     return new OllamaProvider({ baseUrl, model, timeoutMs });
   }

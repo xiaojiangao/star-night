@@ -18,7 +18,7 @@
 | C3.0 | 跨进程恢复互斥 / fencing | ✅ 冻结 | 48/48 源码核查；IC 压测保留 |
 | C3.1.1–1.5 | 文件身份、备份、安全替换、文件恢复、Windows | ✅ 冻结 | 401/401；Windows + NTFS 边界 |
 | **C4** | **多文件 Work Package** | ⛔ 设计门禁待 M5.3 完成 | 薄编排方向见 `docs/M5_ROADMAP_DECISION_20261116.md` §4 |
-| **M5.3** | **Agent Tool Calling / 多轮循环** | 🟡 已批准，M5.3-A 待实现 | 决策见 `docs/M5_ROADMAP_DECISION_20261116.md` |
+| **M5.3** | **Agent Tool Calling / 多轮循环** | ✅ M5.3-A 已验收冻结；M5.3-B 未启动 | `docs/M5_3_A_TOOL_CALLING_REPORT.md`；决策见 `docs/M5_ROADMAP_DECISION_20261116.md` |
 | **M5.4** | **安全与权限收口** | 🟡 部分完成 | C1–C3 覆盖大部分；L2/L3 执行门禁、跨 Agent taint 待补 |
 | **M5.5** | **真实任务验证（Java 迁移）** | ⛔ 未开始 | 依赖 C4 + M5.3 |
 
@@ -102,7 +102,7 @@ C3 文件安全链（3.0 → 3.1.5）
 
 > 决定稿：`docs/M5_ROADMAP_DECISION_20261116.md`（2026-11-16 已批准）。**M5.3 先、C4 后；C4 采用薄编排。**
 
-1. **M5.3-A**：Provider tool-call 适配 + 多轮循环 + 只读工具 + Mock 确定性测试。
+1. **M5.3-A**：Provider tool-call 适配 + 多轮循环 + 只读工具 + Mock 确定性测试。**✅ 已验收冻结**；真实 Provider 最小循环未验证。
 2. **M5.3-B**：单文件写 Handler + 宿主审批 + `waiting_approval` 独立设计。
 3. **C4 六问设计门禁**：用真实执行记录回答并冻结设计。
 4. **C4 薄编排实现**：每文件独立事务，包级状态聚合；不新增 `work_packages` 表，不承诺跨重启。

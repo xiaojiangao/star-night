@@ -4,6 +4,10 @@ import {
   requestJson,
   requestStream,
 } from './http.js';
+import {
+  buildAnthropicToolBody,
+  parseAnthropicToolTurn,
+} from './tool-adapter.js';
 
 export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 export const ANTHROPIC_VERSION = '2023-06-01';
@@ -118,6 +122,38 @@ export class AnthropicTransport {
       provider: 'anthropic',
     });
     return parseAnthropicResponse(data);
+  }
+
+  async generateToolTurn({
+    system = '',
+    messages = [],
+    tools = [],
+    model,
+    maxTokens = this.maxTokens,
+    signal = null,
+  } = {}) {
+    if (!this.hasCredentials()) {
+      throw new ProviderHttpError('PROVIDER_AUTH', '缺少 ANTHROPIC_API_KEY。', {
+        provider: 'anthropic',
+      });
+    }
+    const limit = maxTokens ?? this.maxTokens;
+    const data = await requestJson({
+      url: `${this.baseUrl}/v1/messages`,
+      headers: this.headers(),
+      body: buildAnthropicToolBody({
+        model: model || this.model,
+        system,
+        messages,
+        tools,
+        maxTokens: limit,
+      }),
+      fetchImpl: this.fetchImpl,
+      timeoutMs: this.timeoutMs,
+      signal,
+      provider: 'anthropic',
+    });
+    return parseAnthropicToolTurn(data);
   }
 
   async *generateStream({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {

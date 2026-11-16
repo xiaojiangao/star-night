@@ -9,6 +9,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { createAgentRuntime } from './core/agent-runtime.js';
+import { createReadOnlyToolRuntime } from './core/tool-runtime.js';
 import {
   createProjectBackup,
   restoreProjectBackup,
@@ -32,7 +33,7 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
 
 用法：
   node src/cli.js index [文件夹] [--json]
-  node src/cli.js ask   [文件夹] "问题" [--model qwen3:30b-a3b] [--mock] [--limit 8] [--json]
+  node src/cli.js ask   [文件夹] "问题" [--model qwen3:30b-a3b] [--mock] [--limit 8] [--tools] [--max-steps 12] [--max-tool-calls 20] [--json]
   node src/cli.js runs  [文件夹] [--limit 20]
   node src/cli.js memory list [文件夹] [--all]
   node src/cli.js memory remember [文件夹] "内容" [--type decision] [--key 主题键]
@@ -51,6 +52,7 @@ const HELP = `StartNight M0-A — 本地资料问答（索引 → 检索 → 引
   - 默认文件夹是当前目录；索引存放在 <文件夹>/.startnight/startnight.db。
   - 首次 ask 时如果索引为空，会自动先索引。
   - --mock 使用离线确定性模型，只引用证据，不需要 Ollama。
+  - --tools 启用 M5.3-A 只读工具循环；需要支持原生工具调用的 Provider，--mock 不支持。
   - 默认连接 http://127.0.0.1:11434，模型 qwen3:30b-a3b。
   - memory remember 默认直接启用（active）；敏感信息会被拒绝。
 `;
@@ -75,6 +77,9 @@ function parseArgs(argv) {
     else if (arg === '--thumbprint') flags.thumbprint = argv[++i];
     else if (arg === '--current') flags.current = argv[++i];
     else if (arg === '--limit') flags.limit = Number(argv[++i]);
+    else if (arg === '--tools') flags.tools = true;
+    else if (arg === '--max-steps') flags.maxSteps = Number(argv[++i]);
+    else if (arg === '--max-tool-calls') flags.maxToolCalls = Number(argv[++i]);
     else if (arg === '--help' || arg === '-h') flags.help = true;
     else positionals.push(arg);
   }
@@ -150,6 +155,10 @@ async function commandAsk(positionals, flags) {
     console.error('缺少问题。示例：node src/cli.js ask . "支付回调怎么验签？"');
     return 2;
   }
+  if (flags.tools && flags.mock) {
+    console.error('--tools 需要支持原生工具调用的 Provider；--mock 不支持工具调用。');
+    return 2;
+  }
 
   const project = openProject(root);
   try {
@@ -185,12 +194,22 @@ async function commandAsk(positionals, flags) {
       projectId: project.projectId,
       root,
     });
+    const toolRuntime = flags.tools
+      ? createReadOnlyToolRuntime({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+        knowledge,
+        fileDiscovery,
+      }).runtime
+      : null;
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
       knowledge,
       fileDiscovery,
       memoryService,
+      toolRuntime,
       messageBus: createMessageBus({
         db: project.db,
         projectId: project.projectId,
@@ -213,28 +232,55 @@ async function commandAsk(positionals, flags) {
       systemRules: readProjectRules(root),
       role,
       scopeLabel: `项目 ${path.basename(root)}`,
+      useTools: Boolean(flags.tools),
+      toolBudget: flags.tools
+        ? {
+          maxSteps: Number.isFinite(flags.maxSteps) ? flags.maxSteps : 12,
+          maxToolCalls: Number.isFinite(flags.maxToolCalls) ? flags.maxToolCalls : 20,
+        }
+        : null,
     });
 
+    const traceId = result.runId ?? result.agentRunId ?? null;
     if (flags.json) {
       console.log(JSON.stringify({
-        runId: result.runId,
+        runId: traceId,
         question,
         model,
         answer: result.answer,
+        agentStatus: result.agentStatus ?? null,
+        terminationReason: result.terminationReason ?? null,
+        error: result.error ?? null,
+        used: result.used ?? null,
+        toolResults: flags.tools
+          ? result.toolResults.map((item) => ({
+            callId: item.callId,
+            tool: item.tool,
+            status: item.status,
+          }))
+          : undefined,
         verification: result.verification,
         citations: result.citations,
         evidence: result.evidence,
         usage: result.usage,
       }, null, 2));
-      return result.verification.status === 'failed' ? 1 : 0;
+      return flags.tools
+        ? (result.agentStatus === 'failed' ? 1 : 0)
+        : (result.verification.status === 'failed' ? 1 : 0);
     }
 
     console.log('');
     console.log(`模型：${model}`);
-    console.log(`验证：${result.verification.status} — ${result.verification.reasons.join(' ')}`);
+    if (flags.tools) {
+      console.log(`状态：${result.agentStatus}（${result.terminationReason}）`);
+      console.log(`步数：${result.used.steps}，工具调用：${result.used.toolCalls}`);
+      if (result.error?.message) console.log(`错误：${result.error.message}`);
+    } else {
+      console.log(`验证：${result.verification.status} — ${result.verification.reasons.join(' ')}`);
+    }
     console.log('');
     console.log(result.answer);
-    if (result.citations.length) {
+    if (!flags.tools && result.citations.length) {
       console.log('');
       console.log('引用：');
       result.citations.forEach((citation, index) => {
@@ -244,8 +290,10 @@ async function commandAsk(positionals, flags) {
       });
     }
     console.log('');
-    console.log(`Trace：${result.runId}`);
-    return result.verification.status === 'failed' ? 1 : 0;
+    console.log(`Trace：${traceId}`);
+    return flags.tools
+      ? (result.agentStatus === 'failed' ? 1 : 0)
+      : (result.verification.status === 'failed' ? 1 : 0);
   } finally {
     closeProject(project);
   }

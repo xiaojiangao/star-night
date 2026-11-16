@@ -76,6 +76,8 @@
     "test:edits": "node --no-warnings --test tests/edit-service.test.mjs",
     "test:tool-registry": "node --no-warnings --test tests/tool-schema.test.mjs tests/tool-registry.test.mjs",
     "test:tool-runtime": "node --no-warnings --test tests/tool-runtime.test.mjs",
+    "test:tool-adapter": "node --no-warnings --test tests/tool-adapter.test.mjs",
+    "test:tool-loop": "node --no-warnings --test tests/tool-loop.test.mjs",
     "test:approval": "node --no-warnings --test tests/approval-service.test.mjs tests/approval-transaction.test.mjs",
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",

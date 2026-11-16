@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { runToolLoop } from './agent-tool-loop.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
@@ -41,6 +42,7 @@ export class AgentRuntime {
     roles = createRoleRegistry(),
     defaultRole = 'query',
     budget = null,
+    toolRuntime = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -54,6 +56,7 @@ export class AgentRuntime {
     this.roles = roles;
     this.defaultRole = defaultRole;
     this.budgetOverride = budget;
+    this.toolRuntime = toolRuntime;
   }
 
   async run({
@@ -72,6 +75,8 @@ export class AgentRuntime {
     stream = false,
     onToken = null,
     signal = null,
+    useTools = false,
+    toolBudget = null,
   }) {
     const roleSpec = this.roles.get(role);
     const budget = this.budgetOverride ?? {
@@ -79,6 +84,7 @@ export class AgentRuntime {
       maxMemories: roleSpec.maxMemories,
       maxToolCalls: roleSpec.maxToolCalls,
     };
+    const toolBudgetValue = toolBudget ?? { maxSteps: 12, maxToolCalls: 20 };
     const combinedRules = [roleSpec.systemRules, systemRules]
       .filter(Boolean)
       .join('\n\n');
@@ -93,16 +99,72 @@ export class AgentRuntime {
       agentRunId,
       this.projectId,
       roleSpec.name,
-      JSON.stringify({
+      JSON.stringify(useTools ? {
+        kind: 'tool-loop',
+        requireSupported: false,
+      } : {
         kind: 'citation-support',
         requireSupported: true,
         requireQuoteInSource: true,
       }),
-      JSON.stringify(budget),
+      JSON.stringify(useTools ? toolBudgetValue : budget),
       startedAt,
     );
 
     try {
+      if (useTools) {
+        if (!this.toolRuntime) {
+          throw new Error('AgentRuntime 启用工具循环时需要注入 toolRuntime。');
+        }
+        if (stream) {
+          throw new Error('工具循环暂不支持流式输出。');
+        }
+        const loop = await runToolLoop({
+          question,
+          provider,
+          toolRuntime: this.toolRuntime,
+          model,
+          systemRules: combinedRules,
+          history,
+          role: roleSpec.name,
+          maxSteps: toolBudgetValue.maxSteps,
+          maxToolCalls: toolBudgetValue.maxToolCalls,
+          runId: agentRunId,
+          traceId: agentRunId,
+          signal,
+        });
+        const used = {
+          steps: loop.steps,
+          memories: 0,
+          toolCalls: loop.toolCalls,
+          toolFailures: loop.toolFailures ?? 0,
+        };
+        const statuses = {
+          succeeded: 'done',
+          partial: 'partial',
+          failed: 'failed',
+          cancelled: 'canceled',
+        };
+        const finalStatus = statuses[loop.status] ?? 'failed';
+        assertTransition('agent_run', 'running', finalStatus);
+        this.db.prepare(`
+          UPDATE agent_runs
+          SET status = ?, used = ?, trace_id = ?, finished_at = ?
+          WHERE id = ? AND status = 'running'
+        `).run(finalStatus, JSON.stringify(used), agentRunId, Date.now(), agentRunId);
+
+        return {
+          ...loop,
+          answer: loop.text,
+          verification: { status: 'not_applicable', checks: [] },
+          agentRunId,
+          agentStatus: finalStatus,
+          role: roleSpec.name,
+          budget: toolBudgetValue,
+          used,
+        };
+      }
+
       const result = await ask({
         db: this.db,
         projectId: this.projectId,

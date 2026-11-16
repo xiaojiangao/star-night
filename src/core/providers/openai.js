@@ -4,6 +4,10 @@ import {
   requestJson,
   requestStream,
 } from './http.js';
+import {
+  buildOpenAIToolBody,
+  parseOpenAIToolTurn,
+} from './tool-adapter.js';
 
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
 export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
@@ -91,6 +95,33 @@ export class OpenAICompatibleTransport {
     });
     const parsed = parseOpenAIResponse(data);
     return { ...parsed, usage: { ...parsed.usage, provider: this.name } };
+  }
+
+  async generateToolTurn({
+    system = '',
+    messages = [],
+    tools = [],
+    model,
+    maxTokens = this.maxTokens,
+    signal = null,
+  } = {}) {
+    const limit = maxTokens ?? this.maxTokens;
+    const data = await requestJson({
+      url: `${this.baseUrl}/chat/completions`,
+      headers: this.headers(),
+      body: buildOpenAIToolBody({
+        model: model || this.model,
+        system,
+        messages,
+        tools,
+        maxTokens: limit,
+      }),
+      fetchImpl: this.fetchImpl,
+      timeoutMs: this.timeoutMs,
+      signal,
+      provider: this.name,
+    });
+    return parseOpenAIToolTurn(data, { provider: this.name });
   }
 
   async *generateStream({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {

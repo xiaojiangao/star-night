@@ -383,6 +383,44 @@ export class ToolRuntime {
     }
   }
 
+  /**
+   * Public denial path for host-side guards (for example: a tool exists and is
+   * allowed, but was not exposed to the model). It still writes tool_calls
+   * audit through ToolGateway, so a denied call is explainable.
+   */
+  deny(name, args = {}, {
+    context = null,
+    code = 'TOOL_DENIED',
+    message = '工具调用被拒绝。',
+    version = null,
+  } = {}) {
+    const ctx = this._normalizeContext(context ?? this.createContext());
+    if (!ctx.ok) {
+      return this._failure({
+        tool: name,
+        version,
+        status: 'denied',
+        code: 'TOOL_CONTEXT_INVALID',
+        message: ctx.message,
+        executionState: 'denied',
+      });
+    }
+    let definition = null;
+    try {
+      definition = this.registry.get(name, version);
+    } catch {
+      // Unknown tools are still audited below.
+    }
+    return this._deny({
+      name,
+      args,
+      ctx: ctx.value,
+      definition,
+      code,
+      message,
+    });
+  }
+
   _normalizeContext(context) {
     if (!isPlainObject(context)) {
       return { ok: false, message: 'ToolContext 必须是对象。' };

@@ -52,6 +52,17 @@ const RULES = [
     message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
   },
   {
+    name: 'provider-tool-turn-entry',
+    pattern: /\.generateToolTurn\s*\(/,
+    allow: [
+      'src/core/providers/tool-adapter.js',
+      'src/core/provider.js',
+      'src/core/providers/anthropic.js',
+      'src/core/providers/openai.js',
+    ],
+    message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
+  },
+  {
     name: 'approval-issuer-boundary',
     pattern: /(?:createExecutionApprovalService|\.issueApply\s*\(|\.issueSave\s*\()/,
     allow: [

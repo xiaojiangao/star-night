@@ -379,10 +379,10 @@
 | TW-11 | 导出/导入 | task.json + MD + artifacts 可导出；导入校验 hash/版本 | L3 | ⛔ |
 | TW-12 | handoff 投影 | `handoffs/*.md` 与 DB 包一致；直接编辑被拒或生成新包 | L2/L3 | ⛔ |
 
-### 2.20 M5 Agent Tool Runtime（Registry/只读 Runtime/C1 已实现；写执行/M5.3 未实现）
+### 2.20 M5 Agent Tool Runtime（Registry/只读 Runtime/C1–C3.1/M5.3-A 已实现；写执行/M5.3-B 未实现）
 
 > 完整契约见 `docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §6.2/§6.3/§7.3/§9.4。  
-> 状态：M5.1、M5.2 与 C1–C3.1 已实现并冻结；C4、M5.3、M5.5 未开始。最新阶段清单见 `docs/M5_ROADMAP_STATUS.md`；行内状态可能滞后于该文件。  
+> 状态：M5.1、M5.2、C1–C3.1 与 M5.3-A 已实现，M5.3-A 已验收冻结；C4、M5.3-B、M5.5 未开始。最新阶段清单见 `docs/M5_ROADMAP_STATUS.md`；行内状态可能滞后于该文件。
 > 命名：这里的 M5 是“新 v0.1 Agent Tool Runtime”，不是历史 M5 受控自进化（EVO-01～06）。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
@@ -399,7 +399,7 @@
 | M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | ✅ C2.3 Save Intent/Receipt + C2.4 API 强制 |
 | M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | ✅ Apply/Save 顺序幂等；跨进程并发待 C3-P1 |
 | M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | ✅ Batch B（只读） |
-| M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 M5.3 未实现 |
+| M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🟡 M5.3-A 只读循环已实现（Mock 确定性）；真实 Provider 未验证 |
 | M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | ✅ 只读 + C1/C2 写执行与恢复审计 |
 | M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🟡 C2.4 ToolCall 对账基础；三态区分未做 |
 | M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🟡 只读路径/symlink 已测；写审批后重验待 C |
