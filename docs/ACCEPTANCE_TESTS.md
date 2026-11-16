@@ -391,23 +391,23 @@
 | M5-02 | 未知工具 | 未注册工具拒绝并审计；不得回退到任意执行 | L2/L3 | ✅ Batch B（拒绝+tool_calls） |
 | M5-03 | 参数校验 | 额外字段、错误类型、超长参数拒绝；不把未校验参数传给 handler | L2 | ✅ Batch A/B |
 | M5-04 | 权限 | 无 requiredCapability 或越界 scope 拒绝；路径/symlink/集合隔离 | L2/L3 | ✅ 只读范围（Batch B）；collection ACL 未深度测试 |
-| M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | 🟡 C1 服务层通过；Apply Handler 未接 |
+| M5-05 | 双授权 | Apply 同时要求 Review Acceptance + Execution Approval；accepted ops 与审阅记录不一致拒绝；Save 不能复用 Apply 令牌 | L3 | ✅ C1 + C2.2/C2.3 Handler；C2.4 强制 |
 | M5-06 | 只读工具 | read/search 不写用户文件；`document.open` 只建只读会话 | L2/L3 | ✅ 六个只读工具（Batch B）；document.open 未接 |
 | M5-07 | 提案工具 | `document.propose_edit` 只返回提案，不写用户文件、不创建写事务；`get_proposal` 只读且不能伪造 accepted | L2/L3 | 🧪 |
-| M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | 🟡 C2.2 Apply Intent/Approval 原子路径通过；M4 API 未强制 Approval |
-| M5-09 | Verify | 独立验证；失败不得进入 save；证据可查 | L3 | 🧪 |
-| M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | 🟡 C1 独立 Save Approval 服务已测；Save Handler 未接 |
-| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | 🟡 Apply key/token 幂等已测；Save 幂等/Recovery 未实现 |
+| M5-08 | Apply | 只应用 accepted ops；过期提案/基础版本变化拒绝 | L3 | ✅ C2.2 Intent + C2.4 API 强制 Approval |
+| M5-09 | Verify | 独立验证；失败不得进入 save；证据可查 | L3 | ✅ M3 + C2.3 重验 |
+| M5-10 | Save | 未 verified/无独立审批/外部变化/版本冲突拒绝；不继承 Apply 审批；成功才返回新版本 | L3 | ✅ C2.3 Save Intent/Receipt + C2.4 API 强制 |
+| M5-11 | 幂等 | 同 callId/idempotencyKey 不重复执行；写操作重放安全 | L2/L3 | ✅ Apply/Save 顺序幂等；跨进程并发待 C3-P1 |
 | M5-12 | 超时/取消 | timeout/cancelled 状态明确、不虚假成功；取消后不再执行副作用 | L3 | ✅ Batch B（只读） |
 | M5-13 | 多轮循环 | ToolResult 返回模型；预算/步数/无进展终止；耗尽为 partial | L3/L4 | 🧪 M5.3 未实现 |
-| M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | ✅ 只读调用 + C1 Acceptance/Approval 审计；写执行审计待 C |
-| M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🧪 写恢复未实现；只读 timeout/cancel 已测 |
+| M5-14 | 审计 | tool call、参数摘要、权限决策、审批、副作用、trace 可查；密钥脱敏 | L3 | ✅ 只读 + C1/C2 写执行与恢复审计 |
+| M5-15 | unknown 对账 | 崩溃后分 Confirmed/Unknown/Reconciled；不可逆副作用不重放；结果可对账 | L3/L5 | 🟡 C2.4 ToolCall 对账基础；三态区分未做 |
 | M5-16 | 路径与 TOCTOU | 绝对路径、`..`、symlink escape、未授权集合拒绝；审批等待后路径/身份替换仍拒绝；执行前重验 | L3 | 🟡 只读路径/symlink 已测；写审批后重验待 C |
 | M5-17 | 数据分级 | L3 零出站；L2 云端逐次确认；工具结果 authority=data | L3/L5 | 🟡 authority=data 已测；L3/L2 执行门禁未接入 Runtime |
 | M5-18 | 真实 Java 迁移 | 多文件搜索→读取→提案→逐项接受→Apply→Verify→用户确认 Save→迁移报告；有 profile 时 compile/test 通过，无 profile 时明确标注未编译 | L4/L5 | 🧪 |
-| M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | 🟡 Apply preparing 基本恢复已测；Save/C2.4 未实现 |
+| M5-19 | 失败恢复 | 工具/验证/保存失败保留工作副本与原文件；状态 partial/failed/recovery-required | L3/L5 | ✅ C2.2/C2.3 基础恢复 + C2.4 统一恢复 |
 | M5-20 | 多文件 | 不同文件独立事务；同一文件串行；部分失败不覆盖成功文件；任务级 Partial | L3/L5 | 🧪 |
-| M5-21 | Save 崩溃恢复 | 文件已写、DB 未提交时重启：按 transaction/version/hash 对账；已保存不重写、未保存不造版本、冲突进 recovery_required | L3/L5 | 🧪 |
+| M5-21 | Save 崩溃恢复 | 文件已写、DB 未提交时重启：按 transaction/version/hash 对账；已保存不重写、未保存不造版本、冲突进 recovery_required | L3/L5 | ✅ C2.3 子进程用例 + C2.4 恢复 |
 | M5-22 | 结果可信度 | Handler 自报成功但 outputSchema/业务核验失败时判 failed；Save/Apply/Verify/check 均需真实证据 | L3 | 🟡 只读 outputSchema/大小已测；业务证据待 C |
 | M5-23 | 外部内容隔离 | 工具输出 authority=data、trustedForInstructions=false；注入内容不升级为指令；不自动写长期 Memory | L3/L5 | 🟡 只读输出已带元数据；跨 Agent/Memory 未接 |
 | M5-24 | 内容来源/污点 | sourceRef/taint 保留；跨工具/Agent 不丢失；Memory 候选需独立提取与可信度门禁 | L3/L5 | 🟡 单次工具结果已保留；跨 Agent/Memory 未接 |
@@ -425,6 +425,28 @@
 | `fixtures/java-migration` | 旧接口定义 + 多文件调用点 + 新接口 + 预期迁移 diff + 不应修改的文件 | M5-18/19/20 |
 
 **M5-21 故障注入脚本：** 提案 → Review Acceptance → Apply → Verify → 用户重新确认 Save → 在文件写入完成、DB 版本/回执提交前强杀进程 → 重启恢复 → 查询 transaction/version/hash → 断言不重复写、不造版本、不覆盖外部修改；若无法确认则 `recovery_required`，不得报成功。
+
+#### 2.20.1 C3 文件身份与 TOCTOU（设计，未实施）
+
+> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`。以下用例在 C3 实施前只做设计评审，状态为 🧪。
+> C3 开工前必须先完成跨进程并发恢复（C3-P1/C3-P2）。
+
+| ID | 需求 | 验收标准 | 层 | 状态 |
+|---|---|---|---|---|
+| C3-01 | 正常保存 | 身份 + 内容校验通过，Version + Receipt，备份存在 | L3 | 🧪 |
+| C3-02 | 同路径不同文件 | 路径相同、文件身份不同、内容相同 → 拒绝 `FILE_IDENTITY_CHANGED`，不消费 Approval | L3 | 🧪 |
+| C3-03 | 外部修改 | 身份相同、内容被改 → 拒绝 `EXTERNAL_CHANGE`，原文件保留 | L3 | 🧪 |
+| C3-04 | 审批后替换 | Save Intent 前文件被替换 → Approval 失效 | L3 | 🧪 |
+| C3-05 | 检查与替换竞态 | 子进程在 rename 前写入 → 中止或回读检测，不得静默覆盖 | L3/L5 | 🧪 |
+| C3-06 | 替换后回读失败 | 回读 Hash 不一致 → 从备份恢复 → `recovery_required` | L3/L5 | 🧪 |
+| C3-07 | 备份失败 | 保存中止，原文件不变 | L3 | 🧪 |
+| C3-08 | rename 失败 | EBUSY/EACCES 重试后失败，原文件不变，错误可解释 | L3 | 🧪 |
+| C3-09 | 只读文件 | 明确失败，不自动改属性 | L3 | 🧪 |
+| C3-10 | 符号链接 / junction | 指向工作区外 → 拒绝 | L3 | 🧪 |
+| C3-11 | 临时文件写入中强杀 | 原文件不变，事务 `save_failed`，恢复可判定 | L3/L5 | 🧪 |
+| C3-12 | 替换后 Receipt 前强杀 | `recovery_required`，备份可人工恢复 | L3/L5 | 🧪 |
+| C3-13 | 双进程同时 Save | 一个成功；另一个检测变化并拒绝；不产生两个成功 Receipt | L3/L5 | 🧪 |
+| C3-14 | 文件系统不支持身份 | 降级为 Hash 校验，UI/审计标注能力降级 | L3 | 🧪 |
 
 ## 3. 测试数据
 

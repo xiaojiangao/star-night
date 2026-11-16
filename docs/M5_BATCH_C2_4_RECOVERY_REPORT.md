@@ -63,6 +63,19 @@ C2.4 分两部分完成：
 | `tests/recovery-service.test.mjs` | 新增 4 个恢复用例 |
 | `package.json` | 新增 `test:recovery` |
 
+## 2.1 分部分验收记录
+
+| 交付部分 | 验收项 | 证据 |
+|---|---|---|
+| API 审批收口 | 缺 Approval 的 Apply/Save 返回 428 | `tests/edit-service.test.mjs` API 全流程 |
+| API 审批收口 | 旧入口不可从生产路径到达 | `applyUnapproved` / `saveUnapproved` 命名 + `approval-issuer-boundary` lint |
+| API 审批收口 | UI 先申请再执行 | `renderer/src/App.tsx`；M4 UI 测试与 DeepSeek smoke |
+| Recovery Service | preparing 恢复 | `C2.4-01` |
+| Recovery Service | saving 恢复与 ToolCall 收敛 | `C2.4-02` |
+| Recovery Service | 缺 Receipt 不伪造成功 | `C2.4-03` |
+| Recovery Service | 孤儿 ToolCall 对账与幂等 | `C2.4-04` |
+| Recovery Service | 审计与重复运行 | 同组用例断言 `recovery.*` 记录与第二次扫描为 0 |
+
 ## 3. 测试
 
 ```text
@@ -88,6 +101,17 @@ C2.4 覆盖：
 3. **`tool_calls` 状态机未修改**；恢复只通过 `finishCall` 收敛，不新增状态。
 4. **Approval token 通过本地 HTTP 返回给 UI**，不落库、不写日志；生产环境仍建议 HTTPS。
 5. **恢复只在项目打开与手动调用时触发**，没有后台周期扫描。
+
+## 4.1 风险登记为后续验收门槛
+
+| 风险 | 门槛 | 归属 |
+|---|---|---|
+| 跨进程并发恢复未验证 | 两个独立进程同时恢复同一事务：只能有一个有效状态迁移；不重复执行、不重复审计、不错误收敛 ToolCall | C3 开工前（前置验收） |
+| 文件身份 / TOCTOU | 路径相同但文件身份不同必须拒绝；检查与替换之间的窗口必须有确定性测试与明确残余风险说明 | C3 |
+| Windows 文件系统差异 | 文件占用、句柄、只读、长路径、junction、替换失败、异常退出后的恢复逐项验证 | C3 |
+| 没有周期恢复 | 暂不阻塞；项目打开 + 手动触发已覆盖当前场景 | 观察项，不设门槛 |
+
+单写者调度只约束单个进程内的写入，**不等于跨进程单写者**；条件状态更新能减少冲突，但不能替代并发测试。
 
 ## 5. 工程纪律
 
