@@ -1266,6 +1266,36 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // M5.3-B B2.2.4: one execution claim per resumed original call.
+    // This is evidence/idempotency state, not a file transaction.
+    version: 43,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS agent_run_executions (
+          id                  TEXT PRIMARY KEY,
+          project_id          TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          run_id              TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+          wait_id             TEXT NOT NULL REFERENCES agent_run_waits(id) ON DELETE CASCADE,
+          model_call_id       TEXT NOT NULL,
+          tool                TEXT NOT NULL,
+          args_hash           TEXT NOT NULL,
+          approval_id         TEXT,
+          status              TEXT NOT NULL CHECK(status IN ('claimed','started','settled','unknown','recovery_required','canceled')),
+          transaction_id      TEXT,
+          evidence_json       TEXT,
+          process_instance_id TEXT NOT NULL,
+          created_at          INTEGER NOT NULL,
+          updated_at          INTEGER NOT NULL,
+          error               TEXT,
+          UNIQUE(run_id, model_call_id),
+          UNIQUE(wait_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_run_executions_project_status
+          ON agent_run_executions(project_id, status, updated_at);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
