@@ -89,6 +89,7 @@
     "test:agent-grant": "node --no-warnings --test tests/agent-run-grant.test.mjs",
     "test:agent-resume": "node --no-warnings --test tests/agent-run-resume.test.mjs",
     "test:agent-execution": "node --no-warnings --test tests/agent-run-execution.test.mjs",
+    "test:loop-resume": "node --no-warnings --test tests/agent-loop-resume.test.mjs",
     "test:approval": "node --no-warnings --test tests/approval-service.test.mjs tests/approval-transaction.test.mjs",
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",

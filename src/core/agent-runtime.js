@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { runToolLoop } from './agent-tool-loop.js';
+import { runToolLoop, toolArgsHash } from './agent-tool-loop.js';
 import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
@@ -43,6 +43,8 @@ export class AgentRuntime {
     defaultRole = 'query',
     budget = null,
     toolRuntime = null,
+    waitService = null,
+    processInstanceId = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -57,6 +59,8 @@ export class AgentRuntime {
     this.defaultRole = defaultRole;
     this.budgetOverride = budget;
     this.toolRuntime = toolRuntime;
+    this.waitService = waitService;
+    this.processInstanceId = processInstanceId;
   }
 
   async run({
@@ -139,6 +143,48 @@ export class AgentRuntime {
           toolCalls: loop.toolCalls,
           toolFailures: loop.toolFailures ?? 0,
         };
+        if (loop.status === 'waiting_approval') {
+          if (!this.waitService) {
+            throw new Error('AgentRuntime 进入 waiting_approval 需要 waitService。');
+          }
+          if (!this.processInstanceId) {
+            throw new Error('AgentRuntime 进入 waiting_approval 需要 processInstanceId。');
+          }
+          const approval = loop.wait;
+          if (!approval || !['apply', 'save'].includes(approval.kind)) {
+            throw new Error('ToolRuntime 返回了无效的审批描述。');
+          }
+          const wait = this.waitService.createPending({
+            runId: agentRunId,
+            tool: loop.pendingCall.name,
+            toolVersion: loop.pendingCall.toolVersion,
+            modelCallId: loop.pendingCall.callId,
+            argsHash: toolArgsHash(loop.pendingCall.arguments),
+            approval,
+            conversation: loop.checkpoint,
+            counters: {
+              steps: loop.steps,
+              toolCalls: loop.toolCalls,
+              toolFailures: loop.toolFailures ?? 0,
+              usage: loop.usage,
+            },
+            identity: this.toolRuntime.identity,
+            deviceId: this.toolRuntime.deviceId,
+            processInstanceId: this.processInstanceId,
+          });
+          return {
+            ...loop,
+            answer: loop.text,
+            verification: { status: 'not_applicable', checks: [] },
+            agentRunId,
+            agentStatus: 'waiting_approval',
+            waitId: wait.id,
+            wait,
+            role: roleSpec.name,
+            budget: toolBudgetValue,
+            used,
+          };
+        }
         const statuses = {
           succeeded: 'done',
           partial: 'partial',

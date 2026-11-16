@@ -8,6 +8,8 @@
  *   3. feeds normalized ToolResults back to the model.
  */
 
+import { createHash } from 'node:crypto';
+
 import {
   createToolAdapter,
   toolDefinitionsForModel,
@@ -28,7 +30,7 @@ const TOOL_SYSTEM_RULES = [
 
 const READ_ONLY_NEXT_RULE = '本轮只有只读工具，不得尝试写入或修改用户文件。';
 const SESSION_PROPOSAL_RULE = '本轮可以调用只读、会话和提案工具；不得直接写入用户文件；Apply/Save 必须由宿主逐次授权。';
-const EXPOSED_WRITE_SAFE_EFFECTS = new Set(['none', 'read', 'proposal', 'session']);
+const EXPOSED_WRITE_SAFE_EFFECTS = new Set(['none', 'read', 'proposal', 'session', 'write']);
 
 function isAbort(error, signal) {
   if (signal?.aborted) return true;
@@ -46,6 +48,10 @@ function stableStringify(value) {
 
 function callSignature(call) {
   return `${call.name}\u0000${stableStringify(call.arguments ?? {})}`;
+}
+
+export function toolArgsHash(args) {
+  return `sha256:${createHash('sha256').update(stableStringify(args ?? {})).digest('hex')}`;
 }
 
 function mergeUsage(total, next) {
@@ -312,7 +318,8 @@ export async function runToolLoop({
     });
 
     const results = [];
-    for (const call of turn.toolCalls) {
+    for (let index = 0; index < turn.toolCalls.length; index += 1) {
+      const call = turn.toolCalls[index];
       if (signal?.aborted) return finish('cancelled', 'aborted', '已取消。');
       const prior = call.providerCallId
         ? executedByProviderCallId.get(call.providerCallId)
@@ -355,7 +362,10 @@ export async function runToolLoop({
               message: '工具未暴露给模型，拒绝执行。',
             });
           } else {
-            result = await toolRuntime.execute(call.name, call.arguments, { context });
+            result = await toolRuntime.execute(call.name, call.arguments, {
+              context,
+              callId: call.callId,
+            });
           }
         } catch (error) {
           if (isAbort(error, signal)) return finish('cancelled', 'aborted', '已取消。');
@@ -371,6 +381,43 @@ export async function runToolLoop({
           });
         }
       }
+      if (result?.status === 'awaiting_approval') {
+        let definition = null;
+        try {
+          definition = toolRegistry.get(call.name);
+        } catch {
+          // Unknown tools are denied before reaching this path.
+        }
+        const pendingCall = {
+          callId: call.callId,
+          name: call.name,
+          arguments: call.arguments,
+          toolVersion: definition?.version ?? null,
+        };
+        const checkpointMessages = results.length
+          ? [...messages, { role: 'tool', results: results.map(clampToolResultForModel) }]
+          : [...messages];
+        const remainingCalls = turn.toolCalls.slice(index + 1);
+        return {
+          ...finish('waiting_approval', 'approval_required', '等待宿主授权。'),
+          wait: result.approval,
+          pendingCall,
+          pendingCallIndex: index,
+          remainingCalls,
+          checkpoint: {
+            messages: checkpointMessages,
+            pendingCall,
+            pendingCallIndex: index,
+            remainingCalls,
+            counters: {
+              steps,
+              toolCalls: toolCallCount,
+              toolFailures: toolFailureCount,
+              usage,
+            },
+          },
+        };
+      }
       toolCallCount += 1;
       if (result?.status !== 'succeeded') toolFailureCount += 1;
       toolResults.push(result);
@@ -383,6 +430,134 @@ export async function runToolLoop({
   }
 
   return finish('partial', 'max_steps', '达到最大步数，任务未完成。');
+}
+
+/**
+ * B2.2.5: consume a host Resume ticket without trusting it as an execution
+ * command. The ticket is compared with the checkpoint and re-validated by the
+ * execution service before any action is returned. It never runs a Handler.
+ */
+export function resumeAgentToolLoop({
+  ticket,
+  executionService,
+  processInstanceId,
+} = {}) {
+  if (!ticket || ticket.resumed !== true) {
+    return {
+      status: 'failed',
+      error: { code: 'RESUME_TICKET_INVALID', message: '缺少有效的 Resume 票据。' },
+    };
+  }
+  if (!executionService || typeof executionService.prepareExecution !== 'function') {
+    return {
+      status: 'failed',
+      error: { code: 'EXECUTION_SERVICE_REQUIRED', message: '缺少执行证据服务。' },
+    };
+  }
+  if (ticket.decision === 'denied') {
+    return {
+      status: 'denied',
+      decision: 'denied',
+      deniedResult: ticket.deniedResult ?? {
+        status: 'denied',
+        code: 'APPROVAL_DENIED',
+        message: '用户拒绝审批，原始写调用不得执行。',
+      },
+      ticket,
+    };
+  }
+  if (ticket.decision !== 'approved') {
+    return {
+      status: 'failed',
+      error: { code: 'RESUME_DECISION_INVALID', message: 'Resume 决定必须是 approved 或 denied。' },
+    };
+  }
+
+  const original = ticket.originalCall;
+  const pending = ticket.checkpoint?.pendingCall;
+  if (!original || !pending) {
+    return {
+      status: 'failed',
+      error: { code: 'RESUME_TICKET_INCOMPLETE', message: '票据缺少原始调用或 Checkpoint。' },
+    };
+  }
+  if (pending.callId !== original.modelCallId || pending.name !== original.tool) {
+    return {
+      status: 'failed',
+      error: { code: 'RESUME_TICKET_MISMATCH', message: '票据与 Checkpoint 的原始调用不一致。' },
+    };
+  }
+  if (toolArgsHash(pending.arguments) !== original.argsHash) {
+    return {
+      status: 'failed',
+      error: { code: 'RESUME_TICKET_MISMATCH', message: '票据参数 Hash 不一致。' },
+    };
+  }
+
+  let prepared;
+  try {
+    prepared = executionService.prepareExecution({
+      waitId: ticket.waitId,
+      runId: ticket.runId,
+      modelCallId: original.modelCallId,
+      tool: original.tool,
+      argsHash: original.argsHash,
+      approvalId: ticket.approvalId,
+      processInstanceId,
+    });
+  } catch (error) {
+    return {
+      status: 'failed',
+      error: {
+        code: error?.code ?? 'EXECUTION_PREPARE_FAILED',
+        message: error?.message ?? String(error),
+      },
+    };
+  }
+
+  const base = {
+    ticket,
+    originalCall: original,
+    execution: prepared.execution,
+    checkpoint: ticket.checkpoint,
+    wait: prepared.wait,
+    evidence: prepared.evidence,
+  };
+  switch (prepared.action) {
+    case 'execute':
+      return { status: 'ready_to_execute', action: 'execute', ...base };
+    case 'in_progress':
+      return { status: 'in_progress', action: 'in_progress', ...base };
+    case 'already_settled':
+      return { status: 'already_settled', action: 'already_settled', ...base };
+    case 'unknown':
+      return { status: 'unknown', action: 'unknown', ...base };
+    case 'recovery_required':
+      return { status: 'recovery_required', action: 'recovery_required', ...base };
+    case 'denied':
+      return {
+        status: 'denied',
+        action: 'denied',
+        deniedResult: ticket.deniedResult ?? {
+          status: 'denied',
+          code: 'APPROVAL_DENIED',
+          message: '原始写调用已被拒绝。',
+        },
+        ...base,
+      };
+    case 'not_resumed':
+      return {
+        status: 'failed',
+        error: { code: 'RESUME_NOT_ACTIVE', message: 'Wait/Run 不在可恢复状态。' },
+        ...base,
+      };
+    default:
+      return {
+        status: 'failed',
+        error: { code: 'EXECUTION_ACTION_UNKNOWN', message: `未知执行动作：${prepared.action}` },
+        ...base,
+      };
+  }
 }
 
 export function createAgentToolLoop(options) {
