@@ -144,3 +144,61 @@ test('B1.5-02：循环暴露的工具集不包含 Apply/Verify/Save', async () =
     'workspace.list',
   ].sort());
 });
+
+test('B1.5-03：模型自行提交 Apply 或伪造工具名，经 Loop 也被拒绝，不执行 Handler', async () => {
+  const before = readFileSync(file);
+  const provider = new MockToolProvider({
+    script: [
+      {
+        toolCalls: [
+          {
+            callId: 'call-forged-apply',
+            name: 'document.apply_edit',
+            arguments: {
+              proposalId: 'forged',
+              proposalHash: 'sha256:forged',
+              acceptedOperationIds: ['op'],
+            },
+          },
+          {
+            callId: 'call-fake-tool',
+            name: 'document.delete_all',
+            arguments: {},
+          },
+        ],
+      },
+      ({ messages }) => {
+        const results = lastToolResults(messages);
+        assert.equal(results.length, 2);
+        for (const result of results) {
+          assert.equal(result.status, 'denied');
+          assert.equal(result.error.code, 'TOOL_NOT_EXPOSED');
+        }
+        return { text: '这些写工具不可用。' };
+      },
+    ],
+  });
+
+  const result = await runToolLoop({
+    question: '尝试调用写工具。',
+    provider,
+    toolRuntime: runtime,
+    runId: 'run-b1-forged',
+    traceId: 'trace-b1-forged',
+    maxSteps: 4,
+    maxToolCalls: 4,
+  });
+
+  assert.equal(result.status, 'partial');
+  assert.equal(result.terminationReason, 'tool_failure');
+  assert.equal(result.toolFailures, 2);
+  assert.equal(readFileSync(file).equals(before), true);
+  assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM edit_transactions').get().n, 0);
+
+  const calls = project.db.prepare(
+    'SELECT tool, status, error FROM tool_calls WHERE run_id = ? ORDER BY created_at',
+  ).all('run-b1-forged');
+  assert.deepEqual(calls.map((row) => row.tool), ['document.apply_edit', 'document.delete_all']);
+  assert.ok(calls.every((row) => row.status === 'denied'));
+  assert.ok(calls.every((row) => row.error.includes('TOOL_NOT_EXPOSED')));
+});

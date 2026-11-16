@@ -12,8 +12,9 @@
 | B1.1 | Registry `audit` 元数据 + 六个 Document 工具 Schema | `58f47a7` |
 | B1.2 | ToolRuntime 写模式、ApprovalGate、ApprovalGrant 绑定 | `c609ba5` |
 | B1.3 | `document.open` 只读会话 | `422b587` |
-| B1.4 | `document.propose_edit` / `document.get_proposal` | `47a0093` |
-| B1.5 | Agent Loop 集成、架构 lint、回归验收 | 本次提交 |
+| B1.4 | `document.propose_edit` / `document.get_proposal` | `3e9af3d` |
+| B1.5 | Agent Loop 集成、架构 lint、回归验收 | `36ba0a2` |
+| 证据补强 | symlink/junction、Loop 伪造工具、Proposal identity 断言 | 本次提交 |
 
 ## 2. 已实现
 
@@ -56,10 +57,10 @@
 ```text
 npm run test:document-tools    9/9
 npm run test:tool-write       13/13
-npm run test:document-open     5/5
+npm run test:document-open     7/7
 npm run test:document-propose  6/6
-npm run test:document-b1       2/2
-npm test                     471/471
+npm run test:document-b1       3/3
+npm test                     474/474
 npm run arch:lint            PASS
 ```
 
@@ -91,7 +92,24 @@ npm run arch:lint            PASS
 - Document Runtime 的 `contextDefaults` 只授予 read/propose 能力；B2/B3 再扩展 apply/verify/save。
 - B1 的 `allowWrite=true` 只用于放行 session/proposal sideEffect，不代表写工具可用。
 
-## 5. B1 出口判断
+## 5. 验收证据索引
+
+| 核验点 | 证据 |
+|---|---|
+| Runtime 权限边界 | `B1.3-05`：直接提交 Apply/Verify/Save → `TOOL_NOT_FOUND`，Handler 不存在；`B1.5-02`：Registry 只有 read+open/propose/get；`B1.5-03`：模型经 Loop 提交 `document.apply_edit` 与伪造 `document.delete_all` → `TOOL_NOT_EXPOSED`，审计为 denied，未创建 EditTransaction；既有 M5-02：未知工具拒绝并审计 |
+| ApprovalGrant | `B1.2-03`：匹配 Grant/token 才执行；`B1.2-04`：callId/tool/argsHash/kind/identity/device/waitId 任一不匹配拒绝；`B1.2-05`：Grant 缺 token 或 token 缺 Grant 拒绝；`B1.2-10`：非审批工具拿不到 Grant/token。token 只存在于 context，不进入 args/ToolResult/tool_calls；既有 M5-14 覆盖敏感参数脱敏 |
+| 审计所有权 | `B1.2-03`：`audit=runtime` 成功写一条 tool_call；`B1.2-08`：`audit=handler` 成功不重复写；`B1.2-09`：handler 前置拒绝仍写 denied 审计；`B1.2-06`：Gate 错误/缺失拒绝且不执行 Handler |
+| Document Session 路径 | `B1.3-03`：`.startnight`、敏感文件、`../`、绝对路径拒绝；`B1.3-06`：文件符号链接（lstat 拒绝）；`B1.3-07`：目录 junction/链接指向外部（realpath 越界拒绝）。实现不是纯词法检查：DocumentService 使用 lstat 拒绝符号链接，并对 realpath 做工作区包含校验 |
+| Proposal | `B1.4-01`：Proposal 行存在、`created_by='agent'`、`run_id` 关联、`base_version_id/base_content_hash/base_identity_hash/identity_support` 非空、无 EditTransaction、用户文件不变；`B1.4-03`：find 不存在/多处匹配拒绝；`B1.4-04`：documentId/baseVersionId 声明不一致拒绝；`B1.4-05`：二进制拒绝；`B1.4-06`：stale 会话拒绝 |
+| Agent Loop | `B1.5-01`：Mock Provider 驱动 `open → propose → get`，断言顺序、结果、tool_calls 审计与 DB 状态，不只依赖模型文本；`B1.5-03`：伪造写工具经 Loop 被拒绝、审计 denied、无用户文件/事务变化 |
+
+B1 安全限制（不宣称已解决）：
+
+- 符号链接与 Windows junction 已在当前 Windows/NTFS 环境测试；其他 reparse point、SMB/FAT、ACL、ADS 仍不在 B1 验证范围。
+- token 不进日志是架构约束（context 不写 tool_calls；日志不含 context）加既有 M5-14 脱敏测试的结果，B1 没有专门的日志扫描器。
+- 真实 Provider 仍未验证；B1 的 Loop 证据来自 MockToolProvider + 真实 ToolRuntime/DB/文件系统。
+
+## 6. B1 出口判断
 
 B1 已证明：
 
@@ -107,6 +125,6 @@ B1 未证明：
 
 **结论：B1 可以进入验收评审；通过后再启动 B2，不得提前宣称写工具链完成。**
 
-## 6. 一句话
+## 7. 一句话
 
 **B1 只把“看到文件、提出提案、读取审阅”接进受控工具循环；用户文件仍然没有任何 Agent 写入路径。**

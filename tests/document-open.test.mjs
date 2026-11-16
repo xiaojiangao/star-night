@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -15,12 +16,16 @@ import { createDocumentService } from '../src/core/document-service.js';
 import { createDocumentToolRuntime } from '../src/core/document-tool-runtime.js';
 
 let root = '';
+let outside = '';
 let project = null;
 let runtime = null;
 let context = null;
 
 before(() => {
   root = mkdtempSync(path.join(os.tmpdir(), 'startnight-document-open-'));
+  outside = path.join(path.dirname(root), `outside-${path.basename(root)}`);
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(path.join(outside, 'secret.txt'), 'OUTSIDE-SECRET\n');
   mkdirSync(path.join(root, 'src'), { recursive: true });
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x() {} }\n');
   writeFileSync(path.join(root, 'README.md'), '# Docs\n');
@@ -51,6 +56,7 @@ before(() => {
 after(() => {
   if (project) closeProject(project);
   if (root) rmSync(root, { recursive: true, force: true });
+  if (outside) rmSync(outside, { recursive: true, force: true });
 });
 
 async function open(relPath) {
@@ -120,4 +126,30 @@ test('B1.3-05：B1.3/B1.4 运行时未注册 Apply/Verify/Save，写工具不可
     assert.equal(result.status, 'denied', name);
     assert.equal(result.error.code, 'TOOL_NOT_FOUND', name);
   }
+});
+
+test('B1.3-06：符号链接文件被拒绝（lstat + realpath）', async (t) => {
+  const link = path.join(root, 'outside-link.txt');
+  try {
+    symlinkSync(path.join(outside, 'secret.txt'), link);
+  } catch {
+    t.skip('当前环境不允许创建文件符号链接');
+    return;
+  }
+  const result = await open('outside-link.txt');
+  assert.equal(result.status, 'failed');
+  assert.equal(result.error.code, 'TOOL_SCOPE_DENIED');
+});
+
+test('B1.3-07：目录链接/junction 指向外部时被 realpath 拒绝', async (t) => {
+  const link = path.join(root, 'outside-dir');
+  try {
+    symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    t.skip('当前环境不允许创建目录链接/junction');
+    return;
+  }
+  const result = await open('outside-dir/secret.txt');
+  assert.equal(result.status, 'failed');
+  assert.equal(result.error.code, 'TOOL_SCOPE_DENIED');
 });

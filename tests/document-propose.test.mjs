@@ -88,6 +88,10 @@ test('B1.4-01：propose_edit 只创建提案，不写用户文件、不创建编
   assert.equal(row.created_by, 'agent');
   assert.equal(row.run_id, context.runId);
   assert.equal(row.status, 'proposed');
+  assert.equal(row.base_version_id, opened.versionId);
+  assert.ok(row.base_content_hash);
+  assert.ok(row.base_identity_hash);
+  assert.ok(row.identity_support);
   assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM edit_transactions').get().n, 0);
 });
 
