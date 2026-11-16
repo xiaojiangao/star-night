@@ -114,8 +114,8 @@ test('B1.3-04：不存在的文件明确失败，不伪造会话', async () => {
   assert.equal(result.error.code, 'TOOL_DOCUMENT_NOT_FOUND');
 });
 
-test('B1.3-05：B1.3 运行时未注册提案/Apply/Save，写工具不可执行', async () => {
-  for (const name of ['document.propose_edit', 'document.apply_edit', 'document.verify_edit', 'document.save']) {
+test('B1.3-05：B1.3/B1.4 运行时未注册 Apply/Verify/Save，写工具不可执行', async () => {
+  for (const name of ['document.apply_edit', 'document.verify_edit', 'document.save']) {
     const result = await runtime.execute(name, {}, { context });
     assert.equal(result.status, 'denied', name);
     assert.equal(result.error.code, 'TOOL_NOT_FOUND', name);

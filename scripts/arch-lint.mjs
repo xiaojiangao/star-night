@@ -44,12 +44,26 @@ const RULES = [
     message: 'M5.1 Registry/Schema 只能定义与校验，不得直接读写文件、数据库、Provider 或 Runtime。',
   },
   {
-    name: 'tool-runtime-readonly-boundary',
+    name: 'tool-runtime-no-write-service',
     pattern: /from\s+['"][^'"]*(?:document-service|edit-service|provider|agent-runtime|runtime)\.js['"]/,
     allow: [],
-    scope: (rel) => rel === 'src/core/tool-runtime.js'
-      || rel.startsWith('src/core/tool-handlers/'),
-    message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
+    scope: (rel) => rel === 'src/core/tool-runtime.js',
+    message: 'ToolRuntime 不得直接接入写服务、Provider 或 Agent Loop；写操作只能经 Handler。',
+  },
+  {
+    name: 'tool-handlers-readonly-boundary',
+    pattern: /from\s+['"][^'"]*(?:document-service|edit-service|provider|agent-runtime|runtime)\.js['"]/,
+    allow: [],
+    scope: (rel) => rel.startsWith('src/core/tool-handlers/')
+      && rel !== 'src/core/tool-handlers/document.js',
+    message: '只读 Handler 不得接入写服务、Provider 或 Agent Loop。',
+  },
+  {
+    name: 'document-handler-boundary',
+    pattern: /from\s+['"][^'"]*(?:provider|agent-runtime|runtime)\.js['"]/,
+    allow: [],
+    scope: (rel) => rel === 'src/core/tool-handlers/document.js',
+    message: 'Document Handler 只能调用 EditService/DocumentService，不得接入 Provider 或 Agent Loop。',
   },
   {
     name: 'provider-tool-turn-entry',

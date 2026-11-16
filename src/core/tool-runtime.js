@@ -47,6 +47,23 @@ const HANDLER_CODES = new Set([
   'SESSION_CLOSED',
   'VERSION_NOT_FOUND',
   'EXTERNAL_CHANGE',
+  'MODEL_UPDATE_INVALID',
+  'MODEL_UPDATE_NOT_FOUND',
+  'MODEL_UPDATE_AMBIGUOUS',
+  'MODEL_UPDATE_EMPTY',
+  'MODEL_UPDATE_TOO_LARGE',
+  'OPERATION_INVALID',
+  'OPERATION_BEFORE_MISMATCH',
+  'OPERATION_OVERLAP',
+  'OPERATION_UNSUPPORTED',
+  'OPERATIONS_REQUIRED',
+  'RATIONALE_REQUIRED',
+  'SESSION_STALE',
+  'PROPOSAL_NOT_FOUND',
+  'PROPOSAL_STATE',
+  'PROPOSAL_REJECTED',
+  'PROPOSAL_EXPIRED',
+  'DECLARATION_MISMATCH',
 ]);
 
 function sha256(value) {
@@ -159,6 +176,7 @@ export class ToolRuntime {
     allowedTools = READ_ONLY_TOOL_NAMES,
     allowWrite = false,
     approvalGate = null,
+    contextDefaults = {},
   }) {
     if (!db) throw new Error('ToolRuntime 需要数据库连接。');
     if (!registry) throw new Error('ToolRuntime 需要 ToolRegistry。');
@@ -173,6 +191,9 @@ export class ToolRuntime {
     if (approvalGate != null && typeof gateFn !== 'function') {
       throw new Error('ToolRuntime approvalGate 必须是函数或 { describe } 对象。');
     }
+    if (!isPlainObject(contextDefaults)) {
+      throw new Error('ToolRuntime contextDefaults 必须是对象。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.root = root;
@@ -184,6 +205,7 @@ export class ToolRuntime {
     this.allowedTools = new Set(allowedTools);
     this.allowWrite = allowWrite;
     this.approvalGate = gateFn;
+    this.contextDefaults = Object.freeze({ ...contextDefaults });
     this.gateway = gateway ?? createToolGateway({
       db,
       projectId,
@@ -213,6 +235,7 @@ export class ToolRuntime {
       approvalToken: null,
       toolVersion: null,
       waitId: null,
+      ...this.contextDefaults,
       ...overrides,
     };
   }

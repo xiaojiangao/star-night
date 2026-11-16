@@ -70,11 +70,40 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
   assert.deepEqual(
     lintSource('src/core/tool-runtime.js', "import { createDocumentService } from './document-service.js';\n"),
     [{
-      rule: 'tool-runtime-readonly-boundary',
+      rule: 'tool-runtime-no-write-service',
       file: 'src/core/tool-runtime.js',
-      message: 'M5.2 Batch B 只读 Runtime/Handler 不得接入写服务、Provider 或 Agent Loop。',
+      message: 'ToolRuntime 不得直接接入写服务、Provider 或 Agent Loop；写操作只能经 Handler。',
     }],
-    '只读 Runtime 不能接入 Provider / 写服务',
+    'ToolRuntime 不能接入 Provider / 写服务',
+  );
+
+  assert.deepEqual(
+    lintSource('src/core/tool-handlers/workspace.js', "import { createEditService } from '../edit-service.js';\n"),
+    [{
+      rule: 'tool-handlers-readonly-boundary',
+      file: 'src/core/tool-handlers/workspace.js',
+      message: '只读 Handler 不得接入写服务、Provider 或 Agent Loop。',
+    }],
+    '只读 Handler 不能接入 Provider / 写服务',
+  );
+
+  assert.deepEqual(
+    lintSource('src/core/tool-handlers/document.js', "import { createProvider } from '../provider.js';\n"),
+    [{
+      rule: 'provider-only-router',
+      file: 'src/core/tool-handlers/document.js',
+      message: 'Provider 只能经由 ModelRouter（或组合根 server/cli）接入。',
+    }, {
+      rule: 'document-handler-boundary',
+      file: 'src/core/tool-handlers/document.js',
+      message: 'Document Handler 只能调用 EditService/DocumentService，不得接入 Provider 或 Agent Loop。',
+    }],
+    'Document Handler 不能接入 Provider / Agent Loop',
+  );
+  assert.deepEqual(
+    lintSource('src/core/tool-handlers/document.js', "import { createEditService } from '../edit-service.js';\n"),
+    [],
+    'Document Handler 可以调用 EditService',
   );
 
   assert.deepEqual(
