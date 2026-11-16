@@ -155,6 +155,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(c30.includes(s), `C3.0 并发恢复报告缺少「${s}」`);
   }
+  const cap = read('docs/CAPABILITY_MODULE_ARCHITECTURE.md');
+  for (const s of [
+    'Capability Registry', 'CapabilityDescriptor', 'ModuleManifest',
+    'Browser Module', 'Video Module', 'CAP-14', 'authority=data', '未实施',
+  ]) {
+    assert.ok(cap.includes(s), `能力模块架构缺少「${s}」`);
+  }
   const c3 = read('docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md');
   for (const s of [
     'FileIdentity', 'TOCTOU', 'FILE_IDENTITY_CHANGED', 'C3-P1', 'C3-14',
@@ -531,7 +538,7 @@ test('PRD 不再保留“没人覆盖读问做”的过期判断', () => {
 
 test('验收计划覆盖所有需求域，ID 唯一', () => {
   const plan = read('docs/ACCEPTANCE_TESTS.md');
-  const ids = [...plan.matchAll(/^\|\s*((?:ARCH|CORE|MEM|CONC|CLAR|AGT|EVO|VER|SEC|SYNC|UX|STATE|TOOL|PROV|OUTBOX|CTX|ROUTE|DBW|LOOP|HO|OWN|VIEW|EXEC|DOCK|COL|COMM|KB|C3)-\d{2})\s*\|/gm)]
+  const ids = [...plan.matchAll(/^\|\s*((?:ARCH|CORE|MEM|CONC|CLAR|AGT|EVO|VER|SEC|SYNC|UX|STATE|TOOL|PROV|OUTBOX|CTX|ROUTE|DBW|LOOP|HO|OWN|VIEW|EXEC|DOCK|COL|COMM|KB|C3|CAP)-\d{2})\s*\|/gm)]
     .map((m) => m[1]);
   assert.ok(ids.length >= 100, `验收用例过少：${ids.length}`);
 
@@ -543,7 +550,7 @@ test('验收计划覆盖所有需求域，ID 唯一', () => {
   }
   assert.deepEqual(dup, [], `重复的用例 ID：${dup.join(', ')}`);
 
-  for (const prefix of ['ARCH', 'CORE', 'MEM', 'CONC', 'CLAR', 'AGT', 'EVO', 'VER', 'SEC', 'SYNC', 'UX', 'STATE', 'TOOL', 'PROV', 'OUTBOX', 'CTX', 'ROUTE', 'DBW', 'LOOP', 'HO', 'OWN', 'VIEW', 'EXEC', 'DOCK', 'COL', 'COMM', 'KB', 'C3']) {
+  for (const prefix of ['ARCH', 'CORE', 'MEM', 'CONC', 'CLAR', 'AGT', 'EVO', 'VER', 'SEC', 'SYNC', 'UX', 'STATE', 'TOOL', 'PROV', 'OUTBOX', 'CTX', 'ROUTE', 'DBW', 'LOOP', 'HO', 'OWN', 'VIEW', 'EXEC', 'DOCK', 'COL', 'COMM', 'KB', 'C3', 'CAP']) {
     assert.ok(ids.some((id) => id.startsWith(prefix + '-')), `缺少 ${prefix} 域用例`);
   }
 });
