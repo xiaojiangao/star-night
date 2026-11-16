@@ -1215,6 +1215,57 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // M5.3-B B2.1: durable waiting_approval facts and process identity.
+    // project_execution_controls is schema-only here; Kill Switch logic is B4.
+    version: 42,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'process_instance_id', 'TEXT');
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS agent_run_waits (
+          id                  TEXT PRIMARY KEY,
+          project_id          TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          run_id              TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+          status              TEXT NOT NULL CHECK(status IN ('pending','approved','denied','canceled','expired')),
+          tool                TEXT NOT NULL,
+          tool_version        TEXT,
+          model_call_id       TEXT NOT NULL,
+          args_hash           TEXT NOT NULL,
+          approval_kind       TEXT NOT NULL CHECK(approval_kind IN ('apply','save')),
+          proposal_id         TEXT,
+          transaction_id      TEXT,
+          review_acceptance_id TEXT,
+          approval_id         TEXT,
+          identity            TEXT NOT NULL,
+          device_id           TEXT,
+          conversation_json   TEXT NOT NULL,
+          counters_json       TEXT NOT NULL,
+          control_generation  INTEGER NOT NULL DEFAULT 0,
+          created_at          INTEGER NOT NULL,
+          expires_at          INTEGER NOT NULL,
+          resolved_at         INTEGER,
+          resolution          TEXT,
+          resolved_by         TEXT,
+          error               TEXT,
+          process_instance_id TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_run_waits_pending
+          ON agent_run_waits(run_id)
+          WHERE status = 'pending';
+        CREATE INDEX IF NOT EXISTS idx_agent_run_waits_project_status
+          ON agent_run_waits(project_id, status, created_at);
+
+        CREATE TABLE IF NOT EXISTS project_execution_controls (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          blocked    INTEGER NOT NULL DEFAULT 0 CHECK(blocked IN (0,1)),
+          reason     TEXT,
+          generation INTEGER NOT NULL DEFAULT 0,
+          changed_at INTEGER NOT NULL,
+          changed_by TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

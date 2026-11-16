@@ -84,6 +84,7 @@
     "test:document-open": "node --no-warnings --test tests/document-open.test.mjs",
     "test:document-propose": "node --no-warnings --test tests/document-propose.test.mjs",
     "test:document-b1": "node --no-warnings --test tests/document-b1-integration.test.mjs",
+    "test:agent-wait": "node --no-warnings --test tests/agent-run-wait.test.mjs",
     "test:approval": "node --no-warnings --test tests/approval-service.test.mjs tests/approval-transaction.test.mjs",
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",

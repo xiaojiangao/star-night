@@ -13,7 +13,8 @@ const TRANSITIONS = {
     interrupted: ['running'],
   },
   agent_run: {
-    running: ['done', 'partial', 'failed', 'canceled'],
+    running: ['done', 'partial', 'failed', 'canceled', 'waiting_approval'],
+    waiting_approval: ['running', 'failed', 'canceled', 'expired'],
   },
   job: {
     queued: ['running', 'paused', 'cancelled'],

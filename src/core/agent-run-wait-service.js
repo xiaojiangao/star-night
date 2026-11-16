@@ -1,0 +1,359 @@
+import { randomUUID } from 'node:crypto';
+
+import { assertTransition } from './state-machine.js';
+import { runInTransaction } from './transaction.js';
+
+const WAIT_STATUSES = new Set(['pending', 'approved', 'denied', 'canceled', 'expired']);
+const APPROVAL_KINDS = new Set(['apply', 'save']);
+const RESOLUTIONS = new Set(['approved', 'denied', 'canceled', 'expired']);
+const DEFAULT_TTL_MS = 10 * 60 * 1000;
+const MAX_TTL_MS = 24 * 60 * 60 * 1000;
+
+export class AgentRunWaitError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'AgentRunWaitError';
+    this.code = code;
+    Object.assign(this, details);
+  }
+}
+
+function fail(code, message, details = {}) {
+  throw new AgentRunWaitError(code, message, details);
+}
+
+function requiredString(value, label) {
+  if (typeof value !== 'string' || !value.trim()) {
+    fail('WAIT_ARGUMENT_INVALID', `${label} 必须是非空字符串。`, { field: label });
+  }
+  return value;
+}
+
+function optionalString(value, label) {
+  if (value != null && (typeof value !== 'string' || !value.trim())) {
+    fail('WAIT_ARGUMENT_INVALID', `${label} 必须是非空字符串或 null。`, { field: label });
+  }
+  return value == null ? null : value;
+}
+
+function plainObject(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    fail('WAIT_ARGUMENT_INVALID', `${label} 必须是对象。`, { field: label });
+  }
+  return value;
+}
+
+function assertNoToken(value, path = 'checkpoint') {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'approvalToken' || key === 'approval_token') {
+      fail('WAIT_TOKEN_PERSISTED', `Checkpoint 不能包含 Approval token：${path}.${key}`);
+    }
+    assertNoToken(child, `${path}.${key}`);
+  }
+}
+
+function parseJson(value, fallback) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+export class AgentRunWaitService {
+  constructor({
+    db,
+    projectId,
+    now = () => Date.now(),
+    idFactory = () => randomUUID(),
+    maxCheckpointBytes = 1024 * 1024,
+  }) {
+    if (!db) throw new Error('AgentRunWaitService 需要数据库连接。');
+    if (!projectId) throw new Error('AgentRunWaitService 需要 projectId。');
+    this.db = db;
+    this.projectId = projectId;
+    this.now = now;
+    this.idFactory = idFactory;
+    this.maxCheckpointBytes = Math.max(1, Number(maxCheckpointBytes) || 1);
+  }
+
+  createPending({
+    runId,
+    tool,
+    toolVersion = null,
+    modelCallId,
+    argsHash,
+    approval,
+    conversation,
+    counters,
+    identity,
+    deviceId = null,
+    processInstanceId,
+    ttlMs = DEFAULT_TTL_MS,
+    controlGeneration = 0,
+  } = {}) {
+    requiredString(runId, 'runId');
+    requiredString(tool, 'tool');
+    requiredString(modelCallId, 'modelCallId');
+    requiredString(argsHash, 'argsHash');
+    requiredString(identity, 'identity');
+    requiredString(processInstanceId, 'processInstanceId');
+    optionalString(toolVersion, 'toolVersion');
+    optionalString(deviceId, 'deviceId');
+    if (!approval || typeof approval !== 'object' || Array.isArray(approval)) {
+      fail('WAIT_ARGUMENT_INVALID', 'approval 必须是对象。', { field: 'approval' });
+    }
+    if (!APPROVAL_KINDS.has(approval.kind)) {
+      fail('WAIT_APPROVAL_KIND', 'approval.kind 必须是 apply 或 save。');
+    }
+    if (approval.kind === 'apply') requiredString(approval.proposalId, 'approval.proposalId');
+    if (approval.kind === 'save') requiredString(approval.transactionId, 'approval.transactionId');
+    plainObject(conversation, 'conversation');
+    plainObject(counters, 'counters');
+    assertNoToken(conversation);
+    assertNoToken(counters);
+
+    if (!Number.isInteger(ttlMs) || ttlMs <= 0 || ttlMs > MAX_TTL_MS) {
+      fail('WAIT_TTL_INVALID', `ttlMs 必须在 1..${MAX_TTL_MS} 之间。`);
+    }
+    if (!Number.isInteger(controlGeneration) || controlGeneration < 0) {
+      fail('WAIT_ARGUMENT_INVALID', 'controlGeneration 必须是非负整数。');
+    }
+
+    const conversationJson = JSON.stringify(conversation);
+    const countersJson = JSON.stringify(counters);
+    const bytes = Buffer.byteLength(conversationJson, 'utf8')
+      + Buffer.byteLength(countersJson, 'utf8');
+    if (bytes > this.maxCheckpointBytes) {
+      fail('WAIT_CHECKPOINT_TOO_LARGE', `Checkpoint ${bytes} 字节，超过上限 ${this.maxCheckpointBytes}。`);
+    }
+
+    const id = this.idFactory();
+    const createdAt = this.now();
+    const expiresAt = createdAt + ttlMs;
+
+    const result = runInTransaction(this.db, () => {
+      const existing = this.db.prepare(`
+        SELECT id FROM agent_run_waits
+        WHERE project_id = ? AND run_id = ? AND status = 'pending'
+      `).get(this.projectId, runId);
+      if (existing) {
+        fail('WAIT_ALREADY_PENDING', '该 Run 已有 pending Wait。', {
+          waitId: existing.id,
+        });
+      }
+      assertTransition('agent_run', 'running', 'waiting_approval');
+      const updated = this.db.prepare(`
+        UPDATE agent_runs
+        SET status = 'waiting_approval',
+            used = ?,
+            process_instance_id = ?
+        WHERE id = ? AND project_id = ? AND status = 'running'
+      `).run(countersJson, processInstanceId, runId, this.projectId);
+      if (Number(updated.changes) !== 1) {
+        fail('WAIT_RUN_STATE', 'Run 不在 running 状态，不能进入 waiting_approval。');
+      }
+      this.db.prepare(`
+        INSERT INTO agent_run_waits
+          (id, project_id, run_id, status, tool, tool_version, model_call_id,
+           args_hash, approval_kind, proposal_id, transaction_id,
+           review_acceptance_id, approval_id, identity, device_id,
+           conversation_json, counters_json, control_generation,
+           created_at, expires_at, resolved_at, resolution, resolved_by, error,
+           process_instance_id)
+        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)
+      `).run(
+        id,
+        this.projectId,
+        runId,
+        tool,
+        toolVersion,
+        modelCallId,
+        argsHash,
+        approval.kind,
+        approval.proposalId ?? null,
+        approval.transactionId ?? null,
+        approval.reviewAcceptanceId ?? null,
+        identity,
+        deviceId,
+        conversationJson,
+        countersJson,
+        controlGeneration,
+        createdAt,
+        expiresAt,
+        processInstanceId,
+      );
+      return this.get(id);
+    });
+    return result;
+  }
+
+  get(waitId) {
+    requiredString(waitId, 'waitId');
+    const row = this.db.prepare(`
+      SELECT * FROM agent_run_waits WHERE id = ? AND project_id = ?
+    `).get(waitId, this.projectId);
+    if (!row) fail('WAIT_NOT_FOUND', 'Wait 不存在。');
+    return this._view(row);
+  }
+
+  getPendingForRun(runId) {
+    requiredString(runId, 'runId');
+    const row = this.db.prepare(`
+      SELECT * FROM agent_run_waits
+      WHERE project_id = ? AND run_id = ? AND status = 'pending'
+      ORDER BY created_at DESC, rowid DESC
+      LIMIT 1
+    `).get(this.projectId, runId);
+    return row ? this._view(row) : null;
+  }
+
+  listForRun(runId) {
+    requiredString(runId, 'runId');
+    return this.db.prepare(`
+      SELECT * FROM agent_run_waits
+      WHERE project_id = ? AND run_id = ?
+      ORDER BY created_at ASC, rowid ASC
+    `).all(this.projectId, runId).map((row) => this._view(row));
+  }
+
+  listPending(limit = 50) {
+    return this.db.prepare(`
+      SELECT * FROM agent_run_waits
+      WHERE project_id = ? AND status = 'pending'
+      ORDER BY created_at ASC, rowid ASC
+      LIMIT ?
+    `).all(this.projectId, limit).map((row) => this._view(row));
+  }
+
+  resolve({
+    waitId,
+    resolution,
+    approvalId = null,
+    resolvedBy = 'host',
+    error = null,
+    controlGeneration = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(resolvedBy, 'resolvedBy');
+    if (!RESOLUTIONS.has(resolution)) {
+      fail('WAIT_RESOLUTION_INVALID', 'resolution 必须是 approved/denied/canceled/expired。');
+    }
+    optionalString(approvalId, 'approvalId');
+    optionalString(error, 'error');
+    const targetRunStatus = {
+      approved: 'running',
+      denied: 'running',
+      canceled: 'canceled',
+      expired: 'expired',
+    }[resolution];
+
+    return runInTransaction(this.db, () => {
+      const row = this.db.prepare(`
+        SELECT * FROM agent_run_waits WHERE id = ? AND project_id = ?
+      `).get(waitId, this.projectId);
+      if (!row) fail('WAIT_NOT_FOUND', 'Wait 不存在。');
+      if (row.status !== 'pending') {
+        fail('WAIT_NOT_PENDING', `Wait 状态是 ${row.status}，不能再次结算。`);
+      }
+      if (controlGeneration != null
+        && Number(controlGeneration) !== Number(row.control_generation)) {
+        fail('WAIT_GENERATION_MISMATCH', 'Wait generation 已变化。');
+      }
+      assertTransition('agent_run', 'waiting_approval', targetRunStatus);
+      const at = this.now();
+      const updated = this.db.prepare(`
+        UPDATE agent_run_waits
+        SET status = ?, resolved_at = ?, resolution = ?, resolved_by = ?,
+            approval_id = COALESCE(?, approval_id),
+            error = ?
+        WHERE id = ? AND project_id = ? AND status = 'pending'
+      `).run(
+        resolution,
+        at,
+        resolution,
+        resolvedBy,
+        approvalId,
+        error,
+        waitId,
+        this.projectId,
+      );
+      if (Number(updated.changes) !== 1) {
+        fail('WAIT_RESOLVE_FAILED', 'Wait 结算失败。');
+      }
+      const run = this.db.prepare(`
+        UPDATE agent_runs
+        SET status = ?, finished_at = ?
+        WHERE id = ? AND project_id = ? AND status = 'waiting_approval'
+      `).run(
+        targetRunStatus,
+        targetRunStatus === 'running' ? null : at,
+        row.run_id,
+        this.projectId,
+      );
+      if (Number(run.changes) !== 1) {
+        fail('WAIT_RUN_STATE', 'Run 不在 waiting_approval 状态。');
+      }
+      return this.get(waitId);
+    });
+  }
+
+  expireDue({ now = this.now() } = {}) {
+    const rows = this.db.prepare(`
+      SELECT id FROM agent_run_waits
+      WHERE project_id = ? AND status = 'pending' AND expires_at <= ?
+      ORDER BY expires_at ASC
+    `).all(this.projectId, now);
+    const errors = [];
+    let expired = 0;
+    for (const row of rows) {
+      try {
+        this.resolve({
+          waitId: row.id,
+          resolution: 'expired',
+          resolvedBy: 'system',
+          error: 'WAIT_EXPIRED',
+        });
+        expired += 1;
+      } catch (error) {
+        errors.push({ waitId: row.id, code: error.code ?? 'WAIT_EXPIRE_FAILED', message: error.message });
+      }
+    }
+    return { expired, errors };
+  }
+
+  _view(row) {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      runId: row.run_id,
+      status: row.status,
+      tool: row.tool,
+      toolVersion: row.tool_version ?? null,
+      modelCallId: row.model_call_id,
+      argsHash: row.args_hash,
+      approvalKind: row.approval_kind,
+      proposalId: row.proposal_id ?? null,
+      transactionId: row.transaction_id ?? null,
+      reviewAcceptanceId: row.review_acceptance_id ?? null,
+      approvalId: row.approval_id ?? null,
+      identity: row.identity,
+      deviceId: row.device_id ?? null,
+      conversation: parseJson(row.conversation_json, null),
+      counters: parseJson(row.counters_json, null),
+      controlGeneration: Number(row.control_generation ?? 0),
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      resolvedAt: row.resolved_at ?? null,
+      resolution: row.resolution ?? null,
+      resolvedBy: row.resolved_by ?? null,
+      error: row.error ?? null,
+      processInstanceId: row.process_instance_id,
+    };
+  }
+}
+
+export function createAgentRunWaitService(options) {
+  return new AgentRunWaitService(options);
+}

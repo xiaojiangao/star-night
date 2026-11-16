@@ -102,8 +102,20 @@ const RULES = [
   {
     name: 'state-authority-agent-runs',
     pattern: /UPDATE\s+agent_runs\b/i,
-    allow: ['src/core/agent-runtime.js', 'src/core/db.js', 'src/core/resume-service.js', 'src/core/multi-agent.js'],
-    message: 'Agent Run 状态只能由 agent-runtime.js（或启动恢复 / 续跑）转换。',
+    allow: [
+      'src/core/agent-runtime.js',
+      'src/core/db.js',
+      'src/core/resume-service.js',
+      'src/core/multi-agent.js',
+      'src/core/agent-run-wait-service.js',
+    ],
+    message: 'Agent Run 状态只能由 AgentRuntime / Wait 服务（或启动恢复 / 续跑）转换。',
+  },
+  {
+    name: 'write-authority-agent-run-waits',
+    pattern: /(?:INSERT\s+INTO|UPDATE)\s+agent_run_waits\b/i,
+    allow: ['src/core/agent-run-wait-service.js'],
+    message: 'AgentRun Wait 只能由 AgentRunWaitService 写入。',
   },
   {
     name: 'state-authority-jobs',
