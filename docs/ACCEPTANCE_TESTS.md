@@ -428,29 +428,34 @@
 
 #### 2.20.1 C3.1 文件身份与安全替换（范围冻结，未实施）
 
-> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`（v2）。C3.0 已完成；C3.1 范围与验收标准已冻结，代码未开始。
-> 关键原则：回读 Hash 只能证明“最终内容是我们写的”，不能证明“过程中没有覆盖外部写入”。
+> 设计见 `docs/M5_BATCH_C3_FILE_IDENTITY_DESIGN.md`（v3）。C3.0 已完成；C3.1 代码未开始。
+> 原则：回读 Hash 只能证明“最终内容是我们写的”；不能证明“过程中没有覆盖外部写入”。
+> 所有放置使用 no-replace link；`displaced` 已存在时不得覆盖。
 
 | ID | 需求 | 验收标准 | 层 | 状态 |
 |---|---|---|---|---|
-| C3-01 | 正常保存 | Version + Receipt；记录 base/displaced/result 身份；备份来自已验证句柄 | L3 | 🧪 |
+| C3-01 | 正常保存 | Version + Receipt；base/displaced/result 完整；备份来自已验证句柄 | L3 | 🧪 |
 | C3-02 | 同路径不同文件 | 身份不同、内容相同 → `FILE_IDENTITY_CHANGED`；不消费 Approval | L3 | 🧪 |
 | C3-03 | 外部修改 | 身份相同、内容被改 → `EXTERNAL_CHANGE`；原文件保留 | L3 | 🧪 |
 | C3-04 | 审批后替换 | Save Intent 前文件被替换 → Approval 失效 | L3 | 🧪 |
-| C3-05 | 校验后/rename-away 前外部写入 | 外部内容进入 displaced 并被识别；不报成功；外部内容不丢失 | L3/L5 | 🧪 |
-| C3-06 | rename-away 后/link 前外部创建 | `link` EEXIST；外部文件保留；不覆盖 | L3/L5 | 🧪 |
-| C3-07 | rename-away 后崩溃 | target 缺失、displaced 完整；`recovery_required`，不伪造成功 | L3/L5 | 🧪 |
-| C3-08 | link 后/Receipt 前崩溃 | target 完整；恢复核对 Receipt/Version，不重复写 | L3/L5 | 🧪 |
-| C3-09 | 备份不一致 | 备份 Hash/长度与句柄记录不符 → 中止，不消费 Approval | L3 | 🧪 |
-| C3-10 | rename 失败 | EBUSY/EACCES 重试后失败；原文件不变 | L3 | 🧪 |
-| C3-11 | 只读文件 | 明确失败；不自动改属性 | L3 | 🧪 |
-| C3-12 | 符号链接 / junction | 指向工作区外 → 拒绝 | L3 | 🧪 |
-| C3-13 | 文件系统不支持身份 | UI/Receipt/Audit 标注 `hash-only`；不声称身份校验 | L3 | 🧪 |
-| C3-14 | 双进程同时 Save | 一个成功；另一个冲突；外部内容保留；不产生两个成功 Receipt | L3/L5 | 🧪 |
-| C3-15 | displaced 身份不符 | 识别外部写入；恢复/冲突；不继续 | L3 | 🧪 |
-| C3-16 | Receipt 完整性 | 含 base/displaced/result 与 `identity_support` | L3 | 🧪 |
-| C3-17 | 审计完整性 | 记录三身份、能力等级、拒绝原因 | L3 | 🧪 |
-| C3-18 | Windows 矩阵 | 占用/只读/长路径/junction/SMB 逐项符合设计 §8 | L3 | 🧪 |
+| C3-05 | 校验后/link-away 前外部写入 | 确定性屏障覆盖“同对象内容变化”与“路径对象替换”；外部内容进入 displaced 并被识别；不报成功 | L3/L5 | 🧪 |
+| C3-06 | link-away 后/link(temp) 前外部创建 | EEXIST；外部文件身份与内容保留；不覆盖 | L3/L5 | 🧪 |
+| C3-07a | link-away 后进程崩溃 | target 缺失、displaced 完整；`recovery_required` | L3/L5 | 🧪 |
+| C3-07b | 断电/OS 崩溃边界 | 只记录平台限制；Windows 不承诺目录项持久化 | L5 | 🧪 |
+| C3-08 | link(temp) 后/Receipt 前崩溃 | target 完整；恢复不重复替换、不重复 Receipt | L3/L5 | 🧪 |
+| C3-09 | 备份不一致 | Hash/长度不符，或采集期间 fstat 变化 → 中止，不消费 Approval | L3 | 🧪 |
+| C3-10 | unlink/link 失败 | EBUSY/EACCES 重试后失败；原文件不变 | L3 | 🧪 |
+| C3-11 | 只读 / ACL 拒绝 | 明确失败；区分只读与 ACL；不改属性 | L3 | 🧪 |
+| C3-12 | 符号链接 / junction | 打开前后都检查；指向工作区外拒绝 | L3 | 🧪 |
+| C3-13 | hash-only | UI/Receipt/Audit 标注；需显式风险确认；不声称身份校验 | L3 | 🧪 |
+| C3-14 | 双进程同时 Save | 一个成功；另一个冲突；冲突方不能覆盖成功方 | L3/L5 | 🧪 |
+| C3-15 | displaced 身份不符 | 识别外部写入；可恢复；不继续 | L3 | 🧪 |
+| C3-16 | Receipt 完整性 | 含三身份、scheme、identity_support | L3 | 🧪 |
+| C3-17 | 审计完整性 | 记录三身份、能力、拒绝原因 | L3 | 🧪 |
+| C3-18 | Windows 矩阵 | 占用/只读/ACL/长路径/junction/SMB/ADS 逐项符合设计 §8 | L3 | 🧪 |
+| C3-19 | displaced 路径冲突 | 预先存在或并发创建 → link EEXIST；已有 displaced 不被覆盖或删除 | L3 | 🧪 |
+| C3-20 | hash-only 且无硬链接 | `UNSUPPORTED_REPLACE`；拒绝保存，不降级覆盖 | L3 | 🧪 |
+| C3-21 | preflight 失败 | Approval 未消费；无文件副作用 | L3 | 🧪 |
 
 #### 2.20.2 独立能力模块（设计，未实施）
 
