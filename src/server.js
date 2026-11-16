@@ -28,10 +28,12 @@ import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
+import { createApprovalIssuer } from './core/approval-issuer.js';
 import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
 import { createHostIdentity } from './core/host-identity.js';
+import { createRecoveryService } from './core/recovery-service.js';
 import { runInTransaction } from './core/transaction.js';
 import {
   ReviewAcceptanceError,
@@ -800,7 +802,12 @@ async function handleIndex(url, req, res, context) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
   const projectId = project.projectId;
-  projects.release(project);
+  try {
+    // C2.4: opening a project first reconciles unfinished Apply/Save intents.
+    runRecovery(root, project);
+  } finally {
+    projects.release(project);
+  }
   ensureWatcher(context, root, projectId);
   const job = startIndexJob(root, projectId);
   return sendJson(res, 202, { job: publicJob(job) });
@@ -2771,6 +2778,27 @@ function handleTrace(url, res) {
 }
 
 function editErrorToHttp(err) {
+  if (err?.name === 'ExecutionApprovalError') {
+    const map = {
+      APPROVAL_NOT_FOUND: 404,
+      APPROVAL_ARGUMENT_INVALID: 400,
+      APPROVAL_TOKEN: 403,
+      APPROVAL_IDENTITY: 403,
+      APPROVAL_DEVICE: 409,
+      APPROVAL_KIND: 409,
+      APPROVAL_BINDING: 409,
+      APPROVAL_STALE: 409,
+      APPROVAL_USED: 409,
+      APPROVAL_REVOKED: 410,
+      APPROVAL_EXPIRED: 410,
+      TRANSACTION_NOT_FOUND: 404,
+      TRANSACTION_NOT_VERIFIED: 409,
+      TRANSACTION_ALREADY_SAVED: 409,
+      NO_ACCEPTED_OPERATIONS: 409,
+      PROPOSAL_STATE: 409,
+    };
+    return new HttpError(map[err.code] ?? 422, err.message);
+  }
   if (err instanceof ReviewAcceptanceError) {
     const map = {
       PROPOSAL_NOT_FOUND: 404,
@@ -2815,6 +2843,8 @@ function editErrorToHttp(err) {
     UNSUPPORTED_FORMAT: 422,
     TRANSACTION_NOT_VERIFIED: 409,
     TRANSACTION_STATE: 409,
+    WORKING_MISSING: 409,
+    WORKING_CHANGED: 409,
     IDEMPOTENCY_CONFLICT: 409,
   };
   return new HttpError(map[err.code] ?? 422, err.message);
@@ -2826,6 +2856,63 @@ function editServiceFor(root, project) {
     projectId: project.projectId,
     root,
   });
+}
+
+/**
+ * C2.4/API convergence: the production Apply/Save path. The service is wired
+ * to the durable approval ledger and ToolGateway, so legacy unapproved
+ * execution helpers are not reachable from HTTP.
+ */
+function protectedEditServiceFor(root, project) {
+  const edit = createEditService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
+  const reviews = createReviewAcceptanceService({
+    db: project.db,
+    projectId: project.projectId,
+    editService: edit,
+  });
+  const approvals = createApprovalIssuer({
+    db: project.db,
+    projectId: project.projectId,
+    reviewAcceptanceService: reviews,
+  });
+  const gateway = createToolGateway({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+    allowedTools: [],
+  });
+  edit.approvalService = approvals.service;
+  edit.toolGateway = gateway;
+  return { edit, reviews, approvals, gateway };
+}
+
+function runRecovery(root, project) {
+  const { edit, gateway } = protectedEditServiceFor(root, project);
+  return createRecoveryService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+    editService: edit,
+    toolGateway: gateway,
+  }).recover();
+}
+
+async function handleRecoveryRun(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const result = await project.writes.interactive(() => runRecovery(root, project));
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
 }
 
 async function handleProposalGenerate(url, req, res) {
@@ -2968,16 +3055,60 @@ async function handleProposalReview(url, req, res, context) {
 async function handleProposalApply(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const approvalId = String(body.approvalId ?? '');
+  const approvalToken = String(body.approvalToken ?? '');
+  if (!approvalId || !approvalToken) {
+    throw new HttpError(428, 'Apply 需要有效的 Apply Approval。');
+  }
   const project = projects.acquire(root);
   try {
     const result = await project.writes.interactive(
-      () => editServiceFor(root, project).apply(body.proposalId, {
+      () => protectedEditServiceFor(root, project).edit.applyWithApproval(body.proposalId, {
+        approvalId,
+        token: approvalToken,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
         idempotencyKey: body.idempotencyKey ?? null,
         // C1: appliedBy is host metadata, not caller-supplied input.
         appliedBy: context.hostIdentity.identity,
       }),
     );
     return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleProposalApplyApproval(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const proposalId = String(body.proposalId ?? '');
+  if (!proposalId) throw new HttpError(400, '缺少 proposalId。');
+  const project = projects.acquire(root);
+  try {
+    const outcome = await project.writes.interactive(() => runInTransaction(project.db, () => {
+      const { reviews, approvals } = protectedEditServiceFor(root, project);
+      const acceptance = reviews.capture({
+        proposalId,
+        reviewerIdentity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+      const approval = approvals.issueApplyApproval({
+        proposalId,
+        acceptanceId: acceptance.id,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+      return {
+        acceptanceId: acceptance.id,
+        approvalId: approval.id,
+        approvalToken: approval.token,
+        expiresAt: approval.expiresAt,
+      };
+    }));
+    return sendJson(res, 200, { root, ...outcome });
   } catch (err) {
     throw editErrorToHttp(err);
   } finally {
@@ -3015,15 +3146,54 @@ async function handleEditVerify(url, req, res) {
   }
 }
 
-async function handleEditSave(url, req, res) {
+async function handleEditSave(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const approvalId = String(body.approvalId ?? '');
+  const approvalToken = String(body.approvalToken ?? '');
+  if (!approvalId || !approvalToken) {
+    throw new HttpError(428, 'Save 需要有效的 Save Approval。');
+  }
   const project = projects.acquire(root);
   try {
     const result = await project.writes.interactive(
-      () => editServiceFor(root, project).save(body.transactionId, { sessionId: body.sessionId || null }),
+      () => protectedEditServiceFor(root, project).edit.saveWithApproval(body.transactionId, {
+        approvalId,
+        token: approvalToken,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+        sessionId: body.sessionId || null,
+      }),
     );
     return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    throw editErrorToHttp(err);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleEditSaveApproval(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const transactionId = String(body.transactionId ?? '');
+  if (!transactionId) throw new HttpError(400, '缺少 transactionId。');
+  const project = projects.acquire(root);
+  try {
+    const approval = await project.writes.interactive(() => runInTransaction(project.db, () => {
+      const { approvals } = protectedEditServiceFor(root, project);
+      return approvals.issueSaveApproval({
+        transactionId,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+    }));
+    return sendJson(res, 200, {
+      root,
+      approvalId: approval.id,
+      approvalToken: approval.token,
+      expiresAt: approval.expiresAt,
+    });
   } catch (err) {
     throw editErrorToHttp(err);
   } finally {
@@ -3470,6 +3640,9 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/export/markdown') {
     return handleExportMarkdown(url, res);
   }
+  if (req.method === 'POST' && url.pathname === '/api/recovery/run') {
+    return handleRecoveryRun(url, req, res);
+  }
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
   }
@@ -3545,6 +3718,9 @@ async function route(req, res, context) {
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals/apply') {
     return handleProposalApply(url, req, res, context);
   }
+  if (req.method === 'POST' && url.pathname === '/api/documents/proposals/apply-approval') {
+    return handleProposalApplyApproval(url, req, res, context);
+  }
   if (req.method === 'GET' && url.pathname === '/api/documents/edit-transactions') {
     return handleEditTransactionGet(url, res);
   }
@@ -3552,7 +3728,10 @@ async function route(req, res, context) {
     return handleEditVerify(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/edit-transactions/save') {
-    return handleEditSave(url, req, res);
+    return handleEditSave(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/documents/edit-transactions/save-approval') {
+    return handleEditSaveApproval(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/open') {
     return handleDocumentOpen(url, req, res);

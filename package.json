@@ -80,6 +80,7 @@
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",
     "test:save-intent": "node --no-warnings --test tests/save-intent.test.mjs",
+    "test:recovery": "node --no-warnings --test tests/recovery-service.test.mjs",
     "test:m4": "node --no-warnings --test tests/m4-editor.test.mjs",
     "m4:ui": "node --no-warnings scripts/m4-ui-smoke.mjs",
     "test:files": "node --no-warnings --test tests/file-discovery.test.mjs tests/intent-router.test.mjs tests/file-intent-api.test.mjs tests/evidence-verification.test.mjs tests/router-002.test.mjs tests/router-004.test.mjs tests/router-005.test.mjs tests/router-006.test.mjs tests/router-007.test.mjs tests/project-history.test.mjs tests/conversation-flow.test.mjs",

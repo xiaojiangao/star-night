@@ -264,7 +264,7 @@ test('C1-04：Apply 与 Save 授权不能互相复用', () => {
       transactionId: 'not-a-transaction',
     }), 'APPROVAL_KIND');
 
-    const applied = edits.apply(proposal.proposalId);
+    const applied = edits.applyUnapproved(proposal.proposalId);
     edits.verify(applied.transaction.transactionId);
     const saveApproval = approvals.issueSave({
       transactionId: applied.transaction.transactionId,
@@ -280,7 +280,7 @@ test('C1-04：Apply 与 Save 授权不能互相复用', () => {
 
     const second = reviewedProposal();
     try {
-      const unverified = second.edits.apply(second.proposal.proposalId);
+      const unverified = second.edits.applyUnapproved(second.proposal.proposalId);
       assertApprovalCode(() => second.approvals.issueSave({
         transactionId: unverified.transaction.transactionId,
         identity: 'alice',
@@ -449,7 +449,7 @@ test('C1-06：proposalHash / acceptedOperationsHash / Save contentHash 绑定变
       acceptedOperationsHash: 'different',
     }), 'APPROVAL_STALE');
 
-    const applied = edits.apply(proposal.proposalId);
+    const applied = edits.applyUnapproved(proposal.proposalId);
     edits.verify(applied.transaction.transactionId);
     const saveApproval = approvals.issueSave({
       transactionId: applied.transaction.transactionId,

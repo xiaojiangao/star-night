@@ -961,9 +961,18 @@ export default function App() {
     setEditBusy(true);
     setEditError('');
     try {
-      const data = await api<any>('/api/documents/proposals/apply', {
+      const approval = await api<any>('/api/documents/proposals/apply-approval', {
         method: 'POST',
         body: JSON.stringify({ root, proposalId: editProposal.proposalId }),
+      });
+      const data = await api<any>('/api/documents/proposals/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          proposalId: editProposal.proposalId,
+          approvalId: approval.approvalId,
+          approvalToken: approval.approvalToken,
+        }),
       });
       setEditTransaction(data.transaction);
     } catch (err) {
@@ -995,11 +1004,20 @@ export default function App() {
     setEditBusy(true);
     setEditError('');
     try {
-      const data = await api<any>('/api/documents/edit-transactions/save', {
+      const approval = await api<any>('/api/documents/edit-transactions/save-approval', {
         method: 'POST',
         body: JSON.stringify({ root, transactionId: editTransaction.transactionId }),
       });
-      setEditTransaction(data);
+      const data = await api<any>('/api/documents/edit-transactions/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          transactionId: editTransaction.transactionId,
+          approvalId: approval.approvalId,
+          approvalToken: approval.approvalToken,
+        }),
+      });
+      setEditTransaction(data.transaction);
       const state = editorStates[activeTab];
       if (state?.session?.sessionId) {
         const read = await api<any>(

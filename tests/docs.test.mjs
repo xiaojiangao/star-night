@@ -140,6 +140,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(c23.includes(s), `C2.3 Save 报告缺少「${s}」`);
   }
+  const c24 = read('docs/M5_BATCH_C2_4_RECOVERY_REPORT.md');
+  for (const s of [
+    'applyWithApproval', 'saveWithApproval', 'applyUnapproved', 'saveUnapproved',
+    'approval-issuer', 'Recovery Service', 'recovery.transaction', 'recovery.run',
+  ]) {
+    assert.ok(c24.includes(s), `C2.4 Recovery 报告缺少「${s}」`);
+  }
 });
 
 test('Task Workspace 与 Agent Handoff 设计覆盖数据/协议/接手/阶段', () => {

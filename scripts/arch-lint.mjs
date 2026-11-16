@@ -54,7 +54,11 @@ const RULES = [
   {
     name: 'approval-issuer-boundary',
     pattern: /(?:createExecutionApprovalService|\.issueApply\s*\(|\.issueSave\s*\()/,
-    allow: ['src/core/execution-approval-service.js', 'scripts/arch-lint.mjs'],
+    allow: [
+      'src/core/execution-approval-service.js',
+      'src/core/approval-issuer.js',
+      'scripts/arch-lint.mjs',
+    ],
     message: 'Execution Approval 只能由受信宿主/审批组合根签发；Agent/Runtime 不得直接签发。',
   },
   {

@@ -686,7 +686,12 @@ export class EditService {
     }
   }
 
-  apply(proposalId, { idempotencyKey = null, appliedBy = 'user' } = {}) {
+  /**
+   * Test/legacy helper. Production HTTP paths must use applyWithApproval().
+   * The explicit name keeps unapproved execution greppable and prevents an
+   * accidental call from looking like the approved path.
+   */
+  applyUnapproved(proposalId, { idempotencyKey = null, appliedBy = 'user' } = {}) {
     const existing = this._existingTransaction(proposalId, idempotencyKey);
     if (existing) return this._existingApplyResult(existing);
 
@@ -1068,7 +1073,8 @@ export class EditService {
     };
   }
 
-  save(transactionId, { sessionId = null } = {}) {
+  /** Test/legacy helper. Production HTTP paths must use saveWithApproval(). */
+  saveUnapproved(transactionId, { sessionId = null } = {}) {
     const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
     if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
     if (row.status === 'saved') return { ...this._transactionView(row), idempotent: true };

@@ -110,7 +110,7 @@ test('proposal is immutable and partial review applies only accepted operations'
     });
     assert.equal(reviewed.operations.find((item) => item.id === b).reviewStatus, 'rejected');
 
-    const applied = edits.apply(proposal.proposalId);
+    const applied = edits.applyUnapproved(proposal.proposalId);
     assert.equal(applied.transaction.status, 'applied');
     assert.match(applied.content, /ALPHA\nbeta\nGAMMA/);
     assert.doesNotMatch(applied.content, /BETA/);
@@ -120,13 +120,13 @@ test('proposal is immutable and partial review applies only accepted operations'
     const verified = edits.verify(applied.transaction.transactionId);
     assert.equal(verified.status, 'verified');
     assert.equal(verified.ok, true);
-    const saved = edits.save(applied.transaction.transactionId);
+    const saved = edits.saveUnapproved(applied.transaction.transactionId);
     assert.equal(saved.status, 'saved');
     assert.ok(saved.savedVersionId);
     assert.equal(readFileSync(path.join(root, 'doc.txt'), 'utf8'), 'ALPHA\nbeta\nGAMMA\n');
     assert.equal(documents.read(opened.session.sessionId).content, 'ALPHA\nbeta\nGAMMA\n');
 
-    const repeated = edits.apply(proposal.proposalId);
+    const repeated = edits.applyUnapproved(proposal.proposalId);
     assert.equal(repeated.idempotent, true);
     assert.equal(repeated.transaction.transactionId, applied.transaction.transactionId);
   } finally {
@@ -168,7 +168,7 @@ test('stale base version and external changes cannot be applied', () => {
     });
     writeFileSync(path.join(root, 'doc.txt'), 'external\n');
     assert.throws(
-      () => edits.apply(proposal.proposalId),
+      () => edits.applyUnapproved(proposal.proposalId),
       (error) => error.code === 'EXTERNAL_CHANGE',
     );
     assert.equal(readFileSync(path.join(root, 'doc.txt'), 'utf8'), 'external\n');
@@ -190,12 +190,12 @@ test('verification is independent and format failures block save', () => {
     edits.review(invalid.proposalId, {
       decisions: [{ operationId: invalid.operations[0].id, decision: 'accept' }],
     });
-    const applied = edits.apply(invalid.proposalId);
+    const applied = edits.applyUnapproved(invalid.proposalId);
     const verification = edits.verify(applied.transaction.transactionId);
     assert.equal(verification.ok, false);
     assert.ok(verification.verification.checks.some((check) => check.check === 'json' && !check.ok));
     assert.throws(
-      () => edits.save(applied.transaction.transactionId),
+      () => edits.saveUnapproved(applied.transaction.transactionId),
       (error) => error.code === 'TRANSACTION_NOT_VERIFIED',
     );
     assert.equal(readFileSync(path.join(root, 'data.json'), 'utf8'), '{ "a": 1 }\n');
@@ -222,7 +222,7 @@ test('verification checks XML, CSV columns and JavaScript syntax independently',
       edits.review(proposal.proposalId, {
         decisions: [{ operationId: proposal.operations[0].id, decision: 'accept' }],
       });
-      const applied = edits.apply(proposal.proposalId);
+      const applied = edits.applyUnapproved(proposal.proposalId);
       const verified = edits.verify(applied.transaction.transactionId);
       assert.equal(verified.ok, false, item.file);
       assert.ok(
@@ -230,7 +230,7 @@ test('verification checks XML, CSV columns and JavaScript syntax independently',
         item.file,
       );
       assert.throws(
-        () => edits.save(applied.transaction.transactionId),
+        () => edits.saveUnapproved(applied.transaction.transactionId),
         (error) => error.code === 'TRANSACTION_NOT_VERIFIED',
       );
       assert.equal(readFileSync(path.join(root, item.file), 'utf8'), item.content);
@@ -252,7 +252,7 @@ test('recovery does not claim success without a transaction-bound receipt', () =
     edits.review(proposal.proposalId, {
       decisions: [{ operationId: proposal.operations[0].id, decision: 'accept' }],
     });
-    const applied = edits.apply(proposal.proposalId);
+    const applied = edits.applyUnapproved(proposal.proposalId);
     edits.verify(applied.transaction.transactionId);
     const transaction = edits.db.prepare('SELECT * FROM edit_transactions WHERE id = ?')
       .get(applied.transaction.transactionId);
@@ -299,12 +299,12 @@ test('expired evidence blocks verification and save', () => {
     });
     writeFileSync(path.join(root, 'evidence.txt'), 'evidence v2\n');
     documents.open({ relPath: 'evidence.txt' });
-    const applied = edits.apply(proposal.proposalId);
+    const applied = edits.applyUnapproved(proposal.proposalId);
     const verified = edits.verify(applied.transaction.transactionId);
     assert.equal(verified.ok, false);
     assert.equal(verified.verification.evidence.ok, false);
     assert.throws(
-      () => edits.save(applied.transaction.transactionId),
+      () => edits.saveUnapproved(applied.transaction.transactionId),
       (error) => error.code === 'TRANSACTION_NOT_VERIFIED',
     );
   } finally {
@@ -347,10 +347,22 @@ test('edit proposal API completes create/review/apply/verify/save', async () => 
       }),
     });
     assert.equal(reviewed.status, 200);
-    const appliedRes = await fetch(`${base}/api/documents/proposals/apply`, {
+    const applyApprovalRes = await fetch(`${base}/api/documents/proposals/apply-approval`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ root, proposalId: proposal.proposalId }),
+    });
+    assert.equal(applyApprovalRes.status, 200);
+    const applyApproval = await applyApprovalRes.json();
+    const appliedRes = await fetch(`${base}/api/documents/proposals/apply`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        root,
+        proposalId: proposal.proposalId,
+        approvalId: applyApproval.approvalId,
+        approvalToken: applyApproval.approvalToken,
+      }),
     });
     assert.equal(appliedRes.status, 200);
     const applied = await appliedRes.json();
@@ -361,10 +373,22 @@ test('edit proposal API completes create/review/apply/verify/save', async () => 
     });
     assert.equal(verifyRes.status, 200);
     assert.equal((await verifyRes.json()).ok, true);
-    const saveRes = await fetch(`${base}/api/documents/edit-transactions/save`, {
+    const saveApprovalRes = await fetch(`${base}/api/documents/edit-transactions/save-approval`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ root, transactionId: applied.transaction.transactionId }),
+    });
+    assert.equal(saveApprovalRes.status, 200);
+    const saveApproval = await saveApprovalRes.json();
+    const saveRes = await fetch(`${base}/api/documents/edit-transactions/save`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        root,
+        transactionId: applied.transaction.transactionId,
+        approvalId: saveApproval.approvalId,
+        approvalToken: saveApproval.approvalToken,
+      }),
     });
     assert.equal(saveRes.status, 200);
     assert.equal(readFileSync(path.join(root, 'api.txt'), 'utf8'), 'ALPHA\n');
