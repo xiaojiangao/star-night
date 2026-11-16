@@ -423,6 +423,145 @@ export class ExecutionApprovalService {
     });
   }
 
+  /**
+   * Non-consuming usability check: token hash, kind, identity/device, unused,
+   * unrevoked, unexpired. It must never set used_at.
+   */
+  assertUsable({
+    approvalId,
+    token,
+    kind,
+    identity,
+    deviceId = null,
+  } = {}) {
+    requiredString(approvalId, 'approvalId');
+    requiredString(token, 'token');
+    requiredString(identity, 'identity');
+    optionalDevice(deviceId);
+    if (!APPROVAL_KINDS.has(kind)) {
+      fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
+    }
+    const row = this._row(approvalId);
+    if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');
+    if (!tokenMatches(row.token_hash, token)) {
+      fail('APPROVAL_TOKEN', 'Approval token 不匹配。');
+    }
+    if (row.kind !== kind) fail('APPROVAL_KIND', 'Approval 不能被用于另一种操作。');
+    if (row.identity !== identity) fail('APPROVAL_IDENTITY', 'Approval 属于其他身份。');
+    if ((row.device_id ?? null) !== (deviceId ?? null)) {
+      fail('APPROVAL_DEVICE', 'Approval 属于其他设备。');
+    }
+    if (row.used_at != null) fail('APPROVAL_USED', 'Approval 已被使用。');
+    if (row.revoked_at != null) fail('APPROVAL_REVOKED', 'Approval 已被撤销。');
+    if (Number(row.expires_at) <= this.now()) fail('APPROVAL_EXPIRED', 'Approval 已过期。');
+    return this._view(row);
+  }
+
+  /**
+   * Non-consuming binding check: proposal/transaction/version/content/
+   * acceptance/identity binding. It must never set used_at or write audit.
+   */
+  assertBinding({
+    approvalId,
+    kind,
+    proposalId = null,
+    transactionId = null,
+    proposalHash = null,
+    acceptedOperationsHash = null,
+    expectedVersionId = null,
+    contentHash = null,
+  } = {}) {
+    requiredString(approvalId, 'approvalId');
+    if (!APPROVAL_KINDS.has(kind)) {
+      fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
+    }
+    const row = this._row(approvalId);
+    if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');
+    if (row.kind !== kind) fail('APPROVAL_KIND', 'Approval 不能被用于另一种操作。');
+
+    if (kind === 'apply') {
+      requiredString(proposalId, 'proposalId');
+      if (row.proposal_id !== proposalId) {
+        fail('APPROVAL_BINDING', 'Apply Approval 与 proposalId 不匹配。');
+      }
+      if (transactionId != null) {
+        fail('APPROVAL_BINDING', 'Apply Approval 不能绑定 transactionId。');
+      }
+      let current;
+      try {
+        current = this.reviewAcceptanceService.assertCurrent({
+          acceptanceId: row.review_acceptance_id,
+          proposalId,
+        });
+      } catch (error) {
+        if (error instanceof ReviewAcceptanceError) {
+          fail('APPROVAL_STALE', 'Review Acceptance 已失效。', {
+            acceptanceError: error.code,
+          });
+        }
+        throw error;
+      }
+      if (['applied', 'saved'].includes(current.proposal.status)) {
+        fail('APPROVAL_STALE', '提案已经应用或保存。');
+      }
+      const expectedHash = current.proposal.proposalHash;
+      if (row.proposal_hash !== expectedHash
+        || (proposalHash != null && proposalHash !== expectedHash)) {
+        fail('APPROVAL_STALE', 'Proposal Hash 已变化。');
+      }
+      const expectedAcceptedHash = current.acceptance.acceptedOperationsHash;
+      if (row.accepted_operations_hash !== expectedAcceptedHash
+        || (acceptedOperationsHash != null
+          && acceptedOperationsHash !== expectedAcceptedHash)) {
+        fail('APPROVAL_STALE', 'Acceptance 内容 Hash 已变化。');
+      }
+      const expectedVersion = current.proposal.baseVersionId;
+      if (row.expected_version_id !== expectedVersion
+        || (expectedVersionId != null && expectedVersionId !== expectedVersion)) {
+        fail('APPROVAL_STALE', '预期版本已变化。');
+      }
+      const expectedIdentity = current.proposal.baseIdentity?.identityHash ?? null;
+      if (row.target_identity_hash != null
+        && expectedIdentity != null
+        && row.target_identity_hash !== expectedIdentity) {
+        fail('APPROVAL_STALE', '文件身份已变化。');
+      }
+    } else {
+      requiredString(transactionId, 'transactionId');
+      if (row.transaction_id !== transactionId) {
+        fail('APPROVAL_BINDING', 'Save Approval 与 transactionId 不匹配。');
+      }
+      if (proposalId != null && row.proposal_id !== proposalId) {
+        fail('APPROVAL_BINDING', 'Save Approval 与 proposalId 不匹配。');
+      }
+      const transaction = this.db.prepare(
+        'SELECT * FROM edit_transactions WHERE id = ?',
+      ).get(transactionId);
+      if (!transaction) fail('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+      if (transaction.status === 'saved') {
+        fail('TRANSACTION_ALREADY_SAVED', '编辑事务已经保存。');
+      }
+      if (transaction.status !== 'verified') {
+        fail('TRANSACTION_NOT_VERIFIED', '事务未通过独立验证。');
+      }
+      if (row.expected_version_id !== transaction.base_version_id
+        || (expectedVersionId != null
+          && expectedVersionId !== transaction.base_version_id)) {
+        fail('APPROVAL_STALE', '版本绑定不一致。');
+      }
+      if (row.content_hash !== transaction.working_content_hash
+        || (contentHash != null && contentHash !== row.content_hash)) {
+        fail('APPROVAL_STALE', '内容 Hash 绑定不一致。');
+      }
+      if (row.target_identity_hash != null
+        && transaction.base_identity_hash != null
+        && row.target_identity_hash !== transaction.base_identity_hash) {
+        fail('APPROVAL_STALE', '文件身份绑定不一致。');
+      }
+    }
+    return this._view(row);
+  }
+
   revoke({ approvalId, identity, deviceId = null } = {}) {
     requiredString(approvalId, 'approvalId');
     requiredString(identity, 'identity');

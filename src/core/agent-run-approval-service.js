@@ -89,7 +89,118 @@ export class AgentRunApprovalService {
     this.projectId = projectId;
     this.waitService = waitService;
     this.approvalIssuer = approvalIssuer;
+    this.approvalService = approvalIssuer.service ?? null;
     this.now = now;
+  }
+
+  validateGrant({
+    waitId,
+    approvalId,
+    token,
+    modelCallId,
+    tool,
+    argsHash,
+    kind,
+    identity,
+    deviceId = null,
+    processInstanceId = null,
+    runId = null,
+    proposalHash = null,
+    acceptedOperationsHash = null,
+    expectedVersionId = null,
+    contentHash = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(approvalId, 'approvalId');
+    requiredString(token, 'token');
+    requiredString(modelCallId, 'modelCallId');
+    requiredString(tool, 'tool');
+    requiredString(argsHash, 'argsHash');
+    requiredString(identity, 'identity');
+    optionalString(deviceId, 'deviceId');
+    optionalString(processInstanceId, 'processInstanceId');
+    optionalString(runId, 'runId');
+    if (kind !== 'apply' && kind !== 'save') {
+      fail('GRANT_ARGUMENT_INVALID', 'kind 必须是 apply 或 save。', { field: 'kind' });
+    }
+    if (!this.approvalService
+      || typeof this.approvalService.assertUsable !== 'function'
+      || typeof this.approvalService.assertBinding !== 'function') {
+      fail('APPROVAL_SERVICE_REQUIRED', '宿主 ApprovalService 不支持非消费校验。');
+    }
+
+    const wait = this.waitService.get(waitId);
+    if (wait.status !== 'pending') {
+      fail('GRANT_WAIT_STATE', `Wait 状态是 ${wait.status}，不能构造 Grant。`);
+    }
+    if (!wait.approvalId) {
+      fail('GRANT_NOT_BOUND', 'Wait 尚未绑定 Approval。');
+    }
+    if (wait.approvalId !== approvalId) {
+      fail('GRANT_APPROVAL_MISMATCH', 'Approval 与 Wait 绑定不一致。');
+    }
+    if (processInstanceId != null && wait.processInstanceId !== processInstanceId) {
+      fail('GRANT_PROCESS_MISMATCH', 'Wait 属于其他进程实例。');
+    }
+    if (runId != null && wait.runId !== runId) {
+      fail('GRANT_BINDING_MISMATCH', 'Run 不匹配。', { field: 'runId' });
+    }
+    if (Number(wait.expiresAt) <= this.now()) {
+      fail('GRANT_EXPIRED', 'Wait 已过期。');
+    }
+    const checks = {
+      modelCallId: wait.modelCallId,
+      tool: wait.tool,
+      argsHash: wait.argsHash,
+      kind: wait.approvalKind,
+      identity: wait.identity,
+      deviceId: wait.deviceId ?? null,
+    };
+    const candidates = {
+      modelCallId,
+      tool,
+      argsHash,
+      kind,
+      identity,
+      deviceId: deviceId ?? null,
+    };
+    for (const field of Object.keys(checks)) {
+      if (candidates[field] !== checks[field]) {
+        fail('GRANT_BINDING_MISMATCH', `Grant 绑定不匹配：${field}`, { field });
+      }
+    }
+
+    this.approvalService.assertUsable({
+      approvalId,
+      token,
+      kind,
+      identity,
+      deviceId,
+    });
+    this.approvalService.assertBinding({
+      approvalId,
+      kind,
+      proposalId: kind === 'apply' ? wait.proposalId : null,
+      transactionId: kind === 'save' ? wait.transactionId : null,
+      proposalHash,
+      acceptedOperationsHash,
+      expectedVersionId,
+      contentHash,
+    });
+
+    return {
+      grant: {
+        waitId,
+        modelCallId,
+        tool,
+        argsHash,
+        approvalId,
+        approvalKind: kind,
+        identity,
+        deviceId: deviceId ?? null,
+      },
+      wait,
+    };
   }
 
   issueApply({

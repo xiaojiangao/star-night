@@ -11,11 +11,13 @@ export function createApprovalIssuer({
   db,
   projectId,
   reviewAcceptanceService,
+  now,
 }) {
   const service = createExecutionApprovalService({
     db,
     projectId,
     reviewAcceptanceService,
+    ...(now ? { now } : {}),
   });
   return {
     service,

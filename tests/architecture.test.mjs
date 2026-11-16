@@ -120,6 +120,20 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
     [],
     '宿主组合根可以接入 Wait Approval 签发',
   );
+  assert.deepEqual(
+    lintSource('src/core/agent-runtime.js', "approvalService.assertUsable({});\n"),
+    [{
+      rule: 'approval-validation-host-only',
+      file: 'src/core/agent-runtime.js',
+      message: 'Approval 的 assertUsable/assertBinding 只能由宿主审批组合根调用。',
+    }],
+    'AgentRuntime 不能直接调用 Approval 校验',
+  );
+  assert.deepEqual(
+    lintSource('src/core/agent-run-approval-service.js', "this.approvalService.assertUsable({});\n"),
+    [],
+    '宿主审批组合根可以调用 Approval 校验',
+  );
 
   assert.deepEqual(
     lintSource('src/core/agent-runtime.js', "import { createExecutionApprovalService } from './execution-approval-service.js';\n"),

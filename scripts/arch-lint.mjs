@@ -77,6 +77,12 @@ const RULES = [
     message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
   },
   {
+    name: 'approval-validation-host-only',
+    pattern: /\.assert(?:Usable|Binding)\s*\(/,
+    allow: ['src/core/execution-approval-service.js', 'src/core/agent-run-approval-service.js'],
+    message: 'Approval 的 assertUsable/assertBinding 只能由宿主审批组合根调用。',
+  },
+  {
     name: 'agent-run-approval-host-only',
     pattern: /from\s+['"][^'"]*agent-run-approval-service\.js['"]/,
     allow: ['src/server.js', 'src/cli.js'],
