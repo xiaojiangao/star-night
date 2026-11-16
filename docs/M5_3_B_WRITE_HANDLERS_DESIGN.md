@@ -1,7 +1,8 @@
 # M5.3-B 写 Handler 设计门禁（v3）
 
 > 日期：2026-11-16
-> 状态：**设计稿 v3（D1–D4 完成），待最终签字；不启动实现**。
+> 状态：**设计已冻结（2026-11-16，签字通过）**。冻结的是设计门禁，不是 B1 实现验收或 M5.3-B 整体功能验收。
+> 冻结基线提交：`e45f5e6`（v3 D1–D4）。接口具体签名可在实现阶段确定，但不得改变本文安全语义。
 > 依据：`docs/M5_ROADMAP_DECISION_20261116.md` §3.3/§3.4、`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md` §4.3/§6.2/§7.3、`docs/M5_BATCH_C3_1_CLOSURE.md`，以及 C1–C3.1 当前源码。
 > 本文件只回答“怎么写”，不修改 C3.1 冻结协议，不引入多文件或组审批。
 
@@ -22,6 +23,27 @@ v3 完成最终门禁 D1–D4：
 - **D2**：Checkpoint 在 Wait 终态后最多保留 30 天；未解决 Wait 不受该策略删除；业务证据独立。
 - **D3**：`unknown` 与 C3.1 `recovery_required` 分层映射；审批已消费/Intent 前崩溃不得重跑 Handler。
 - **D4**：新增 `project_execution_controls`；阻断先持久化；generation 防止旧恢复请求绕过。
+
+### 0.1 冻结记录（2026-11-16）
+
+签字通过，M5.3-B v3 设计进入冻结基线：
+
+1. 六个 Document Handler 的职责与工具契约。
+2. Review Acceptance、Apply Approval、Save Approval 三种语义。
+3. ApprovalGrant 单次调用定向授权。
+4. Wait / AgentRun 状态机及 Checkpoint 一致性。
+5. 写调用 callId 状态机及 unknown 恢复规则。
+6. Kill Switch 统一撤销机制。
+7. C3.1 作为唯一安全文件写入事务链。
+8. 单实例、进程身份和 Session 生命周期约束。
+9. B1–B4 分阶段实施及对应验收门禁。
+
+冻结边界：
+
+- 本签字只代表设计门禁通过，不代表 B1 实现验收或 M5.3-B 整体功能验收。
+- 接口具体签名可在 B1/B2 实现阶段确定，但不得改变上述安全语义。
+- 修改冻结语义必须单独评审，不能以“实现方便”为由降低 Approval、证据、身份或恢复要求。
+- C3.1、M5.3-A 的既有冻结边界不变；B2/B3/B4 未验收前不得宣称写工具链完成。
 
 ## 1. 结论与范围
 
