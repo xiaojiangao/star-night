@@ -1,7 +1,7 @@
 # M5 Batch C3.1 — 文件身份与安全替换设计（v4，范围冻结）
 
 > 日期：2026-11-16
-> 状态：**C3.1 范围与验收标准冻结；未写代码**。
+> 状态：**C3.1 设计冻结，允许进入 C3.1.1**。安全替换协议（C3.1.3）仍未实现。
 > 前置：C3.0 源码核查 48/48 通过；C3.0 长时压测暂缓。
 > v4 修复 v3 的阻断问题：`link(target→displaced)` 后 `unlink(target)` 可能删除并发替换进来的外部文件。
 > v4 的核心改变：**不再删除 target 路径**；改为 `rename(target → displaced)` 把“当时在 target 的对象”整体移走并保留，身份不符时恢复，绝不按路径删除用户内容。
@@ -198,6 +198,27 @@ C. 放置（文件系统副作用，审批已消费）
 4. 新文件对象不继承 ACL/ADS/创建时间/所有者；mode 只 best-effort。
 5. displaced Hash 在 rename 后采集；之后通过旧句柄写旧对象会落在 displaced，不影响新 target，但 Receipt 中的 displaced Hash 可能不是最新。
 
+### 5.8 非普通文件的恢复策略
+
+外部替换进来的对象不一定是普通文件。恢复不能假设 `link` 对所有对象都适用。
+
+| displaced 对象 | 处理 |
+|---|---|
+| 普通文件且文件系统支持硬链接 | 尝试 no-replace `link(displaced → target)` 恢复 |
+| 符号链接 / Windows reparse point | 不按普通文件 link；按平台能力处理；不能证明安全时保留 displaced，`recovery_required` |
+| 目录或其他不支持硬链接的对象 | 不尝试普通文件恢复；保留 displaced，`recovery_required` |
+| 身份无法判定（stat 失败、格式未知） | 保留 displaced，不继续保存 |
+
+原则：**恢复失败可以接受，丢失对象不可接受。** 不能为了完成事务而删除或覆盖无法恢复的对象。
+
+### 5.9 独占目录的保证边界
+
+- `mkdir` 独占创建：保证创建时目录名不存在；EEXIST 即中止。
+- rename 前 `readdir` 为空：只说明检查时为空，不是持续保证。
+- rename 到目录内固定文件名：如果其他进程可写该目录并抢占文件名，普通 rename 可能替换已有目标。
+- 因此：独占目录 + 随机事务路径是**降低意外冲突概率**的措施，不是对抗恶意同用户进程的原子安全保证。
+- 该限制接受并披露；需要更强保证时，必须使用平台专用的 no-replace move（`renameat2` / `ReplaceFile`），不在 C3.1 零依赖范围。
+
 ## 6. 备份证据等级
 
 不再用一个布尔值表示“已验证备份”。分级：
@@ -214,7 +235,7 @@ C3.1 使用 `content-verified`：
 - 读取前后 fstat 必须一致（size / mtime / identity / ctime）；
 - 读取内容 Hash 必须等于审批绑定的 base contentHash；
 - 任何一项不满足 → 中止，不消费 Approval；
-- Receipt/Audit/UI 记录 `content-verified`，不能写成 `snapshot`。
+- Receipt/Audit/UI 统一使用 `content-verified` 这个名称，不能简化成“已验证原文件备份”，也不能写成 `snapshot`；它不是对文件在整个读取期间绝对静止的数学证明。
 
 说明：`content-verified` 证明“备份字节等于审批时的内容 Hash”，不证明源对象在整个读取期间从未被改动；它足以作为恢复副本，但不能称为文件系统快照。
 
@@ -327,14 +348,24 @@ CREATE TABLE file_save_backups (
 
 迁移 36 已用于恢复租约；身份迁移为 37；不重做 35/36。
 
-## 12. 恢复集成
+## 12. 崩溃恢复状态机（按 v4 顺序）
 
-- 崩溃状态：
-  - target 存在且 Hash = working，result 身份可验证 → 完成 Receipt 校验。
-  - target 缺失、displaced 存在、temp 存在 → `recovery_required`，保留现场；不得自动删除 displaced。
-  - target 存在但内容 = 外部写入 / displaced → 冲突，不覆盖。
-- 恢复不得伪造 Version/Receipt；不得删除 displaced 证据。
-- 恢复仍受 C3.0 lease/claim/fencing 约束；文件操作本身不受数据库 fencing 保护。
+C3.0 的 fencing 只保护数据库状态写入，不保护文件系统。恢复必须依据实际文件证据判断，不能只看数据库阶段字段就宣布成功。
+
+| 崩溃位置 | 可能状态 | 恢复要求 |
+|---|---|---|
+| rename 前 | target 有文件，displaced 为空 | 不产生保存成功记录；可重试 preflight |
+| rename 后、身份校验前 | target 缺失，displaced 有对象 | 识别 displaced 身份；不得直接认定成功 |
+| 恢复 link 后、unlink(displaced) 前 | target 与 displaced 指向同一对象 | 识别为恢复中间态；不得再次覆盖 |
+| base 已移走、temp 尚未放置 | displaced 有 base，target 缺失 | 可恢复 base 或继续受控恢复；不得丢失 base |
+| temp link 到 target 后、unlink(temp) 前 | target 与 temp 指向同一对象 | 校验 target 内容与身份，再清理私有 temp |
+| Receipt 前 | 文件系统可能已完成替换 | 不得重复替换，不得伪造 Receipt |
+
+补充：
+
+- target 缺失 + displaced 存在 + temp 存在 → `recovery_required` 或受控完成，必须保留现场。
+- target 存在但内容为外部写入 → 冲突，不覆盖。
+- 恢复不得删除 displaced 证据；不得为了“收尾”覆盖外部对象。
 
 ## 13. 验收标准（C3-01 .. C3-23）
 
@@ -362,8 +393,10 @@ CREATE TABLE file_save_backups (
 | C3-19 | displaced 目录冲突 | 独占目录已存在或非空 → 中止；不覆盖任何已有对象 |
 | C3-20 | hash-only 且无硬链接 | `UNSUPPORTED_REPLACE`；拒绝保存，不降级覆盖 |
 | C3-21 | preflight 失败 | Approval 未消费；无文件副作用 |
-| C3-22 | rename 前外部替换 target（确定性屏障） | 外部文件 C 被 rename 整体移入 displaced；身份不符；恢复 C 到 target 或保留 displaced 留证；C 内容不得被删除；不报成功 |
+| C3-22a | rename 前外部替换 target（确定性屏障） | 外部文件 C 被 rename 整体移入 displaced；身份不符；恢复 C 到 target；C 内容不得被删除；不报成功 |
+| C3-22b | 恢复时 target 再次被占用 | 恢复 C 的 link 返回 EEXIST；C 保留在 displaced，D 保留在 target；`recovery_required`；不得报成功 |
 | C3-23 | 备份证据等级 | 只允许 `content-verified`；不得记录为 `snapshot`；证据不足中止 |
+| C3-24 | 非普通文件替换 | 符号链接 / reparse point / 目录被替换进来时，不尝试不安全的普通文件恢复；保留 displaced，`recovery_required` |
 
 C3-05、C3-22 必须使用确定性阶段屏障，不允许固定 sleep。
 

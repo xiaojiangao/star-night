@@ -456,8 +456,10 @@
 | C3-19 | displaced 目录冲突 | 独占目录已存在或非空 → 中止；不覆盖任何已有对象 | L3 | 🧪 |
 | C3-20 | hash-only 且无硬链接 | `UNSUPPORTED_REPLACE`；拒绝保存，不降级覆盖 | L3 | 🧪 |
 | C3-21 | preflight 失败 | Approval 未消费；无文件副作用 | L3 | 🧪 |
-| C3-22 | rename 前外部替换 target | 外部文件 C 被整体移入 displaced；身份不符；恢复 C 到 target 或保留 displaced 留证；C 内容不得被删除；不报成功 | L3/L5 | 🧪 |
+| C3-22a | rename 前外部替换 target | 外部文件 C 被整体移入 displaced；身份不符；恢复 C 到 target；C 内容不得被删除；不报成功 | L3/L5 | 🧪 |
+| C3-22b | 恢复时 target 再次被占用 | 恢复 C 的 link 返回 EEXIST；C 保留在 displaced，D 保留在 target；`recovery_required`；不得报成功 | L3/L5 | 🧪 |
 | C3-23 | 备份证据等级 | 只允许 `content-verified`；不得记录为 `snapshot`；证据不足中止 | L3 | 🧪 |
+| C3-24 | 非普通文件替换 | 符号链接 / reparse point / 目录被替换进来时，不尝试不安全的普通文件恢复；保留 displaced，`recovery_required` | L3 | 🧪 |
 
 #### 2.20.2 独立能力模块（设计，未实施）
 
