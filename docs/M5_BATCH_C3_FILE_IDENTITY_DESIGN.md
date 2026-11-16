@@ -1,7 +1,7 @@
 # M5 Batch C3.1 — 文件身份与安全替换设计（v4，范围冻结）
 
 > 日期：2026-11-16
-> 状态：**C3.1.1–C3.1.5 已完成并冻结**，详见 `docs/M5_BATCH_C3_1_CLOSURE.md`。C4 未启动。
+> 状态：**C3.1 设计冻结，C3.1.1–C3.1.5 已完成并冻结**，详见 `docs/M5_BATCH_C3_1_CLOSURE.md`。C4 未启动。
 > 前置：C3.0 源码核查 48/48 通过；C3.0 长时压测暂缓。
 > v4 修复 v3 的阻断问题：`link(target→displaced)` 后 `unlink(target)` 可能删除并发替换进来的外部文件。
 > v4 的核心改变：**不再删除 target 路径**；改为 `rename(target → displaced)` 把“当时在 target 的对象”整体移走并保留，身份不符时恢复，绝不按路径删除用户内容。
