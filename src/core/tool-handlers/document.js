@@ -105,6 +105,53 @@ export function createDocumentHandlers({
       };
     };
 
+    handlers['document.apply_edit'] = async (args, context) => {
+      const grant = context?.approvalGrant;
+      const token = context?.approvalToken;
+      if (!grant || grant.approvalKind !== 'apply' || !token) {
+        throw handlerError('APPROVAL_REQUIRED', 'Apply 需要宿主注入 Apply Approval。');
+      }
+      const proposal = editService.getProposal(args.proposalId);
+      if (proposal.proposalHash !== args.proposalHash) {
+        throw handlerError('PROPOSAL_HASH_MISMATCH', 'proposalHash 与当前提案不一致。');
+      }
+      const acceptance = reviewAcceptanceService?.getCurrent(args.proposalId);
+      if (!acceptance) {
+        throw handlerError('ACCEPTANCE_REQUIRED', 'Apply 需要当前 Review Acceptance。');
+      }
+      const requested = [...new Set((args.acceptedOperationIds ?? []).map(String))].sort();
+      const accepted = [...acceptance.acceptedOperationIds].sort();
+      if (requested.length !== accepted.length
+        || requested.some((id, index) => id !== accepted[index])) {
+        throw handlerError('ACCEPTANCE_MISMATCH', 'acceptedOperationIds 与当前审阅不一致。');
+      }
+      const result = editService.applyWithApproval(args.proposalId, {
+        approvalId: grant.approvalId,
+        token,
+        identity: context.identity,
+        deviceId: context.deviceId,
+        idempotencyKey: args.idempotencyKey ?? null,
+        runId: context.runId ?? null,
+        traceId: context.traceId ?? null,
+        appliedBy: context.identity,
+      });
+      if (result.transaction.status !== 'applied') {
+        throw handlerError('TRANSACTION_STATE', `Apply 事务状态为 ${result.transaction.status}\。`);
+      }
+      return {
+        content: {
+          transactionId: result.transaction.transactionId,
+          status: 'applied',
+          workingHash: result.transaction.workingContentHash,
+          documentId: result.transaction.documentId,
+          reviewAcceptanceId: acceptance.id,
+          approvalId: grant.approvalId,
+        },
+        sourceRef: `transaction:${result.transaction.transactionId}`,
+        taint: [],
+      };
+    };
+
     handlers['document.get_proposal'] = async (args) => {
       const proposal = editService.getProposal(args.proposalId);
       const acceptance = reviewAcceptanceService?.getCurrent(args.proposalId) ?? null;

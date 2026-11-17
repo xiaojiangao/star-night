@@ -7,6 +7,7 @@
 
 import { createDocumentService } from './document-service.js';
 import { createEditService } from './edit-service.js';
+import { createApprovalIssuer } from './approval-issuer.js';
 import { createReviewAcceptanceService } from './review-acceptance-service.js';
 import { createDocumentHandlers } from './tool-handlers/document.js';
 import { createReadOnlyHandlers } from './tool-handlers/index.js';
@@ -14,6 +15,7 @@ import { DOCUMENT_TOOL_DEFINITIONS } from './tool-catalog-document.js';
 import { READ_ONLY_TOOL_DEFINITIONS, READ_ONLY_TOOL_NAMES } from './tool-catalog.js';
 import { createToolRegistry } from './tool-registry.js';
 import { ToolRuntime } from './tool-runtime.js';
+import { createToolGateway } from './tool-gateway.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
   ...READ_ONLY_TOOL_NAMES,
@@ -28,6 +30,8 @@ const REGISTERED_DOCUMENT_TOOLS = Object.freeze([
   'document.get_proposal',
 ]);
 
+const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit']);
+
 export function createDocumentToolRuntime({
   db,
   projectId,
@@ -38,6 +42,9 @@ export function createDocumentToolRuntime({
   knowledge = null,
   fileDiscovery = null,
   approvalGate = null,
+  enableWriteTools = false,
+  approvalService = null,
+  toolGateway = null,
 } = {}) {
   const docs = documentService ?? createDocumentService({ db, projectId, root });
   const edit = editService ?? createEditService({
@@ -51,6 +58,24 @@ export function createDocumentToolRuntime({
     projectId,
     editService: edit,
   });
+  const approvalIssuer = enableWriteTools && !approvalService
+    ? createApprovalIssuer({ db, projectId, reviewAcceptanceService: reviews })
+    : null;
+  const approvals = enableWriteTools
+    ? (approvalService ?? approvalIssuer.service)
+    : null;
+  const gateway = enableWriteTools
+    ? (toolGateway ?? createToolGateway({ db, projectId, root, allowedTools: [] }))
+    : null;
+  if (enableWriteTools) {
+    edit.approvalService = approvals;
+    edit.toolGateway = gateway;
+  }
+  const writeGate = approvalGate ?? (enableWriteTools
+    ? async ({ tool, args }) => (tool === 'document.apply_edit'
+      ? { kind: 'apply', proposalId: args.proposalId }
+      : { kind: 'save', transactionId: args.transactionId })
+    : null);
   const handlers = {
     ...createReadOnlyHandlers({ db, projectId, root, knowledge, fileDiscovery }),
     ...createDocumentHandlers({
@@ -63,19 +88,25 @@ export function createDocumentToolRuntime({
   for (const name of READ_ONLY_TOOL_NAMES) {
     registry.register(READ_ONLY_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
-  for (const name of REGISTERED_DOCUMENT_TOOLS) {
+  const documentTools = enableWriteTools
+    ? [...REGISTERED_DOCUMENT_TOOLS, ...WRITE_DOCUMENT_TOOLS]
+    : [...REGISTERED_DOCUMENT_TOOLS];
+  for (const name of documentTools) {
     registry.register(DOCUMENT_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
   registry.assertComplete();
+  const allowedTools = enableWriteTools
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...WRITE_DOCUMENT_TOOLS]
+    : [...DOCUMENT_SESSION_TOOL_NAMES];
 
   const runtime = new ToolRuntime({
     db,
     projectId,
     root,
     registry,
-    allowedTools: DOCUMENT_SESSION_TOOL_NAMES,
+    allowedTools,
     allowWrite: true,
-    approvalGate,
+    approvalGate: writeGate,
     contextDefaults: {
       capabilities: [
         'workspace.read',
@@ -83,6 +114,7 @@ export function createDocumentToolRuntime({
         'project.metadata',
         'document.read',
         'document.propose',
+        ...(enableWriteTools ? ['document.apply'] : []),
       ],
       scopes: [{ type: 'project', id: projectId }],
     },
@@ -93,5 +125,8 @@ export function createDocumentToolRuntime({
     documentService: docs,
     editService: edit,
     reviewAcceptanceService: reviews,
+    approvalService: approvals,
+    approvalIssuer,
+    toolGateway: gateway,
   };
 }
