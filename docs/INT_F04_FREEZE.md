@@ -49,3 +49,12 @@ INT-F04 设计评审通过并冻结。
 ## 4. 一句话
 
 **INT-F04 冻结的是“生产 Agent 工具执行链如何接入既有 B2/B3/C3.1 与 Kill/Session”；它不是 UI 已完成或生产 Agent 编辑已上线。**
+
+## 5. 实施完成记录
+
+- INT-F04.1 PASS · 冻结：`docs/INT_F04_1_FREEZE.md`
+- INT-F04.2 PASS · 冻结：`docs/INT_F04_2_FREEZE.md`
+- INT-F04.3 PASS · 冻结：`docs/INT_F04_3_FREEZE.md`
+- 核心阶段整体：`docs/INT_F04_STAGE_FREEZE.md`
+
+设计冻结不等于代码完成；上述阶段文档记录实际实施与验收证据。

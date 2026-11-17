@@ -318,6 +318,27 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(intF043.includes(s), `INT-F04.3 报告缺少「${s}」`);
   }
+  const intF043Freeze = read('docs/INT_F04_3_FREEZE.md');
+  for (const s of [
+    'PASS', 'f623175', '4/4', '622/622', '刷新后', '拒绝 Apply',
+    '拒绝 Save', 'C4',
+  ]) {
+    assert.ok(intF043Freeze.includes(s), `INT-F04.3 冻结文档缺少「${s}」`);
+  }
+  const intF04Stage = read('docs/INT_F04_STAGE_FREEZE.md');
+  for (const s of [
+    'PASS', 'INT-F04.1', 'INT-F04.2', 'INT-F04.3',
+    '622/622', '真实 Provider', 'C4',
+  ]) {
+    assert.ok(intF04Stage.includes(s), `INT-F04 总冻结缺少「${s}」`);
+  }
+  const postIntF04 = read('docs/POST_INT_F04_PLAN.md');
+  for (const s of [
+    '真实 Provider', '发布安全门禁', 'Office / PDF', '多文件', 'C4',
+    '未授权',
+  ]) {
+    assert.ok(postIntF04.includes(s), `INT-F04 后续计划缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);

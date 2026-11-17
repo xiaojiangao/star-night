@@ -1,7 +1,7 @@
 # INT-F04.3 — 生产 UI Agent 编辑入口实施报告（待阶段验收）
 
 > 日期：2026-11-17
-> 状态：**INT-F04.3 实现完成，提交阶段验收。**
+> 状态：**PASS — INT-F04.3 阶段验收通过并冻结（见 `INT_F04_3_FREEZE.md`）；INT-F04 核心阶段完成。**
 > 设计基线：INT-F04 v2.1（`dd75eb4`）
 > 前置：INT-F04.1、INT-F04.2 PASS
 > 范围：生产 UI 接入 Agent Apply / Verify / Save；保留宿主直连路径
