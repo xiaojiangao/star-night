@@ -1,10 +1,21 @@
-# M5.3-B B4 — Kill Switch 与 Session 生命周期设计（评审稿）
+# M5.3-B B4 — Kill Switch 与 Session 生命周期设计（评审稿 v2）
 
 > 日期：2026-11-17
-> 状态：**设计评审稿，未实施。**
-> 前置：B2、B3 已签字冻结。
+> 状态：**设计评审稿 v2，未实施。**
+> 前置：B2、B3 已签字冻结；B4 六项决策已确认。
 > 范围：Kill Switch 统一撤销、执行控制、单实例/进程身份、Session 生命周期、验收映射。
 > 不包含：C4、UI、真实 Provider、C3.1 协议修改。
+
+## 0. 已确认的六项决策
+
+| # | 决策 |
+|---|---|
+| 1 | Kill Switch **项目级**；与 `project_execution_controls`、`revokeAllForProject()` 一致 |
+| 2 | 显式 Kill → `canceled`；进程退出/启动清理 → `expired`；审计保留触发原因 |
+| 3 | 解除 blocked 必须显式用户操作并递增 generation；不自动恢复旧现场 |
+| 4 | Session 关闭失败 → 审计并阻断后续任务；Kill 不标记完成 |
+| 5 | 提供宿主内部服务 API；B4 不做 UI，也不要求 CLI |
+| 6 | generation 更新与 Approval 撤销必须同一数据库事务 |
 
 ## 1. 目标
 
@@ -19,7 +30,7 @@ B4 解决“如何安全地停止后续写操作，同时不破坏正在进行�
 
 ## 2. 执行控制模型
 
-`project_execution_controls`（迁移 42 已有 schema）：
+`project_execution_controls`：
 
 ```text
 project_id PRIMARY KEY
@@ -34,104 +45,124 @@ kill_completed_at INTEGER
 
 规则：
 
-- `blocked=1` 时：不得创建新 Wait、不得 resume、不得开始新的写执行。
+- `blocked=1` 时：不得创建新 Wait、不得签发新 Approval、不得 Resume、不得 Claim、不得进入 Handler 写执行。
 - `generation` 单调递增；所有 Wait/Approval 绑定 generation。
-- Kill Switch 先在同一事务内：`blocked=1`、`generation+1`、`kill_started_at=now`、`kill_completed_at=NULL`。
-- 清理完成后 `kill_completed_at=now`。
-- 启动时若发现 `blocked=1 AND kill_completed_at IS NULL` → 继续执行清理，完成后才允许启动任务。
+- 启动时若 `blocked=1 AND kill_completed_at IS NULL` → 继续清理，完成后才允许任务。
+- `kill_completed_at` 只表示“新执行已被阻断、未消费 Approval 已撤销、可取消 Wait/Run 已处理、可安全关闭的 Session 已处理”，**不代表正在执行的 C3.1 事务已结束**。
 
-## 3. Kill Switch 顺序
+## 3. Kill Switch 事务边界（具体调用链）
 
 ```text
 BEGIN IMMEDIATE
-  project_execution_controls:
-    blocked = 1
-    generation = generation + 1
-    kill_started_at = now
-    kill_completed_at = NULL
-  revokeAllForProject()   // 只撤销 used_at/revoed_at 为空的 Approval
-COMMIT
-
-取消/过期 Wait/Run：
-  pending/approved Wait → canceled
-  waiting_approval Run → canceled
-  （进程退出 sweeper 使用 expired；显式 Kill Switch 使用 canceled）
-
-关闭 Session：
-  从 Wait/Checkpoint 记录中读取 session ids
-  关闭不再需要的 Document Session
-  失败写审计，不静默
-
-project_execution_controls.kill_completed_at = now
+  1. project_execution_controls:
+       blocked = 1
+       generation = generation + 1
+       kill_started_at = now
+       kill_completed_at = NULL
+       updated_by / reason
+  2. ExecutionApprovalService.revokeAllForProject(tx, projectId)
+       只撤销 used_at IS NULL AND revoked_at IS NULL 的 Approval
+  3. COMMIT
 ```
 
-硬边界：
+要求：
 
-- 已经在 `executing` 的写操作不强行中断；由 C3.1 Intent/Recovery 判定。
-- Approval 一旦已消费，不回滚、不伪造未消费。
-- Kill Switch 只阻止**后续** resume/执行，不撤销已发生的文件副作用。
-- 重复执行 Kill Switch 幂等：返回实际撤销/取消数量，不报假成功。
+- `revokeAllForProject()` 必须支持加入调用方的同一事务，不能内部另开事务。
+- 若现有接口不支持，应调整服务组合，不得由 API 层直接 UPDATE 审批表。
+- 不允许 `generation` 已递增但 Approval 仍可消费，或 Approval 已撤销但控制状态未持久化。
 
-## 4. 并发与竞态
+并发结果：
 
-| 竞态 | 设计 |
+| 顺序 | 结果 |
 |---|---|
-| revoke vs consume | 两者都用条件 UPDATE（`used_at IS NULL` / `revoked_at IS NULL`）；只有一个成功 |
-| resume vs kill | resume 在同一事务检查 `blocked` 与 `wait.control_generation`；Kill 先递增 generation 则 resume 拒绝 |
-| 新 Wait vs kill | `createPending` 在同一事务检查 blocked/generation；blocked 后拒绝创建 |
-| Handler 执行中 vs kill | 不中断；Execution Claim 记录保持；Kill 只阻止后续 |
-| 重复 kill | 幂等；不重复消费 Approval，不重复取消 |
-| kill 中途崩溃 | `kill_started_at` 未完成 → 启动继续清理，完成后才允许任务 |
-| 旧 generation 请求 | 一律拒绝 |
+| consume 先成功 | Approval 已消费；Kill 不得伪装撤销成功；执行归入已开始边界 |
+| Kill 先成功 | Approval 撤销；后续 consume 必须失败 |
+| 不允许 | 双方都成功，或 Approval 撤销后仍能执行 |
 
-## 5. Session 生命周期
+## 4. generation 全链路校验
 
-| 事件 | Session 处理 |
+generation 是宿主可信字段，模型不可修改。以下入口都必须与当前项目 generation 比较：
+
+1. 创建 Wait（`createPending`）；
+2. 签发 Apply/Save Approval；
+3. Resume（`resumeApproved` / `resumeDenied`）；
+4. Execution Claim（`prepareExecution`）；
+5. 真正进入 Handler 写执行前。
+
+旧 generation 一律拒绝；错误码稳定且可审计：
+
+- `PROJECT_EXECUTION_BLOCKED`
+- `STALE_EXECUTION_GENERATION`
+
+覆盖场景：
+
+- Resume 通过后、Claim 前触发 Kill → Claim 拒绝，Handler 不执行。
+- Claim 后、Handler 前触发 Kill → 明确区分“尚未执行”与“已进入 executing”。
+
+## 5. Kill 完成条件与 Session
+
+Session 分三类：
+
+| 类型 | 处理 |
 |---|---|
-| Wait 取消/过期 | 关闭 Checkpoint 记录的 Session |
-| Run 正常完成 | 关闭不再使用的 Session |
-| Kill Switch | 关闭可关闭的 Session；执行中的留给 C3.1 |
-| 进程崩溃 | 下次启动清理旧 process_instance 遗留 Session；失败审计 |
-| Session 已被外部关闭 | 视为已关闭，不重复报错 |
+| 可安全关闭 | 进入关闭流程；失败则 Kill 保持未完成 |
+| 关联 executing / recovery_required 事务 | 不强行关闭；登记 `deferred-close`，等 C3.1 事务完成/恢复后再清理 |
+| 已由外部关闭 | 幂等视为已关闭 |
+
+Session 清理可重试：
+
+1. 数据库先记录待关闭对象、原因、状态；
+2. 事务外执行实际关闭；
+3. 成功记录完成；
+4. 失败保留待重试状态、失败原因与审计；
+5. 启动清理、重复 Kill 都可安全重试，不重复产生副作用。
 
 约束：
 
-- Session 关闭失败不得静默；至少写审计并保持事务状态可解释。
-- Session 不获得写权限；写仍走 Approval + C3.1。
-- 不新增第二套 Session 恢复或文件写入路径。
+- Session 关闭失败 → 保持 `blocked=1`、`kill_completed_at=NULL`，不允许后续任务启动。
+- 不新增第二套 Session 恢复机制；只把现有 Session 生命周期纳入统一清理流程。
+- Kill 不为了关闭 Session 而中断正在执行的 C3.1 文件事务。
 
-## 6. 单实例与进程身份
+## 6. 解除 blocked（独立受控操作）
+
+- 必须显式用户操作；不允许启动清理、恢复流程或普通任务隐式解除。
+- 解除前必须确认 Kill 清理已完成（`kill_completed_at` 非空，且无未解决失败）。
+- 解除时 `generation+1`；旧 Wait / Approval / Resume / Claim 请求仍然无效。
+- 解除后只允许新建任务、新 Wait、新 Approval；**不自动恢复旧现场**。
+- 解除审计包含：操作者、时间、旧 generation、新 generation、原因。
+- Kill 未完成或存在清理失败 → 拒绝解除。
+
+## 7. 单实例与进程身份
 
 - Electron 主进程必须在打开项目 DB、清理旧 Wait 前取得单实例锁。
-- 未取得所有权的第二实例：退出或只读诊断；不得清理 Wait、不得修改 agent_runs。
+- 未取得所有权的第二实例：退出或只读诊断；不得 Kill、不得清理 Wait、不得修改 agent_runs。
 - 只有实例所有者生成 `process_instance_id`。
-- B2 的 `expireStaleProcess` 仅在单实例所有权确认后调用；B4 负责把这一约束写进启动门禁与测试。
+- 非单实例所有者执行 Kill/清理 → 拒绝并审计。
 
-## 7. 验收矩阵（B4-01 .. B4-12）
+## 8. 验收矩阵（B4-01 .. B4-20）
 
 | ID | 场景 | 期望 |
 |---|---|---|
-| B4-01 | Kill Switch 撤销未使用 Approval | used_at 为空、未 revoked 的全部撤销；已消费的保持不变 |
-| B4-02 | pending/approved Wait | 取消；Run waiting_approval → canceled |
+| B4-01 | Kill 撤销未使用 Approval | 未消费、未撤销的全部撤销；已消费保持不变 |
+| B4-02 | pending/approved Wait | canceled；waiting_approval Run → canceled |
 | B4-03 | waiting_approval Run | canceled；不执行 Handler |
 | B4-04 | 已在 executing 的写事务 | 不强行中断；由 C3.1 恢复判定 |
-| B4-05 | 重复 Kill Switch | 幂等；返回实际数量，不报假成功 |
-| B4-06 | kill 后 resume | 拒绝 |
-| B4-07 | kill 后创建新 Wait | 拒绝 |
-| B4-08 | revoke vs consume 并发 | 只有一个成功；失败方有明确错误 |
-| B4-09 | kill 中途崩溃 + 重启 | 启动继续清理，完成后才允许任务 |
+| B4-05 | 重复 Kill | 幂等；返回实际数量，不报假成功 |
+| B4-06 | Kill 后 Resume | 拒绝 |
+| B4-07 | Kill 后创建新 Wait / 签发 Approval | 拒绝 |
+| B4-08 | revoke vs consume 并发 | 只有一个成功；失败方明确错误 |
+| B4-09 | Kill 中途崩溃 + 重启 | 启动继续清理，完成后才允许任务 |
 | B4-10 | blocked 跨重启 | 保持 blocked，直到显式解除 |
 | B4-11 | Session 清理 | 取消/过期/完成/进程退出后关闭；失败审计 |
-| B4-12 | Token 不泄漏 | Wait/Ticket/ToolResult/DB/审计/日志无 token |
-
-## 8. 开放问题（需评审确认）
-
-1. Kill Switch 作用域：项目级（本设计）还是工作区级？
-2. 显式 kill 的 Wait 用 `canceled`，进程退出用 `expired`——是否接受这两种语义？
-3. 解除 blocked 是否必须显式用户操作 + 新 generation？
-4. Session 关闭失败时：仅审计，还是同时阻断后续任务？
-5. 是否需要在 B4 增加最小 Kill Switch API/CLI，还是只做服务与测试？
-6. `revokeAllForProject()` 的事务边界：与 generation 同事务，还是先 generation 后撤销？
+| B4-12 | Token 不泄漏 | 新增模块路径无 token；发布级日志审计另行门禁 |
+| B4-13 | Kill 与 consume 并发 | 事务串行化后只有一个合法结果，不存在撤销后执行 |
+| B4-14 | Resume 通过后、Claim 前 Kill | Claim 拒绝，Handler 不执行 |
+| B4-15 | Claim 前后 Kill | 明确区分尚未执行与已进入 executing |
+| B4-16 | 解除 blocked | 显式授权、新 generation；旧 Wait/Approval 不可复用 |
+| B4-17 | Session 关闭失败 | Kill 不误报完成；保持 blocked；重试可恢复 |
+| B4-18 | executing Session 延迟关闭 | 不破坏 C3.1 事务；事务结束后完成 Session 清理 |
+| B4-19 | 多次崩溃、重复启动清理 | 幂等；不丢失败记录；不提前解除 blocked |
+| B4-20 | 非单实例所有者 Kill/清理 | 拒绝修改状态和清理资源 |
 
 ## 9. 范围外
 
@@ -143,4 +174,4 @@ project_execution_controls.kill_completed_at = now
 
 ## 10. 下一步
 
-先评审本设计，确认 §8 六个问题后再进入 B4 实施。
+本修订版提交设计门禁评审。通过后才冻结 B4 设计并批准实施；在此之前不写 B4 代码。
