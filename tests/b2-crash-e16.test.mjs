@@ -24,10 +24,15 @@ let root = '';
 let project = null;
 let built = null;
 let runtime = null;
+let restartSeq = 0;
 
 function reopen() {
   if (project) closeProject(project);
-  project = openProject(root);
+  restartSeq += 1;
+  project = openProject(root, {
+    processInstanceId: `proc-e16-restart-${restartSeq}`,
+    singleInstanceOwned: true,
+  });
   built = createDocumentToolRuntime({
     db: project.db,
     projectId: project.projectId,
@@ -278,7 +283,7 @@ async function stateChild(env) {
   return parseLast(result);
 }
 
-function prepareEnv(stageResult, approvalId) {
+function prepareEnv(stageResult, approvalId, processInstanceId = stageResult.processInstanceId) {
   return {
     B2_MODE: 'prepare',
     B2_WAIT_ID: stageResult.waitId,
@@ -287,7 +292,7 @@ function prepareEnv(stageResult, approvalId) {
     B2_MODEL_CALL_ID: stageResult.modelCallId,
     B2_TOOL: stageResult.tool,
     B2_ARGS_HASH: stageResult.argsHash,
-    B2_PROCESS_INSTANCE_ID: stageResult.processInstanceId,
+    B2_PROCESS_INSTANCE_ID: processInstanceId,
   };
 }
 
@@ -314,8 +319,8 @@ test('E16-01：Wait 提交后进程被强制终止，重启不误恢复旧任务
     B2_WAIT_ID: staged.waitId,
     B2_RUN_ID: staged.runId,
   });
-  assert.equal(state.waitStatus, 'pending');
-  assert.equal(state.runStatus, 'waiting_approval');
+  assert.equal(state.waitStatus, 'expired');
+  assert.equal(state.runStatus, 'expired');
   assert.equal(state.executions.length, 0);
 });
 
@@ -328,7 +333,8 @@ test('E16-02：Approval 绑定后崩溃，重启不能自行执行', async () =>
     B2_WAIT_ID: staged.waitId,
     B2_RUN_ID: staged.runId,
   });
-  assert.equal(state.waitStatus, 'pending');
+  assert.equal(state.waitStatus, 'expired');
+  assert.equal(state.runStatus, 'expired');
   assert.equal(state.approvalId, staged.approvalId);
   assert.equal(state.approvalUsedAt, null);
   const prepared = await stateChild(prepareEnv(staged, staged.approvalId));
@@ -374,9 +380,9 @@ test('E16-04：执行 Claim 后崩溃，重启不重复 Claim/执行', async () 
   const proposal = await proposalWithAcceptance();
   const staged = await stage('stage-claim', proposal, proposal.acceptance);
   reopen();
-  const prepared = await stateChild(prepareEnv(staged, staged.approvalId));
-  assert.equal(prepared.ok, true);
-  assert.equal(prepared.action, 'in_progress');
+  const prepared = await stateChild(prepareEnv(staged, staged.approvalId, 'proc-e16-restart-new'));
+  assert.equal(prepared.ok, false);
+  assert.equal(prepared.code, 'EXECUTION_PROCESS_MISMATCH');
   const count = project.db.prepare(
     'SELECT COUNT(*) AS n FROM agent_run_executions WHERE run_id = ?',
   ).get(staged.runId).n;
@@ -451,4 +457,54 @@ test('E16-07：完成证据已持久化，重启进入 already_settled', async (
   assert.equal(prepared.ok, true);
   assert.equal(prepared.action, 'already_settled');
   assert.equal(prepared.status, 'settled');
+});
+
+
+test('E16-08：Wait/Run 进程身份不一致时跳过，不自动清理', async () => {
+  const proposal = await proposalWithAcceptance();
+  const paused = await pauseApply(proposal);
+  const originalWait = paused.waits.get(paused.result.waitId);
+  project.db.prepare('UPDATE agent_run_waits SET process_instance_id = ? WHERE id = ?')
+    .run('mismatch-wait-process', paused.result.waitId);
+  closeProject(project);
+  project = openProject(root, {
+    processInstanceId: 'proc-e16-mismatch-restart',
+    singleInstanceOwned: true,
+  });
+  built = createDocumentToolRuntime({ db: project.db, projectId: project.projectId, root });
+  runtime = built.runtime;
+  const state = await stateChild({
+    B2_MODE: 'state',
+    B2_WAIT_ID: paused.result.waitId,
+    B2_RUN_ID: originalWait.runId,
+  });
+  assert.equal(state.waitStatus, 'pending');
+  assert.equal(state.runStatus, 'waiting_approval');
+  const skipped = project.db.prepare(
+    "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'agent.run.stale-skip'",
+  ).get().n;
+  assert.ok(skipped >= 1);
+});
+
+test('E16-09：单实例门禁与清理失败时启动失败关闭', () => {
+  const failRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-e16-fail-'));
+  try {
+    const opened = openProject(failRoot);
+    assert.throws(
+      () => {
+        closeProject(opened);
+        openProject(failRoot, { processInstanceId: 'p', singleInstanceOwned: false });
+      },
+      (error) => error.code === 'SINGLE_INSTANCE_REQUIRED',
+    );
+    const again = openProject(failRoot);
+    again.db.exec('DROP TABLE agent_run_waits');
+    closeProject(again);
+    assert.throws(
+      () => openProject(failRoot, { processInstanceId: 'p', singleInstanceOwned: true }),
+      (error) => error.code === 'PROCESS_CLEANUP_FAILED',
+    );
+  } finally {
+    rmSync(failRoot, { recursive: true, force: true });
+  }
 });

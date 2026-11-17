@@ -138,7 +138,7 @@ const modelRouter = createDefaultRouter({
   deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || '',
 });
 const roleRegistry = createRoleRegistry();
-const projects = createProjectStore();
+let projects = createProjectStore();
 const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
@@ -3924,8 +3924,13 @@ export function startServer({
   lan = false,
   lanTokenFile = undefined,
   hostIdentity = createHostIdentity(),
+  processInstanceId = null,
+  singleInstanceOwned = false,
 } = {}) {
   defaultProjectRoot = path.resolve(root);
+  if (processInstanceId) {
+    projects = createProjectStore({ processInstanceId, singleInstanceOwned });
+  }
   const lanToken = lan ? loadOrCreateLanToken(
     lanTokenFile ? { filePath: lanTokenFile } : undefined,
   ) : null;

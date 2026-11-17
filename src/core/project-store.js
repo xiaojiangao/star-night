@@ -7,13 +7,16 @@ import { createWriteScheduler } from './write-scheduler.js';
  * shared handle; the index job uses the same connection, so there is never a
  * second writer for the same database inside the app process.
  */
-export function createProjectStore() {
+export function createProjectStore({
+  processInstanceId = null,
+  singleInstanceOwned = false,
+} = {}) {
   const cache = new Map();
 
   function ensure(root) {
     let project = cache.get(root);
     if (!project) {
-      project = openProject(root);
+      project = openProject(root, { processInstanceId, singleInstanceOwned });
       project.refs = 0;
       project.writes = createWriteScheduler();
       project.lanes = createLaneScheduler();

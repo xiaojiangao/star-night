@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
+import { createAgentRunWaitService } from './agent-run-wait-service.js';
+
 import { verifyAuditChain } from './audit-log.js';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -1518,7 +1520,10 @@ export function rebindProjectDatabase(dbPath, root) {
   }
 }
 
-export function openProject(rootInput) {
+export function openProject(rootInput, {
+  processInstanceId = null,
+  singleInstanceOwned = false,
+} = {}) {
   const root = path.resolve(rootInput);
   const stateDir = path.join(root, '.startnight');
   mkdirSync(stateDir, { recursive: true });
@@ -1541,6 +1546,23 @@ export function openProject(rootInput) {
   }
   recoverInterruptedState(db, projectId);
   ensureProjectCollection(db, projectId, root);
+  if (processInstanceId) {
+    if (!singleInstanceOwned) {
+      db.close();
+      const error = new Error('清理旧进程 Wait 前必须已取得单实例所有权。');
+      error.code = 'SINGLE_INSTANCE_REQUIRED';
+      throw error;
+    }
+    try {
+      createAgentRunWaitService({ db, projectId }).expireStaleProcess({ processInstanceId });
+    } catch (error) {
+      try { db.close(); } catch { /* ignore */ }
+      const failure = new Error(`旧进程 Wait 清理失败，启动已中止：${error.message}`);
+      failure.code = 'PROCESS_CLEANUP_FAILED';
+      failure.cause = error;
+      throw failure;
+    }
+  }
   let audit = { valid: true, count: 0, brokenAt: null, reason: null };
   try {
     audit = verifyAuditChain(db, projectId);

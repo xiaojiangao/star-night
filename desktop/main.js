@@ -32,6 +32,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 let mainWindow = null;
+let processInstanceId = null;
 let serverInfo = null;
 let trustedOrigin = null;
 let installLockStore = null;
@@ -177,10 +178,10 @@ async function createWindow() {
   // launches. Fall back to an ephemeral port only if the port is occupied.
   const preferredPort = Number(process.env.STARTNIGHT_DESKTOP_PORT) || 43117;
   try {
-    serverInfo = await startServer({ port: preferredPort, root: defaultRoot });
+    serverInfo = await startServer({ port: preferredPort, root: defaultRoot, processInstanceId, singleInstanceOwned: true });
   } catch (err) {
     if (err?.code !== 'EADDRINUSE') throw err;
-    serverInfo = await startServer({ port: 0, root: defaultRoot });
+    serverInfo = await startServer({ port: 0, root: defaultRoot, processInstanceId, singleInstanceOwned: true });
   }
   trustedOrigin = `http://127.0.0.1:${serverInfo.port}`;
 
@@ -536,7 +537,7 @@ async function runHealthCheckMode() {
     throw new Error('健康检查模式缺少 --port-file。');
   }
   mkdirSync(root, { recursive: true });
-  const info = await startServer({ port: 0, root, watch: false });
+  const info = await startServer({ port: 0, root, watch: false, processInstanceId, singleInstanceOwned: true });
   serverInfo = info;
   const record = {
     port: info.port,
@@ -562,6 +563,7 @@ const gotLock = healthCheckMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else if (healthCheckMode) {
+  processInstanceId = randomUUID();
   app.whenReady().then(runHealthCheckMode).catch((err) => {
     console.error(`StartNight 健康检查启动失败：${err.message}`);
     app.exit(1);
@@ -574,6 +576,7 @@ if (!gotLock) {
     mainWindow.focus();
   });
 
+  processInstanceId = randomUUID();
   app.whenReady().then(async () => {
     registerIpc();
     const lock = acquireMainInstallLock();

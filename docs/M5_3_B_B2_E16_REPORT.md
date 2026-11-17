@@ -6,7 +6,7 @@
 
 ## 1. 结论
 
-E16-01～E16-07 全部通过：
+E16-01～E16-09 全部通过：
 
 - 阶段操作在独立子进程中完成，随后 `SIGKILL`；
 - 测试进程通过正式入口 `openProject()` 重开项目（触发 `recoverInterruptedState`）；
@@ -32,19 +32,35 @@ E15 的“持久化 + 跨进程分类”由 E16 补成“真实进程中断 + �
 
 | ID | 崩溃点 | 重启后状态 | 结果 |
 |---|---|---|---|
-| E16-01 | Wait 创建并提交后 | Wait `pending`；Run `waiting_approval`；Execution 0 | 通过：不误恢复旧任务 |
-| E16-02 | Approval 签发并绑定后 | Wait `pending`；Approval 已绑定；`used_at = NULL`；`prepareExecution → not_resumed` | 通过：不能自行执行 |
+| E16-01 | Wait 创建并提交后 | 新进程启动：Wait `expired`；Run `expired`；Execution 0 | 通过：按 §6.5 过期，不误恢复 |
+| E16-02 | Approval 签发并绑定后 | 新进程启动：Wait/Run `expired`；Approval 仍绑定且 `used_at = NULL`；`prepareExecution → not_resumed` | 通过：不能自行执行 |
 | E16-03 | Resume 完成后 | Wait `approved`；Run `failed`（启动恢复）；再次 Resume → `RESUME_ALREADY_RESOLVED`；Execution 0 | 通过：不能重复恢复 |
-| E16-04 | Execution Claim 完成后 | Execution 1 条；再次 `prepareExecution → in_progress`；不新增记录 | 通过：不能重复 Claim |
+| E16-04 | Execution Claim 完成后 | 新 `process_instance_id` 调用 `prepareExecution → EXECUTION_PROCESS_MISMATCH`；Execution 仍 1 条 | 通过：旧执行上下文不能被复用 |
 | E16-05 | Approval 已消费、无 Intent | `prepareExecution → unknown`；Execution `unknown` | 通过：不重调 Handler |
 | E16-06 | Intent（`preparing`）已存在 | `prepareExecution → recovery_required` | 通过：不自动执行 |
 | E16-07 | 完成证据（saved + Receipt）已持久化 | `prepareExecution → already_settled`；Execution `settled` | 通过：不重复结算 |
+| E16-08 | Wait/Run 的 process_instance_id 不一致 | 启动清理跳过并写审计；Wait/Run 保持原状态 | 通过：不自动清理损坏事实 |
+| E16-09 | 未取得单实例所有权 / 清理失败 | `SINGLE_INSTANCE_REQUIRED` / `PROCESS_CLEANUP_FAILED`；启动中止 | 通过：失败关闭 |
 
 补充：
 
 - E16-01～04 的阶段由子进程真实执行；E16-05～07 使用受控 Intent/Receipt 夹具（与 E07–E09 一致），不声称真实文件事务 E2E。
 - 所有阶段子进程的 Handler 调用计数为 0。
 - E16-03 的第二次 Resume 使用阶段子进程通过标准输出返回的 token（仅内存传递，不落库/日志）。
+
+## 3.1 生命周期补充实现
+
+- `AgentRunWaitService.expireStaleProcess({ processInstanceId })`：
+  - 只处理 `agent_runs.status = waiting_approval` 且 `process_instance_id != current` 的 Run/Wait；
+  - Wait 与 Run 同事务标 `expired`（复用 `resolve`）；
+  - Wait 状态不是 `pending` 或 Wait/Run 进程身份不一致 → 审计 `agent.run.stale-skip` 并跳过；
+  - 未使用 Approval 保留，不撤销、不获得执行权；
+  - 任一清理失败 → 抛 `STALE_CLEANUP_FAILED`，启动失败关闭。
+- `openProject(root, { processInstanceId, singleInstanceOwned })`：
+  - 只有 `processInstanceId` 存在时才清理；
+  - 未声明 `singleInstanceOwned` → `SINGLE_INSTANCE_REQUIRED`；
+  - 清理失败 → `PROCESS_CLEANUP_FAILED`，关闭数据库，不开始新任务。
+- `createProjectStore` / `startServer` 传入进程实例；Electron 主进程在取得单实例锁后生成 `process_instance_id`。
 
 ## 4. 观察到的启动行为
 
@@ -55,8 +71,8 @@ Wait 为 `pending` / `approved` 时不被启动恢复改写；分类仍由 Wait/
 ## 5. 测试
 
 ```text
-npm run test:b2-crash   7/7
-npm test                532/532
+npm run test:b2-crash   9/9
+npm test                534/534
 npm run test:docs       21/21
 arch:lint               PASS
 ```

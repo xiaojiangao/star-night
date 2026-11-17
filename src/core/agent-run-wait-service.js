@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { AuditLog } from './audit-log.js';
+
 import { assertTransition } from './state-machine.js';
 import { runInTransaction } from './transaction.js';
 
@@ -68,6 +70,7 @@ export class AgentRunWaitService {
     now = () => Date.now(),
     idFactory = () => randomUUID(),
     maxCheckpointBytes = 1024 * 1024,
+    audit = null,
   }) {
     if (!db) throw new Error('AgentRunWaitService 需要数据库连接。');
     if (!projectId) throw new Error('AgentRunWaitService 需要 projectId。');
@@ -76,6 +79,7 @@ export class AgentRunWaitService {
     this.now = now;
     this.idFactory = idFactory;
     this.maxCheckpointBytes = Math.max(1, Number(maxCheckpointBytes) || 1);
+    this.audit = audit ?? new AuditLog({ db, projectId });
   }
 
   createPending({
@@ -330,6 +334,94 @@ export class AgentRunWaitService {
       }
       return this.get(waitId);
     });
+  }
+
+  /**
+   * B2 lifecycle: expire waiting_approval Run/Wait pairs owned by an older
+   * process instance. Never touches other Run states, never revokes unused
+   * Approvals, and refuses to clean a pair whose Wait/Run process IDs disagree.
+   */
+  expireStaleProcess({ processInstanceId } = {}) {
+    requiredString(processInstanceId, 'processInstanceId');
+    const rows = this.db.prepare(`
+      SELECT w.id AS wait_id, w.status AS wait_status,
+             w.process_instance_id AS wait_process,
+             r.id AS run_id, r.process_instance_id AS run_process,
+             r.status AS run_status
+      FROM agent_run_waits w
+      JOIN agent_runs r ON r.id = w.run_id
+      WHERE w.project_id = ?
+        AND r.status = 'waiting_approval'
+        AND r.process_instance_id != ?
+      ORDER BY w.created_at ASC
+    `).all(this.projectId, processInstanceId);
+    const skipped = [];
+    const errors = [];
+    let expired = 0;
+    for (const row of rows) {
+      if (row.wait_status !== 'pending') {
+        const detail = {
+          waitId: row.wait_id,
+          runId: row.run_id,
+          waitStatus: row.wait_status,
+          reason: 'WAIT_STATE_INCONSISTENT',
+        };
+        try {
+          this.audit.append('agent.run.stale-skip', detail);
+        } catch (error) {
+          errors.push({ ...detail, code: 'AUDIT_FAILED', message: error.message });
+        }
+        skipped.push(detail);
+        continue;
+      }
+      if (row.wait_process !== row.run_process) {
+        const detail = {
+          waitId: row.wait_id,
+          runId: row.run_id,
+          waitProcess: row.wait_process,
+          runProcess: row.run_process,
+          reason: 'PROCESS_INSTANCE_MISMATCH',
+        };
+        try {
+          this.audit.append('agent.run.stale-skip', detail);
+        } catch (error) {
+          errors.push({ ...detail, code: 'AUDIT_FAILED', message: error.message });
+        }
+        skipped.push(detail);
+        continue;
+      }
+      try {
+        this.resolve({
+          waitId: row.wait_id,
+          resolution: 'expired',
+          resolvedBy: 'system',
+          error: 'PROCESS_EXITED',
+        });
+        this.audit.append('agent.run.stale-expired', {
+          waitId: row.wait_id,
+          runId: row.run_id,
+          processInstanceId: row.run_process,
+        });
+        expired += 1;
+      } catch (error) {
+        errors.push({
+          waitId: row.wait_id,
+          runId: row.run_id,
+          code: error.code ?? 'STALE_EXPIRE_FAILED',
+          message: error.message,
+        });
+      }
+    }
+    if (errors.length) {
+      const failure = new AgentRunWaitError(
+        'STALE_CLEANUP_FAILED',
+        '旧进程 Wait/Run 清理失败，启动必须失败关闭。',
+      );
+      failure.errors = errors;
+      failure.skipped = skipped;
+      throw failure;
+    }
+    return { expired, skipped, errors };
   }
 
   expireDue({ now = this.now() } = {}) {
