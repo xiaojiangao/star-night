@@ -193,7 +193,7 @@ updated_at            INTEGER NOT NULL
 | 已有明确失败证据 | `failed` |
 | Kill 已确认取消且未进入执行 | `canceled` |
 | Wait 到期 | `expired` |
-| 正常关闭 abort，Handler 未开始 | `canceled` |
+| 正常关闭 abort，尚未建立 Execution Claim，且无 started/C3.1 Intent/Receipt 证据 | `canceled` |
 | 正常关闭 abort，Handler 已执行/证据不明 | `unknown` 或 `recovery_required`，不得改写为成功/失败 |
 
 重要区分：
