@@ -285,8 +285,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const intF041 = read('docs/INT_F04_1_REPORT.md');
   for (const s of [
-    'INT-F04.1', 'agent_tool_operations', '7/7', '609/609',
-    'ResultVerifier', '尚未独立覆盖', 'INT-F04.3',
+    'INT-F04.1', 'agent_tool_operations', '12/12', '614/614',
+    'ResultVerifier', '全部补测完成', 'INT-F04.3',
   ]) {
     assert.ok(intF041.includes(s), `INT-F04.1 报告缺少「${s}」`);
   }

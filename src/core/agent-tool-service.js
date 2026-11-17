@@ -501,15 +501,46 @@ export class AgentToolService {
         // Query state is already durable.
       }
     } catch (error) {
-      const status = error?.name === 'AbortError' ? 'canceled' : 'failed';
-      this._updateRun(runId, {
-        status,
-        result: { status, error: error?.message ?? String(error) },
-        error: error?.message ?? String(error),
-      });
+      if (error?.name === 'AbortError') {
+        this._reconcileAbortedRun(runId);
+      } else {
+        this._updateRun(runId, {
+          status: 'failed',
+          result: { status: 'failed', error: error?.message ?? String(error) },
+          error: error?.message ?? String(error),
+        });
+      }
     } finally {
       if (controller) this.controllers.delete(controller);
     }
+  }
+
+  _reconcileAbortedRun(runId) {
+    const run = this._runRow(runId);
+    if (!run) return;
+    let status = 'canceled';
+    if (run.agent_run_id) {
+      const claim = this.db.prepare(`
+        SELECT status, error FROM agent_run_executions
+        WHERE project_id = ? AND run_id = ?
+        ORDER BY updated_at DESC LIMIT 1
+      `).get(this.projectId, run.agent_run_id);
+      if (claim?.status === 'settled') status = 'done';
+      else if (claim?.status === 'recovery_required') status = 'recovery_required';
+      else if (claim?.status === 'unknown') status = 'unknown';
+      else if (claim?.status === 'claimed' || claim?.status === 'started') status = 'unknown';
+      else {
+        const agentRun = this.db.prepare(
+          'SELECT status FROM agent_runs WHERE id = ? AND project_id = ?',
+        ).get(run.agent_run_id, this.projectId);
+        status = agentRun?.status === 'failed' ? 'failed' : 'canceled';
+      }
+    }
+    this._updateRun(runId, {
+      status,
+      result: { status, reason: 'NORMAL_SHUTDOWN' },
+      error: status === 'unknown' ? 'PROCESS_EXITED_WITHOUT_CONFIRMED_RESULT' : null,
+    });
   }
 
   close() {
