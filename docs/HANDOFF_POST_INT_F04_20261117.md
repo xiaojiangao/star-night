@@ -18,7 +18,7 @@ StartNight 已完成 **INT-F04 核心阶段**：
 - 刷新恢复、拒绝路径、SIGKILL 恢复、双路径隔离。
 - INT-F04 测试基线：**622/622**。
 
-当前处于：**真实 Provider 门禁 v1.2 P1 冻结候选；6 项阻断意见已文档收口；未冻结、未授权实现。**
+当前处于：**P1 正式设计冻结已批准（设计基线 v1.2-final）；运行验证未通过；P2～P6 未授权。**
 
 ## 2. 冻结状态
 
@@ -30,7 +30,7 @@ StartNight 已完成 **INT-F04 核心阶段**：
 | INT-F04.2 Save | PASS / 冻结 |
 | INT-F04.3 生产 UI | PASS / 冻结 |
 | INT-F04 核心阶段 | 完成 / tag `int-f04-frozen` |
-| 真实 Provider 门禁 v1.2 | P1 冻结候选，未批准冻结 |
+| 真实 Provider 门禁 v1.2-final | P1 正式设计冻结已批准（仅设计基线） |
 | 发布安全门禁 | 范围草案，未设计 |
 | C4 | 未启动 |
 
@@ -86,7 +86,7 @@ cb7dddd feat：INT-F04.2 Agent Save 工具链与 INT-F04.1 冻结
 | `docs/INT_F04_3_FREEZE.md` | 生产 UI 冻结 |
 | `docs/INT_F04_2_FREEZE.md` | Save 冻结 |
 | `docs/INT_F04_1_FREEZE.md` | Apply/Verify 冻结 |
-| `docs/REAL_PROVIDER_GATE_DESIGN_v1.md` | 真实 Provider 门禁 v1.2 P1 冻结候选 |
+| `docs/REAL_PROVIDER_GATE_DESIGN_v1.md` | 真实 Provider 门禁 v1.2-final P1 正式冻结评审稿 |
 | `docs/REAL_PROVIDER_GATE_TEST_MATRIX.md` | PG-01～26 / X-01～08 与 50 个 fixture 规范 |
 | `docs/REAL_PROVIDER_GATE_RISK_REGISTER.md` | 未验证风险、责任阶段、解除条件 |
 | `docs/REAL_PROVIDER_GATE_FREEZE.md` | P1 评审结论与冻结边界（未批准） |
@@ -109,7 +109,7 @@ cb7dddd feat：INT-F04.2 Agent Save 工具链与 INT-F04.1 冻结
 
 ## 8. 当前未完成
 
-- 真实 Provider 门禁最终设计冻结。
+- 真实 Provider 门禁运行验证（PG-01～PG-26、X-01～X-08）。
 - PG-01～PG-26、X-01～X-08 实际执行。
 - Real Ollama / DeepSeek 测试环境与固定 fixture。
 - Windows DPAPI / SecretStore 实现验证。
@@ -121,9 +121,8 @@ cb7dddd feat：INT-F04.2 Agent Save 工具链与 INT-F04.1 冻结
 
 ### 推荐顺序
 
-1. 最终评审 `REAL_PROVIDER_GATE_DESIGN_v1.md`。
-2. 冻结 P1（设计基线）。
-3. P2：Provider 接口/能力声明。
+1. P1 已冻结（设计基线 v1.2-final）。
+2. P2：Provider 接口/能力声明（需单独评审授权）。
 4. P3：50+ 场景、150+ 记录测试集。
 5. P4：UI 降级/取消/恢复。
 6. P5：发布门禁规则。

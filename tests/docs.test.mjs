@@ -345,8 +345,10 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     'PG-26', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
     'run_id + turn_id + call_id', 'DPAPI', 'ResultVerifier', 'P1 冻结不等于 Provider 实现授权',
     'X-02', 'X-08', 'v1.2', '兼容性', 'payload_hash', 'TOOL_CALL_IDENTITY_CONFLICT',
-    'P1 冻结候选', 'X-06a', 'INSUFFICIENT_SAMPLE', 'fixture',
+    'P1 正式冻结评审稿', 'X-06a', 'INSUFFICIENT_SAMPLE', 'fixture',
     'sha256-jcs-v1', '受控冲突证据包', 'TOOL_SCHEMA_VERSION_REQUIRED',
+    'TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED', '`local-only` → `cloud-allowed`',
+    '唯一默认后端', '安全失败', '正式冻结评审稿',
   ]) {
     assert.ok(providerGate.includes(s), `真实 Provider 门禁设计缺少「${s}」`);
   }
@@ -361,6 +363,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     'PG-01', 'PG-26', 'X-01', 'X-02', 'X-03', 'X-04', 'X-08',
     '未执行', '150', 'INSUFFICIENT_SAMPLE', 'payload_hash',
     'TOOL_CALL_IDENTITY_CONFLICT', 'fixture', '零云端出站',
+    '出口控制', '连接监测', '请求标记',
   ]) {
     assert.ok(providerMatrix.includes(s), `真实 Provider 测试矩阵缺少「${s}」`);
   }
@@ -372,15 +375,16 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const providerFreeze = read('docs/REAL_PROVIDER_GATE_FREEZE.md');
   for (const s of [
-    'P1 冻结评审候选', '未批准', '未冻结', '6/6', '未授权', '评审签字',
-    'P1 冻结不等于 Provider 实现授权', 'C4',
+    'P1 正式设计冻结已批准', '批准冻结', '6/6', '4/4', '未授权', '评审签字',
+    'P1 冻结不等于 Provider 实现授权', 'DPAPI（CurrentUser）', 'C4',
+    '冻结落库记录',
   ]) {
     assert.ok(providerFreeze.includes(s), `真实 Provider 冻结评审缺少「${s}」`);
   }
   const handoffIntF04 = read('docs/HANDOFF_POST_INT_F04_20261117.md');
   for (const s of [
     'int-f04-frozen', '622/622', 'REAL_PROVIDER_GATE_DESIGN_v1.md',
-    '未冻结', 'P1 冻结不等于 Provider 实现授权', 'C4',
+    '未授权', 'P1 冻结不等于 Provider 实现授权', 'C4',
   ]) {
     assert.ok(handoffIntF04.includes(s), `INT-F04 交接文档缺少「${s}」`);
   }

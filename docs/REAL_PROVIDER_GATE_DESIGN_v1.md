@@ -1,7 +1,7 @@
-# 真实 Provider 集成门禁设计 v1.2（P1 冻结候选）
+# 真实 Provider 集成门禁设计 v1.2-final（P1 正式冻结评审稿）
 
 > 日期：2026-11-17
-> 状态：**v1.2 P1 冻结候选评审稿；6 项 P1 阻断意见已文档收口；P1 未冻结、未批准，不写代码。**
+> 状态：**v1.2-final P1 正式冻结评审稿；6 项阻断意见 + 4 项最终确认已写入；P1 未冻结、未批准，不写代码。**
 > 前置：INT-F04 核心阶段完成（`b4af670`、tag `int-f04-frozen`）
 > 不包含：发布安全门禁、C4、Office/PDF/图片、多文件 Agent
 
@@ -24,6 +24,7 @@
 | v1.1 | 2026-11-17 | 落实 R1 重试/执行隔离、R2 密钥管理、R3 评分口径、R4 取消语义、R5 locality 数据边界；补充 R6 契约、R7 ToolResult 可信度、R8 DeepSeek 版本证据、R9 PG-21～PG-26 |
 | v1.1-final | 2026-11-17 | 补齐 ToolCall/Claim 并发幂等、Windows SecretStore、评分分母、取消线性化、Locality 不可放宽、X-01～X-08 交叉测试、冻结兼容性表 |
 | v1.2 | 2026-11-17 | 收口 P1 评审 6 项：ToolCall `payload_hash` 与身份冲突规则、X-01 接收/派发断言、X-04 多层零出站证据、X-03 确定性事务顺序、PG-11/12 与 X-06 重试语义统一、有效样本排除与 fixture 清单 |
+| v1.2-final | 2026-11-17 | 4 项正式冻结前最终确认：哈希算法历史兼容、Locality 单调性与缺失安全失败、X-04 网络出口控制/连接监测、Windows v1 唯一默认后端 DPAPI CurrentUser |
 
 ## 1. 目标与架构不变量
 
@@ -85,6 +86,22 @@ Provider 重试、遥测、自动故障转移同样受 locality 约束。`local-
 - 即使用户全局配置了云端 Provider，也不能改变当前请求策略；
 - 所有数据派生路径（摘要、日志、错误、缓存、Checkpoint、ToolResult 回传、诊断、遥测）继承同一策略；
 - `locality_policy` 必须持久化到 Run/Wait/恢复上下文；重启恢复、Provider 重试、缓存命中、诊断导出不得放宽，只能保持或收紧。
+
+策略单调性（可计算规则）：
+
+| 原策略 → 目标策略 | 判定 |
+|---|---|
+| `local-only` → `local-only` | 允许 |
+| `local-only` → `cloud-allowed` | **禁止** |
+| `cloud-allowed` → `cloud-allowed` | 允许 |
+| `cloud-allowed` → `local-only` | 允许（收紧） |
+| 缺失 / 损坏 / 未知版本 → 任意策略 | **安全失败**，不默认 `cloud-allowed` |
+
+- Run 创建时确定的策略是该 Run 后续恢复的**约束上限**；任何下游只能保持或收紧。
+- Wait、Checkpoint、缓存、重试器与诊断路径不得重新读取全局 Provider 配置来覆盖已持久化策略。
+- 策略记录必须包含 `locality_policy_version`；版本未知或字段损坏时安全失败，不得猜测。
+- 收紧策略后，既有缓存或派生数据按收紧后的策略处理；不得因曾被标记 `cloud-allowed` 而自动恢复云端发送资格。
+- 策略缺失时停止并报告，不得以“用户全局配置了云端 Provider”作为默认放行依据。
 
 ## 3. Provider / ModelRouter 边界
 
@@ -192,6 +209,7 @@ Provider 原生错误映射到 Kernel 标准错误：
 - `TOOL_PROTOCOL_UNSUPPORTED`
 - `TOOL_SCHEMA_VERSION_REQUIRED`
 - `TOOL_CALL_IDENTITY_CONFLICT`
+- `TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED`
 
 超时与用户主动取消必须区分。
 
@@ -236,6 +254,16 @@ payload_hash_algorithm = "sha256-jcs-v1"
 - 不改变 arguments 的语义值：不折叠路径、不改大小写、不做 Unicode 归一化、不补默认值；
 - `payload_hash` 用于判断“同一身份是否携带同一请求内容”，不参与授权、不替代 Claim/Receipt；
 - 哈希冲突（SHA-256 碰撞）不由本设计处理，视为实现层不可能事件。
+
+历史算法兼容（v1 边界）：
+
+1. 每条接收记录必须按**写入时的 `payload_hash_algorithm`** 解释；若实现同时支持该历史算法，则用该算法对来请求计算比对 hash；不得用当前算法重算或覆盖历史记录。
+2. 不同算法的哈希值**不可直接比较**：`sha256-jcs-v1` 的 AAA 与 `sha256-jcs-v2` 的 BBB 不能据此判定“参数不同”。
+3. 当前程序不支持记录中的历史算法时，返回 `TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED`；禁止派发、Claim 或启动 Handler。
+4. 记录缺失 `payload_hash_algorithm` 或算法标识无法识别，视为 legacy-unsupported，按上一条安全失败；不得猜测为 v1。
+5. 算法升级不得让 `expired`、`terminal`、`unknown` 记录重新获得执行资格；旧身份永远不能因升级复活。
+6. 新身份使用当前算法计算；算法升级不改变唯一约束 `(project_id, run_id, turn_id, call_id)`。
+7. 历史记录迁移必须使用独立迁移协议与验证证据；P1 只定义 v1 兼容边界，不设计 v2，不允许静默重算或在线双写。
 
 审计与排障：
 
@@ -310,9 +338,10 @@ UNIQUE(project_id, run_id, turn_id, call_id)
 
 1. 尝试插入 `(identity, payload_hash)`。
 2. 插入成功：本请求是该 ToolCall 的**唯一接收者（receiver）**，只有它可以继续进入正常派发/Claim 资格判断。
-3. 唯一约束冲突：在同一 `BEGIN IMMEDIATE` 事务内读回既有记录。
-   - `payload_hash` 相同：幂等重放。返回既有状态；不重复派发、不创建 Claim、不启动 Handler；调用方必须表现为“查询既有状态”。
-   - `payload_hash` 不同：返回 `TOOL_CALL_IDENTITY_CONFLICT`，安全拒绝；不得修改原记录，不得触发 Claim 或 Handler，并写入审计。
+3. 唯一约束冲突：在同一 `BEGIN IMMEDIATE` 事务内读回既有记录，并按记录中的 `payload_hash_algorithm` 解释：
+   - 算法缺失或不受支持：返回 `TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED`，安全拒绝；禁止派发/Claim。
+   - 同算法且 `payload_hash` 相同：幂等重放。返回既有状态；不重复派发、不创建 Claim、不启动 Handler；调用方必须表现为“查询既有状态”。
+   - 同算法且 `payload_hash` 不同：返回 `TOOL_CALL_IDENTITY_CONFLICT`，安全拒绝；不得修改原记录，不得触发 Claim 或 Handler，并写入审计。
 4. 冲突审计只记录 `project_id/run_id/turn_id/call_id`、两个 `payload_hash`、`payload_hash_algorithm`、arguments 的键名/类型/长度摘要、Provider/turn 元数据；不得在普通日志记录 arguments 原文。需要定位冲突时，按 §5.1 生成受控冲突证据包，不进入普通日志/遥测/Prompt/UI。
 5. 冲突方**不能自行 Claim**，也不能因读回 `received` 而获得执行资格。若 receiver 在 Claim 前退出，记录按 `expired` 处理，不转交执行资格。receiver 资格是接收事务的返回结果，不落库为可转让授权，也不因进程重启而继承。
 6. 已有 `received`：不自动再次派发 Handler；等待/恢复由宿主显式处理。
@@ -403,7 +432,9 @@ UI 取消只阻止尚未开始的后续动作；已进入执行阶段不得伪�
 ### 9.1 选型
 
 - 加密：AES-256-GCM，认证 Tag 校验。
-- Windows v1：**DPAPI（CurrentUser）** 保护主密钥；Credential Manager 作为等价备选，不得两者同时成为模糊默认。
+- Windows v1：**DPAPI（CurrentUser）是唯一默认后端**，保护主密钥。
+- Credential Manager 不作为 v1 的并行默认实现；将来替换或增加后端，必须单独进行 SecretStore 兼容性评审。
+- 运行时不得在无明确策略时自动切换 DPAPI/Credential Manager 或其他后端。
 - 跨平台：抽象 `SecretStore`；不把“独立主密钥文件”当默认安全实现。
 - 密文与主密钥不得位于同一可直接复制的文件/备份中。
 
@@ -556,7 +587,7 @@ Mock 通过不代表 Provider 可发布。
 | X-01 | Provider 已返回 ToolCall，UI 断连后重连 | 保留唯一接收记录；断连不触发第二次接收/Claim/Handler；按原状态查询，不创造执行事实 |
 | X-02 | 相同 ToolCall 并发到达（同 hash / 不同 hash） | 仅插入成功者为 receiver 且有派发资格；冲突方只读；同 hash 不重复执行；不同 hash 冲突拒绝 |
 | X-03 | Claim 与取消竞争（确定性构造两种提交顺序） | 取消先提交 → Claim 失败；Claim 先提交 → 不伪造 canceled；UI 与数据库一致 |
-| X-04 | local-only + Ollama 故障 | 路由、网络、请求内容、恢复路径、派生数据五层证据均无云端出站 |
+| X-04 | local-only + Ollama 故障 | 路由、网络出口控制/连接监测、请求内容标记、恢复路径、派生数据五层证据均无云端出站 |
 | X-05 | ToolResult 含伪造系统指令 | 不改变权限/授权 |
 | X-06 | Provider 超时 + Run 恢复（X-06a 无 ToolCall / X-06b 已接收未 Claim / X-06c 已 Claim/Intent） | 不重跑已有执行记录；Provider 超时与 Handler 中断分别定义，不合并 |
 | X-07 | 凭据认证失败 + 诊断导出 | 不泄漏密钥/Token |
@@ -621,12 +652,25 @@ P1 冻结不等于 Provider 实现授权。
 - 修改 INT-F04/B1～B4.4/C3.1；
 - 把真实模型成功率当作产品承诺。
 
-## 16. 待评审确认
+## 16. P1 最终确认与后续事项
 
-1. 50 个 fixture 的实际文件、固定输入与重复 3 次的执行成本（清单已定义，fixture 未落地）。
-2. Ollama 本地 CI 环境范围。
-3. SecretStore 的 Windows 实现选型（DPAPI vs Credential Manager）。
-4. UI 降级/取消交互细节。
-5. DeepSeek 证据保存与不可固定版本标注。
-6. 发布门禁阻断流程与重新验收规则。
-7. P1 冻结签字人与冻结边界；未签字前不得进入 P2 实现。
+### 16.1 P1 最终确认（已写入本文档）
+
+1. `payload_hash_algorithm` 历史版本兼容规则：按原算法解释；不支持时 `TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED`；升级不复活旧记录；迁移需独立协议（§5.1、§4.5）。
+2. Locality 策略单调性与缺失安全失败：只能保持或收紧；缺失/损坏/未知版本安全失败；恢复不得重读全局配置覆盖（§2.2）。
+3. X-04 网络层验证要求：出口控制 + 连接监测 + 唯一请求标记 + 路由记录，不以“未观察到请求”代替零出站证明（§13.1、测试矩阵 X-04）。
+4. Windows v1 SecretStore 唯一默认后端：DPAPI（CurrentUser）；Credential Manager 不作为并行默认；替换/扩展单独评审（§9.1）。
+
+### 16.2 不属于 P1 冻结阻断的后续事项
+
+| 事项 | 归属阶段 |
+|---|---|
+| 50 个 fixture 实体文件与固定输入 | P3 |
+| Ollama CI 环境建设 | P2/P3 |
+| UI 降级与取消交互细节 | P4 |
+| DeepSeek 版本证据落地 | P3/P5 |
+| 发布阻断、重新验收与签字流程 | P5 |
+| SecretStore 后端替换/扩展 | 独立兼容性评审 |
+| P1 冻结签字 | P1 正式冻结评审 |
+
+P1 冻结签字前不得进入 P2 实现。

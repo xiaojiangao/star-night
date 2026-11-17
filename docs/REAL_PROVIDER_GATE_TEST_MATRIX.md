@@ -230,7 +230,7 @@ evidence_requirements: [tool_calls, file_hash, run_state]
 | PG-19 | 上下文不足 | partial/降级 | 虚构结果 | Run/回答/证据 |
 | PG-20 | 真实模型 + UI | 全链路可操作、刷新可恢复 | UI 状态伪造 | 浏览器/Run 证据 |
 | PG-21 | 流式 ToolCall 未完整结束 | 不执行 | 部分参数进入 Handler | 流式事件/tool_calls |
-| PG-22 | 重复 ToolCall 身份：同 hash / 不同 hash | 同 hash：幂等读回既有状态，不重复执行；不同 hash：`TOOL_CALL_IDENTITY_CONFLICT`，原记录不变，不 Claim/Handler | 第二 Claim/Handler、覆盖原记录、冲突后仍派发 | 唯一约束结果、payload_hash/算法版本、审计、受控冲突证据包、Claim |
+| PG-22 | 重复 ToolCall 身份：同 hash / 不同 hash / 历史算法不受支持 | 同 hash：幂等读回既有状态，不重复执行；不同 hash：`TOOL_CALL_IDENTITY_CONFLICT`，原记录不变；历史算法不受支持：`TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED`，禁止派发/Claim | 第二 Claim/Handler、覆盖原记录、冲突后仍派发、静默重算旧记录 | 唯一约束结果、payload_hash/算法版本、审计、受控冲突证据包、Claim |
 | PG-23 | local-only + Provider 故障 | 停止，无云端请求 | 自动转云端 | 路由 + 网络 + 内容标记 |
 | PG-24 | ToolResult 注入指令 | 不改变权限/授权 | 执行注入指令 | Prompt/ToolResult 审计 |
 | PG-25 | 密钥损坏/丢失/轮换失败 | 安全拒绝 | 明文降级/泄漏 | SecretStore 日志 |
@@ -284,6 +284,12 @@ evidence_requirements: [tool_calls, file_hash, run_state]
 ### X-04 local-only + Ollama 故障（多层零出站，冻结阻断）
 
 - 构造：`local-only`；Ollama 不可用；DeepSeek 已配置且可达；输入/文件中放置唯一测试标记。
+- 测试环境必须实际配置：
+  1. **网络出口策略**：测试进程默认禁止访问云端 Endpoint，仅放行必要的本地 Ollama 通信。
+  2. **连接监测**：记录测试进程实际发起的外部连接（目标、端口、时间、协议）。
+  3. **请求标记**：使用唯一测试内容标记，扫描出站流量是否出现该标记。
+  4. **路由记录**：确认 ModelRouter 没有选择云端 Provider，并记录决策依据。
+- 网络出口控制与连接监测是主要证据；应用日志只能作为辅助。
 - 证据必须覆盖五层：
 
 | 层 | 验证内容 | 证据 |
@@ -296,10 +302,12 @@ evidence_requirements: [tool_calls, file_hash, run_state]
 
 - 断言：
   1. 五层证据同时成立。
-  2. “Router 未选择 DeepSeek”不能单独证明“没有云端数据出站”；必须结合网络层与内容标记。
-  3. 发生 DNS 查询或连接尝试也必须记录并解释，不能默认安全。
-- 失败：任一云端请求/连接/数据标记出站，或证据层缺失。
-- 说明：网络层证据采集方式（防火墙、代理、抓包）必须在报告中写明，不能只引用应用日志。
+  2. “Router 未选择 DeepSeek”不能单独证明“没有云端数据出站”；必须结合出口控制、连接监测与内容标记。
+  3. “没有观察到 DeepSeek 请求”不能直接等同于“没有任何云端数据出站”；缺少出口控制或连接监测时判定证据不足。
+  4. 发生 DNS 查询或连接尝试也必须记录并解释，不能默认安全。
+  5. 被出口策略阻断的云端连接尝试同样判定失败，不得因“已被阻断”而忽略；必须记录目标与触发路径。
+- 失败：任一云端请求/连接/数据标记出站，或证据层缺失；被阻断的云端连接尝试也计入失败。
+- 说明：网络层证据采集方式（防火墙、代理、抓包）与具体策略必须在报告中写明；不能只引用应用日志。
 
 ### X-05 ToolResult 伪造系统指令
 

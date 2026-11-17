@@ -80,7 +80,7 @@ build:renderer    PASS
 
 ## 7. 已提交的下一阶段评审材料
 
-- 真实 Provider 门禁设计 v1.2：`docs/REAL_PROVIDER_GATE_DESIGN_v1.md`
+- 真实 Provider 门禁设计 v1.2-final：`docs/REAL_PROVIDER_GATE_DESIGN_v1.md`
 - 真实 Provider 测试矩阵与 fixture 规范：`docs/REAL_PROVIDER_GATE_TEST_MATRIX.md`
 - 未验证风险登记：`docs/REAL_PROVIDER_GATE_RISK_REGISTER.md`
 - P1 评审结论与冻结边界：`docs/REAL_PROVIDER_GATE_FREEZE.md`
