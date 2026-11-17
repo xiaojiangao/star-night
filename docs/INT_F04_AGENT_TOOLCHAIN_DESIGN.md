@@ -141,6 +141,24 @@ ProjectExecutionServices
 - 客户端断开不会取消 Run；重连通过 runId 查询。
 - HTTP 响应丢失不等于执行失败；重新查询既有 Run/Wait/Claim 结果。
 
+#### 4.2.1 幂等协议
+
+| 操作 | 键作用域 | 绑定参数 | 重复请求 |
+|---|---|---|---|
+| `agent-tool-run` | `project_id + request_id` | `questionHash + role + provider + model + toolBudgetHash + rootHash` | 同参数 → 返回既有 `{runId,status}`；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
+| `agent-tool-approve` | `project_id + waitId + request_id` | `runId + approvalKind + decisionsHash + acceptanceId` | 已结算 → 返回既有结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
+| `agent-tool-deny` | `project_id + waitId + request_id` | `runId + reasonHash` | 已结算 → 返回既有 deny 结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
+
+规则：
+
+- `write_requests` 的唯一性由 `(project_id, request_id)` 保证；同一 `request_id` 不得用于不同 operation。
+- Run 创建与幂等记录必须在同一数据库事务中提交；事务失败不得留下可复用的 `runId`。
+- approve 的幂等记录必须与 Wait 结算、Approval 签发/Resume、Claim 建立同一事务或同一可恢复边界；不得先返回成功再异步补写。
+- deny 的幂等记录必须与 Wait/Run 结算同事务。
+- 幂等只防重复请求；Approval 一次性消费仍由 B2/B3 条件更新保证，两者不能互相替代。
+- 幂等键不设短 TTL；至少保留到项目审计保留期。
+- 客户端重试不得生成新的 `modelCallId`；Run 内原始 callId、argsHash 必须从 Checkpoint 恢复。
+
 ### 4.3 审批
 
 `POST /api/agent-tools/wait/approve`：
@@ -228,6 +246,32 @@ approve/deny 必须幂等：
 
 Controller 不得直接调用 `EditService.applyWithApproval` 代替 B3 Handler，也不得自行消费 Approval。
 
+### 5.3 Handler 结果的权威恢复
+
+HTTP 响应丢失、客户端重连或重复 approve 时，结果必须从持久化证据恢复：
+
+```text
+runId + modelCallId
+  → agent_run_executions
+  → wait / approval
+  → edit_transactions / document_versions / document_save_receipts
+  → ResultVerifier
+```
+
+| 证据状态 | 返回 |
+|---|---|
+| Claim `settled` + 证据 verified | 返回既有成功结果，不重新执行 |
+| Claim `unknown` | 返回 `unknown`，不重跑 Handler |
+| Claim `recovery_required` | 返回 `recovery_required`，交既有 Recovery |
+| Claim `claimed`/`started` 且旧进程已退出 | 按 B4.4 分类，不重跑 |
+| 无 Claim 或证据不完整 | 返回 `EXECUTION_RESULT_INCOMPLETE` / `recovery_required`，不得报成功 |
+
+要求：
+
+- 结果来源是数据库与 ResultVerifier 证据，不是客户端重试参数。
+- HTTP 响应丢失不触发第二次 `executeResumedToolCall`。
+- 证据不完整时返回不确定/恢复状态，禁止进入 Save。
+
 ## 6. Kill / Boot / Session（D5）
 
 - `/api/agent-tools/run` 启动前检查 boot/blocked。
@@ -246,6 +290,15 @@ Controller 不得直接调用 `EditService.applyWithApproval` 代替 B3 Handler�
 6. Boot 恢复不得自动重新执行 Agent Handler。
 
 不新增第二套 Kill/Recovery 状态机。
+
+### 6.1 Run 终态与 Session 终态
+
+- Session 的唯一所有者仍是 `SessionLifecycleService`；Agent Run 不直接关闭 Session。
+- Run 终态只能触发 `closeForRun` 请求；是否关闭由 SessionLifecycle 根据 Proposal、事务、Claim 判定。
+- `deferred` Session 在 Run 结束后仍由既有任务保留，等事务/提案终态或人工处置后重试。
+- Agent Run 产生的 Session 使用既有 `document_sessions.run_id` 关联，不建立第二套归属。
+- Kill/Boot 失败时 Session 保持既有 blocked/deferred 语义，不为 Run 收尾破例。
+- 关闭失败保留 `failed` 任务与审计，不标记 Run 成功来掩盖 Session 失败。
 
 ## 7. 生产 UI 接入
 
@@ -293,14 +346,14 @@ Controller 不得直接调用 `EditService.applyWithApproval` 代替 B3 Handler�
 | INT-F04-13 | 真实 HTTP 测试 | 无绕过 B2/B3 |
 | INT-F04-14 | 同项目并发获取服务集 | 只有一个项目服务集；创建失败不缓存半初始化实例 |
 | INT-F04-15 | 跨项目服务隔离 | DB、Approval、Session、Run 不串用 |
-| INT-F04-16 | Run POST 重复提交 | 不产生重复 Run 或重复执行 |
+| INT-F04-16 | Run POST 重复提交 | 同键同参返回同一 Run；参数不同 409 `IDEMPOTENCY_CONFLICT` |
 | INT-F04-17 | HTTP 客户端断开 | 不丢执行状态，不重复执行 |
-| INT-F04-18 | Handler 已执行但响应丢失 | 查询原结果，不重新执行 |
+| INT-F04-18 | Handler 已执行但响应丢失 | 从 Claim/事务/Receipt/ResultVerifier 恢复；不重新执行；证据不全不得成功 |
 | INT-F04-19 | Approval 签发与 Resume 故障窗口 | 复用 B2 原子性与幂等 |
 | INT-F04-20 | Claim 后 Kill、Approval 消费前 | Handler 不执行 |
 | INT-F04-21 | Handler 执行中 Kill | 不破坏 C3.1 事务与 Recovery |
 | INT-F04-22 | ResultVerifier incomplete | 不返回成功，不进入 Save |
-| INT-F04-23 | Session deferred | 不因 Run 结束提前关闭 |
+| INT-F04-23 | Session deferred | 由 SessionLifecycle 保留并重试，不因 Run 结束提前关闭 |
 | INT-F04-24 | Apply Approval 驱动 Save | 拒绝 |
 | INT-F04-25 | HTTP 路由绕过 B3 Handler | 架构测试拒绝 |
 | INT-F04-26 | 未授权项目/伪造身份访问 Wait | 拒绝，不泄露其他项目 |
