@@ -596,6 +596,60 @@ export class ExecutionApprovalService {
     return this.get(approvalId);
   }
 
+  /**
+   * B4 project kill: revoke every unused, unrevoked approval in one statement.
+   * This method joins the caller's transaction when one is open, so the
+   * generation fence and approval revocation commit (or roll back) together.
+   * Already-consumed approvals are reported, never rewritten as revoked.
+   */
+  revokeAllForProject({ reason = null, actor = null } = {}) {
+    return this._transaction(() => {
+      const at = this.now();
+      const rows = this.db.prepare(`
+        SELECT id, kind, proposal_id, transaction_id
+        FROM execution_approvals
+        WHERE project_id = ?
+          AND revoked_at IS NULL
+          AND used_at IS NULL
+        ORDER BY issued_at ASC, rowid ASC
+      `).all(this.projectId);
+      const used = this.db.prepare(`
+        SELECT COUNT(*) AS count FROM execution_approvals
+        WHERE project_id = ? AND used_at IS NOT NULL AND revoked_at IS NULL
+      `).get(this.projectId).count;
+      const result = this.db.prepare(`
+        UPDATE execution_approvals
+        SET revoked_at = ?
+        WHERE project_id = ?
+          AND revoked_at IS NULL
+          AND used_at IS NULL
+      `).run(at, this.projectId);
+      if (Number(result.changes) !== rows.length) {
+        fail('APPROVAL_REVOKE_FAILED', '批量撤销未能在同一事务内线性化。');
+      }
+      const approvalIds = rows.map((row) => row.id);
+      this._audit('document.approval.revoked-all', {
+        reason,
+        actor,
+        revokedCount: approvalIds.length,
+        alreadyConsumed: used,
+        approvalIds,
+        approvals: rows.map((row) => ({
+          approvalId: row.id,
+          kind: row.kind,
+          proposalId: row.proposal_id,
+          transactionId: row.transaction_id,
+        })),
+      });
+      return {
+        revoked: approvalIds.length,
+        approvalIds,
+        alreadyConsumed: Number(used),
+        revokedAt: at,
+      };
+    });
+  }
+
   get(approvalId) {
     const row = this._row(approvalId);
     if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');

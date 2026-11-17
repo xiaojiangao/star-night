@@ -175,6 +175,17 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['Kill Switch', 'project_execution_controls', 'B4-12', 'Session', '未实施']) {
     assert.ok(b4design.includes(s), `B4 设计缺少「${s}」`);
   }
+  const b4freeze = read('docs/M5_3_B_B4_FREEZE.md');
+  for (const s of ['PASS', 'B4-01', 'B4-20', '不修改的冻结契约', 'C4', '36b9344']) {
+    assert.ok(b4freeze.includes(s), `B4 冻结文档缺少「${s}」`);
+  }
+  const b41 = read('docs/M5_3_B_B4_1_REPORT.md');
+  for (const s of [
+    'revokeAllForProject', 'BEGIN IMMEDIATE', 'B4-13', '564/564',
+    '尚未接入', '不得宣称 Kill Switch 已可用',
+  ]) {
+    assert.ok(b41.includes(s), `B4.1 报告缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);

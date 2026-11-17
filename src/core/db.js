@@ -1298,6 +1298,15 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // M5.3-B B4.1: Kill Switch lifecycle evidence on project execution
+    // controls. blocked/generation/changed_* already exist from migration 42.
+    version: 44,
+    up(db) {
+      ensureColumn(db, 'project_execution_controls', 'kill_started_at', 'INTEGER');
+      ensureColumn(db, 'project_execution_controls', 'kill_completed_at', 'INTEGER');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
