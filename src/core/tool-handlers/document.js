@@ -40,9 +40,10 @@ export function createDocumentHandlers({
   const handlers = {
     'document.open': async (args) => {
       assertOpenablePath(args.path);
+      const mode = args.mode === 'edit' ? 'edit' : 'read';
       const opened = documentService.open({
         relPath: args.path,
-        mode: 'read',
+        mode,
       });
       const format = opened.version?.format ?? null;
       return {
@@ -54,7 +55,7 @@ export function createDocumentHandlers({
           contentHash: opened.version.contentHash,
           format: opened.document.kind,
           formatSupportsEdit: Boolean(format?.isText),
-          agentCanWrite: false,
+          agentCanWrite: mode === 'edit',
         },
         sourceRef: `file:${args.path}`,
         taint: [],
@@ -148,6 +149,57 @@ export function createDocumentHandlers({
           approvalId: grant.approvalId,
         },
         sourceRef: `transaction:${result.transaction.transactionId}`,
+        taint: [],
+      };
+    };
+
+    handlers['document.save'] = async (args, context) => {
+      const grant = context?.approvalGrant;
+      const token = context?.approvalToken;
+      if (!grant || grant.approvalKind !== 'save' || !token) {
+        throw handlerError('APPROVAL_REQUIRED', 'Save 需要宿主注入独立 Save Approval。');
+      }
+      const row = editService.db.prepare(
+        'SELECT * FROM edit_transactions WHERE id = ?',
+      ).get(args.transactionId);
+      if (!row) throw handlerError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+      if (args.expectedVersionId !== row.base_version_id) {
+        throw handlerError('VERSION_MISMATCH', 'expectedVersionId 与可信事务不一致。');
+      }
+      if (args.contentHash !== row.working_content_hash) {
+        throw handlerError('CONTENT_MISMATCH', 'contentHash 与可信工作副本不一致。');
+      }
+      if (row.status !== 'verified') {
+        throw handlerError('TRANSACTION_NOT_VERIFIED', `事务状态为 ${row.status}，不能保存。`);
+      }
+      const result = editService.saveWithApproval(args.transactionId, {
+        approvalId: grant.approvalId,
+        token,
+        identity: context.identity,
+        deviceId: context.deviceId,
+        idempotencyKey: args.idempotencyKey ?? null,
+      });
+      const transaction = result.transaction;
+      const saved = result.save ?? null;
+      const version = saved?.version ?? (transaction.savedVersionId
+        ? editService.db.prepare('SELECT * FROM document_versions WHERE id = ?')
+          .get(transaction.savedVersionId)
+        : null);
+      const receipt = saved?.receiptId
+        ? { id: saved.receiptId }
+        : editService.db.prepare(
+          "SELECT id FROM document_save_receipts WHERE transaction_id = ? AND status = 'saved' ORDER BY created_at DESC LIMIT 1",
+        ).get(args.transactionId);
+      return {
+        content: {
+          versionId: version?.id ?? transaction.savedVersionId,
+          versionNumber: version?.version_number ?? version?.versionNumber ?? 0,
+          contentHash: version?.content_hash ?? version?.contentHash ?? transaction.workingContentHash,
+          savedAt: transaction.savedAt ?? Date.now(),
+          saveReceiptId: receipt?.id ?? '',
+          approvalId: grant.approvalId,
+        },
+        sourceRef: `transaction:${args.transactionId}`,
         taint: [],
       };
     };

@@ -177,6 +177,7 @@ export class ToolRuntime {
     allowWrite = false,
     approvalGate = null,
     contextDefaults = {},
+    resultVerifier = null,
   }) {
     if (!db) throw new Error('ToolRuntime 需要数据库连接。');
     if (!registry) throw new Error('ToolRuntime 需要 ToolRegistry。');
@@ -205,6 +206,7 @@ export class ToolRuntime {
     this.allowedTools = new Set(allowedTools);
     this.allowWrite = allowWrite;
     this.approvalGate = gateFn;
+    this.resultVerifier = resultVerifier;
     this.contextDefaults = Object.freeze({ ...contextDefaults });
     this.gateway = gateway ?? createToolGateway({
       db,
@@ -475,6 +477,51 @@ export class ToolRuntime {
         );
       }
 
+      let businessVerification = null;
+      if (this.resultVerifier && definition.verification === 'business-proof') {
+        try {
+          businessVerification = await this.resultVerifier.verify({
+            tool: name,
+            args,
+            context: handlerContext,
+            content,
+            definition,
+          });
+        } catch (error) {
+          businessVerification = {
+            status: 'verification_incomplete',
+            checks: [{ name: 'result_verifier', ok: false, detail: error.message }],
+          };
+        }
+        if (businessVerification.status !== 'verified') {
+          const code = businessVerification.status === 'recovery_required'
+            ? 'RESULT_RECOVERY_REQUIRED'
+            : businessVerification.status === 'verification_failed'
+              ? 'RESULT_VERIFICATION_FAILED'
+              : businessVerification.status === 'unknown'
+                ? 'RESULT_UNKNOWN'
+                : 'RESULT_VERIFICATION_INCOMPLETE';
+          if (auditOwner === 'runtime') {
+            this.gateway.finishCall(auditCallId, {
+              status: 'failed',
+              error: `${code}: ${businessVerification.status}`,
+              durationMs: Date.now() - startedAt,
+            });
+          }
+          return this._failure({
+            callId: auditOwner === 'handler'
+              ? (output?.auditCallId ?? callId ?? null)
+              : auditCallId,
+            tool: name,
+            version: definition.version,
+            status: 'failed',
+            code,
+            message: `业务证据未通过：${businessVerification.status}`,
+            verification: businessVerification,
+            executionState: 'confirmed_failed',
+          });
+        }
+      }
       const taint = Array.isArray(output?.taint) ? output.taint.map(String) : [];
       const durationMs = Date.now() - startedAt;
       if (auditOwner === 'runtime') {
@@ -498,6 +545,7 @@ export class ToolRuntime {
         artifacts: output?.artifacts ?? [],
         startedAt,
         durationMs,
+        verification: businessVerification,
       });
     } catch (error) {
       const mapped = mapHandlerError(error, { timedOut, cancelled });
@@ -930,7 +978,7 @@ export class ToolRuntime {
 
   _success({
     callId, tool, version, content, sourceRef, taint,
-    evidenceRefs, artifacts, startedAt, durationMs,
+    evidenceRefs, artifacts, startedAt, durationMs, verification = null,
   }) {
     return {
       type: 'tool_result',
@@ -951,8 +999,8 @@ export class ToolRuntime {
       sideEffects: [],
       verification: {
         outputSchema: 'passed',
-        business: 'not_applicable',
-        checks: [{ name: 'outputSchema', ok: true }],
+        business: verification?.status ?? 'not_applicable',
+        checks: verification?.checks ?? [{ name: 'outputSchema', ok: true }],
         verifiedAt: Date.now(),
       },
       execution: {
@@ -997,6 +1045,7 @@ export class ToolRuntime {
   _failure({
     callId = null, tool, version = null, status,
     code, message, retryable = false, executionState = 'confirmed_failed',
+    verification = null,
   }) {
     return {
       type: 'tool_result',
@@ -1008,8 +1057,8 @@ export class ToolRuntime {
       sideEffects: [],
       verification: {
         outputSchema: 'not_applicable',
-        business: 'not_applicable',
-        checks: [],
+        business: verification?.status ?? 'not_applicable',
+        checks: verification?.checks ?? [],
         verifiedAt: Date.now(),
       },
       error: { code, message, retryable },

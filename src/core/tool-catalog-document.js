@@ -103,7 +103,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
     approval: 'never',
     inputSchema: objectSchema({
       path: { type: 'string', minLength: 1, maxLength: 512 },
-      mode: { type: 'string', enum: ['read'], default: 'read' },
+      mode: { type: 'string', enum: ['read', 'edit'], default: 'read' },
     }, ['path']),
     outputSchema: objectSchema({
       documentId: { type: 'string' },

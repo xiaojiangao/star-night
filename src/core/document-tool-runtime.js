@@ -15,6 +15,7 @@ import { DOCUMENT_TOOL_DEFINITIONS } from './tool-catalog-document.js';
 import { READ_ONLY_TOOL_DEFINITIONS, READ_ONLY_TOOL_NAMES } from './tool-catalog.js';
 import { createToolRegistry } from './tool-registry.js';
 import { ToolRuntime } from './tool-runtime.js';
+import { createResultVerifier } from './result-verifier.js';
 import { createToolGateway } from './tool-gateway.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
@@ -30,7 +31,7 @@ const REGISTERED_DOCUMENT_TOOLS = Object.freeze([
   'document.get_proposal',
 ]);
 
-const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit']);
+const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit', 'document.save']);
 const VERIFY_DOCUMENT_TOOLS = Object.freeze(['document.verify_edit']);
 
 export function createDocumentToolRuntime({
@@ -72,6 +73,9 @@ export function createDocumentToolRuntime({
     edit.approvalService = approvals;
     edit.toolGateway = gateway;
   }
+  const resultVerifier = enableWriteTools
+    ? createResultVerifier({ db, projectId, root, editService: edit })
+    : null;
   const writeGate = approvalGate ?? (enableWriteTools
     ? async ({ tool, args }) => (tool === 'document.apply_edit'
       ? { kind: 'apply', proposalId: args.proposalId }
@@ -108,6 +112,7 @@ export function createDocumentToolRuntime({
     allowedTools,
     allowWrite: true,
     approvalGate: writeGate,
+    resultVerifier,
     contextDefaults: {
       capabilities: [
         'workspace.read',
@@ -115,7 +120,7 @@ export function createDocumentToolRuntime({
         'project.metadata',
         'document.read',
         'document.propose',
-        ...(enableWriteTools ? ['document.apply', 'document.verify'] : []),
+        ...(enableWriteTools ? ['document.apply', 'document.verify', 'document.save'] : []),
       ],
       scopes: [{ type: 'project', id: projectId }],
     },
@@ -129,5 +134,6 @@ export function createDocumentToolRuntime({
     approvalService: approvals,
     approvalIssuer,
     toolGateway: gateway,
+    resultVerifier,
   };
 }
