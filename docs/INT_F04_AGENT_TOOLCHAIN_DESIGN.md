@@ -178,22 +178,76 @@ updated_at            INTEGER NOT NULL
 - `result_json` 只表示 Agent 执行结果；`cleanup_json` 单独记录 Session 清理结果。
 - Session deferred/failed 不覆盖 `result_json`，Run 成功也不掩盖清理失败。
 
-进程退出：
+进程退出与底层证据映射：
 
-| 退出时状态 | 处理 |
+**底层执行证据是权威；`agent_tool_runs` 只是投影，不得覆盖或降低 B2/B3/B4.4/C3.1 的不确定性。**
+
+| 底层情况 | AgentRun 投影 |
 |---|---|
-| `queued`，尚无 `agent_run_id`/Claim | 标记 `expired`；不自动重新调度，需用户新建 Run |
-| `running`，无 Handler/Claim 证据 | 按 B4.4 标记 `failed`/`canceled`，不自动重跑 |
-| `waiting_approval` | 按 B4.4 Kill/非 Kill 规则处理 Wait |
-| Handler 已执行/Claim 已建立 | 按 B2/B3/B4.4 证据标记 settled/unknown/recovery_required，永不后台重跑 |
-| 正常关闭 abort | 未开始 → `canceled`；执行中 → `canceled` 或按证据 `unknown` |
+| `queued`，尚未启动，进程退出 | `expired` |
+| 正常关闭，尚未启动 | `canceled` |
+| `started`，无可确认结果证据 | `unknown` |
+| `claimed`，未 `started` | `unknown`（B4.4 `PROCESS_EXITED_BEFORE_START`） |
+| Receipt 已结算且 ResultVerifier 通过 | `done` |
+| C3.1 Intent 需要恢复 | `recovery_required` |
+| 已有明确失败证据 | `failed` |
+| Kill 已确认取消且未进入执行 | `canceled` |
+| Wait 到期 | `expired` |
+| 正常关闭 abort，Handler 未开始 | `canceled` |
+| 正常关闭 abort，Handler 已执行/证据不明 | `unknown` 或 `recovery_required`，不得改写为成功/失败 |
+
+重要区分：
+
+- 没有执行证据，不等于执行失败。
+- 没有 Handler 结果，不等于 Handler 没有执行。
+- `agent_tool_runs` 不写入第二套执行事实；只引用 B2 Claim、C3.1 Intent/Receipt、ResultVerifier 证据。
+- 已 Claim 或已执行 Handler 的 Run 永远不能通过后台重新调度再次执行。
+
+#### 4.1.2 审批操作持久化与崩溃恢复
+
+迁移 48 同时新增 `agent_tool_operations`（或等价持久化结构）：
+
+```text
+id / request_id
+project_id
+operation        agent-tool-run | agent-tool-approve | agent-tool-deny
+run_id
+wait_id
+params_hash
+status           in_progress | settled | failed | unknown | recovery_required
+result_json
+error
+created_at
+updated_at
+UNIQUE(project_id, request_id)
+```
+
+要求：
+
+1. `in_progress` 在签发 Approval 前持久化；它不是执行成功证明。
+2. 进程恢复后，按 Wait、Approval、Resume、Claim、Handler、ResultVerifier 既有证据 reconciliation。
+3. 能恢复既有结果的，返回既有结果。
+4. 证据不完整的，返回 `unknown` 或 `recovery_required`。
+5. 不允许仅因幂等记录仍是 `in_progress` 就重新签发 Approval、重新 Claim 或重新调用 Handler。
+6. reconciliation 必须幂等；重复扫描不产生第二次副作用。
+7. 启动恢复阶段扫描 `in_progress` 操作，但复用 B2/B4.4/C3.1 证据，不新增状态机。
+
+reconciliation 结果：
+
+| 证据 | 操作结果 |
+|---|---|
+| Claim settled + ResultVerifier verified | `settled`，返回既有结果 |
+| C3.1 Intent / 冲突证据 | `recovery_required` |
+| 有 Approval/Claim 但无确定结果 | `unknown` |
+| 尚无 Approval/Claim，且 Wait 仍 pending | `failed` / 未执行；不自动重签，需新用户操作 |
+| 无法读取/证据缺失 | `unknown`，保留审计 |
 
 ### 4.2 请求幂等
 
 - `POST /api/agent-tools/run`、approve、deny 必须由**客户端提供稳定 `idempotencyKey`**。
 - 服务端可以拒绝缺失键，但不能以“服务端生成键”作为响应丢失后的幂等保证。
 - 同一 key 重复提交返回同一逻辑操作结果；不同参数复用同一 key 拒绝。
-- 复用既有 `write_requests`（或等价的持久化幂等记录），在同一事务中记录 operation 结果；不使用纯内存去重。
+- 使用 `agent_tool_operations` 作为唯一持久化幂等记录；不得再并行使用 `write_requests` 形成第二套操作账本。
 - 客户端断开不会取消 Run；重连通过 runId 查询。
 - HTTP 响应丢失不等于执行失败；客户端用原 `request_id` 重试或通过 runId 查询既有结果。
 
@@ -209,7 +263,7 @@ updated_at            INTEGER NOT NULL
 
 规则：
 
-- `write_requests` 的唯一性由 `(project_id, request_id)` 保证；同一 `request_id` 不得用于不同 operation。
+- `agent_tool_operations` 的唯一性由 `(project_id, request_id)` 保证；同一 `request_id` 不得用于不同 operation。
 - 若客户端不提供键，接口返回 400 `IDEMPOTENCY_KEY_REQUIRED`；不得悄悄生成一个客户端无法复用的键。
 - 若产品需要允许服务端生成键，必须另定义客户端在响应丢失后如何找回该键；本设计不采用该模式。
 - Run 创建与幂等记录必须在同一数据库事务中提交；事务失败不得留下可复用的 `runId`。
@@ -261,6 +315,18 @@ approve/deny 必须幂等：
 - Wait 不得同时进入 approved 与 denied。
 - 不得因 HTTP 并发产生第二次 Handler 执行。
 - approve 进行中时，deny 不得抢先产生新的 Approval；deny 也应通过 Wait 条件更新竞争。
+
+#### 4.3.2 in_progress 崩溃恢复
+
+`in_progress` 是持久化操作状态，不是执行成功证明。进程 SIGKILL 后：
+
+1. 启动恢复扫描 `agent_tool_operations.status='in_progress'`。
+2. 按 Wait、Approval、Resume、Claim、Handler、ResultVerifier 证据 reconciliation。
+3. 能恢复结果的返回既有结果。
+4. 证据不完整返回 `unknown` 或 `recovery_required`。
+5. 不得仅凭 `in_progress` 重新签发 Approval、重新 Claim 或重新调用 Handler。
+6. reconciliation 本身幂等，重复扫描不增加副作用。
+7. 客户端用原 request_id 重试时返回 reconciliation 后的状态，而不是永久 202。
 
 ### 4.4 Wait 过期、Kill、Boot
 
@@ -445,7 +511,7 @@ runId + modelCallId
 | INT-F04-16 | Run POST 幂等 | 缺键 400；同键同参返回同一 Run；同键不同参 409；进行中返回 202 |
 | INT-F04-17 | HTTP 客户端断开 | 不丢执行状态，不重复执行 |
 | INT-F04-18 | Handler 已执行但响应丢失 | 从 Claim/事务/Receipt/ResultVerifier 恢复；不重新执行；证据不全不得成功 |
-| INT-F04-19 | Approval/Resume 故障窗口与并发 | 同键进行中不重复；approve/deny 竞争只有一方结算；复用 B2 原子性 |
+| INT-F04-19 | Approval/Resume 故障窗口与并发 | 同键进行中不重复；approve/deny 竞争只有一方结算；SIGKILL 后 in_progress 按证据 reconciliation，不重签/重 Claim |
 | INT-F04-20 | Claim 后 Kill、Approval 消费前 | Handler 不执行 |
 | INT-F04-21 | Handler 执行中 Kill | 不破坏 C3.1 事务与 Recovery |
 | INT-F04-22 | ResultVerifier incomplete | 不返回成功，不进入 Save |

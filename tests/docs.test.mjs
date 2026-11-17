@@ -271,7 +271,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const intF04 = read('docs/INT_F04_AGENT_TOOLCHAIN_DESIGN.md');
   for (const s of [
     '未实施', 'v2.1', 'AgentRuntime', 'Wait', 'ResultVerifier', 'INT-F04-13',
-    '不包含', 'C4', 'agent_tool_runs', 'IDEMPOTENCY_KEY_REQUIRED',
+    '不包含', 'C4', 'agent_tool_runs', 'agent_tool_operations', 'in_progress', 'IDEMPOTENCY_KEY_REQUIRED',
     'OPERATION_IN_PROGRESS', 'execution', 'cleanup',
   ]) {
     assert.ok(intF04.includes(s), `INT-F04 设计缺少「${s}」`);
