@@ -1,7 +1,7 @@
 # M5.3-B B4.4 — 启动恢复、单实例与宿主执行控制设计（v2 评审稿）
 
 > 日期：2026-11-17
-> 状态：**v2 设计评审稿，未实施。**
+> 状态：**v2 最终评审稿（含 claimed 与受限诊断收口补充），未实施。**
 > 前置：B4.1、B4.2、B4.3 已 PASS；B4 设计、B2、B3 已冻结。
 > 范围：单实例启动门禁、启动恢复状态机、跨重启 Kill 恢复、Session 遗留清理、生产组合根、宿主内部 Kill/Unblock 路由。
 > 不包含：C4、UI、真实 Provider、发布级审计、Wait/Run 用户取消入口、C3.1 协议修改。
@@ -17,8 +17,10 @@
 | 5 | 旧 Claim 不得一律改为 unknown，必须复用 B2/B3 的 Claim 与 C3.1 Recovery 判定 |
 | 6 | 先读取 Kill 状态再决定 Wait/Run 清理原因，禁止先统一 expired 再判断 Kill |
 | 7 | 迁移失败或 boot 状态无法持久化时，进程内执行门禁保持关闭 |
+| 8 | `claimed` 未 started 的旧 Claim 保留证据；无 Intent/Receipt 时转 `unknown`，原因 `PROCESS_EXITED_BEFORE_START` |
+| 9 | Boot 失败时 HTTP 可以受限监听，只开放健康、Boot 状态、审计与单飞 retry-boot；业务执行 API 全部拒绝 |
 
-本版不批准编码；需再次评审冻结后才实施。
+本版为最终冻结复核稿；冻结前不编码。
 
 ## 1. 目标
 
@@ -149,6 +151,28 @@ openProject(root, { processInstanceId, singleInstanceOwned:true, startupRecovery
 - 每次失败尽可能写 `project.boot.recovery.failed` 审计，payload 包含阶段、错误码、对象 ID，不包含 token。
 - `boot_recovery_process_id` 用于区分当前启动与遗留的 `running`；只有同一 `process_instance_id` 的启动才拥有当前 boot 恢复。
 
+### 4.4 受限诊断监听模式
+
+Boot 恢复失败后，HTTP 服务可以绑定并监听，但进入受限模式：
+
+| 能力 | 允许 |
+|---|---|
+| 健康检查 | 是 |
+| Boot 状态查询 | 是 |
+| 审计/失败原因诊断 | 是 |
+| `retry-boot` | 是，仅单实例所有者，同一项目单飞 |
+| 业务执行 API（Wait/Approval/Resume/Claim/Handler/AgentRuntime） | 否，全部 `PROJECT_BOOT_RECOVERY_FAILED` |
+| 普通业务读写 API | 否；不得间接触发迁移、恢复或其他写入 |
+| Kill / Unblock | Kill 需由授权宿主编排；Unblock 拒绝 |
+
+规则：
+
+- `retry-boot` 必须由当前单实例所有者执行。
+- 同一项目同一时间只允许一个恢复过程；并发请求只有一个获得执行权，其余返回 `PROJECT_BOOT_RECOVERY_CONFLICT`。
+- `retry-boot` 不得绕过 `boot_recovery_process_id` 和数据库条件更新。
+- 数据库无法打开时，只能返回宿主级错误；不得伪造项目级 boot 状态或诊断结果。
+- 受限模式不创建 AgentRuntime、不创建 Wait、不签发 Approval、不执行 Session 清理之外的新任务。
+
 ## 5. Kill 恢复状态机
 
 ### 5.1 项目执行控制状态
@@ -195,9 +219,11 @@ Kill 恢复成功只表示“新执行已阻断、旧授权已撤销、可取消
 
 **B4.4 只负责启动恢复，不得重新定义 B2/B3 的执行结算语义。** 旧 Claim 必须复用既有 Claim 证据与 C3.1 Recovery 判定，不得仅凭“进程已退出”统一改成 unknown。
 
-| 旧 Claim 情况 | 启动恢复处理 |
+**证据优先于“进程已退出”：** 先检查 Receipt / 完成证据，再检查 C3.1 Intent，最后才使用进程退出原因。
+
+| Claim 状态 | 启动恢复处理 |
 |---|---|
-| `claimed`，尚未开始执行 | 保留 Claim 证据；按 B2 状态机判断，不盲目重跑，不调用 Handler |
+| `claimed`，尚未 `started` | 不删除 Claim；不调用 Handler。若有 Receipt/完成证据 → 保持已结算；若有 C3.1 Intent → `recovery_required`；否则 → `unknown`，原因 `PROCESS_EXITED_BEFORE_START` |
 | `started`，无 Intent、无 Receipt | `unknown`，原因 `PROCESS_EXITED` |
 | `started`，存在 C3.1 Intent | `recovery_required`，交给 C3.1 Recovery |
 | 已存在 Receipt / 完成证据 | 保持已结算状态，不重复执行 |
@@ -207,6 +233,7 @@ Kill 恢复成功只表示“新执行已阻断、旧授权已撤销、可取消
 
 要求：
 
+- `claimed` 未 started 不等于“未执行可重跑”；它只是没有进入写入阶段，旧进程退出后仍不得重新激活。
 - 旧 Claim 不删除、不重跑；已有 `recovery_required` 不被覆盖。
 - Handler 不会因恢复被重新调用；C3.1 事务按既有 Recovery 语义处理。
 - 新 generation 的 Claim 必须重新走 Wait/Approval/Resume，不能复用旧 claim。
@@ -324,9 +351,15 @@ AgentRunApprovalService
 | B4.4-10 | Kill/Unblock 路由 | 结果分项、审计完整、无 token |
 | B4.4-11 | 健康检查模式 | 不取得所有权、不打开项目库、不迁移、不清理 |
 | B4.4-12 | 默认项目启动顺序 | 端口监听前完成默认项目恢复 |
-| B4.4-13 | 迁移失败/无法持久化 failed | 进程内执行门禁保持 CLOSED |
-| B4.4-14 | approved Wait Kill 恢复 | Wait 与关联 Run 同事务 canceled；不可再 Resume |
-| B4.4-15 | 旧 `/api/kill` | 不改变进程级语义，不被解释为项目级 Kill 完成 |
+| B4.4-13 | 旧 Claim 有 C3.1 Intent | 保持/进入 `recovery_required`，不判为 unknown |
+| B4.4-14 | 旧 Claim 有 Receipt | 保持已结算，不重复执行 |
+| B4.4-15 | 多次启动恢复 | 不重新激活旧任务，不重复调用 Handler |
+| B4.4-16 | `claimed` 未 started | 无 Intent/Receipt → `unknown/PROCESS_EXITED_BEFORE_START`；不重跑 |
+| B4.4-17 | Boot failed 受限诊断 | 健康/Boot/审计可用；业务执行 API 全部拒绝 |
+| B4.4-18 | 并发 retry-boot | 同一项目只有一个恢复执行权；其余冲突 |
+| B4.4-19 | 迁移失败/无法持久化 failed | 进程内执行门禁保持 CLOSED |
+| B4.4-20 | approved Wait Kill 恢复 | Wait 与关联 Run 同事务 canceled；不可再 Resume |
+| B4.4-21 | 旧 `/api/kill` | 不改变进程级语义，不被解释为项目级 Kill 完成 |
 
 ## 12. 测试策略
 
@@ -357,5 +390,7 @@ B4.4 设计评审已确认：
 5. **旧 Claim：** 不得统一改为 unknown；必须复用 B2/B3 的 Claim 与 C3.1 Recovery 判定。
 6. **清理顺序：** 先读取 Kill 状态，再决定 Wait/Run 的 canceled 或 expired，禁止先统一清理再判断。
 7. **Boot 写入：** 迁移失败或无法持久化 failed 时，进程内执行门禁保持 CLOSED；`boot_recovery_process_id` 区分当前启动与遗留 running。
+8. **claimed 未 started：** 保留 Claim 证据；Receipt → 已结算，Intent → `recovery_required`，否则 `unknown/PROCESS_EXITED_BEFORE_START`；不重跑。
+9. **受限诊断：** HTTP 可受限监听，只开放健康、Boot 状态、审计、单飞 retry-boot；业务执行 API 全部拒绝；数据库不可用时只返回宿主级错误。
 
 设计冻结前不开始 B4.4 编码。

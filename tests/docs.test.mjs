@@ -220,7 +220,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     '未实施', '启动状态机', 'boot_recovery_status', 'KILL_IN_PROGRESS',
     'PROJECT_BOOT_RECOVERY_FAILED', 'B4-20', '健康检查', '单实例',
     '双重门禁', '不打开项目数据库', 'boot_recovery_process_id',
-    '不得统一改为 unknown', 'B4.4-13',
+    '不得统一改为 unknown', 'PROCESS_EXITED_BEFORE_START',
+    '受限诊断', 'retry-boot', 'B4.4-18',
   ]) {
     assert.ok(b44design.includes(s), `B4.4 设计缺少「${s}」`);
   }
