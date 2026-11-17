@@ -100,6 +100,7 @@
     "test:b4-sessions": "node --no-warnings --test tests/b4-session-lifecycle.test.mjs",
     "test:b4-startup": "node --no-warnings --test tests/b4-startup-recovery.test.mjs",
     "test:int-f04-1": "node --no-warnings --test tests/int-f04-1.test.mjs tests/int-f04-1-extra.test.mjs tests/int-f04-kill-recovery.test.mjs",
+    "test:int-f04-2": "node --no-warnings --test tests/int-f04-2.test.mjs",
     "test:approval": "node --no-warnings --test tests/approval-service.test.mjs tests/approval-transaction.test.mjs",
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",

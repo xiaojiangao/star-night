@@ -1417,6 +1417,16 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // INT-F04.2: explicit Apply/Verify origin linkage for the independent Save
+    // path. The transaction/proposal themselves remain the authority.
+    version: 49,
+    up(db) {
+      ensureColumn(db, 'agent_tool_runs', 'origin_run_id', 'TEXT');
+      ensureColumn(db, 'agent_tool_runs', 'proposal_id', 'TEXT');
+      ensureColumn(db, 'agent_tool_runs', 'transaction_id', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

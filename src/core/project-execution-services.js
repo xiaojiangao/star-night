@@ -131,7 +131,7 @@ export class ProjectExecutionServicesRegistry {
       executionControl,
       sessionLifecycle,
       enableWriteTools: true,
-      enableSaveTool: false,
+      enableSaveTool: true,
       identity: this.identity,
       deviceId: this.deviceId,
     });

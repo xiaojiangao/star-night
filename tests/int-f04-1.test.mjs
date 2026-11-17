@@ -332,7 +332,7 @@ test('INT-F04.1：Kill during Wait 取消 Run/Wait，Approve 不执行 Handler',
   }
 });
 
-test('INT-F04.1：项目服务集单例/隔离与 Save 工具未暴露', () => {
+test('INT-F04.1/2：项目服务集单例/隔离，Save 工具按阶段启用', () => {
   const rootA = setupRoot();
   const rootB = setupRoot();
   const projectA = openProject(rootA);
@@ -350,7 +350,7 @@ test('INT-F04.1：项目服务集单例/隔离与 Save 工具未暴露', () => {
     assert.notEqual(first, other);
     assert.notEqual(first.docs, other.docs);
     assert.notEqual(first.executionControl, other.executionControl);
-    assert.equal(first.toolRuntime.allowedTools.has('document.save'), false);
+    assert.equal(first.toolRuntime.allowedTools.has('document.save'), true);
     assert.equal(first.toolRuntime.allowedTools.has('document.apply_edit'), true);
     assert.equal(first.toolRuntime.allowedTools.has('document.verify_edit'), true);
   } finally {

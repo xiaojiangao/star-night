@@ -84,12 +84,16 @@ export class AgentToolService {
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
     identity = this.identity,
     deviceId = this.deviceId,
+    originRunId = null,
+    proposalId = null,
+    transactionId = null,
   } = {}) {
     requiredString(requestId, 'requestId');
     requiredString(question, 'question');
     if (!provider) fail('AGENT_TOOL_PROVIDER_REQUIRED', '缺少 Provider。');
     const paramsHash = toolArgsHash({
       question, role, model, toolBudget, root: this.root,
+      originRunId, proposalId, transactionId,
     });
     const existing = this._operation(requestId);
     if (existing) {
@@ -118,9 +122,20 @@ export class AgentToolService {
       this.db.prepare(`
         INSERT INTO agent_tool_runs
           (id, project_id, agent_run_id, identity, device_id, status,
-           result_json, cleanup_json, error, created_at, updated_at)
-        VALUES (?, ?, NULL, ?, ?, 'queued', NULL, NULL, NULL, ?, ?)
-      `).run(runId, this.projectId, identity, deviceId ?? null, at, at);
+           result_json, cleanup_json, error, created_at, updated_at,
+           origin_run_id, proposal_id, transaction_id)
+        VALUES (?, ?, NULL, ?, ?, 'queued', NULL, NULL, NULL, ?, ?, ?, ?, ?)
+      `).run(
+        runId,
+        this.projectId,
+        identity,
+        deviceId ?? null,
+        at,
+        at,
+        originRunId,
+        proposalId,
+        transactionId,
+      );
       this.db.prepare(`
         INSERT INTO agent_tool_operations
           (project_id, request_id, operation, run_id, wait_id, params_hash,
@@ -157,7 +172,7 @@ export class AgentToolService {
         controller,
       });
     });
-    return { runId, status: 'queued' };
+    return { runId, status: 'queued', originRunId, proposalId, transactionId };
   }
 
   async approve({
@@ -299,6 +314,9 @@ export class AgentToolService {
     return {
       runId: run.id,
       agentRunId: run.agent_run_id ?? null,
+      originRunId: run.origin_run_id ?? null,
+      proposalId: run.proposal_id ?? null,
+      transactionId: run.transaction_id ?? null,
       status: run.status,
       execution: {
         status: run.status,
@@ -338,30 +356,46 @@ export class AgentToolService {
       fail('RESUME_ALREADY_RESOLVED', `Wait 已结算为 ${wait.status}。`);
     }
 
-    let effectiveAcceptanceId = acceptanceId;
-    if (!effectiveAcceptanceId) {
-      if (!Array.isArray(decisions) || decisions.length === 0) {
-        fail('AGENT_TOOL_ACCEPTANCE_REQUIRED', 'Approve 需要 decisions 或 acceptanceId。');
+    const isSave = wait.approvalKind === 'save';
+    let issued;
+    if (isSave) {
+      if (acceptanceId || (Array.isArray(decisions) && decisions.length > 0)) {
+        fail(
+          'AGENT_TOOL_SAVE_ACCEPTANCE_NOT_APPLICABLE',
+          'Save Approval 不接受 Review Acceptance 或审阅决定。',
+        );
       }
-      this.services.editService.review(wait.proposalId, {
-        decisions,
-        reviewer: identity,
-      });
-      const acceptance = this.services.reviewAcceptanceService.capture({
-        proposalId: wait.proposalId,
-        reviewerIdentity: identity,
+      issued = this.services.approvalHost.issueSave({
+        waitId,
+        identity,
         deviceId,
+        processInstanceId: this.processInstanceId,
       });
-      effectiveAcceptanceId = acceptance.id;
+    } else {
+      let effectiveAcceptanceId = acceptanceId;
+      if (!effectiveAcceptanceId) {
+        if (!Array.isArray(decisions) || decisions.length === 0) {
+          fail('AGENT_TOOL_ACCEPTANCE_REQUIRED', 'Approve 需要 decisions 或 acceptanceId。');
+        }
+        this.services.editService.review(wait.proposalId, {
+          decisions,
+          reviewer: identity,
+        });
+        const acceptance = this.services.reviewAcceptanceService.capture({
+          proposalId: wait.proposalId,
+          reviewerIdentity: identity,
+          deviceId,
+        });
+        effectiveAcceptanceId = acceptance.id;
+      }
+      issued = this.services.approvalHost.issueApply({
+        waitId,
+        acceptanceId: effectiveAcceptanceId,
+        identity,
+        deviceId,
+        processInstanceId: this.processInstanceId,
+      });
     }
-
-    const issued = this.services.approvalHost.issueApply({
-      waitId,
-      acceptanceId: effectiveAcceptanceId,
-      identity,
-      deviceId,
-      processInstanceId: this.processInstanceId,
-    });
     const ticket = this.services.resumeService.resumeApproved({
       waitId,
       runId: wait.runId,
@@ -370,7 +404,7 @@ export class AgentToolService {
       modelCallId: wait.modelCallId,
       tool: wait.tool,
       argsHash: wait.argsHash,
-      kind: 'apply',
+      kind: wait.approvalKind,
       identity,
       deviceId,
       processInstanceId: this.processInstanceId,

@@ -1,7 +1,7 @@
 # INT-F04.1 — 实施报告（待阶段验收）
 
 > 日期：2026-11-17
-> 状态：**INT-F04.1 补测完成，提交最终阶段验收；INT-F04.2/.3 未启动。**
+> 状态：**PASS — INT-F04.1 阶段验收通过并冻结（见 `INT_F04_1_FREEZE.md`）；INT-F04.2/.3 未启动。**
 > 设计基线：INT-F04 v2.1（`dd75eb4`）
 > 范围：生产服务集、异步 Run、Wait 审批、Apply/Verify B3 Handler、ResultVerifier、in_progress reconciliation
 > 不包含：Save、生产 UI、C4、真实 Provider、修改 B1～B4.4/C3.1

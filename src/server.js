@@ -1902,6 +1902,9 @@ async function handleAgentToolRun(url, req, res, context) {
       toolBudget: body.toolBudget ?? { maxSteps: 12, maxToolCalls: 20 },
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
+      originRunId: body.originRunId ?? null,
+      proposalId: body.proposalId ?? null,
+      transactionId: body.transactionId ?? null,
     });
     return sendJson(res, 202, { root, ...result });
   } catch (error) {
