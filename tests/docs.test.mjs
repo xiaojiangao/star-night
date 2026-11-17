@@ -344,7 +344,9 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     '真实 Provider', 'ModelRouter', 'ToolAdapter', 'Approval', 'Token',
     'PG-26', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
     'run_id + turn_id + call_id', 'DPAPI', 'ResultVerifier', 'P1 冻结不等于 Provider 实现授权',
-    'X-02', 'X-08', 'v1.1-final', '兼容性',
+    'X-02', 'X-08', 'v1.2', '兼容性', 'payload_hash', 'TOOL_CALL_IDENTITY_CONFLICT',
+    'P1 冻结候选', 'X-06a', 'INSUFFICIENT_SAMPLE', 'fixture',
+    'sha256-jcs-v1', '受控冲突证据包', 'TOOL_SCHEMA_VERSION_REQUIRED',
   ]) {
     assert.ok(providerGate.includes(s), `真实 Provider 门禁设计缺少「${s}」`);
   }
@@ -354,12 +356,26 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(releaseGate.includes(s), `发布安全门禁范围缺少「${s}」`);
   }
-  const providerAcceptance = read('docs/REAL_PROVIDER_GATE_ACCEPTANCE.md');
+  const providerMatrix = read('docs/REAL_PROVIDER_GATE_TEST_MATRIX.md');
   for (const s of [
     'PG-01', 'PG-26', 'X-01', 'X-02', 'X-03', 'X-04', 'X-08',
-    '未执行', '150', 'DPAPI', '未决风险',
+    '未执行', '150', 'INSUFFICIENT_SAMPLE', 'payload_hash',
+    'TOOL_CALL_IDENTITY_CONFLICT', 'fixture', '零云端出站',
   ]) {
-    assert.ok(providerAcceptance.includes(s), `真实 Provider 验收矩阵缺少「${s}」`);
+    assert.ok(providerMatrix.includes(s), `真实 Provider 测试矩阵缺少「${s}」`);
+  }
+  const providerRisk = read('docs/REAL_PROVIDER_GATE_RISK_REGISTER.md');
+  for (const s of [
+    'R-01', 'R-20', '责任阶段', '解除条件', '未验证', 'DPAPI', '阻断',
+  ]) {
+    assert.ok(providerRisk.includes(s), `真实 Provider 风险登记缺少「${s}」`);
+  }
+  const providerFreeze = read('docs/REAL_PROVIDER_GATE_FREEZE.md');
+  for (const s of [
+    'P1 冻结评审候选', '未批准', '未冻结', '6/6', '未授权', '评审签字',
+    'P1 冻结不等于 Provider 实现授权', 'C4',
+  ]) {
+    assert.ok(providerFreeze.includes(s), `真实 Provider 冻结评审缺少「${s}」`);
   }
   const handoffIntF04 = read('docs/HANDOFF_POST_INT_F04_20261117.md');
   for (const s of [
