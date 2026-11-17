@@ -268,6 +268,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(postM5b.includes(s), `M5.3-B 阶段切换计划缺少「${s}」`);
   }
+  const intF04 = read('docs/INT_F04_AGENT_TOOLCHAIN_DESIGN.md');
+  for (const s of [
+    '未实施', 'AgentRuntime', 'Wait', 'ResultVerifier', 'INT-F04-13',
+    '不包含', 'C4',
+  ]) {
+    assert.ok(intF04.includes(s), `INT-F04 设计缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);
