@@ -284,3 +284,36 @@ test('B3-V10：Verify 失败后 Save 被前置门禁拒绝', async () => {
     (error) => error.code === 'TRANSACTION_NOT_VERIFIED',
   );
 });
+
+
+test('B3-AUTH-01：edit Session 不自动获得写权限', async () => {
+  const opened = await built.runtime.execute('document.open', {
+    path: 'src/A.java',
+    mode: 'edit',
+  }, { context: context(), callId: 'open-edit-auth' });
+  assert.equal(opened.status, 'succeeded');
+  const proposal = await proposalWithAcceptance();
+  const before = project.db.prepare('SELECT COUNT(*) AS n FROM edit_transactions').get().n;
+  const result = await built.runtime.execute('document.apply_edit', {
+    proposalId: proposal.proposalId,
+    proposalHash: proposal.proposalHash,
+    acceptedOperationIds: [proposal.operationId],
+  }, { context: context(), callId: 'apply-no-grant' });
+  assert.equal(result.status, 'awaiting_approval');
+  assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM edit_transactions').get().n, before);
+});
+
+test('B3-09：保存中断且已有 Intent，ResultVerifier 返回 recovery_required', async () => {
+  const { transactionId } = await applyTransaction();
+  const versions = project.db.prepare('SELECT COUNT(*) AS n FROM document_versions').get().n;
+  project.db.prepare("UPDATE edit_transactions SET status = 'verified' WHERE id = ?")
+    .run(transactionId);
+  project.db.prepare("UPDATE edit_transactions SET status = 'saving' WHERE id = ?")
+    .run(transactionId);
+  const verification = built.resultVerifier.verify({
+    tool: 'document.save',
+    args: { transactionId },
+  });
+  assert.equal(verification.status, 'recovery_required');
+  assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM document_versions').get().n, versions);
+});

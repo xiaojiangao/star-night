@@ -477,6 +477,36 @@ export class ToolRuntime {
         );
       }
 
+      if (definition.proofKind === 'verification-record'
+        && content?.status
+        && content.status !== 'verified') {
+        const code = content.status === 'verification_incomplete'
+          ? 'RESULT_VERIFICATION_INCOMPLETE'
+          : 'RESULT_VERIFICATION_FAILED';
+        if (auditOwner === 'runtime') {
+          this.gateway.finishCall(auditCallId, {
+            status: 'failed',
+            error: `${code}: ${content.status}`,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+        return this._failure({
+          callId: auditOwner === 'handler'
+            ? (output?.auditCallId ?? callId ?? null)
+            : auditCallId,
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code,
+          message: `业务验证未通过：${content.status}`,
+          verification: {
+            status: content.status,
+            checks: content.checks ?? [],
+          },
+          data: { content },
+          executionState: 'confirmed_failed',
+        });
+      }
       let businessVerification = null;
       if (this.resultVerifier && definition.verification === 'business-proof') {
         try {
@@ -1045,7 +1075,7 @@ export class ToolRuntime {
   _failure({
     callId = null, tool, version = null, status,
     code, message, retryable = false, executionState = 'confirmed_failed',
-    verification = null,
+    verification = null, data = null,
   }) {
     return {
       type: 'tool_result',
@@ -1054,6 +1084,7 @@ export class ToolRuntime {
       toolVersion: version,
       status,
       summary: message,
+      data,
       sideEffects: [],
       verification: {
         outputSchema: 'not_applicable',
