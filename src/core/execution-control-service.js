@@ -1,4 +1,5 @@
 import { AuditLog } from './audit-log.js';
+import { isBootGateOpen } from './boot-gate.js';
 import { runInTransaction } from './transaction.js';
 
 export class ExecutionControlError extends Error {
@@ -95,6 +96,67 @@ export class ExecutionControlService {
 
   currentGeneration() {
     return this.get().generation;
+  }
+
+  beginBootRecovery({ processInstanceId } = {}) {
+    requiredString(processInstanceId, 'processInstanceId');
+    const at = this.now();
+    return runInTransaction(this.db, () => {
+      this._ensureRow('startup', at);
+      this.db.prepare(`
+        UPDATE project_execution_controls
+        SET boot_recovery_status = 'running',
+            boot_recovery_started_at = ?,
+            boot_recovery_finished_at = NULL,
+            boot_recovery_process_id = ?,
+            boot_recovery_failures = NULL
+        WHERE project_id = ?
+      `).run(at, processInstanceId, this.projectId);
+      return this.getBootState();
+    });
+  }
+
+  finishBootRecovery({ status, failures = [], processInstanceId = null } = {}) {
+    if (!['ok', 'failed'].includes(status)) {
+      fail('CONTROL_ARGUMENT_INVALID', 'boot status 必须是 ok 或 failed。');
+    }
+    detailList(failures, 'failures');
+    const at = this.now();
+    return runInTransaction(this.db, () => {
+      this.db.prepare(`
+        UPDATE project_execution_controls
+        SET boot_recovery_status = ?,
+            boot_recovery_finished_at = ?,
+            boot_recovery_failures = ?,
+            boot_recovery_process_id = COALESCE(?, boot_recovery_process_id)
+        WHERE project_id = ?
+      `).run(
+        status,
+        at,
+        failures.length ? JSON.stringify(failures) : null,
+        processInstanceId,
+        this.projectId,
+      );
+      return this.getBootState();
+    });
+  }
+
+  getBootState() {
+    const row = this.db.prepare(`
+      SELECT boot_recovery_status, boot_recovery_started_at,
+             boot_recovery_finished_at, boot_recovery_process_id,
+             boot_recovery_failures
+      FROM project_execution_controls WHERE project_id = ?
+    `).get(this.projectId);
+    return {
+      status: row?.boot_recovery_status ?? 'idle',
+      startedAt: row?.boot_recovery_started_at ?? null,
+      finishedAt: row?.boot_recovery_finished_at ?? null,
+      processInstanceId: row?.boot_recovery_process_id ?? null,
+      failures: row?.boot_recovery_failures
+        ? JSON.parse(row.boot_recovery_failures)
+        : [],
+    };
   }
 
   /**
@@ -309,6 +371,13 @@ export class ExecutionControlService {
     const at = this.now();
 
     return runInTransaction(this.db, () => {
+      const boot = this.getBootState();
+      if (!isBootGateOpen(this.db) || boot.status === 'failed' || boot.status === 'running') {
+        fail('PROJECT_BOOT_RECOVERY_FAILED', '项目启动恢复尚未成功，不能解除 blocked。', {
+          bootStatus: boot.status,
+          failures: boot.failures,
+        });
+      }
       const current = this._row();
       if (!current || Number(current.blocked) !== 1) {
         fail('PROJECT_NOT_BLOCKED', '项目未处于 blocked 状态。');
@@ -352,6 +421,14 @@ export class ExecutionControlService {
   assertExecutionAllowed({ generation = null, action = 'execution' } = {}) {
     if (generation != null && (!Number.isInteger(generation) || generation < 0)) {
       fail('CONTROL_ARGUMENT_INVALID', 'generation 必须是非负整数。', { field: 'generation' });
+    }
+    const boot = this.getBootState();
+    if (!isBootGateOpen(this.db) || boot.status === 'failed' || boot.status === 'running') {
+      fail('PROJECT_BOOT_RECOVERY_FAILED', '项目启动恢复尚未成功，执行被阻断。', {
+        action,
+        bootStatus: boot.status,
+        failures: boot.failures,
+      });
     }
     const state = this.get();
     if (state.blocked) {

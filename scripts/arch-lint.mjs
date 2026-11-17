@@ -114,7 +114,7 @@ const RULES = [
   {
     name: 'state-authority-runs',
     pattern: /UPDATE\s+runs\b/i,
-    allow: ['src/core/trace.js', 'src/core/db.js'],
+    allow: ['src/core/trace.js', 'src/core/db.js', 'src/core/startup-recovery-service.js'],
     message: 'Run 状态只能由 trace.js（或启动恢复）转换。',
   },
   {
@@ -126,6 +126,7 @@ const RULES = [
       'src/core/resume-service.js',
       'src/core/multi-agent.js',
       'src/core/agent-run-wait-service.js',
+      'src/core/startup-recovery-service.js',
     ],
     message: 'Agent Run 状态只能由 AgentRuntime / Wait 服务（或启动恢复 / 续跑）转换。',
   },
@@ -156,13 +157,19 @@ const RULES = [
   {
     name: 'state-authority-jobs',
     pattern: /UPDATE\s+jobs\b/i,
-    allow: ['src/server.js', 'src/core/job-service.js', 'src/core/db.js'],
+    allow: [
+      'src/server.js', 'src/core/job-service.js', 'src/core/db.js',
+      'src/core/startup-recovery-service.js',
+    ],
     message: 'Job 状态只能由 JobService / 组合根（或启动恢复）转换。',
   },
   {
     name: 'state-authority-tool-calls',
     pattern: /UPDATE\s+tool_calls\b/i,
-    allow: ['src/core/tool-gateway.js', 'src/core/db.js'],
+    allow: [
+      'src/core/tool-gateway.js', 'src/core/db.js',
+      'src/core/startup-recovery-service.js',
+    ],
     message: 'ToolCall 状态只能由 ToolGateway（或启动恢复）转换。',
   },
   {

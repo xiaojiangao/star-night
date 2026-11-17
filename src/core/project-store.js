@@ -18,6 +18,7 @@ export function createProjectStore({
     if (!project) {
       project = openProject(root, { processInstanceId, singleInstanceOwned });
       project.refs = 0;
+      project.bootFailed = project.startup?.status === 'failed';
       project.writes = createWriteScheduler();
       project.lanes = createLaneScheduler();
       cache.set(root, project);
@@ -25,10 +26,20 @@ export function createProjectStore({
     return project;
   }
 
-  function acquire(root) {
+  function acquire(root, { allowBootFailed = false } = {}) {
     const project = ensure(root);
+    if (project.bootFailed && !allowBootFailed) {
+      const error = new Error('项目启动恢复失败，业务接口已关闭。');
+      error.code = 'PROJECT_BOOT_RECOVERY_FAILED';
+      throw error;
+    }
     project.refs += 1;
     return project;
+  }
+
+  function refreshBoot(root) {
+    const project = cache.get(root);
+    if (project) project.bootFailed = false;
   }
 
   function release(project) {
@@ -60,6 +71,6 @@ export function createProjectStore({
   }
 
   return {
-    ensure, acquire, release, closeAll, closeIdle, roots,
+    ensure, acquire, release, refreshBoot, closeAll, closeIdle, roots,
   };
 }

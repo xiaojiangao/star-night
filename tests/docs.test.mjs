@@ -217,13 +217,28 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const b44design = read('docs/M5_3_B_B4_4_DESIGN.md');
   for (const s of [
-    '未实施', '启动状态机', 'boot_recovery_status', 'KILL_IN_PROGRESS',
+    '已冻结', '启动状态机', 'boot_recovery_status', 'KILL_IN_PROGRESS',
     'PROJECT_BOOT_RECOVERY_FAILED', 'B4-20', '健康检查', '单实例',
     '双重门禁', '不打开项目数据库', 'boot_recovery_process_id',
     '不得统一改为 unknown', 'PROCESS_EXITED_BEFORE_START',
     '受限诊断', 'retry-boot', 'B4.4-18',
   ]) {
     assert.ok(b44design.includes(s), `B4.4 设计缺少「${s}」`);
+  }
+  const b44freeze = read('docs/M5_3_B_B4_4_FREEZE.md');
+  for (const s of [
+    'PASS', 'b981ab5', '双重启动门禁', 'PROCESS_EXITED_BEFORE_START',
+    '不修改', 'B4.4-01', 'B4.4-01～21',
+  ]) {
+    assert.ok(b44freeze.includes(s), `B4.4 冻结文档缺少「${s}」`);
+  }
+  const b44report = read('docs/M5_3_B_B4_4_REPORT.md');
+  for (const s of [
+    'boot_recovery_status', 'PROJECT_BOOT_RECOVERY_FAILED', '11/11',
+    '601/601', 'B4.4-21', 'PROCESS_EXITED_BEFORE_START',
+    '不能宣称 Kill Switch 整体可用',
+  ]) {
+    assert.ok(b44report.includes(s), `B4.4 报告缺少「${s}」`);
   }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {

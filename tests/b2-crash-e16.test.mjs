@@ -195,6 +195,34 @@ function issueAndResume(paused, acceptance) {
   return { issuer, approvals, resume, wait, issued, ticket };
 }
 
+function prepareClaim(approved) {
+  const waits = waitService();
+  const issuer = approvalIssuer();
+  const executions = createAgentRunExecutionService({
+    db: project.db,
+    projectId: project.projectId,
+    waitService: waits,
+    approvalService: issuer.service,
+  });
+  const prepared = executions.prepareExecution({
+    waitId: approved.wait.id,
+    runId: approved.wait.runId,
+    modelCallId: approved.wait.modelCallId,
+    tool: approved.wait.tool,
+    argsHash: approved.wait.argsHash,
+    approvalId: approved.issued.approval.id,
+    processInstanceId: approved.wait.processInstanceId,
+  });
+  assert.equal(prepared.action, 'execute');
+  return prepared.execution;
+}
+
+function executionStatus(executionId) {
+  return project.db.prepare(
+    'SELECT status, error FROM agent_run_executions WHERE id = ?',
+  ).get(executionId);
+}
+
 function insertTransaction({ id, proposalId, status }) {
   project.db.prepare(`
     INSERT INTO edit_transactions
@@ -371,7 +399,7 @@ test('E16-03：Resume 完成后崩溃，重启不能再次恢复同一 Wait', as
     B2_WAIT_ID: staged.waitId,
     B2_RUN_ID: staged.runId,
   });
-  assert.equal(state.waitStatus, 'approved');
+  assert.equal(state.waitStatus, 'expired');
   assert.equal(state.runStatus, 'failed');
   assert.equal(state.executions.length, 0);
 });
@@ -380,9 +408,10 @@ test('E16-04：执行 Claim 后崩溃，重启不重复 Claim/执行', async () 
   const proposal = await proposalWithAcceptance();
   const staged = await stage('stage-claim', proposal, proposal.acceptance);
   reopen();
-  const prepared = await stateChild(prepareEnv(staged, staged.approvalId, 'proc-e16-restart-new'));
-  assert.equal(prepared.ok, false);
-  assert.equal(prepared.code, 'EXECUTION_PROCESS_MISMATCH');
+  assert.ok(staged.executionId);
+  const recovered = executionStatus(staged.executionId);
+  assert.equal(recovered.status, 'unknown');
+  assert.equal(recovered.error, 'PROCESS_EXITED_BEFORE_START');
   const count = project.db.prepare(
     'SELECT COUNT(*) AS n FROM agent_run_executions WHERE run_id = ?',
   ).get(staged.runId).n;
@@ -393,51 +422,36 @@ test('E16-05：Approval 已消费、无 Intent，重启进入 unknown', async ()
   const proposal = await proposalWithAcceptance();
   const paused = await pauseApply(proposal);
   const approved = issueAndResume(paused, proposal.acceptance);
+  const execution = prepareClaim(approved);
   project.db.prepare('UPDATE execution_approvals SET used_at = ? WHERE id = ?')
     .run(Date.now(), approved.issued.approval.id);
   await killAfterFixture();
   reopen();
-  const staged = {
-    waitId: approved.wait.id,
-    runId: approved.wait.runId,
-    modelCallId: approved.wait.modelCallId,
-    tool: approved.wait.tool,
-    argsHash: approved.wait.argsHash,
-    processInstanceId: approved.wait.processInstanceId,
-  };
-  const prepared = await stateChild(prepareEnv(staged, approved.issued.approval.id));
-  assert.equal(prepared.ok, true);
-  assert.equal(prepared.action, 'unknown');
-  assert.equal(prepared.status, 'unknown');
+  const recovered = executionStatus(execution.id);
+  assert.equal(recovered.status, 'unknown');
+  assert.match(recovered.error, /APPROVAL_CONSUMED_NO_INTENT|PROCESS_EXITED/);
 });
 
 test('E16-06：Intent 已存在，重启进入 recovery_required', async () => {
   const proposal = await proposalWithAcceptance();
   const paused = await pauseApply(proposal);
   const approved = issueAndResume(paused, proposal.acceptance);
+  const execution = prepareClaim(approved);
   project.db.prepare('UPDATE execution_approvals SET used_at = ? WHERE id = ?')
     .run(Date.now(), approved.issued.approval.id);
   insertTransaction({ id: `tx-e16-${Date.now()}`, proposalId: proposal.proposalId, status: 'preparing' });
   await killAfterFixture();
   reopen();
-  const staged = {
-    waitId: approved.wait.id,
-    runId: approved.wait.runId,
-    modelCallId: approved.wait.modelCallId,
-    tool: approved.wait.tool,
-    argsHash: approved.wait.argsHash,
-    processInstanceId: approved.wait.processInstanceId,
-  };
-  const prepared = await stateChild(prepareEnv(staged, approved.issued.approval.id));
-  assert.equal(prepared.ok, true);
-  assert.equal(prepared.action, 'recovery_required');
-  assert.equal(prepared.status, 'recovery_required');
+  const recovered = executionStatus(execution.id);
+  assert.equal(recovered.status, 'recovery_required');
+  assert.equal(recovered.error, 'INTENT_PREPARING');
 });
 
 test('E16-07：完成证据已持久化，重启进入 already_settled', async () => {
   const proposal = await proposalWithAcceptance();
   const paused = await pauseApply(proposal);
   const approved = issueAndResume(paused, proposal.acceptance);
+  const execution = prepareClaim(approved);
   project.db.prepare('UPDATE execution_approvals SET used_at = ? WHERE id = ?')
     .run(Date.now(), approved.issued.approval.id);
   const transactionId = `tx-e16-saved-${Date.now()}`;
@@ -445,18 +459,9 @@ test('E16-07：完成证据已持久化，重启进入 already_settled', async (
   insertReceipt(transactionId);
   await killAfterFixture();
   reopen();
-  const staged = {
-    waitId: approved.wait.id,
-    runId: approved.wait.runId,
-    modelCallId: approved.wait.modelCallId,
-    tool: approved.wait.tool,
-    argsHash: approved.wait.argsHash,
-    processInstanceId: approved.wait.processInstanceId,
-  };
-  const prepared = await stateChild(prepareEnv(staged, approved.issued.approval.id));
-  assert.equal(prepared.ok, true);
-  assert.equal(prepared.action, 'already_settled');
-  assert.equal(prepared.status, 'settled');
+  const recovered = executionStatus(execution.id);
+  assert.equal(recovered.status, 'settled');
+  assert.equal(recovered.error, null);
 });
 
 

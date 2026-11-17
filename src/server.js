@@ -28,9 +28,14 @@ import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
+import { createAgentRunWaitService } from './core/agent-run-wait-service.js';
 import { createApprovalIssuer } from './core/approval-issuer.js';
 import { createExecutionControlService } from './core/execution-control-service.js';
 import { createSessionLifecycleService } from './core/session-lifecycle-service.js';
+import {
+  recoverProjectStartup,
+  withStartupRecoveryLock,
+} from './core/startup-recovery-service.js';
 import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -144,6 +149,7 @@ let projects = createProjectStore();
 const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
+let serverProcessInstanceId = null;
 
 const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai', 'deepseek']);
 
@@ -1721,6 +1727,169 @@ async function handleHandoffExport(url, req, res) {
   }
 }
 
+function executionControlServicesFor(root, project) {
+  const base = protectedEditServiceFor(root, project);
+  const waits = createAgentRunWaitService({
+    db: project.db,
+    projectId: project.projectId,
+    executionControl: base.executionControl,
+    sessionLifecycle: base.sessionLifecycle,
+  });
+  return { ...base, waits };
+}
+
+function asControlHttpError(error) {
+  if (error instanceof HttpError) return error;
+  const status = error?.code === 'PROJECT_BOOT_RECOVERY_FAILED' ? 503 : 409;
+  const http = new HttpError(status, error?.message ?? String(error));
+  if (error?.code) http.code = error.code;
+  return http;
+}
+
+function handleExecutionControlGet(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root, { allowBootFailed: true });
+  try {
+    const { executionControl, sessionLifecycle } = executionControlServicesFor(root, project);
+    const cleanup = project.db.prepare(`
+      SELECT status, COUNT(*) AS count
+      FROM session_cleanup_tasks WHERE project_id = ?
+      GROUP BY status
+    `).all(project.projectId);
+    return sendJson(res, 200, {
+      root,
+      control: executionControl.get(),
+      boot: executionControl.getBootState(),
+      bootFailed: Boolean(project.bootFailed),
+      cleanup: Object.fromEntries(cleanup.map((row) => [row.status, Number(row.count)])),
+      tasks: sessionLifecycle.listTasks(),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleExecutionControlKill(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const reason = body.reason == null ? 'host kill' : String(body.reason);
+  const actor = body.actor == null ? 'host' : String(body.actor);
+  const project = projects.acquire(root, { allowBootFailed: true });
+  try {
+    const { executionControl, waits, sessionLifecycle } = executionControlServicesFor(root, project);
+    let blocked;
+    try {
+      blocked = executionControl.block({ reason, updatedBy: actor });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
+    const cancellation = waits.cancelForKill({ resolvedBy: actor });
+    let cleanup;
+    try {
+      cleanup = sessionLifecycle.processPending();
+    } catch (error) {
+      cleanup = {
+        failures: [{
+          code: error?.code ?? 'SESSION_CLEANUP_FAILED',
+          message: error?.message ?? String(error),
+        }],
+        deferredSessions: [],
+      };
+    }
+    const failures = [
+      ...(blocked.failures ?? []),
+      ...cancellation.errors,
+      ...(cleanup.failures ?? []),
+    ];
+    let completion;
+    try {
+      completion = executionControl.completeKill({
+        updatedBy: actor,
+        deferredSessions: cleanup.deferredSessions ?? [],
+        failures,
+      });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
+    return sendJson(res, 200, {
+      root,
+      ...blocked,
+      canceledWaits: cancellation.canceledWaits,
+      canceledRuns: cancellation.canceledRuns,
+      closedSessions: cleanup.closedSessions ?? blocked.closedSessions ?? [],
+      deferredSessions: cleanup.deferredSessions ?? blocked.deferredSessions ?? [],
+      failures,
+      completion,
+      control: executionControl.get(),
+      boot: executionControl.getBootState(),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleExecutionControlUnblock(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const actor = body.actor == null ? 'host' : String(body.actor);
+  const reason = body.reason == null ? 'host unblock' : String(body.reason);
+  const project = projects.acquire(root, { allowBootFailed: true });
+  try {
+    const { executionControl } = executionControlServicesFor(root, project);
+    const boot = executionControl.getBootState();
+    if (boot.status === 'failed' || boot.status === 'running') {
+      throw asControlHttpError(Object.assign(
+        new Error('项目启动恢复失败，不能解除 blocked。'),
+        { code: 'PROJECT_BOOT_RECOVERY_FAILED' },
+      ));
+    }
+    try {
+      const result = executionControl.unblock({ updatedBy: actor, reason });
+      return sendJson(res, 200, { root, ...result, control: executionControl.get() });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleExecutionControlRetryBoot(url, req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  if (!serverProcessInstanceId) {
+    const error = new HttpError(403, '只有单实例所有者可以重试启动恢复。');
+    error.code = 'SINGLE_INSTANCE_REQUIRED';
+    throw error;
+  }
+  const project = projects.acquire(root, { allowBootFailed: true });
+  try {
+    let result;
+    try {
+      result = await withStartupRecoveryLock(project.projectId, async () => {
+        // Keep the single-flight window observable across async HTTP handlers.
+        await new Promise((resolve) => setImmediate(resolve));
+        return recoverProjectStartup({
+          db: project.db,
+          projectId: project.projectId,
+          processInstanceId: serverProcessInstanceId,
+          root,
+        });
+      });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
+    if (result.status === 'ok') projects.refreshBoot(root);
+    return sendJson(res, result.status === 'ok' ? 200 : 503, {
+      root,
+      ...result,
+      bootFailed: Boolean(project.bootFailed),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleKill(req, res) {
   let aborted = 0;
   for (const controller of activeControllers) {
@@ -2212,7 +2381,7 @@ function handleHealth(req, url, res) {
     }
     try {
       const root = resolveRoot(probeRoot);
-      const project = projects.acquire(root);
+      const project = projects.acquire(root, { allowBootFailed: true });
       try {
         const integrity = project.db.prepare('PRAGMA integrity_check').all()
           .map((row) => Object.values(row)[0])
@@ -2320,7 +2489,7 @@ async function handleJobsWrite(url, req, res) {
 
 function handleAudit(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
-  const project = projects.acquire(root);
+  const project = projects.acquire(root, { allowBootFailed: true });
   try {
     return sendJson(res, 200, {
       root,
@@ -3667,6 +3836,18 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
   }
+  if (req.method === 'GET' && url.pathname === '/api/execution-control') {
+    return handleExecutionControlGet(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/execution-control/kill') {
+    return handleExecutionControlKill(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/execution-control/unblock') {
+    return handleExecutionControlUnblock(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/execution-control/retry-boot') {
+    return handleExecutionControlRetryBoot(url, req, res);
+  }
   if (req.method === 'POST' && url.pathname === '/api/kill') {
     return handleKill(req, res);
   }
@@ -3852,13 +4033,17 @@ export function createServer({
   };
   const handle = (req, res) => {
     route(req, res, context).catch((err) => {
-      const status = err instanceof HttpError ? err.status : 500;
-      if (status >= 500) console.error(err);
+      const bootBlocked = err?.code === 'PROJECT_BOOT_RECOVERY_FAILED';
+      const status = bootBlocked ? 503 : (err instanceof HttpError ? err.status : 500);
+      if (status >= 500 && !bootBlocked) console.error(err);
       if (res.headersSent) {
         res.end();
         return;
       }
-      sendJson(res, status, { error: err.message });
+      sendJson(res, status, {
+        error: err.message,
+        ...(err?.code ? { code: err.code } : {}),
+      });
     });
   };
   const server = http.createServer(handle);
@@ -3948,13 +4133,28 @@ export function startServer({
   processInstanceId = null,
   singleInstanceOwned = false,
 } = {}) {
+  if (processInstanceId && !singleInstanceOwned) {
+    const error = new Error('启动服务器前必须已取得单实例所有权。');
+    error.code = 'SINGLE_INSTANCE_REQUIRED';
+    return Promise.reject(error);
+  }
   defaultProjectRoot = path.resolve(root);
+  serverProcessInstanceId = processInstanceId;
   if (processInstanceId) {
     projects = createProjectStore({ processInstanceId, singleInstanceOwned });
   }
   const lanToken = lan ? loadOrCreateLanToken(
     lanTokenFile ? { filePath: lanTokenFile } : undefined,
   ) : null;
+  if (processInstanceId) {
+    try {
+      // Startup recovery for the default project must finish before the server
+      // starts accepting requests. Boot-failed projects remain diagnostic-only.
+      projects.ensure(defaultProjectRoot);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
   const server = createServer({ watch, lanToken, hostIdentity });
   return new Promise((resolve, reject) => {
     const listenPrimary = () => server.listen(port, '127.0.0.1', () => {

@@ -537,7 +537,9 @@ async function runHealthCheckMode() {
     throw new Error('健康检查模式缺少 --port-file。');
   }
   mkdirSync(root, { recursive: true });
-  const info = await startServer({ port: 0, root, watch: false, processInstanceId, singleInstanceOwned: true });
+  // Health-check mode never owns the project database. It only proves that the
+  // host process and HTTP listener can start.
+  const info = await startServer({ port: 0, root, watch: false });
   serverInfo = info;
   const record = {
     port: info.port,
@@ -563,7 +565,6 @@ const gotLock = healthCheckMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else if (healthCheckMode) {
-  processInstanceId = randomUUID();
   app.whenReady().then(runHealthCheckMode).catch((err) => {
     console.error(`StartNight 健康检查启动失败：${err.message}`);
     app.exit(1);

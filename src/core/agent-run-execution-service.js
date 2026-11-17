@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { AuditLog } from './audit-log.js';
 import { runInTransaction } from './transaction.js';
 
 const EXECUTION_STATUSES = new Set([
@@ -51,6 +52,7 @@ export class AgentRunExecutionService {
     waitService,
     approvalService,
     executionControl = null,
+    audit = null,
     now = () => Date.now(),
     idFactory = () => randomUUID(),
   }) {
@@ -69,6 +71,7 @@ export class AgentRunExecutionService {
     this.waitService = waitService;
     this.approvalService = approvalService;
     this.executionControl = executionControl;
+    this.audit = audit ?? new AuditLog({ db, projectId });
     this.now = now;
     this.idFactory = idFactory;
   }
@@ -150,6 +153,83 @@ export class AgentRunExecutionService {
         evidence: classified.evidence,
       };
     });
+  }
+
+  /**
+   * B4.4 startup reconciliation for claims owned by an older process.
+   * Evidence wins over process exit: Receipt/Intent/recovery_required are
+   * classified with the existing B2/B3 rules; a claim without evidence is
+   * never re-executed, it becomes unknown.
+   */
+  recoverOldProcess({ processInstanceId } = {}) {
+    requiredString(processInstanceId, 'processInstanceId');
+    const rows = this.db.prepare(`
+      SELECT * FROM agent_run_executions
+      WHERE project_id = ?
+        AND process_instance_id != ?
+        AND status IN ('claimed', 'started')
+      ORDER BY created_at ASC
+    `).all(this.projectId, processInstanceId);
+    const errors = [];
+    const recovered = [];
+    for (const row of rows) {
+      try {
+        const wait = this.waitService.get(row.wait_id);
+        const approval = this.approvalService.get(row.approval_id);
+        const evidence = this._evidenceFor(wait);
+        const classified = this._classify(approval, evidence, wait);
+        let status = classified.status;
+        let error = classified.error ?? null;
+        let transactionId = classified.transactionId ?? null;
+        let evidenceOut = classified.evidence;
+        if (classified.action === 'execute') {
+          status = 'unknown';
+          transactionId = null;
+          error = row.status === 'claimed'
+            ? 'PROCESS_EXITED_BEFORE_START'
+            : 'PROCESS_EXITED';
+          evidenceOut = { reason: error };
+        }
+        const updated = this._setExecution(
+          row.id,
+          status,
+          transactionId,
+          evidenceOut,
+          error,
+        );
+        this.audit.append('agent.execution.recovered', {
+          executionId: row.id,
+          runId: row.run_id,
+          waitId: row.wait_id,
+          previousStatus: row.status,
+          status,
+          reason: error,
+        });
+        recovered.push({
+          executionId: row.id,
+          previousStatus: row.status,
+          status: updated.status,
+          reason: error,
+        });
+      } catch (error) {
+        errors.push({
+          executionId: row.id,
+          runId: row.run_id,
+          waitId: row.wait_id,
+          code: error.code ?? 'EXECUTION_STALE_RECOVERY_FAILED',
+          message: error.message,
+        });
+      }
+    }
+    if (errors.length) {
+      const failure = new AgentRunExecutionError(
+        'EXECUTION_STALE_RECOVERY_FAILED',
+        '旧进程 Execution Claim 恢复失败，启动恢复不能完成。',
+      );
+      failure.errors = errors;
+      throw failure;
+    }
+    return { recovered: recovered.length, executions: recovered };
   }
 
   markStarted({ executionId, processInstanceId }) {

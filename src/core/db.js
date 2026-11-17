@@ -1,13 +1,18 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { createAgentRunWaitService } from './agent-run-wait-service.js';
-
 import { verifyAuditChain } from './audit-log.js';
+import { ensureBootGate, setBootGate } from './boot-gate.js';
+import {
+  recoverInterruptedState,
+  recoverProjectStartup,
+} from './startup-recovery-service.js';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { FileLock } from './file-lock.js';
+
+export { recoverInterruptedState };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -1352,6 +1357,18 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // M5.3-B B4.4: durable boot recovery gate. A process must not execute
+    // until startup recovery has explicitly succeeded.
+    version: 47,
+    up(db) {
+      ensureColumn(db, 'project_execution_controls', 'boot_recovery_status', "TEXT NOT NULL DEFAULT 'idle'");
+      ensureColumn(db, 'project_execution_controls', 'boot_recovery_started_at', 'INTEGER');
+      ensureColumn(db, 'project_execution_controls', 'boot_recovery_finished_at', 'INTEGER');
+      ensureColumn(db, 'project_execution_controls', 'boot_recovery_process_id', 'TEXT');
+      ensureColumn(db, 'project_execution_controls', 'boot_recovery_failures', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
@@ -1442,45 +1459,6 @@ function migrateWithRollbackLocked(db, dbPath) {
     err.migrationFromVersion = previousVersion;
     throw err;
   }
-}
-
-/**
- * A process that starts against a database with "running" rows knows those
- * rows have no live worker behind them. Mark them interrupted so the UI does
- * not show ghost progress and can offer a retry.
- */
-export function recoverInterruptedState(db, projectId) {
-  const now = Date.now();
-  const runResult = db.prepare(`
-    UPDATE runs
-    SET status = 'interrupted', finished_at = ?, verification = ?
-    WHERE project_id = ? AND status = 'running'
-  `).run(
-    now,
-    JSON.stringify({ status: 'failed', reasons: ['服务重启，运行被中断'] }),
-    projectId,
-  );
-  const agentResult = db.prepare(`
-    UPDATE agent_runs
-    SET status = 'failed', finished_at = ?
-    WHERE project_id = ? AND status = 'running'
-  `).run(now, projectId);
-  const jobResult = db.prepare(`
-    UPDATE jobs
-    SET status = 'interrupted', error = ?, finished_at = ?, updated_at = ?
-    WHERE project_id = ? AND status IN ('running', 'verifying')
-  `).run('服务重启，任务未完成', now, now, projectId);
-  const toolResult = db.prepare(`
-    UPDATE tool_calls
-    SET status = 'unknown', error = ?, finished_at = ?
-    WHERE project_id = ? AND status = 'executing'
-  `).run('服务重启，工具执行结果未知，需对账', now, projectId);
-  return {
-    runs: Number(runResult.changes || 0),
-    agentRuns: Number(agentResult.changes || 0),
-    jobs: Number(jobResult.changes || 0),
-    toolCalls: Number(toolResult.changes || 0),
-  };
 }
 
 function ensureProjectCollection(db, projectId, root) {
@@ -1577,8 +1555,23 @@ export function rebindProjectDatabase(dbPath, root) {
 export function openProject(rootInput, {
   processInstanceId = null,
   singleInstanceOwned = false,
+  startupRecovery = null,
 } = {}) {
+  if (processInstanceId && !singleInstanceOwned) {
+    const error = new Error('启动恢复前必须已取得单实例所有权。');
+    error.code = 'SINGLE_INSTANCE_REQUIRED';
+    throw error;
+  }
   const root = path.resolve(rootInput);
+  const shouldRecoverStartup = startupRecovery == null
+    ? Boolean(processInstanceId)
+    : Boolean(startupRecovery);
+  if (shouldRecoverStartup && !processInstanceId) {
+    const error = new Error('启动恢复需要 processInstanceId。');
+    error.code = 'STARTUP_RECOVERY_IDENTITY_REQUIRED';
+    throw error;
+  }
+
   const stateDir = path.join(root, '.startnight');
   mkdirSync(stateDir, { recursive: true });
   const dbPath = path.join(stateDir, 'startnight.db');
@@ -1587,6 +1580,10 @@ export function openProject(rootInput, {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
   migrateWithRollback(db, dbPath);
+  if (shouldRecoverStartup) {
+    ensureBootGate(db);
+    setBootGate(db, false);
+  }
 
   const existing = db.prepare('SELECT id FROM projects WHERE root = ?').get(root);
   let projectId;
@@ -1598,32 +1595,36 @@ export function openProject(rootInput, {
       'INSERT INTO projects (id, root, name, created_at) VALUES (?, ?, ?, ?)',
     ).run(projectId, root, path.basename(root), Date.now());
   }
-  recoverInterruptedState(db, projectId);
-  ensureProjectCollection(db, projectId, root);
-  if (processInstanceId) {
-    if (!singleInstanceOwned) {
-      db.close();
-      const error = new Error('清理旧进程 Wait 前必须已取得单实例所有权。');
-      error.code = 'SINGLE_INSTANCE_REQUIRED';
-      throw error;
-    }
+  let startup = null;
+  if (shouldRecoverStartup) {
     try {
-      createAgentRunWaitService({ db, projectId }).expireStaleProcess({ processInstanceId });
+      startup = recoverProjectStartup({
+        db,
+        projectId,
+        processInstanceId,
+        root,
+      });
     } catch (error) {
       try { db.close(); } catch { /* ignore */ }
-      const failure = new Error(`旧进程 Wait 清理失败，启动已中止：${error.message}`);
-      failure.code = 'PROCESS_CLEANUP_FAILED';
+      const failure = new Error(`项目启动恢复失败：${error.message}`);
+      failure.code = ['SQLITE_ERROR', 'ERR_SQLITE_ERROR', 'SQLITE_CORRUPT'].includes(error?.code)
+        ? 'PROCESS_CLEANUP_FAILED'
+        : 'STARTUP_RECOVERY_FAILED';
       failure.cause = error;
       throw failure;
     }
+  } else {
+    recoverInterruptedState(db, projectId);
   }
+  ensureProjectCollection(db, projectId, root);
+
   let audit = { valid: true, count: 0, brokenAt: null, reason: null };
   try {
     audit = verifyAuditChain(db, projectId);
   } catch {
     audit = { valid: false, count: 0, brokenAt: null, reason: '审计链不可读' };
   }
-  return { db, projectId, dbPath, root, stateDir, audit };
+  return { db, projectId, dbPath, root, stateDir, audit, startup };
 }
 
 export function now() {

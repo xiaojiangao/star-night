@@ -454,6 +454,174 @@ export class AgentRunWaitService {
     return { expired, skipped, errors };
   }
 
+  /**
+   * B4.4 startup recovery for waits owned by an older process.
+   * pending waits use the normal one-time resolve path; approved waits are
+   * closed here because resume already moved the Run out of waiting_approval.
+   * The caller owns the surrounding transaction so Wait/Run recovery is atomic.
+   */
+  recoverStaleForProcess({ processInstanceId, resolution = 'expired' } = {}) {
+    requiredString(processInstanceId, 'processInstanceId');
+    if (!['canceled', 'expired'].includes(resolution)) {
+      fail('WAIT_RESOLUTION_INVALID', '启动恢复 resolution 必须是 canceled 或 expired。');
+    }
+    const rows = this.db.prepare(`
+      SELECT w.*, r.process_instance_id AS run_process,
+             r.status AS run_status
+      FROM agent_run_waits w
+      JOIN agent_runs r ON r.id = w.run_id
+      WHERE w.project_id = ?
+        AND w.status IN ('pending', 'approved')
+        AND w.process_instance_id != ?
+      ORDER BY w.created_at ASC
+    `).all(this.projectId, processInstanceId);
+    const skipped = [];
+    const errors = [];
+    let recovered = 0;
+    for (const row of rows) {
+      if (row.run_process !== row.process_instance_id) {
+        const detail = {
+          waitId: row.id,
+          runId: row.run_id,
+          waitProcess: row.process_instance_id,
+          runProcess: row.run_process,
+          reason: 'PROCESS_INSTANCE_MISMATCH',
+        };
+        this.audit.append('agent.run.stale-skip', detail);
+        skipped.push(detail);
+        continue;
+      }
+      try {
+        if (row.status === 'pending') {
+          this.resolve({
+            waitId: row.id,
+            resolution,
+            resolvedBy: 'startup',
+            error: resolution === 'canceled' ? 'KILL_RECOVERY' : 'PROCESS_EXITED',
+          });
+        } else {
+          this._recoverApprovedWait(row, resolution);
+        }
+        this.audit.append('agent.run.stale-recovered', {
+          waitId: row.id,
+          runId: row.run_id,
+          previousStatus: row.status,
+          resolution,
+          processInstanceId: row.process_instance_id,
+        });
+        recovered += 1;
+      } catch (error) {
+        if (error?.code === 'WAIT_RUN_STATE' || error?.code === 'WAIT_NOT_PENDING') {
+          skipped.push({
+            waitId: row.id,
+            runId: row.run_id,
+            reason: error.code,
+          });
+          continue;
+        }
+        errors.push({
+          waitId: row.id,
+          runId: row.run_id,
+          code: error.code ?? 'STALE_RECOVERY_FAILED',
+          message: error.message,
+        });
+      }
+    }
+    if (errors.length) {
+      const failure = new AgentRunWaitError(
+        'STALE_CLEANUP_FAILED',
+        '旧进程 Wait 恢复失败，启动恢复不能完成。',
+      );
+      failure.errors = errors;
+      failure.skipped = skipped;
+      throw failure;
+    }
+    return { recovered, skipped, errors };
+  }
+
+  /**
+   * Host project-level Kill: cancel pending/approved Wait and the associated
+   * waiting/running Agent Run in the same transaction. Never consumes or
+   * rewrites an Approval.
+   */
+  cancelForKill({ processInstanceId = null, resolvedBy = 'kill' } = {}) {
+    const rows = this.db.prepare(`
+      SELECT * FROM agent_run_waits
+      WHERE project_id = ?
+        AND status IN ('pending', 'approved')
+        ${processInstanceId ? 'AND process_instance_id != ?' : ''}
+      ORDER BY created_at ASC
+    `).all(...(processInstanceId ? [this.projectId, processInstanceId] : [this.projectId]));
+    const errors = [];
+    let canceledWaits = 0;
+    let canceledRuns = 0;
+    for (const row of rows) {
+      try {
+        if (row.status === 'pending') {
+          this.resolve({
+            waitId: row.id,
+            resolution: 'canceled',
+            resolvedBy,
+            error: 'KILL_SWITCH',
+          });
+        } else {
+          this._recoverApprovedWait(row, 'canceled');
+        }
+        canceledWaits += 1;
+        const run = this.db.prepare(
+          'SELECT status FROM agent_runs WHERE id = ? AND project_id = ?',
+        ).get(row.run_id, this.projectId);
+        if (run?.status === 'canceled') canceledRuns += 1;
+        this.audit.append('agent.run.kill-canceled', {
+          waitId: row.id,
+          runId: row.run_id,
+          previousStatus: row.status,
+        });
+      } catch (error) {
+        errors.push({
+          waitId: row.id,
+          runId: row.run_id,
+          code: error.code ?? 'KILL_CANCEL_FAILED',
+          message: error.message,
+        });
+      }
+    }
+    return { canceledWaits, canceledRuns, errors };
+  }
+
+  _recoverApprovedWait(row, resolution) {
+    const current = this.db.prepare(`
+      SELECT * FROM agent_run_waits WHERE id = ? AND project_id = ?
+    `).get(row.id, this.projectId);
+    if (!current || current.status !== 'approved') {
+      fail('WAIT_NOT_PENDING', 'Wait 已不是 approved 状态。');
+    }
+    const at = this.now();
+    const error = resolution === 'canceled' ? 'KILL_RECOVERY' : 'PROCESS_EXITED_AFTER_RESUME';
+    const updated = this.db.prepare(`
+      UPDATE agent_run_waits
+      SET status = ?, resolved_at = ?, resolution = ?, resolved_by = 'startup', error = ?
+      WHERE id = ? AND project_id = ? AND status = 'approved'
+    `).run(resolution, at, resolution, error, row.id, this.projectId);
+    if (Number(updated.changes) !== 1) {
+      fail('WAIT_STARTUP_RECOVERY_FAILED', 'approved Wait 恢复失败。');
+    }
+    const runStatus = resolution === 'canceled' ? 'canceled' : 'failed';
+    this.db.prepare(`
+      UPDATE agent_runs
+      SET status = ?, finished_at = ?
+      WHERE id = ? AND project_id = ? AND status IN ('running', 'waiting_approval')
+    `).run(runStatus, at, row.run_id, this.projectId);
+    if (this.sessionLifecycle) {
+      this.sessionLifecycle.registerForWait({
+        waitId: row.id,
+        reason: `wait_${resolution}`,
+        actor: 'startup',
+      });
+    }
+    return this.get(row.id);
+  }
+
   expireDue({ now = this.now() } = {}) {
     const rows = this.db.prepare(`
       SELECT id FROM agent_run_waits
