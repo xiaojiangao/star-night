@@ -243,9 +243,23 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const m5bIntegration = read('docs/M5_3_B_INTEGRATION_REPORT.md');
   for (const s of [
     'INT-F01', 'INT-F02', 'INT-F03', 'INT-F04', '602/602',
-    '宿主直连', '未接入生产 UI', '暂不建议签字冻结', '不启动 C4',
+    '宿主直连', '未接入生产 UI', '方案 A', 'C4 暂不启动',
   ]) {
     assert.ok(m5bIntegration.includes(s), `M5.3-B 集成报告缺少「${s}」`);
+  }
+  const m5bTotal = read('docs/M5_3_B_TOTAL_REPORT.md');
+  for (const s of [
+    '方案 A', '602/602', 'B4.4', '宿主直连', 'Agent 工具执行路径',
+    '尚未接入生产 UI', 'C4 暂不启动',
+  ]) {
+    assert.ok(m5bTotal.includes(s), `M5.3-B 总报告缺少「${s}」`);
+  }
+  const m5bFreeze = read('docs/M5_3_B_FREEZE.md');
+  for (const s of [
+    'PASS', '方案 A', '602/602', 'INT-F04', '不宣称',
+    'Agent 工具链生产 UI 接线', 'C4 暂不启动',
+  ]) {
+    assert.ok(m5bFreeze.includes(s), `M5.3-B 冻结文档缺少「${s}」`);
   }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
