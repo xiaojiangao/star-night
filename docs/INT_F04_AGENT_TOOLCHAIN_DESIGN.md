@@ -1,10 +1,22 @@
-# INT-F04 — Agent 工具链生产接线设计（v1 评审稿）
+# INT-F04 — Agent 工具链生产接线设计（v2 最终评审稿）
 
 > 日期：2026-11-17
-> 状态：**设计评审稿，未实施。**
+> 状态：**v2 设计评审稿，未实施；编码未授权。**
 > 前置：M5.3-B 已按方案 A 冻结（`0d4b19e`、tag `m5.3-b-frozen`）
 > 范围：生产 UI 的 Agent 工具执行路径接入 B2/B3
 > 不包含：C4、UI Kill 面板、真实 Provider、发布级 Token 审计、修改 B1～B4.4 冻结契约
+
+## 0. v2 已确认决策
+
+| # | 决策 |
+|---|---|
+| 1 | Agent 编辑是**新增独立动作**，保留旧直连路径 |
+| 2 | 复用 Review 展示能力，新增 Agent Wait 审批上下文，不混用授权路径 |
+| 3 | Save 是**独立用户动作、独立 Save Wait/Approval**；不在同一 Run 内强拼 |
+| 4 | 旧直连路径保留为手动编辑快捷路径 |
+| 5 | Mock Provider 足够作为本阶段 HTTP 接线验收；真实 Provider 不作为门禁 |
+
+以下 D1～D6 修订已纳入本版，v1 的五个待评审问题不再是开放项。
 
 ## 1. 目标
 
@@ -45,9 +57,9 @@ Agent 路径：
 
 两者共享 C1/C2/C3.1、Approval ledger、ExecutionControl、SessionLifecycle，但生产 UI 只走直连路径。
 
-## 3. 组合根设计
+## 3. 组合根设计（D1）
 
-新增项目级执行服务工厂（生产）：
+新增 `ProjectExecutionServicesRegistry`（名称可调整，语义固定）：
 
 ```text
 ProjectExecutionServices
@@ -64,94 +76,122 @@ ProjectExecutionServices
   AgentRunApprovalService
   AgentRunResumeService
   AgentRunExecutionService
-  AgentRuntime（按请求创建，依赖上述单例服务）
+  AgentRuntime（按请求创建，依赖上述共享服务）
 ```
 
-约束：
+### 3.1 单例粒度
 
-- 同一项目同一进程只创建一个服务集；路由不得临时 new 一套审批/控制服务。
+- 每个**规范化项目根目录 + 当前进程**一个服务集。
+- 不是全局单例；不同项目必须隔离。
+- 同一项目的 HTTP 路由、AgentRuntime、直连 EditService 必须引用同一服务集中的实例。
+- 不同项目隔离数据库、Approval、ExecutionControl、SessionLifecycle、AgentRun 状态。
+
+### 3.2 生命周期
+
+| 事件 | 规则 |
+|---|---|
+| 首次打开项目 | 创建服务集 |
+| 并发请求 | 同一 root 只允许一个创建者；后来者等待/复用 |
+| 创建失败 | 不缓存半初始化实例；后续请求重新尝试 |
+| 项目关闭 | 释放服务集与附属资源 |
+| 进程重启 | 服务集从持久化状态重建，不继承内存身份 |
+
+建议复用 `project-store` 的项目缓存；服务集与 project handle 同生命周期。
+
+### 3.3 依赖约束
+
 - 所有服务使用同一 SQLite 连接（project store 的 db）。
 - Approval service 绑定 ExecutionControl。
-- DocumentToolRuntime 使用 enableWriteTools=true 并注入同一 EditService/Approval/Control/Lifecycle。
-- processInstanceId 来自 server 启动身份。
+- DocumentToolRuntime 使用 `enableWriteTools=true`，注入同一 EditService/Approval/Control/Lifecycle。
+- `processInstanceId` 来自 server 启动身份，不由 HTTP body 提供。
+- 路由不得临时创建第二套 Approval/Control/Session 服务。
 
-## 4. HTTP 设计
+## 4. HTTP 设计（D2 / D3）
 
-### 4.1 启动 Agent 工具运行
+### 4.1 创建与查询分离
 
-`POST /api/agent-tools/run`
+`POST /api/agent-tools/run` 只**创建** Agent Run，不等待完整工具循环完成：
 
-请求：
+- 生成或复用 `idempotencyKey`；
+- 校验 boot/blocked；
+- 创建 Run，返回 `runId`、`status` 与查询地址；
+- 后台推进 AgentRuntime，控制器登记到项目运行注册表；
+- 进入 Wait 时写 Wait 并更新 Run 状态；
+- 客户端通过查询接口获取结果；
+- 进程正常关闭时 abort 当前运行；进程异常退出时由 B4.4 启动恢复分类，不自动重跑 Handler。
 
-```json
-{
-  "root": "...",
-  "question": "...",
-  "provider": "mock",
-  "model": "mock",
-  "role": "query",
-  "useTools": true,
-  "toolBudget": { "maxSteps": 12, "maxToolCalls": 20 }
-}
-```
+`GET /api/agent-tools/run?root=&runId=`：
 
-行为：
+- 返回 Run 状态、步骤摘要、waitId、错误；
+- 不重新执行；
+- 仅返回当前项目/身份可访问的 Run。
 
-1. `ExecutionControl.assertExecutionAllowed({ action: 'agent.run' })`
-2. 创建 AgentRuntime（toolRuntime + waitService + executionControl + sessionLifecycle + processInstanceId）
-3. 运行工具循环
-4. 若进入 waiting_approval，返回 waitId、proposalId、runId；Token 不返回
-5. 若完成，返回结果与 sessionCleanup
+`GET /api/agent-tools/wait?root=&waitId=`：
 
-### 4.2 查询 Wait
+- 返回 Wait 状态、runId、proposalId、approvalKind、过期时间；
+- 不返回 token；
+- 严格限定当前项目与 Run。
 
-`GET /api/agent-tools/wait?root=&waitId=`
+### 4.2 请求幂等
 
-返回 Wait 状态、proposalId、approvalKind、Run/身份/进程、过期时间；不返回 token。
+- `POST /api/agent-tools/run` 必须要求或生成 `idempotencyKey`。
+- 同一 key 重复提交返回同一 Run，不创建第二个 Run。
+- 复用既有 `write_requests`（或等价的持久化幂等记录），在同一事务中记录 `agent-tool-run -> {runId}`；不使用纯内存去重。
+- approve/deny 也使用持久化幂等键；重复请求返回既有结果，不重新签发或执行。
+- 客户端断开不会取消 Run；重连通过 runId 查询。
+- HTTP 响应丢失不等于执行失败；重新查询既有 Run/Wait/Claim 结果。
 
-### 4.3 审批并执行
+### 4.3 审批
 
-`POST /api/agent-tools/wait/approve`
+`POST /api/agent-tools/wait/approve`：
 
-请求：
+1. 校验项目、Wait、Run、身份、设备、进程、过期。
+2. 若 Proposal 尚未审阅，可携带 decisions 触发 Review + Acceptance；已审阅则要求 acceptanceId。
+3. 签发 **Wait 绑定** Apply Approval。
+4. Resume。
+5. Claim。
+6. B3 Handler。
+7. ResultVerifier。
+8. settle。
+9. 返回结果与证据；不返回 token。
 
-```json
-{
-  "root": "...",
-  "waitId": "...",
-  "runId": "...",
-  "decisions": [{ "operationId": "...", "decision": "accept" }]
-}
-```
+`POST /api/agent-tools/wait/deny`：
 
-行为（同一宿主组合根内）：
+- Resume denied；
+- 不执行 Handler，不消费 Approval；
+- 重复 deny 返回既有终态或幂等结果。
 
-1. 校验 Wait/Run/进程/身份/过期。
-2. 若 Proposal 未审阅，则 Review + Acceptance（与 UI 同一服务）。
-3. `AgentRunApprovalService.issueApply` 签发 Wait 绑定 Approval。
-4. `resumeApproved` 得到 ticket；Approval token 只在服务端内存。
-5. `prepareExecution` 建立 Claim。
-6. `executeResumedToolCall` 调用 B3 Handler。
-7. ResultVerifier 验证；settle。
-8. 返回执行结果、Claim、证据；不返回 token。
+approve/deny 必须幂等：
 
-### 4.4 拒绝
+- 重复 approve 不得重新签发或重新执行；
+- 已结算返回既有结果；
+- 冲突请求返回明确状态码/错误码。
 
-`POST /api/agent-tools/wait/deny`
+### 4.4 Wait 过期、Kill、Boot
 
-- 使用 `resumeDenied`。
-- 不执行 Handler，不消费 Approval。
+| 场景 | 返回 |
+|---|---|
+| Wait 过期 | 409 `APPROVAL_WAIT_EXPIRED` |
+| Kill blocked | 409 `PROJECT_EXECUTION_BLOCKED` |
+| Boot failed | 503 `PROJECT_BOOT_RECOVERY_FAILED` |
+| Wait 已被其他请求结算 | 409 `RESUME_ALREADY_RESOLVED` |
+| 跨项目/伪造身份 Wait | 403/404，不能泄露其他项目状态 |
 
-### 4.5 Save 路径
+### 4.5 身份与项目信任
 
-分阶段：
+- `root` 由宿主解析并校验，不得作为唯一身份凭据。
+- 用户/设备/进程身份由本地宿主上下文注入，不能由 body 任意覆盖。
+- 进程身份来自 server 启动身份。
+- Wait/Run 查询必须同时匹配 projectId 与可信身份。
 
-- INT-F04.1：Apply/Verify Agent 路径。
-- INT-F04.2：Save Wait + B3 Save Handler + ResultVerifier。
+### 4.6 Save 路径
 
-Save 仍使用独立 Save Approval，不复用 Apply token；UI 手动保存路径继续保留。
+- 独立 `Save Wait` 与独立 Save Approval；
+- 绑定目标身份、预期版本、内容 Hash、原始 Run/Proposal/Transaction 关联；
+- 不复用 Apply Approval；
+- 若现有 B2 Run 生命周期不支持终态后同 Run 恢复，允许新 Agent Run + 可信关联，不修改 B2。
 
-## 5. 授权边界
+## 5. 授权边界与执行职责（D3 / D4）
 
 必须验证：
 
@@ -162,30 +202,77 @@ Save 仍使用独立 Save Approval，不复用 Apply token；UI 手动保存路�
 5. Token 不进入响应、日志、Checkpoint、Memory。
 6. `argsHash` 与原始 pendingCall 一致；不同参数复用 callId 拒绝。
 
-## 6. Kill / Boot / Session
+### 5.1 失败窗口
+
+| 故障窗口 | 必须保证 |
+|---|---|
+| Review 完成，Approval 未签发 | 不产生可执行写授权 |
+| Approval 签发，Resume 未完成 | 不重复签发或错误恢复 |
+| Resume 成功，Claim 失败 | 不执行 Handler |
+| Claim 成功，Kill 发生 | 遵守 B4.2；Claim 保留，Approval 未消费则 Handler 不执行 |
+| Approval 已消费，进程退出 | 复用 B2/B3/C3.1 恢复分类 |
+| Handler 已执行，HTTP 响应丢失 | 查询既有执行结果，不重新执行 |
+| ResultVerifier 不完整 | 不得报告成功，不得进入 Save |
+
+### 5.2 职责分界
+
+| 层 | 职责 |
+|---|---|
+| HTTP Controller | 身份/项目/参数校验、响应转换、幂等键 |
+| AgentRun 服务 | Wait/Approval/Resume/Claim 状态机 |
+| DocumentToolRuntime | 工具分派、Grant 注入 |
+| B3 Handler | 调用既有 Apply/Verify/Save 能力 |
+| ResultVerifier | 独立核验事务、Receipt、Version、文件 |
+| Execution Claim | 既有 B2 服务 |
+| SessionLifecycle | 既有宿主生命周期服务 |
+
+Controller 不得直接调用 `EditService.applyWithApproval` 代替 B3 Handler，也不得自行消费 Approval。
+
+## 6. Kill / Boot / Session（D5）
 
 - `/api/agent-tools/run` 启动前检查 boot/blocked。
 - Wait 创建复用现有 generation 门禁。
 - Kill 路由取消当前项目 Wait/Run；Agent 路径必须响应。
 - Boot 失败时新路由返回 `PROJECT_BOOT_RECOVERY_FAILED`。
 - 重启恢复对 Agent Wait/Claim 走既有 B4.4 分类，不自动重跑 Handler。
-- Agent 路径产生的 Document Session 进入同一 SessionLifecycle。
+
+执行中状态：
+
+1. Kill 发生在 Handler 正在执行时，不强行中断 C3.1 文件事务。
+2. Kill 发生在 Claim 成功但 Approval 尚未消费时，Handler 不执行。
+3. Kill 发生在 Approval 已消费、C3.1 Intent 已建立后，交既有 Recovery。
+4. AgentRun 的 Document Session 通过既有 runId 关联，不新建 Session 归属体系。
+5. deferred Session 不因 AgentRun 结束而强制关闭。
+6. Boot 恢复不得自动重新执行 Agent Handler。
+
+不新增第二套 Kill/Recovery 状态机。
 
 ## 7. 生产 UI 接入
 
-建议：
+已确认：
 
-- 保留手动编辑/保存路径；
-- 新增“Agent 编辑”动作，调用 `/api/agent-tools/run`；
-- Wait 卡片显示 Proposal 与审批；
-- 审批后显示 Apply/Verify 结果；
-- Save 作为独立显式动作（INT-F04.2）。
+- Agent 编辑是**新增独立动作**；
+- 保留旧直连路径；
+- 复用 Proposal Review 展示能力，但增加 Agent Wait 审批上下文；
+- Save 是独立用户动作（INT-F04.2）；
+- Mock Provider 足够作为本阶段验收。
 
 不得：
 
 - 把 Agent 路径伪装成现有直连 Apply 按钮；
 - 在 UI 层自行拼接 token 或调用 Handler；
-- 让两条路径对同一 Proposal 同时签发 Approval。
+- 让两条路径对同一 Proposal 同时签发 Approval；
+- 由客户端提交伪造 root/identity 替代可信宿主上下文。
+
+### 7.1 Save 硬门禁（D6）
+
+- Apply Approval 不得用于 Save。
+- Save 必须建立新的 Save Wait 与独立 Approval。
+- Save Approval 绑定目标身份、预期版本、内容 Hash、Run/Proposal/Transaction 关联。
+- Verify 未达到 `verified` 时禁止 Save。
+- ResultVerifier 独立验证 Version、Receipt、文件身份与 Hash。
+- Save 执行不确定时不得重新调用 Handler。
+- 不把 Apply 与 Save 合并成单一授权以缩短 UI 流程。
 
 ## 8. 验收矩阵
 
@@ -204,6 +291,20 @@ Save 仍使用独立 Save Approval，不复用 Apply token；UI 手动保存路�
 | INT-F04-11 | 同一服务实例 | 路由复用项目服务集，不产生第二套审批账本 |
 | INT-F04-12 | Save Agent 路径（INT-F04.2） | 独立 Save Approval + B3 Save Handler |
 | INT-F04-13 | 真实 HTTP 测试 | 无绕过 B2/B3 |
+| INT-F04-14 | 同项目并发获取服务集 | 只有一个项目服务集；创建失败不缓存半初始化实例 |
+| INT-F04-15 | 跨项目服务隔离 | DB、Approval、Session、Run 不串用 |
+| INT-F04-16 | Run POST 重复提交 | 不产生重复 Run 或重复执行 |
+| INT-F04-17 | HTTP 客户端断开 | 不丢执行状态，不重复执行 |
+| INT-F04-18 | Handler 已执行但响应丢失 | 查询原结果，不重新执行 |
+| INT-F04-19 | Approval 签发与 Resume 故障窗口 | 复用 B2 原子性与幂等 |
+| INT-F04-20 | Claim 后 Kill、Approval 消费前 | Handler 不执行 |
+| INT-F04-21 | Handler 执行中 Kill | 不破坏 C3.1 事务与 Recovery |
+| INT-F04-22 | ResultVerifier incomplete | 不返回成功，不进入 Save |
+| INT-F04-23 | Session deferred | 不因 Run 结束提前关闭 |
+| INT-F04-24 | Apply Approval 驱动 Save | 拒绝 |
+| INT-F04-25 | HTTP 路由绕过 B3 Handler | 架构测试拒绝 |
+| INT-F04-26 | 未授权项目/伪造身份访问 Wait | 拒绝，不泄露其他项目 |
+| INT-F04-27 | Token 响应与日志检查 | 不暴露 Approval token |
 
 ## 9. 非目标
 
@@ -215,20 +316,36 @@ Save 仍使用独立 Save Approval，不复用 Apply token；UI 手动保存路�
 - 真实 Provider 验证。
 - 发布级 Token 日志审计。
 
-## 10. 实施分期
+## 10. 实施分期与门禁
 
-| 阶段 | 内容 |
-|---|---|
-| INT-F04.1 | 生产组合根 + Agent Run/Wait/Approve/Deny + Apply/Verify Handler |
-| INT-F04.2 | Save Wait + B3 Save Handler + Save 审批 |
-| INT-F04.3 | 生产 UI 接入与真实 HTTP 全链路验收 |
+| 阶段 | 内容 | 退出条件 |
+|---|---|---|
+| INT-F04.1 | 项目级服务集、Agent Run/Wait/Approve/Deny、Apply/Verify Handler、ResultVerifier | INT-F04-01～11、14～21、25～27 通过；不接 Save |
+| INT-F04.2 | 独立 Save Wait/Approval、B3 Save Handler、Save 证据链 | INT-F04-12、22、24 通过；不改 C3.1 |
+| INT-F04.3 | 生产 UI Agent 编辑入口、Review 衔接、两条路径隔离 | INT-F04-13、23 及全链路 HTTP 验收 |
 
-每阶段独立报告和测试证据；未冻结前不写代码。
+规则：
 
-## 11. 待评审问题
+- 每阶段独立报告、独立测试、独立验收。
+- 前一阶段未通过，不进入下一阶段。
+- 阶段之间契约必须冻结在报告中，不允许编码时自行扩展。
+- 冻结前不写代码。
 
-1. 生产 UI 的“Agent 编辑”是新增动作，还是替换现有 AI 提案应用按钮？
-2. Wait 审批是否复用现有 Proposal Review 页面，还是新增审批卡片？
-3. Save 是否必须在同一 Agent Run 内完成，还是保持独立用户动作？
-4. 直连路径是否在 INT-F04 完成后保留为手动编辑快捷路径？
-5. 生产 Mock Provider 是否足以验收 HTTP 链路，还是需要真实 Provider 门禁？
+## 11. 已确认决策
+
+1. Agent 编辑是新增独立动作，不替换旧直连路径。
+2. 复用 Review 展示能力，新增 Agent Wait 审批上下文。
+3. Save 是独立用户动作与独立 Save Wait/Approval；若 B2 不支持同 Run 恢复，则新 Agent Run + 可信关联。
+4. 旧直连路径保留为手动编辑快捷路径。
+5. Mock Provider 足够作为本阶段 HTTP 接线验收；真实 Provider 不作为门禁。
+
+## 12. 冻结不可突破约束
+
+- 不修改 B1～B4.4 冻结签名、状态机、迁移与语义。
+- 不复制或重写 C3.1 事务/备份/替换/恢复。
+- 不创建第二套 Approval ledger、ExecutionControl generation、SessionLifecycle。
+- HTTP Controller 不直接执行 B3 Handler。
+- UI 不接触 Approval token。
+- 客户端重试不得导致 Handler 重复执行。
+- 直连路径 Approval 不得转给 Agent 路径使用。
+- 库级测试通过不得表述为生产接线已通过。

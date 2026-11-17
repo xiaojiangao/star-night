@@ -263,8 +263,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const postM5b = read('docs/POST_M5_3_B_PHASE_PLAN.md');
   for (const s of [
-    'INT-F04', 'Backlog', 'C4', 'm5.3-b-frozen', '0d4b19e',
-    '待用户授权执行',
+    'INT-F04', '设计评审中', 'C4', 'm5.3-b-frozen', '0d4b19e',
+    '已执行',
   ]) {
     assert.ok(postM5b.includes(s), `M5.3-B 阶段切换计划缺少「${s}」`);
   }

@@ -19,7 +19,7 @@
 |---|---|
 | ID | INT-F04 |
 | 名称 | Agent 工具链生产接线 |
-| 状态 | Backlog，未启动 |
+| 状态 | 设计评审中（v2），未实施 |
 | 前置 | M5.3-B 冻结完成 |
 | 目标 | 让生产 UI 的一条真实编辑路径经过 B2/B3 Agent 工具链 |
 
@@ -53,23 +53,23 @@ C4 **不默认紧接 M5.3-B 启动**。启动前必须单独提交并评审：
 
 ## 4. 同步策略
 
+已执行：
+
+1. 在 `0d4b19e` 创建 annotated tag `m5.3-b-frozen`。
+2. 推送 `m0a-runtime` 与 tag。
+3. 暂不合并 `main`；`main` 保持旧基线。
+4. 不把凭据写入仓库或 git config。
+
 当前：
 
 ```text
 branch: m0a-runtime
-HEAD:   本文件提交（阶段切换计划）
 freeze: 0d4b19e（M5.3-B 整体冻结）
-origin: origin/m0a-runtime
-ahead:  13 commits
+tag:    m5.3-b-frozen（已推送）
 main:   origin/main（旧基线，未合并）
 ```
 
-建议同步顺序（待用户授权执行）：
-
-1. 在 `0d4b19e` 创建 annotated tag `m5.3-b-frozen`。
-2. 推送 `m0a-runtime` 与 tag。
-3. 暂不合并 `main`，等下一阶段分支/发布策略确认。
-4. 若远端认证不可用，先 `git bundle create` 备份，不写凭据到仓库。
+INT-F04 后续文档提交继续推送同一分支。
 
 ## 5. 下一决策点
 
