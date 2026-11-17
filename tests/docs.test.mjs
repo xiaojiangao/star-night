@@ -361,6 +361,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(providerAcceptance.includes(s), `真实 Provider 验收矩阵缺少「${s}」`);
   }
+  const handoffIntF04 = read('docs/HANDOFF_POST_INT_F04_20261117.md');
+  for (const s of [
+    'int-f04-frozen', '622/622', 'REAL_PROVIDER_GATE_DESIGN_v1.md',
+    '未冻结', 'P1 冻结不等于 Provider 实现授权', 'C4',
+  ]) {
+    assert.ok(handoffIntF04.includes(s), `INT-F04 交接文档缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);
