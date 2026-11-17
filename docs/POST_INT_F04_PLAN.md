@@ -77,3 +77,10 @@ build:renderer    PASS
 ## 6. 一句话
 
 **INT-F04 证明 Agent 编辑闭环在 Mock Provider 下可工作；下一步要证明真实模型和发布安全边界同样可靠，而不是继续增加编辑功能。**
+
+## 7. 已提交的下一阶段评审材料
+
+- 真实 Provider 门禁设计 v1：`docs/REAL_PROVIDER_GATE_DESIGN.md`
+- 发布安全门禁范围草案：`docs/RELEASE_SECURITY_GATE_SCOPE.md`
+
+两者独立评审、独立签字，不合并为同一阶段。
