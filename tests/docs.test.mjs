@@ -344,6 +344,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
     '真实 Provider', 'ModelRouter', 'ToolAdapter', 'Approval', 'Token',
     'PG-26', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
     'run_id + turn_id + call_id', 'DPAPI', 'ResultVerifier', 'P1 冻结不等于 Provider 实现授权',
+    'X-02', 'X-08', 'v1.1-final', '兼容性',
   ]) {
     assert.ok(providerGate.includes(s), `真实 Provider 门禁设计缺少「${s}」`);
   }
