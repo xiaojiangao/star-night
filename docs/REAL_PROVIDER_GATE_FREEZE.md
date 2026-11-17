@@ -127,4 +127,13 @@ P1 冻结不等于 Provider 实现授权。
 
 ## 9. 冻结落库记录
 
-> 本节在冻结变更集提交与 tag 创建后补写；提交号、tag、验证结果与工作区状态以落库记录为准。
+| 项 | 内容 |
+|---|---|
+| 冻结基线提交 | `c7d925b`（`docs：P1 真实 Provider 门禁正式设计冻结`） |
+| 冻结 tag | `provider-gate-p1-frozen`（指向本记录提交） |
+| 验证结果 | `npm test` 622/622；`npm run test:docs` 21/21；`npm run arch:lint` PASS；`git diff --check` clean |
+| 工作区状态 | 冻结基线提交后 clean；本记录提交后 clean |
+| 冻结范围 | 仅设计基线 v1.2-final；不构成运行验证；不授权 P2～P6 或真实 Provider 实现 |
+| 运行验证 | PG/X 未执行；fixture 未落地；DPAPI、网络出口控制与 Locality 缺失策略未运行验证 |
+
+本记录只补充落库信息，不扩大冻结范围，也不改变 §7 的签字边界。
