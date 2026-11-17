@@ -171,6 +171,10 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   for (const s of ['C3.1.1', 'C3.1.5', 'NTFS', 'ADS', 'ACL', 'C4', '401/401']) {
     assert.ok(c31close.includes(s), `C3.1 收口文档缺少「${s}」`);
   }
+  const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
+  for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
+    assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);
+  }
   const b3report = read('docs/M5_3_B_B3_REPORT.md');
   for (const s of ['B3-01', 'B3-12', 'B3-09', 'ResultVerifier', '555/555', 'B4']) {
     assert.ok(b3report.includes(s), `B3 整体报告缺少「${s}」`);
