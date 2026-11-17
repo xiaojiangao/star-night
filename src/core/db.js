@@ -1307,6 +1307,19 @@ const MIGRATIONS = [
       ensureColumn(db, 'project_execution_controls', 'kill_completed_at', 'INTEGER');
     },
   },
+  {
+    // M5.3-B B4.2: approvals bind the project execution generation so an
+    // approval issued before a Kill cannot be consumed after a later unblock.
+    version: 45,
+    up(db) {
+      ensureColumn(
+        db,
+        'execution_approvals',
+        'control_generation',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

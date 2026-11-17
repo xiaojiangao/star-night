@@ -142,6 +142,12 @@ const RULES = [
     message: 'AgentRun Execution 只能由 AgentRunExecutionService 写入。',
   },
   {
+    name: 'write-authority-project-execution-controls',
+    pattern: /(?:INSERT\s+(?:OR\s+IGNORE\s+)?INTO|UPDATE)\s+project_execution_controls\b/i,
+    allow: ['src/core/execution-control-service.js'],
+    message: '项目执行控制只能由 ExecutionControlService 写入。',
+  },
+  {
     name: 'state-authority-jobs',
     pattern: /UPDATE\s+jobs\b/i,
     allow: ['src/server.js', 'src/core/job-service.js', 'src/core/db.js'],

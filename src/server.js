@@ -29,6 +29,7 @@ import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
 import { createApprovalIssuer } from './core/approval-issuer.js';
+import { createExecutionControlService } from './core/execution-control-service.js';
 import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -2887,7 +2888,13 @@ function protectedEditServiceFor(root, project) {
   });
   edit.approvalService = approvals.service;
   edit.toolGateway = gateway;
-  return { edit, reviews, approvals, gateway };
+  const executionControl = createExecutionControlService({
+    db: project.db,
+    projectId: project.projectId,
+    approvalService: approvals.service,
+  });
+  approvals.service.bindExecutionControl(executionControl);
+  return { edit, reviews, approvals, gateway, executionControl };
 }
 
 function runRecovery(root, project) {

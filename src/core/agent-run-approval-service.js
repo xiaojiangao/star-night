@@ -234,6 +234,7 @@ export class AgentRunApprovalService {
         identity,
         deviceId,
         ttlMs,
+        controlGeneration: Number(wait.controlGeneration ?? 0),
       });
       const boundWait = this.waitService.bindApproval({
         waitId,
@@ -275,6 +276,7 @@ export class AgentRunApprovalService {
         expectedVersionId,
         contentHash,
         ttlMs,
+        controlGeneration: Number(wait.controlGeneration ?? 0),
       });
       const boundWait = this.waitService.bindApproval({
         waitId,

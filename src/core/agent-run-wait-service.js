@@ -71,15 +71,21 @@ export class AgentRunWaitService {
     idFactory = () => randomUUID(),
     maxCheckpointBytes = 1024 * 1024,
     audit = null,
+    executionControl = null,
   }) {
     if (!db) throw new Error('AgentRunWaitService 需要数据库连接。');
     if (!projectId) throw new Error('AgentRunWaitService 需要 projectId。');
+    if (executionControl != null
+      && typeof executionControl.assertExecutionAllowed !== 'function') {
+      throw new Error('executionControl 必须支持 assertExecutionAllowed。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.now = now;
     this.idFactory = idFactory;
     this.maxCheckpointBytes = Math.max(1, Number(maxCheckpointBytes) || 1);
     this.audit = audit ?? new AuditLog({ db, projectId });
+    this.executionControl = executionControl;
   }
 
   createPending({
@@ -95,7 +101,7 @@ export class AgentRunWaitService {
     deviceId = null,
     processInstanceId,
     ttlMs = DEFAULT_TTL_MS,
-    controlGeneration = 0,
+    controlGeneration = null,
   } = {}) {
     requiredString(runId, 'runId');
     requiredString(tool, 'tool');
@@ -121,8 +127,9 @@ export class AgentRunWaitService {
     if (!Number.isInteger(ttlMs) || ttlMs <= 0 || ttlMs > MAX_TTL_MS) {
       fail('WAIT_TTL_INVALID', `ttlMs 必须在 1..${MAX_TTL_MS} 之间。`);
     }
-    if (!Number.isInteger(controlGeneration) || controlGeneration < 0) {
-      fail('WAIT_ARGUMENT_INVALID', 'controlGeneration 必须是非负整数。');
+    if (controlGeneration != null
+      && (!Number.isInteger(controlGeneration) || controlGeneration < 0)) {
+      fail('WAIT_ARGUMENT_INVALID', 'controlGeneration 必须是非负整数或 null。');
     }
 
     const conversationJson = JSON.stringify(conversation);
@@ -138,6 +145,13 @@ export class AgentRunWaitService {
     const expiresAt = createdAt + ttlMs;
 
     const result = runInTransaction(this.db, () => {
+      let boundGeneration = controlGeneration ?? 0;
+      if (this.executionControl) {
+        boundGeneration = this.executionControl.assertExecutionAllowed({
+          generation: controlGeneration,
+          action: 'wait.create',
+        }).generation;
+      }
       const existing = this.db.prepare(`
         SELECT id FROM agent_run_waits
         WHERE project_id = ? AND run_id = ? AND status = 'pending'
@@ -183,7 +197,7 @@ export class AgentRunWaitService {
         deviceId,
         conversationJson,
         countersJson,
-        controlGeneration,
+        boundGeneration,
         createdAt,
         expiresAt,
         processInstanceId,

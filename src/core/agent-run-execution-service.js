@@ -50,6 +50,7 @@ export class AgentRunExecutionService {
     projectId,
     waitService,
     approvalService,
+    executionControl = null,
     now = () => Date.now(),
     idFactory = () => randomUUID(),
   }) {
@@ -59,10 +60,15 @@ export class AgentRunExecutionService {
     if (!approvalService || typeof approvalService.get !== 'function') {
       throw new Error('AgentRunExecutionService 需要 ExecutionApprovalService。');
     }
+    if (executionControl != null
+      && typeof executionControl.assertExecutionAllowed !== 'function') {
+      throw new Error('executionControl 必须支持 assertExecutionAllowed。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.waitService = waitService;
     this.approvalService = approvalService;
+    this.executionControl = executionControl;
     this.now = now;
     this.idFactory = idFactory;
   }
@@ -86,6 +92,15 @@ export class AgentRunExecutionService {
 
     return runInTransaction(this.db, () => {
       const wait = this.waitService.get(waitId);
+      // This read happens inside the same IMMEDIATE transaction that inserts
+      // the claim. If Kill committed first, the claim cannot be created; if
+      // this claim commits first, it is already in the executing boundary.
+      if (this.executionControl) {
+        this.executionControl.assertExecutionAllowed({
+          generation: Number(wait.controlGeneration ?? 0),
+          action: 'execution.claim',
+        });
+      }
       if (wait.status === 'denied') {
         return { action: 'denied', execution: null, wait, evidence: null };
       }

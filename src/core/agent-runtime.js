@@ -45,6 +45,7 @@ export class AgentRuntime {
     toolRuntime = null,
     waitService = null,
     processInstanceId = null,
+    executionControl = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -61,6 +62,7 @@ export class AgentRuntime {
     this.toolRuntime = toolRuntime;
     this.waitService = waitService;
     this.processInstanceId = processInstanceId;
+    this.executionControl = executionControl;
   }
 
   async run({
@@ -83,6 +85,9 @@ export class AgentRuntime {
     toolBudget = null,
   }) {
     const roleSpec = this.roles.get(role);
+    if (this.executionControl) {
+      this.executionControl.assertExecutionAllowed({ action: 'agent.run' });
+    }
     const budget = this.budgetOverride ?? {
       maxSteps: roleSpec.maxSteps,
       maxMemories: roleSpec.maxMemories,
@@ -154,6 +159,9 @@ export class AgentRuntime {
           if (!approval || !['apply', 'save'].includes(approval.kind)) {
             throw new Error('ToolRuntime 返回了无效的审批描述。');
           }
+          const controlState = this.executionControl
+            ? this.executionControl.assertExecutionAllowed({ action: 'wait.create' })
+            : null;
           const wait = this.waitService.createPending({
             runId: agentRunId,
             tool: loop.pendingCall.name,
@@ -171,6 +179,7 @@ export class AgentRuntime {
             identity: this.toolRuntime.identity,
             deviceId: this.toolRuntime.deviceId,
             processInstanceId: this.processInstanceId,
+            ...(controlState ? { controlGeneration: controlState.generation } : {}),
           });
           return {
             ...loop,

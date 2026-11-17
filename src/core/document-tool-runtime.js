@@ -47,6 +47,7 @@ export function createDocumentToolRuntime({
   enableWriteTools = false,
   approvalService = null,
   toolGateway = null,
+  executionControl = null,
 } = {}) {
   const docs = documentService ?? createDocumentService({ db, projectId, root });
   const edit = editService ?? createEditService({
@@ -72,6 +73,9 @@ export function createDocumentToolRuntime({
   if (enableWriteTools) {
     edit.approvalService = approvals;
     edit.toolGateway = gateway;
+    if (executionControl && typeof approvals.bindExecutionControl === 'function') {
+      approvals.bindExecutionControl(executionControl);
+    }
   }
   const resultVerifier = enableWriteTools
     ? createResultVerifier({ db, projectId, root, editService: edit })

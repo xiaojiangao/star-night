@@ -144,6 +144,24 @@ export class ExecutionControlService {
         actor: updatedBy,
       });
 
+      // A repeat Kill is idempotent for generation, but cleanup may discover
+      // new work (for example an approval issued by a not-yet-gated legacy
+      // entry point). In that case the previous completion marker is no
+      // longer truthful and must be cleared.
+      const reopened = alreadyBlocked
+        && current.kill_completed_at != null
+        && (revocation.revoked > 0 || failures.length > 0);
+      if (reopened) {
+        this.db.prepare(`
+          UPDATE project_execution_controls
+          SET kill_completed_at = NULL,
+              changed_at = ?,
+              changed_by = ?
+          WHERE project_id = ?
+        `).run(at, updatedBy, this.projectId);
+      }
+      const next = this._row();
+
       this._audit('execution.kill.blocked', {
         reason,
         actor: updatedBy,
@@ -152,6 +170,7 @@ export class ExecutionControlService {
         generation,
         revokedApprovals: revocation.revoked,
         alreadyConsumed: revocation.alreadyConsumed,
+        reopened,
         deferredSessions,
         failures,
       });
@@ -160,10 +179,11 @@ export class ExecutionControlService {
         projectId: this.projectId,
         blocked: true,
         alreadyBlocked,
+        reopened,
         previousGeneration,
         generation,
-        killStartedAt: this._row().kill_started_at,
-        killCompletedAt: this._row().kill_completed_at,
+        killStartedAt: next.kill_started_at,
+        killCompletedAt: next.kill_completed_at,
         revokedApprovals: revocation.revoked,
         revokedApprovalIds: revocation.approvalIds,
         alreadyConsumed: revocation.alreadyConsumed,
@@ -192,15 +212,16 @@ export class ExecutionControlService {
       if (!current || Number(current.blocked) !== 1) {
         fail('PROJECT_NOT_BLOCKED', '项目未处于 blocked 状态。');
       }
-      if (current.kill_completed_at != null) {
-        return {
-          completed: true,
-          alreadyCompleted: true,
-          killCompletedAt: current.kill_completed_at,
-          failures,
-        };
-      }
       if (failures.length > 0) {
+        if (current.kill_completed_at != null) {
+          this.db.prepare(`
+            UPDATE project_execution_controls
+            SET kill_completed_at = NULL,
+                changed_at = ?,
+                changed_by = ?
+            WHERE project_id = ?
+          `).run(at, updatedBy, this.projectId);
+        }
         this._audit('execution.kill.incomplete', {
           actor: updatedBy,
           deferredSessions,
@@ -211,6 +232,14 @@ export class ExecutionControlService {
           alreadyCompleted: false,
           killCompletedAt: null,
           deferredSessions,
+          failures,
+        };
+      }
+      if (current.kill_completed_at != null) {
+        return {
+          completed: true,
+          alreadyCompleted: true,
+          killCompletedAt: current.kill_completed_at,
           failures,
         };
       }

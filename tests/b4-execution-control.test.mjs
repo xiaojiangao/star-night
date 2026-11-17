@@ -331,6 +331,18 @@ test('B4-05：重复 Kill 幂等，继续撤销新出现的未使用 Approval，
     assert.equal(three.generation, 1);
     assert.equal(three.revokedApprovals, 0);
     assert.ok(three.killCompletedAt > 0);
+    assert.equal(three.reopened, false);
+
+    // A not-yet-gated legacy entry point could still write a new approval.
+    const discovered = insertApproval(project.db, project.projectId);
+    const four = control.block({ updatedBy: 'alice', reason: 'repeat discovers work' });
+    assert.equal(four.generation, 1);
+    assert.equal(four.revokedApprovals, 1);
+    assert.equal(four.reopened, true);
+    assert.equal(four.killCompletedAt, null);
+    assert.equal(control.get().killCompletedAt, null);
+    assert.notEqual(row(project, discovered.id).revoked_at, null);
+    assert.equal(control.completeKill({ updatedBy: 'alice' }).completed, true);
   } finally {
     closeProject(project);
   }
@@ -383,6 +395,26 @@ test('B4-16：解除 blocked 必须显式操作、清理完成且递增 generati
     assertControlCode(
       () => control.unblock({ updatedBy: 'alice' }),
       'PROJECT_NOT_BLOCKED',
+    );
+  } finally {
+    closeProject(project);
+  }
+});
+
+test('B4.1-05：已完成的 Kill 发现新失败时重新进入未完成', () => {
+  const { project, control } = setup();
+  try {
+    control.block({ updatedBy: 'alice' });
+    assert.equal(control.completeKill({ updatedBy: 'alice' }).completed, true);
+    const failed = control.completeKill({
+      updatedBy: 'alice',
+      failures: ['session close failed'],
+    });
+    assert.equal(failed.completed, false);
+    assert.equal(control.get().killCompletedAt, null);
+    assertControlCode(
+      () => control.unblock({ updatedBy: 'alice' }),
+      'PROJECT_KILL_INCOMPLETE',
     );
   } finally {
     closeProject(project);

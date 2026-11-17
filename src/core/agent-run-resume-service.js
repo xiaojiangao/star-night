@@ -108,6 +108,7 @@ export class AgentRunResumeService {
     projectId,
     waitService,
     approvalService,
+    executionControl = null,
     now = () => Date.now(),
   }) {
     if (!db) throw new Error('AgentRunResumeService 需要数据库连接。');
@@ -116,10 +117,15 @@ export class AgentRunResumeService {
     if (!approvalService || typeof approvalService.validateGrant !== 'function') {
       throw new Error('AgentRunResumeService 需要 AgentRunApprovalService。');
     }
+    if (executionControl != null
+      && typeof executionControl.assertExecutionAllowed !== 'function') {
+      throw new Error('executionControl 必须支持 assertExecutionAllowed。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.waitService = waitService;
     this.approvalService = approvalService;
+    this.executionControl = executionControl;
     this.now = now;
   }
 
@@ -163,6 +169,7 @@ export class AgentRunResumeService {
           processInstanceId,
           now: this.now(),
         });
+        this._assertExecutionAllowed(before, 'resume.approved');
         let validated;
         try {
           validated = this.approvalService.validateGrant({
@@ -238,6 +245,7 @@ export class AgentRunResumeService {
           processInstanceId,
           now: this.now(),
         });
+        this._assertExecutionAllowed(before, 'resume.denied');
         this.waitService.resolve({
           waitId,
           resolution: 'denied',
@@ -262,6 +270,14 @@ export class AgentRunResumeService {
       }
       throw error;
     }
+  }
+
+  _assertExecutionAllowed(wait, action) {
+    if (!this.executionControl) return;
+    this.executionControl.assertExecutionAllowed({
+      generation: Number(wait.controlGeneration ?? 0),
+      action,
+    });
   }
 }
 

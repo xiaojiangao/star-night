@@ -44,6 +44,15 @@ function optionalDevice(value) {
   return value == null ? null : value;
 }
 
+function optionalGeneration(value) {
+  if (value != null && (!Number.isInteger(value) || value < 0)) {
+    fail('APPROVAL_ARGUMENT_INVALID', 'controlGeneration 必须是非负整数或 null。', {
+      field: 'controlGeneration',
+    });
+  }
+  return value;
+}
+
 function ttl(value) {
   if (value == null) return TTL_DEFAULT_MS;
   if (!Number.isInteger(value) || value <= 0 || value > TTL_MAX_MS) {
@@ -87,6 +96,7 @@ export class ExecutionApprovalService {
     now = () => Date.now(),
     idFactory = () => randomUUID(),
     tokenFactory = () => randomBytes(32).toString('hex'),
+    executionControl = null,
   }) {
     if (!db) throw new Error('ExecutionApprovalService 需要数据库连接。');
     if (!reviewAcceptanceService) {
@@ -99,6 +109,17 @@ export class ExecutionApprovalService {
     this.now = now;
     this.idFactory = idFactory;
     this.tokenFactory = tokenFactory;
+    this.executionControl = null;
+    this.bindExecutionControl(executionControl);
+  }
+
+  bindExecutionControl(control) {
+    if (control != null
+      && typeof control.assertExecutionAllowed !== 'function') {
+      throw new Error('executionControl 必须支持 assertExecutionAllowed。');
+    }
+    this.executionControl = control;
+    return this;
   }
 
   issueApply({
@@ -107,11 +128,13 @@ export class ExecutionApprovalService {
     identity,
     deviceId = null,
     ttlMs = null,
+    controlGeneration = null,
   } = {}) {
     requiredString(proposalId, 'proposalId');
     requiredString(acceptanceId, 'acceptanceId');
     requiredString(identity, 'identity');
     optionalDevice(deviceId);
+    optionalGeneration(controlGeneration);
     const current = this.reviewAcceptanceService.assertCurrent({ acceptanceId, proposalId });
     if (!current.acceptedOperationIds.length) {
       fail('NO_ACCEPTED_OPERATIONS', '没有被接受的操作，不能签发 Apply Approval。');
@@ -123,7 +146,13 @@ export class ExecutionApprovalService {
     const id = this.idFactory();
     const issuedAt = this.now();
     const expiresAt = issuedAt + ttl(ttlMs);
+    let effectiveGeneration = controlGeneration ?? 0;
     this._transaction(() => {
+      const fence = this._executionFence({
+        generation: controlGeneration,
+        action: 'approval.issue.apply',
+      });
+      effectiveGeneration = fence.generation;
       this._insert({
         id,
         kind: 'apply',
@@ -142,6 +171,7 @@ export class ExecutionApprovalService {
         tokenHash: sha256(token),
         issuedAt,
         expiresAt,
+        controlGeneration: effectiveGeneration,
       });
       this._audit('document.approval.issued', {
         approvalId: id,
@@ -154,6 +184,7 @@ export class ExecutionApprovalService {
         identitySupport: current.proposal.baseIdentity?.support ?? null,
         identity,
         deviceId,
+        controlGeneration: effectiveGeneration,
         expiresAt,
       });
     });
@@ -172,6 +203,7 @@ export class ExecutionApprovalService {
       identitySupport: current.proposal.baseIdentity?.support ?? null,
       identity,
       deviceId,
+      controlGeneration: effectiveGeneration,
       expiresAt,
     });
   }
@@ -183,10 +215,12 @@ export class ExecutionApprovalService {
     expectedVersionId = null,
     contentHash = null,
     ttlMs = null,
+    controlGeneration = null,
   } = {}) {
     requiredString(transactionId, 'transactionId');
     requiredString(identity, 'identity');
     optionalDevice(deviceId);
+    optionalGeneration(controlGeneration);
     const transaction = this.db.prepare(
       'SELECT * FROM edit_transactions WHERE id = ?',
     ).get(transactionId);
@@ -209,7 +243,13 @@ export class ExecutionApprovalService {
     const id = this.idFactory();
     const issuedAt = this.now();
     const expiresAt = issuedAt + ttl(ttlMs);
+    let effectiveGeneration = controlGeneration ?? 0;
     this._transaction(() => {
+      const fence = this._executionFence({
+        generation: controlGeneration,
+        action: 'approval.issue.save',
+      });
+      effectiveGeneration = fence.generation;
       this._insert({
         id,
         kind: 'save',
@@ -228,6 +268,7 @@ export class ExecutionApprovalService {
         tokenHash: sha256(token),
         issuedAt,
         expiresAt,
+        controlGeneration: effectiveGeneration,
       });
       this._audit('document.approval.issued', {
         approvalId: id,
@@ -240,6 +281,7 @@ export class ExecutionApprovalService {
         identitySupport: transaction.identity_support ?? null,
         identity,
         deviceId,
+        controlGeneration: effectiveGeneration,
         expiresAt,
       });
     });
@@ -258,6 +300,7 @@ export class ExecutionApprovalService {
       identitySupport: transaction.identity_support ?? null,
       identity,
       deviceId,
+      controlGeneration: effectiveGeneration,
       expiresAt,
     });
   }
@@ -303,6 +346,12 @@ export class ExecutionApprovalService {
       if (row.used_at != null) fail('APPROVAL_USED', 'Approval 已被使用。');
       if (row.revoked_at != null) fail('APPROVAL_REVOKED', 'Approval 已被撤销。');
       if (Number(row.expires_at) <= at) fail('APPROVAL_EXPIRED', 'Approval 已过期。');
+      // Defense in depth at the last host-controlled boundary before a
+      // handler can write. The execution claim is the primary fence.
+      this._executionFence({
+        generation: Number(row.control_generation ?? 0),
+        action: 'approval.consume',
+      });
 
       if (kind === 'apply') {
         requiredString(proposalId, 'proposalId');
@@ -674,26 +723,33 @@ export class ExecutionApprovalService {
     id, kind, toolName, proposalId, transactionId, reviewAcceptanceId,
     proposalHash, acceptedOperationsHash, expectedVersionId, contentHash,
     targetIdentityHash = null, identitySupport = null,
-    identity, deviceId, tokenHash, issuedAt, expiresAt,
+    identity, deviceId, tokenHash, issuedAt, expiresAt, controlGeneration = 0,
   }) {
     this.db.prepare(`
       INSERT INTO execution_approvals
         (id, project_id, kind, tool_name, proposal_id, transaction_id,
          review_acceptance_id, proposal_hash, accepted_operations_hash,
          expected_version_id, content_hash, target_identity_hash, identity_support,
-         identity, device_id, token_hash, issued_at, expires_at,
+         identity, device_id, token_hash, issued_at, expires_at, control_generation,
          used_at, used_call_id, revoked_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)
     `).run(
       id, this.projectId, kind, toolName, proposalId, transactionId,
       reviewAcceptanceId, proposalHash, acceptedOperationsHash,
       expectedVersionId, contentHash, targetIdentityHash, identitySupport,
-      identity, deviceId, tokenHash, issuedAt, expiresAt,
+      identity, deviceId, tokenHash, issuedAt, expiresAt, controlGeneration,
     );
   }
 
   _issuedView(data) {
     return { ...data };
+  }
+
+  _executionFence({ generation = null, action }) {
+    if (!this.executionControl) {
+      return { generation: generation ?? 0, blocked: false };
+    }
+    return this.executionControl.assertExecutionAllowed({ generation, action });
   }
 
   _transaction(fn) {
@@ -716,6 +772,7 @@ export class ExecutionApprovalService {
       identitySupport: row.identity_support ?? null,
       identity: row.identity,
       deviceId: row.device_id,
+      controlGeneration: Number(row.control_generation ?? 0),
       issuedAt: row.issued_at,
       expiresAt: row.expires_at,
       usedAt: row.used_at,
