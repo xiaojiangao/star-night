@@ -1,8 +1,9 @@
-# P2 Provider 接口契约与能力声明 — 设计修订稿 v2
+# P2 Provider 接口契约与能力声明 — 设计修订稿 v2.3（冻结前修订）
 
 > 日期：2026-11-17
-> 状态：**P2 v2 设计草案；十项决定 + 六项补充 + 五项落库前细节已落实；文档/架构检查通过；运行级契约验证未执行；未冻结、未授权实现。**
+> 状态：**P2 v2.3 设计修订稿；Q-01～Q-02 2/2 阻断关闭、Q-03～Q-06 4/4 决策；B/C/R 决策保留；未冻结、未验证、未授权实现。**
 > 唯一设计基线：P1 tag `provider-gate-p1-frozen` → `ceeed35` → 设计冻结提交 `c7d925b`
+> P2 评审基线：`25882e7`（v2 草案）；评审记录 `42eb73a`；v2.1/v2.2 工作区修订；v2.3 在其上收口 Q-01～Q-06
 > 检查基线：`d0cd9b8`（代码与 `c7d925b` 一致，差异仅为文档提交）
 > 变更控制：不修改 P1 冻结内容；与 P1 冲突以 P1 为准，变更走新版本或独立提案。
 > 授权边界：只读 P1 与现有 Kernel 契约；只写设计；不执行 Mock/静态验证；不连接 Ollama/DeepSeek；不使用凭据；不发网络请求。
@@ -13,7 +14,7 @@
 |---|---|
 | 本地 callId 生成 | 采纳 `local:<turn_id>:<rawIndex>`，增加 `provider:` 命名空间 |
 | payload_hash 归属 | 唯一由 Kernel 计算，Provider/Adapter 不得提交可被信任的 hash |
-| 四个新增错误码 | 全部采纳，纳入 P2 增量契约 |
+| 新增错误码 | v2.1 四个全部采纳；v2.2 因 R-03 增加 `PROVIDER_CIRCUIT_OPEN` |
 | v1 流式 ToolCall | 不要求；文本可流式，工具回合非流式 |
 | 能力声明数据模型 | 值/证据分离，三层交集判定，不做覆盖关系 |
 | Ollama 能力探测 | v1 不主动探测，采用显式模型能力清单 |
@@ -29,11 +30,21 @@
 
 | 细节 | 落点 |
 |---|---|
-| Locality 必须落实到实际网络连接与出口事实 | §6.2 |
+| Locality 必须落实到实际网络连接与出口事实 | §6.2、§6.2.1 |
 | Provider 原生 call_id 编码可逆、确定性、无碰撞 | §3.5 |
 | Schema Snapshot 足以复现当时模型可见工具定义 | §2.3 |
 | 重试预算服从总 deadline，超时不通过新身份绕过幂等 | §8.2 |
 | 恢复使用持久化 Capability Snapshot 与 RouteDecision | §4.3、§6.3 |
+
+### 0.2 v2.3 冻结前修订范围
+
+- 保留 v2.1 的 B-01～B-06 关闭、C-01～C-08 决策。
+- 保留 v2.2 的 R-01～R-11 关闭/决策。
+- 关闭 Q-01 Circuit Breaker 状态语义、Q-02 Provider Turn 崩溃边界；逐项矩阵见 §20。
+- 处理 Q-03～Q-06 四项收口；逐项矩阵见 §20。
+- 新增 P2-C-51～P2-C-56 契约验证用例，见 §10。
+- 兼容性复核见 §17；修订记录见 §18。
+- 本轮不冻结、不执行验证、不进入实现。
 
 ## 1. 目标与边界
 
@@ -101,9 +112,10 @@ Kernel 创建 Model Turn
 Snapshot 必须足以复现当时提供给模型的工具定义：
 
 - 保存模型可见定义的原文：`name`、`description`、`inputSchema`；
-- 保存定义内容摘要（如 canonical JSON hash）与 `snapshot_id`；
+- 保存定义内容摘要：`content_digest = SHA-256(canonical_json(模型可见定义))`；
+- 摘要算法固定为 `sha256-jcs-v1`（RFC 8785 JCS canonical JSON）；
+- 保存 `snapshot_id`、`snapshot_version`、生成时间与 Run/turn 关联；
 - 保存 `tool_schema_version` 与 `tool_version`；
-- 保存生成时间与 Run/turn 关联；
 - 历史 ToolCall 的接受/拒绝必须能通过该 Snapshot 解释；
 - 不得保存 Handler、审批策略、凭据或用户文件内容。
 
@@ -156,8 +168,8 @@ turn_id             Kernel 为本次模型回合生成
 model               最终模型标识
 messages            归一化对话
 tools               模型可见工具定义
-parameters          温度、最大输出等
-deadline            绝对或相对截止时间
+parameters          温度、最大输出等（见 §3.2.1）
+deadline            绝对 UTC epoch 毫秒（deadline_epoch_ms）
 cancellation_signal 运行时 AbortSignal，不持久化
 locality_policy     local-only | cloud-allowed
 ```
@@ -165,9 +177,34 @@ locality_policy     local-only | cloud-allowed
 补充：
 
 - `turn_id` 由 Kernel 生成并持久化；Provider 不得生成或改写。
+- `deadline` 是绝对 UTC epoch 毫秒；进程内计算可使用单调时钟，但契约值是绝对时间。
+- Provider 不得延长、重定义或绕过 `deadline`；重试等待受其约束。
 - `tools` 只含 `name`、`description`、`inputSchema`；内部 `schemaVersion`、Handler、权限、超时、审批策略不得发给模型。
 - `locality_policy` 是持久化策略快照，Provider 不得重新读取全局配置。
 - 凭据只经 Provider 配置/SecretStore 注入，不进入 messages、tools、日志或 ToolResult。
+
+#### 3.2.1 parameters v1 最小字段
+
+| 字段 | 类型 | 必填 | 单位/说明 |
+|---|---|---|---|
+| `temperature` | number | 否 | 0～2，默认由 Provider Profile 决定 |
+| `max_output_tokens` | integer | 否 | tokens，正整数 |
+| `stop` | string[] | 否 | 停止序列 |
+| `tool_choice` | `auto` / `none` / `required` / `{name}` | 否 | 工具选择策略 |
+
+未列出的 Provider 专有参数必须放在 `parameters.provider_options`。`provider_options` 只能影响模型生成行为，不得覆盖或改变：
+
+- Endpoint、代理配置、连接目标；
+- SecretStore、认证配置或凭据；
+- Locality / `locality_policy`；
+- Retry、Deadline、Circuit Breaker；
+- TLS、重定向或连接池策略；
+- Tool Schema、工具权限、审批策略或执行路径。
+
+- `provider_options` 不得覆盖由 Kernel/ProviderRequest 管理的字段：`model`、`messages`、`tools`、`stream`、`n`、`tool_choice` 等。
+- 参数合并顺序不得改变显式请求参数；同名键冲突必须拒绝，或按明确白名单处理。
+- 不允许静默覆盖；任何覆盖尝试都进入审计并拒绝请求。
+- 违反任一限制：拒绝请求，不进入 Provider 调用。
 
 ### 3.3 ProviderResponse
 
@@ -187,6 +224,38 @@ error
 - `tool_calls` 只是候选提议，不是执行事实。
 - `content` 中的“成功/已完成”不得作为执行成功依据。
 - `provider_metadata` 不得含凭据、Approval Token、完整 Prompt 或未脱敏文件内容。
+
+#### 3.3.1 usage v1 最小字段
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `provider` | string | 是 | Provider 标识 |
+| `model` | string | 否 | 服务端返回模型标识 |
+| `input_tokens` | integer | 否 | 输入 tokens |
+| `output_tokens` | integer | 否 | 输出 tokens |
+| `cache_read_tokens` | integer | 否 | 缓存读取 tokens |
+| `cache_write_tokens` | integer | 否 | 缓存写入 tokens |
+| `total_tokens` | integer | 否 | 总 tokens；缺省时由 Kernel 按可用字段计算 |
+
+#### 3.3.2 error v1 结构
+
+`finish_reason=error` 时 `error` 必填；其他 finish_reason 下若携带 error，视为失败状态，不得同时交付 ToolCall。
+
+```text
+ProviderError {
+  code              Kernel 归一化错误码（必须是标准码）
+  provider_code?    Provider 原始错误码，仅供诊断
+  message           脱敏错误信息
+  retryable         布尔建议值；最终是否重试由 Shared Policy 决定
+  provider_status?  HTTP 状态码（如有）
+  details?          结构化、脱敏、可机器处理的附加信息
+}
+```
+
+- `code` 必须是 Kernel 标准错误码；上层业务、重试与分类逻辑只能依赖 `code`。
+- `provider_code` 只用于诊断和证据，不得直接驱动重试、分类或用户可见决策。
+- `details` 不得含凭据、Approval Token、完整 Prompt 或未脱敏用户内容。
+- `retryable` 不能覆盖 §8.2 的重试禁令（如认证错误、已交付流式事件、已持久化 ToolCall）。
 
 ### 3.4 RawToolCall 与 ModelTurn
 
@@ -218,29 +287,30 @@ P1 身份为 `(run_id, turn_id, call_id)`；`payload_hash` 由 Kernel 计算并�
 #### callId 规则
 
 1. `turn_id` 由 Kernel 生成，同一次 `generateToolTurn` 调用内稳定。
-2. Provider 原生 id 非空且有效 UTF-8 时：
+2. Provider 原生 id 字段存在、非 `null`、且长度大于 0 时（包括仅含空白的字符串）：
 
 ```text
 callId = "provider:" + base64url(UTF-8(native_call_id))
 ```
 
 - 编码必须可逆、确定性、无损；同一原生 id 永远得到同一编码。
-- 不做 `trim`、大小写折叠、Unicode 归一化、字符替换或截断。
+- 固定使用 RFC 4648 §5 Base64URL，无填充（no padding）、无换行。
+- 输入是原生 id 的 UTF-8 字节；不做 `trim`、大小写折叠、Unicode 归一化、字符替换或截断。
+- 仅含空白的字符串仍是原生 id，不得隐式转换为缺失；若某 Provider 规定空白 id 非法，由该 Adapter 明确拒绝。
 - 编码必须能区分任意两个不同原生 id，不得因长度截断产生碰撞。
-- 原生 id 无效 Unicode 或结构异常：`PROVIDER_PROTOCOL_ERROR`，不得当作“缺失”处理。
+- 原生 id 非字符串类型：`PROVIDER_PROTOCOL_ERROR`。
+- 原生 id 无效 Unicode、孤立代理项或无法编码：`PROVIDER_PROTOCOL_ERROR`，不得当作“缺失”处理。
 
-3. 仅当 Provider 未提供原生 id 或其为空白时：
+3. 仅当 Provider 字段不存在、值为 `null` 或为零长度字符串时：
 
 ```text
 callId = "local:" + turn_id + ":" + rawIndex
 ```
 
 4. `provider:` 与 `local:` 命名空间不同，避免原生/本地 id 碰撞。
-5. 原生 id 重复：
-   - 归一化后 `name + arguments` 相同：同一身份候选；
-   - `name + arguments` 不同：身份冲突候选，Adapter 必须报告，不得重命名。
-6. Adapter 只做身份归一化与重复候选报告，不访问数据库、不做幂等读回。
-7. Kernel 在持久化接收事务中按 P1 唯一约束与 `payload_hash` 决定幂等读回或 `TOOL_CALL_IDENTITY_CONFLICT`。
+5. 原生 id 重复：Adapter 只报告“重复原生 ID 候选”，保留原始顺序与候选信息；不得基于 `name + arguments` 或任何本地比较自行判定“相同”或“冲突”。
+6. Adapter 不比较 payload、不计算 hash、不访问数据库、不做幂等读回，也不得形成第二套身份裁决规则。
+7. Kernel 在本回合 Schema Snapshot 下解析规范工具名、权威校验参数、计算 `payload_hash`，并在 P1 唯一约束事务内决定幂等读回或 `TOOL_CALL_IDENTITY_CONFLICT`。
 8. 重复 id、不同参数，绝不能通过生成新 id 规避冲突。
 
 #### payload_hash 归属
@@ -301,10 +371,22 @@ C_request = C_provider ∩ C_model ∩ C_request_conditions
 |---|---|---|
 | Provider Profile | 本地配置 | 静态能力清单、协议、locality、认证方式；不进入项目数据 |
 | 能力声明版本与摘要 | 本地配置/审计 | 版本、摘要，用于追溯 |
-| Run Capability Snapshot | Run/Wait 持久化 | 本次请求采用的能力值、证据引用、声明版本/摘要 |
+| Run Capability Snapshot | Run/Wait/Checkpoint 持久化 | 本次请求采用的能力值、证据引用、声明版本/摘要 |
 | RouteDecision | Run/Wait/Checkpoint 持久化 | 路由与 locality 决策，按 P1 要求 |
 
-Run Capability Snapshot 与 RouteDecision 不得复制凭据、Endpoint 密钥或未脱敏配置。
+Capability Snapshot 必须可追溯证据版本，不能只保存可被后续覆盖的 Profile ID：
+
+```text
+provider_profile_ref        { id, version, digest }
+model_profile_ref           { id, version, digest }
+capability_declaration_ref  { version, digest }
+capability_snapshot_id
+observed_at
+```
+
+- `digest` 使用 canonical JSON + SHA-256（`sha256-jcs-v1`）。
+- Profile 后续修改不得改变历史 Snapshot 的解释。
+- Run Capability Snapshot 与 RouteDecision 不得复制凭据、Endpoint 密钥或未脱敏配置。
 
 ### 4.3.1 恢复语义
 
@@ -415,7 +497,7 @@ Run Capability Snapshot 与 RouteDecision 不得复制凭据、Endpoint 密钥�
 | Endpoint | `/api/chat` |
 | ToolCall 形态 | `message.tool_calls[]`，参数通常为对象 |
 | call_id | 可能缺失；使用 `local:<turn_id>:<rawIndex>` |
-| 终止 | `done_reason`；有 tool_calls 时 `tool_use` |
+| 终止 | `done_reason`；映射与 ToolCall 一致性见 §7.4 |
 | 流式 | v1 工具回合非流式；文本流式不携带可执行 ToolCall |
 | locality | 仅受支持 loopback 视为 local；非 loopback 按 cloud 处理 |
 | 能力 | 显式模型清单；不因 Ollama 名称或 tags 推定支持 |
@@ -427,13 +509,26 @@ Run Capability Snapshot 与 RouteDecision 不得复制凭据、Endpoint 密钥�
 | Endpoint | `/chat/completions` |
 | ToolCall 形态 | `choices[0].message.tool_calls[]`，`function.arguments` 为 JSON 字符串 |
 | call_id | `tool_calls[].id`；重复按 §3.5 处理 |
-| 终止 | `finish_reason`：`tool_calls`/`stop`/`length`/`content_filter` |
+| 终止 | `finish_reason`：`tool_calls`/`stop`/`length`/`content_filter`；映射与 ToolCall 一致性见 §7.4 |
 | 请求 choice | 设置 `n=1` |
 | 响应 choice | 恰好一个有效 choice；零个、多个或结构异常均为 `PROVIDER_PROTOCOL_ERROR` |
 | 流式 | v1 工具回合非流式；未来流式 ToolCall 必须满足 §7 |
 | DeepSeek | 复用该边界；模型/版本/错误映射独立声明 |
 
 不得默认取 `choices[0]`。多个 choice 会让 Kernel 无法确定哪个结果代表本次 ToolCall 提议。
+
+单 choice 结构校验：
+
+- `choices` 必须是长度为 1 的数组；
+- 唯一元素必须是对象，且包含合法 `message`；
+- `message.role`、`content`、`tool_calls`（如有）类型必须正确；
+- `message.content` 允许为 `null`：按空文本处理，不视为协议错误；
+- `tool_calls` 缺失与空数组在“无工具调用”语义下等价；`tool_calls=null` **不**纳入该等价，按 `PROVIDER_PROTOCOL_ERROR`；
+- `finish_reason=tool_use` 时，`tool_calls` 缺失、`null`、空数组均拒绝，不得产生空工具回合成功；
+- 每个 `tool_call` 必须包含 `type="function"`、非空 `function.name`、字符串 `function.arguments`；缺失或类型错误 → `PROVIDER_PROTOCOL_ERROR`；
+- `finish_reason` 必须存在且属于 §7.4 已知映射；
+- 必需字段缺失、类型错误、终止原因未知：`PROVIDER_PROTOCOL_ERROR`；
+- 不得因为数组长度为 1 就跳过元素结构校验。
 
 ### 5.4 适配差异清单
 
@@ -475,11 +570,32 @@ locality 是**网络出口事实**，不是 Provider 配置标签。不得仅凭
 - v1 local Endpoint 仅接受受支持的 loopback：IPv4 `127.0.0.0/8`、IPv6 `::1`、`localhost` 且解析结果为 loopback。
 - `0.0.0.0`/`::` 是 bind 地址，不是 client Endpoint，不得作为 local 证据。
 - `localhost` 的解析结果必须**全部**位于允许的 loopback 范围；任一非 loopback 地址即拒绝。
-- 连接时必须校验实际远端地址，不能只校验预解析结果；解析在连接时变化即拒绝，防止 DNS rebinding。
+- 连接时必须校验实际 Socket Peer Address，不能只校验预解析结果；解析在连接时变化即拒绝，防止 DNS rebinding。
+- 解析通过后固定目标地址并连接到该地址，不允许客户端在校验后再次自行解析（避免 TOCTOU 窗口）。
+- `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 等环境代理不得自动用于 local-only 请求；`NO_PROXY` 不得作为放行依据。
+- v1 禁止 local-only 使用显式代理；若未来引入，必须有独立的本地出口验证契约，不能复用当前 loopback 判定。
 - 重定向默认禁止；不得跟随重定向逃逸到非 loopback；即使是 loopback 重定向也必须重新验证。
-- 连接目标发生变化时必须重新验证，不能沿用旧的 local 判定。
+- 连接池复用必须保留原连接的出口验证证据；验证上下文变化时不得复用旧连接。
+- TLS 必须保留正常证书与主机名验证；不得因固定 IP 或 loopback 而绕过。
+- 连接目标、解析结果、代理路径或重定向路径任一变化，都必须重新验证；不能沿用旧的 local 判定。
 - Endpoint Profile 变更必须重新路由并重新校验。
-- 不满足本地 Endpoint 条件时直接拒绝，不自动转云端。
+- 无法证明直连受支持的 loopback Endpoint：拒绝请求，不自动使用代理、备用 Endpoint 或云端。
+
+### 6.2.1 Locality 执行主体与证据链
+
+| 主体 | 责任 |
+|---|---|
+| ModelRouter | 设定 `locality_policy`、生成 RouteDecision；不得依据 Provider 名或配置标签声明 local |
+| EndpointResolver | 解析 Endpoint 全部地址；拒绝任一非 loopback；检测并拒绝环境/显式代理；返回固定目标地址、已验证地址集与解析证据 |
+| ProviderTransport / 连接层 | 只连接固定目标地址；校验 Socket Peer Address；禁用自动代理；禁止跟随重定向；连接池复用时校验出口证据；保留 TLS 主机名验证；失败关闭 |
+| Kernel | 持久化 policy/RouteDecision/Capability Snapshot；保存出口证据；恢复时复用，不重新推断 |
+| 审计 | 记录解析结果、固定目标地址、Socket Peer、代理是否启用/类型/是否拒绝、连接池复用、重定向尝试、出口证据；证据缺失即失败关闭 |
+
+- 任何组件不得绕过 EndpointResolver 自行建立连接。
+- 审计代理配置时只记录是否启用、代理类型、是否被拒绝等必要信息；不得记录包含用户名、密码、Token 或其他认证信息的代理 URL。
+- EndpointResolver 是契约角色，可由 ProviderTransport/网络层内部实现；不要求新增独立服务或第二套执行路径。
+- “配置为 local”不等于“连接层已证明 local”。
+- 连接目标、解析结果或重定向路径任一变化，都必须重新验证并重新路由。
 
 ### 6.3 策略与恢复
 
@@ -509,35 +625,82 @@ locality 是**网络出口事实**，不是 Provider 配置标签。不得仅凭
 - 首版不承担流式分片重组、半截响应恢复和重复事件处理。
 - 若未来某 Provider 声明 `streaming_tool_calls=supported`，必须单独满足完整性契约，不能仅凭 SSE 能力认定支持。
 
-### 7.2 事件
+### 7.2 StreamEvent 结构
 
 ```text
-start
-delta
-tool_call_start
-tool_call_delta
-tool_call_end
-end
-error
+StreamEvent =
+  | { type: "start",           request_id, turn_id }
+  | { type: "delta",           text }
+  | { type: "tool_call_start", index, callId?, name? }
+  | { type: "tool_call_delta", index, arguments_delta }
+  | { type: "tool_call_end",   index, callId?, name, arguments }
+  | { type: "end",             finish_reason, usage? }
+  | { type: "error",           error: ProviderError, finish_reason? }
 ```
 
-### 7.3 交付规则
+- 必须有且只有一个终止事件：`end` 或 `error`；终止后不得再发事件。
+- v1 文本流式只发 `start`、`delta`、`end`、`error`。
+- v1 工具回合非流式，不产生 `tool_call_*` 事件。
+- 若 v1 Adapter 收到/产生 `tool_call_*` 事件，视为不支持或 `PROVIDER_PROTOCOL_ERROR`；除非能力声明明确 `streaming_tool_calls=supported`（不在 v1 要求内）。
 
-ToolCall 只有同时满足以下条件才可形成可交付提议：
+### 7.3 ToolCall 交付规则
 
-1. 收到协议规定的终止证据；
-2. `tool_call_end` 已出现；
-3. 身份、名称完整；
-4. 参数 JSON 可解析且为对象；
-5. 参数通过 Kernel Schema Snapshot 校验；
-6. 同一回合内 call id 无冲突。
+通用条件：
+
+1. 终止证据必须符合路径（见 §7.3.1 / §7.3.2）；
+2. 身份、名称完整；
+3. 参数 JSON 可解析且为对象；
+4. 参数通过 Kernel Schema Snapshot 校验；
+5. 同一回合内 call id 无冲突；
+6. `finish_reason` 与 `tool_calls` 组合符合 §7.4。
 
 任何一项不满足：不得进入派发链路。
 
+#### 7.3.1 非流式 `generateToolTurn`
+
+- 终止证据是**完整 `ProviderResponse`**，不要求 `tool_call_end`。
+- 必须满足：`finish_reason=tool_use`；`tool_calls` 为非空数组；每个调用身份、名称、参数完整；Kernel Schema Snapshot 校验通过。
+- 任一调用不完整：`TOOL_CALL_INCOMPLETE` 或对应显式错误，不交付部分调用。
+- 结构完整但 `finish_reason` 不是 `tool_use`：按 §7.4 拒绝，不得把 ToolCall 当作有效提议。
+
+#### 7.3.2 流式 ToolCall（未来，不在 v1）
+
+- 终止证据必须同时包含 `tool_call_end` 与协议终止事件。
+- 截断、缺终止证据、参数不完整：`TOOL_CALL_INCOMPLETE`，不交付。
+- 不得在终止事件后继续接受或派发调用。
+- 只有在能力声明 `streaming_tool_calls=supported` 且通过完整校验时才允许。
+
+### 7.4 finish_reason 与 ToolCall 一致性矩阵
+
+| finish_reason | tool_calls | 处理 |
+|---|---|---|
+| `tool_use` | 非空 | 允许交付；空数组视为 `PROVIDER_PROTOCOL_ERROR` |
+| `end` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR` |
+| `max_tokens` | 只要存在 tool_calls 一律不交付 | 无论结构是否看似完整 → `TOOL_CALL_INCOMPLETE`；文本 partial 允许 |
+| `refusal` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR` |
+| `timeout` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR`；模型通信超时 → `PROVIDER_TIMEOUT` |
+| `canceled` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR`；用户取消 → `PROVIDER_CANCELED` |
+| `error` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR`；`error` 对象必填 |
+| 未知值 | — | `PROVIDER_PROTOCOL_ERROR` |
+
+Provider 原生终止映射：
+
+| Provider | 原生值 | 映射 |
+|---|---|---|
+| Ollama | `stop` 且无 tool_calls | `end` |
+| Ollama | `stop` 且有 tool_calls | `tool_use` |
+| Ollama | `length` | `max_tokens` |
+| Ollama | 未知 `done_reason` | `PROVIDER_PROTOCOL_ERROR` |
+| OpenAI-compatible | `tool_calls` | `tool_use` |
+| OpenAI-compatible | `stop` | `end` |
+| OpenAI-compatible | `length` | `max_tokens` |
+| OpenAI-compatible | `content_filter` | `refusal` |
+| OpenAI-compatible | 未知 `finish_reason` | `PROVIDER_PROTOCOL_ERROR` |
+
+**结构完整的 ToolCall 不能覆盖 `finish_reason` 的终止状态；`finish_reason` 优先。**
+
 - JSON 可解析 ≠ 流式消息完整。
-- 截断、缺终止证据、身份冲突、参数不完整：`TOOL_CALL_INCOMPLETE` 或对应显式错误。
 - 用户取消 → `PROVIDER_CANCELED`；deadline 超时 → `PROVIDER_TIMEOUT`；不得混用。
-- 文本流式结束也必须能判定终止原因；未知 `finish_reason` → `PROVIDER_PROTOCOL_ERROR`。
 
 ## 8. 错误映射与重试
 
@@ -551,10 +714,12 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 | `TOOL_CALL_INCOMPLETE` | 流式截断、缺少终止证据、参数不完整 | 否 |
 | `PROVIDER_BAD_REQUEST` | Provider 明确返回请求参数错误 | 否 |
 | `LOCALITY_POLICY_MISSING` | 策略缺失、损坏、版本未知 | 否 |
+| `PROVIDER_CIRCUIT_OPEN` | Circuit Breaker 处于 open，未发起 Provider 请求 | 否（冷却后半开探测） |
 
 - `PROVIDER_BAD_REQUEST` 只表示 Provider 返回的请求级错误。
 - Kernel 本地 Schema 校验失败仍然是 `TOOL_CALL_ARGUMENTS`/ToolRuntime 校验错误，不得映射成 `PROVIDER_BAD_REQUEST`。
-- 四个错误码是 P2 增量契约，不修改 P1 冻结文本。
+- `PROVIDER_CIRCUIT_OPEN` 是本地保护状态，不是服务端 429；不得与 `PROVIDER_RATE_LIMIT` 混用。
+- 以上错误码是 P2 增量契约，不修改 P1 冻结文本。
 
 ### 8.2 重试参数
 
@@ -572,12 +737,18 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 - 重试等待与单次请求执行时间共同受总 deadline 约束；剩余预算不足时停止重试。
 - 服务端要求等待超过 10 秒，或等待后将超过剩余 deadline：停止重试并返回相应错误。
 - 不得把 60 秒 `Retry-After` 截短为 10 秒后提前重试。
+- `Retry-After` 支持 HTTP delta-seconds 与 HTTP-date 两种形式。
+- HTTP-date 以本机 UTC 当前时间计算等待；系统时钟异常或无法可靠判断时安全失败，不得提前重试。
+- 非法、负数、无法解析或已过期的 HTTP-date：不得重试；返回原始终止错误并在 details 标记 `retry_after_invalid`。
+- 解析后的等待时间必须同时经过 10 秒上限与总 deadline 检查；超出即停止，不得截短后提前请求。
 - 重试条件：
   - 429：有界重试；
   - 可重试的瞬时 5xx：有界重试；
   - 认证错误、参数错误：不重试；
   - 已向上层交付流式事件：禁止透明重试；
   - 已接收并持久化 ToolCall：不能通过 Provider 重试重新派发。
+- Provider 请求重试必须复用原 `request_id` 与 `turn_id`；只有新的逻辑模型回合才生成新 `turn_id`。
+- 重试不得产生新 ToolCall 身份，也不得通过新请求绕开原回合的幂等与冲突约束。
 - 若 Provider 已接收请求、但 Kernel 尚未收到完整响应：
   - 不得生成新 ToolCall ID 绕过原回合身份约束；
   - 无法安全确定结果时失败关闭；
@@ -594,6 +765,83 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 
 三个方法共享 Rate Limiting、Retry Budget、Circuit Breaker、Deadline、Cancellation、Error Normalization。
 
+### 8.4 Circuit Breaker v1 行为
+
+Circuit Breaker 是 Shared Execution Policy 的一部分，不改变 locality、Provider 选择、deadline 或 ToolCall 身份。
+
+| 项 | v1 默认/规则 |
+|---|---|
+| 状态 | `closed` / `open` / `half-open` |
+| 计数口径 | 按**逻辑 Provider 请求**计数，不按底层重试次数 |
+| 失败窗口 | 60 秒滑动窗口 |
+| 失败阈值 | 窗口内 3 次逻辑请求失败 |
+| 冷却 | 30 秒 |
+| 半开探测 | 1 个逻辑请求 |
+| `closed` + 可重试终止失败 | 记录一次失败，保留窗口内其他有效失败 |
+| `closed` + 成功 | **不清空整个失败窗口**；该请求不增加失败，窗口自然滑动 |
+| `open` + 冷却未结束 | 拒绝请求，不发网络请求；返回 `PROVIDER_CIRCUIT_OPEN` |
+| `half-open` + 唯一探测成功 | 关闭熔断，清空历史失败 |
+| `half-open` + 探测失败 | 重新打开，重置冷却 |
+
+- 一次逻辑请求最多计一次失败。
+- 只有请求经过允许的重试后仍以可重试终止失败结束，才增加失败计数。
+- 认证错误、参数错误、协议错误不计入可重试失败。
+- 半开探测请求按一个逻辑请求计数；并发请求不得重复结算同一逻辑请求。
+- 隔离键：`provider_id + endpoint_profile_id + protocol_version`；默认不包含 model。底层连接与服务可用性按 Endpoint 隔离，模型能力问题不得触发整个 Endpoint 熔断。
+- `open` 时不发起 Provider 请求；返回 `PROVIDER_CIRCUIT_OPEN`，`details.reason="circuit_open"`。不得伪装成服务端 429。
+- `half-open` 只允许一个探测请求；探测成功关闭，失败重新打开。
+- 熔断状态必须带 generation/version；generation 是**状态转换 fencing 标识**，不是普通计数器。
+- 每个逻辑请求发起时记录当前 generation；closed→open、open→half-open、half-open→closed/open 等状态转换必须递增 generation。
+- 请求结算时，只有 generation 仍匹配，才允许修改当前熔断状态；不匹配只能记录审计。
+- 已过期 generation 的迟到成功或失败，不得清空、增加或重置新一代状态的计数。
+- `half-open` 只能有一个有效探测请求；探测期间其他请求不得进入半开。
+- 已发出的并发请求按发起时的 generation 结算；generation 已变化时，不得用其迟到结果改变当前熔断状态。
+- 该 generation 仅用于熔断状态 fencing，不等于 P1/B4.4 的 execution/control generation。
+- 这些是 v1 默认值，可作为显式配置，但不得按请求临时覆盖，也不得改变 Locality 或重试身份语义。
+- Circuit Breaker 打开不等于 Provider 认证/参数失败，不得触发凭据重配或 Provider 切换。
+
+### 8.5 Provider Turn 恢复语义
+
+同进程的 Provider 请求重试，与进程重启后的恢复重放是两个不同概念。重启后不得自动延续同进程重试。
+
+发送前必须满足严格顺序：
+
+```text
+prepared 持久化
+  → requested 持久化
+  → 才允许发起网络请求
+```
+
+- `prepared` 状态禁止任何网络发送。
+- `requested` 状态即使实际请求尚未发出，恢复也按 `unknown` 处理。
+- `response_persisted` 必须表示响应内容已可靠落盘，而不是仅收到 HTTP 响应。
+
+Provider Turn 持久化状态（持久化到 Run/turn 关联记录，不得只存在内存）：
+
+```text
+prepared → requested → response_received → response_persisted → toolcalls_persisted
+                    └→ unknown（响应状态无法确认）
+```
+
+| 持久化状态 | 含义与恢复处理 |
+|---|---|
+| `prepared` | 已持久化 Turn 意图，尚未进入发送阶段；可按原 `request_id`/`turn_id` 继续 |
+| `requested` | 已记录发送意图；持久化与实际发送之间没有原子性保证。**无法证明未发送时按 `unknown` 处理**，不得自动重新请求 |
+| `response_received` | 已收到响应，但没有可靠持久化副本；恢复按 `unknown` 处理，不得重发 |
+| `response_persisted` | 完整响应已持久化；使用原响应继续，不重新请求。无 ToolCall 的文本回合可在此终态 |
+| `toolcalls_persisted` | Kernel 已持久化 ToolCall 接收记录；按 P1 身份、幂等与恢复规则处理，不重新派发 |
+| `unknown` | 响应状态无法确认；不得自动创建新 `turn_id` 或自动重放；必须由宿主显式处理并留证 |
+
+- `requested` 不等于“请求已实际发送”，不得仅凭该状态判定可以安全重试。
+- 在 ToolCall 持久化之前崩溃：恢复可以消费已保存的响应，但不得再次调用 Provider。
+- `response_persisted` 到 `toolcalls_persisted` 的中间链路：
+  `Kernel 解析原响应 → Schema Snapshot 校验 → P1 唯一约束事务 → toolcalls_persisted`。
+- 该中间链路崩溃时，必须从已持久化的原始响应继续处理；不得重新请求模型，也不得绕开 P1 身份与 hash 裁决。
+- `toolcalls_persisted` 只说明 ToolCall 接收记录已持久化，不代表 Claim、Handler、C3.1 Receipt 或业务执行成功。
+- 状态未知时，不得通过新 `turn_id` 重新生成并伪装成原结果。
+- 恢复动作不得绕过 P1 唯一约束、Claim、B4.4 或 C3.1 恢复规则。
+- v1 不新增第二套恢复状态机；该状态是 Provider Turn 的持久化投影，执行恢复仍归既有 Kernel 链路。
+
 ## 9. 现状差异与证据状态
 
 检查基线：`d0cd9b8`（代码与 `c7d925b` 一致，差异仅为文档提交）。
@@ -601,7 +849,7 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 | ID | 现状 | 目标契约 | 证据位置 | 状态 | 归属 |
 |---|---|---|---|---|---|
 | GAP-01 | 未知 finish_reason 默认 `end` | `PROVIDER_PROTOCOL_ERROR` | `src/core/providers/tool-adapter.js#normalizeStopReason` | 已确认（代码阅读） | P6 |
-| GAP-02 | 重复 callId 生成新 id | 同 hash 幂等候选；不同 hash 冲突，不重命名 | `src/core/providers/tool-adapter.js#normalizeProviderTurn` | 已确认（代码阅读） | P6 |
+| GAP-02 | 重复 callId 生成新 id | Adapter 仅报告重复原生 ID；Kernel 解析 Schema、校验参数并用 `payload_hash` 与唯一约束裁决，不重命名 | `src/core/providers/tool-adapter.js#normalizeProviderTurn` | 已确认（代码阅读） | P6 |
 | GAP-03 | 无原生 id 时生成 `call_N` 序列 | `local:<turn_id>:<rawIndex>` | `src/core/providers/tool-adapter.js#createToolAdapter` | 已确认（代码阅读） | P6 |
 | GAP-04 | Adapter 不计算 payload_hash | Kernel 独占 `sha256-jcs-v1` | `src/core/providers/tool-adapter.js`、`src/core/agent-tool-loop.js` | 已确认（代码阅读） | P6 |
 | GAP-05 | 超时可能映射为 `PROVIDER_UNREACHABLE` | `PROVIDER_TIMEOUT` 与 `PROVIDER_CANCELED` 分离 | `src/core/providers/http.js#requestJson` | 待核实（运行时错误名） | P6 |
@@ -646,9 +894,39 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 | P2-C-21 | Schema Snapshot 解析工具与版本 | Adapter 不猜测；Kernel 权威校验 |
 | P2-C-22 | Adapter 尝试幂等读回 | 不允许；只有 Kernel 可做 |
 | P2-C-23 | 取消信号持久化 | 不持久化；恢复重建 |
-| P2-C-24 | 能力声明持久化 | Profile 本地；Snapshot/RouteDecision 在 Run；不含密钥 |
+| P2-C-24 | 能力声明持久化 | Profile 本地；Snapshot/RouteDecision 在 Run；含 Provider/Model/declaration 版本+摘要；不含密钥 |
 | P2-C-25 | 三方法共享执行策略 | 均受限流/重试/熔断/截止/取消 |
 | P2-C-26 | DeepSeek 版本证据 | 字段完整、可追溯、非敏感 |
+| P2-C-27 | 非流式 `generateToolTurn` 完整 ToolCall | 完整 ProviderResponse + `tool_use` + Schema 通过；不要求 `tool_call_end` |
+| P2-C-28 | finish_reason × toolCalls 矩阵；OpenAI 单 choice 结构 | 按 §7.4 处理；结构完整 ToolCall 不能覆盖终止状态；content=null、tool_calls 缺失/空/null、tool_call 字段完整校验；tool_use 时空调用拒绝 |
+| P2-C-29 | Provider 重试身份 | 复用原 `request_id`/`turn_id`；不创建新 ToolCall 身份 |
+| P2-C-30 | ProviderError 结构 | code/message/retryable/details；无敏感信息 |
+| P2-C-31 | StreamEvent 结构 | 单一终止事件；v1 文本流合法；tool_call_* 按能力拒绝 |
+| P2-C-32 | Locality 连接层主体与证据 | Resolver/Transport/Kernel 责任明确；证据缺失失败关闭 |
+| P2-C-33 | Adapter 无 hash/身份裁决权 | 仅报告重复原生 ID；Kernel 解析、校验、计算 hash 并裁决 |
+| P2-C-34 | deadline 语义 | 绝对 UTC epoch ms；重试不得延长 |
+| P2-C-35 | parameters/usage 结构 | 字段、单位、可选性符合 §3.2.1/§3.3.1 |
+| P2-C-36 | Base64URL 编码 | RFC 4648 §5 无填充；无 trim/大小写/归一化 |
+| P2-C-37 | Schema Snapshot 摘要 | `sha256-jcs-v1`；snapshot_version；可复现 |
+| P2-C-38 | Circuit Breaker 状态 | closed/open/half-open、阈值、冷却、半开探测 |
+| P2-C-39 | 持久化位置 | Run/Wait/Checkpoint 一致；恢复不重新推断 |
+| P2-C-40 | DeepSeek `parameter_profile_hash` | canonical JSON + SHA-256；非敏感 |
+| P2-C-41 | 空白原生 callId | 非空 whitespace 仍按原始字节编码；不静默转 local；无效 Unicode 失败 |
+| P2-C-42 | `HTTP_PROXY`/`HTTPS_PROXY` 环境代理 | local-only 不使用未授权代理；无法证明直连即拒绝；审计不记录代理凭据 |
+| P2-C-43 | DNS 解析与实际连接目标不一致 | 固定目标地址并校验 Socket Peer；不一致拒绝 |
+| P2-C-44 | Circuit Breaker 重试计数 | 一次逻辑请求最多结算一次失败，不按底层尝试计数 |
+| P2-C-45 | Circuit Breaker 隔离 | 按 provider+endpoint+protocol 隔离；一个 Endpoint 熔断不误伤其他 |
+| P2-C-46 | Provider 请求中途 SIGKILL | 响应未知标记 unknown；不自动重建 turn 或重放 |
+| P2-C-47 | 重复原生 callId，不同 JSON 键顺序 | Adapter 只报告重复 ID；Kernel 用 Schema/hash 裁决 |
+| P2-C-48 | Retry-After 非法值与 HTTP-date | 明确解析与 UTC 时钟基准；系统时钟异常安全失败；超限/非法停止，不截短提前请求 |
+| P2-C-49 | `provider_options` 越界与合并优先级 | 拒绝覆盖 Endpoint/认证/Locality/Retry/TLS/Schema/model/messages/tools/stream/n/tool_choice；不静默覆盖 |
+| P2-C-50 | ProviderError 携带原始错误码 | `code` 为 Kernel 标准码；原始码仅放 `provider_code` |
+| P2-C-51 | closed 状态下成功请求 | 不清空滑动窗口内已有失败记录 |
+| P2-C-52 | 并发、半开探测与迟到结果 | 同一逻辑请求只结算一次；旧 generation 结果不覆盖新状态 |
+| P2-C-53 | `prepared` 状态 SIGKILL | 恢复可按原 `request_id`/`turn_id` 继续 |
+| P2-C-54 | `requested` 状态发送前后崩溃 | 无法证明未发送 → `unknown`；不自动重放 |
+| P2-C-55 | `response_received` 无持久化副本 | 恢复不得重发，进入 `unknown` |
+| P2-C-56 | `response_persisted` 后恢复 | 使用原响应继续解析/持久化；不重复调用 Provider；中间崩溃不重发 |
 
 执行上述验证需单独授权；P2 设计阶段只冻结方案与预期。
 
@@ -660,7 +938,7 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 |---|---|---|
 | 1 | 本地 callId | 采纳 `local:<turn_id>:<rawIndex>`；原生 id 用 `provider:` 命名空间，确定性编码，不截断/清洗 |
 | 2 | payload_hash 归属 | 唯一由 Kernel 计算；Provider/Adapter 提交的 hash 不被信任 |
-| 3 | 四个新增错误码 | 全部采纳；`PROVIDER_BAD_REQUEST` 仅 Provider 请求级错误 |
+| 3 | 新增错误码 | v2.1 四个全部采纳；v2.2 因 R-03 增加 `PROVIDER_CIRCUIT_OPEN`；`PROVIDER_BAD_REQUEST` 仅 Provider 请求级错误 |
 | 4 | v1 流式 ToolCall | 不要求；文本可流式，工具回合非流式 |
 | 5 | 能力声明 | 值/证据分离；三层交集；Provider Profile + Run Capability Snapshot |
 | 6 | Ollama 能力探测 | v1 不主动探测；显式模型清单；未知按不支持 |
@@ -699,6 +977,7 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 
 - 服务端不能提供可固定版本时：`model_version_fixed=false`。
 - 不得把模型别名伪装成固定模型版本。
+- `parameter_profile_hash = SHA-256(canonical_json(非敏感参数配置))`，算法标识 `sha256-jcs-v1`。
 - 证据记录与凭据严格分离；P1 的 Endpoint、参数、Schema、测试集、时间追溯要求仍有效。
 
 ## 12. 非目标与授权状态
@@ -711,6 +990,7 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 - 不做 UI、发布门禁、C4、Office/PDF/多文件。
 - 不修改 P1 冻结文件。
 - P2 设计未冻结；P2 实现未授权；P6 未授权。
+- B-01～B-06、R-01～R-05、Q-01～Q-02 已在设计层关闭；C-01～C-08、R-06～R-11、Q-03～Q-06 已决策；不等同于运行验证。
 
 ### 12.1 本轮验证定性
 
@@ -723,16 +1003,118 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 | Mock / 静态契约验证 | 未执行 | 尚无运行级契约验证证据 |
 | 真实 Provider | 未接入 | 没有真实模型通信证据 |
 
-**结论：P2 v2 设计草案完成，文档与架构检查通过，等待设计冻结评审；不构成契约已验证。**
+**结论：P2 v2.3 设计修订完成，文档与架构检查通过，等待设计冻结评审；不构成契约已验证。**
 
 ## 13. 评审出口
 
 P2 设计冻结需要：
 
-1. 本文 §2～§8 的契约、能力模型、Endpoint 判定、重试规则完成评审；
-2. §9 差异证据状态被接受为 P6 输入；
-3. §10 验证方案与 §11 决定有结论；
-4. 确认没有引入第二套授权/执行/恢复路径；
-5. P2 评审签字。
+1. §14 中 B-01～B-06 六项阻断全部关闭；
+2. §15 中 C-01～C-08 八项澄清全部有明确决策；
+3. §19 中 R-01～R-05 五项阻断全部关闭、R-06～R-11 六项澄清全部有明确决策；
+4. §20 中 Q-01～Q-02 两项阻断全部关闭、Q-03～Q-06 四项澄清全部有明确决策；
+5. §10 的 P2-C-01～P2-C-56 覆盖阻断项与关键边界；
+6. §17 兼容性复核通过，未引入第二套授权/执行/恢复路径；
+7. P2 评审签字。
 
 P2 冻结不等于 P3 测试执行、P6 实现或真实 Provider 接入授权。
+
+## 14. B-01～B-06 关闭矩阵
+
+| ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| B-01 | 非流式工具回合与 `tool_call_end` 要求矛盾 | 拆分非流式/流式路径；非流式以完整 ProviderResponse + `tool_use` 为终止证据 | §7.3、§7.3.1、§7.3.2 | P2-C-27、P2-C-10 | 是 | 否 |
+| B-02 | finish_reason 与 ToolCall 组合未定义 | 新增 §7.4 一致性矩阵与 Ollama/OpenAI 映射；结构完整 ToolCall 不能覆盖终止状态 | §7.4、§5.2、§5.3 | P2-C-28 | 是 | 否 |
+| B-03 | 重试未绑定原 request_id/turn_id | 重试复用原 request_id/turn_id；仅新逻辑回合生成新 turn_id；不创建新 ToolCall 身份 | §8.2 | P2-C-29 | 是 | 否 |
+| B-04 | error/StreamEvent 无结构 | 定义 ProviderError 与 StreamEvent 最小结构、单一终止事件、敏感信息禁令 | §3.3.2、§7.2 | P2-C-30、P2-C-31 | 是 | 否 |
+| B-05 | Locality 连接层执行主体未明确 | 明确 ModelRouter/EndpointResolver/Transport/Kernel/审计责任与证据链；证据缺失失败关闭 | §6.2.1 | P2-C-32 | 是 | 否 |
+| B-06 | GAP-02 措辞重新引入 Adapter hash 权威 | Adapter 只报告重复原生 ID；Kernel 解析、校验并用 payload_hash 裁决 | §3.5、§9 GAP-02 | P2-C-33 | 是 | 否 |
+
+关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
+
+## 15. C-01～C-08 决策矩阵
+
+| ID | 原问题 | 决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| C-01 | deadline 绝对/相对表示模糊 | `deadline` 固定为绝对 UTC epoch ms；进程内可用单调时钟；重试不得延长 | §3.2、§8.2 | P2-C-34 | 是 | 否 |
+| C-02 | parameters/usage 无结构 | 定义 v1 最小字段、单位与可选性 | §3.2.1、§3.3.1 | P2-C-35 | 是 | 否 |
+| C-03 | Base64URL 变体/填充未指定 | RFC 4648 §5、无填充、UTF-8、无 trim/大小写/归一化 | §3.5 | P2-C-36 | 是 | 否 |
+| C-04 | Schema Snapshot 摘要算法未指定 | `sha256-jcs-v1`；snapshot_id/version；保存模型可见定义 | §2.3 | P2-C-37 | 是 | 否 |
+| C-05 | Circuit Breaker 行为未定义 | 按逻辑请求计数；60 秒滑动窗口内 3 次逻辑请求失败；closed 成功不清窗；half-open 成功才清空；隔离键 provider+endpoint+protocol；30 秒冷却、1 次半开探测；open 返回 `PROVIDER_CIRCUIT_OPEN` | §8.4 | P2-C-38、P2-C-44、P2-C-45、P2-C-51、P2-C-52 | 是 | 否 |
+| C-06 | 持久化位置表述不一致 | 统一为 Run/Wait/Checkpoint；恢复复用持久化快照 | §4.3、§6.3 | P2-C-39 | 是 | 否 |
+| C-07 | DeepSeek parameter_profile_hash 算法未定义 | canonical JSON + SHA-256；非敏感摘要 | §11.3 | P2-C-40 | 是 | 否 |
+| C-08 | 验证方案未覆盖全部阻断项 | 新增 P2-C-27～P2-C-40；覆盖 B-01～B-06 与关键边界 | §10 | P2-C-27～P2-C-40 | 是 | 否 |
+
+## 16. 契约验证用例清单
+
+- 用例总数：P2-C-01～P2-C-56，见 §10。
+- 覆盖：接口权限、身份/幂等、能力模型、适配边界、Locality、流式/非流式完整性、finish_reason 矩阵、错误/流事件结构、重试身份、deadline、Circuit Breaker、持久化、DeepSeek 证据、代理/连接绑定、崩溃恢复、provider_options 边界、熔断计数与并发、Provider Turn 崩溃窗口。
+- 本轮**未执行**；执行需单独授权。
+- 验证通过不能替代 P3 固定测试集或真实 Provider 验证。
+
+## 17. P1/B2/B3/B4.4/C3.1 兼容性复核
+
+| 既有契约 | P2 处理 | 结论 |
+|---|---|---|
+| P1 Provider/Kernel 分离 | Provider 只提议；Kernel 接收/授权/执行/验证 | 兼容 |
+| P1 ToolCall 身份与 payload_hash | Kernel 独占身份裁决与 hash；Adapter 只报告候选 | 兼容 |
+| P1 Wait/Approval/Resume/Claim | 禁止 Provider 创建/消费 Approval 或 Claim | 无第二套机制 |
+| P1 B3 Handler | 禁止 Provider 调用 Handler 或写文件 | 兼容 |
+| P1 B4.4 启动恢复 | 恢复复用持久化 RouteDecision/Capability Snapshot | 无第二套恢复状态机 |
+| P1 C3.1 文件事务 | P2 不接触文件写入/替换/备份 | 兼容 |
+| P1 ResultVerifier | Provider 无成功判定权 | 兼容 |
+| P1 Locality 单调性 | 增加连接层出口校验与责任主体 | 兼容，不放宽 |
+| P1 SecretStore / DPAPI | 只禁止凭据进入模型/日志/结果；实现仍归 P6 | 兼容 |
+| P1 错误码 | P2 增量码（含 `PROVIDER_CIRCUIT_OPEN`），不修改 P1 | 兼容 |
+| P1 v1 流式范围 | v1 不要求流式 ToolCall；非流式路径已定义 | 兼容 |
+| P1 测试矩阵/风险登记 | 不改动 | 兼容 |
+
+结论：设计层未发现第二套幂等、审批、Claim、文件写入或恢复机制；P1 冻结契约未被修改。
+
+## 18. 修订记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| v2 | 2026-11-17 | 十项决定、六项契约补充、五项落库前细节；草案提交 `25882e7` |
+| v2.1 | 2026-11-17 | 关闭 B-01～B-06；处理 C-01～C-08；新增 P2-C-27～40；保持 P1 冻结契约不变 |
+| v2.2 | 2026-11-17 | 关闭 R-01～R-05；处理 R-06～R-11；新增 P2-C-41～50；补代理/连接绑定、崩溃恢复、熔断口径；保持 P1 冻结契约不变 |
+| v2.3 | 2026-11-17 | 关闭 Q-01～Q-02；处理 Q-03～Q-06；新增 P2-C-51～56；明确熔断计数/并发与 generation fencing、Provider Turn 发送顺序/中间态/命名、tool_calls=null 语义；保持 P1 冻结契约不变 |
+
+v2 的十项决定与六项补充保留在 §11；v2.1 的阻断关闭与澄清决策见 §14/§15；v2.2 的 R 项关闭见 §19；v2.3 的 Q 项关闭见 §20，未删除原决策依据。
+
+本轮修订只关闭设计歧义，不证明运行能力；P2 设计未冻结，Mock/静态验证与实现均未授权。
+
+## 19. R-01～R-11 关闭矩阵
+
+| ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| R-01 | 空白原生 ID 被当作缺失 | 仅字段不存在/null/零长度使用 local；非空（含空白）按原始 UTF-8 无损编码；无效 Unicode 失败；Provider 无效空白 ID 由其 Adapter 拒绝 | §3.5 | P2-C-41 | 是 | 否 |
+| R-02 | Locality 未覆盖代理与连接绑定 | 禁止环境/显式代理；DNS 全量 loopback；固定目标地址；Socket Peer 校验；连接池复用保留证据；TLS 验证；无法证明直连即拒绝 | §6.2、§6.2.1 | P2-C-42、P2-C-43 | 是 | 否 |
+| R-03 | Circuit Breaker 统计与隔离不明 | 按逻辑请求计数；重试后仍失败才计一次；认证/参数/协议不计；隔离键 provider+endpoint+protocol；并发不重复结算；open 返回 `PROVIDER_CIRCUIT_OPEN` | §8.1、§8.4 | P2-C-44、P2-C-45、P2-C-51、P2-C-52 | 是 | 否 |
+| R-04 | 崩溃后的 Provider Turn 恢复缺失 | 定义 prepared/requested/response_received/response_persisted/toolcalls_persisted/unknown；响应未知不得自动新 turn 或重放；ToolCall 已持久化按 P1 | §8.5 | P2-C-46、P2-C-53～56 | 是 | 否 |
+| R-05 | Adapter 可能越权裁决重复 ID | Adapter 只报告重复原生 ID；Kernel 解析 Schema、校验参数、计算 hash 并在唯一约束事务内裁决 | §3.5、§9 | P2-C-47 | 是 | 否 |
+| R-06 | `provider_options` 边界不清 | 禁止覆盖 Endpoint/代理/认证/Locality/Retry/Deadline/TLS/Schema/审批；只影响模型生成 | §3.2.1 | P2-C-49 | 是 | 否 |
+| R-07 | ProviderError.code 可为原始码 | `code` 必须是 Kernel 标准码；原始码仅放 `provider_code`，只用于诊断 | §3.3.2 | P2-C-50 | 是 | 否 |
+| R-08 | Retry-After 解析不完整 | 支持 delta-seconds/HTTP-date；非法/负数/过期不重试；等待受 10 秒与总 deadline 双重限制；不截短提前请求 | §8.2 | P2-C-48 | 是 | 否 |
+| R-09 | `max_tokens` 可能交付完整 ToolCall | 只要存在 tool_calls 一律不交付；无论结构是否看似完整 → `TOOL_CALL_INCOMPLETE`；文本 partial 允许 | §7.4 | P2-C-28 | 是 | 否 |
+| R-10 | 单 choice 结构校验不完整 | `choices` 长度必须为 1；唯一元素结构、message、finish_reason 全部校验；不得跳过 | §5.3 | P2-C-28 | 是 | 否 |
+| R-11 | Capability Snapshot 追溯不足 | 保存 Provider/Model Profile 与能力声明的 version+digest，不仅保存可变 Profile ID | §4.3 | P2-C-24 | 是 | 否 |
+
+关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
+
+当前：**R-01～R-05 5/5 设计层关闭；R-06～R-11 6/6 已决策。**
+
+## 20. Q-01～Q-06 关闭矩阵
+
+| ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| Q-01 | closed 成功清空窗口与 60 秒滑动窗口语义冲突；并发/迟到结果未定义 | 区分 closed/half-open 计数清零；closed 成功不清空窗口；half-open 成功才清零；按逻辑请求结算一次；请求发起记录 generation，状态转换递增，仅匹配 generation 可结算；过期结果不污染新状态；半开仅一个有效探测 | §8.4 | P2-C-51、P2-C-52 | 是 | 否 |
+| Q-02 | `requested` 是否代表已发送不明确；旧末状态命名与 C3.1 Receipt 混淆 | 严格顺序 prepared→requested→网络；prepared 禁止发送；requested 无法证明未发送即 `unknown`；response_persisted 表示可靠落盘；中间链路从持久化响应继续；统一为 `toolcalls_persisted`，不表示 Claim/Handler/C3.1 | §8.5 | P2-C-53～56 | 是 | 否 |
+| Q-03 | 代理审计可能记录认证信息 | 只记录代理是否启用/类型/是否拒绝；不记录含 userinfo/Token 的 URL | §6.2.1 | P2-C-42 | 是 | 否 |
+| Q-04 | `provider_options` 字段覆盖/合并优先级未明确 | 禁止覆盖 model/messages/tools/stream/n/tool_choice 等 Kernel 字段；冲突拒绝或白名单；禁止静默覆盖 | §3.2.1 | P2-C-49 | 是 | 否 |
+| Q-05 | Retry-After HTTP-date 时钟基准未明确 | 以本机 UTC 当前时间计算；时钟异常安全失败；等待仍受 10 秒与总 deadline 限制 | §8.2 | P2-C-48 | 是 | 否 |
+| Q-06 | OpenAI 单 choice 必需字段与 null/空语义未明确 | content=null 按空文本；tool_calls 缺失/空在无调用语义下等价；tool_calls=null 协议错误；tool_use 时缺失/null/空均拒绝；每项校验 type/function.name/arguments | §5.3 | P2-C-28 | 是 | 否 |
+
+关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
+
+当前：**Q-01～Q-02 2/2 设计层关闭；Q-03～Q-06 4/4 已决策。**
