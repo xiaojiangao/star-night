@@ -1,7 +1,7 @@
-# M5.3-B B4 — Kill Switch 与 Session 生命周期设计（评审稿 v2）
+# M5.3-B B4 — Kill Switch 与 Session 生命周期设计（v3 最终评审稿）
 
 > 日期：2026-11-17
-> 状态：**设计评审稿 v2，未实施。**
+> 状态：**v3 最终评审稿，未实施。**
 > 前置：B2、B3 已签字冻结；B4 六项决策已确认。
 > 范围：Kill Switch 统一撤销、执行控制、单实例/进程身份、Session 生命周期、验收映射。
 > 不包含：C4、UI、真实 Provider、C3.1 协议修改。
@@ -77,7 +77,42 @@ BEGIN IMMEDIATE
 |---|---|
 | consume 先成功 | Approval 已消费；Kill 不得伪装撤销成功；执行归入已开始边界 |
 | Kill 先成功 | Approval 撤销；后续 consume 必须失败 |
-| 不允许 | 双方都成功，或 Approval 撤销后仍能执行 |
+| 不允许 | 同一 Approval 同时产生有效 consume 和 revoke 结果 |
+
+### 3.1 consume 与 revoke 的线性化语义
+
+互斥对象是**同一张 Approval 的 consume 与 revoke**，不是“consume 成功”与“Kill 整体成功”。Kill 可以先阻断项目后续执行，同时如实报告某张 Approval 已消费、未撤销。
+
+线性化依据只有：数据库条件更新 + 事务提交顺序。
+
+**consume 先提交：**
+
+- Approval 保持已消费状态；
+- Kill 不得把它计入撤销数量；
+- 已进入 executing 的操作按 C3.1 事务边界处理，不强行中断；
+- Kill 仍可成功阻断项目后续执行。
+
+**Kill 先提交：**
+
+- Approval 已撤销；
+- 后续 consume 必须失败；
+- 不得进入 Handler。
+
+**同一 Approval：**
+
+- 不允许同时产生有效 consume 和 revoke 结果；
+- 不存在“Approval 已撤销但仍能执行”。
+
+Kill 的整体结果应分别报告：
+
+- `blocked` 是否成功；
+- `revokedApprovals` 实际撤销数量；
+- `alreadyConsumed` 已消费数量；
+- `canceledWaits` / `canceledRuns`；
+- `deferredSessions`；
+- `failures`。
+
+不得用单一 `success` 掩盖“部分 Approval 已被消费”的事实。
 
 ## 4. generation 全链路校验
 
@@ -98,6 +133,15 @@ generation 是宿主可信字段，模型不可修改。以下入口都必须与
 
 - Resume 通过后、Claim 前触发 Kill → Claim 拒绝，Handler 不执行。
 - Claim 后、Handler 前触发 Kill → 明确区分“尚未执行”与“已进入 executing”。
+
+### 4.1 Claim 与 Kill 的边界
+
+**Execution Claim 成功是进入 `executing` 的明确边界。**
+
+- Claim 与 Kill 通过数据库事务排序，不能只依赖“检查 generation，再调用 Handler”的非原子检查。
+- Claim 在 Kill 前提交成功 → 属于已开始执行；Kill 不强行中断，交 C3.1 Intent/Recovery。
+- Kill 在 Claim 前提交成功 → Claim 必须失败；Handler 不得执行。
+- Claim 成功后、Handler 调用前不得再次做非原子放行；generation 校验必须在 Claim 事务内完成。
 
 ## 5. Kill 完成条件与 Session
 
