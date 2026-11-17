@@ -1320,6 +1320,38 @@ const MIGRATIONS = [
       );
     },
   },
+  {
+    // M5.3-B B4.3: session lifecycle ownership and durable cleanup tasks.
+    // Closing a session is database-only; it must never touch a C3.1 file
+    // transaction that is still executing or awaiting recovery.
+    version: 46,
+    up(db) {
+      ensureColumn(db, 'document_sessions', 'run_id', 'TEXT');
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_document_sessions_run
+          ON document_sessions(run_id);
+
+        CREATE TABLE IF NOT EXISTS session_cleanup_tasks (
+          id          TEXT PRIMARY KEY,
+          project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          session_id  TEXT NOT NULL,
+          document_id TEXT,
+          run_id      TEXT,
+          wait_id     TEXT,
+          reason      TEXT NOT NULL,
+          status      TEXT NOT NULL CHECK(status IN ('pending','deferred','closed','failed')),
+          attempts    INTEGER NOT NULL DEFAULT 0,
+          detail      TEXT,
+          created_at  INTEGER NOT NULL,
+          updated_at  INTEGER NOT NULL,
+          closed_at   INTEGER,
+          UNIQUE(project_id, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_session_cleanup_status
+          ON session_cleanup_tasks(project_id, status, updated_at);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

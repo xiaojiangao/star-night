@@ -28,10 +28,13 @@ function optionalString(value, label) {
   return value == null ? null : value;
 }
 
-function stringList(value, label) {
+function detailList(value, label) {
   if (value == null) return [];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || !item.trim())) {
-    fail('CONTROL_ARGUMENT_INVALID', `${label} 必须是字符串数组。`, { field: label });
+  if (!Array.isArray(value) || value.some((item) => {
+    if (typeof item === 'string') return !item.trim();
+    return !item || typeof item !== 'object' || Array.isArray(item);
+  })) {
+    fail('CONTROL_ARGUMENT_INVALID', `${label} 必须是字符串或对象数组。`, { field: label });
   }
   return [...value];
 }
@@ -49,6 +52,7 @@ export class ExecutionControlService {
     db,
     projectId,
     approvalService,
+    sessionLifecycle = null,
     audit = null,
     now = () => Date.now(),
   }) {
@@ -58,9 +62,14 @@ export class ExecutionControlService {
       || typeof approvalService.revokeAllForProject !== 'function') {
       throw new Error('ExecutionControlService 需要支持 revokeAllForProject 的 Approval 服务。');
     }
+    if (sessionLifecycle != null
+      && typeof sessionLifecycle.closeForKill !== 'function') {
+      throw new Error('sessionLifecycle 必须支持 closeForKill。');
+    }
     this.db = db;
     this.projectId = projectId;
     this.approvalService = approvalService;
+    this.sessionLifecycle = sessionLifecycle;
     this.audit = audit ?? new AuditLog({ db, projectId });
     this.now = now;
   }
@@ -104,11 +113,11 @@ export class ExecutionControlService {
   } = {}) {
     requiredString(updatedBy, 'updatedBy');
     optionalString(reason, 'reason');
-    stringList(deferredSessions, 'deferredSessions');
-    stringList(failures, 'failures');
+    detailList(deferredSessions, 'deferredSessions');
+    detailList(failures, 'failures');
     const at = this.now();
 
-    return runInTransaction(this.db, () => {
+    const result = runInTransaction(this.db, () => {
       this._ensureRow(updatedBy, at);
       const current = this._row();
       const alreadyBlocked = Number(current.blocked) === 1;
@@ -191,6 +200,30 @@ export class ExecutionControlService {
         failures,
       };
     });
+
+    if (this.sessionLifecycle) {
+      try {
+        const cleanup = this.sessionLifecycle.closeForKill({
+          reason: reason ?? 'kill',
+          actor: updatedBy,
+        });
+        result.registeredSessions = cleanup.registered;
+        result.closedSessions = cleanup.closedSessions;
+        result.deferredSessions = cleanup.deferredSessions;
+        result.failures = [...result.failures, ...cleanup.failures];
+      } catch (error) {
+        result.failures = [...result.failures, {
+          code: error?.code ?? 'SESSION_CLEANUP_FAILED',
+          message: error?.message ?? String(error),
+        }];
+      }
+      if (result.failures.length > 0 && result.killCompletedAt != null) {
+        this._clearCompletion(updatedBy);
+        result.killCompletedAt = null;
+        result.reopened = true;
+      }
+    }
+    return result;
   }
 
   /**
@@ -203,8 +236,8 @@ export class ExecutionControlService {
     failures = [],
   } = {}) {
     requiredString(updatedBy, 'updatedBy');
-    stringList(deferredSessions, 'deferredSessions');
-    stringList(failures, 'failures');
+    detailList(deferredSessions, 'deferredSessions');
+    detailList(failures, 'failures');
     const at = this.now();
 
     return runInTransaction(this.db, () => {
@@ -336,6 +369,23 @@ export class ExecutionControlService {
       });
     }
     return state;
+  }
+
+  _clearCompletion(updatedBy) {
+    const at = this.now();
+    runInTransaction(this.db, () => {
+      this.db.prepare(`
+        UPDATE project_execution_controls
+        SET kill_completed_at = NULL,
+            changed_at = ?,
+            changed_by = ?
+        WHERE project_id = ?
+      `).run(at, updatedBy, this.projectId);
+      this._audit('execution.kill.reopened', {
+        actor: updatedBy,
+        reason: 'session_cleanup_failed',
+      });
+    });
   }
 
   _ensureRow(updatedBy, at) {

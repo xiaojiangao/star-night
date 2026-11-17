@@ -346,6 +346,7 @@ function sessionView(row) {
     mode: row.mode,
     dirty: Boolean(row.dirty),
     historyCursor: Number(row.history_cursor || 0),
+    runId: row.run_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     closedAt: row.closed_at,
@@ -516,7 +517,7 @@ export class DocumentService {
     return this._documentById(existing.id);
   }
 
-  open({ relPath, mode = 'read' } = {}) {
+  open({ relPath, mode = 'read', runId = null } = {}) {
     const resolved = this._safePath(relPath);
     const stat = statSync(resolved.absolute);
     if (stat.size > this.maxTextBytes && documentKind(resolved.relPath) !== 'other') {
@@ -539,9 +540,9 @@ export class DocumentService {
       this.db.prepare(`
         INSERT INTO document_sessions
           (id, document_id, base_version_id, initial_version_id, mode, dirty,
-           history_cursor, created_at, updated_at, closed_at)
-        VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, NULL)
-      `).run(sessionId, document.id, version.id, version.id, mode, at, at);
+           history_cursor, run_id, created_at, updated_at, closed_at)
+        VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, ?, NULL)
+      `).run(sessionId, document.id, version.id, version.id, mode, runId ?? null, at, at);
       return {
         document: documentView(currentDocument),
         session: sessionView(this.db.prepare('SELECT * FROM document_sessions WHERE id = ?').get(sessionId)),

@@ -72,12 +72,17 @@ export class AgentRunWaitService {
     maxCheckpointBytes = 1024 * 1024,
     audit = null,
     executionControl = null,
+    sessionLifecycle = null,
   }) {
     if (!db) throw new Error('AgentRunWaitService 需要数据库连接。');
     if (!projectId) throw new Error('AgentRunWaitService 需要 projectId。');
     if (executionControl != null
       && typeof executionControl.assertExecutionAllowed !== 'function') {
       throw new Error('executionControl 必须支持 assertExecutionAllowed。');
+    }
+    if (sessionLifecycle != null
+      && typeof sessionLifecycle.registerForWait !== 'function') {
+      throw new Error('sessionLifecycle 必须支持 registerForWait。');
     }
     this.db = db;
     this.projectId = projectId;
@@ -86,6 +91,7 @@ export class AgentRunWaitService {
     this.maxCheckpointBytes = Math.max(1, Number(maxCheckpointBytes) || 1);
     this.audit = audit ?? new AuditLog({ db, projectId });
     this.executionControl = executionControl;
+    this.sessionLifecycle = sessionLifecycle;
   }
 
   createPending({
@@ -345,6 +351,16 @@ export class AgentRunWaitService {
       );
       if (Number(run.changes) !== 1) {
         fail('WAIT_RUN_STATE', 'Run 不在 waiting_approval 状态。');
+      }
+      if (this.sessionLifecycle
+        && (resolution === 'canceled' || resolution === 'expired')) {
+        // Register inside the same transaction. Actual close happens later,
+        // outside the Wait settlement transaction.
+        this.sessionLifecycle.registerForWait({
+          waitId,
+          reason: `wait_${resolution}`,
+          actor: resolvedBy,
+        });
       }
       return this.get(waitId);
     });

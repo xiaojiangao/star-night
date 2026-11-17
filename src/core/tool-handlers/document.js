@@ -38,12 +38,13 @@ export function createDocumentHandlers({
   }
 
   const handlers = {
-    'document.open': async (args) => {
+    'document.open': async (args, context) => {
       assertOpenablePath(args.path);
       const mode = args.mode === 'edit' ? 'edit' : 'read';
       const opened = documentService.open({
         relPath: args.path,
         mode,
+        runId: context?.runId ?? null,
       });
       const format = opened.version?.format ?? null;
       return {

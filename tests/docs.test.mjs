@@ -193,6 +193,21 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(b42.includes(s), `B4.2 报告缺少「${s}」`);
   }
+  const b42boundary = read('docs/M5_3_B_B4_2_CLAIM_BOUNDARY.md');
+  for (const s of [
+    '不构成 Approval 的预留', '三个', 'Claim 成功不保证 Handler 一定执行',
+    '不能合并', '单独进行架构评审',
+  ]) {
+    assert.ok(b42boundary.includes(s), `B4.2 Claim 边界缺少「${s}」`);
+  }
+  const b43 = read('docs/M5_3_B_B4_3_REPORT.md');
+  for (const s of [
+    'SessionLifecycleService', 'session_cleanup_tasks', 'deferred-close',
+    'B4-17', 'B4-18', '10/10', '584/584', '未实现 Wait/Run 取消入口',
+    '不能宣称 Kill Switch 整体可用',
+  ]) {
+    assert.ok(b43.includes(s), `B4.3 报告缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);

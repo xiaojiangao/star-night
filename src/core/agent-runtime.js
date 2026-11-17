@@ -46,6 +46,7 @@ export class AgentRuntime {
     waitService = null,
     processInstanceId = null,
     executionControl = null,
+    sessionLifecycle = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -63,6 +64,7 @@ export class AgentRuntime {
     this.waitService = waitService;
     this.processInstanceId = processInstanceId;
     this.executionControl = executionControl;
+    this.sessionLifecycle = sessionLifecycle;
   }
 
   async run({
@@ -217,6 +219,7 @@ export class AgentRuntime {
           role: roleSpec.name,
           budget: toolBudgetValue,
           used,
+          sessionCleanup: this._cleanupRunSessions(agentRunId),
         };
       }
 
@@ -267,6 +270,7 @@ export class AgentRuntime {
         role: roleSpec.name,
         budget,
         used,
+        sessionCleanup: this._cleanupRunSessions(agentRunId),
       };
     } catch (err) {
       const aborted = err.name === 'AbortError' || /abort/i.test(err.message);
@@ -279,7 +283,22 @@ export class AgentRuntime {
       } catch {
         // The run may already have reached a terminal state.
       }
+      this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _cleanupRunSessions(runId) {
+    if (!this.sessionLifecycle) return null;
+    try {
+      return this.sessionLifecycle.closeForRun(runId, { reason: 'run_completed' });
+    } catch (error) {
+      return {
+        failures: [{
+          code: error?.code ?? 'SESSION_CLEANUP_FAILED',
+          message: error?.message ?? String(error),
+        }],
+      };
     }
   }
 

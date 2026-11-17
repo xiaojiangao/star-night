@@ -148,6 +148,12 @@ const RULES = [
     message: '项目执行控制只能由 ExecutionControlService 写入。',
   },
   {
+    name: 'write-authority-session-cleanup-tasks',
+    pattern: /(?:INSERT\s+INTO|UPDATE)\s+session_cleanup_tasks\b/i,
+    allow: ['src/core/session-lifecycle-service.js'],
+    message: 'Session 清理任务只能由 SessionLifecycleService 写入。',
+  },
+  {
     name: 'state-authority-jobs',
     pattern: /UPDATE\s+jobs\b/i,
     allow: ['src/server.js', 'src/core/job-service.js', 'src/core/db.js'],
