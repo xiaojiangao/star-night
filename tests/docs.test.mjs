@@ -342,7 +342,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const providerGate = read('docs/REAL_PROVIDER_GATE_DESIGN_v1.md');
   for (const s of [
     '真实 Provider', 'ModelRouter', 'ToolAdapter', 'Approval', 'Token',
-    'PG-20', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
+    'PG-26', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
+    'run_id + turn_id + call_id', 'DPAPI', 'ResultVerifier', 'P1 冻结不等于 Provider 实现授权',
   ]) {
     assert.ok(providerGate.includes(s), `真实 Provider 门禁设计缺少「${s}」`);
   }
