@@ -48,6 +48,7 @@ export function createDocumentToolRuntime({
   approvalService = null,
   toolGateway = null,
   executionControl = null,
+  sessionLifecycle = null,
 } = {}) {
   const docs = documentService ?? createDocumentService({ db, projectId, root });
   const edit = editService ?? createEditService({
@@ -55,7 +56,9 @@ export function createDocumentToolRuntime({
     projectId,
     root,
     documentService: docs,
+    sessionLifecycle,
   });
+  if (editService && sessionLifecycle) edit.sessionLifecycle = sessionLifecycle;
   const reviews = reviewAcceptanceService ?? createReviewAcceptanceService({
     db,
     projectId,

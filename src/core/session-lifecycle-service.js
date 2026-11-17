@@ -5,10 +5,13 @@ import { runInTransaction } from './transaction.js';
 
 const ACTIVE_TRANSACTION_STATUSES = [
   'preparing', 'saving', 'save_failed', 'recovery_required',
+  'applied', 'verified',
 ];
 const ACTIVE_EXECUTION_STATUSES = [
   'claimed', 'started', 'unknown', 'recovery_required',
 ];
+const PENDING_PROPOSAL_STATUSES = ['proposed', 'reviewing', 'applied'];
+const TERMINAL_PROPOSAL_STATUSES = new Set(['rejected', 'saved']);
 
 export class SessionLifecycleError extends Error {
   constructor(code, message, details = {}) {
@@ -128,10 +131,57 @@ export class SessionLifecycleService {
   }
 
   /**
-   * Retry pending/failed tasks. Deferred tasks are retried only when
-   * includeDeferred is explicitly true or retryDeferred() is used.
+   * Proposal state settlement emits a cleanup request only; this service
+   * decides whether the run/session still has pending work and how to close.
    */
-  processPending({ includeDeferred = false, limit = 200 } = {}) {
+  requestForProposal({ proposalId, reason = 'proposal_terminal', actor = null } = {}) {
+    requiredString(proposalId, 'proposalId');
+    const proposal = this.db.prepare(`
+      SELECT p.* FROM edit_proposals p
+      JOIN documents d ON d.id = p.document_id
+      WHERE p.id = ? AND d.project_id = ?
+    `).get(proposalId, this.projectId);
+    if (!proposal || !TERMINAL_PROPOSAL_STATUSES.has(proposal.status)) {
+      return {
+        proposalId,
+        registered: [],
+        skipped: 'PROPOSAL_NOT_TERMINAL',
+        closed: 0,
+        closedSessions: [],
+        deferredSessions: [],
+        failures: [],
+      };
+    }
+    if (this._hasPendingProposalForScope(proposal)) {
+      return {
+        proposalId,
+        registered: [],
+        skipped: 'PENDING_PROPOSALS',
+        closed: 0,
+        closedSessions: [],
+        deferredSessions: [],
+        failures: [],
+      };
+    }
+
+    const sessionIds = proposal.run_id
+      ? this._sessionIdsForRun(proposal.run_id)
+      : [proposal.session_id];
+    const registered = this._registerSessions(sessionIds, {
+      reason,
+      runId: proposal.run_id,
+      actor,
+    });
+    const processed = this.processPending({ guardPendingProposals: true });
+    return { proposalId, registered, ...processed };
+  }
+
+  /**
+   * Retry pending/failed tasks. Deferred tasks are included by default so a
+   * host can call processPending() when a C3.1 transaction or execution claim
+   * reaches a terminal state, without waiting for a process restart.
+   */
+  processPending({ includeDeferred = true, guardPendingProposals = false, limit = 200 } = {}) {
     const statuses = includeDeferred
       ? ['pending', 'failed', 'deferred']
       : ['pending', 'failed'];
@@ -154,7 +204,7 @@ export class SessionLifecycleService {
     for (const task of tasks) {
       let outcome;
       try {
-        outcome = this._processTask(task);
+        outcome = this._processTask(task, { guardPendingProposals });
       } catch (error) {
         outcome = this._recordFailure(task, error);
       }
@@ -319,7 +369,7 @@ export class SessionLifecycleService {
     });
   }
 
-  _processTask(task) {
+  _processTask(task, { guardPendingProposals = false } = {}) {
     return runInTransaction(this.db, () => {
       const current = this.db.prepare(`
         SELECT * FROM session_cleanup_tasks WHERE id = ? AND project_id = ?
@@ -352,6 +402,28 @@ export class SessionLifecycleService {
           detail: 'externally_closed',
         });
         return { status: 'closed', sessionId: current.session_id, alreadyClosed: true };
+      }
+
+      if (guardPendingProposals && this._hasPendingProposal(current.session_id)) {
+        this.db.prepare(`
+          UPDATE session_cleanup_tasks
+          SET status = 'deferred',
+              attempts = attempts + 1,
+              detail = 'PENDING_PROPOSALS',
+              updated_at = ?
+          WHERE id = ?
+        `).run(at, current.id);
+        this._audit('session.cleanup.deferred', {
+          sessionId: current.session_id,
+          runId: current.run_id,
+          waitId: current.wait_id,
+          reason: 'PENDING_PROPOSALS',
+        });
+        return {
+          status: 'deferred',
+          sessionId: current.session_id,
+          reason: 'PENDING_PROPOSALS',
+        };
       }
 
       const blocking = this._blockingReason(current.session_id);
@@ -395,6 +467,29 @@ export class SessionLifecycleService {
       });
       return { status: 'closed', sessionId: current.session_id };
     });
+  }
+
+  _hasPendingProposalForScope(proposal) {
+    const placeholders = PENDING_PROPOSAL_STATUSES.map(() => '?').join(',');
+    if (proposal.run_id) {
+      return Boolean(this.db.prepare(`
+        SELECT 1 FROM edit_proposals
+        WHERE run_id = ? AND id != ? AND status IN (${placeholders})
+        LIMIT 1
+      `).get(proposal.run_id, proposal.id, ...PENDING_PROPOSAL_STATUSES));
+    }
+    return this._hasPendingProposal(proposal.session_id, proposal.id);
+  }
+
+  _hasPendingProposal(sessionId, excludeProposalId = null) {
+    const placeholders = PENDING_PROPOSAL_STATUSES.map(() => '?').join(',');
+    return Boolean(this.db.prepare(`
+      SELECT 1 FROM edit_proposals
+      WHERE session_id = ?
+        AND (? IS NULL OR id != ?)
+        AND status IN (${placeholders})
+      LIMIT 1
+    `).get(sessionId, excludeProposalId, excludeProposalId, ...PENDING_PROPOSAL_STATUSES));
   }
 
   _blockingReason(sessionId) {

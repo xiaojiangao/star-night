@@ -30,6 +30,7 @@ import { DocumentError, createDocumentService } from './core/document-service.js
 import { DockError, createDockingService } from './core/docking-service.js';
 import { createApprovalIssuer } from './core/approval-issuer.js';
 import { createExecutionControlService } from './core/execution-control-service.js';
+import { createSessionLifecycleService } from './core/session-lifecycle-service.js';
 import { EditError, createEditService, operationsFromModelResponse } from './core/edit-service.js';
 import { EvolutionError, createEvolutionService } from './core/evolution-service.js';
 import { buildExecutionView } from './core/execution-view.js';
@@ -2865,10 +2866,16 @@ function editServiceFor(root, project) {
  * execution helpers are not reachable from HTTP.
  */
 function protectedEditServiceFor(root, project) {
+  const docs = createDocumentService({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
   const edit = createEditService({
     db: project.db,
     projectId: project.projectId,
     root,
+    documentService: docs,
   });
   const reviews = createReviewAcceptanceService({
     db: project.db,
@@ -2886,15 +2893,22 @@ function protectedEditServiceFor(root, project) {
     root,
     allowedTools: [],
   });
+  const sessionLifecycle = createSessionLifecycleService({
+    db: project.db,
+    projectId: project.projectId,
+    documentService: docs,
+  });
   edit.approvalService = approvals.service;
   edit.toolGateway = gateway;
+  edit.sessionLifecycle = sessionLifecycle;
   const executionControl = createExecutionControlService({
     db: project.db,
     projectId: project.projectId,
     approvalService: approvals.service,
+    sessionLifecycle,
   });
   approvals.service.bindExecutionControl(executionControl);
-  return { edit, reviews, approvals, gateway, executionControl };
+  return { edit, reviews, approvals, gateway, executionControl, sessionLifecycle, docs };
 }
 
 function runRecovery(root, project) {

@@ -386,6 +386,7 @@ export class EditService {
   constructor({
     db, projectId, root, documentService = null, now = () => Date.now(),
     approvalService = null, toolGateway = null, backupService = null,
+    sessionLifecycle = null,
   } = {}) {
     if (!db || !projectId || !root) throw new EditError('EDIT_ARGS', 'EditService 参数不完整。');
     this.db = db;
@@ -396,6 +397,24 @@ export class EditService {
     this.approvalService = approvalService;
     this.toolGateway = toolGateway;
     this.backupService = backupService ?? createSaveBackupService({ db, projectId, root, now });
+    this.sessionLifecycle = sessionLifecycle;
+  }
+
+  _notifyProposalTerminal(proposalId) {
+    if (!this.sessionLifecycle
+      || typeof this.sessionLifecycle.requestForProposal !== 'function') {
+      return null;
+    }
+    try {
+      return this.sessionLifecycle.requestForProposal({
+        proposalId,
+        reason: 'proposal_terminal',
+      });
+    } catch {
+      // A lifecycle notification must never turn a successful review/save
+      // into a failure. Cleanup failures are recorded by the lifecycle service.
+      return null;
+    }
   }
 
   _tx(fn) {
@@ -626,7 +645,7 @@ export class EditService {
         throw new EditError('REVIEW_DECISION', '审阅决定必须是 accept 或 reject。');
       }
     }
-    return this._tx(() => {
+    const result = this._tx(() => {
       const at = this.now();
       for (const decision of decisions) {
         this.db.prepare(`
@@ -645,6 +664,8 @@ export class EditService {
         this.db.prepare('SELECT * FROM edit_operations WHERE proposal_id = ? ORDER BY op_index').all(proposalId),
       );
     });
+    if (result.status === 'rejected') this._notifyProposalTerminal(proposalId);
+    return result;
   }
 
   _existingTransaction(proposalId, idempotencyKey = null) {
@@ -1236,6 +1257,7 @@ export class EditService {
       throw new EditError('IDEMPOTENCY_CONFLICT', '幂等键与编辑事务不一致。');
     }
     if (row.status === 'saved') {
+      this._notifyProposalTerminal(row.proposal_id);
       return { transaction: this._transactionView(row), idempotent: true };
     }
     if (row.status === 'saving') {
@@ -1389,6 +1411,7 @@ export class EditService {
       throw error;
     }
 
+    this._notifyProposalTerminal(row.proposal_id);
     this.toolGateway.finishCall(intent.toolCallId, {
       status: 'succeeded',
       resultHash: saved.version.contentHash,

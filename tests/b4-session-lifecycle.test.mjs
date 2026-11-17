@@ -24,16 +24,17 @@ async function setup() {
   mkdirSync(path.join(root, 'src'), { recursive: true });
   const project = openProject(root);
   const docs = createDocumentService({ db: project.db, projectId: project.projectId, root });
+  const lifecycle = createSessionLifecycleService({
+    db: project.db,
+    projectId: project.projectId,
+    documentService: docs,
+  });
   const edits = createEditService({
     db: project.db,
     projectId: project.projectId,
     root,
     documentService: docs,
-  });
-  const lifecycle = createSessionLifecycleService({
-    db: project.db,
-    projectId: project.projectId,
-    documentService: docs,
+    sessionLifecycle: lifecycle,
   });
   const waits = createAgentRunWaitService({
     db: project.db,
@@ -246,7 +247,7 @@ test('B4.3-04：Kill 立即清理安全 Session，并返回 closedSessions', asy
   }
 });
 
-test('B4.3-05：executing 事务关联 Session deferred-close；事务结束后可重试关闭', async () => {
+test('B4.3-05：preparing 与 applied 事务关联 Session 持续 deferred', async () => {
   const env = await setup();
   try {
     const opened = openSession(env);
@@ -267,10 +268,11 @@ test('B4.3-05：executing 事务关联 Session deferred-close；事务结束后�
     env.project.db.prepare(
       "UPDATE edit_transactions SET status = 'applied' WHERE id = ?",
     ).run(transactionId);
-    const retry = env.lifecycle.retryDeferred();
-    assert.equal(retry.closed, 1);
-    assert.ok(sessionRow(env, opened.session.sessionId).closed_at > 0);
-    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'closed');
+    const retry = env.lifecycle.processPending();
+    assert.equal(retry.closed, 0);
+    assert.equal(retry.deferredSessions[0].reason, 'EDIT_TRANSACTION_APPLIED');
+    assert.equal(sessionRow(env, opened.session.sessionId).closed_at, null);
+    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'deferred');
   } finally {
     cleanup(env);
   }
@@ -350,6 +352,147 @@ test('B4.3-08：Session 关闭失败时 Kill 不标记完成，completeKill 拒�
     });
     assert.equal(completed.completed, false);
     assert.equal(control.get().killCompletedAt, null);
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-11：applied 事务关联 Session 遇 Kill 保留人工处置上下文', async () => {
+  const env = await setup();
+  try {
+    const opened = openSession(env);
+    insertTransaction(env, opened.session.sessionId, 'applied');
+    const control = controlFor(env);
+    const result = control.block({ updatedBy: 'alice', reason: 'applied defer' });
+    assert.equal(result.closedSessions.length, 0);
+    assert.equal(result.deferredSessions[0].reason, 'EDIT_TRANSACTION_APPLIED');
+    assert.equal(sessionRow(env, opened.session.sessionId).closed_at, null);
+
+    const read = env.docs.read(opened.session.sessionId);
+    assert.ok(read.document.documentId);
+    assert.throws(
+      () => control.assertExecutionAllowed(),
+      (error) => error.code === 'PROJECT_EXECUTION_BLOCKED',
+    );
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-12：verified 事务关联 Session 不因验证通过而提前关闭', async () => {
+  const env = await setup();
+  try {
+    const opened = openSession(env);
+    const transactionId = insertTransaction(env, opened.session.sessionId, 'preparing');
+    env.project.db.prepare(
+      "UPDATE edit_transactions SET status = 'applied' WHERE id = ?",
+    ).run(transactionId);
+    env.project.db.prepare(
+      "UPDATE edit_transactions SET status = 'verified' WHERE id = ?",
+    ).run(transactionId);
+    const control = controlFor(env);
+    const result = control.block({ updatedBy: 'alice', reason: 'verified defer' });
+    assert.equal(result.closedSessions.length, 0);
+    assert.equal(result.deferredSessions[0].reason, 'EDIT_TRANSACTION_VERIFIED');
+    assert.equal(sessionRow(env, opened.session.sessionId).closed_at, null);
+    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'deferred');
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-13：Proposal 进入终态后触发清理检查', async () => {
+  const env = await setup();
+  try {
+    const opened = openSession(env);
+    const proposal = createProposal(env, opened.session.sessionId);
+    const rejected = env.edits.review(proposal.proposalId, {
+      decisions: [{ operationId: proposal.operations[0].id, decision: 'reject' }],
+      reviewer: 'alice',
+    });
+    assert.equal(rejected.status, 'rejected');
+    assert.ok(sessionRow(env, opened.session.sessionId).closed_at > 0);
+    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'closed');
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-14：同一 Run 仍有其他未决 Proposal 时不关闭 Session', async () => {
+  const env = await setup();
+  try {
+    const runId = 'run-multi-proposal';
+    const first = openSession(env, { runId });
+    const second = openSession(env, { runId });
+    const proposalA = createProposal(env, first.session.sessionId, runId);
+    const proposalB = createProposal(env, second.session.sessionId, runId);
+
+    env.edits.review(proposalA.proposalId, {
+      decisions: [{ operationId: proposalA.operations[0].id, decision: 'reject' }],
+      reviewer: 'alice',
+    });
+    assert.equal(sessionRow(env, first.session.sessionId).closed_at, null);
+    assert.equal(sessionRow(env, second.session.sessionId).closed_at, null);
+
+    env.edits.review(proposalB.proposalId, {
+      decisions: [{ operationId: proposalB.operations[0].id, decision: 'reject' }],
+      reviewer: 'alice',
+    });
+    assert.ok(sessionRow(env, first.session.sessionId).closed_at > 0);
+    assert.ok(sessionRow(env, second.session.sessionId).closed_at > 0);
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-15：deferred 事务终态变化后宿主 processPending 即可重试', async () => {
+  const env = await setup();
+  try {
+    const opened = openSession(env);
+    const transactionId = insertTransaction(env, opened.session.sessionId, 'preparing');
+    const control = controlFor(env);
+    control.block({ updatedBy: 'alice', reason: 'retry without restart' });
+    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'deferred');
+
+    for (const status of ['applied', 'verified', 'saving']) {
+      env.project.db.prepare(
+        'UPDATE edit_transactions SET status = ? WHERE id = ?',
+      ).run(status, transactionId);
+      const retry = env.lifecycle.processPending();
+      assert.equal(retry.closed, 0);
+      assert.equal(retry.deferredSessions[0].reason, `EDIT_TRANSACTION_${status.toUpperCase()}`);
+      assert.equal(sessionRow(env, opened.session.sessionId).closed_at, null);
+    }
+
+    env.project.db.prepare(
+      "UPDATE edit_transactions SET status = 'saved' WHERE id = ?",
+    ).run(transactionId);
+    const closed = env.lifecycle.processPending();
+    assert.equal(closed.closed, 1);
+    assert.ok(sessionRow(env, opened.session.sessionId).closed_at > 0);
+    assert.equal(env.lifecycle.getTask(opened.session.sessionId).status, 'closed');
+  } finally {
+    cleanup(env);
+  }
+});
+
+test('B4.3-16：重复触发清理幂等，不重复关闭', async () => {
+  const env = await setup();
+  try {
+    const opened = openSession(env);
+    const proposal = createProposal(env, opened.session.sessionId);
+    env.edits.review(proposal.proposalId, {
+      decisions: [{ operationId: proposal.operations[0].id, decision: 'reject' }],
+      reviewer: 'alice',
+    });
+    const closedAt = sessionRow(env, opened.session.sessionId).closed_at;
+    assert.ok(closedAt > 0);
+
+    const again = env.lifecycle.requestForProposal({ proposalId: proposal.proposalId });
+    assert.equal(again.closed, 0);
+    assert.deepEqual(again.registered, []);
+    assert.equal(sessionRow(env, opened.session.sessionId).closed_at, closedAt);
+    assert.equal(auditCount(env, 'session.cleanup.closed'), 1);
   } finally {
     cleanup(env);
   }

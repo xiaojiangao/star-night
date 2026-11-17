@@ -203,8 +203,8 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const b43 = read('docs/M5_3_B_B4_3_REPORT.md');
   for (const s of [
     'SessionLifecycleService', 'session_cleanup_tasks', 'deferred-close',
-    'B4-17', 'B4-18', '10/10', '584/584', '未实现 Wait/Run 取消入口',
-    '不能宣称 Kill Switch 整体可用',
+    'B4-17', 'B4-18', '16/16', '590/590', '未实现 Wait/Run 取消入口',
+    'requestForProposal', 'applied / verified', '不能宣称 Kill Switch 整体可用',
   ]) {
     assert.ok(b43.includes(s), `B4.3 报告缺少「${s}」`);
   }
