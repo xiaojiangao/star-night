@@ -28,10 +28,8 @@ import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
 import { DocumentError, createDocumentService } from './core/document-service.js';
 import { DockError, createDockingService } from './core/docking-service.js';
-import { createAgentRunWaitService } from './core/agent-run-wait-service.js';
-import { createApprovalIssuer } from './core/approval-issuer.js';
-import { createExecutionControlService } from './core/execution-control-service.js';
-import { createSessionLifecycleService } from './core/session-lifecycle-service.js';
+import { ProjectExecutionServicesRegistry } from './core/project-execution-services.js';
+import { reconcileAgentToolState } from './core/agent-tool-service.js';
 import {
   recoverProjectStartup,
   withStartupRecoveryLock,
@@ -150,6 +148,7 @@ const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
 let serverProcessInstanceId = null;
+let executionServicesRegistry = new ProjectExecutionServicesRegistry();
 
 const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai', 'deepseek']);
 
@@ -1728,14 +1727,8 @@ async function handleHandoffExport(url, req, res) {
 }
 
 function executionControlServicesFor(root, project) {
-  const base = protectedEditServiceFor(root, project);
-  const waits = createAgentRunWaitService({
-    db: project.db,
-    projectId: project.projectId,
-    executionControl: base.executionControl,
-    sessionLifecycle: base.sessionLifecycle,
-  });
-  return { ...base, waits };
+  const services = executionServicesRegistry.get(root, project);
+  return { ...services, waits: services.waitService };
 }
 
 function asControlHttpError(error) {
@@ -1784,6 +1777,17 @@ async function handleExecutionControlKill(url, req, res) {
       throw asControlHttpError(error);
     }
     const cancellation = waits.cancelForKill({ resolvedBy: actor });
+    let agentToolReconciliation = null;
+    try {
+      agentToolReconciliation = reconcileAgentToolState({
+        db: project.db,
+        projectId: project.projectId,
+        blocked: true,
+      });
+    } catch {
+      // The project-level Kill still reports approval/wait results; startup
+      // recovery will retry projection reconciliation.
+    }
     let cleanup;
     try {
       cleanup = sessionLifecycle.processPending();
@@ -1816,6 +1820,7 @@ async function handleExecutionControlKill(url, req, res) {
       ...blocked,
       canceledWaits: cancellation.canceledWaits,
       canceledRuns: cancellation.canceledRuns,
+      agentToolReconciliation,
       closedSessions: cleanup.closedSessions ?? blocked.closedSessions ?? [],
       deferredSessions: cleanup.deferredSessions ?? blocked.deferredSessions ?? [],
       failures,
@@ -1823,6 +1828,177 @@ async function handleExecutionControlKill(url, req, res) {
       control: executionControl.get(),
       boot: executionControl.getBootState(),
     });
+  } finally {
+    projects.release(project);
+  }
+}
+
+function agentToolErrorToHttp(error) {
+  if (error instanceof HttpError) return error;
+  const map = {
+    IDEMPOTENCY_KEY_REQUIRED: 400,
+    IDEMPOTENCY_CONFLICT: 409,
+    OPERATION_IN_PROGRESS: 202,
+    PROJECT_EXECUTION_BLOCKED: 409,
+    PROJECT_BOOT_RECOVERY_FAILED: 503,
+    AGENT_TOOL_RUN_NOT_FOUND: 404,
+    AGENT_TOOL_WAIT_FORBIDDEN: 403,
+    AGENT_TOOL_RUN_FORBIDDEN: 403,
+    AGENT_TOOL_WAIT_MISMATCH: 409,
+    RESUME_ALREADY_RESOLVED: 409,
+    APPROVAL_WAIT_EXPIRED: 409,
+    WAIT_NOT_FOUND: 404,
+  };
+  const http = new HttpError(map[error?.code] ?? 409, error?.message ?? String(error));
+  if (error?.code) http.code = error.code;
+  return http;
+}
+
+function agentToolServiceFor(root, project) {
+  const services = executionServicesRegistry.get(root, project);
+  if (!services.agentToolService) {
+    const error = new HttpError(403, 'Agent 工具链需要单实例 owner 身份。');
+    error.code = 'SINGLE_INSTANCE_REQUIRED';
+    throw error;
+  }
+  return services.agentToolService;
+}
+
+async function handleAgentToolRun(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const requestId = String(body.idempotencyKey ?? '');
+  if (!requestId) {
+    const error = new HttpError(400, '缺少 idempotencyKey。');
+    error.code = 'IDEMPOTENCY_KEY_REQUIRED';
+    throw error;
+  }
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    let provider;
+    let model = body.model ?? null;
+    if (context.agentToolProviderFactory) {
+      provider = context.agentToolProviderFactory({ body, root });
+      model = model ?? 'mock';
+    } else {
+      let route;
+      try {
+        route = routeFor(body);
+      } catch (error) {
+        if (error instanceof RouterError) throw new HttpError(400, error.message);
+        throw error;
+      }
+      const created = modelRouter.create(route);
+      provider = created.client;
+      model = created.model;
+    }
+    const result = await service.startRun({
+      requestId,
+      question: String(body.question ?? ''),
+      role: body.role ?? 'query',
+      provider,
+      model,
+      toolBudget: body.toolBudget ?? { maxSteps: 12, maxToolCalls: 20 },
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, 202, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleAgentToolRunGet(url, res, context) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = service.getRun({
+      runId: String(url.searchParams.get('runId') ?? ''),
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleAgentToolWaitGet(url, res, context) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = service.getWait({
+      waitId: String(url.searchParams.get('waitId') ?? ''),
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, 200, { root, wait: result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleAgentToolApprove(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const requestId = String(body.idempotencyKey ?? '');
+  if (!requestId) {
+    const error = new HttpError(400, '缺少 idempotencyKey。');
+    error.code = 'IDEMPOTENCY_KEY_REQUIRED';
+    throw error;
+  }
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = await service.approve({
+      requestId,
+      waitId: String(body.waitId ?? ''),
+      runId: String(body.runId ?? ''),
+      decisions: body.decisions ?? null,
+      acceptanceId: body.acceptanceId ?? null,
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, result.httpStatus ?? 200, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleAgentToolDeny(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const requestId = String(body.idempotencyKey ?? '');
+  if (!requestId) {
+    const error = new HttpError(400, '缺少 idempotencyKey。');
+    error.code = 'IDEMPOTENCY_KEY_REQUIRED';
+    throw error;
+  }
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = await service.deny({
+      requestId,
+      waitId: String(body.waitId ?? ''),
+      runId: String(body.runId ?? ''),
+      reason: body.reason ?? 'denied by host',
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, result.httpStatus ?? 200, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
   } finally {
     projects.release(project);
   }
@@ -3035,49 +3211,17 @@ function editServiceFor(root, project) {
  * execution helpers are not reachable from HTTP.
  */
 function protectedEditServiceFor(root, project) {
-  const docs = createDocumentService({
-    db: project.db,
-    projectId: project.projectId,
-    root,
-  });
-  const edit = createEditService({
-    db: project.db,
-    projectId: project.projectId,
-    root,
-    documentService: docs,
-  });
-  const reviews = createReviewAcceptanceService({
-    db: project.db,
-    projectId: project.projectId,
-    editService: edit,
-  });
-  const approvals = createApprovalIssuer({
-    db: project.db,
-    projectId: project.projectId,
-    reviewAcceptanceService: reviews,
-  });
-  const gateway = createToolGateway({
-    db: project.db,
-    projectId: project.projectId,
-    root,
-    allowedTools: [],
-  });
-  const sessionLifecycle = createSessionLifecycleService({
-    db: project.db,
-    projectId: project.projectId,
-    documentService: docs,
-  });
-  edit.approvalService = approvals.service;
-  edit.toolGateway = gateway;
-  edit.sessionLifecycle = sessionLifecycle;
-  const executionControl = createExecutionControlService({
-    db: project.db,
-    projectId: project.projectId,
-    approvalService: approvals.service,
-    sessionLifecycle,
-  });
-  approvals.service.bindExecutionControl(executionControl);
-  return { edit, reviews, approvals, gateway, executionControl, sessionLifecycle, docs };
+  const services = executionServicesRegistry.get(root, project);
+  return {
+    edit: services.editService,
+    reviews: services.reviewAcceptanceService,
+    approvals: services.approvalIssuer,
+    gateway: services.gateway,
+    executionControl: services.executionControl,
+    sessionLifecycle: services.sessionLifecycle,
+    docs: services.docs,
+    services,
+  };
 }
 
 function runRecovery(root, project) {
@@ -3848,6 +3992,21 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
   }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/run') {
+    return handleAgentToolRun(url, req, res, context);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/agent-tools/run') {
+    return handleAgentToolRunGet(url, res, context);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/agent-tools/wait') {
+    return handleAgentToolWaitGet(url, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/wait/approve') {
+    return handleAgentToolApprove(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/wait/deny') {
+    return handleAgentToolDeny(url, req, res, context);
+  }
   if (req.method === 'GET' && url.pathname === '/api/execution-control') {
     return handleExecutionControlGet(url, res);
   }
@@ -4036,11 +4195,13 @@ export function createServer({
   watchDebounceMs = 1200,
   lanToken = null,
   hostIdentity = createHostIdentity(),
+  agentToolProviderFactory = null,
 } = {}) {
   const context = {
     watch,
     watchDebounceMs,
     hostIdentity,
+    agentToolProviderFactory,
     watchers: new Map(),
   };
   const handle = (req, res) => {
@@ -4128,6 +4289,7 @@ export function createServer({
         })]
         : []),
     ]);
+    executionServicesRegistry.closeAll();
     projects.closeAll();
   };
 
@@ -4144,6 +4306,7 @@ export function startServer({
   hostIdentity = createHostIdentity(),
   processInstanceId = null,
   singleInstanceOwned = false,
+  agentToolProviderFactory = null,
 } = {}) {
   if (processInstanceId && !singleInstanceOwned) {
     const error = new Error('启动服务器前必须已取得单实例所有权。');
@@ -4152,6 +4315,12 @@ export function startServer({
   }
   defaultProjectRoot = path.resolve(root);
   serverProcessInstanceId = processInstanceId;
+  executionServicesRegistry.closeAll();
+  executionServicesRegistry = new ProjectExecutionServicesRegistry({
+    processInstanceId,
+    identity: hostIdentity.identity,
+    deviceId: hostIdentity.deviceId,
+  });
   if (processInstanceId) {
     projects = createProjectStore({ processInstanceId, singleInstanceOwned });
   }
@@ -4167,7 +4336,7 @@ export function startServer({
       return Promise.reject(error);
     }
   }
-  const server = createServer({ watch, lanToken, hostIdentity });
+  const server = createServer({ watch, lanToken, hostIdentity, agentToolProviderFactory });
   return new Promise((resolve, reject) => {
     const listenPrimary = () => server.listen(port, '127.0.0.1', () => {
       const primaryPort = server.address().port;

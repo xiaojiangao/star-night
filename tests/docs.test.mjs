@@ -270,11 +270,25 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   }
   const intF04 = read('docs/INT_F04_AGENT_TOOLCHAIN_DESIGN.md');
   for (const s of [
-    '未实施', 'v2.1', 'AgentRuntime', 'Wait', 'ResultVerifier', 'INT-F04-13',
+    '设计冻结', 'v2.1', 'AgentRuntime', 'Wait', 'ResultVerifier', 'INT-F04-13',
     '不包含', 'C4', 'agent_tool_runs', 'agent_tool_operations', 'in_progress', 'IDEMPOTENCY_KEY_REQUIRED',
     'OPERATION_IN_PROGRESS', 'execution', 'cleanup',
   ]) {
     assert.ok(intF04.includes(s), `INT-F04 设计缺少「${s}」`);
+  }
+  const intF04Freeze = read('docs/INT_F04_FREEZE.md');
+  for (const s of [
+    'PASS', 'dd75eb4', 'D1', 'INT-F04-01～27', '迁移 48',
+    'INT-F04.1', 'C4',
+  ]) {
+    assert.ok(intF04Freeze.includes(s), `INT-F04 冻结文档缺少「${s}」`);
+  }
+  const intF041 = read('docs/INT_F04_1_REPORT.md');
+  for (const s of [
+    'INT-F04.1', 'agent_tool_operations', '7/7', '609/609',
+    'ResultVerifier', '尚未独立覆盖', 'INT-F04.3',
+  ]) {
+    assert.ok(intF041.includes(s), `INT-F04.1 报告缺少「${s}」`);
   }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {

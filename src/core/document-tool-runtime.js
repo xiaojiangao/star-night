@@ -49,6 +49,9 @@ export function createDocumentToolRuntime({
   toolGateway = null,
   executionControl = null,
   sessionLifecycle = null,
+  enableSaveTool = true,
+  identity = 'local-user',
+  deviceId = null,
 } = {}) {
   const docs = documentService ?? createDocumentService({ db, projectId, root });
   const edit = editService ?? createEditService({
@@ -96,19 +99,22 @@ export function createDocumentToolRuntime({
       reviewAcceptanceService: reviews,
     }),
   };
+  const writeTools = enableSaveTool
+    ? [...WRITE_DOCUMENT_TOOLS]
+    : WRITE_DOCUMENT_TOOLS.filter((name) => name !== 'document.save');
   const registry = createToolRegistry();
   for (const name of READ_ONLY_TOOL_NAMES) {
     registry.register(READ_ONLY_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
   const documentTools = enableWriteTools
-    ? [...REGISTERED_DOCUMENT_TOOLS, ...WRITE_DOCUMENT_TOOLS, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...REGISTERED_DOCUMENT_TOOLS];
   for (const name of documentTools) {
     registry.register(DOCUMENT_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...WRITE_DOCUMENT_TOOLS, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES];
 
   const runtime = new ToolRuntime({
@@ -116,6 +122,9 @@ export function createDocumentToolRuntime({
     projectId,
     root,
     registry,
+    gateway,
+    identity,
+    deviceId,
     allowedTools,
     allowWrite: true,
     approvalGate: writeGate,
@@ -127,7 +136,13 @@ export function createDocumentToolRuntime({
         'project.metadata',
         'document.read',
         'document.propose',
-        ...(enableWriteTools ? ['document.apply', 'document.verify', 'document.save'] : []),
+        ...(enableWriteTools
+          ? [
+            'document.apply',
+            'document.verify',
+            ...(enableSaveTool ? ['document.save'] : []),
+          ]
+          : []),
       ],
       scopes: [{ type: 'project', id: projectId }],
     },

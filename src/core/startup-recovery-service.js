@@ -1,6 +1,7 @@
 import { AuditLog } from './audit-log.js';
 import { createAgentRunExecutionService } from './agent-run-execution-service.js';
 import { createAgentRunWaitService } from './agent-run-wait-service.js';
+import { reconcileAgentToolState } from './agent-tool-service.js';
 import { createApprovalIssuer } from './approval-issuer.js';
 import { ensureBootGate, setBootGate } from './boot-gate.js';
 import { createDocumentService } from './document-service.js';
@@ -178,6 +179,21 @@ function recoverProjectStartupInternal({
     failures.push({
       step: 'execution-claim-recovery',
       code: error?.code ?? 'EXECUTION_STALE_RECOVERY_FAILED',
+      message: error?.message ?? String(error),
+    });
+  }
+
+  try {
+    steps.agentTools = reconcileAgentToolState({
+      db,
+      projectId,
+      blocked: control.blocked,
+    });
+  } catch (error) {
+    if (isFatalStartupError(error)) throw error;
+    failures.push({
+      step: 'agent-tool-reconciliation',
+      code: error?.code ?? 'AGENT_TOOL_RECONCILIATION_FAILED',
       message: error?.message ?? String(error),
     });
   }

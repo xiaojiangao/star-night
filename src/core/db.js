@@ -1369,6 +1369,54 @@ const MIGRATIONS = [
       ensureColumn(db, 'project_execution_controls', 'boot_recovery_failures', 'TEXT');
     },
   },
+  {
+    // INT-F04.1: async Agent tool runs and durable operation idempotency.
+    // These are projections/indexes over the existing B2/B3/C3.1 facts.
+    version: 48,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS agent_tool_runs (
+          id          TEXT PRIMARY KEY,
+          project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          agent_run_id TEXT,
+          identity    TEXT NOT NULL,
+          device_id   TEXT,
+          status      TEXT NOT NULL CHECK(status IN (
+            'queued','running','waiting_approval','done','partial','failed',
+            'denied','canceled','expired','unknown','recovery_required'
+          )),
+          result_json TEXT,
+          cleanup_json TEXT,
+          error       TEXT,
+          created_at  INTEGER NOT NULL,
+          updated_at  INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_tool_runs_project_status
+          ON agent_tool_runs(project_id, status, updated_at);
+        CREATE INDEX IF NOT EXISTS idx_agent_tool_runs_agent_run
+          ON agent_tool_runs(agent_run_id);
+
+        CREATE TABLE IF NOT EXISTS agent_tool_operations (
+          project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          request_id  TEXT NOT NULL,
+          operation   TEXT NOT NULL,
+          run_id      TEXT,
+          wait_id     TEXT,
+          params_hash TEXT NOT NULL,
+          status      TEXT NOT NULL CHECK(status IN (
+            'in_progress','settled','failed','unknown','recovery_required'
+          )),
+          result_json TEXT,
+          error       TEXT,
+          created_at  INTEGER NOT NULL,
+          updated_at  INTEGER NOT NULL,
+          PRIMARY KEY(project_id, request_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_tool_operations_status
+          ON agent_tool_operations(project_id, status, updated_at);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

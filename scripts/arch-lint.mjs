@@ -85,13 +85,13 @@ const RULES = [
   {
     name: 'agent-run-resume-host-only',
     pattern: /from\s+['"][^'"]*agent-run-resume-service\.js['"]/,
-    allow: ['src/server.js', 'src/cli.js'],
+    allow: ['src/server.js', 'src/cli.js', 'src/core/project-execution-services.js'],
     message: 'AgentRun Resume 只能由宿主组合根调用；Runtime/Handler 不得接入。',
   },
   {
     name: 'agent-run-approval-host-only',
     pattern: /from\s+['"][^'"]*agent-run-approval-service\.js['"]/,
-    allow: ['src/server.js', 'src/cli.js'],
+    allow: ['src/server.js', 'src/cli.js', 'src/core/project-execution-services.js'],
     message: 'AgentRun Approval 只能由宿主组合根签发；Runtime/Handler 不得接入。',
   },
   {
@@ -100,6 +100,7 @@ const RULES = [
     allow: [
       'src/core/execution-approval-service.js',
       'src/core/approval-issuer.js',
+      'src/core/agent-tool-service.js',
       'scripts/arch-lint.mjs',
     ],
     message: 'Execution Approval 只能由受信宿主/审批组合根签发；Agent/Runtime 不得直接签发。',
@@ -153,6 +154,24 @@ const RULES = [
     pattern: /(?:INSERT\s+INTO|UPDATE)\s+session_cleanup_tasks\b/i,
     allow: ['src/core/session-lifecycle-service.js'],
     message: 'Session 清理任务只能由 SessionLifecycleService 写入。',
+  },
+  {
+    name: 'write-authority-agent-tool-runs',
+    pattern: /(?:INSERT\s+INTO|UPDATE)\s+agent_tool_runs\b/i,
+    allow: [
+      'src/core/agent-tool-service.js',
+      'src/core/startup-recovery-service.js',
+    ],
+    message: 'Agent tool run 投影只能由 AgentToolService（或启动恢复）写入。',
+  },
+  {
+    name: 'write-authority-agent-tool-operations',
+    pattern: /(?:INSERT\s+INTO|UPDATE)\s+agent_tool_operations\b/i,
+    allow: [
+      'src/core/agent-tool-service.js',
+      'src/core/startup-recovery-service.js',
+    ],
+    message: 'Agent tool operation 只能由 AgentToolService（或启动恢复）写入。',
   },
   {
     name: 'state-authority-jobs',

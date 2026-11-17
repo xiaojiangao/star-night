@@ -1,0 +1,174 @@
+import { createAgentRunApprovalService } from './agent-run-approval-service.js';
+import { createAgentRunExecutionService } from './agent-run-execution-service.js';
+import { createAgentRunResumeService } from './agent-run-resume-service.js';
+import { createAgentRunWaitService } from './agent-run-wait-service.js';
+import { createAgentToolService } from './agent-tool-service.js';
+import { createApprovalIssuer } from './approval-issuer.js';
+import { createDocumentService } from './document-service.js';
+import { createDocumentToolRuntime } from './document-tool-runtime.js';
+import { createEditService } from './edit-service.js';
+import { createExecutionControlService } from './execution-control-service.js';
+import { createReviewAcceptanceService } from './review-acceptance-service.js';
+import { createSessionLifecycleService } from './session-lifecycle-service.js';
+import { createToolGateway } from './tool-gateway.js';
+
+/**
+ * INT-F04 production service set. There is exactly one instance per project
+ * (root + process), and every HTTP route must reuse it.
+ */
+export class ProjectExecutionServicesRegistry {
+  constructor({
+    processInstanceId = null,
+    identity = 'local-user',
+    deviceId = null,
+  } = {}) {
+    this.processInstanceId = processInstanceId;
+    this.identity = identity;
+    this.deviceId = deviceId;
+    this.cache = new Map();
+  }
+
+  get(root, project) {
+    const key = project.projectId;
+    const cached = this.cache.get(key);
+    if (cached && cached.project === project) return cached.services;
+
+    const services = this._create(root, project);
+    this.cache.set(key, { project, services });
+    return services;
+  }
+
+  release(project) {
+    if (!project) return;
+    const cached = this.cache.get(project.projectId);
+    cached?.services?.agentToolService?.close?.();
+    this.cache.delete(project.projectId);
+  }
+
+  closeAll() {
+    for (const { services } of this.cache.values()) {
+      services?.agentToolService?.close?.();
+    }
+    this.cache.clear();
+  }
+
+  _create(root, project) {
+    const { db, projectId } = project;
+    const docs = createDocumentService({ db, projectId, root });
+    const edit = createEditService({
+      db,
+      projectId,
+      root,
+      documentService: docs,
+    });
+    const reviews = createReviewAcceptanceService({
+      db,
+      projectId,
+      editService: edit,
+    });
+    const issuer = createApprovalIssuer({
+      db,
+      projectId,
+      reviewAcceptanceService: reviews,
+    });
+    const gateway = createToolGateway({
+      db,
+      projectId,
+      root,
+      allowedTools: [],
+    });
+    const sessionLifecycle = createSessionLifecycleService({
+      db,
+      projectId,
+      documentService: docs,
+    });
+    const executionControl = createExecutionControlService({
+      db,
+      projectId,
+      approvalService: issuer.service,
+      sessionLifecycle,
+    });
+    issuer.service.bindExecutionControl(executionControl);
+    edit.approvalService = issuer.service;
+    edit.toolGateway = gateway;
+    edit.sessionLifecycle = sessionLifecycle;
+
+    const waitService = createAgentRunWaitService({
+      db,
+      projectId,
+      executionControl,
+      sessionLifecycle,
+    });
+    const approvalHost = createAgentRunApprovalService({
+      db,
+      projectId,
+      waitService,
+      approvalIssuer: issuer,
+    });
+    const resumeService = createAgentRunResumeService({
+      db,
+      projectId,
+      waitService,
+      approvalService: approvalHost,
+      executionControl,
+    });
+    const executionService = createAgentRunExecutionService({
+      db,
+      projectId,
+      waitService,
+      approvalService: issuer.service,
+      executionControl,
+    });
+    const built = createDocumentToolRuntime({
+      db,
+      projectId,
+      root,
+      documentService: docs,
+      editService: edit,
+      reviewAcceptanceService: reviews,
+      approvalService: issuer.service,
+      toolGateway: gateway,
+      executionControl,
+      sessionLifecycle,
+      enableWriteTools: true,
+      enableSaveTool: false,
+      identity: this.identity,
+      deviceId: this.deviceId,
+    });
+
+    const services = {
+      docs,
+      editService: edit,
+      reviewAcceptanceService: reviews,
+      approvalIssuer: issuer,
+      approvalService: issuer.service,
+      gateway,
+      sessionLifecycle,
+      executionControl,
+      waitService,
+      approvalHost,
+      resumeService,
+      executionService,
+      toolRuntime: built.runtime,
+      documentToolRuntime: built,
+      resultVerifier: built.resultVerifier,
+      agentToolService: null,
+    };
+    if (this.processInstanceId) {
+      services.agentToolService = createAgentToolService({
+        db,
+        projectId,
+        root,
+        processInstanceId: this.processInstanceId,
+        identity: this.identity,
+        deviceId: this.deviceId,
+        services,
+      });
+    }
+    return services;
+  }
+}
+
+export function createProjectExecutionServicesRegistry(options) {
+  return new ProjectExecutionServicesRegistry(options);
+}
