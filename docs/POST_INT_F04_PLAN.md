@@ -81,6 +81,7 @@ build:renderer    PASS
 ## 7. 已提交的下一阶段评审材料
 
 - 真实 Provider 门禁设计 v1：`docs/REAL_PROVIDER_GATE_DESIGN_v1.md`
+- 真实 Provider 验收矩阵：`docs/REAL_PROVIDER_GATE_ACCEPTANCE.md`
 - 发布安全门禁范围草案：`docs/RELEASE_SECURITY_GATE_SCOPE.md`
 
 两者独立评审、独立签字，不合并为同一阶段。

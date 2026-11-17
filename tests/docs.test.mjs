@@ -354,6 +354,13 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(releaseGate.includes(s), `发布安全门禁范围缺少「${s}」`);
   }
+  const providerAcceptance = read('docs/REAL_PROVIDER_GATE_ACCEPTANCE.md');
+  for (const s of [
+    'PG-01', 'PG-26', 'X-01', 'X-02', 'X-03', 'X-04', 'X-08',
+    '未执行', '150', 'DPAPI', '未决风险',
+  ]) {
+    assert.ok(providerAcceptance.includes(s), `真实 Provider 验收矩阵缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);
