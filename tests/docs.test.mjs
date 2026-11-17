@@ -300,7 +300,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const intF042 = read('docs/INT_F04_2_REPORT.md');
   for (const s of [
     'INT-F04.2', '迁移 49', 'saveWithApproval', 'ResultVerifier',
-    '3/3', '617/617', 'INT-F04.3', 'C4',
+    '4/4', '622/622', 'INT-F04.3', 'C4',
   ]) {
     assert.ok(intF042.includes(s), `INT-F04.2 报告缺少「${s}」`);
   }
@@ -314,7 +314,7 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   const intF043 = read('docs/INT_F04_3_REPORT.md');
   for (const s of [
     'INT-F04.3', 'Agent 编辑', 'Apply', 'Verify', 'Save',
-    '3/3', '620/620', 'MockToolProvider', 'C4',
+    '4/4', '622/622', 'MockToolProvider', 'C4',
   ]) {
     assert.ok(intF043.includes(s), `INT-F04.3 报告缺少「${s}」`);
   }

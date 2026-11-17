@@ -309,3 +309,54 @@ test('INT-F04.2：Verify 未通过拒绝 Save；验证后可重新审批', async
     await info.shutdown();
   }
 });
+
+test('INT-F04.2：拒绝 Save 后文件/Version/Receipt/Handler 均不变', async () => {
+  const root = setupRoot();
+  const nextProvider = { provider: null };
+  const info = await startServer({
+    port: 0,
+    root,
+    watch: false,
+    processInstanceId: 'proc-int-f04-save-deny',
+    singleInstanceOwned: true,
+    agentToolProviderFactory: () => nextProvider.provider,
+  });
+  const base = `http://127.0.0.1:${info.port}`;
+  let db = null;
+  try {
+    const prepared = await prepareTransaction(base, root, { verify: true });
+    const before = readFileSync(path.join(root, 'src', 'A.java'), 'utf8');
+    const { created, waiting } = await startSaveRun(base, root, prepared, nextProvider);
+    const denied = await jsonRequest(base, 'POST', '/api/agent-tools/wait/deny', {
+      root,
+      idempotencyKey: `save-deny-${++sequence}`,
+      waitId: waiting.wait.waitId,
+      runId: created.runId,
+      reason: 'user rejected save',
+    });
+    assert.equal(denied.status, 200);
+    assert.equal(denied.body.status, 'denied');
+    assert.equal(readFileSync(path.join(root, 'src', 'A.java'), 'utf8'), before);
+
+    db = new DatabaseSync(path.join(root, '.startnight', 'startnight.db'));
+    const wait = db.prepare(
+      'SELECT status FROM agent_run_waits WHERE id = ?',
+    ).get(waiting.wait.waitId);
+    assert.equal(wait.status, 'denied');
+    const transaction = db.prepare(
+      'SELECT status FROM edit_transactions WHERE id = ?',
+    ).get(prepared.transactionId);
+    assert.equal(transaction.status, 'verified');
+    const receipts = db.prepare(
+      'SELECT COUNT(*) AS count FROM document_save_receipts WHERE transaction_id = ?',
+    ).get(prepared.transactionId).count;
+    assert.equal(receipts, 0);
+    const saveCalls = db.prepare(
+      "SELECT COUNT(*) AS count FROM tool_calls WHERE tool = 'document.save'",
+    ).get().count;
+    assert.equal(saveCalls, 0);
+  } finally {
+    if (db) db.close();
+    await info.shutdown();
+  }
+});

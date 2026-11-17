@@ -18,7 +18,7 @@
 | B3 Save Handler | `document.save` → `saveWithApproval` |
 | ResultVerifier | 独立核验 Version/Receipt/文件 Hash/文件身份 |
 | 关联 | Run 返回 originRunId / proposalId / transactionId |
-| 测试 | INT-F04.2 3/3 |
+| 测试 | INT-F04.2 4/4 |
 
 ## 2. Save 执行路径
 
@@ -40,8 +40,8 @@ Save 不调用新的文件写入实现；`AgentToolService` 仍不直接调用 `
 ## 3. 测试证据
 
 ```text
-npm run test:int-f04-2   3/3
-npm test                 617/617
+npm run test:int-f04-2   4/4
+npm test                 622/622
 npm run test:docs        21/21
 npm run arch:lint        PASS
 ```
@@ -54,6 +54,7 @@ npm run arch:lint        PASS
 | Save 独立授权 | Wait approval kind=`save`，与 Apply Approval ID 不同 |
 | 关联保留 | Run 返回 originRunId/proposalId/transactionId；transaction 关联 proposal |
 | 幂等 | 重复 approve 返回既有结果，不第二次写入 |
+| 拒绝 Save | Wait denied；事务保持 verified；无 Receipt、无 Save ToolCall、文件不变 |
 | 错误审批 | 对 Save 传 acceptanceId → `AGENT_TOOL_SAVE_ACCEPTANCE_NOT_APPLICABLE` |
 | ResultVerifier | Save 成功后 Version + Receipt 存在；独立 verifier 通过 |
 | Apply Approval 驱动 Save | 复用 B3-S02（Approval kind 不能混用）；HTTP 层不接受 Apply token |
