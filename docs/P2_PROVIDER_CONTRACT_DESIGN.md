@@ -1,9 +1,9 @@
-# P2 Provider 接口契约与能力声明 — 设计修订稿 v2.3（冻结前修订）
+# P2 Provider 接口契约与能力声明 — 设计修订稿 v2.3.3（冻结前最终复核补强）
 
 > 日期：2026-11-17
-> 状态：**P2 v2.3 设计修订稿；Q-01～Q-02 2/2 阻断关闭、Q-03～Q-06 4/4 决策；B/C/R 决策保留；未冻结、未验证、未授权实现。**
+> 状态：**P2 v2.3.3 设计冻结基线；P2 设计冻结已批准（2026-11-18）；未运行验证、未授权实现。**
 > 唯一设计基线：P1 tag `provider-gate-p1-frozen` → `ceeed35` → 设计冻结提交 `c7d925b`
-> P2 评审基线：`25882e7`（v2 草案）；评审记录 `42eb73a`；v2.1/v2.2 工作区修订；v2.3 在其上收口 Q-01～Q-06
+> P2 评审基线：`25882e7`（v2 草案）；评审记录 `42eb73a`；v2.3 提交 `ef58684`；v2.3.1/v2.3.2/v2.3.3 工作区修订
 > 检查基线：`d0cd9b8`（代码与 `c7d925b` 一致，差异仅为文档提交）
 > 变更控制：不修改 P1 冻结内容；与 P1 冲突以 P1 为准，变更走新版本或独立提案。
 > 授权边界：只读 P1 与现有 Kernel 契约；只写设计；不执行 Mock/静态验证；不连接 Ollama/DeepSeek；不使用凭据；不发网络请求。
@@ -45,6 +45,30 @@
 - 新增 P2-C-51～P2-C-56 契约验证用例，见 §10。
 - 兼容性复核见 §17；修订记录见 §18。
 - 本轮不冻结、不执行验证、不进入实现。
+
+### 0.3 v2.3.1 最终文字修订
+
+- §7.4：明确 `max_tokens` 下 `tool_calls` 缺失、空数组、`null`、非空数组的四种处理。
+- §5.3：明确 OpenAI-compatible v1 的 `message.role` 必须为 `assistant`，否则协议错误。
+- P2-C-28 同步覆盖上述两种输入边界。
+- 两处修订记录见 §21；不冻结、不执行验证。
+
+### 0.4 v2.3.2 最终收口
+
+- §8.4：half-open 探测资格的原子获取、租约、异常释放与冷却约束。
+- §8.5：一次响应多个 ToolCall 的接收事务原子性与部分持久化恢复。
+- §3.2.1：`provider_options` v1 白名单/字段分类；未知与冲突字段拒绝。
+- §8.2：Retry-After HTTP-date 的系统时钟异常判定边界。
+- §22/§23：G 项收口矩阵与全量追溯矩阵；不冻结、不执行验证。
+
+### 0.5 v2.3.3 最终复核补强
+
+- G-01：租约到期即取消在途探测；取消失败也不接受结果；冷却与状态转换原子提交。
+- G-02：`toolcalls_persisted` 与全部 ToolCall 接收记录同事务提交；这是唯一规范路径，替代协议需单独设计评审。
+- G-03：v1 `provider_options` 默认拒绝未列字段；Adapter 白名单需契约评审后启用。
+- G-04：墙钟/单调时钟差值只检测 HTTP-date 处理期间跳变，不证明 UTC 绝对准确；delta-seconds 不受影响。
+- §8.5：`prepared → requested` 使用持久化 CAS；原工作者或接管 prepared 的恢复工作者中，唯一胜出者获得一次性发送资格；进入 requested 后恢复者不得重新取得。
+- 不新增决策编号；不冻结、不执行验证。
 
 ## 1. 目标与边界
 
@@ -204,6 +228,11 @@ locality_policy     local-only | cloud-allowed
 - `provider_options` 不得覆盖由 Kernel/ProviderRequest 管理的字段：`model`、`messages`、`tools`、`stream`、`n`、`tool_choice` 等。
 - 参数合并顺序不得改变显式请求参数；同名键冲突必须拒绝，或按明确白名单处理。
 - 不允许静默覆盖；任何覆盖尝试都进入审计并拒绝请求。
+- v1 P2 只冻结白名单机制，不冻结具体字段；**默认白名单为空，未列明字段一律拒绝**。
+- 每个 Adapter 必须在 P2/P6 契约评审中提交其 v1 白名单（字段、类型、范围、默认值、可选性）；批准前 `provider_options` 采用 deny-all。
+- 白名单类别仅限采样/生成控制；文档中的字段名仅为示例，不构成允许。
+- 每个 Adapter 必须声明允许键、类型、默认值和取值范围；未知键、冲突键一律拒绝，不得透传。
+- 新增允许字段必须提升 Adapter 契约版本并重新评审，不能运行时临时扩展。
 - 违反任一限制：拒绝请求，不进入 Provider 调用。
 
 ### 3.3 ProviderResponse
@@ -522,6 +551,7 @@ observed_at
 - `choices` 必须是长度为 1 的数组；
 - 唯一元素必须是对象，且包含合法 `message`；
 - `message.role`、`content`、`tool_calls`（如有）类型必须正确；
+- v1 OpenAI-compatible 要求 `message.role === "assistant"`；其他角色 → `PROVIDER_PROTOCOL_ERROR`，不得转换为 Kernel ModelTurn；
 - `message.content` 允许为 `null`：按空文本处理，不视为协议错误；
 - `tool_calls` 缺失与空数组在“无工具调用”语义下等价；`tool_calls=null` **不**纳入该等价，按 `PROVIDER_PROTOCOL_ERROR`；
 - `finish_reason=tool_use` 时，`tool_calls` 缺失、`null`、空数组均拒绝，不得产生空工具回合成功；
@@ -676,7 +706,7 @@ StreamEvent =
 |---|---|---|
 | `tool_use` | 非空 | 允许交付；空数组视为 `PROVIDER_PROTOCOL_ERROR` |
 | `end` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR` |
-| `max_tokens` | 只要存在 tool_calls 一律不交付 | 无论结构是否看似完整 → `TOOL_CALL_INCOMPLETE`；文本 partial 允许 |
+| `max_tokens` | 缺失或 `[]`：无 ToolCall；`null`：协议错误；非空数组：一律不交付 | 缺失/`[]` 允许文本 partial；`null` → `PROVIDER_PROTOCOL_ERROR`；非空 → `TOOL_CALL_INCOMPLETE`，无论结构是否看似完整均不放行 |
 | `refusal` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR` |
 | `timeout` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR`；模型通信超时 → `PROVIDER_TIMEOUT` |
 | `canceled` | 必须为空 | 非空 → `PROVIDER_PROTOCOL_ERROR`；用户取消 → `PROVIDER_CANCELED` |
@@ -699,6 +729,7 @@ Provider 原生终止映射：
 
 **结构完整的 ToolCall 不能覆盖 `finish_reason` 的终止状态；`finish_reason` 优先。**
 
+- `max_tokens` 下“`tool_calls` 字段存在”不等于“存在实际调用”；`[]` 与缺失按无调用语义处理，`null` 为协议错误。
 - JSON 可解析 ≠ 流式消息完整。
 - 用户取消 → `PROVIDER_CANCELED`；deadline 超时 → `PROVIDER_TIMEOUT`；不得混用。
 
@@ -739,7 +770,15 @@ P1 已有错误码保持有效。P2 采纳以下增量：
 - 不得把 60 秒 `Retry-After` 截短为 10 秒后提前重试。
 - `Retry-After` 支持 HTTP delta-seconds 与 HTTP-date 两种形式。
 - HTTP-date 以本机 UTC 当前时间计算等待；系统时钟异常或无法可靠判断时安全失败，不得提前重试。
-- 非法、负数、无法解析或已过期的 HTTP-date：不得重试；返回原始终止错误并在 details 标记 `retry_after_invalid`。
+- v1 时钟异常判定至少包括：请求期间墙钟回拨/跳变超过 5 分钟；UTC 时间不可用；平台时间源报告未同步或不可信；等待时间计算溢出或无法解析。
+- 墙钟跳变检测使用墙钟与单调时钟差值：`wall_elapsed = wall_after - wall_before`，`monotonic_elapsed = monotonic_after - monotonic_before`；`abs(wall_elapsed - monotonic_elapsed) > 5 分钟` → `clock_untrusted`。
+- 本机制只检测 Retry-After HTTP-date 处理期间的墙钟跳变，**不构成系统 UTC 时间绝对准确的证明**。
+- 系统无法提供可信时间基准时，HTTP-date 按安全失败处理；delta-seconds 仍使用单调时钟进行相对等待。
+- 单调时钟不可用或测量结果异常：安全失败，不得重试。
+- `delta-seconds` 使用相对等待，不依赖 UTC 绝对时间；不得因 HTTP-date 的时钟异常规则被误判或拒绝。
+- 时钟异常：不重试，返回原始终止错误并在 details 标记 `retry_after_clock_untrusted`。
+- 非法、负数、无法解析的 HTTP-date：不得重试，details 标记 `retry_after_invalid`。
+- 已过期 HTTP-date 是**有意的保守不重试**，不是解析错误；details 标记 `retry_after_expired`。
 - 解析后的等待时间必须同时经过 10 秒上限与总 deadline 检查；超出即停止，不得截短后提前请求。
 - 重试条件：
   - 429：有界重试；
@@ -789,7 +828,16 @@ Circuit Breaker 是 Shared Execution Policy 的一部分，不改变 locality、
 - 半开探测请求按一个逻辑请求计数；并发请求不得重复结算同一逻辑请求。
 - 隔离键：`provider_id + endpoint_profile_id + protocol_version`；默认不包含 model。底层连接与服务可用性按 Endpoint 隔离，模型能力问题不得触发整个 Endpoint 熔断。
 - `open` 时不发起 Provider 请求；返回 `PROVIDER_CIRCUIT_OPEN`，`details.reason="circuit_open"`。不得伪装成服务端 429。
-- `half-open` 只允许一个探测请求；探测成功关闭，失败重新打开。
+- `half-open` 只允许一个有效探测请求。
+- 探测资格必须通过持久化状态的原子 compare-and-set/事务获取，不能只依赖内存布尔值。
+- 探测资格是带租约的占位：`probe_token`、`owner_request_id`、`generation`、`acquired_at`、`expires_at`。
+- 探测租约 TTL 默认 30 秒，且不得超过请求 deadline。
+- 多个并发请求同时看到 `half-open` 时，只有一个能取得探测资格；其余返回 `PROVIDER_CIRCUIT_OPEN`，`details.reason="half_open_probe_in_progress"`。
+- 探测超时、用户取消或进程退出：按租约过期/恢复释放资格，视为无成功证据，重新进入 `open` 并受冷却时间约束；不得立即放行第二个探测。
+- v1 采用方案 A：租约到期即取消在途探测；Transport 必须终止该请求。
+- 取消失败或终止延迟，也不得接受该请求结果；其结果只能审计。
+- 租约过期清理、探测资格释放与进入 `open` 必须在同一原子事务中完成；冷却从该事务提交时刻开始计算。
+- 探测结果必须携带匹配的 `probe_token` 与 generation；过期/不匹配的探测结果只能记录审计，不能关闭或重置熔断状态。
 - 熔断状态必须带 generation/version；generation 是**状态转换 fencing 标识**，不是普通计数器。
 - 每个逻辑请求发起时记录当前 generation；closed→open、open→half-open、half-open→closed/open 等状态转换必须递增 generation。
 - 请求结算时，只有 generation 仍匹配，才允许修改当前熔断状态；不匹配只能记录审计。
@@ -813,6 +861,14 @@ prepared 持久化
 ```
 
 - `prepared` 状态禁止任何网络发送。
+- `prepared → requested` 必须通过持久化 CAS/条件更新完成；只有成功推进的唯一工作者取得发送资格。
+- 该工作者可以是原工作者，也可以是在原工作者退出后接管 `prepared` 记录的恢复工作者。
+- CAS 失败者不得发送，也不得通过创建新 `request_id`/`turn_id` 绕过。
+- 多个恢复工作者不得同时把同一 `prepared` 记录推进到 `requested`；失败者不得发送网络请求。
+- 记录一旦进入 `requested`，任何恢复工作者均不得重新取得发送资格或重发请求；无法证明未发送时进入 `unknown`。
+- `requested` 的恢复处理不能重新授予发送资格。
+- `response_persisted` 之后只能从已持久化的原响应继续处理，不能重新请求模型。
+- CAS 只保证发送资格唯一性，不保证网络请求与数据库提交的原子性；两者之间的崩溃窗口仍由 `unknown` 和禁止自动重放兜底。
 - `requested` 状态即使实际请求尚未发出，恢复也按 `unknown` 处理。
 - `response_persisted` 必须表示响应内容已可靠落盘，而不是仅收到 HTTP 响应。
 
@@ -837,6 +893,19 @@ prepared → requested → response_received → response_persisted → toolcall
 - `response_persisted` 到 `toolcalls_persisted` 的中间链路：
   `Kernel 解析原响应 → Schema Snapshot 校验 → P1 唯一约束事务 → toolcalls_persisted`。
 - 该中间链路崩溃时，必须从已持久化的原始响应继续处理；不得重新请求模型，也不得绕开 P1 身份与 hash 裁决。
+- 一次 ProviderResponse 包含多个 ToolCall 时，全部有效 ToolCall 的接收记录必须在**同一个 P1 事务**中完成；任一调用 Schema 失败、身份冲突或唯一约束失败，整个接收事务失败，不产生部分持久化。
+- `toolcalls_persisted` 必须表示本次响应中的**全部有效 ToolCall** 都已完成 P1 接收裁决，而不是只写入其中一部分。
+- `toolcalls_persisted` 状态标记必须与全部 ToolCall 接收记录在同一事务提交：
+  1. 校验本次响应全部 ToolCall；
+  2. 执行 P1 身份与 `payload_hash` 裁决；
+  3. 写入全部 ToolCall 接收记录；
+  4. 将 Provider Turn 标记为 `toolcalls_persisted`；
+  5. COMMIT。
+- 任一环节失败，全部回滚；不得出现“接收记录已提交但 Turn 仍为 `response_persisted`”。
+- 同事务是 v1 的**唯一规范路径**。若既有 P1 模型确实无法同事务，属于例外路径，不得在本契约内自行实现；必须单独设计评审并明确批准后，方可定义替代协议。
+- 任何替代协议不得把 P1 幂等读回扩展为 Provider Adapter 自己的第二套接收账本。
+- 如果实现出现部分持久化，视为协议违规：恢复不得派发任何未完成项，必须按 P1 证据/恢复规则标记不一致，禁止第二次派发。
+- 恢复重复处理原响应时，必须继续依赖 P1 唯一约束与 `payload_hash` 裁决；已接收项幂等读回，冲突项拒绝，不得产生第二次派发。
 - `toolcalls_persisted` 只说明 ToolCall 接收记录已持久化，不代表 Claim、Handler、C3.1 Receipt 或业务执行成功。
 - 状态未知时，不得通过新 `turn_id` 重新生成并伪装成原结果。
 - 恢复动作不得绕过 P1 唯一约束、Claim、B4.4 或 C3.1 恢复规则。
@@ -898,7 +967,7 @@ prepared → requested → response_received → response_persisted → toolcall
 | P2-C-25 | 三方法共享执行策略 | 均受限流/重试/熔断/截止/取消 |
 | P2-C-26 | DeepSeek 版本证据 | 字段完整、可追溯、非敏感 |
 | P2-C-27 | 非流式 `generateToolTurn` 完整 ToolCall | 完整 ProviderResponse + `tool_use` + Schema 通过；不要求 `tool_call_end` |
-| P2-C-28 | finish_reason × toolCalls 矩阵；OpenAI 单 choice 结构 | 按 §7.4 处理；结构完整 ToolCall 不能覆盖终止状态；content=null、tool_calls 缺失/空/null、tool_call 字段完整校验；tool_use 时空调用拒绝 |
+| P2-C-28 | finish_reason × toolCalls 矩阵；OpenAI 单 choice 结构 | 按 §7.4 处理；max_tokens 下缺失/`[]` 允许文本、`null` 协议错误、非空 `TOOL_CALL_INCOMPLETE`；`message.role` 必须 assistant；content=null、tool_calls 缺失/空/null、tool_call 字段完整校验；tool_use 时空调用拒绝 |
 | P2-C-29 | Provider 重试身份 | 复用原 `request_id`/`turn_id`；不创建新 ToolCall 身份 |
 | P2-C-30 | ProviderError 结构 | code/message/retryable/details；无敏感信息 |
 | P2-C-31 | StreamEvent 结构 | 单一终止事件；v1 文本流合法；tool_call_* 按能力拒绝 |
@@ -918,15 +987,15 @@ prepared → requested → response_received → response_persisted → toolcall
 | P2-C-45 | Circuit Breaker 隔离 | 按 provider+endpoint+protocol 隔离；一个 Endpoint 熔断不误伤其他 |
 | P2-C-46 | Provider 请求中途 SIGKILL | 响应未知标记 unknown；不自动重建 turn 或重放 |
 | P2-C-47 | 重复原生 callId，不同 JSON 键顺序 | Adapter 只报告重复 ID；Kernel 用 Schema/hash 裁决 |
-| P2-C-48 | Retry-After 非法值与 HTTP-date | 明确解析与 UTC 时钟基准；系统时钟异常安全失败；超限/非法停止，不截短提前请求 |
-| P2-C-49 | `provider_options` 越界与合并优先级 | 拒绝覆盖 Endpoint/认证/Locality/Retry/TLS/Schema/model/messages/tools/stream/n/tool_choice；不静默覆盖 |
+| P2-C-48 | Retry-After 非法值与 HTTP-date | 用墙钟/单调时钟差值检测 HTTP-date 处理期间跳变；不证明 UTC 绝对准确；异常/非法/过期安全停止；delta-seconds 不受影响；超限不截短提前请求 |
+| P2-C-49 | `provider_options` 越界与合并优先级 | v1 默认 deny-all；Adapter 白名单经契约评审后启用；未知/冲突字段拒绝；不覆盖 Kernel 请求与安全字段 |
 | P2-C-50 | ProviderError 携带原始错误码 | `code` 为 Kernel 标准码；原始码仅放 `provider_code` |
 | P2-C-51 | closed 状态下成功请求 | 不清空滑动窗口内已有失败记录 |
-| P2-C-52 | 并发、半开探测与迟到结果 | 同一逻辑请求只结算一次；旧 generation 结果不覆盖新状态 |
-| P2-C-53 | `prepared` 状态 SIGKILL | 恢复可按原 `request_id`/`turn_id` 继续 |
-| P2-C-54 | `requested` 状态发送前后崩溃 | 无法证明未发送 → `unknown`；不自动重放 |
+| P2-C-52 | 半开探测原子资格、并发与迟到结果 | 唯一探测原子获取；租约到期取消在途探测；取消失败不收结果；同一逻辑请求只结算一次；旧 generation 不覆盖新状态 |
+| P2-C-53 | `prepared` 状态 SIGKILL | 原工作者退出后，恢复工作者可用原 `request_id`/`turn_id` 竞争 CAS；唯一胜出者取得一次性发送资格；其他工作者不得发送 |
+| P2-C-54 | `requested` 状态发送前后崩溃 | CAS 失败者不发送、不换新身份；恢复者遇 requested 不得再发送；无法证明未发送 → `unknown`；不自动重放 |
 | P2-C-55 | `response_received` 无持久化副本 | 恢复不得重发，进入 `unknown` |
-| P2-C-56 | `response_persisted` 后恢复 | 使用原响应继续解析/持久化；不重复调用 Provider；中间崩溃不重发 |
+| P2-C-56 | `response_persisted` 与多 ToolCall 恢复 | 使用原响应；多 ToolCall 与 `toolcalls_persisted` 同事务、全有或全无，为唯一规范路径；替代需单独评审；中间崩溃不重发；恢复按 P1 幂等/冲突裁决 |
 
 执行上述验证需单独授权；P2 设计阶段只冻结方案与预期。
 
@@ -1003,7 +1072,7 @@ prepared → requested → response_received → response_persisted → toolcall
 | Mock / 静态契约验证 | 未执行 | 尚无运行级契约验证证据 |
 | 真实 Provider | 未接入 | 没有真实模型通信证据 |
 
-**结论：P2 v2.3 设计修订完成，文档与架构检查通过，等待设计冻结评审；不构成契约已验证。**
+**结论：P2 设计冻结已批准（2026-11-18）；设计基线为 v2.3.3；不构成运行验证，Mock/静态契约验证、实现与真实 Provider 均未授权。**
 
 ## 13. 评审出口
 
@@ -1013,9 +1082,12 @@ P2 设计冻结需要：
 2. §15 中 C-01～C-08 八项澄清全部有明确决策；
 3. §19 中 R-01～R-05 五项阻断全部关闭、R-06～R-11 六项澄清全部有明确决策；
 4. §20 中 Q-01～Q-02 两项阻断全部关闭、Q-03～Q-06 四项澄清全部有明确决策；
-5. §10 的 P2-C-01～P2-C-56 覆盖阻断项与关键边界；
-6. §17 兼容性复核通过，未引入第二套授权/执行/恢复路径；
-7. P2 评审签字。
+5. §21 中 F-01～F-02 两项最终文字修订关闭；
+6. §22 中 G-01～G-04 四项最终收口关闭；
+7. §23 追溯矩阵覆盖 R-01～R-11 与 P2-C-41～P2-C-56；
+8. §10 的 P2-C-01～P2-C-56 覆盖阻断项与关键边界；
+9. §17 兼容性复核通过，未引入第二套授权/执行/恢复路径；
+10. P2 评审签字。
 
 P2 冻结不等于 P3 测试执行、P6 实现或真实 Provider 接入授权。
 
@@ -1048,7 +1120,10 @@ P2 冻结不等于 P3 测试执行、P6 实现或真实 Provider 接入授权。
 ## 16. 契约验证用例清单
 
 - 用例总数：P2-C-01～P2-C-56，见 §10。
-- 覆盖：接口权限、身份/幂等、能力模型、适配边界、Locality、流式/非流式完整性、finish_reason 矩阵、错误/流事件结构、重试身份、deadline、Circuit Breaker、持久化、DeepSeek 证据、代理/连接绑定、崩溃恢复、provider_options 边界、熔断计数与并发、Provider Turn 崩溃窗口。
+- 覆盖：接口权限、身份/幂等、能力模型、适配边界、Locality、流式/非流式完整性、finish_reason 矩阵、错误/流事件结构、重试身份、deadline、Circuit Breaker、持久化、DeepSeek 证据、代理/连接绑定、崩溃恢复、provider_options 边界、熔断计数与并发、Provider Turn 崩溃窗口、max_tokens 空 tool_calls 边界、message.role 校验。
+- F-01/F-02 由 P2-C-28 覆盖。
+- G-01～G-04 由 P2-C-52/P2-C-56/P2-C-49/P2-C-48 覆盖。
+- R-01～R-11 与 P2-C-41～P2-C-56 的完整追溯见 §23。
 - 本轮**未执行**；执行需单独授权。
 - 验证通过不能替代 P3 固定测试集或真实 Provider 验证。
 
@@ -1079,12 +1154,17 @@ P2 冻结不等于 P3 测试执行、P6 实现或真实 Provider 接入授权。
 | v2.1 | 2026-11-17 | 关闭 B-01～B-06；处理 C-01～C-08；新增 P2-C-27～40；保持 P1 冻结契约不变 |
 | v2.2 | 2026-11-17 | 关闭 R-01～R-05；处理 R-06～R-11；新增 P2-C-41～50；补代理/连接绑定、崩溃恢复、熔断口径；保持 P1 冻结契约不变 |
 | v2.3 | 2026-11-17 | 关闭 Q-01～Q-02；处理 Q-03～Q-06；新增 P2-C-51～56；明确熔断计数/并发与 generation fencing、Provider Turn 发送顺序/中间态/命名、tool_calls=null 语义；保持 P1 冻结契约不变 |
+| v2.3.1 | 2026-11-17 | 最终文字修订：max_tokens 与缺失/`[]`/`null`/非空 tool_calls 区分；OpenAI-compatible message.role 必须 assistant；P2-C-28 同步更新；不冻结 |
+| v2.3.2 | 2026-11-17 | 最终收口：half-open 探测原子资格/租约/释放；多 ToolCall 接收事务原子性；provider_options 白名单；Retry-After 时钟异常判定；全量追溯矩阵；不冻结 |
+| v2.3.3 | 2026-11-17 | 最终复核补强：租约到期取消在途探测；toolcalls_persisted 与接收记录同事务且为唯一规范路径；v1 provider_options deny-all；墙钟/单调时钟差值检测且不证明 UTC 绝对准确；prepared→requested CAS 由原工作者或接管恢复者中的唯一胜出者一次性发送；不冻结 |
 
 v2 的十项决定与六项补充保留在 §11；v2.1 的阻断关闭与澄清决策见 §14/§15；v2.2 的 R 项关闭见 §19；v2.3 的 Q 项关闭见 §20，未删除原决策依据。
 
 本轮修订只关闭设计歧义，不证明运行能力；P2 设计未冻结，Mock/静态验证与实现均未授权。
 
 ## 19. R-01～R-11 关闭矩阵
+
+> 全量追溯见 §23。
 
 | ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
 |---|---|---|---|---|---|---|
@@ -1096,7 +1176,7 @@ v2 的十项决定与六项补充保留在 §11；v2.1 的阻断关闭与澄清�
 | R-06 | `provider_options` 边界不清 | 禁止覆盖 Endpoint/代理/认证/Locality/Retry/Deadline/TLS/Schema/审批；只影响模型生成 | §3.2.1 | P2-C-49 | 是 | 否 |
 | R-07 | ProviderError.code 可为原始码 | `code` 必须是 Kernel 标准码；原始码仅放 `provider_code`，只用于诊断 | §3.3.2 | P2-C-50 | 是 | 否 |
 | R-08 | Retry-After 解析不完整 | 支持 delta-seconds/HTTP-date；非法/负数/过期不重试；等待受 10 秒与总 deadline 双重限制；不截短提前请求 | §8.2 | P2-C-48 | 是 | 否 |
-| R-09 | `max_tokens` 可能交付完整 ToolCall | 只要存在 tool_calls 一律不交付；无论结构是否看似完整 → `TOOL_CALL_INCOMPLETE`；文本 partial 允许 | §7.4 | P2-C-28 | 是 | 否 |
+| R-09 | `max_tokens` 可能交付完整 ToolCall | 非空 tool_calls → `TOOL_CALL_INCOMPLETE`；缺失/`[]` 按无调用并允许文本 partial；`null` → `PROVIDER_PROTOCOL_ERROR`；结构完整也不放行 | §7.4 | P2-C-28 | 是 | 否 |
 | R-10 | 单 choice 结构校验不完整 | `choices` 长度必须为 1；唯一元素结构、message、finish_reason 全部校验；不得跳过 | §5.3 | P2-C-28 | 是 | 否 |
 | R-11 | Capability Snapshot 追溯不足 | 保存 Provider/Model Profile 与能力声明的 version+digest，不仅保存可变 Profile ID | §4.3 | P2-C-24 | 是 | 否 |
 
@@ -1106,15 +1186,100 @@ v2 的十项决定与六项补充保留在 §11；v2.1 的阻断关闭与澄清�
 
 ## 20. Q-01～Q-06 关闭矩阵
 
+> R-01～R-11 矩阵见 §19；全量追溯见 §23。
+
 | ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
 |---|---|---|---|---|---|---|
 | Q-01 | closed 成功清空窗口与 60 秒滑动窗口语义冲突；并发/迟到结果未定义 | 区分 closed/half-open 计数清零；closed 成功不清空窗口；half-open 成功才清零；按逻辑请求结算一次；请求发起记录 generation，状态转换递增，仅匹配 generation 可结算；过期结果不污染新状态；半开仅一个有效探测 | §8.4 | P2-C-51、P2-C-52 | 是 | 否 |
-| Q-02 | `requested` 是否代表已发送不明确；旧末状态命名与 C3.1 Receipt 混淆 | 严格顺序 prepared→requested→网络；prepared 禁止发送；requested 无法证明未发送即 `unknown`；response_persisted 表示可靠落盘；中间链路从持久化响应继续；统一为 `toolcalls_persisted`，不表示 Claim/Handler/C3.1 | §8.5 | P2-C-53～56 | 是 | 否 |
+| Q-02 | `requested` 是否代表已发送不明确；旧末状态命名与 C3.1 Receipt 混淆 | 严格顺序 prepared→requested→网络；prepared→requested 用持久化 CAS，唯一胜出者（原工作者或接管 prepared 的恢复工作者）获一次性发送资格；CAS 失败者不得发送或换新身份；记录进入 requested 后恢复者不得再取得资格或发送；requested 无法证明未发送即 `unknown`；response_persisted 表示可靠落盘；中间链路从持久化响应继续；统一为 `toolcalls_persisted`，不表示 Claim/Handler/C3.1 | §8.5 | P2-C-53～56 | 是 | 否 |
 | Q-03 | 代理审计可能记录认证信息 | 只记录代理是否启用/类型/是否拒绝；不记录含 userinfo/Token 的 URL | §6.2.1 | P2-C-42 | 是 | 否 |
 | Q-04 | `provider_options` 字段覆盖/合并优先级未明确 | 禁止覆盖 model/messages/tools/stream/n/tool_choice 等 Kernel 字段；冲突拒绝或白名单；禁止静默覆盖 | §3.2.1 | P2-C-49 | 是 | 否 |
 | Q-05 | Retry-After HTTP-date 时钟基准未明确 | 以本机 UTC 当前时间计算；时钟异常安全失败；等待仍受 10 秒与总 deadline 限制 | §8.2 | P2-C-48 | 是 | 否 |
-| Q-06 | OpenAI 单 choice 必需字段与 null/空语义未明确 | content=null 按空文本；tool_calls 缺失/空在无调用语义下等价；tool_calls=null 协议错误；tool_use 时缺失/null/空均拒绝；每项校验 type/function.name/arguments | §5.3 | P2-C-28 | 是 | 否 |
+| Q-06 | OpenAI 单 choice 必需字段与 null/空语义未明确 | `message.role` 必须 assistant；content=null 按空文本；tool_calls 缺失/空在无调用语义下等价；tool_calls=null 协议错误；tool_use 时缺失/null/空均拒绝；每项校验 type/function.name/arguments | §5.3 | P2-C-28 | 是 | 否 |
 
 关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
 
 当前：**Q-01～Q-02 2/2 设计层关闭；Q-03～Q-06 4/4 已决策。**
+
+## 21. v2.3.1 最终文字修订
+
+| ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| F-01 | §7.4 `max_tokens` 下“存在 tool_calls”无法区分缺失/`[]`/`null`/非空数组 | 缺失或 `[]` 按无 ToolCall，允许文本 partial；`null` → `PROVIDER_PROTOCOL_ERROR`；非空数组 → `TOOL_CALL_INCOMPLETE`，结构完整也不放行 | §7.4 | P2-C-28 | 是 | 否 |
+| F-02 | §5.3 只校验 `message.role` 类型，未校验具体角色 | v1 OpenAI-compatible 要求 `message.role === "assistant"`；其他角色 → `PROVIDER_PROTOCOL_ERROR`，不得转换为 Kernel ModelTurn | §5.3 | P2-C-28 | 是 | 否 |
+
+关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
+
+当前：**F-01～F-02 2/2 设计层关闭。**
+
+## 22. G-01～G-04 最终收口矩阵
+
+| ID | 原问题 | 设计决策 | 正文位置 | 验证用例 | 关闭 | 影响 P1 |
+|---|---|---|---|---|---|---|
+| G-01 | half-open 探测资格未定义原子获取/异常释放 | 持久化原子 compare-and-set 获取探测租约；唯一 probe_token/generation；租约到期取消在途探测，取消失败也不接受结果；释放/进入 open/冷却起点同事务；过期结果只审计 | §8.4 | P2-C-52 | 是 | 否 |
+| G-02 | 一次响应多 ToolCall 的持久化原子性未定义 | 全部有效 ToolCall 与 `toolcalls_persisted` 状态标记在同一 P1 事务提交；这是唯一规范路径；任一失败整体回滚；部分持久化视为违规；替代协议需单独设计评审 | §8.5 | P2-C-56 | 是 | 否 |
+| G-03 | `provider_options` 缺少白名单/分类 | v1 默认 deny-all；Adapter 白名单需契约评审后启用；只允许采样/生成控制；未知/冲突键拒绝；新增字段需契约版本升级 | §3.2.1 | P2-C-49 | 是 | 否 |
+| G-04 | Retry-After 时钟异常判定不明确 | 用墙钟与单调时钟差值检测 >5 分钟跳变；仅检测 HTTP-date 处理期间跳变，不证明 UTC 绝对准确；单调时钟不可用/测量异常安全失败；delta-seconds 不受影响；过期是有意不重试 | §8.2 | P2-C-48 | 是 | 否 |
+
+关闭标准：有明确决策、正文位置、验证用例、无 P1 冻结契约变更。运行验证不属于关闭条件。
+
+当前：**G-01～G-04 4/4 设计层关闭。**
+
+## 23. 全量追溯矩阵
+
+### 23.1 问题关闭汇总
+
+| 组 | 数量 | 状态 | 位置 |
+|---|---:|---|---|
+| B-01～B-06 | 6/6 | 设计关闭 | §14 |
+| C-01～C-08 | 8/8 | 设计决策 | §15 |
+| R-01～R-05 | 5/5 | 设计关闭 | §19 |
+| R-06～R-11 | 6/6 | 设计决策 | §19 |
+| Q-01～Q-02 | 2/2 | 设计关闭 | §20 |
+| Q-03～Q-06 | 4/4 | 设计决策 | §20 |
+| F-01～F-02 | 2/2 | 设计关闭 | §21 |
+| G-01～G-04 | 4/4 | 设计关闭 | §22 |
+| P2-C-01～P2-C-56 | 56 | 已定义，未执行 | §10 |
+
+### 23.2 R-01～R-11 逐项追溯
+
+| ID | 状态 | 正文位置 | 验证用例 | 运行验证 |
+|---|---|---|---|---|
+| R-01 | 设计关闭 | §3.5 | P2-C-41 | 未执行 |
+| R-02 | 设计关闭 | §6.2、§6.2.1 | P2-C-42、P2-C-43 | 未执行 |
+| R-03 | 设计关闭 | §8.1、§8.4 | P2-C-44、P2-C-45、P2-C-51、P2-C-52 | 未执行 |
+| R-04 | 设计关闭 | §8.5 | P2-C-46、P2-C-53～56 | 未执行 |
+| R-05 | 设计关闭 | §3.5、§9 | P2-C-47 | 未执行 |
+| R-06 | 设计决策 | §3.2.1 | P2-C-49 | 未执行 |
+| R-07 | 设计决策 | §3.3.2 | P2-C-50 | 未执行 |
+| R-08 | 设计决策 | §8.2 | P2-C-48 | 未执行 |
+| R-09 | 设计决策 | §7.4 | P2-C-28 | 未执行 |
+| R-10 | 设计决策 | §5.3 | P2-C-28 | 未执行 |
+| R-11 | 设计决策 | §4.3 | P2-C-24 | 未执行 |
+
+### 23.3 P2-C-41～P2-C-56 追溯
+
+| 用例 | 来源问题 | 状态 |
+|---|---|---|
+| P2-C-41 | R-01 | 已定义，未执行 |
+| P2-C-42 | R-02、Q-03 | 已定义，未执行 |
+| P2-C-43 | R-02 | 已定义，未执行 |
+| P2-C-44 | R-03 | 已定义，未执行 |
+| P2-C-45 | R-03 | 已定义，未执行 |
+| P2-C-46 | R-04 | 已定义，未执行 |
+| P2-C-47 | R-05 | 已定义，未执行 |
+| P2-C-48 | R-08、Q-05、G-04 | 已定义，未执行 |
+| P2-C-49 | R-06、Q-04、G-03 | 已定义，未执行 |
+| P2-C-50 | R-07 | 已定义，未执行 |
+| P2-C-51 | Q-01 | 已定义，未执行 |
+| P2-C-52 | Q-01、G-01 | 已定义，未执行 |
+| P2-C-53 | Q-02 | 已定义，未执行 |
+| P2-C-54 | Q-02 | 已定义，未执行 |
+| P2-C-55 | Q-02 | 已定义，未执行 |
+| P2-C-56 | Q-02、G-02 | 已定义，未执行 |
+
+P2-C-01～P2-C-40 的来源与覆盖见 §10、§14、§15、§19；状态同为“已定义，未执行”。
+
+- CAS 发送资格修订：R-04 → P2-C-53、P2-C-54；正文 §8.5；状态：设计关闭，未执行。
+
+**本矩阵只证明设计追溯完整，不证明任何运行能力。**
