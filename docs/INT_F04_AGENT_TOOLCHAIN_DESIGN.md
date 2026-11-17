@@ -1,7 +1,7 @@
-# INT-F04 — Agent 工具链生产接线设计（v2 最终评审稿）
+# INT-F04 — Agent 工具链生产接线设计（v2.1 复审稿）
 
 > 日期：2026-11-17
-> 状态：**v2 设计评审稿，未实施；编码未授权。**
+> 状态：**v2.1 设计复审稿，未实施；编码未授权。**
 > 前置：M5.3-B 已按方案 A 冻结（`0d4b19e`、tag `m5.3-b-frozen`）
 > 范围：生产 UI 的 Agent 工具执行路径接入 B2/B3
 > 不包含：C4、UI Kill 面板、真实 Provider、发布级 Token 审计、修改 B1～B4.4 冻结契约
@@ -17,6 +17,15 @@
 | 5 | Mock Provider 足够作为本阶段 HTTP 接线验收；真实 Provider 不作为门禁 |
 
 以下 D1～D6 修订已纳入本版，v1 的五个待评审问题不再是开放项。
+
+v2.1 只修订四个门禁问题，不重新打开 D1～D6：
+
+1. INT-F04-01 改为异步两阶段验收。
+2. 幂等键改为客户端稳定提供，明确唯一性规范。
+3. approve/deny 的进行中重复请求与并发竞争语义。
+4. Agent Run 持久化状态与正常/异常退出映射。
+5. 补充执行结果与 Session 清理结果分开记录。
+6. 明确 INT-F04-13 是生产 UI + HTTP + B2/B3 端到端验收。
 
 ## 1. 目标
 
@@ -112,7 +121,7 @@ ProjectExecutionServices
 
 `POST /api/agent-tools/run` 只**创建** Agent Run，不等待完整工具循环完成：
 
-- 生成或复用 `idempotencyKey`；
+- 客户端必须提供稳定的 `idempotencyKey`；服务端不得以“自己生成键”作为幂等保证；
 - 校验 boot/blocked；
 - 创建 Run，返回 `runId`、`status` 与查询地址；
 - 后台推进 AgentRuntime，控制器登记到项目运行注册表；
@@ -132,26 +141,77 @@ ProjectExecutionServices
 - 不返回 token；
 - 严格限定当前项目与 Run。
 
+#### 4.1.1 Agent Run 持久化状态
+
+新增 `agent_tool_runs` 投影表（INT-F04 自己的异步运行索引，不是第二套 B2 状态机；计划迁移 48，不修改迁移 42～47）：
+
+```text
+id                    TEXT PRIMARY KEY
+project_id            TEXT NOT NULL
+agent_run_id          TEXT
+status                TEXT NOT NULL
+result_json           TEXT
+cleanup_json          TEXT
+error                 TEXT
+created_at            INTEGER NOT NULL
+updated_at            INTEGER NOT NULL
+```
+
+状态：
+
+| 状态 | 含义 |
+|---|---|
+| `queued` | Run 已创建，后台尚未开始 AgentRuntime |
+| `running` | AgentRuntime 正在运行 |
+| `waiting_approval` | 已进入 B2 Wait，等待审批 |
+| `done` / `partial` / `failed` | Agent 执行终态 |
+| `denied` | 审批拒绝 |
+| `canceled` | 正常关闭/显式中止 |
+| `expired` | 进程退出时尚未开始或 Wait 过期 |
+| `unknown` | 执行结果无法确定，交 B2/B3 证据对账 |
+| `recovery_required` | 已存在 C3.1 Intent/Receipt 冲突，交 Recovery |
+
+映射规则：
+
+- `agent_tool_run.status` 是查询投影；B2 Wait/Claim 和 C3.1 事务仍是权威来源。
+- `agent_run_id` 在 AgentRuntime 创建 `agent_runs` 后写回。
+- `result_json` 只表示 Agent 执行结果；`cleanup_json` 单独记录 Session 清理结果。
+- Session deferred/failed 不覆盖 `result_json`，Run 成功也不掩盖清理失败。
+
+进程退出：
+
+| 退出时状态 | 处理 |
+|---|---|
+| `queued`，尚无 `agent_run_id`/Claim | 标记 `expired`；不自动重新调度，需用户新建 Run |
+| `running`，无 Handler/Claim 证据 | 按 B4.4 标记 `failed`/`canceled`，不自动重跑 |
+| `waiting_approval` | 按 B4.4 Kill/非 Kill 规则处理 Wait |
+| Handler 已执行/Claim 已建立 | 按 B2/B3/B4.4 证据标记 settled/unknown/recovery_required，永不后台重跑 |
+| 正常关闭 abort | 未开始 → `canceled`；执行中 → `canceled` 或按证据 `unknown` |
+
 ### 4.2 请求幂等
 
-- `POST /api/agent-tools/run` 必须要求或生成 `idempotencyKey`。
-- 同一 key 重复提交返回同一 Run，不创建第二个 Run。
-- 复用既有 `write_requests`（或等价的持久化幂等记录），在同一事务中记录 `agent-tool-run -> {runId}`；不使用纯内存去重。
-- approve/deny 也使用持久化幂等键；重复请求返回既有结果，不重新签发或执行。
+- `POST /api/agent-tools/run`、approve、deny 必须由**客户端提供稳定 `idempotencyKey`**。
+- 服务端可以拒绝缺失键，但不能以“服务端生成键”作为响应丢失后的幂等保证。
+- 同一 key 重复提交返回同一逻辑操作结果；不同参数复用同一 key 拒绝。
+- 复用既有 `write_requests`（或等价的持久化幂等记录），在同一事务中记录 operation 结果；不使用纯内存去重。
 - 客户端断开不会取消 Run；重连通过 runId 查询。
-- HTTP 响应丢失不等于执行失败；重新查询既有 Run/Wait/Claim 结果。
+- HTTP 响应丢失不等于执行失败；客户端用原 `request_id` 重试或通过 runId 查询既有结果。
 
 #### 4.2.1 幂等协议
 
-| 操作 | 键作用域 | 绑定参数 | 重复请求 |
+最终唯一性规范：**`(project_id, request_id)` 唯一**。`operation`、`waitId`、`runId` 和参数 Hash 是同一记录内的绑定内容，不另建第二套唯一索引。
+
+| 操作 | 唯一键 | 绑定内容 | 重复请求 |
 |---|---|---|---|
 | `agent-tool-run` | `project_id + request_id` | `questionHash + role + provider + model + toolBudgetHash + rootHash` | 同参数 → 返回既有 `{runId,status}`；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
-| `agent-tool-approve` | `project_id + waitId + request_id` | `runId + approvalKind + decisionsHash + acceptanceId` | 已结算 → 返回既有结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
-| `agent-tool-deny` | `project_id + waitId + request_id` | `runId + reasonHash` | 已结算 → 返回既有 deny 结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
+| `agent-tool-approve` | `project_id + request_id` | `waitId + runId + approvalKind + decisionsHash + acceptanceId` | 进行中 → 返回操作状态；已结算 → 返回既有结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
+| `agent-tool-deny` | `project_id + request_id` | `waitId + runId + reasonHash` | 进行中 → 返回操作状态；已结算 → 返回既有 deny 结果；参数不同 → 409 `IDEMPOTENCY_CONFLICT` |
 
 规则：
 
 - `write_requests` 的唯一性由 `(project_id, request_id)` 保证；同一 `request_id` 不得用于不同 operation。
+- 若客户端不提供键，接口返回 400 `IDEMPOTENCY_KEY_REQUIRED`；不得悄悄生成一个客户端无法复用的键。
+- 若产品需要允许服务端生成键，必须另定义客户端在响应丢失后如何找回该键；本设计不采用该模式。
 - Run 创建与幂等记录必须在同一数据库事务中提交；事务失败不得留下可复用的 `runId`。
 - approve 的幂等记录必须与 Wait 结算、Approval 签发/Resume、Claim 建立同一事务或同一可恢复边界；不得先返回成功再异步补写。
 - deny 的幂等记录必须与 Wait/Run 结算同事务。
@@ -185,6 +245,23 @@ approve/deny 必须幂等：
 - 已结算返回既有结果；
 - 冲突请求返回明确状态码/错误码。
 
+#### 4.3.1 进行中重复请求
+
+| 第一次操作状态 | 相同 request_id 再次请求 |
+|---|---|
+| 尚未开始 | 创建并执行一次 |
+| 正在执行 | 返回进行中状态（202 `OPERATION_IN_PROGRESS`），不重复签发/Resume/Claim/Handler |
+| 已结算 | 返回既有结果 |
+| 参数 Hash 不同 | 409 `IDEMPOTENCY_CONFLICT` |
+
+并发竞争：
+
+- approve 与 deny 使用不同 request_id 时，仍以 B2 Wait 状态条件更新为唯一结算依据。
+- 只有一个操作可以成功结算 Wait；另一个返回 `RESUME_ALREADY_RESOLVED` 或对应状态冲突。
+- Wait 不得同时进入 approved 与 denied。
+- 不得因 HTTP 并发产生第二次 Handler 执行。
+- approve 进行中时，deny 不得抢先产生新的 Approval；deny 也应通过 Wait 条件更新竞争。
+
 ### 4.4 Wait 过期、Kill、Boot
 
 | 场景 | 返回 |
@@ -193,6 +270,9 @@ approve/deny 必须幂等：
 | Kill blocked | 409 `PROJECT_EXECUTION_BLOCKED` |
 | Boot failed | 503 `PROJECT_BOOT_RECOVERY_FAILED` |
 | Wait 已被其他请求结算 | 409 `RESUME_ALREADY_RESOLVED` |
+| 相同幂等键仍在执行 | 202 `OPERATION_IN_PROGRESS` |
+| 缺少幂等键 | 400 `IDEMPOTENCY_KEY_REQUIRED` |
+| 同键不同参数 | 409 `IDEMPOTENCY_CONFLICT` |
 | 跨项目/伪造身份 Wait | 403/404，不能泄露其他项目状态 |
 
 ### 4.5 身份与项目信任
@@ -300,6 +380,22 @@ runId + modelCallId
 - Kill/Boot 失败时 Session 保持既有 blocked/deferred 语义，不为 Run 收尾破例。
 - 关闭失败保留 `failed` 任务与审计，不标记 Run 成功来掩盖 Session 失败。
 
+### 6.2 执行结果与清理结果分离
+
+`GET /api/agent-tools/run` 返回两个独立结果：
+
+```json
+{
+  "execution": { "status": "done", "result": { "...": "..." } },
+  "cleanup": { "status": "deferred", "sessions": ["..."] }
+}
+```
+
+- Agent 执行成功、Session deferred → execution 仍为成功，cleanup 显示 deferred。
+- Agent 执行成功、Session failed → execution 不被改写，但响应包含 cleanup 失败。
+- Agent 执行失败 → 不因 cleanup 成功而改成成功。
+- cleanup 状态来自 `session_cleanup_tasks` 与 `SessionLifecycleService`，不另建生命周期。
+
 ## 7. 生产 UI 接入
 
 已确认：
@@ -331,7 +427,7 @@ runId + modelCallId
 
 | ID | 场景 | 期望 |
 |---|---|---|
-| INT-F04-01 | 生产路由启动 Agent 工具循环 | 创建真实 Wait，返回 waitId |
+| INT-F04-01 | 生产路由异步启动 Agent 工具循环 | POST 立即返回 runId/初始状态/查询地址；后台到 Wait 后 GET Run 返回 waitId/proposalId/Wait 状态 |
 | INT-F04-02 | 审批绑定 Wait | Approval 绑定 wait/run/call/generation；无明文 token 响应 |
 | INT-F04-03 | Resume + Claim | 进入 claimed；Handler 只执行一次 |
 | INT-F04-04 | B3 Handler + ResultVerifier | Apply/Verify 证据通过 |
@@ -343,17 +439,17 @@ runId + modelCallId
 | INT-F04-10 | Session 清理 | Agent Session 纳入同一 lifecycle |
 | INT-F04-11 | 同一服务实例 | 路由复用项目服务集，不产生第二套审批账本 |
 | INT-F04-12 | Save Agent 路径（INT-F04.2） | 独立 Save Approval + B3 Save Handler |
-| INT-F04-13 | 真实 HTTP 测试 | 无绕过 B2/B3 |
+| INT-F04-13 | 生产 UI + HTTP + B2/B3 端到端验收 | UI 真实调用新路径，无绕过 B2/B3，不是路由单元测试 |
 | INT-F04-14 | 同项目并发获取服务集 | 只有一个项目服务集；创建失败不缓存半初始化实例 |
 | INT-F04-15 | 跨项目服务隔离 | DB、Approval、Session、Run 不串用 |
-| INT-F04-16 | Run POST 重复提交 | 同键同参返回同一 Run；参数不同 409 `IDEMPOTENCY_CONFLICT` |
+| INT-F04-16 | Run POST 幂等 | 缺键 400；同键同参返回同一 Run；同键不同参 409；进行中返回 202 |
 | INT-F04-17 | HTTP 客户端断开 | 不丢执行状态，不重复执行 |
 | INT-F04-18 | Handler 已执行但响应丢失 | 从 Claim/事务/Receipt/ResultVerifier 恢复；不重新执行；证据不全不得成功 |
-| INT-F04-19 | Approval 签发与 Resume 故障窗口 | 复用 B2 原子性与幂等 |
+| INT-F04-19 | Approval/Resume 故障窗口与并发 | 同键进行中不重复；approve/deny 竞争只有一方结算；复用 B2 原子性 |
 | INT-F04-20 | Claim 后 Kill、Approval 消费前 | Handler 不执行 |
 | INT-F04-21 | Handler 执行中 Kill | 不破坏 C3.1 事务与 Recovery |
 | INT-F04-22 | ResultVerifier incomplete | 不返回成功，不进入 Save |
-| INT-F04-23 | Session deferred | 由 SessionLifecycle 保留并重试，不因 Run 结束提前关闭 |
+| INT-F04-23 | Session deferred 与结果分离 | 由 SessionLifecycle 保留并重试；execution 与 cleanup 分开返回 |
 | INT-F04-24 | Apply Approval 驱动 Save | 拒绝 |
 | INT-F04-25 | HTTP 路由绕过 B3 Handler | 架构测试拒绝 |
 | INT-F04-26 | 未授权项目/伪造身份访问 Wait | 拒绝，不泄露其他项目 |
