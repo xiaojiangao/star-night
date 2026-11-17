@@ -304,6 +304,20 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(intF042.includes(s), `INT-F04.2 报告缺少「${s}」`);
   }
+  const intF042Freeze = read('docs/INT_F04_2_FREEZE.md');
+  for (const s of [
+    'PASS', '54b3f02', '3/3', '617/617', '迁移 49',
+    'saveWithApproval', 'INT-F04.3', 'C4',
+  ]) {
+    assert.ok(intF042Freeze.includes(s), `INT-F04.2 冻结文档缺少「${s}」`);
+  }
+  const intF043 = read('docs/INT_F04_3_REPORT.md');
+  for (const s of [
+    'INT-F04.3', 'Agent 编辑', 'Apply', 'Verify', 'Save',
+    '3/3', '620/620', 'MockToolProvider', 'C4',
+  ]) {
+    assert.ok(intF043.includes(s), `INT-F04.3 报告缺少「${s}」`);
+  }
   const b3freeze = read('docs/M5_3_B_B3_FREEZE.md');
   for (const s of ['PASS', 'B3-09', '不包含', 'B4', '555/555']) {
     assert.ok(b3freeze.includes(s), `B3 冻结文档缺少「${s}」`);

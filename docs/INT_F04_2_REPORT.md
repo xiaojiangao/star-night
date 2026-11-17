@@ -1,7 +1,7 @@
 # INT-F04.2 — Agent Save 工具链实施报告（待阶段验收）
 
 > 日期：2026-11-17
-> 状态：**INT-F04.2 实现完成，提交阶段验收；INT-F04.3 未启动。**
+> 状态：**PASS — INT-F04.2 阶段验收通过并冻结（见 `INT_F04_2_FREEZE.md`）；INT-F04.3 未启动。**
 > 设计基线：INT-F04 v2.1（`dd75eb4`）
 > 阶段前置：INT-F04.1 PASS（`docs/INT_F04_1_FREEZE.md`）
 > 范围：独立 Save Wait/Approval、Save Resume/Claim、B3 Save Handler、C3.1 `saveWithApproval`、ResultVerifier、关联与幂等

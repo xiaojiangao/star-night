@@ -6,6 +6,7 @@ import {
 
 import DockingDialog from './DockingDialog';
 import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
+import AgentEditPanel from './AgentEditPanel';
 import WorkspaceEditor, { type EditorViewState } from './WorkspaceEditor';
 import EvolutionDialog from './EvolutionDialog';
 import TodoDialog from './TodoDialog';
@@ -235,7 +236,7 @@ export default function App() {
   const [backupHint, setBackupHint] = useState('');
   const [editorModes, setEditorModes] = useState<Record<string, boolean>>({});
   const [editorStates, setEditorStates] = useState<Record<string, EditorViewState>>({});
-  const [aiView, setAiView] = useState<'chat' | 'edit'>('chat');
+  const [aiView, setAiView] = useState<'chat' | 'edit' | 'agent'>('chat');
   const [editInstruction, setEditInstruction] = useState('');
   const [editProposal, setEditProposal] = useState<EditProposalView | null>(null);
   const [editTransaction, setEditTransaction] = useState<any>(null);
@@ -2691,7 +2692,7 @@ export default function App() {
             </div>
           </main>
 
-          <aside className={`chat-panel${aiView === 'edit' && activeEditor ? ' edit-view' : ''}`}>
+          <aside className={`chat-panel${(aiView === 'edit' || aiView === 'agent') && activeEditor ? ' edit-view' : ''}`}>
             <header className="chat-head">
               <div className="chat-title">
                 <span className="ai-avatar"><Icon name="logo" /></span>
@@ -2711,13 +2712,23 @@ export default function App() {
                   <Icon name="chevron-down" className="chev" />
                 </button>
                 {activeEditor && (
-                  <button
-                    className={`btn-ghost sm ${aiView === 'edit' ? 'active' : ''}`}
-                    type="button"
-                    onClick={() => setAiView((prev) => (prev === 'edit' ? 'chat' : 'edit'))}
-                  >
-                    修改
-                  </button>
+                  <>
+                    <button
+                      className={`btn-ghost sm ${aiView === 'edit' ? 'active' : ''}`}
+                      type="button"
+                      onClick={() => setAiView((prev) => (prev === 'edit' ? 'chat' : 'edit'))}
+                    >
+                      修改
+                    </button>
+                    <button
+                      className={`btn-ghost sm ${aiView === 'agent' ? 'active' : ''}`}
+                      type="button"
+                      title="通过 Agent 工具链 Apply / Verify / Save，两次独立授权"
+                      onClick={() => setAiView((prev) => (prev === 'agent' ? 'chat' : 'agent'))}
+                    >
+                      Agent 编辑
+                    </button>
+                  </>
                 )}
                 <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
                 <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
@@ -2740,6 +2751,17 @@ export default function App() {
               )}
             </div>
 
+            {aiView === 'agent' && activeEditor && (
+              <AgentEditPanel
+                root={root}
+                file={activeTab!}
+                provider={provider}
+                profileId={profileId}
+                model={model}
+                onSaved={() => { if (activeTab) void loadEditor(activeTab, true); }}
+                onBack={() => setAiView('chat')}
+              />
+            )}
             {aiView === 'edit' && activeEditor && (
               <EditReviewPanel
                 file={activeTab}
