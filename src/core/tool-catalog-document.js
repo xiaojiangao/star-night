@@ -241,9 +241,13 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
     audit: 'runtime',
     inputSchema: objectSchema({
       transactionId: { type: 'string' },
+      acceptanceId: { type: 'string' },
+      proposalHash: { type: 'string' },
+      workingHash: { type: 'string' },
     }, ['transactionId']),
     outputSchema: objectSchema({
       transactionId: { type: 'string' },
+      status: { type: 'string', enum: ['verified', 'verification_failed', 'verification_incomplete'] },
       ok: { type: 'boolean' },
       verificationRecordId: { type: 'string' },
       checks: arraySchema(objectSchema({
@@ -252,7 +256,27 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
         detail: { type: 'string' },
       }, ['name', 'ok'])),
       evidenceRefs: stringArray(),
-    }, ['transactionId', 'ok', 'verificationRecordId', 'checks', 'evidenceRefs']),
+      evidence: objectSchema({
+        transactionId: { type: 'string' },
+        proposalId: { type: 'string' },
+        documentId: { type: 'string' },
+        reason: { type: 'string' },
+        verificationStatus: { type: 'string' },
+        basis: objectSchema({
+          baseVersionId: { type: 'string' },
+          baseContentHash: { type: 'string' },
+          workingContentHash: { type: 'string' },
+          baseIdentityHash: { type: 'string' },
+        }, ['baseVersionId', 'baseContentHash', 'workingContentHash']),
+        applyReceipt: objectSchema({
+          toolCallId: { type: 'string' },
+          status: { type: 'string' },
+        }, []),
+        backup: objectSchema({
+          status: { type: 'string' },
+        }, ['status']),
+      }, ['transactionId', 'proposalId', 'documentId', 'basis', 'applyReceipt', 'backup']),
+    }, ['transactionId', 'status', 'ok', 'verificationRecordId', 'checks', 'evidenceRefs']),
   }),
 
   'document.save': writeDefinition({

@@ -93,6 +93,7 @@
     "test:b2-acceptance": "node --no-warnings --test tests/b2-acceptance.test.mjs",
     "test:b2-crash": "node --no-warnings --test tests/b2-crash-e16.test.mjs",
     "test:b3-apply": "node --no-warnings --test tests/b3-apply.test.mjs",
+    "test:b3-verify": "node --no-warnings --test tests/b3-verify.test.mjs",
     "test:approval": "node --no-warnings --test tests/approval-service.test.mjs tests/approval-transaction.test.mjs",
     "test:c2-schema": "node --no-warnings --test tests/c2-schema.test.mjs",
     "test:apply-intent": "node --no-warnings --test tests/apply-intent.test.mjs",

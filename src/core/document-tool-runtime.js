@@ -31,6 +31,7 @@ const REGISTERED_DOCUMENT_TOOLS = Object.freeze([
 ]);
 
 const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit']);
+const VERIFY_DOCUMENT_TOOLS = Object.freeze(['document.verify_edit']);
 
 export function createDocumentToolRuntime({
   db,
@@ -89,14 +90,14 @@ export function createDocumentToolRuntime({
     registry.register(READ_ONLY_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
   const documentTools = enableWriteTools
-    ? [...REGISTERED_DOCUMENT_TOOLS, ...WRITE_DOCUMENT_TOOLS]
+    ? [...REGISTERED_DOCUMENT_TOOLS, ...WRITE_DOCUMENT_TOOLS, ...VERIFY_DOCUMENT_TOOLS]
     : [...REGISTERED_DOCUMENT_TOOLS];
   for (const name of documentTools) {
     registry.register(DOCUMENT_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...WRITE_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...WRITE_DOCUMENT_TOOLS, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES];
 
   const runtime = new ToolRuntime({
@@ -114,7 +115,7 @@ export function createDocumentToolRuntime({
         'project.metadata',
         'document.read',
         'document.propose',
-        ...(enableWriteTools ? ['document.apply'] : []),
+        ...(enableWriteTools ? ['document.apply', 'document.verify'] : []),
       ],
       scopes: [{ type: 'project', id: projectId }],
     },

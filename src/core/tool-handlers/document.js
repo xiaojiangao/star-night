@@ -152,6 +152,126 @@ export function createDocumentHandlers({
       };
     };
 
+    handlers['document.verify_edit'] = async (args, context) => {
+      const row = editService.db.prepare(
+        'SELECT * FROM edit_transactions WHERE id = ?',
+      ).get(args.transactionId);
+      if (!row) {
+        throw handlerError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
+      }
+      const proposal = editService.getProposal(row.proposal_id);
+      const acceptance = reviewAcceptanceService?.getCurrent(row.proposal_id) ?? null;
+      const evidence = {
+        transactionId: row.id,
+        proposalId: row.proposal_id,
+        documentId: row.document_id,
+        basis: {
+          baseVersionId: row.base_version_id,
+          baseContentHash: row.base_content_hash,
+          workingContentHash: row.working_content_hash,
+          ...(row.base_identity_hash ? { baseIdentityHash: row.base_identity_hash } : {}),
+        },
+        applyReceipt: {
+          ...(row.apply_tool_call_id ? { toolCallId: row.apply_tool_call_id } : {}),
+          ...(row.apply_tool_call_id
+            ? { status: editService.db.prepare('SELECT status FROM tool_calls WHERE id = ?')
+              .get(row.apply_tool_call_id)?.status ?? 'missing' }
+            : {}),
+        },
+        backup: { status: 'not_applicable_until_save' },
+      };
+      const failed = (reason, checks = []) => ({
+        content: {
+          transactionId: row.id,
+          status: 'verification_failed',
+          ok: false,
+          verificationRecordId: '',
+          checks,
+          evidenceRefs: [`transaction:${row.id}`, `proposal:${row.proposal_id}`],
+          evidence: { ...evidence, reason },
+        },
+        sourceRef: `transaction:${row.id}`,
+        taint: [],
+      });
+      const incomplete = (reason, checks = []) => ({
+        content: {
+          transactionId: row.id,
+          status: 'verification_incomplete',
+          ok: false,
+          verificationRecordId: '',
+          checks,
+          evidenceRefs: [`transaction:${row.id}`, `proposal:${row.proposal_id}`],
+          evidence: { ...evidence, reason },
+        },
+        sourceRef: `transaction:${row.id}`,
+        taint: [],
+      });
+      if (args.proposalHash && args.proposalHash !== proposal.proposalHash) {
+        return failed('PROPOSAL_HASH_MISMATCH');
+      }
+      if (args.acceptanceId && acceptance?.id !== args.acceptanceId) {
+        return failed('ACCEPTANCE_MISMATCH');
+      }
+      if (!acceptance) return incomplete('ACCEPTANCE_MISSING');
+      if (args.workingHash && args.workingHash !== row.working_content_hash) {
+        return failed('WORKING_HASH_MISMATCH');
+      }
+      if (row.base_version_id !== proposal.baseVersionId
+        || row.base_content_hash !== proposal.baseContentHash) {
+        return failed('TRANSACTION_VERSION_MISMATCH');
+      }
+      if (!row.apply_tool_call_id) return incomplete('APPLY_RECEIPT_MISSING');
+      if (evidence.applyReceipt.status !== 'succeeded') {
+        return evidence.applyReceipt.status === 'failed'
+          ? failed('APPLY_RECEIPT_FAILED')
+          : incomplete('APPLY_RECEIPT_INCOMPLETE');
+      }
+      if (!row.base_identity_hash) return incomplete('FILE_IDENTITY_MISSING');
+      if (!row.working_snapshot_path) return incomplete('WORKING_SNAPSHOT_MISSING');
+      let verified;
+      try {
+        verified = editService.verify(args.transactionId, {
+          verifiedBy: context?.identity ?? 'verifier',
+        });
+      } catch (error) {
+        const code = error?.code ?? 'VERIFY_ERROR';
+        const confirmed = ['FILE_IDENTITY_CHANGED', 'EXTERNAL_CHANGE', 'OPERATION_STALE',
+          'OPERATION_MISSING', 'PROPOSAL_TAMPERED'].includes(code);
+        return confirmed ? failed(code) : incomplete(code);
+      }
+      const verification = verified.verification ?? null;
+      const record = editService.db.prepare(
+        'SELECT id FROM edit_verifications WHERE transaction_id = ? ORDER BY created_at DESC LIMIT 1',
+      ).get(args.transactionId);
+      const ok = verified.ok === true
+        || (verification && verification.status === 'verified');
+      const checks = (verification?.checks ?? []).map((check) => ({
+        name: check.check,
+        ok: check.ok === true,
+        detail: check.error ?? '',
+      }));
+      return {
+        content: {
+          transactionId: row.id,
+          status: ok ? 'verified' : 'verification_failed',
+          ok,
+          verificationRecordId: record?.id ?? '',
+          checks,
+          evidenceRefs: [
+            `transaction:${row.id}`,
+            `proposal:${row.proposal_id}`,
+            `tool_call:${row.apply_tool_call_id}`,
+          ],
+          evidence: {
+            ...evidence,
+            ...(verification?.status ? { verificationStatus: verification.status } : {}),
+          },
+        },
+        sourceRef: `transaction:${row.id}`,
+        taint: [],
+      };
+    };
+
     handlers['document.get_proposal'] = async (args) => {
       const proposal = editService.getProposal(args.proposalId);
       const acceptance = reviewAcceptanceService?.getCurrent(args.proposalId) ?? null;
