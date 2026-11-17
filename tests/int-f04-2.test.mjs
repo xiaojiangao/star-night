@@ -266,6 +266,29 @@ test('INT-F04.2：Verify 未通过拒绝 Save；验证后可重新审批', async
     assert.equal(rejected.body.code, 'TRANSACTION_NOT_VERIFIED');
     assert.equal(readFileSync(path.join(root, 'src', 'A.java'), 'utf8'), original);
 
+    const raw = new DatabaseSync(path.join(root, '.startnight', 'startnight.db'));
+    try {
+      const wait = raw.prepare(
+        'SELECT status, approval_id FROM agent_run_waits WHERE id = ?',
+      ).get(waiting.wait.waitId);
+      assert.equal(wait.status, 'pending');
+      assert.equal(wait.approval_id, null);
+      const approvals = raw.prepare(
+        "SELECT COUNT(*) AS count FROM execution_approvals WHERE kind = 'save'",
+      ).get().count;
+      assert.equal(approvals, 0);
+      const claims = raw.prepare(
+        'SELECT COUNT(*) AS count FROM agent_run_executions',
+      ).get().count;
+      assert.equal(claims, 0);
+      const saveCalls = raw.prepare(
+        "SELECT COUNT(*) AS count FROM tool_calls WHERE tool = 'document.save'",
+      ).get().count;
+      assert.equal(saveCalls, 0);
+    } finally {
+      raw.close();
+    }
+
     const verified = await jsonRequest(base, 'POST', '/api/documents/edit-transactions/verify', {
       root,
       transactionId: prepared.transactionId,

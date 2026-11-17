@@ -52,6 +52,7 @@ export class AgentToolService {
     deviceId = null,
     services,
     runnerFactory = null,
+    hooksFactory = null,
     now = () => Date.now(),
     idFactory = () => randomUUID(),
   }) {
@@ -69,6 +70,7 @@ export class AgentToolService {
     this.deviceId = deviceId;
     this.services = services;
     this.runnerFactory = runnerFactory;
+    this.hooksFactory = hooksFactory;
     this.now = now;
     this.idFactory = idFactory;
     this.audit = new AuditLog({ db, projectId });
@@ -432,6 +434,9 @@ export class AgentToolService {
       traceId: wait.runId,
       identity,
       deviceId,
+      toolHooks: this.hooksFactory
+        ? this.hooksFactory({ wait, runId, identity, deviceId })
+        : null,
     });
     const executed = await executeResumedToolCall({
       resumed,

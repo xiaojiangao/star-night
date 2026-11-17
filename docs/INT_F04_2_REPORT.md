@@ -18,7 +18,7 @@
 | B3 Save Handler | `document.save` → `saveWithApproval` |
 | ResultVerifier | 独立核验 Version/Receipt/文件 Hash/文件身份 |
 | 关联 | Run 返回 originRunId / proposalId / transactionId |
-| 测试 | INT-F04.2 2/2 |
+| 测试 | INT-F04.2 3/3 |
 
 ## 2. Save 执行路径
 
@@ -40,8 +40,8 @@ Save 不调用新的文件写入实现；`AgentToolService` 仍不直接调用 `
 ## 3. 测试证据
 
 ```text
-npm run test:int-f04-2   2/2
-npm test                 616/616
+npm run test:int-f04-2   3/3
+npm test                 617/617
 npm run test:docs        21/21
 npm run arch:lint        PASS
 ```
@@ -49,7 +49,8 @@ npm run arch:lint        PASS
 | 验收项 | 证据 |
 |---|---|
 | INT-F04-12 | 真实 Save Wait → 独立 Approval → Handler → Version/Receipt；目标文件更新 |
-| Verify 前置 | 未验证事务 Approve 返回 `TRANSACTION_NOT_VERIFIED`，文件不变；验证后可重新审批成功 |
+| INT-F04.2-SIGKILL | 生产 HTTP Save → Save Intent（`saving`）后真实 SIGKILL；重启后 Run/Operation/Claim=`recovery_required`，`TRANSACTION_SAVING`；无新 Approval/Claim/Handler；Version/Receipt 不增加 |
+| Verify 前置 | 未验证事务 Approve 返回 `TRANSACTION_NOT_VERIFIED`；Wait 保持 pending、无 Approval、无 Claim、无 Save ToolCall、文件不变；验证后可重新审批成功 |
 | Save 独立授权 | Wait approval kind=`save`，与 Apply Approval ID 不同 |
 | 关联保留 | Run 返回 originRunId/proposalId/transactionId；transaction 关联 proposal |
 | 幂等 | 重复 approve 返回既有结果，不第二次写入 |
@@ -60,14 +61,13 @@ npm run arch:lint        PASS
 复用既有证据：
 
 - INT-F04-22 ResultVerifier incomplete：B3-S08/S09。
-- Save 崩溃恢复：C2.3/C3.1 的 `saveWithApproval` SIGKILL 与恢复测试。
+- Save 崩溃恢复：INT-F04.2-SIGKILL 生产路径 + C2.3/C3.1 底层事务证据。
 - C3.1 唯一写入路径：`saveWithApproval` 未修改。
 
 ## 4. 明确未完成
 
 - INT-F04.3 生产 UI Agent 编辑入口未接入。
 - 未提供产品化 Save 审批 UI。
-- 未新增 HTTP 级 Save SIGKILL 专项；复用 C2.3/C3.1 事务层证据。
 - 未启动 C4。
 - 不修改 B1～B4.4、C3.1；迁移 42～48 保持冻结。
 
@@ -87,5 +87,5 @@ npm run arch:lint        PASS
 
 建议阶段评审：
 
-- 若接受 Save 路径证据与 C2.3/C3.1 崩溃恢复复用边界，可签署 INT-F04.2 PASS，并授权 INT-F04.3。
-- 若要求 HTTP 级 Save SIGKILL 专项，应先补测，再签字。
+- Save 路径证据、Verify 前置断言与 HTTP 级 SIGKILL 均已补齐，建议签署 INT-F04.2 PASS，并授权 INT-F04.3。
+- 仍需保持边界：生产 UI Agent 编辑链未上线，INT-F04 整体未完成。

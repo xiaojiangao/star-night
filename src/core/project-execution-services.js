@@ -21,10 +21,12 @@ export class ProjectExecutionServicesRegistry {
     processInstanceId = null,
     identity = 'local-user',
     deviceId = null,
+    agentToolHooksFactory = null,
   } = {}) {
     this.processInstanceId = processInstanceId;
     this.identity = identity;
     this.deviceId = deviceId;
+    this.agentToolHooksFactory = agentToolHooksFactory;
     this.cache = new Map();
   }
 
@@ -163,6 +165,7 @@ export class ProjectExecutionServicesRegistry {
         identity: this.identity,
         deviceId: this.deviceId,
         services,
+        hooksFactory: this.agentToolHooksFactory,
       });
     }
     return services;

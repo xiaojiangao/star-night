@@ -173,12 +173,15 @@ export function createDocumentHandlers({
       if (row.status !== 'verified') {
         throw handlerError('TRANSACTION_NOT_VERIFIED', `事务状态为 ${row.status}，不能保存。`);
       }
+      const toolHooks = context?.toolHooks ?? null;
       const result = editService.saveWithApproval(args.transactionId, {
         approvalId: grant.approvalId,
         token,
         identity: context.identity,
         deviceId: context.deviceId,
         idempotencyKey: args.idempotencyKey ?? null,
+        onIntentCommitted: toolHooks?.onIntentCommitted ?? null,
+        hooks: toolHooks?.save ?? null,
       });
       const transaction = result.transaction;
       const saved = result.save ?? null;

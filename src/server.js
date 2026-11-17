@@ -4310,6 +4310,7 @@ export function startServer({
   processInstanceId = null,
   singleInstanceOwned = false,
   agentToolProviderFactory = null,
+  agentToolHooksFactory = null,
 } = {}) {
   if (processInstanceId && !singleInstanceOwned) {
     const error = new Error('启动服务器前必须已取得单实例所有权。');
@@ -4323,6 +4324,7 @@ export function startServer({
     processInstanceId,
     identity: hostIdentity.identity,
     deviceId: hostIdentity.deviceId,
+    agentToolHooksFactory,
   });
   if (processInstanceId) {
     projects = createProjectStore({ processInstanceId, singleInstanceOwned });

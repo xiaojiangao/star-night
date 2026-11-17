@@ -237,6 +237,7 @@ export class ToolRuntime {
       approvalToken: null,
       toolVersion: null,
       waitId: null,
+      toolHooks: null,
       ...this.contextDefaults,
       ...overrides,
     };
@@ -850,6 +851,9 @@ export class ToolRuntime {
     if (context.waitId != null && typeof context.waitId !== 'string') {
       return { ok: false, message: 'waitId 必须是字符串或 null。' };
     }
+    if (context.toolHooks != null && !isPlainObject(context.toolHooks)) {
+      return { ok: false, message: 'toolHooks 必须是对象或 null。' };
+    }
     let approvalGrant = null;
     if (context.approvalGrant != null) {
       approvalGrant = validateApprovalGrant(context.approvalGrant);
@@ -876,6 +880,7 @@ export class ToolRuntime {
         approvalToken: context.approvalToken ?? null,
         toolVersion: context.toolVersion ?? null,
         waitId: context.waitId ?? null,
+        toolHooks: context.toolHooks ?? null,
       }),
     };
   }
