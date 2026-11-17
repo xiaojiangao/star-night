@@ -339,10 +339,10 @@ test('PRD 与 TECH_DESIGN 覆盖可编辑工作区设计', () => {
   ]) {
     assert.ok(postIntF04.includes(s), `INT-F04 后续计划缺少「${s}」`);
   }
-  const providerGate = read('docs/REAL_PROVIDER_GATE_DESIGN.md');
+  const providerGate = read('docs/REAL_PROVIDER_GATE_DESIGN_v1.md');
   for (const s of [
     '真实 Provider', 'ModelRouter', 'ToolAdapter', 'Approval', 'Token',
-    'PG-16', '未冻结', '不写代码',
+    'PG-20', '未冻结', '不写代码', 'Ollama', 'DeepSeek', '≥95%', '零容忍',
   ]) {
     assert.ok(providerGate.includes(s), `真实 Provider 门禁设计缺少「${s}」`);
   }
