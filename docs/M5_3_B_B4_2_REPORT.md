@@ -97,8 +97,15 @@ npm test
 
 ## 7. 待评审问题
 
-1. Claim 先提交但 Approval 尚未消费时，Kill 撤销 Approval 并阻止 Handler 是否符合 B4-15“已进入 executing 不被强制中断”的边界解释。
+1. ~~Claim 先提交但 Approval 尚未消费时，Kill 撤销 Approval 并阻止 Handler 是否符合 B4-15“已进入 executing 不被强制中断”的边界解释。~~
+   - 阶段评审已确认，正式边界见 `docs/M5_3_B_B4_2_CLAIM_BOUNDARY.md`。
 2. Wait/Run 取消是否应在 B4.2 补入，还是按当前计划留到 B4.3/B4.4 的清理与恢复阶段。
 3. `AgentRunApprovalService` 目前通过 Wait 的 generation 透传签发；是否需要额外的宿主 API 层参数校验。
+
+## 8. 阶段评审后的正式边界
+
+Execution Claim 不构成 Approval 的预留或不可撤销承诺；Approval 消费仍是独立授权边界。完整表述冻结在 `docs/M5_3_B_B4_2_CLAIM_BOUNDARY.md`。
+
+该解释不修改 B2/B3 冻结契约。未来若要求 Claim 成功后保证 Handler 执行，必须单独评审 Approval 预留语义，不能在 B4.3 顺手修改。
 
 建议阶段评审通过后再进入 B4.3。
