@@ -20,7 +20,7 @@
 | 生产组合根 | ExecutionControl + SessionLifecycle + Wait 统一注入 |
 | 宿主路由 | GET 状态、POST kill/unblock/retry-boot |
 | 健康检查 | 不取得所有权、不打开项目数据库 |
-| 测试 | `B4.4` 11/11；全量 601/601 |
+| 测试 | `B4.4` 12/12；全量 602/602 |
 
 ## 2. 启动恢复
 
@@ -50,6 +50,15 @@
 
 Handler 不重跑；不复制 B2/B3 分类器，直接调用既有 `AgentRunExecutionService` 证据分类。
 
+### 3.1 启动原因必须区分
+
+| 启动恢复原因 | approved Wait | 关联 Run |
+|---|---|---|
+| Kill 中断后的恢复 | `canceled` | `canceled` |
+| 非 Kill 进程异常退出 | `expired` | 按非 Kill 退出规则处理（通常 `failed`） |
+
+“approved Wait 会 expired”只适用于非 Kill 进程退出，不能写成所有启动恢复的统一规则。
+
 ## 4. 单实例与健康检查
 
 - `openProject` 在打开数据库、迁移、恢复之前检查所有权。
@@ -75,8 +84,8 @@ Handler 不重跑；不复制 B2/B3 分类器，直接调用既有 `AgentRunExec
 ## 6. 测试证据
 
 ```text
-npm run test:b4-startup   11/11
-npm test                 601/601
+npm run test:b4-startup   12/12
+npm test                 602/602
 npm run test:docs         21/21
 npm run arch:lint         PASS
 ```
@@ -108,6 +117,7 @@ npm run arch:lint         PASS
 | B4.4-19 | E16-09 不可恢复 schema 启动失败关闭 |
 | B4.4-20 | B4.4-20 approved Wait 与 Run 一起 canceled |
 | B4.4-21 | B4.4-10 旧 `/api/kill` 不改变项目级 generation/blocked |
+| M5.3-B-INT-01 | 生产 Review rejected 触发 Session 清理；手动保存被 Kill 门禁拒绝 |
 
 说明：E16-03/04/05/06/07 已按 B4.4 启动恢复语义调整断言：残留 approved Wait 会 expired；旧 Claim 在启动时直接分类，而不是等下一次 prepare 探针。
 

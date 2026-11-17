@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -367,6 +374,14 @@ test('B4.4-10：宿主项目级 Kill/Unblock 路由与状态查询', async () =>
     assert.equal(initial.body.control.blocked, false);
     assert.equal(initial.body.boot.status, 'ok');
 
+    const opened = await jsonRequest(base, 'POST', '/api/documents/open', {
+      root,
+      file: 'src/A.java',
+      mode: 'edit',
+    });
+    assert.equal(opened.status, 200);
+    const original = readFileSync(path.join(root, 'src', 'A.java'), 'utf8');
+
     const killed = await jsonRequest(base, 'POST', '/api/execution-control/kill', {
       root,
       reason: 'route test',
@@ -376,6 +391,16 @@ test('B4.4-10：宿主项目级 Kill/Unblock 路由与状态查询', async () =>
     assert.equal(killed.body.blocked, true);
     assert.equal(killed.body.completion.completed, true);
     assert.equal(killed.body.control.blocked, true);
+
+    const manualSave = await jsonRequest(base, 'POST', '/api/documents/save', {
+      root,
+      sessionId: opened.body.session.sessionId,
+      content: 'class Blocked {}\n',
+      expectedVersionId: opened.body.session.baseVersionId,
+    });
+    assert.equal(manualSave.status, 409);
+    assert.equal(manualSave.body.code, 'PROJECT_EXECUTION_BLOCKED');
+    assert.equal(readFileSync(path.join(root, 'src', 'A.java'), 'utf8'), original);
 
     const unblocked = await jsonRequest(base, 'POST', '/api/execution-control/unblock', {
       root,
@@ -392,6 +417,63 @@ test('B4.4-10：宿主项目级 Kill/Unblock 路由与状态查询', async () =>
     assert.equal(afterLegacy.body.control.blocked, false);
     assert.equal(afterLegacy.body.control.generation, unblocked.body.control.generation);
   } finally {
+    await info.shutdown();
+  }
+});
+
+test('M5.3-B-INT-01：生产 Review 终态触发 Session 清理', async () => {
+  const root = setupRoot();
+  const info = await startServer({
+    port: 0,
+    root,
+    watch: false,
+    processInstanceId: 'proc-prod-review',
+    singleInstanceOwned: true,
+  });
+  const base = `http://127.0.0.1:${info.port}`;
+  let raw = null;
+  try {
+    const opened = await jsonRequest(base, 'POST', '/api/documents/open', {
+      root,
+      file: 'src/A.java',
+      mode: 'edit',
+    });
+    assert.equal(opened.status, 200);
+    const proposal = await jsonRequest(base, 'POST', '/api/documents/proposals', {
+      root,
+      sessionId: opened.body.session.sessionId,
+      rationale: 'integration reject',
+      operations: [{
+        op: 'replace_text',
+        start: 0,
+        end: 7,
+        before: 'class A',
+        after: 'class B',
+      }],
+    });
+    assert.equal(proposal.status, 200);
+    const reviewed = await jsonRequest(base, 'POST', '/api/documents/proposals/review', {
+      root,
+      proposalId: proposal.body.proposal.proposalId,
+      decisions: [{
+        operationId: proposal.body.proposal.operations[0].id,
+        decision: 'reject',
+      }],
+    });
+    assert.equal(reviewed.status, 200);
+    assert.equal(reviewed.body.proposal.status, 'rejected');
+
+    raw = new DatabaseSync(path.join(root, '.startnight', 'startnight.db'));
+    const session = raw.prepare(
+      'SELECT closed_at FROM document_sessions WHERE id = ?',
+    ).get(opened.body.session.sessionId);
+    assert.ok(session.closed_at > 0);
+    const task = raw.prepare(
+      'SELECT status FROM session_cleanup_tasks WHERE session_id = ?',
+    ).get(opened.body.session.sessionId);
+    assert.equal(task.status, 'closed');
+  } finally {
+    if (raw) raw.close();
     await info.shutdown();
   }
 });

@@ -3217,17 +3217,13 @@ async function handleProposalReview(url, req, res, context) {
   const project = projects.acquire(root);
   try {
     const outcome = await project.writes.interactive(() => runInTransaction(project.db, () => {
-      const edit = editServiceFor(root, project);
+      const { edit, reviews } = protectedEditServiceFor(root, project);
       const proposal = edit.review(body.proposalId, {
         decisions: body.decisions || [],
         // C1: reviewer identity comes from the trusted host, never the body.
         reviewer: context.hostIdentity.identity,
       });
-      const reviewAcceptance = createReviewAcceptanceService({
-        db: project.db,
-        projectId: project.projectId,
-        editService: edit,
-      }).capture({
+      const reviewAcceptance = reviews.capture({
         proposalId: body.proposalId,
         reviewerIdentity: context.hostIdentity.identity,
         deviceId: context.hostIdentity.deviceId,
@@ -3325,6 +3321,13 @@ async function handleEditVerify(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
+    try {
+      protectedEditServiceFor(root, project).executionControl.assertExecutionAllowed({
+        action: 'document.verify',
+      });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
     const result = await project.writes.interactive(
       () => editServiceFor(root, project).verify(body.transactionId, { verifiedBy: body.verifiedBy || 'verifier' }),
     );
@@ -3449,6 +3452,15 @@ async function handleDocumentSave(url, req, res) {
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
+    // Manual editor saves are host writes, but they must still stop when the
+    // project is Kill-blocked or its boot recovery failed.
+    try {
+      protectedEditServiceFor(root, project).executionControl.assertExecutionAllowed({
+        action: 'document.manual-save',
+      });
+    } catch (error) {
+      throw asControlHttpError(error);
+    }
     const result = await project.writes.interactive(
       () => documentServiceFor(root, project).save({
         sessionId: body.sessionId,

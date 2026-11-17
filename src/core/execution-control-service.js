@@ -148,14 +148,20 @@ export class ExecutionControlService {
              boot_recovery_failures
       FROM project_execution_controls WHERE project_id = ?
     `).get(this.projectId);
+    let failures = [];
+    if (row?.boot_recovery_failures) {
+      try {
+        failures = JSON.parse(row.boot_recovery_failures);
+      } catch {
+        failures = [{ code: 'BOOT_FAILURES_INVALID', message: 'Boot 失败记录不可解析。' }];
+      }
+    }
     return {
       status: row?.boot_recovery_status ?? 'idle',
       startedAt: row?.boot_recovery_started_at ?? null,
       finishedAt: row?.boot_recovery_finished_at ?? null,
       processInstanceId: row?.boot_recovery_process_id ?? null,
-      failures: row?.boot_recovery_failures
-        ? JSON.parse(row.boot_recovery_failures)
-        : [],
+      failures,
     };
   }
 

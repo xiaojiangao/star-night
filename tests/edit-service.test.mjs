@@ -316,7 +316,13 @@ test('edit proposal API completes create/review/apply/verify/save', async () => 
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-edit-api-'));
   roots.push(root);
   writeFileSync(path.join(root, 'api.txt'), 'alpha\n');
-  const started = await startServer({ port: 0, root, watch: false });
+  const started = await startServer({
+    port: 0,
+    root,
+    watch: false,
+    processInstanceId: 'proc-edit-api',
+    singleInstanceOwned: true,
+  });
   const base = `http://127.0.0.1:${started.port}`;
   try {
     const openedRes = await fetch(`${base}/api/documents/open`, {
