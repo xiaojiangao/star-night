@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from 'node:fs';
 import path from 'node:path';
 
 export class ContractError extends Error {
@@ -484,20 +492,353 @@ export function providerOptionsAllowed(options = {}) {
   return Object.keys(options).length === 0;
 }
 
-export function recordCase(id, result, meta = {}) {
-  const runDir = process.env.P2_RUN_DIR;
-  if (!runDir) return;
-  mkdirSync(runDir, { recursive: true });
-  appendFileSync(path.join(runDir, 'cases.jsonl'), `${JSON.stringify({
-    id,
-    result,
-    run_id: process.env.P2_RUN_ID ?? null,
-    design_version: 'v2.3.3/e4f1559',
-    test_commit: process.env.P2_TEST_COMMIT ?? '3861675+working-tree',
-    environment: 'WSL Ubuntu Node v26.7.0; unshare -n; env -i',
+const RECORDED_CASE_IDS = new Set();
+let cachedPreflight = null;
+
+const RESERVED_RECORD_KEYS = new Set([
+  'case_id', 'run_id', 'run_purpose', 'formal_acceptance',
+  'design_version', 'design_sha256', 'test_commit',
+  'environment', 'observed_test_outcome', 'recording_status',
+  'result', 'verification_status', 'actual',
+  'timestamp', 'executor',
+]);
+
+const ALLOWED_META_KEYS = new Set([
+  'name', 'verification_level', 'claim_scope',
+  'preconditions', 'steps', 'expected', 'limitations',
+  'mock_state_model', 'mock_transaction_model',
+  'failure_class', 'evidence_paths', 'reviewer', 'review_status',
+]);
+
+const LEVELS = new Set(['static', 'mock']);
+const SCOPES = new Set(['design_contract', 'mock_behavior']);
+const VERIFICATION_STATUSES = new Set(['VERIFIED', 'NOT_VERIFIED', 'DEFERRED']);
+const REVIEW_STATUSES = new Set(['PENDING', 'ACCEPTED', 'REJECTED']);
+const FAILURE_CLASSES = new Set([
+  '契约缺陷', '测试缺陷', '环境限制', '配置错误', '未执行', '待调查', 'none',
+]);
+
+let ioHooks = null;
+
+export function setIoHooksForTests(hooks) {
+  ioHooks = hooks;
+}
+
+export function resetIoHooks() {
+  ioHooks = null;
+}
+
+function ioOpen(...args) {
+  return (ioHooks?.openSync ?? openSync)(...args);
+}
+
+function ioWrite(...args) {
+  return (ioHooks?.writeSync ?? writeSync)(...args);
+}
+
+function ioFsync(...args) {
+  return (ioHooks?.fsyncSync ?? fsyncSync)(...args);
+}
+
+function ioClose(...args) {
+  return (ioHooks?.closeSync ?? closeSync)(...args);
+}
+
+function ioAppend(...args) {
+  return (ioHooks?.appendFileSync ?? appendFileSync)(...args);
+}
+
+export function resetPreflightCache() {
+  cachedPreflight = null;
+  RECORDED_CASE_IDS.clear();
+}
+
+export function loadPreflight() {
+  if (cachedPreflight) return cachedPreflight;
+  const file = process.env.P2_PREFLIGHT;
+  if (!file) fail('P2_PREFLIGHT_MISSING', 'P2_PREFLIGHT must point to preflight.json');
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    fail('P2_PREFLIGHT_INVALID', `cannot read preflight: ${error.message}`);
+  }
+  for (const key of [
+    'run_id', 'run_purpose', 'formal_acceptance', 'test_commit',
+    'design_version', 'design_sha256', 'test_files_manifest_sha256',
+    'evidence_dir', 'environment', 'executor',
+  ]) {
+    if (parsed[key] === undefined || parsed[key] === null || parsed[key] === '') {
+      fail('P2_PREFLIGHT_INVALID', `preflight missing ${key}`);
+    }
+  }
+  cachedPreflight = parsed;
+  return parsed;
+}
+
+export function validateRecord(record) {
+  const required = [
+    'case_id', 'run_id', 'run_purpose', 'formal_acceptance',
+    'design_version', 'design_sha256', 'test_commit', 'test_files_manifest_sha256',
+    'environment', 'preconditions', 'steps', 'expected', 'actual',
+    'observed_test_outcome', 'recording_status',
+    'result', 'verification_status', 'verification_level', 'claim_scope',
+    'limitations', 'mock_state_model', 'mock_transaction_model',
+    'failure_class', 'evidence_paths', 'timestamp',
+    'executor', 'reviewer', 'review_status',
+  ];
+  for (const key of required) {
+    if (key === 'reviewer' && record[key] === null) continue;
+    if (record[key] === undefined || record[key] === null || record[key] === '') {
+      fail('EVIDENCE_FIELD_MISSING', `missing evidence field: ${key}`);
+    }
+  }
+  if (!LEVELS.has(record.verification_level)) fail('EVIDENCE_ENUM_INVALID', 'invalid verification_level');
+  if (!SCOPES.has(record.claim_scope)) fail('EVIDENCE_ENUM_INVALID', 'invalid claim_scope');
+  if (!VERIFICATION_STATUSES.has(record.verification_status)) fail('EVIDENCE_ENUM_INVALID', 'invalid verification_status');
+  if (!REVIEW_STATUSES.has(record.review_status)) fail('EVIDENCE_ENUM_INVALID', 'invalid review_status');
+  if (!FAILURE_CLASSES.has(record.failure_class)) fail('EVIDENCE_ENUM_INVALID', 'invalid failure_class');
+  if (!['PASS', 'FAIL'].includes(record.observed_test_outcome)) fail('EVIDENCE_ENUM_INVALID', 'invalid observed_test_outcome');
+  if (record.recording_status !== 'PENDING') fail('EVIDENCE_ENUM_INVALID', 'case recording_status must be PENDING');
+  if (!['PASS', 'FAIL', 'BLOCKED'].includes(record.result)) fail('EVIDENCE_ENUM_INVALID', 'invalid result');
+  if (record.observed_test_outcome === 'PASS' && record.result === 'FAIL') {
+    fail('EVIDENCE_RESULT_MISMATCH', 'observed PASS cannot be result FAIL');
+  }
+  if (record.result === 'PASS' && record.verification_status !== 'VERIFIED') {
+    fail('EVIDENCE_RESULT_MISMATCH', 'PASS requires VERIFIED');
+  }
+  if (record.observed_test_outcome === 'FAIL' && record.result === 'PASS') {
+    fail('EVIDENCE_RESULT_MISMATCH', 'observed FAIL cannot be result PASS');
+  }
+  if (['G1_DRYRUN', 'G1_SUPPLEMENT'].includes(record.run_purpose)
+    && (record.result !== 'BLOCKED' || record.verification_status !== 'NOT_VERIFIED')) {
+    fail('EVIDENCE_RESULT_MISMATCH', 'G1 dry-run/supplement must be BLOCKED/NOT_VERIFIED');
+  }
+  if (record.reviewer && record.reviewer === record.executor) {
+    fail('EVIDENCE_REVIEWER_CONFLICT', 'executor and reviewer must differ');
+  }
+  if (!Array.isArray(record.evidence_paths) || record.evidence_paths.length === 0) {
+    fail('EVIDENCE_FIELD_MISSING', 'evidence_paths must be a non-empty array');
+  }
+  return true;
+}
+
+export function validateReceipt(receipt) {
+  const required = [
+    'kind', 'case_id', 'run_id', 'run_purpose', 'test_commit',
+    'test_files_manifest_sha256', 'recording_status', 'persisted_at',
+    'evidence_paths',
+  ];
+  for (const key of required) {
+    if (receipt[key] === undefined || receipt[key] === null || receipt[key] === '') {
+      fail('EVIDENCE_FIELD_MISSING', `missing receipt field: ${key}`);
+    }
+  }
+  if (receipt.kind !== 'recording_receipt') fail('EVIDENCE_RECEIPT_INVALID', 'invalid receipt kind');
+  if (receipt.recording_status !== 'PASS') fail('EVIDENCE_RECEIPT_INVALID', 'receipt must be PASS');
+  if (!Array.isArray(receipt.evidence_paths) || receipt.evidence_paths.length === 0) {
+    fail('EVIDENCE_FIELD_MISSING', 'receipt evidence_paths must be a non-empty array');
+  }
+  return true;
+}
+
+function classifyFailure(error, stage) {
+  const code = error?.code ?? '';
+  if (code === 'ENOSPC' || code === 'EROFS') return '环境限制';
+  if (code === 'EACCES' || code === 'EPERM') return '配置错误';
+  if (code === 'EBADF' || code === 'EINVAL') return '测试缺陷';
+  if (stage === 'receipt_write' || stage === 'case_write') return '测试缺陷';
+  return '待调查';
+}
+
+function writeRecordingError(preflight, caseId, stage, error) {
+  const record = {
+    kind: 'recording_error',
+    case_id: caseId,
+    run_id: preflight.run_id,
+    run_purpose: preflight.run_purpose,
+    test_commit: preflight.test_commit,
+    test_files_manifest_sha256: preflight.test_files_manifest_sha256,
+    recording_attempt: 'FAILED',
+    failure_class: classifyFailure(error, stage),
+    failure_stage: stage,
+    failure_reason: String(error?.message ?? error),
+    error: String(error?.stack ?? error),
     timestamp: new Date().toISOString(),
-    ...meta,
-  })}\n`);
+  };
+  try {
+    const file = path.join(preflight.evidence_dir, 'recording-errors.jsonl');
+    const fd = ioOpen(file, 'a');
+    try {
+      ioWrite(fd, `${JSON.stringify(record)}\n`);
+      ioFsync(fd);
+    } finally {
+      ioClose(fd);
+    }
+  } catch {
+    // Diagnostic sink may fail; the batch still fails via the thrown error.
+  }
+  return record;
+}
+
+export function recordCase(caseId, outcome = {}, meta = {}) {
+  const preflight = loadPreflight();
+  if (!caseId) fail('EVIDENCE_FIELD_MISSING', 'case_id is required');
+  if (RECORDED_CASE_IDS.has(caseId)) fail('EVIDENCE_DUPLICATE_CASE', `duplicate case_id: ${caseId}`);
+  if (!outcome || !['PASS', 'FAIL'].includes(outcome.status)) {
+    fail('EVIDENCE_ENUM_INVALID', 'outcome.status must be PASS or FAIL');
+  }
+  for (const key of Object.keys(meta)) {
+    if (RESERVED_RECORD_KEYS.has(key)) fail('EVIDENCE_RESERVED_OVERRIDE', `meta cannot override ${key}`);
+    if (!ALLOWED_META_KEYS.has(key)) fail('EVIDENCE_META_UNKNOWN', `unknown meta field: ${key}`);
+  }
+  for (const key of [
+    'name', 'verification_level', 'claim_scope',
+    'preconditions', 'steps', 'expected', 'limitations',
+    'mock_state_model', 'mock_transaction_model',
+  ]) {
+    if (meta[key] === undefined || meta[key] === null || meta[key] === '') {
+      fail('EVIDENCE_FIELD_MISSING', `missing meta field: ${key}`);
+    }
+  }
+
+  const observed = outcome.status;
+  const actual = outcome.actual ?? {
+    test_outcome: observed,
+    error: outcome.error
+      ? { code: outcome.error.code ?? null, message: String(outcome.error.message ?? outcome.error) }
+      : null,
+  };
+  const reviewer = meta.reviewer ?? null;
+  if (!reviewer && meta.review_status && meta.review_status !== 'PENDING') {
+    fail('EVIDENCE_REVIEW_STATUS_INVALID', 'review_status requires reviewer');
+  }
+  const result = preflight.formal_acceptance
+    ? (observed === 'PASS' ? 'PASS' : 'FAIL')
+    : 'BLOCKED';
+  const verificationStatus = preflight.formal_acceptance
+    ? (observed === 'PASS' ? 'VERIFIED' : 'NOT_VERIFIED')
+    : 'NOT_VERIFIED';
+
+  const record = {
+    case_id: caseId,
+    run_id: preflight.run_id,
+    run_purpose: preflight.run_purpose,
+    formal_acceptance: preflight.formal_acceptance,
+    design_version: preflight.design_version,
+    design_sha256: preflight.design_sha256,
+    test_commit: preflight.test_commit,
+    test_files_manifest_sha256: preflight.test_files_manifest_sha256,
+    environment: preflight.environment,
+    preconditions: meta.preconditions,
+    steps: meta.steps,
+    expected: meta.expected,
+    actual,
+    observed_test_outcome: observed,
+    recording_status: 'PENDING',
+    result,
+    verification_status: verificationStatus,
+    verification_level: meta.verification_level,
+    claim_scope: meta.claim_scope,
+    limitations: meta.limitations,
+    mock_state_model: meta.mock_state_model,
+    mock_transaction_model: meta.mock_transaction_model,
+    failure_class: observed === 'PASS' ? 'none' : (meta.failure_class ?? '测试缺陷'),
+    evidence_paths: meta.evidence_paths ?? ['cases.jsonl', 'recording-receipts.jsonl'],
+    timestamp: new Date().toISOString(),
+    executor: preflight.executor,
+    reviewer,
+    review_status: reviewer ? (meta.review_status ?? 'PENDING') : 'PENDING',
+  };
+  const receipt = {
+    kind: 'recording_receipt',
+    case_id: caseId,
+    run_id: preflight.run_id,
+    run_purpose: preflight.run_purpose,
+    formal_acceptance: preflight.formal_acceptance,
+    test_commit: preflight.test_commit,
+    test_files_manifest_sha256: preflight.test_files_manifest_sha256,
+    recording_status: 'PASS',
+    persisted_at: new Date().toISOString(),
+    evidence_paths: ['cases.jsonl', 'recording-receipts.jsonl'],
+  };
+
+  validateRecord(record);
+  validateReceipt(receipt);
+
+  const evidenceDir = preflight.evidence_dir;
+  const casesFile = path.join(evidenceDir, 'cases.jsonl');
+  const receiptsFile = path.join(evidenceDir, 'recording-receipts.jsonl');
+  const caseLine = `${JSON.stringify(record)}\n`;
+  const receiptLine = `${JSON.stringify(receipt)}\n`;
+  let fd;
+  let currentStage = 'mkdir';
+  try {
+    mkdirSync(evidenceDir, { recursive: true });
+    currentStage = 'open';
+    fd = ioOpen(casesFile, 'a');
+    currentStage = 'case_write';
+    ioWrite(fd, caseLine);
+    currentStage = 'case_fsync';
+    ioFsync(fd);
+    ioClose(fd);
+    fd = undefined;
+
+    currentStage = 'receipt_open';
+    fd = ioOpen(receiptsFile, 'a');
+    currentStage = 'receipt_write';
+    ioWrite(fd, receiptLine);
+    currentStage = 'receipt_fsync';
+    ioFsync(fd);
+    ioClose(fd);
+    fd = undefined;
+  } catch (error) {
+    writeRecordingError(preflight, caseId, currentStage, error);
+    fail('EVIDENCE_WRITE_FAILED', `cannot write evidence at ${currentStage}: ${error.message}`);
+  } finally {
+    if (fd !== undefined) {
+      try {
+        ioClose(fd);
+      } catch {
+        // Closing a failed descriptor must not hide the original write error.
+      }
+    }
+  }
+
+  RECORDED_CASE_IDS.add(caseId);
+  return record;
+}
+
+export async function runRecordedCase(caseId, meta, fn) {
+  let outcome;
+  try {
+    await fn();
+    outcome = {
+      status: 'PASS',
+      actual: { test_outcome: 'PASS', error: null },
+    };
+  } catch (error) {
+    outcome = {
+      status: 'FAIL',
+      actual: {
+        test_outcome: 'FAIL',
+        error: { code: error?.code ?? null, message: error?.message ?? String(error) },
+      },
+      error,
+    };
+  }
+
+  try {
+    recordCase(caseId, outcome, meta);
+  } catch (recordingError) {
+    if (outcome.status === 'FAIL') {
+      recordingError.message = `test failed and evidence recording failed: ${recordingError.message}`;
+      recordingError.cause = outcome.error;
+    }
+    throw recordingError;
+  }
+
+  if (outcome.status === 'FAIL') throw outcome.error;
 }
 
 export function readText(relativePath) {

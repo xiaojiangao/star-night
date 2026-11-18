@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { caseMetadata } from './case-metadata.mjs';
 import {
   CircuitBreaker,
   TurnState,
@@ -18,7 +19,7 @@ import {
   payloadHash,
   providerOptionsAllowed,
   readText,
-  recordCase,
+  runRecordedCase,
   redact,
   retryPlan,
   schemaSnapshot,
@@ -31,25 +32,15 @@ import {
 
 const design = readText('docs/P2_PROVIDER_CONTRACT_DESIGN.md');
 
-async function runCase(id, meta, fn) {
-  try {
-    await fn();
-    recordCase(id, 'PASS', meta);
-  } catch (error) {
-    recordCase(id, 'FAIL', {
-      ...meta,
-      failure: { code: error?.code ?? null, message: error?.message ?? String(error) },
-    });
-    throw error;
-  }
-}
-
 function t(id, name, level, scope, fn, limitations = undefined) {
-  test(`${id} ${name}`, async () => runCase(id, {
+  const base = caseMetadata[id];
+  if (!base) throw new Error(`missing evidence metadata for ${id}`);
+  test(`${id} ${name}`, async () => runRecordedCase(id, {
+    ...base,
     name,
     verification_level: level,
     claim_scope: scope,
-    ...(limitations ? { limitations } : {}),
+    limitations: limitations ?? base.limitations,
   }, fn));
 }
 

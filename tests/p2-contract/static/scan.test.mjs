@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { caseMetadata } from '../case-metadata.mjs';
 import {
   duplicateReport,
   readText,
-  recordCase,
+  runRecordedCase,
 } from '../harness.mjs';
 
 const design = readText('docs/P2_PROVIDER_CONTRACT_DESIGN.md');
@@ -19,21 +20,11 @@ function allFiles(dir) {
   });
 }
 
-async function runCase(id, meta, fn) {
-  try {
-    await fn();
-    recordCase(id, 'PASS', meta);
-  } catch (error) {
-    recordCase(id, 'FAIL', {
-      ...meta,
-      failure: { code: error?.code ?? null, message: error?.message ?? String(error) },
-    });
-    throw error;
-  }
-}
-
 function t(id, name, fn) {
-  test(`${id} ${name}`, async () => runCase(id, {
+  const base = caseMetadata[id];
+  if (!base) throw new Error(`missing evidence metadata for ${id}`);
+  test(`${id} ${name}`, async () => runRecordedCase(id, {
+    ...base,
     name,
     verification_level: 'static',
     claim_scope: 'design_contract',
