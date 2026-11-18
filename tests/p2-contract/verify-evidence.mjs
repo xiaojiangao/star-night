@@ -60,10 +60,12 @@ function identityOf(record) {
   };
 }
 
+const SUPPORTED_PURPOSES = new Set(['G1_SUPPLEMENT', 'G2_JCS_SELFTEST', 'G2_DRYRUN', 'G3_DRYRUN', 'G4_DRYRUN']);
+
 function sameIdentity(record, preflight) {
   return record.run_id === preflight.run_id
-    && record.run_purpose === 'G1_SUPPLEMENT'
-    && record.formal_acceptance === false
+    && record.run_purpose === preflight.run_purpose
+    && record.formal_acceptance === preflight.formal_acceptance
     && record.test_commit === preflight.test_commit
     && record.test_files_manifest_sha256 === preflight.test_files_manifest_sha256;
 }
@@ -114,17 +116,45 @@ export function verifyEvidence(evidenceDir) {
 
   if (batchExecution.execution_status !== 'SUCCESS') errors.push('batch-execution execution_status is not SUCCESS');
   if (batchExecution.batch_result_written !== true) errors.push('batch-execution batch_result_written is not true');
-  if (preflight.run_purpose !== 'G1_SUPPLEMENT') errors.push('preflight.run_purpose is not G1_SUPPLEMENT');
+  if (!SUPPORTED_PURPOSES.has(preflight.run_purpose)) {
+    errors.push(`preflight.run_purpose is not supported: ${preflight.run_purpose}`);
+  }
   if (preflight.formal_acceptance !== false) errors.push('preflight.formal_acceptance is not false');
   if (batchResult.execution_status !== 'SUCCESS') errors.push('batch-result execution_status is not SUCCESS');
   if (!sameIdentity(batchResult, preflight)) errors.push('batch-result identity mismatch');
+
+  const isBlockedPurpose = preflight.run_purpose === 'G1_SUPPLEMENT'
+    || preflight.run_purpose === 'G2_DRYRUN'
+    || preflight.run_purpose === 'G3_DRYRUN'
+    || preflight.run_purpose === 'G4_DRYRUN';
+  const isSelfTestPurpose = preflight.run_purpose === 'G2_JCS_SELFTEST';
 
   const caseIds = new Set();
   for (const record of cases) {
     if (!sameIdentity(record, preflight)) errors.push(`${record.case_id}: identity mismatch`);
     if (record.recording_status !== 'PENDING') errors.push(`${record.case_id}: recording_status is not PENDING`);
-    if (record.result !== 'BLOCKED') errors.push(`${record.case_id}: result is not BLOCKED`);
-    if (record.verification_status !== 'NOT_VERIFIED') errors.push(`${record.case_id}: verification_status is not NOT_VERIFIED`);
+    if (isBlockedPurpose) {
+      if (record.result !== 'BLOCKED') errors.push(`${record.case_id}: result is not BLOCKED`);
+      if (record.verification_status !== 'NOT_VERIFIED') {
+        errors.push(`${record.case_id}: verification_status is not NOT_VERIFIED`);
+      }
+    }
+    if (isSelfTestPurpose) {
+      if (record.claim_scope !== 'test_only_jcs_implementation') {
+        errors.push(`${record.case_id}: claim_scope is not test_only_jcs_implementation`);
+      }
+      if (/^P2-C-\d+$/.test(record.case_id)) {
+        errors.push(`${record.case_id}: G2 JCS self-test must not reuse a P2-C case id`);
+      }
+      if (record.observed_test_outcome === 'PASS'
+        && (record.result !== 'PASS' || record.verification_status !== 'VERIFIED')) {
+        errors.push(`${record.case_id}: observed PASS is not recorded as PASS/VERIFIED`);
+      }
+      if (record.observed_test_outcome === 'FAIL'
+        && (record.result !== 'FAIL' || record.verification_status !== 'NOT_VERIFIED')) {
+        errors.push(`${record.case_id}: observed FAIL is not recorded as FAIL/NOT_VERIFIED`);
+      }
+    }
     if (caseIds.has(record.case_id)) errors.push(`${record.case_id}: duplicate case`);
     caseIds.add(record.case_id);
   }
@@ -156,12 +186,24 @@ export function verifyEvidence(evidenceDir) {
     errors.push('batch-result manifest_end_sha256 mismatch');
   }
 
-  if (environment.isolation_status !== 'verified') errors.push('isolation_status is not verified');
-  if (environment.env_clean_status !== 'verified') errors.push('env_clean_status is not verified');
-  if (!environment.isolation_evidence?.host_netns) errors.push('host netns evidence missing');
-  if (environment.test_process?.netns_differs !== true) errors.push('test process netns does not differ');
-  if (!environment.test_process?.netns_link) errors.push('test process netns link missing');
-  if (!environment.test_process?.env_keys_sha256) errors.push('test process env keys hash missing');
+  if (preflight.run_purpose === 'G1_SUPPLEMENT') {
+    if (environment.isolation_status !== 'verified') errors.push('isolation_status is not verified');
+    if (environment.env_clean_status !== 'verified') errors.push('env_clean_status is not verified');
+    if (!environment.isolation_evidence?.host_netns) errors.push('host netns evidence missing');
+    if (environment.test_process?.netns_differs !== true) errors.push('test process netns does not differ');
+    if (!environment.test_process?.netns_link) errors.push('test process netns link missing');
+    if (!environment.test_process?.env_keys_sha256) errors.push('test process env keys hash missing');
+  } else {
+    if (environment.isolation_status !== 'not_required') {
+      errors.push('G2 JCS evidence must declare isolation_status=not_required');
+    }
+    if (environment.env_clean_status !== 'not_required') {
+      errors.push('G2 JCS evidence must declare env_clean_status=not_required');
+    }
+    if (!environment.platform || !environment.node) {
+      errors.push('G2 JCS environment evidence must record platform and node');
+    }
+  }
 
   return {
     status: errors.length ? 'INVALID' : 'VALID',

@@ -52,7 +52,10 @@ export function createPreflight({
   hostNetnsLink = null,
 } = {}) {
   if (!evidenceDir) throw new Error('evidenceDir is required');
-  if (!['G1_DRYRUN', 'G1_RECORDER_SELFTEST', 'G1_SUPPLEMENT', 'G5_FORMAL'].includes(purpose)) {
+  if (![
+    'G1_DRYRUN', 'G1_RECORDER_SELFTEST', 'G1_SUPPLEMENT',
+    'G2_JCS_SELFTEST', 'G2_DRYRUN', 'G3_DRYRUN', 'G4_DRYRUN', 'G5_FORMAL',
+  ].includes(purpose)) {
     throw new Error(`unsupported run purpose: ${purpose}`);
   }
 

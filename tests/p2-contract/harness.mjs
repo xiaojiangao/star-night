@@ -23,20 +23,207 @@ export function fail(code, message, details) {
   throw new ContractError(code, message, details);
 }
 
+function isPlainJsonObject(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function assertNoLoneSurrogate(text, label) {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) {
+        fail('JCS_LONE_SURROGATE', `${label} contains a lone high surrogate`);
+      }
+      index += 1;
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      fail('JCS_LONE_SURROGATE', `${label} contains a lone low surrogate`);
+    }
+  }
+}
+
+function escapeJcsString(text, label) {
+  assertNoLoneSurrogate(text, label);
+  let escaped = '"';
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      escaped += text[index] + text[index + 1];
+      index += 1;
+      continue;
+    }
+    switch (code) {
+      case 0x22: escaped += '\\"'; break;
+      case 0x5C: escaped += '\\\\'; break;
+      case 0x08: escaped += '\\b'; break;
+      case 0x09: escaped += '\\t'; break;
+      case 0x0A: escaped += '\\n'; break;
+      case 0x0C: escaped += '\\f'; break;
+      case 0x0D: escaped += '\\r'; break;
+      default:
+        escaped += code < 0x20
+          ? `\\u${code.toString(16).padStart(4, '0')}`
+          : text[index];
+    }
+  }
+  return `${escaped}"`;
+}
+
+function canonicalize(value, pathLabel, stack) {
+  if (value === null) return 'null';
+  const type = typeof value;
+  if (type === 'string') return escapeJcsString(value, pathLabel);
+  if (type === 'boolean') return value ? 'true' : 'false';
+  if (type === 'number') {
+    if (!Number.isFinite(value)) {
+      fail('JCS_NON_FINITE', `${pathLabel} must be a finite number`);
+    }
+    return JSON.stringify(value);
+  }
+  if (type !== 'object') {
+    fail('JCS_UNSUPPORTED_TYPE', `${pathLabel} has unsupported type ${type}`);
+  }
+  if (stack.has(value)) fail('JCS_CYCLE', `${pathLabel} contains a cycle`);
+  stack.add(value);
+  try {
+    if (Array.isArray(value)) {
+      if (Object.getOwnPropertySymbols(value).length > 0) {
+        fail('JCS_UNSUPPORTED_TYPE', `${pathLabel} has symbol properties`);
+      }
+      const length = value.length;
+      const descriptors = Object.getOwnPropertyDescriptors(value);
+      const allowed = new Set(['length']);
+      for (let index = 0; index < length; index += 1) allowed.add(String(index));
+      for (const name of Object.getOwnPropertyNames(value)) {
+        if (!allowed.has(name)) {
+          fail('JCS_UNSUPPORTED_TYPE', `${pathLabel} has unsupported array property ${name}`);
+        }
+        const descriptor = descriptors[name];
+        if (name === 'length') {
+          if (!descriptor || !('value' in descriptor)) {
+            fail('JCS_UNSUPPORTED_TYPE', `${pathLabel}.length must be a data property`);
+          }
+          continue;
+        }
+        if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) {
+          fail('JCS_UNSUPPORTED_TYPE', `${pathLabel}[${name}] must be an enumerable data property`);
+        }
+      }
+      const items = [];
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = descriptors[String(index)];
+        if (!descriptor) {
+          fail('JCS_UNSUPPORTED_TYPE', `${pathLabel}[${index}] is a sparse array hole`);
+        }
+        items.push(canonicalize(descriptor.value, `${pathLabel}[${index}]`, stack));
+      }
+      return `[${items.join(',')}]`;
+    }
+    if (!isPlainJsonObject(value)) {
+      fail('JCS_UNSUPPORTED_TYPE', `${pathLabel} is not a plain JSON object`);
+    }
+    if (Object.getOwnPropertySymbols(value).length > 0) {
+      fail('JCS_UNSUPPORTED_TYPE', `${pathLabel} has symbol properties`);
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const keys = Object.getOwnPropertyNames(value);
+    for (const key of keys) {
+      const descriptor = descriptors[key];
+      if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) {
+        fail('JCS_UNSUPPORTED_TYPE', `${pathLabel}.${key} must be an enumerable data property`);
+      }
+    }
+    keys.sort();
+    const members = keys.map((key) => {
+      assertNoLoneSurrogate(key, `${pathLabel} key`);
+      return `${escapeJcsString(key, `${pathLabel} key`)}:${canonicalize(descriptors[key].value, `${pathLabel}.${key}`, stack)}`;
+    });
+    return `{${members.join(',')}}`;
+  } finally {
+    stack.delete(value);
+  }
+}
+
 export function canonicalJson(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  return canonicalize(value, 'value', new Set());
+}
+
+export function jcsDigest(value) {
+  return `sha256-jcs-v1:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
+}
+
+function assertSafePayloadNumbers(value, label, seen = new Set()) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) fail('JCS_NON_FINITE', `${label} must be a finite number`);
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      fail('TOOL_CALL_PAYLOAD_INVALID', `${label} exceeds the IEEE-754 safe integer range; encode it as a string`);
+    }
+    return;
+  }
+  if (value === null || typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = descriptors[String(index)];
+      if (descriptor && 'value' in descriptor) {
+        assertSafePayloadNumbers(descriptor.value, `${label}[${index}]`, seen);
+      }
+    }
+    return;
+  }
+  if (isPlainJsonObject(value)) {
+    for (const key of Object.getOwnPropertyNames(value)) {
+      const descriptor = descriptors[key];
+      if (descriptor && 'value' in descriptor) {
+        assertSafePayloadNumbers(descriptor.value, `${label}.${key}`, seen);
+      }
+    }
+  }
 }
 
 export function payloadHash(toolName, args, schemaVersion) {
-  const body = canonicalJson({
+  if (typeof toolName !== 'string' || toolName.length === 0) {
+    fail('TOOL_CALL_PAYLOAD_INVALID', 'tool_name must be a non-empty string');
+  }
+  if (typeof schemaVersion !== 'string' || schemaVersion.length === 0) {
+    fail('TOOL_CALL_PAYLOAD_INVALID', 'tool_schema_version must be a non-empty string');
+  }
+  if (typeof args === 'string') {
+    fail('TOOL_CALL_ARGUMENTS', 'arguments must be a JSON object, not a JSON string');
+  }
+  if (!isPlainJsonObject(args)) {
+    fail('TOOL_CALL_ARGUMENTS', 'arguments must be a JSON object');
+  }
+  assertSafePayloadNumbers(args, 'arguments');
+  return jcsDigest({
     tool_name: toolName,
     arguments: args,
     tool_schema_version: schemaVersion,
   });
-  return `sha256-jcs-v1:${createHash('sha256').update(body).digest('hex')}`;
+}
+
+export function historicalHashDecision(record) {
+  const algorithm = record?.payload_hash_algorithm ?? null;
+  if (algorithm !== 'sha256-jcs-v1'
+    || typeof record.payload_hash !== 'string'
+    || !record.payload_hash.startsWith('sha256-jcs-v1:')) {
+    return {
+      action: 'reject',
+      code: 'TOOL_CALL_HASH_ALGORITHM_UNSUPPORTED',
+      algorithm,
+      recomputed: false,
+    };
+  }
+  return {
+    action: 'compare',
+    algorithm,
+    payload_hash: record.payload_hash,
+    recomputed: false,
+  };
 }
 
 function hasLoneSurrogate(value) {
@@ -277,6 +464,7 @@ export class CircuitBreaker {
     this.cooldownUntil = 0;
     this.probe = null;
     this.key = null;
+    this.settledRequests = new Set();
   }
 
   recordSuccess(now = Date.now(), generation = this.generation) {
@@ -326,6 +514,9 @@ export class CircuitBreaker {
 
   completeProbe(token, success, now = Date.now()) {
     if (!this.probe || this.probe.token !== token) return { applied: false };
+    if (now >= this.probe.expiresAt) {
+      return { applied: false, reason: 'probe_expired' };
+    }
     const generation = this.probe.generation;
     this.probe = null;
     if (success) return this.recordSuccess(now, generation);
@@ -337,6 +528,67 @@ export class CircuitBreaker {
     this.probe = null;
     this.open(now);
     return true;
+  }
+
+  settleRequest({
+    requestId,
+    outcome,
+    now = Date.now(),
+    generation = this.generation,
+    errorClass = null,
+  } = {}) {
+    if (typeof requestId !== 'string' || requestId.length === 0) {
+      return { applied: false, reason: 'invalid_request' };
+    }
+    if (!['success', 'failure'].includes(outcome)) {
+      return { applied: false, reason: 'invalid_outcome' };
+    }
+    if (this.settledRequests.has(requestId)) {
+      return { applied: false, reason: 'already_settled' };
+    }
+    if (generation !== this.generation) {
+      return { applied: false, reason: 'generation_mismatch' };
+    }
+    this.settledRequests.add(requestId);
+    if (outcome === 'success') {
+      this.recordSuccess(now, generation);
+      return { applied: true, settled: true, counted: false, state: this.state };
+    }
+    if (NON_COUNTING_ERROR_CLASSES.has(errorClass)) {
+      return { applied: true, settled: true, counted: false, state: this.state };
+    }
+    this.recordFailure(now, generation);
+    return { applied: true, settled: true, counted: true, state: this.state };
+  }
+}
+
+const NON_COUNTING_ERROR_CLASSES = new Set(['auth', 'parameter', 'parameters', 'protocol']);
+
+export class CircuitBreakerRegistry {
+  constructor(options = {}) {
+    this.options = { ...options };
+    this.breakers = new Map();
+  }
+
+  static key({ provider, endpoint, protocol } = {}) {
+    for (const [name, value] of [
+      ['provider', provider],
+      ['endpoint', endpoint],
+      ['protocol', protocol],
+    ]) {
+      if (typeof value !== 'string' || value.length === 0) {
+        fail('CIRCUIT_KEY_INVALID', `${name} must be a non-empty string`);
+      }
+    }
+    return JSON.stringify([provider, endpoint, protocol]);
+  }
+
+  get(parts) {
+    const key = CircuitBreakerRegistry.key(parts);
+    if (!this.breakers.has(key)) {
+      this.breakers.set(key, new CircuitBreaker(this.options));
+    }
+    return this.breakers.get(key);
   }
 }
 
@@ -377,6 +629,386 @@ export class TurnState {
     if (this.state === 'requested' || this.state === 'response_received') return { action: 'unknown' };
     if (this.state === 'response_persisted') return { action: 'continue_response' };
     return { action: 'p1' };
+  }
+}
+
+const TURN_RECORD_TRANSITIONS = new Map([
+  ['prepared', new Set(['requested'])],
+  ['requested', new Set(['unknown'])],
+  ['unknown', new Set()],
+]);
+
+export class MockWorker {
+  constructor(id) {
+    this.id = id;
+    this.sendCalls = 0;
+    this.claimCalls = 0;
+    this.handlerCalls = 0;
+    this.usedRequestId = null;
+    this.usedTurnId = null;
+  }
+
+  send(store, grant, identity) {
+    const decision = store.consumeSend(grant, this, identity);
+    if (!decision.allowed) return { sent: false, reason: decision.reason };
+    this.sendCalls += 1;
+    this.usedRequestId = identity.requestId;
+    this.usedTurnId = identity.turnId;
+    return {
+      sent: true,
+      requestId: identity.requestId,
+      turnId: identity.turnId,
+    };
+  }
+
+  claim(store, grant, identity) {
+    const decision = store.validateGrant(grant, this, identity);
+    if (!decision.allowed) return { claimed: false, reason: decision.reason };
+    this.claimCalls += 1;
+    return { claimed: true };
+  }
+
+  handle(store, grant, identity) {
+    const decision = store.validateGrant(grant, this, identity);
+    if (!decision.allowed) return { handled: false, reason: decision.reason };
+    this.handlerCalls += 1;
+    return { handled: true };
+  }
+}
+
+export class MockTurnRecordStore {
+  #grants;
+
+  constructor(initial) {
+    this.record = { ...initial };
+    this.writes = [];
+    this.#grants = new WeakMap();
+  }
+
+  read() {
+    return { ...this.record };
+  }
+
+  compareAndSet({ expectedVersion, expectedState, nextState, worker, identity }) {
+    if (expectedVersion !== this.record.version) {
+      return { won: false, reason: 'version_mismatch', grant: null };
+    }
+    if (expectedState !== this.record.state) {
+      return { won: false, reason: 'state_mismatch', grant: null };
+    }
+    if (identity
+      && (identity.requestId !== this.record.requestId
+        || identity.turnId !== this.record.turnId)) {
+      return { won: false, reason: 'identity_mismatch', grant: null };
+    }
+    const allowed = TURN_RECORD_TRANSITIONS.get(this.record.state);
+    if (!allowed || !allowed.has(nextState)) {
+      return { won: false, reason: 'invalid_transition', grant: null };
+    }
+    if (nextState === 'requested' && (!worker || typeof worker.id !== 'string')) {
+      return { won: false, reason: 'worker_required', grant: null };
+    }
+    const version = this.record.version + 1;
+    this.record = {
+      ...this.record,
+      state: nextState,
+      version,
+      lastWorker: worker?.id ?? null,
+    };
+    this.writes.push({ version, state: nextState, worker: worker?.id ?? null });
+    const grant = nextState === 'requested'
+      ? Object.freeze({ granted: true, recordId: this.record.recordId, version })
+      : null;
+    if (grant) {
+      this.#grants.set(grant, {
+        worker,
+        recordId: this.record.recordId,
+        requestId: this.record.requestId,
+        turnId: this.record.turnId,
+        version,
+        sendRemaining: 1,
+      });
+    }
+    return { won: true, record: { ...this.record }, grant };
+  }
+
+  consumeSend(grant, worker, identity) {
+    const decision = this.#validateGrant(grant, worker, identity);
+    if (!decision.allowed) return decision;
+    const metadata = this.#grants.get(grant);
+    if (metadata.sendRemaining < 1) {
+      return { allowed: false, reason: 'grant_consumed' };
+    }
+    metadata.sendRemaining -= 1;
+    return { allowed: true };
+  }
+
+  validateGrant(grant, worker, identity) {
+    return this.#validateGrant(grant, worker, identity);
+  }
+
+  #validateGrant(grant, worker, identity) {
+    if (grant === null || typeof grant !== 'object') {
+      return { allowed: false, reason: 'grant_not_issued' };
+    }
+    const metadata = this.#grants.get(grant);
+    if (!metadata) return { allowed: false, reason: 'grant_not_issued' };
+    if (metadata.worker !== worker) {
+      return { allowed: false, reason: 'grant_worker_mismatch' };
+    }
+    if (!identity
+      || identity.requestId !== metadata.requestId
+      || identity.turnId !== metadata.turnId) {
+      return { allowed: false, reason: 'grant_identity_mismatch' };
+    }
+    if (this.record.recordId !== metadata.recordId
+      || this.record.state !== 'requested'
+      || this.record.version !== metadata.version) {
+      return { allowed: false, reason: 'grant_record_invalid' };
+    }
+    return { allowed: true };
+  }
+
+  markUnknown({ expectedVersion, worker }) {
+    return this.compareAndSet({
+      expectedVersion,
+      expectedState: 'requested',
+      nextState: 'unknown',
+      worker,
+      identity: {
+        requestId: this.record.requestId,
+        turnId: this.record.turnId,
+      },
+    });
+  }
+}
+
+export function recoveryDecision(record) {
+  if (record?.state === 'prepared') return { action: 'can_cas', retry: false };
+  if (record?.state === 'requested') {
+    return { action: 'unknown', reason: 'requested_without_send_proof', retry: false };
+  }
+  if (record?.state === 'unknown') {
+    return { action: 'unknown', reason: 'safe_stop', retry: false };
+  }
+  return { action: 'stop', retry: false };
+}
+
+function receiptFingerprint(receipts) {
+  return JSON.stringify(
+    receipts
+      .map(({ receiptId, toolCallId }) => [receiptId, toolCallId])
+      .sort((left, right) => {
+        const leftKey = JSON.stringify(left);
+        const rightKey = JSON.stringify(right);
+        return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+      }),
+  );
+}
+
+export class MockTransactionStore {
+  constructor({ state = 'response_persisted' } = {}) {
+    this.committed = {
+      state,
+      toolCalls: [],
+      receipts: [],
+      batchId: null,
+      committed: false,
+    };
+    this.staging = null;
+  }
+
+  snapshot() {
+    return structuredClone(this.committed);
+  }
+
+  begin({ batchId = null, failAt = null } = {}) {
+    if (this.staging) {
+      return {
+        ok: false,
+        stage: 'transaction_open',
+        rolledBack: false,
+        failureKind: 'transaction',
+      };
+    }
+    this.staging = {
+      batchId,
+      failAt,
+      toolCalls: [],
+      receipts: [],
+      marked: false,
+    };
+    return { ok: true };
+  }
+
+  insertToolCall({ toolCallId, receiptId }) {
+    if (!this.staging) {
+      return {
+        ok: false,
+        stage: 'no_transaction',
+        rolledBack: false,
+        failureKind: 'transaction',
+      };
+    }
+    const index = this.staging.toolCalls.length + 1;
+    if (this.staging.failAt === `insert:${index}`) {
+      this.staging = null;
+      return {
+        ok: false,
+        stage: `insert:${index}`,
+        rolledBack: true,
+        failureKind: 'transaction',
+      };
+    }
+    this.staging.toolCalls.push({ toolCallId });
+    this.staging.receipts.push({ receiptId, toolCallId });
+    return { ok: true };
+  }
+
+  markToolCallsPersisted() {
+    if (!this.staging) {
+      return {
+        ok: false,
+        stage: 'no_transaction',
+        rolledBack: false,
+        failureKind: 'transaction',
+      };
+    }
+    if (this.staging.failAt === 'mark_persisted') {
+      this.staging = null;
+      return {
+        ok: false,
+        stage: 'mark_persisted',
+        rolledBack: true,
+        failureKind: 'transaction',
+      };
+    }
+    this.staging.marked = true;
+    return { ok: true };
+  }
+
+  rollback() {
+    this.staging = null;
+    return { ok: true, rolledBack: true };
+  }
+
+  hasReceipt(receiptId) {
+    return this.committed.receipts.some((receipt) => receipt.receiptId === receiptId);
+  }
+
+  commit() {
+    if (!this.staging) {
+      return {
+        ok: false,
+        stage: 'no_transaction',
+        rolledBack: false,
+        failureKind: 'transaction',
+      };
+    }
+    const staging = this.staging;
+    if (!staging.marked) {
+      this.staging = null;
+      return {
+        ok: false,
+        stage: 'mark_missing',
+        rolledBack: true,
+        failureKind: 'transaction',
+      };
+    }
+
+    const toolCallIds = new Set(staging.toolCalls.map((call) => call.toolCallId));
+    const receiptIds = new Set(staging.receipts.map((receipt) => receipt.receiptId));
+    const validStaging = toolCallIds.size === staging.toolCalls.length
+      && receiptIds.size === staging.receipts.length
+      && staging.receipts.length === staging.toolCalls.length
+      && staging.receipts.every((receipt) => toolCallIds.has(receipt.toolCallId));
+    if (!validStaging) {
+      this.staging = null;
+      return {
+        ok: false,
+        stage: 'invalid_staging',
+        rolledBack: true,
+        failureKind: 'transaction',
+      };
+    }
+
+    for (const staged of staging.receipts) {
+      const existing = this.committed.receipts.find(
+        (receipt) => receipt.receiptId === staged.receiptId,
+      );
+      if (existing && existing.toolCallId !== staged.toolCallId) {
+        this.staging = null;
+        return {
+          ok: false,
+          stage: 'receipt_rebound',
+          rolledBack: true,
+          failureKind: 'transaction',
+        };
+      }
+      if (existing && this.committed.batchId !== staging.batchId) {
+        this.staging = null;
+        return {
+          ok: false,
+          stage: 'batch_conflict',
+          rolledBack: true,
+          failureKind: 'transaction',
+        };
+      }
+    }
+
+    if (this.committed.committed) {
+      if (this.committed.batchId !== staging.batchId) {
+        this.staging = null;
+        return {
+          ok: false,
+          stage: 'batch_conflict',
+          rolledBack: true,
+          failureKind: 'transaction',
+        };
+      }
+      if (receiptFingerprint(this.committed.receipts) !== receiptFingerprint(staging.receipts)) {
+        this.staging = null;
+        return {
+          ok: false,
+          stage: 'identity_conflict',
+          rolledBack: true,
+          failureKind: 'transaction',
+        };
+      }
+      this.staging = null;
+      return {
+        ok: true,
+        duplicate: true,
+        changed: false,
+        receiptIds: this.committed.receipts.map((receipt) => receipt.receiptId).sort(),
+      };
+    }
+
+    if (staging.failAt === 'commit') {
+      this.staging = null;
+      return {
+        ok: false,
+        stage: 'commit',
+        rolledBack: true,
+        failureKind: 'transaction',
+      };
+    }
+
+    const next = {
+      state: 'toolcalls_persisted',
+      toolCalls: staging.toolCalls.map((call) => ({ ...call })),
+      receipts: staging.receipts.map((receipt) => ({ ...receipt })),
+      batchId: staging.batchId,
+      committed: true,
+    };
+    this.committed = next;
+    this.staging = null;
+    return {
+      ok: true,
+      duplicate: false,
+      changed: true,
+      receiptIds: next.receipts.map((receipt) => receipt.receiptId).sort(),
+    };
   }
 }
 
@@ -470,6 +1102,17 @@ export function toolResultPayload(data, content) {
   };
 }
 
+const DEEPSEEK_PARAMETER_PROFILE = Object.freeze({
+  max_tokens: 4096,
+  stream: false,
+  temperature: 0,
+  top_p: 1,
+});
+
+export function deepSeekParameterProfile() {
+  return { ...DEEPSEEK_PARAMETER_PROFILE };
+}
+
 export function deepSeekEvidence(overrides = {}) {
   return {
     provider_id: 'deepseek',
@@ -480,7 +1123,7 @@ export function deepSeekEvidence(overrides = {}) {
     reported_model: 'deepseek-chat',
     model_version_fixed: false,
     capability_profile_version: '1',
-    parameter_profile_hash: 'sha256-jcs-v1:abc',
+    parameter_profile_hash: jcsDigest(DEEPSEEK_PARAMETER_PROFILE),
     tool_schema_version: '1',
     observed_at: '2026-11-18T00:00:00Z',
     evidence_status: 'declared',
@@ -511,7 +1154,7 @@ const ALLOWED_META_KEYS = new Set([
 ]);
 
 const LEVELS = new Set(['static', 'mock']);
-const SCOPES = new Set(['design_contract', 'mock_behavior']);
+const SCOPES = new Set(['design_contract', 'mock_behavior', 'test_only_jcs_implementation']);
 const VERIFICATION_STATUSES = new Set(['VERIFIED', 'NOT_VERIFIED', 'DEFERRED']);
 const REVIEW_STATUSES = new Set(['PENDING', 'ACCEPTED', 'REJECTED']);
 const FAILURE_CLASSES = new Set([
@@ -610,9 +1253,25 @@ export function validateRecord(record) {
   if (record.observed_test_outcome === 'FAIL' && record.result === 'PASS') {
     fail('EVIDENCE_RESULT_MISMATCH', 'observed FAIL cannot be result PASS');
   }
-  if (['G1_DRYRUN', 'G1_SUPPLEMENT'].includes(record.run_purpose)
+  if (['G1_DRYRUN', 'G1_SUPPLEMENT', 'G2_DRYRUN', 'G3_DRYRUN', 'G4_DRYRUN'].includes(record.run_purpose)
     && (record.result !== 'BLOCKED' || record.verification_status !== 'NOT_VERIFIED')) {
-    fail('EVIDENCE_RESULT_MISMATCH', 'G1 dry-run/supplement must be BLOCKED/NOT_VERIFIED');
+    fail('EVIDENCE_RESULT_MISMATCH', 'dry-run/supplement must be BLOCKED/NOT_VERIFIED');
+  }
+  if (record.run_purpose === 'G2_JCS_SELFTEST') {
+    if (record.claim_scope !== 'test_only_jcs_implementation') {
+      fail('EVIDENCE_CLAIM_SCOPE_INVALID', 'G2 JCS self-test requires claim_scope=test_only_jcs_implementation');
+    }
+    if (/^P2-C-\d+$/.test(record.case_id)) {
+      fail('EVIDENCE_CASE_ID_INVALID', 'G2 JCS self-test must not reuse a P2-C case id');
+    }
+    if (record.observed_test_outcome === 'PASS'
+      && (record.result !== 'PASS' || record.verification_status !== 'VERIFIED')) {
+      fail('EVIDENCE_RESULT_MISMATCH', 'G2 JCS PASS must be PASS/VERIFIED');
+    }
+    if (record.observed_test_outcome === 'FAIL'
+      && (record.result !== 'FAIL' || record.verification_status !== 'NOT_VERIFIED')) {
+      fail('EVIDENCE_RESULT_MISMATCH', 'G2 JCS FAIL must be FAIL/NOT_VERIFIED');
+    }
   }
   if (record.reviewer && record.reviewer === record.executor) {
     fail('EVIDENCE_REVIEWER_CONFLICT', 'executor and reviewer must differ');
@@ -713,10 +1372,12 @@ export function recordCase(caseId, outcome = {}, meta = {}) {
   if (!reviewer && meta.review_status && meta.review_status !== 'PENDING') {
     fail('EVIDENCE_REVIEW_STATUS_INVALID', 'review_status requires reviewer');
   }
-  const result = preflight.formal_acceptance
+  const definitiveOutcome = preflight.formal_acceptance
+    || preflight.run_purpose === 'G2_JCS_SELFTEST';
+  const result = definitiveOutcome
     ? (observed === 'PASS' ? 'PASS' : 'FAIL')
     : 'BLOCKED';
-  const verificationStatus = preflight.formal_acceptance
+  const verificationStatus = definitiveOutcome
     ? (observed === 'PASS' ? 'VERIFIED' : 'NOT_VERIFIED')
     : 'NOT_VERIFIED';
 

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { caseMetadata } from './case-metadata.mjs';
 import {
   CircuitBreaker,
+  CircuitBreakerRegistry,
   TurnState,
   capabilityDecision,
   classifyEndpoint,
@@ -71,6 +72,14 @@ t('P2-C-06', 'duplicate native id same payload is idempotent', 'mock', 'mock_beh
   const existing = new Map([['provider:YQ', { algorithm: 'sha256-jcs-v1', payloadHash: hash }]]);
   const result = kernelReceipt(existing, { callId: 'provider:YQ', name: 'file.read', arguments: { path: 'A' } }, snapshot);
   assert.equal(result.action, 'idempotent');
+
+  const numericArgs = { note: '€\n', values: [1, 2.5, -0] };
+  const numericHash = payloadHash('file.read', numericArgs, '1');
+  const numericExisting = new Map([['provider:YQ', { algorithm: 'sha256-jcs-v1', payloadHash: numericHash }]]);
+  const numericResult = kernelReceipt(numericExisting, {
+    callId: 'provider:YQ', name: 'file.read', arguments: { values: [1, 2.5, 0], note: '€\n' },
+  }, snapshot);
+  assert.equal(numericResult.action, 'idempotent');
 });
 
 t('P2-C-07', 'duplicate native id different payload conflicts', 'mock', 'mock_behavior', () => {
@@ -81,6 +90,21 @@ t('P2-C-07', 'duplicate native id different payload conflicts', 'mock', 'mock_be
   }]]);
   assert.throws(
     () => kernelReceipt(existing, { callId: 'provider:YQ', name: 'file.read', arguments: { path: 'B' } }, snapshot),
+    (e) => e.code === 'TOOL_CALL_IDENTITY_CONFLICT',
+  );
+
+  const nullExisting = new Map([['provider:YQ', {
+    algorithm: 'sha256-jcs-v1',
+    payloadHash: payloadHash('file.read', { path: 'A', mode: null }, '1'),
+  }]]);
+  assert.throws(
+    () => kernelReceipt(nullExisting, { callId: 'provider:YQ', name: 'file.read', arguments: { path: 'A' } }, snapshot),
+    (e) => e.code === 'TOOL_CALL_IDENTITY_CONFLICT',
+  );
+  assert.throws(
+    () => kernelReceipt(nullExisting, {
+      callId: 'provider:YQ', name: 'file.read', arguments: { path: 'A', mode: 'default' },
+    }, snapshot),
     (e) => e.code === 'TOOL_CALL_IDENTITY_CONFLICT',
   );
 });
@@ -166,7 +190,10 @@ t('P2-C-21', 'Schema Snapshot resolves tool and schema version', 'mock', 'design
     schemaVersion: '1', toolVersion: '1', snapshotId: 's1',
   }]);
   assert.equal(snapshot.schemaVersion, '1');
-  assert.match(snapshot.contentDigest, /^sha256-jcs-v1:[0-9a-f]{64}$/);
+  assert.equal(
+    snapshot.contentDigest,
+    'sha256-jcs-v1:0a07f79ab752dc25345856186cd510aa04fbfa95359a48f99b09f12437ad5ca5',
+  );
 });
 
 t('P2-C-23', 'cancellation signal is not persisted', 'static', 'design_contract', () => {
@@ -283,7 +310,10 @@ t('P2-C-37', 'Schema Snapshot digest uses sha256-jcs-v1', 'mock', 'design_contra
     name: 'file.read', description: 'read', inputSchema: { type: 'object' },
     schemaVersion: '1', toolVersion: '1', snapshotId: 's1',
   }]);
-  assert.match(snapshot.contentDigest, /^sha256-jcs-v1:[0-9a-f]{64}$/);
+  assert.equal(
+    snapshot.contentDigest,
+    'sha256-jcs-v1:0a07f79ab752dc25345856186cd510aa04fbfa95359a48f99b09f12437ad5ca5',
+  );
   assert.equal(snapshot.snapshotVersion, '1');
 });
 
@@ -297,7 +327,10 @@ t('P2-C-38', 'Circuit Breaker states and success semantics', 'mock', 'mock_behav
 });
 
 t('P2-C-40', 'DeepSeek parameter_profile_hash is canonical SHA-256', 'mock', 'design_contract', () => {
-  assert.match(deepSeekEvidence().parameter_profile_hash, /^sha256-jcs-v1:/);
+  assert.equal(
+    deepSeekEvidence().parameter_profile_hash,
+    'sha256-jcs-v1:2843624c8827f2f0d21f2b2e51d06106e5b6dc89362c5534ff8a17482410a957',
+  );
 });
 
 t('P2-C-41', 'whitespace native id is encoded, invalid unicode fails', 'mock', 'design_contract', () => {
@@ -330,6 +363,62 @@ t('P2-C-44', 'Circuit Breaker counts logical requests once', 'mock', 'mock_behav
   const breaker = new CircuitBreaker({ threshold: 3 });
   breaker.recordFailure(1000);
   assert.equal(breaker.failures.length, 1);
+
+  const logical = new CircuitBreaker({ threshold: 3 });
+  assert.deepEqual(logical.settleRequest({ requestId: 'req-1', outcome: 'failure', now: 2000 }), {
+    applied: true, settled: true, counted: true, state: 'closed',
+  });
+  assert.equal(logical.failures.length, 1);
+  assert.deepEqual(logical.settleRequest({ requestId: 'req-1', outcome: 'failure', now: 2001 }), {
+    applied: false, reason: 'already_settled',
+  });
+  assert.deepEqual(logical.settleRequest({ requestId: 'req-1', outcome: 'success', now: 2002 }), {
+    applied: false, reason: 'already_settled',
+  });
+  assert.equal(logical.failures.length, 1);
+
+  const succeeded = new CircuitBreaker({ threshold: 1 });
+  assert.deepEqual(succeeded.settleRequest({ requestId: 'req-2', outcome: 'success', now: 3000 }), {
+    applied: true, settled: true, counted: false, state: 'closed',
+  });
+  assert.deepEqual(succeeded.settleRequest({ requestId: 'req-2', outcome: 'failure', now: 3001 }), {
+    applied: false, reason: 'already_settled',
+  });
+  assert.equal(succeeded.failures.length, 0);
+
+  const generation = new CircuitBreaker({ threshold: 1 });
+  assert.deepEqual(generation.settleRequest({
+    requestId: 'req-3', outcome: 'failure', now: 4000, generation: generation.generation + 1,
+  }), { applied: false, reason: 'generation_mismatch' });
+  assert.equal(generation.failures.length, 0);
+  assert.deepEqual(generation.settleRequest({ requestId: 'req-3', outcome: 'failure', now: 4001 }), {
+    applied: true, settled: true, counted: true, state: 'open',
+  });
+  assert.equal(generation.failures.length, 1);
+
+  const classified = new CircuitBreaker({ threshold: 1 });
+  for (const errorClass of ['auth', 'parameters', 'protocol']) {
+    assert.deepEqual(classified.settleRequest({
+      requestId: `req-${errorClass}`, outcome: 'failure', now: 5000, errorClass,
+    }), { applied: true, settled: true, counted: false, state: 'closed' });
+  }
+  assert.equal(classified.failures.length, 0);
+  assert.deepEqual(classified.settleRequest({
+    requestId: 'req-server', outcome: 'failure', now: 5001, errorClass: 'server',
+  }), { applied: true, settled: true, counted: true, state: 'open' });
+  assert.equal(classified.failures.length, 1);
+
+  const separate = new CircuitBreaker({ threshold: 3 });
+  separate.settleRequest({ requestId: 'a', outcome: 'failure', now: 6000 });
+  separate.settleRequest({ requestId: 'b', outcome: 'failure', now: 6001 });
+  assert.equal(separate.failures.length, 2);
+
+  assert.deepEqual(logical.settleRequest({ requestId: '', outcome: 'failure' }), {
+    applied: false, reason: 'invalid_request',
+  });
+  assert.deepEqual(logical.settleRequest({ requestId: 'req-invalid', outcome: 'unknown' }), {
+    applied: false, reason: 'invalid_outcome',
+  });
 });
 
 t('P2-C-45', 'Circuit Breaker isolation is per endpoint key', 'mock', 'mock_behavior', () => {
@@ -338,6 +427,43 @@ t('P2-C-45', 'Circuit Breaker isolation is per endpoint key', 'mock', 'mock_beha
   first.recordFailure(1000);
   assert.equal(first.state, 'open');
   assert.equal(second.state, 'closed');
+
+  const registry = new CircuitBreakerRegistry({ threshold: 1 });
+  const keyA = { provider: 'local', endpoint: 'http://127.0.0.1:11434', protocol: 'openai-compatible' };
+  const keyB = { provider: 'local', endpoint: 'http://127.0.0.1:11435', protocol: 'openai-compatible' };
+  const a1 = registry.get(keyA);
+  const a2 = registry.get({ ...keyA });
+  const b = registry.get(keyB);
+
+  assert.equal(a1, a2);
+  assert.notEqual(a1, b);
+  a1.recordFailure(2000);
+  assert.equal(a1.state, 'open');
+  assert.equal(a2.state, 'open');
+  assert.equal(b.state, 'closed');
+
+  const keyC = { provider: 'local', endpoint: 'http://127.0.0.1:11436', protocol: 'openai-compatible' };
+  const c = registry.get(keyC);
+  assert.equal(c.state, 'closed');
+  assert.equal(registry.get(keyA).state, 'open');
+  assert.equal(registry.get(keyB).state, 'closed');
+
+  const colonA = { provider: 'a:b', endpoint: 'c', protocol: 'd' };
+  const colonB = { provider: 'a', endpoint: 'b:c', protocol: 'd' };
+  assert.notEqual(registry.get(colonA), registry.get(colonB));
+
+  const upper = { provider: 'Local', endpoint: 'e', protocol: 'p' };
+  const lower = { provider: 'local', endpoint: 'e', protocol: 'p' };
+  assert.notEqual(registry.get(upper), registry.get(lower));
+
+  assert.throws(
+    () => registry.get({ provider: '', endpoint: 'e', protocol: 'p' }),
+    (e) => e.code === 'CIRCUIT_KEY_INVALID',
+  );
+  assert.throws(
+    () => registry.get({ provider: 'p', endpoint: null, protocol: 'x' }),
+    (e) => e.code === 'CIRCUIT_KEY_INVALID',
+  );
 });
 
 t('P2-C-46', 'requested state recovers as unknown', 'mock', 'mock_behavior', () => {
@@ -357,6 +483,22 @@ t('P2-C-47', 'duplicate id with reordered JSON args is idempotent', 'mock', 'moc
     callId: 'provider:YQ', name: 'file.read', arguments: { b: 2, a: 1 },
   }, snapshot);
   assert.equal(result.action, 'idempotent');
+
+  const nestedExisting = new Map([['provider:YQ', {
+    algorithm: 'sha256-jcs-v1',
+    payloadHash: payloadHash('file.read', { a: { x: 1, y: [1, 2] }, b: true }, '1'),
+  }]]);
+  const nestedResult = kernelReceipt(nestedExisting, {
+    callId: 'provider:YQ', name: 'file.read', arguments: { b: true, a: { y: [1, 2], x: 1 } },
+  }, snapshot);
+  assert.equal(nestedResult.action, 'idempotent');
+
+  assert.throws(
+    () => kernelReceipt(existing, {
+      callId: 'provider:YQ', name: 'file.read', arguments: { b: 2, a: [1, 2] },
+    }, snapshot),
+    (e) => e.code === 'TOOL_CALL_IDENTITY_CONFLICT',
+  );
 });
 
 t('P2-C-48', 'Retry-After parsing respects clock and deadline', 'mock', 'design_contract', () => {
