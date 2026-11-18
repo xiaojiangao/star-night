@@ -1,0 +1,70 @@
+{
+  "isolation_command": "unshare -Urn /home/admin/.local/bin/node tests/p2-contract/run-supplement.mjs",
+  "isolation_status": "verified",
+  "isolation_evidence": {
+    "host_netns": "net:[4026531840]",
+    "self_netns": "net:[4026532223]",
+    "init_netns": "unavailable:EACCES",
+    "netns_differs": true,
+    "test_process_pid": 267,
+    "test_process_parent_pid": 261
+  },
+  "env_clean_command": "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp TMPDIR=/tmp",
+  "env_clean_status": "verified",
+  "env_clean_evidence": {
+    "env_keys": [
+      "HOME",
+      "NODE_TEST_CONTEXT",
+      "P2_EVIDENCE_DIR",
+      "P2_PREFLIGHT",
+      "P2_RUN_PURPOSE",
+      "P2_TEST_COMMIT",
+      "P2_TEST_FILES_MANIFEST_SHA256",
+      "PATH",
+      "TMPDIR"
+    ],
+    "env_keys_sha256": "sha256:1a1f1ccc5a9b6bc407980a66e4a1e708c65b58a073796b059f94144c7f67c95b",
+    "unexpected_keys": [],
+    "known_runtime_keys": [
+      "NODE_TEST_CONTEXT"
+    ],
+    "allowed_keys": [
+      "HOME",
+      "P2_EVIDENCE_DIR",
+      "P2_PREFLIGHT",
+      "P2_RUN_PURPOSE",
+      "P2_TEST_COMMIT",
+      "P2_TEST_FILES_MANIFEST_SHA256",
+      "PATH",
+      "TMPDIR"
+    ]
+  },
+  "test_process": {
+    "pid": 267,
+    "ppid": 261,
+    "exec_path": "/home/admin/.hermes/node/bin/node",
+    "argv": [
+      "/home/admin/.hermes/node/bin/node",
+      "/mnt/c/workspaces/startnight/tests/p2-contract/supplement.test.mjs"
+    ],
+    "cwd": "/mnt/c/workspaces/startnight",
+    "netns_link": "net:[4026532223]",
+    "init_netns_link": "unavailable:EACCES",
+    "netns_differs": true,
+    "env_keys": [
+      "HOME",
+      "NODE_TEST_CONTEXT",
+      "P2_EVIDENCE_DIR",
+      "P2_PREFLIGHT",
+      "P2_RUN_PURPOSE",
+      "P2_TEST_COMMIT",
+      "P2_TEST_FILES_MANIFEST_SHA256",
+      "PATH",
+      "TMPDIR"
+    ],
+    "env_keys_sha256": "sha256:1a1f1ccc5a9b6bc407980a66e4a1e708c65b58a073796b059f94144c7f67c95b",
+    "observed_at": "2026-11-18T05:33:09.952Z",
+    "host_netns_link": "net:[4026531840]"
+  },
+  "observed_at": "2026-11-18T05:33:10.024Z"
+}

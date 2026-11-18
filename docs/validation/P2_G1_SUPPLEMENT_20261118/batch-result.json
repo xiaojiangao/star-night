@@ -1,0 +1,18 @@
+{
+  "run_id": "p2-g1_supplement-2026-11-18T05-33-08-879Z-bc2a48",
+  "run_purpose": "G1_SUPPLEMENT",
+  "formal_acceptance": false,
+  "test_commit": "3c49c7d8350088865eac197bb5f0a0a0750dbd1c",
+  "test_files_manifest_sha256": "sha256:77475171a2d065315c5fcdf4fe80eab2976dc32d16ebe4198faeeea0cb01b2df",
+  "execution_status": "SUCCESS",
+  "case_count": 3,
+  "receipt_count": 3,
+  "receipt_root_sha256": "sha256:229187807458b953bccf0bb3d297125540930a02a945f5b36548322a12d4b8ea",
+  "environment_evidence_sha256": "sha256:9fd81a82ee6aa2104ca8d77e9ade470291f6d0168f72836c5ab158719d87943f",
+  "manifest_end_sha256": "sha256:77475171a2d065315c5fcdf4fe80eab2976dc32d16ebe4198faeeea0cb01b2df",
+  "completed_at": "2026-11-18T05:33:10.026Z",
+  "fsync_evidence": {
+    "batch_result": true,
+    "evidence_directory": true
+  }
+}

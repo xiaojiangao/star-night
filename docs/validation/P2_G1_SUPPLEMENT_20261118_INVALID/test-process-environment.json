@@ -1,0 +1,26 @@
+{
+  "pid": 263,
+  "ppid": 257,
+  "exec_path": "/home/admin/.hermes/node/bin/node",
+  "argv": [
+    "/home/admin/.hermes/node/bin/node",
+    "/mnt/c/workspaces/startnight/tests/p2-contract/supplement.test.mjs"
+  ],
+  "cwd": "/mnt/c/workspaces/startnight",
+  "netns_link": "net:[4026532223]",
+  "init_netns_link": "unavailable:EACCES",
+  "netns_differs": true,
+  "env_keys": [
+    "HOME",
+    "NODE_TEST_CONTEXT",
+    "P2_EVIDENCE_DIR",
+    "P2_PREFLIGHT",
+    "P2_RUN_PURPOSE",
+    "P2_TEST_COMMIT",
+    "P2_TEST_FILES_MANIFEST_SHA256",
+    "PATH",
+    "TMPDIR"
+  ],
+  "env_keys_sha256": "sha256:1a1f1ccc5a9b6bc407980a66e4a1e708c65b58a073796b059f94144c7f67c95b",
+  "observed_at": "2026-11-18T05:31:42.264Z"
+}

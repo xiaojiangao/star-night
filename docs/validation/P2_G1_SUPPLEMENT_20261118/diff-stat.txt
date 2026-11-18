@@ -1,0 +1,4 @@
+ tests/p2-contract/contract.test.mjs    |  23 +--
+ tests/p2-contract/harness.mjs          | 367 +++++++++++++++++++++++++++++++--
+ tests/p2-contract/static/scan.test.mjs |  21 +-
+ 3 files changed, 367 insertions(+), 44 deletions(-)

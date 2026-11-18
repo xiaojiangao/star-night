@@ -1,0 +1,71 @@
+{
+  "run_id": "p2-g1_supplement-2026-11-18T05-33-08-879Z-bc2a48",
+  "run_purpose": "G1_SUPPLEMENT",
+  "formal_acceptance": false,
+  "test_commit": "3c49c7d8350088865eac197bb5f0a0a0750dbd1c",
+  "git_branch": "m0a-runtime",
+  "git_status_command": "git -c core.autocrlf=true status --porcelain",
+  "git_status_porcelain": "M tests/p2-contract/contract.test.mjs\n M tests/p2-contract/harness.mjs\n M tests/p2-contract/static/scan.test.mjs\n?? artifacts/\n?? docs/P2_MOCK_VALIDATION_G1_AUTHORIZATION_APPLICATION.md\n?? docs/P2_MOCK_VALIDATION_G1_CLOSURE_APPLICATION.md\n?? docs/P2_MOCK_VALIDATION_REMEDIATION_PLAN.md\n?? docs/validation/P2_G1_EVIDENCE_RECORDER_REPORT.md\n?? tests/p2-contract/case-metadata.mjs\n?? tests/p2-contract/evidence.test.mjs\n?? tests/p2-contract/preflight.mjs\n?? tests/p2-contract/run-supplement.mjs\n?? tests/p2-contract/run-supplement.sh\n?? tests/p2-contract/supplement.test.mjs\n?? tests/p2-contract/verify-evidence.mjs",
+  "git_dirty": true,
+  "design_version": "v2.3.3",
+  "design_sha256": "sha256:db26d639b958a909b4d864d705f2aff12e08ef091287ca2000a3856d31d94c98",
+  "evidence_dir": "/home/admin/p2-evidence/p2-g1-supplement-20261118-r2",
+  "test_files": [
+    {
+      "path": "tests/p2-contract/case-metadata.mjs",
+      "sha256": "sha256:531399398d01854888437a09a16cad9dfdd557c9adffa6724a84c00deb8b3f56"
+    },
+    {
+      "path": "tests/p2-contract/contract.test.mjs",
+      "sha256": "sha256:928fa5f39f06f5c9182274b2838f6a6c7fe61f30e6db06c79a1c3b01aff311b9"
+    },
+    {
+      "path": "tests/p2-contract/evidence.test.mjs",
+      "sha256": "sha256:93b883420c5f958bbc6290a3ca3c6ad05e3de6434fb155d2cff5c7636b90efc6"
+    },
+    {
+      "path": "tests/p2-contract/harness.mjs",
+      "sha256": "sha256:3599ad1e3d2022af851fd3cbe46c5dd26db102768d0e95bb765d618f3e55f8f3"
+    },
+    {
+      "path": "tests/p2-contract/preflight.mjs",
+      "sha256": "sha256:f4c9b970236ffbe77ba980a0b2b7e1fc52488279ce75a3cb43aa36ae525bcf39"
+    },
+    {
+      "path": "tests/p2-contract/run-supplement.mjs",
+      "sha256": "sha256:7c71f32de1dbec601d0234ebc0a70e8fa3731ea45e8725fbbda713562732c6fb"
+    },
+    {
+      "path": "tests/p2-contract/run-supplement.sh",
+      "sha256": "sha256:4fd6e4e8c36d7f68ded126cd9b84d73e147e109a8c356f0fc143ebdf5251d7c4"
+    },
+    {
+      "path": "tests/p2-contract/static/scan.test.mjs",
+      "sha256": "sha256:274d48d6acb1b992f82c72987aceae2c3b94c2758a962c66226bedbc7bdab013"
+    },
+    {
+      "path": "tests/p2-contract/supplement.test.mjs",
+      "sha256": "sha256:53bbd71b914179c6e9eb28098224dbb61a238dac5a46bd7e76524c8b7a90ad41"
+    },
+    {
+      "path": "tests/p2-contract/verify-evidence.mjs",
+      "sha256": "sha256:922ff54c2f8c3c8bad77abb8f07005078a16289baeffd83ec37a4503f119321f"
+    }
+  ],
+  "test_files_manifest_sha256": "sha256:77475171a2d065315c5fcdf4fe80eab2976dc32d16ebe4198faeeea0cb01b2df",
+  "environment": {
+    "platform": "linux",
+    "os": "Linux",
+    "os_release": "6.6.114.1-microsoft-standard-WSL2",
+    "node": "v22.22.3",
+    "distro": null,
+    "isolation_command": "unshare -Urn /home/admin/.local/bin/node tests/p2-contract/run-supplement.mjs",
+    "isolation_status": "pending",
+    "host_netns_link": "net:[4026531840]",
+    "env_clean_command": "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp TMPDIR=/tmp",
+    "env_clean_status": "pending",
+    "environment_evidence_path": "environment-evidence.json"
+  },
+  "started_at": "2026-11-18T05:33:08.991Z",
+  "executor": "admin"
+}

@@ -1,0 +1,9 @@
+sha256:531399398d01854888437a09a16cad9dfdd557c9adffa6724a84c00deb8b3f56  tests/p2-contract/case-metadata.mjs
+sha256:928fa5f39f06f5c9182274b2838f6a6c7fe61f30e6db06c79a1c3b01aff311b9  tests/p2-contract/contract.test.mjs
+sha256:93b883420c5f958bbc6290a3ca3c6ad05e3de6434fb155d2cff5c7636b90efc6  tests/p2-contract/evidence.test.mjs
+sha256:3599ad1e3d2022af851fd3cbe46c5dd26db102768d0e95bb765d618f3e55f8f3  tests/p2-contract/harness.mjs
+sha256:c081b5f4a632f9e6b8ce3c3a17daa5e2e060fe14365f5147cc3551103ee2d3cb  tests/p2-contract/preflight.mjs
+sha256:1a2521d035f291f25ec35ca71528523bfe6aa2596868bcb1a040d107fca1cc47  tests/p2-contract/run-supplement.mjs
+sha256:274d48d6acb1b992f82c72987aceae2c3b94c2758a962c66226bedbc7bdab013  tests/p2-contract/static/scan.test.mjs
+sha256:53bbd71b914179c6e9eb28098224dbb61a238dac5a46bd7e76524c8b7a90ad41  tests/p2-contract/supplement.test.mjs
+sha256:91e2f1c1643decd5be874ff043a890ac42ad216b4e7f026edb7d49b7b8004dd3  tests/p2-contract/verify-evidence.mjs

@@ -1,0 +1,15 @@
+ M tests/p2-contract/contract.test.mjs
+ M tests/p2-contract/harness.mjs
+ M tests/p2-contract/static/scan.test.mjs
+?? artifacts/
+?? docs/P2_MOCK_VALIDATION_G1_AUTHORIZATION_APPLICATION.md
+?? docs/P2_MOCK_VALIDATION_G1_CLOSURE_APPLICATION.md
+?? docs/P2_MOCK_VALIDATION_REMEDIATION_PLAN.md
+?? docs/validation/P2_G1_EVIDENCE_RECORDER_REPORT.md
+?? tests/p2-contract/case-metadata.mjs
+?? tests/p2-contract/evidence.test.mjs
+?? tests/p2-contract/preflight.mjs
+?? tests/p2-contract/run-supplement.mjs
+?? tests/p2-contract/run-supplement.sh
+?? tests/p2-contract/supplement.test.mjs
+?? tests/p2-contract/verify-evidence.mjs
