@@ -7,7 +7,7 @@
 
 ## 1. 验收前提
 
-- 代码审查结论：`PASS_WITH_RESERVATIONS`
+- 代码审查结论：`PASS_WITH_RESERVATIONS`（见 `docs/M4_PROVIDER_STORAGE_CODE_REVIEW_RECORD.md`）
 - 验收使用真实 Electron 桌面入口、真实 React 设置页面、真实 Electron safeStorage
 - 仅使用假 Key
 - 不读取真实 `providers.json` / `provider.key`

@@ -1,7 +1,10 @@
 # M4.2 执行前检查清单
 
 > 日期：2026-11-19
-> 状态：**未授权执行**
+> 状态：**M4.2 PASS / CLOSED（2026-11-19）；M4.3 未授权**
+> 代码审查：**PASS_WITH_RESERVATIONS**（见 `docs/M4_PROVIDER_STORAGE_CODE_REVIEW_RECORD.md`）。
+> 授权申请：`docs/M4_2_REAL_CONFIG_MIGRATION_AUTHORIZATION_APPLICATION.md`（已执行，待验收）。
+> 证据：`C:\p2-evidence\m4_2_real_migration\20261119T144606Z-r2\`。
 > 目标：本机真实 Key 的安全存储闭环验证，不进行 Provider 网络连接
 > 不包含：M4.3 真实 Provider 连通性
 
@@ -32,6 +35,7 @@
 ### 2.1 环境与实例
 
 - [ ] 确认 M4.1 已提交并归档
+- [ ] 确认代码审查记录为 `PASS_WITH_RESERVATIONS`，且真实迁移授权已单独书面批准
 - [ ] 确认 M4.1 验收结论为 PASS
 - [ ] 关闭所有 StartNight Electron 实例
 - [ ] 确认没有其他进程占用应用端口或单实例锁
