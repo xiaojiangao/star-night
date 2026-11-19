@@ -60,7 +60,9 @@ function identityOf(record) {
   };
 }
 
-const SUPPORTED_PURPOSES = new Set(['G1_SUPPLEMENT', 'G2_JCS_SELFTEST', 'G2_DRYRUN', 'G3_DRYRUN', 'G4_DRYRUN']);
+const SUPPORTED_PURPOSES = new Set([
+  'G1_SUPPLEMENT', 'G2_JCS_SELFTEST', 'G2_DRYRUN', 'G3_DRYRUN', 'G4_DRYRUN', 'R8_G5',
+]);
 
 function sameIdentity(record, preflight) {
   return record.run_id === preflight.run_id
@@ -79,6 +81,7 @@ export function verifyEvidence(evidenceDir) {
   const batchExecutionPath = path.join(evidenceDir, 'batch-execution.log');
   const environmentPath = path.join(evidenceDir, 'environment-evidence.json');
   const manifestEndPath = path.join(evidenceDir, 'test-files-manifest-end.json');
+  const r8StatusPath = path.join(evidenceDir, 'r8-case-status.json');
 
   if (!existsSync(batchResultPath)) {
     return {
@@ -108,6 +111,13 @@ export function verifyEvidence(evidenceDir) {
       counts: { cases: cases.length, receipts: receipts.length },
     };
   }
+  if (preflight.run_purpose === 'R8_G5' && !existsSync(r8StatusPath)) {
+    return {
+      status: 'INDETERMINATE',
+      errors: ['r8-case-status.json missing'],
+      counts: { cases: cases.length, receipts: receipts.length },
+    };
+  }
 
   const batchResult = readJson(batchResultPath);
   const batchExecution = readJson(batchExecutionPath);
@@ -120,13 +130,21 @@ export function verifyEvidence(evidenceDir) {
     errors.push(`preflight.run_purpose is not supported: ${preflight.run_purpose}`);
   }
   if (preflight.formal_acceptance !== false) errors.push('preflight.formal_acceptance is not false');
+  if (preflight.run_purpose === 'R8_G5') {
+    if (preflight.git_dirty !== false) errors.push('R8 preflight git_dirty is not false');
+    if (!preflight.r8_baseline_commit) errors.push('R8 preflight r8_baseline_commit missing');
+    if (preflight.test_commit !== preflight.r8_baseline_commit) {
+      errors.push('R8 preflight HEAD does not match r8_baseline_commit');
+    }
+  }
   if (batchResult.execution_status !== 'SUCCESS') errors.push('batch-result execution_status is not SUCCESS');
   if (!sameIdentity(batchResult, preflight)) errors.push('batch-result identity mismatch');
 
   const isBlockedPurpose = preflight.run_purpose === 'G1_SUPPLEMENT'
     || preflight.run_purpose === 'G2_DRYRUN'
     || preflight.run_purpose === 'G3_DRYRUN'
-    || preflight.run_purpose === 'G4_DRYRUN';
+    || preflight.run_purpose === 'G4_DRYRUN'
+    || preflight.run_purpose === 'R8_G5';
   const isSelfTestPurpose = preflight.run_purpose === 'G2_JCS_SELFTEST';
 
   const caseIds = new Set();
@@ -170,6 +188,46 @@ export function verifyEvidence(evidenceDir) {
   }
   for (const caseId of caseIds) {
     if (!receiptCaseIds.has(caseId)) errors.push(`${caseId}: PENDING without receipt`);
+  }
+
+  if (preflight.run_purpose === 'R8_G5') {
+    const r8Status = readJson(r8StatusPath);
+    if (!sameIdentity(r8Status, preflight)) errors.push('r8-case-status identity mismatch');
+    const statuses = Array.isArray(r8Status.cases) ? r8Status.cases : [];
+    const statusById = new Map();
+    for (const entry of statuses) {
+      if (statusById.has(entry.case_id)) errors.push(`${entry.case_id}: duplicate r8 status`);
+      if (!caseIds.has(entry.case_id)) errors.push(`${entry.case_id}: orphan r8 status`);
+      statusById.set(entry.case_id, entry);
+      if (entry.observed_test_outcome === 'PASS'
+        && (entry.result !== 'PASS' || entry.verification_status !== 'VERIFIED')) {
+        errors.push(`${entry.case_id}: R8 observed PASS is not PASS/VERIFIED`);
+      }
+      if (entry.observed_test_outcome === 'FAIL'
+        && (entry.result !== 'FAIL' || entry.verification_status !== 'NOT_VERIFIED')) {
+        errors.push(`${entry.case_id}: R8 observed FAIL is not FAIL/NOT_VERIFIED`);
+      }
+      if (!['PASS', 'FAIL', 'BLOCKED'].includes(entry.result)) {
+        errors.push(`${entry.case_id}: R8 derived result invalid`);
+      }
+    }
+    for (const caseId of caseIds) {
+      if (!statusById.has(caseId)) errors.push(`${caseId}: missing r8-case-status`);
+    }
+    const expectedP2C = Array.from({ length: 56 }, (_, index) => `P2-C-${String(index + 1).padStart(2, '0')}`);
+    const actualP2C = [...caseIds].filter((id) => /^P2-C-\d{2}$/.test(id)).sort();
+    const actualP2R = [...caseIds].filter((id) => /^P2-R-/.test(id)).sort();
+    if (JSON.stringify(actualP2C) !== JSON.stringify(expectedP2C)) {
+      errors.push('R8 must contain exactly P2-C-01..P2-C-56');
+    }
+    if (actualP2R.length > 8) errors.push('R8 P2-R count exceeds 8');
+    const unexpected = [...caseIds].filter((id) => !/^P2-C-\d{2}$/.test(id) && !/^P2-R-/.test(id));
+    if (unexpected.length) errors.push(`R8 unexpected case ids: ${unexpected.join(',')}`);
+    if (batchResult.r8_case_counts?.p2c !== actualP2C.length) errors.push('batch-result r8 p2c count mismatch');
+    if (batchResult.r8_case_counts?.p2r !== actualP2R.length) errors.push('batch-result r8 p2r count mismatch');
+    if (JSON.stringify(batchResult.r8_status_counts) !== JSON.stringify(r8Status.status_counts)) {
+      errors.push('batch-result r8 status counts mismatch');
+    }
   }
 
   const receiptRoot = sha256File(path.join(evidenceDir, 'recording-receipts.jsonl'));
@@ -216,7 +274,7 @@ export function verifyEvidence(evidenceDir) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = parseArgs(process.argv.slice(2));
   const result = verifyEvidence(args['evidence-dir']);
   writeJsonFsync(path.join(args['evidence-dir'], 'evidence-reconciliation.json'), result);

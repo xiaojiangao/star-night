@@ -1,7 +1,7 @@
 # P2 G4 R7 独立授权申请 — 逻辑请求结算与隔离键
 
 > 日期：2026-11-19
-> 状态：**R7 已授权并完成自测，待独立验收；R8 / G4.5 / G5 / G6 未授权；不包含提交、tag、推送。**
+> 状态：**R7 正式验收 PASS / CLOSED（2026-11-19）；R8 / G4.5 / G5 / G6 未授权；不包含提交、tag、推送。**
 > 依据：
 > - `docs/P2_MOCK_VALIDATION_REMEDIATION_PLAN.md` §10（R7）与 G4 门禁
 > - `docs/P2_G3_R6_ACCEPTANCE_RECORD.md`（R6 PASS / CLOSED）
@@ -377,7 +377,9 @@ C-44、C-45、C-46、C-54、C-55
 | 证据目录（交付副本） | `artifacts/p2-g4-r7-dryrun-linux-20261118T164353Z/` |
 | 全量回归 | `npm test` 622/622；`test:docs` 21/21；`arch:lint` PASS |
 | 专项报告 | `docs/validation/P2_G4_R7_REPORT.md` |
-| reviewer | 待指定 |
-| review_status | `PENDING` |
+| reviewer | 项目负责人（2026-11-19 独立复核） |
+| review_status | `ACCEPTED` |
 
-R7 完成不自动授权 R8、G4.5、G5 或 G6；这些阶段需单独授权。
+R7 已正式关闭，不自动授权 R8、G4.5、G5 或 G6；这些阶段需单独授权。
+
+正式验收记录：`docs/P2_G4_R7_ACCEPTANCE_RECORD.md`。

@@ -3,8 +3,10 @@
 > 日期：2026-11-19
 > 阶段：G4 / R7
 > 授权：R7 单项有条件批准（2026-11-19，10 个用例批次）
-> 状态：**R7 自测完成，待独立验收；R8 / G4.5 / G5 / G6 未授权**
+> 状态：**R7 正式验收 PASS / CLOSED（2026-11-19）；R8 / G4.5 / G5 / G6 未授权**
 > 边界：只验证 test-only Mock 行为与设计文本声明；不验证真实并发、真实进程、真实 DB 或生产 Provider。
+> 正式验收：`docs/P2_G4_R7_ACCEPTANCE_RECORD.md`
+> C-44 作用域：`docs/P2_G4_R7_C44_SCOPE_CLARIFICATION.md`（方案 A：固定 endpoint 键）
 
 ## 1. 结论摘要
 
@@ -57,6 +59,8 @@ reconciliation: VALID
 未修改：R4/R5/R6 已验收实现与证据、C-52/C-53/C-56、JCS、P1/P2 冻结设计、`src/`。
 
 ## 4. C-44：逻辑请求终态结算
+
+作用域（方案 A）：同一逻辑请求在整个重试生命周期内固定使用同一个 `provider + endpoint + protocol` 键；跨 endpoint 的显式故障转移是新的逻辑请求/新 RouteDecision，不是原请求的透明重试。因此 `settledRequests` 按单个 `CircuitBreaker` 实例维护即可。详见 `docs/P2_G4_R7_C44_SCOPE_CLARIFICATION.md`。
 
 `settleRequest()` 只处理逻辑请求的终态结果：
 
