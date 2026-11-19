@@ -1,6 +1,7 @@
 import {
-  app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain, safeStorage,
+  app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain,
 } from 'electron';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs';
@@ -27,6 +28,7 @@ import {
   normalizeFolderResult,
   selectionFromClipboard,
 } from './ipc.js';
+import { createSafeStorageBackend } from './safe-storage-backend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -44,39 +46,6 @@ function assertTrusted(event) {
   if (!isTrustedSender(frameUrl, trustedOrigin)) {
     throw new Error('拒绝来自非本地工作台的 IPC 请求。');
   }
-}
-
-function createSafeStorageBackend() {
-  return {
-    id: 'electron-safe-storage',
-    available() {
-      try {
-        return safeStorage.isEncryptionAvailable();
-      } catch {
-        return false;
-      }
-    },
-    encrypt(value) {
-      if (!this.available()) {
-        throw new Error('safeStorage 不可用，拒绝保存凭据。');
-      }
-      const encrypted = safeStorage.encryptString(String(value));
-      return {
-        v: 2,
-        backend: 'electron-safe-storage',
-        data: encrypted.toString('base64'),
-      };
-    },
-    decrypt(encrypted) {
-      if (!this.available()) {
-        throw new Error('safeStorage 不可用，无法解密凭据。');
-      }
-      if (encrypted?.backend !== 'electron-safe-storage' || typeof encrypted.data !== 'string') {
-        throw new Error('不支持的凭据密文格式。');
-      }
-      return safeStorage.decryptString(Buffer.from(encrypted.data, 'base64'));
-    },
-  };
 }
 
 function registerIpc() {
