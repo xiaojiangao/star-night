@@ -127,21 +127,26 @@ function readAppVersion() {
 }
 
 const APP_VERSION = readAppVersion();
-const providerConfig = createProviderConfigStore();
-const modelRouter = createDefaultRouter({
-  localOnly: false,
-  profileStore: providerConfig,
-  anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
-  anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL || '',
-  anthropicAuthToken: process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
-    || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
-      ? process.env.ANTHROPIC_AUTH_TOKEN || ''
-      : ''),
-  openaiApiKey: process.env.OPENAI_API_KEY || '',
-  openaiBaseUrl: process.env.OPENAI_BASE_URL || '',
-  deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
-  deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || '',
-});
+
+function createProviderServices({ secretBackend = null, migrateLegacy = false } = {}) {
+  const providerConfig = createProviderConfigStore({ secretBackend, migrateLegacy });
+  const modelRouter = createDefaultRouter({
+    localOnly: false,
+    profileStore: providerConfig,
+    anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
+    anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL || '',
+    anthropicAuthToken: process.env.STARTNIGHT_ANTHROPIC_AUTH_TOKEN
+      || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
+        ? process.env.ANTHROPIC_AUTH_TOKEN || ''
+        : ''),
+    openaiApiKey: process.env.OPENAI_API_KEY || '',
+    openaiBaseUrl: process.env.OPENAI_BASE_URL || '',
+    deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
+    deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL || '',
+  });
+  return { providerConfig, modelRouter };
+}
+
 const roleRegistry = createRoleRegistry();
 let projects = createProjectStore();
 const pendingDisambiguations = createPendingDisambiguationStore();
@@ -160,14 +165,14 @@ function providerNameFor(value) {
   return name;
 }
 
-function routeFor(body) {
+function routeFor(body, context) {
   const profileId = body.profileId
     ? String(body.profileId)
-    : (!body.provider ? modelRouter.listProfiles().defaultProfileId : null);
+    : (!body.provider ? context.modelRouter.listProfiles().defaultProfileId : null);
   const provider = body.provider
     ? providerNameFor(body.provider)
     : (profileId ? 'ollama' : 'ollama');
-  return modelRouter.route({
+  return context.modelRouter.route({
     task: 'chat',
     provider,
     profileId,
@@ -956,7 +961,7 @@ function resolveClarification({ root, body, question }) {
   return { card: null, assumption };
 }
 
-async function handleAsk(url, req, res) {
+async function handleAsk(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
@@ -971,12 +976,12 @@ async function handleAsk(url, req, res) {
 
   let route;
   try {
-    route = routeFor(body);
+    route = routeFor(body, context);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
   }
-  const { client: provider, model } = modelRouter.create(route);
+  const { client: provider, model } = context.modelRouter.create(route);
 
   const project = projects.acquire(root);
   try {
@@ -1069,7 +1074,7 @@ async function handleAsk(url, req, res) {
   }
 }
 
-async function handleAskStream(url, req, res) {
+async function handleAskStream(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
@@ -1084,12 +1089,12 @@ async function handleAskStream(url, req, res) {
 
   let route;
   try {
-    route = routeFor(body);
+    route = routeFor(body, context);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
   }
-  const { client: provider, model } = modelRouter.create(route);
+  const { client: provider, model } = context.modelRouter.create(route);
 
   const project = projects.acquire(root);
   try {
@@ -1595,7 +1600,7 @@ function handleObservability(url, res) {
   }
 }
 
-async function handleResume(url, req, res) {
+async function handleResume(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const runId = String(body.runId ?? '').trim();
@@ -1603,12 +1608,12 @@ async function handleResume(url, req, res) {
 
   let route;
   try {
-    route = routeFor(body);
+    route = routeFor(body, context);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
   }
-  const { client: provider, model } = modelRouter.create(route);
+  const { client: provider, model } = context.modelRouter.create(route);
 
   const project = projects.acquire(root);
   try {
@@ -1884,12 +1889,12 @@ async function handleAgentToolRun(url, req, res, context) {
     } else {
       let route;
       try {
-        route = routeFor(body);
+        route = routeFor(body, context);
       } catch (error) {
         if (error instanceof RouterError) throw new HttpError(400, error.message);
         throw error;
       }
-      const created = modelRouter.create(route);
+      const created = context.modelRouter.create(route);
       provider = created.client;
       model = created.model;
     }
@@ -2545,7 +2550,7 @@ async function handleTodosWrite(url, req, res) {
   }
 }
 
-function handleHealth(req, url, res) {
+function handleHealth(req, url, res, context) {
   let database = null;
   const probeRoot = url.searchParams.get('probeRoot');
   if (probeRoot) {
@@ -2588,7 +2593,7 @@ function handleHealth(req, url, res) {
     version: APP_VERSION,
     schemaVersion: SCHEMA_VERSION,
     uptimeSec: Math.round(process.uptime()),
-    providers: modelRouter.listProviders().map((provider) => ({
+    providers: context.modelRouter.listProviders().map((provider) => ({
       name: provider.name,
       locality: provider.locality,
       configured: provider.configured,
@@ -2780,16 +2785,16 @@ async function handleDocksWrite(url, req, res) {
   }
 }
 
-async function handleProviderConfig(url, req, res) {
+async function handleProviderConfig(url, req, res, context) {
   const body = await readJson(req);
   try {
     const action = String(body.action || 'save');
     let result;
-    if (action === 'save') result = providerConfig.save(body.profile || body);
-    else if (action === 'remove') result = providerConfig.remove(String(body.id || ''));
-    else if (action === 'default') result = providerConfig.setDefault(String(body.id || ''));
+    if (action === 'save') result = context.providerConfig.save(body.profile || body);
+    else if (action === 'remove') result = context.providerConfig.remove(String(body.id || ''));
+    else if (action === 'default') result = context.providerConfig.setDefault(String(body.id || ''));
     else throw new HttpError(400, `未知 Provider 配置操作：${action}`);
-    return sendJson(res, 200, { ok: true, ...result, ...providerConfig.list() });
+    return sendJson(res, 200, { ok: true, ...result, ...context.providerConfig.list() });
   } catch (err) {
     if (err instanceof ProviderConfigError) throw new HttpError(400, err.message);
     throw err;
@@ -2863,19 +2868,19 @@ async function handleCollectionsIndex(url, req, res) {
   }
 }
 
-async function handleAgentRun(url, req, res) {
+async function handleAgentRun(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const question = String(body.question ?? '').trim();
   if (!question) throw new HttpError(400, '问题不能为空。');
   let route;
   try {
-    route = routeFor(body);
+    route = routeFor(body, context);
   } catch (err) {
     if (err instanceof RouterError) throw new HttpError(400, err.message);
     throw err;
   }
-  const { client: provider, model } = modelRouter.create(route);
+  const { client: provider, model } = context.modelRouter.create(route);
   const project = projects.acquire(root);
   try {
     const indexing = ensureIndexed({
@@ -3252,7 +3257,7 @@ async function handleRecoveryRun(url, req, res) {
   }
 }
 
-async function handleProposalGenerate(url, req, res) {
+async function handleProposalGenerate(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const instruction = String(body.instruction ?? '').trim();
@@ -3272,8 +3277,8 @@ async function handleProposalGenerate(url, req, res) {
         text: session.content.slice(body.selection.start, body.selection.end),
       }
       : null;
-    const route = routeFor(body);
-    const { client } = modelRouter.create(route);
+    const route = routeFor(body, context);
+    const { client } = context.modelRouter.create(route);
     const system = [
       '你是 StartNight 的文档编辑助手。',
       '只返回一个 JSON 对象，不要 Markdown 代码围栏，不要解释 JSON 之外的内容。',
@@ -3960,7 +3965,7 @@ async function route(req, res, context) {
     return handleSyncConflicts(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return handleHealth(req, url, res);
+    return handleHealth(req, url, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/todos') {
     return handleTodosGet(url, res);
@@ -4026,7 +4031,7 @@ async function route(req, res, context) {
     return handleKill(req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/agents/run') {
-    return handleAgentRun(url, req, res);
+    return handleAgentRun(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/agents/trace') {
     return handleAgentTrace(url, res);
@@ -4053,7 +4058,7 @@ async function route(req, res, context) {
     return handleSyncImport(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/resume') {
-    return handleResume(url, req, res);
+    return handleResume(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/observability') {
     return handleObservability(url, res);
@@ -4080,7 +4085,7 @@ async function route(req, res, context) {
     return handleFile(url, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals/generate') {
-    return handleProposalGenerate(url, req, res);
+    return handleProposalGenerate(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/proposals') {
     return handleProposalCreate(url, req, res);
@@ -4138,15 +4143,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/providers') {
     return sendJson(res, 200, {
-      ...modelRouter.listProfiles(),
-      providers: modelRouter.listProviders(),
+      ...context.modelRouter.listProfiles(),
+      providers: context.modelRouter.listProviders(),
     });
   }
   if (req.method === 'GET' && url.pathname === '/api/providers/config') {
-    return sendJson(res, 200, modelRouter.listProfiles());
+    return sendJson(res, 200, context.modelRouter.listProfiles());
   }
   if (req.method === 'POST' && url.pathname === '/api/providers/config') {
-    return handleProviderConfig(url, req, res);
+    return handleProviderConfig(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/tools') {
     return handleTools(url, res);
@@ -4179,10 +4184,10 @@ async function route(req, res, context) {
     return handleIndexCancel(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/ask') {
-    return handleAsk(url, req, res);
+    return handleAsk(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/ask/stream') {
-    return handleAskStream(url, req, res);
+    return handleAskStream(url, req, res, context);
   }
   if (req.method === 'GET' && serveReact(url.pathname, res)) {
     return undefined;
@@ -4199,12 +4204,16 @@ export function createServer({
   lanToken = null,
   hostIdentity = createHostIdentity(),
   agentToolProviderFactory = null,
+  providerServices = null,
 } = {}) {
+  const { providerConfig, modelRouter } = providerServices || createProviderServices();
   const context = {
     watch,
     watchDebounceMs,
     hostIdentity,
     agentToolProviderFactory,
+    providerConfig,
+    modelRouter,
     watchers: new Map(),
   };
   const handle = (req, res) => {
@@ -4311,10 +4320,18 @@ export function startServer({
   singleInstanceOwned = false,
   agentToolProviderFactory = null,
   agentToolHooksFactory = null,
+  secretBackend = null,
+  migrateLegacy = false,
 } = {}) {
   if (processInstanceId && !singleInstanceOwned) {
     const error = new Error('启动服务器前必须已取得单实例所有权。');
     error.code = 'SINGLE_INSTANCE_REQUIRED';
+    return Promise.reject(error);
+  }
+  let providerServices;
+  try {
+    providerServices = createProviderServices({ secretBackend, migrateLegacy });
+  } catch (error) {
     return Promise.reject(error);
   }
   defaultProjectRoot = path.resolve(root);
@@ -4341,7 +4358,18 @@ export function startServer({
       return Promise.reject(error);
     }
   }
-  const server = createServer({ watch, lanToken, hostIdentity, agentToolProviderFactory });
+  let server;
+  try {
+    server = createServer({
+      watch,
+      lanToken,
+      hostIdentity,
+      agentToolProviderFactory,
+      providerServices,
+    });
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return new Promise((resolve, reject) => {
     const listenPrimary = () => server.listen(port, '127.0.0.1', () => {
       const primaryPort = server.address().port;

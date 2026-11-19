@@ -1,5 +1,5 @@
 import {
-  app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain,
+  app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain, safeStorage,
 } from 'electron';
 import {
   existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
@@ -44,6 +44,39 @@ function assertTrusted(event) {
   if (!isTrustedSender(frameUrl, trustedOrigin)) {
     throw new Error('拒绝来自非本地工作台的 IPC 请求。');
   }
+}
+
+function createSafeStorageBackend() {
+  return {
+    id: 'electron-safe-storage',
+    available() {
+      try {
+        return safeStorage.isEncryptionAvailable();
+      } catch {
+        return false;
+      }
+    },
+    encrypt(value) {
+      if (!this.available()) {
+        throw new Error('safeStorage 不可用，拒绝保存凭据。');
+      }
+      const encrypted = safeStorage.encryptString(String(value));
+      return {
+        v: 2,
+        backend: 'electron-safe-storage',
+        data: encrypted.toString('base64'),
+      };
+    },
+    decrypt(encrypted) {
+      if (!this.available()) {
+        throw new Error('safeStorage 不可用，无法解密凭据。');
+      }
+      if (encrypted?.backend !== 'electron-safe-storage' || typeof encrypted.data !== 'string') {
+        throw new Error('不支持的凭据密文格式。');
+      }
+      return safeStorage.decryptString(Buffer.from(encrypted.data, 'base64'));
+    },
+  };
 }
 
 function registerIpc() {
@@ -178,10 +211,24 @@ async function createWindow() {
   // launches. Fall back to an ephemeral port only if the port is occupied.
   const preferredPort = Number(process.env.STARTNIGHT_DESKTOP_PORT) || 43117;
   try {
-    serverInfo = await startServer({ port: preferredPort, root: defaultRoot, processInstanceId, singleInstanceOwned: true });
+    serverInfo = await startServer({
+      port: preferredPort,
+      root: defaultRoot,
+      processInstanceId,
+      singleInstanceOwned: true,
+      secretBackend: createSafeStorageBackend(),
+      migrateLegacy: true,
+    });
   } catch (err) {
     if (err?.code !== 'EADDRINUSE') throw err;
-    serverInfo = await startServer({ port: 0, root: defaultRoot, processInstanceId, singleInstanceOwned: true });
+    serverInfo = await startServer({
+      port: 0,
+      root: defaultRoot,
+      processInstanceId,
+      singleInstanceOwned: true,
+      secretBackend: createSafeStorageBackend(),
+      migrateLegacy: true,
+    });
   }
   trustedOrigin = `http://127.0.0.1:${serverInfo.port}`;
 

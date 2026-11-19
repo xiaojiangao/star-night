@@ -6,8 +6,11 @@ import {
 } from 'node:crypto';
 import {
   chmodSync,
+  closeSync,
   existsSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   writeFileSync,
@@ -114,18 +117,38 @@ export class ProviderConfigStore {
     keyPath = null,
     env = process.env,
     masterKey = null,
+    secretBackend = null,
+    migrateLegacy = false,
+    renameConfigFile = renameSync,
   } = {}) {
     this.filePath = filePath;
     this.keyPath = keyPath || path.join(path.dirname(filePath), 'provider.key');
     this.env = env;
+    this.secretBackend = secretBackend;
+    this.renameConfigFile = renameConfigFile;
+    this.migrationStatus = 'none';
+    this.migrationError = null;
     this.masterKey = masterKey
       ? (Buffer.isBuffer(masterKey) ? masterKey : Buffer.from(String(masterKey), 'base64'))
       : this._loadMasterKey();
     this.config = this._load();
-    if (this.config.needsMigration) {
+    if (migrateLegacy) {
+      // _migrateLegacy performs one in-memory conversion and one atomic write.
+      // Do not run the plaintext-persist path afterwards.
+      this._migrateLegacy();
+      this.config = this._load();
+    } else if (this.config.needsMigration) {
       delete this.config.needsMigration;
       this._persist();
     }
+  }
+
+  _secretBackendAvailable() {
+    return Boolean(
+      this.secretBackend
+      && typeof this.secretBackend.available === 'function'
+      && this.secretBackend.available(),
+    );
   }
 
   _loadMasterKey() {
@@ -158,7 +181,7 @@ export class ProviderConfigStore {
     return key;
   }
 
-  _encodeSecret(value) {
+  _encodeLegacySecret(value) {
     if (!value) return null;
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.masterKey, iv);
@@ -171,7 +194,7 @@ export class ProviderConfigStore {
     };
   }
 
-  _decodeSecret(encrypted) {
+  _decodeLegacySecret(encrypted) {
     if (!encrypted) return { value: '', error: null };
     try {
       const decipher = createDecipheriv(
@@ -188,6 +211,65 @@ export class ProviderConfigStore {
     } catch {
       return { value: '', error: 'KEY_DECRYPT_FAILED' };
     }
+  }
+
+  _encodeSecret(value) {
+    if (!value) return null;
+    if (this.secretBackend) {
+      if (!this._secretBackendAvailable()) {
+        throw new ProviderConfigError(
+          'SECRET_BACKEND_UNAVAILABLE',
+          '安全存储后端不可用，拒绝保存凭据。',
+        );
+      }
+      const encoded = this.secretBackend.encrypt(String(value));
+      if (
+        !encoded
+        || encoded.v !== 2
+        || encoded.backend !== this.secretBackend.id
+        || typeof encoded.data !== 'string'
+      ) {
+        throw new ProviderConfigError(
+          'SECRET_BACKEND_INVALID',
+          '安全存储后端返回了无效密文。',
+        );
+      }
+      return encoded;
+    }
+    return this._encodeLegacySecret(value);
+  }
+
+  _decodeSecret(encrypted) {
+    if (!encrypted) return { value: '', error: null };
+    if (encrypted.v === 1) {
+      // In Electron mode the legacy AES key is not a runtime fallback. It may
+      // only be read by the explicit migration path.
+      if (this.secretBackend) {
+        return { value: '', error: 'LEGACY_MIGRATION_REQUIRED' };
+      }
+      return this._decodeLegacySecret(encrypted);
+    }
+    if (encrypted.v === 2) {
+      if (!this.secretBackend) {
+        return { value: '', error: 'SECRET_BACKEND_UNAVAILABLE' };
+      }
+      if (encrypted.backend !== this.secretBackend.id) {
+        return { value: '', error: 'SECRET_BACKEND_MISMATCH' };
+      }
+      if (!this._secretBackendAvailable()) {
+        return { value: '', error: 'SECRET_BACKEND_UNAVAILABLE' };
+      }
+      try {
+        const value = this.secretBackend.decrypt(encrypted);
+        if (typeof value !== 'string') {
+          return { value: '', error: 'KEY_DECRYPT_FAILED' };
+        }
+        return { value, error: null };
+      } catch {
+        return { value: '', error: 'KEY_DECRYPT_FAILED' };
+      }
+    }
+    return { value: '', error: 'KEY_FORMAT_UNSUPPORTED' };
   }
 
   _load() {
@@ -224,22 +306,9 @@ export class ProviderConfigStore {
     }
   }
 
-  _persist() {
+  _writeConfig(serialized) {
     const dir = path.dirname(this.filePath);
     mkdirSync(dir, { recursive: true });
-    const profiles = this.config.profiles.map((profile) => {
-      const { apiKey, authToken, keyError, ...rest } = profile;
-      return {
-        ...rest,
-        apiKeyEnc: this._encodeSecret(apiKey),
-        authTokenEnc: this._encodeSecret(authToken),
-      };
-    });
-    const serialized = {
-      version: 2,
-      defaultProfileId: this.config.defaultProfileId,
-      profiles,
-    };
     const temp = `${this.filePath}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(serialized, null, 2)}\n`, {
       encoding: 'utf8',
@@ -250,7 +319,185 @@ export class ProviderConfigStore {
     } catch {
       // Windows may ignore POSIX modes.
     }
-    renameSync(temp, this.filePath);
+    try {
+      const fd = openSync(temp, 'r');
+      try {
+        try {
+          fsyncSync(fd);
+        } catch (error) {
+          // Windows can reject fsync on files opened through some filters.
+          // On other platforms a failed fsync must abort the write.
+          if (
+            process.platform !== 'win32'
+            || !['EPERM', 'EISDIR', 'EBADF'].includes(error.code)
+          ) {
+            throw error;
+          }
+        }
+      } finally {
+        closeSync(fd);
+      }
+      this.renameConfigFile(temp, this.filePath);
+    } catch (error) {
+      try {
+        renameSync(temp, `${temp}.failed`);
+      } catch {
+        // Keep the original file untouched; temp remains for diagnosis.
+      }
+      throw error;
+    }
+  }
+
+  _persist() {
+    const profiles = this.config.profiles.map((profile) => {
+      const { apiKey, authToken, keyError, ...rest } = profile;
+      return {
+        ...rest,
+        apiKeyEnc: this._encodeSecret(apiKey),
+        authTokenEnc: this._encodeSecret(authToken),
+      };
+    });
+    this._writeConfig({
+      version: 2,
+      defaultProfileId: this.config.defaultProfileId,
+      profiles,
+    });
+  }
+
+  _migrateLegacy() {
+    if (!existsSync(this.filePath)) {
+      this.migrationStatus = 'none';
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(this.filePath, 'utf8'));
+    } catch (error) {
+      this.migrationStatus = 'failed';
+      this.migrationError = error.code || error.message;
+      throw new ProviderConfigError(
+        'LEGACY_SECRET_MIGRATION_FAILED',
+        'Provider 配置文件无法读取，迁移中止。',
+      );
+    }
+    if (!parsed || !Array.isArray(parsed.profiles)) {
+      this.migrationStatus = 'none';
+      return;
+    }
+
+    const secretFields = [
+      ['apiKeyEnc', 'apiKey'],
+      ['authTokenEnc', 'authToken'],
+    ];
+    const hasPendingMigration = parsed.profiles.some((row) => secretFields.some(([
+      encryptedKey,
+      plainKey,
+    ]) => row?.[encryptedKey]?.v === 1 || Boolean(row?.[plainKey])));
+    if (!hasPendingMigration) {
+      this.migrationStatus = 'none';
+      return;
+    }
+
+    const requiresBackend = parsed.profiles.some((row) => secretFields.some(([
+      encryptedKey,
+      plainKey,
+    ]) => row?.[encryptedKey]?.v === 1 || (!row?.[encryptedKey] && Boolean(row?.[plainKey]))));
+    if (this.secretBackend && requiresBackend && !this._secretBackendAvailable()) {
+      this.migrationStatus = 'unavailable';
+      this.migrationError = 'SECRET_BACKEND_UNAVAILABLE';
+      throw new ProviderConfigError(
+        'SECRET_BACKEND_UNAVAILABLE',
+        '存在待迁移的旧凭据，但安全存储后端不可用。',
+      );
+    }
+
+    try {
+      let changed = false;
+      const profiles = parsed.profiles.map((row) => {
+        const next = { ...row };
+        for (const [encryptedKey, plainKey] of secretFields) {
+          const encrypted = row[encryptedKey];
+          const plain = row[plainKey] ? String(row[plainKey]) : '';
+          if (encrypted?.v === 1) {
+            if (!this.secretBackend) {
+              // CLI keeps reading v1 with the legacy AES key. Only remove a
+              // stale plaintext copy; do not rewrite the v1 ciphertext.
+              if (plain) {
+                delete next[plainKey];
+                changed = true;
+              }
+              continue;
+            }
+            const legacy = this._decodeLegacySecret(encrypted);
+            if (legacy.error || !legacy.value) {
+              throw new ProviderConfigError(
+                'LEGACY_SECRET_MIGRATION_FAILED',
+                '旧凭据无法解密，迁移中止。',
+              );
+            }
+            const migrated = this._encodeSecret(legacy.value);
+            const verified = this._decodeSecret(migrated);
+            if (verified.error || verified.value !== legacy.value) {
+              throw new ProviderConfigError(
+                'LEGACY_SECRET_MIGRATION_FAILED',
+                '迁移后的凭据校验失败。',
+              );
+            }
+            next[encryptedKey] = migrated;
+            if (plain) delete next[plainKey];
+            changed = true;
+            continue;
+          }
+          if (!plain) continue;
+          if (encrypted) {
+            // Do not treat "ciphertext exists" as "ciphertext is valid".
+            // Verify through the currently allowed decryption path first;
+            // otherwise the plaintext copy is the only recoverable value.
+            const decoded = this._decodeSecret(encrypted);
+            if (decoded.error || !decoded.value) {
+              throw new ProviderConfigError(
+                'LEGACY_SECRET_MIGRATION_FAILED',
+                '已有密文无法验证，保留原配置并中止迁移。',
+              );
+            }
+            delete next[plainKey];
+            changed = true;
+            continue;
+          }
+          const migrated = this._encodeSecret(plain);
+          const verified = this._decodeSecret(migrated);
+          if (verified.error || verified.value !== plain) {
+            throw new ProviderConfigError(
+              'LEGACY_SECRET_MIGRATION_FAILED',
+              '迁移后的凭据校验失败。',
+            );
+          }
+          next[encryptedKey] = migrated;
+          delete next[plainKey];
+          changed = true;
+        }
+        return next;
+      });
+      if (!changed) {
+        this.migrationStatus = 'none';
+        return;
+      }
+      this._writeConfig({
+        version: 2,
+        defaultProfileId: parsed.defaultProfileId ?? null,
+        profiles,
+      });
+      this.migrationStatus = 'migrated';
+    } catch (error) {
+      this.migrationStatus = 'failed';
+      this.migrationError = error.code || error.message;
+      if (error instanceof ProviderConfigError) throw error;
+      throw new ProviderConfigError(
+        'LEGACY_SECRET_MIGRATION_FAILED',
+        `旧凭据迁移写入失败：${error.message}`,
+      );
+    }
   }
 
   _envProfiles() {
