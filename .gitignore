@@ -1,6 +1,8 @@
 node_modules/
 .claude/settings.local.json
 .startnight/
+providers.json
+provider.key
 *.log
 .DS_Store
 Thumbs.db
