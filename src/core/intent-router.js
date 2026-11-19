@@ -1,5 +1,5 @@
 const MODEL_PATTERN = /(?:你(?:是|用的|使用)?(?:什么|哪个)模型|当前(?:使用|运行)?(?:的)?模型|模型(?:是|叫)什么|which model|what model)/i;
-const PROVIDER_PATTERN = /(?:(?:当前|现在|正在使用).*(?:provider|服务商|提供方)|(?:provider|服务商|提供方).*(?:什么|哪个|是什么))/i;
+const PROVIDER_PATTERN = /(?:(?:当前|现在|正在)(?:使用|运行|用)(?:的)?\s*(?:哪个|哪一个|哪家|什么)\s*(?:provider|服务商|提供方)|(?:当前|现在|正在)(?:的)?\s*(?:provider|服务商|提供方)\s*(?:是|叫|为)?\s*(?:什么|哪个|哪一个|哪家|是什么)|(?:provider|服务商|提供方)\s*(?:是|叫|为)?\s*(?:什么|哪个|哪一个|哪家))/i;
 
 // A filename may be followed immediately by Chinese text ("t.md写了什么").
 // Only block the match when the next character would extend the extension.

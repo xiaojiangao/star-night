@@ -83,6 +83,11 @@ export interface Evidence {
   conflictsWith?: string[];
   version?: string | null;
   staleVersion?: boolean;
+  sourceKind?: 'production' | 'test' | 'design' | null;
+  evidenceType?: string | null;
+  relationSummary?: string;
+  relations?: unknown[];
+  impact?: { role: string; key: string } | null;
 }
 
 export interface Citation {
@@ -123,6 +128,58 @@ export interface ClarificationCard {
   preview?: { status: string; evidenceCount: number; files: string[] };
 }
 
+export interface ImpactItem {
+  level: 'direct' | 'indirect';
+  kind: string;
+  file: string;
+  line: number;
+  caller: string;
+  callerOwner?: string | null;
+  callee: string;
+  receiver?: string | null;
+  sourceKind: 'production' | 'test' | 'design';
+  certainty: 'confirmed' | 'possible';
+  reason?: string;
+  depth?: number;
+  via?: string;
+}
+
+export interface ImpactResult {
+  target: {
+    kind: string;
+    file: string;
+    name: string;
+    sourceKind: string;
+    symbols?: Array<{ name: string; kind: string; owner?: string | null; line: number; params?: string; returns?: string }>;
+  };
+  counts: {
+    directProduction: number;
+    directTest: number;
+    indirectProduction: number;
+    features: number;
+    risks: number;
+    blindSpots: number;
+  };
+  direct: ImpactItem[];
+  indirect: ImpactItem[];
+  dependencies: {
+    imports: Array<{ file: string; line: number; importedName: string; localName: string; sourceKind: string }>;
+    factories: string[];
+    classes: string[];
+  };
+  features: Array<{
+    name: string;
+    file: string;
+    line: number;
+    depth: number;
+    certainty: string;
+    routes: Array<{ path: string; line: number; file: string }>;
+  }>;
+  risks: Array<{ kind: string; level: string; title: string; detail: string }>;
+  blindSpots: string[];
+  designReferences?: Array<{ file: string; line: number; marker: string }>;
+}
+
 export interface AskResult {
   runId: string;
   clarify?: ClarificationCard | null;
@@ -155,6 +212,7 @@ export interface AskResult {
   } | null;
   evidence: Evidence[];
   model?: string;
+  impact?: ImpactResult | null;
   memories?: { id: string; type: string; content: string }[];
   pending?: boolean;
   message?: string;

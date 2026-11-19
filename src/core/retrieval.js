@@ -1,3 +1,4 @@
+import { classifyEvidenceSource, searchCodeRelations } from './code-relations.js';
 import {
   bufferToVector,
   cosineSimilarity,
@@ -52,6 +53,10 @@ function rowToEvidence(row, query, evidenceId) {
     conflictsWith: row.conflictsWith ?? [],
     version: row.version ?? null,
     staleVersion: row.staleVersion === true,
+    sourceKind: row.codeSourceKind ?? classifyEvidenceSource(row.rel_path),
+    evidenceType: row.evidenceType ?? null,
+    relations: row.relations ?? [],
+    relationSummary: row.relationSummary ?? '',
   };
 }
 
@@ -344,7 +349,20 @@ export function search(db, {
     })
     .sort((a, b) => b.final_score - a.final_score);
 
-  return finalizeEvidence(ranked, { query, limit, maxPerFile });
+  const codeRows = searchCodeRelations(db, {
+    projectId, query, filePath, collectionIds,
+  });
+  const merged = codeRows.length
+    ? [...codeRows, ...ranked].sort((a, b) => b.final_score - a.final_score)
+    : ranked;
+
+  return finalizeEvidence(merged, {
+    query,
+    limit,
+    // Symbol evidence often needs two chunks from one file (definition and
+    // call site); keyword-only queries keep the stricter default.
+    maxPerFile: codeRows.length ? Math.max(maxPerFile, 5) : maxPerFile,
+  });
 }
 
 
@@ -527,7 +545,17 @@ export async function searchAsync(db, {
     });
   }
   ranked.sort((a, b) => b.final_score - a.final_score);
-  return finalizeEvidence(ranked, { query, limit, maxPerFile });
+  const codeRows = searchCodeRelations(db, {
+    projectId, query, filePath, collectionIds,
+  });
+  const merged = codeRows.length
+    ? [...codeRows, ...ranked].sort((a, b) => b.final_score - a.final_score)
+    : ranked;
+  return finalizeEvidence(merged, {
+    query,
+    limit,
+    maxPerFile: codeRows.length ? Math.max(maxPerFile, 5) : maxPerFile,
+  });
 }
 
 export const searchProject = search;

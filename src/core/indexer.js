@@ -7,6 +7,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import { deleteCodeRelations, extractCodeRelations, writeCodeRelations } from './code-relations.js';
 import {
   EMBEDDING_DIM,
   EMBEDDING_MODEL,
@@ -186,6 +187,7 @@ function deleteChunksForFile(db, fileId) {
     deleteVector.run(row.id);
   }
   db.prepare('DELETE FROM chunks WHERE file_id = ?').run(fileId);
+  deleteCodeRelations(db, fileId);
 }
 
 /**
@@ -356,7 +358,7 @@ export function existingManifest(db, projectId, collectionId = null) {
 
 /** Write one parsed file on the main-thread DatabaseWriter connection. */
 export function writeParsedFile({
-  db, projectId, file, hash, chunks, existing,
+  db, projectId, file, hash, chunks, existing, codeRelations = null,
 }) {
   const fileId = upsertFile(db, projectId, file, {
     hash,
@@ -378,6 +380,7 @@ export function writeParsedFile({
     db.exec('BEGIN');
     deleteChunksForFile(db, fileId);
     insertChunks(db, fileId, chunks);
+    writeCodeRelations(db, fileId, codeRelations);
     db.prepare(`
       UPDATE files SET index_status = 'ready', index_error = NULL WHERE id = ?
     `).run(fileId);
@@ -526,8 +529,11 @@ export function indexProject({
         continue;
       }
       const chunks = parseContent({ absPath: file.absPath, category, buffer: read.buffer });
+      const codeRelations = category === 'code'
+        ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)
+        : null;
       const written = writeParsedFile({
-        db, projectId, file, hash, chunks, existing,
+        db, projectId, file, hash, chunks, existing, codeRelations,
       });
       stats.indexed++;
       stats.chunks += written.chunkCount;

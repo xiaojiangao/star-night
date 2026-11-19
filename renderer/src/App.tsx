@@ -73,6 +73,7 @@ type Message = {
   error?: string;
   note?: string;
   content?: string;
+  durationMs?: number;
 };
 type Cached = FileContent & { locator?: string };
 type Toast = { id: number; title: string; desc?: string; type?: string };
@@ -1151,6 +1152,7 @@ export default function App() {
       )));
     };
 
+    const askStartedAt = Date.now();
     try {
       const result = await requestAskStream(
         payload,
@@ -1167,7 +1169,12 @@ export default function App() {
         },
         controller.signal,
       );
-      updateAssistant({ status: 'done', result, time: timeNow() });
+      updateAssistant({
+        status: 'done',
+        result,
+        time: timeNow(),
+        durationMs: Date.now() - askStartedAt,
+      });
       if (result.action?.type === 'open-file' && result.action.path) {
         void openFile(result.action.path);
       }
@@ -2189,6 +2196,12 @@ export default function App() {
             <strong>StartNight</strong><span className="dot">·</span>
             <span>{result.model || provider}</span><span className="dot">·</span>
             <span>{message.time}</span>
+            {message.durationMs ? (
+              <>
+                <span className="dot">·</span>
+                <span>{(message.durationMs / 1000).toFixed(1)}s</span>
+              </>
+            ) : null}
             <span className={`verify-badge ${status}`}>{VERIFY_LABELS[status] || status}</span>
             {dimensions && (
               <span
@@ -2250,6 +2263,100 @@ export default function App() {
               <button className="sn-suggestion" type="button" data-suggestion="reindex">更新索引</button>
             </div>
           )}
+          {result.impact && (
+            <details className="sn-evidence sn-impact" open>
+              <summary>
+                变更影响分析 · 直接 {result.impact.counts.directProduction} · 间接 {result.impact.counts.indirectProduction}
+                {' '}· 用户入口 {result.impact.counts.features}
+              </summary>
+              <div className="sn-impact-target">
+                目标：{result.impact.target.file}
+                <span className="sn-collection-badge">
+                  {result.impact.target.sourceKind === 'test' ? '测试代码' : result.impact.target.sourceKind === 'design' ? '设计文档' : '生产代码'}
+                </span>
+              </div>
+              <div className="sn-impact-section">
+                <strong>直接影响（生产代码）</strong>
+                {result.impact.direct.filter((item) => item.sourceKind === 'production').length === 0
+                  ? <div className="sn-impact-empty">未找到直接调用或直接导入。</div>
+                  : result.impact.direct.filter((item) => item.sourceKind === 'production').slice(0, 8).map((item) => (
+                    <div className="sn-impact-row" key={`d-${item.file}-${item.line}-${item.callee}`}>
+                      <button className="cite" type="button" data-file={item.file} data-locator={String(item.line)}>
+                        <Icon name="file-text" /><span>{item.file}:{item.line}</span>
+                      </button>
+                      <span>{item.caller} → {item.callee}</span>
+                      <span className={item.certainty === 'confirmed' ? 'sn-ok' : 'sn-bad'}>
+                        {item.certainty === 'confirmed' ? '已确认' : '可能'}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+              {result.impact.direct.some((item) => item.sourceKind === 'test') && (
+                <div className="sn-impact-section">
+                  <strong>测试代码（不计入生产影响）</strong>
+                  {result.impact.direct.filter((item) => item.sourceKind === 'test').slice(0, 4).map((item) => (
+                    <div className="sn-impact-row" key={`t-${item.file}-${item.line}-${item.callee}`}>
+                      <span>{item.file}:{item.line} {item.caller} → {item.callee}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="sn-impact-section">
+                <strong>间接影响（静态可达）</strong>
+                {result.impact.indirect.filter((item) => item.sourceKind === 'production').length === 0
+                  ? <div className="sn-impact-empty">未找到可静态追踪的间接调用者。</div>
+                  : result.impact.indirect.filter((item) => item.sourceKind === 'production').slice(0, 8).map((item) => (
+                    <div className="sn-impact-row" key={`i-${item.file}-${item.line}-${item.caller}`}>
+                      <button className="cite" type="button" data-file={item.file} data-locator={String(item.line)}>
+                        <Icon name="file-text" /><span>{item.file}:{item.line}</span>
+                      </button>
+                      <span>{item.caller} 经 {item.via}（深度 {item.depth}）</span>
+                      <span className="sn-bad">可能</span>
+                    </div>
+                  ))}
+              </div>
+              <div className="sn-impact-section">
+                <strong>用户入口</strong>
+                {result.impact.features.length === 0
+                  ? <div className="sn-impact-empty">未找到 handler/route 形态的入口。</div>
+                  : result.impact.features.slice(0, 6).map((feature) => (
+                    <div className="sn-impact-row" key={`f-${feature.file}-${feature.name}`}>
+                      <span>{feature.name}</span>
+                      <span>{feature.routes.map((route) => route.path).join(' / ') || '未找到相邻路由'}</span>
+                      <span className={feature.certainty === 'confirmed' ? 'sn-ok' : 'sn-bad'}>
+                        {feature.certainty === 'confirmed' ? '已确认' : '可能'}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+              {(result.impact.designReferences ?? []).length > 0 && (
+                <div className="sn-impact-section">
+                  <strong>设计文档提及（不代表生产依赖）</strong>
+                  {result.impact.designReferences!.slice(0, 5).map((ref) => (
+                    <div className="sn-impact-row" key={`dr-${ref.file}-${ref.line}`}>
+                      <span>{ref.file}:{ref.line}</span>
+                      <span>{ref.marker}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="sn-impact-section">
+                <strong>风险判断</strong>
+                {result.impact.risks.map((risk) => (
+                  <div className="sn-impact-row" key={`r-${risk.kind}`}>
+                    <span className={risk.level === 'high' ? 'sn-bad' : 'sn-note'}>{risk.level}</span>
+                    <span>{risk.title}：{risk.detail}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="sn-impact-section">
+                <strong>盲区</strong>
+                {result.impact.blindSpots.map((spot, index) => (
+                  <div className="sn-impact-empty" key={`b-${index}`}>· {spot}</div>
+                ))}
+              </div>
+            </details>
+          )}
           {cited.length > 0 && (
             <div className="citations">
               {cited.map((item) => (
@@ -2284,6 +2391,10 @@ export default function App() {
                         {citation?.supported ? '✓ 已核验' : '未引用'}
                       </span>
                       {item.injection?.suspicious && <span className="sn-injection">⚠ 疑似注入</span>}
+                      {(item as any).impact && <span className="sn-code-badge">影响分析</span>}
+                      {(item as any).relationSummary && <span className="sn-code-badge">代码关系</span>}
+                      {(item as any).sourceKind === 'test' && <span className="sn-collection-badge">测试代码</span>}
+                      {(item as any).sourceKind === 'design' && <span className="sn-collection-badge">设计文档</span>}
                       {(item as any).collectionName && <span className="sn-collection-badge">{(item as any).collectionName}</span>}
                       {(item.dedupedCount ?? 0) > 0 && (
                         <span className="sn-ok">副本已折叠 ×{item.dedupedCount}</span>
@@ -2291,6 +2402,9 @@ export default function App() {
                       {item.staleVersion && <span className="sn-bad">旧版本</span>}
                       {(item.conflictsWith ?? []).length > 0 && <span className="sn-bad">⚠ 与其他来源冲突</span>}
                     </div>
+                    {(item as any).relationSummary && (
+                      <div className="sn-evidence-relation">{(item as any).relationSummary}</div>
+                    )}
                     <div className="sn-evidence-quote">{item.quote}</div>
                     {(item.sources ?? []).length > 1 && (
                       <div className="sn-evidence-sources">
@@ -2302,9 +2416,12 @@ export default function App() {
               })}
             </details>
           )}
+          <p className="sn-note">
+            记忆 · {result.memories?.length ? `本次注入 ${result.memories.length} 条` : '本次未注入'}
+          </p>
           {(result.memories || []).length > 0 && (
             <details className="sn-evidence sn-memory-used">
-              <summary>本次使用记忆 · {result.memories!.length} 条（结论，不是原文）</summary>
+              <summary>本次注入记忆 · {result.memories!.length} 条（结论，不是原文）</summary>
               {result.memories!.map((memory) => (
                 <div className="sn-evidence-item" key={memory.id}>
                   <div className="sn-evidence-head"><span className="sn-memory-type">{memory.type}</span></div>
@@ -3624,7 +3741,7 @@ export default function App() {
                 )}
                 {trace.agentRun?.used && (
                   <span className="sn-trace-chip">
-                    steps {trace.agentRun.used.steps} · memories {trace.agentRun.used.memories}
+                    steps {trace.agentRun.used.steps} · memories injected {trace.agentRun.used.memories}
                   </span>
                 )}
                 {trace.agentRun?.budget && (
@@ -3655,7 +3772,7 @@ export default function App() {
               )}
               {trace.memories?.length > 0 && (
                 <details className="sn-trace-step">
-                  <summary><strong>memories used</strong><span>{trace.memories.length} 条</span></summary>
+                  <summary><strong>memories injected</strong><span>{trace.memories.length} 条</span></summary>
                   <pre className="sn-trace-pre">{JSON.stringify(trace.memories, null, 2)}</pre>
                 </details>
               )}

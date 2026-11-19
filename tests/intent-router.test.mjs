@@ -50,6 +50,11 @@ test('P0：文件枚举、文件元数据、指定文件读取与开放问答分
   assert.equal(classifyQuestion('t.md写了什么？').fileName, 't.md');
 
   assert.equal(classifyQuestion('你是什么模型？').kind, 'runtime-metadata');
+  assert.equal(classifyQuestion('当前使用哪个 Provider？').kind, 'runtime-metadata');
+  assert.equal(
+    classifyQuestion('分析这个项目当前 AgentRuntime 的执行链路：从 /api/ask 进入后，API、AgentRuntime、Runtime、Provider、Verifier 之间如何协作？').kind,
+    'knowledge',
+  );
   assert.equal(classifyQuestion('支付回调怎么验签？').kind, 'knowledge');
   assert.equal(classifyQuestion('有哪些支付相关的资料？').kind, 'knowledge');
   assert.equal(classifyQuestion('解释这段选中的内容').kind, 'knowledge');

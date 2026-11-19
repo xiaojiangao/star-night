@@ -508,6 +508,7 @@ function startIndexJob(root, projectId = null) {
               file: { ...message.file, collectionId: projectId, displayPath: message.file.relPath },
               hash: message.hash,
               chunks: message.chunks,
+              codeRelations: message.codeRelations ?? null,
               existing: job.existingByRel.get(message.file.relPath),
             });
           }
@@ -961,6 +962,19 @@ function resolveClarification({ root, body, question }) {
   return { card: null, assumption };
 }
 
+function defaultAskLimit(question) {
+  const text = String(question);
+  if (/(?:分析|链路|架构|协作|执行流程|调用关系|调用链|调用位置|调用点|被调用|函数定义|传入参数|返回值|已实现|未实现|变更影响|影响分析|会影响|会影响哪些|依赖关系)/.test(text)) {
+    return 20;
+  }
+  // A question that names a concrete symbol or route gets a little more room
+  // for its definition and call-site evidence.
+  if (/(?:`[^`]+`|\/[A-Za-z][\w./:-]*|\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\b)/.test(text)) {
+    return 12;
+  }
+  return 8;
+}
+
 async function handleAsk(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -1055,7 +1069,7 @@ async function handleAsk(url, req, res, context) {
       question,
       provider,
       model,
-      limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
+      limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : defaultAskLimit(question),
       filePath,
       collections: Array.isArray(body.collections) ? body.collections : null,
       assumption,
@@ -1190,7 +1204,7 @@ async function handleAskStream(url, req, res, context) {
         question,
         provider,
         model,
-        limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : 8,
+        limit: Number.isFinite(Number(body.limit)) ? Number(body.limit) : defaultAskLimit(question),
         filePath,
         collections: Array.isArray(body.collections) ? body.collections : null,
         assumption,

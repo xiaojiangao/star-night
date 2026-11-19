@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 
+import { extractCodeRelations } from './code-relations.js';
 import {
   classifyExt,
   maxBytesFor,
@@ -82,6 +83,9 @@ for (let index = 0; index < files.length; index += 1) {
       category,
       buffer: read.buffer,
     });
+    const codeRelations = category === 'code'
+      ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)
+      : null;
     stats.indexed += 1;
     stats.chunks += chunks.length;
     parentPort.postMessage({
@@ -89,6 +93,7 @@ for (let index = 0; index < files.length; index += 1) {
       file: publicFile(file),
       hash,
       chunks,
+      codeRelations,
     });
   } catch (err) {
     stats.errors += 1;

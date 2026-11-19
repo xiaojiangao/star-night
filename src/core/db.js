@@ -1427,6 +1427,65 @@ const MIGRATIONS = [
       ensureColumn(db, 'agent_tool_runs', 'transaction_id', 'TEXT');
     },
   },
+  {
+    // M5: lightweight symbol / call-site evidence. These tables only hold
+    // relationships written in source; they are rebuilt with the file index.
+    version: 50,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS code_symbols (
+          id          TEXT PRIMARY KEY,
+          file_id     TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+          name        TEXT NOT NULL,
+          kind        TEXT NOT NULL,
+          owner       TEXT,
+          line        INTEGER NOT NULL,
+          end_line    INTEGER,
+          params      TEXT,
+          returns     TEXT,
+          source_kind TEXT NOT NULL DEFAULT 'production'
+        );
+        CREATE INDEX IF NOT EXISTS idx_code_symbols_name ON code_symbols(name);
+        CREATE INDEX IF NOT EXISTS idx_code_symbols_file ON code_symbols(file_id);
+
+        CREATE TABLE IF NOT EXISTS code_calls (
+          id            TEXT PRIMARY KEY,
+          file_id       TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+          caller        TEXT NOT NULL,
+          caller_kind   TEXT,
+          callee        TEXT NOT NULL,
+          receiver      TEXT,
+          receiver_type TEXT,
+          args          TEXT,
+          line          INTEGER NOT NULL,
+          source_kind   TEXT NOT NULL DEFAULT 'production'
+        );
+        CREATE INDEX IF NOT EXISTS idx_code_calls_callee ON code_calls(callee);
+        CREATE INDEX IF NOT EXISTS idx_code_calls_caller ON code_calls(caller);
+        CREATE INDEX IF NOT EXISTS idx_code_calls_file ON code_calls(file_id);
+
+        CREATE TABLE IF NOT EXISTS code_imports (
+          id            TEXT PRIMARY KEY,
+          file_id       TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+          local_name    TEXT NOT NULL,
+          imported_name TEXT NOT NULL,
+          module_path   TEXT NOT NULL,
+          line          INTEGER NOT NULL,
+          source_kind   TEXT NOT NULL DEFAULT 'production'
+        );
+        CREATE INDEX IF NOT EXISTS idx_code_imports_module ON code_imports(module_path);
+        CREATE INDEX IF NOT EXISTS idx_code_imports_file ON code_imports(file_id);
+      `);
+    },
+  },
+  {
+    // M5 impact analysis: keep the owning class next to a method call so
+    // indirect traversal does not confuse `create` / `run` across modules.
+    version: 51,
+    up(db) {
+      ensureColumn(db, 'code_calls', 'caller_owner', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -34,11 +34,16 @@ export function assessAnswerSupport({ question, evidence, citations }) {
   const query = String(question ?? '');
   const fileName = query.match(FILE_TOKEN)?.[1] ?? null;
   if (fileName) {
-    const wanted = fileName.toLowerCase();
-    const matched = items.some((item) => (
-      String(item.file ?? '').split('/').pop().toLowerCase() === wanted
-      || String(item.content ?? '').toLowerCase().includes(wanted)
-    ));
+    const wanted = fileName.replace(/\\/g, '/').toLowerCase();
+    const wantedBase = wanted.split('/').pop();
+    const matched = items.some((item) => {
+      const file = String(item.file ?? '').replace(/\\/g, '/').toLowerCase();
+      return file === wanted
+        || file.endsWith(`/${wanted}`)
+        || file.split('/').pop() === wantedBase
+        || String(item.content ?? '').toLowerCase().includes(wanted)
+        || String(item.content ?? '').toLowerCase().includes(wantedBase);
+    });
     return {
       status: matched ? 'supported' : 'unsupported',
       reason: matched

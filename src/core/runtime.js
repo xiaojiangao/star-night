@@ -5,6 +5,9 @@ import { classifyQuestion } from './intent-router.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
 import { createDefaultContextManager } from './context-manager.js';
+import {
+  analyzeImpact, formatImpactForPrompt, isImpactQuestion, mergeImpactEvidence, publicImpact,
+} from './impact-analysis.js';
 import { MessageBus } from './message-bus.js';
 import { enqueueOutboxEvent, withTransaction } from './outbox.js';
 import { parseDisambiguationReply } from './pending-disambiguation.js';
@@ -39,6 +42,11 @@ function publicEvidence(evidence) {
     staleVersion: item.staleVersion === true,
     injection: item.injection ?? null,
     provenance: item.provenance ?? null,
+    sourceKind: item.sourceKind ?? null,
+    evidenceType: item.evidenceType ?? null,
+    relations: item.relations ?? [],
+    relationSummary: item.relationSummary ?? '',
+    impact: item.impact ?? null,
   }));
 }
 
@@ -1598,6 +1606,24 @@ export async function ask({
       }
     }
 
+    // Change-impact questions get a static reachability pass over the same
+    // code-relation tables, then its evidence is merged ahead of normal hits.
+    let impact = null;
+    if (isImpactQuestion(question)) {
+      try {
+        impact = analyzeImpact(db, {
+          projectId, question, collectionIds: collections,
+        });
+      } catch {
+        impact = null;
+      }
+      if (impact?.evidence?.length) {
+        evidence = mergeImpactEvidence(impact.evidence, evidence);
+      } else {
+        impact = null;
+      }
+    }
+
     runTaint = evidence.some((item) => item.provenance?.trust === 'untrusted-content')
       ? 'mixed'
       : 'trusted';
@@ -1736,6 +1762,7 @@ export async function ask({
         rules: systemRules,
         history,
         scope: scopeLabel,
+        impactAnalysis: impact ? formatImpactForPrompt(impact, evidence) : null,
       }),
     );
 
@@ -1846,6 +1873,7 @@ export async function ask({
       pendingDisambiguation: null,
       action: null,
       runtimeMetadata,
+      impact: publicImpact(impact),
       memories: memories.map((memory) => ({
         id: memory.id,
         type: memory.type,
