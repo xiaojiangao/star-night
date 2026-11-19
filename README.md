@@ -1,5 +1,6 @@
 # StartNight
 
+> **开发原则（2026-11-20）**：产品能力优先，先跑通真实链路，再判断是否改代码；每个阶段必须回答“用户实际新增了什么能使用的能力”。详见 [`docs/DEVELOPMENT_PRINCIPLES.md`](docs/DEVELOPMENT_PRINCIPLES.md)。  
 > **产品方向（2026-11-15）**：StartNight 定位为 **Personal AI Workspace · 万能 AI Agent 工作台**。统一工作台要覆盖“文件 → 记忆 → Agent → 任务”，并支持“打开 → 理解 → 修改 → 验证 → 保存”的编辑闭环。产品愿景见 [`docs/PRODUCT_VISION.md`](docs/PRODUCT_VISION.md)，需求见 [`docs/PRD.md`](docs/PRD.md)，技术设计见 [`docs/TECH_DESIGN.md`](docs/TECH_DESIGN.md)。  
 > **当前代码状态**：仓库仍是 Kernel First 的 M0 产品化基线，已实现索引、问答、引用验证、任务、同步、更新和只读预览；**M1–M4 的文本编辑、AI 修改提案、Diff 审阅、独立验证、保存与版本已实现**；**M5.1 Tool Registry、M5.2 只读 Tool Runtime、C1 双授权与 C2.2 Apply Intent 已实现；Save/Recovery/M5.3 Tool Calling 仅设计**（[`docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md`](docs/M5_AGENT_TOOL_RUNTIME_DESIGN.md)）；Office/PDF/图片编辑、Task Workspace/Handoff 尚未实现。旧 v0.1 功能冻结与发布门禁仅适用于当前只读基线，不代表新 v0.1 目标已完成。历史设计与验证记录：`docs/V0_1_FREEZE.md`、`docs/V0_1_RELEASE_CHECKLIST.md`、`docs/B3_NSIS_E2E_REPORT.md`。
 
