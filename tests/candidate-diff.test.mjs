@@ -23,6 +23,7 @@ import {
 import { createChangeProposalService } from '../src/core/change-proposal-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
+import { textHash } from '../src/core/search-replace-diff.js';
 
 const TOOL_GATEWAY = `export class ToolGateway {
   constructor({ policyEngine }) { this.policyEngine = policyEngine; }
@@ -149,6 +150,81 @@ test('候选 Diff：多文件 fixture 覆盖多个提案内文件', async () => 
     assert.equal(candidate.files.length, 2);
     assert.ok(candidate.files.some((file) => file.path === 'src/core/tool-gateway.js'));
     assert.ok(candidate.files.some((file) => file.path === 'src/core/agent-runtime.js'));
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('候选 Diff：Search/Replace provider 由系统生成 unified diff', async () => {
+  const { root, project } = makeProject();
+  try {
+    const proposal = await reviewedProposal(project, root);
+    const targetPath = path.join(root, 'src', 'core', 'tool-gateway.js');
+    const before = readFileSync(targetPath, 'utf8');
+    const provider = {
+      id: 'structured-test',
+      async generate() {
+        return {
+          files: [{
+            path: 'src/core/tool-gateway.js',
+            fileHash: textHash(before),
+            edits: [{
+              search: "listTools() { return ['file.read', 'file.write']; }",
+              replace: "listTools() { return ['file.read']; }",
+              reason: '测试结构化操作',
+            }],
+          }],
+        };
+      },
+    };
+    const service = createCandidateDiffService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const candidate = await service.generate(proposal.id, {
+      provider,
+      runBaseline: false,
+    });
+    assert.equal(candidate.status, 'validated');
+    assert.equal(candidate.generationProtocol, 'search-replace');
+    assert.equal(candidate.files.length, 1);
+    assert.match(candidate.files[0].after, /return \['file.read'\]/);
+    assert.equal(readFileSync(targetPath, 'utf8'), before);
+    assert.equal(candidate.checks.baselineTest.status, 'not_run');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('候选 Diff：Search/Replace 文件哈希不匹配进入 failed', async () => {
+  const { root, project } = makeProject();
+  try {
+    const proposal = await reviewedProposal(project, root);
+    const service = createCandidateDiffService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const candidate = await service.generate(proposal.id, {
+      provider: {
+        id: 'structured-test',
+        async generate() {
+          return {
+            files: [{
+              path: 'src/core/tool-gateway.js',
+              fileHash: 'not-the-current-hash',
+              edits: [{ search: 'class ToolGateway', replace: 'class ToolGateway' }],
+            }],
+          };
+        },
+      },
+      runBaseline: false,
+    });
+    assert.equal(candidate.status, 'failed');
+    assert.equal(candidate.error.code, 'FILE_HASH_MISMATCH');
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

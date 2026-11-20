@@ -16,6 +16,10 @@ import path from 'node:path';
 
 import { createFixtureCandidateProvider, FIXTURE_NAMES } from './candidate-diff-fixtures.js';
 import { analyzeImpact } from './impact-analysis.js';
+import {
+  applySearchReplaceEdits,
+  buildUnifiedDiffFromContents,
+} from './search-replace-diff.js';
 
 const MAX_FILES = 20;
 const MAX_DIFF_BYTES = 512 * 1024;
@@ -564,6 +568,7 @@ export class CandidateDiffService {
       VALUES (?, ?, ?, ?, 'generated', ?, '{}', ?)
     `).run(id, proposalRow.id, this.projectId, version, source, createdAt);
 
+    let generationProtocol = 'unknown';
     let body;
     try {
       const selectedProvider = provider || createFixtureCandidateProvider({ fixture });
@@ -583,9 +588,19 @@ export class CandidateDiffService {
       const parsedFiles = [];
       for (const item of items) {
         const requested = String(item?.path ?? '');
-        if (typeof item?.diff !== 'string') {
-          throw new CandidateDiffError('CANDIDATE_INVALID', `候选文件缺少 diff：${requested}`);
+        const hasDiff = typeof item?.diff === 'string';
+        const hasEdits = Array.isArray(item?.edits);
+        if (hasDiff === hasEdits) {
+          throw new CandidateDiffError('CANDIDATE_INVALID', `候选文件必须提供 diff 或 edits：${requested}`);
         }
+        const protocol = hasEdits ? 'search-replace' : 'unified-diff';
+        if (generationProtocol !== 'unknown' && generationProtocol !== protocol) {
+          throw new CandidateDiffError(
+            'CANDIDATE_PROTOCOL_MIXED',
+            '同一候选不能混用 unified diff 与 Search/Replace。',
+          );
+        }
+        generationProtocol = protocol;
         let checked;
         try {
           checked = assertInside(this.root, rootReal, requested, allowedSet);
@@ -597,7 +612,23 @@ export class CandidateDiffService {
           throw error;
         }
         const before = files.find((file) => file.path === checked.path)?.content ?? '';
-        const parsed = parseUnifiedDiff(checked.path, item.diff, before);
+        let diff = item.diff;
+        if (hasEdits) {
+          if (!item.fileHash) {
+            throw new CandidateDiffError(
+              'FILE_HASH_REQUIRED',
+              `${checked.path} 缺少读取时的文件哈希。`,
+            );
+          }
+          const applied = applySearchReplaceEdits({
+            path: checked.path,
+            before,
+            fileHash: item.fileHash,
+            edits: item.edits,
+          });
+          diff = buildUnifiedDiffFromContents(checked.path, before, applied.after);
+        }
+        const parsed = parseUnifiedDiff(checked.path, diff, before);
         const syntax = checkSyntax(checked.path, parsed.after);
         parsedFiles.push({
           path: checked.path,
@@ -618,6 +649,7 @@ export class CandidateDiffService {
           proposalId: proposalRow.id,
           status: 'out_of_scope',
           source,
+          generationProtocol,
           scope: { allowedFiles: allowed, changedFiles: [], violations: scopeViolations },
           files: [],
           checks: {
@@ -649,6 +681,7 @@ export class CandidateDiffService {
           proposalId: proposalRow.id,
           status: 'failed',
           source,
+          generationProtocol,
           scope: { allowedFiles: allowed, changedFiles: parsedFiles.map((file) => file.path), violations: [] },
           files: parsedFiles,
           checks: {
@@ -672,6 +705,7 @@ export class CandidateDiffService {
         proposalId: proposalRow.id,
         status: 'validated',
         source,
+        generationProtocol,
         scope: {
           allowedFiles: allowed,
           changedFiles: parsedFiles.map((file) => file.path),
@@ -695,6 +729,7 @@ export class CandidateDiffService {
         proposalId: proposalRow.id,
         status: 'failed',
         source,
+        generationProtocol,
         error: {
           code: errorCode(error),
           message: error.message,
