@@ -70,6 +70,59 @@ export function isCodePath(relPath) {
  * Replace comments and string literals with spaces while preserving length.
  * Every later index can therefore be mapped back onto the original source.
  */
+const REGEX_PRECEDING = new Set('([{=,:;!&|?+-*%^~<>'.split(''));
+const REGEX_KEYWORDS = new Set([
+  'return', 'throw', 'case', 'typeof', 'instanceof', 'in', 'of', 'new',
+  'delete', 'void', 'yield', 'await',
+]);
+
+function previousCodeToken(text, index) {
+  let cursor = index - 1;
+  while (cursor >= 0 && /\s/.test(text[cursor])) cursor -= 1;
+  if (cursor < 0) return { char: '', word: '' };
+  const char = text[cursor];
+  let start = cursor;
+  while (start >= 0 && /[\w$]/.test(text[start])) start -= 1;
+  return { char, word: text.slice(start + 1, cursor + 1) };
+}
+
+function looksLikeRegexStart(text, index) {
+  const { char, word } = previousCodeToken(text, index);
+  if (!char) return true;
+  if (REGEX_PRECEDING.has(char)) return true;
+  return REGEX_KEYWORDS.has(word);
+}
+
+function maskRegexLiteral(out, text, index) {
+  out[index] = ' ';
+  let cursor = index + 1;
+  let inClass = false;
+  while (cursor < out.length) {
+    const char = text[cursor];
+    if (char === '\\') {
+      out[cursor] = ' ';
+      if (cursor + 1 < out.length) out[cursor + 1] = ' ';
+      cursor += 2;
+      continue;
+    }
+    if (char === '\n') break;
+    if (char === '[') inClass = true;
+    else if (char === ']') inClass = false;
+    else if (char === '/' && !inClass) {
+      out[cursor] = ' ';
+      cursor += 1;
+      while (cursor < out.length && /[a-z]/i.test(text[cursor])) {
+        out[cursor] = ' ';
+        cursor += 1;
+      }
+      return cursor;
+    }
+    out[cursor] = ' ';
+    cursor += 1;
+  }
+  return cursor;
+}
+
 function maskSource(text) {
   const out = text.split('');
   let index = 0;
@@ -93,6 +146,10 @@ function maskSource(text) {
         out[index + 1] = ' ';
         index += 2;
         state = 'block-comment';
+        continue;
+      }
+      if (char === '/' && looksLikeRegexStart(text, index)) {
+        index = maskRegexLiteral(out, text, index);
         continue;
       }
       if (char === '"' || char === "'" || char === '`') {
@@ -213,61 +270,77 @@ function collectReturns(masked, source, startOffset, endOffset) {
   return cap(values.join(' | '), 240);
 }
 
+function importedNames(specifier, modulePath, lineNo) {
+  const imports = [];
+  for (const entry of String(specifier ?? '').split(',')) {
+    const parts = entry.trim().split(/\s+as\s+/);
+    if (!parts[0]) continue;
+    imports.push({
+      localName: parts[1] ?? parts[0],
+      importedName: parts[0],
+      modulePath,
+      line: lineNo,
+    });
+  }
+  return imports;
+}
+
 function extractImports(source) {
   const imports = [];
   const lines = source.split('\n');
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     const lineNo = index + 1;
-    let match = line.match(/^\s*import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+['"]([^'"]+)['"]/);
-    if (match) {
-      imports.push({
-        localName: match[1], importedName: '*', modulePath: match[2], line: lineNo,
-      });
-      continue;
-    }
-    match = line.match(/^\s*import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{([^}]*)\})?\s+from\s+['"]([^'"]+)['"]/);
-    if (match) {
-      imports.push({
-        localName: match[1], importedName: 'default', modulePath: match[3], line: lineNo,
-      });
-      if (match[2]) {
-        for (const entry of match[2].split(',')) {
-          const parts = entry.trim().split(/\s+as\s+/);
-          if (!parts[0]) continue;
-          imports.push({
-            localName: parts[1] ?? parts[0],
-            importedName: parts[0],
-            modulePath: match[3],
-            line: lineNo,
-          });
-        }
+
+    // Import declarations may span multiple lines. Join the statement before
+    // parsing so destructured imports keep their real module edge.
+    if (/^\s*import\b/.test(line) && !/^\s*import\s*[.(]/.test(line)) {
+      let statement = line.trim();
+      let end = index;
+      while (
+        end + 1 < lines.length
+        && !/\bfrom\s+['"][^'"]+['"]/.test(statement)
+        && !/^\s*import\s+['"][^'"]+['"]/.test(statement)
+        && end - index < 30
+      ) {
+        end += 1;
+        statement += ` ${lines[end].trim()}`;
       }
-      continue;
-    }
-    match = line.match(/^\s*import\s+\{([^}]*)\}\s+from\s+['"]([^'"]+)['"]/);
-    if (match) {
-      for (const entry of match[1].split(',')) {
-        const parts = entry.trim().split(/\s+as\s+/);
-        if (!parts[0]) continue;
+      index = end;
+
+      let match = statement.match(/^\s*import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+['"]([^'"]+)['"]/);
+      if (match) {
         imports.push({
-          localName: parts[1] ?? parts[0],
-          importedName: parts[0],
-          modulePath: match[2],
-          line: lineNo,
+          localName: match[1], importedName: '*', modulePath: match[2], line: lineNo,
         });
+        continue;
       }
-      continue;
+      match = statement.match(/^\s*import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{([^}]*)\})?\s+from\s+['"]([^'"]+)['"]/);
+      if (match) {
+        imports.push({
+          localName: match[1], importedName: 'default', modulePath: match[3], line: lineNo,
+        });
+        if (match[2]) imports.push(...importedNames(match[2], match[3], lineNo));
+        continue;
+      }
+      match = statement.match(/^\s*import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]([^'"]+)['"]/);
+      if (match) {
+        imports.push(...importedNames(match[1], match[2], lineNo));
+        continue;
+      }
+      // Side-effect import: import './module.js';
+      if (/^\s*import\s+['"][^'"]+['"]/.test(statement)) continue;
     }
-    match = line.match(/(?:const|let|var)\s+\{([^}]*)\}\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/);
-    if (match) {
-      for (const entry of match[1].split(',')) {
+
+    const requireMatch = line.match(/(?:const|let|var)\s+\{([^}]*)\}\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/);
+    if (requireMatch) {
+      for (const entry of requireMatch[1].split(',')) {
         const parts = entry.trim().split(/\s*:\s*/);
         if (!parts[0]) continue;
         imports.push({
           localName: parts[1] ?? parts[0],
           importedName: parts[0],
-          modulePath: match[2],
+          modulePath: requireMatch[2],
           line: lineNo,
         });
       }

@@ -46,9 +46,14 @@ export class ModelRouter {
 export function createDefaultRouter(options = {}) { return new ModelRouter(options); }
 `;
 
-const SERVER = `import { createDefaultRouter } from './core/model-router.js';
-import { listProviders } from './core/provider.js';
+const SERVER = `import {
+  createDefaultRouter,
+} from './core/model-router.js';
+import {
+  listProviders,
+} from './core/provider.js';
 const modelRouter = createDefaultRouter({});
+const ANALYSIS_QUESTION = /'[^']+'/;
 function handleAsk(req) {
   const { client } = modelRouter.create({ provider: 'one' });
   return client.generate({ prompt: req.question });

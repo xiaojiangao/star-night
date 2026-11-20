@@ -124,6 +124,35 @@ test('代码关系：提取定义、调用、参数、导入与路由行号', ()
   assert.equal(classifyEvidenceSource('docs/TECH_DESIGN.md'), 'design');
 });
 
+test('代码关系：多行 import 与含反引号的正则不会吞掉后续代码', () => {
+  const source = [
+    'import {',
+    '  createThing,',
+    '  otherThing,',
+    "} from './thing.js';",
+    '',
+    'const PATTERN = /(?:`[^`]+`|\\/[A-Za-z]+)/;',
+    '',
+    'async function after() {',
+    '  createThing();',
+    '}',
+  ].join('\n');
+  const relations = extractCodeRelations(source, 'src/server.js');
+
+  const imported = relations.imports.find((item) => item.localName === 'createThing');
+  assert.ok(imported, '多行 import 必须保留模块边');
+  assert.equal(imported.importedName, 'createThing');
+  assert.equal(imported.modulePath, './thing.js');
+  assert.ok(relations.imports.some((item) => item.localName === 'otherThing'));
+
+  const after = relations.symbols.find((symbol) => symbol.name === 'after');
+  assert.ok(after, '正则中的反引号不能把后续函数当成模板字符串吞掉');
+  assert.equal(after.line, 8);
+  assert.ok(relations.calls.some((call) => (
+    call.caller === 'after' && call.callee === 'createThing'
+  )));
+});
+
 test('代码关系：检索返回调用链、来源类型，并区分测试与生产代码', () => {
   const { root, project } = makeProject();
   try {
