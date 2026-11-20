@@ -1,10 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   statSync,
@@ -17,6 +16,12 @@ import path from 'node:path';
 import { createFixtureCandidateProvider, FIXTURE_NAMES } from './candidate-diff-fixtures.js';
 import { analyzeImpact } from './impact-analysis.js';
 import {
+  baselineCopyFilter,
+  cleanupBaselineCopy,
+  projectMutationEvidence,
+  snapshotProject,
+} from './project-copy.js';
+import {
   applySearchReplaceEdits,
   buildUnifiedDiffFromContents,
 } from './search-replace-diff.js';
@@ -24,16 +29,6 @@ import {
 const MAX_FILES = 20;
 const MAX_DIFF_BYTES = 512 * 1024;
 const BASELINE_TIMEOUT_MS = 60_000;
-// 基线测试副本不复制版本库、应用状态和构建产物，其余项目文件（含 node_modules）完整复制，
-// 确保测试在原项目之外的独立副本中执行。
-const BASELINE_COPY_EXCLUDES = new Set([
-  '.git', '.startnight', '.cache', 'tmp', '.tmp', 'coverage', 'release', 'dist',
-]);
-const SNAPSHOT_MAX_FILES = 3000;
-const SNAPSHOT_EXCLUDES = new Set([
-  '.git', 'node_modules', '.startnight', 'dist', 'release',
-  'coverage', '.cache', 'tmp', '.tmp', 'src/web/react',
-]);
 
 export class CandidateDiffError extends Error {
   constructor(code, message) {
@@ -239,78 +234,6 @@ function checkSyntax(filePath, content) {
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
-}
-
-function walkFiles(root, relative = '', out = []) {
-  const dir = path.join(root, relative);
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (SNAPSHOT_EXCLUDES.has(entry.name)) continue;
-    const child = relative ? `${relative}/${entry.name}` : entry.name;
-    if (SNAPSHOT_EXCLUDES.has(child)) continue;
-    if (entry.isDirectory()) {
-      walkFiles(root, child, out);
-    } else if (entry.isFile()) {
-      out.push(child);
-      if (out.length >= SNAPSHOT_MAX_FILES) return out;
-    }
-  }
-  return out;
-}
-
-function snapshotProject(root) {
-  const files = walkFiles(root);
-  const hashes = new Map();
-  for (const file of files) {
-    try {
-      hashes.set(
-        file,
-        createHash('sha256').update(readFileSync(path.join(root, file))).digest('hex'),
-      );
-    } catch {
-      // Files changing while snapshotting are reported as changed.
-    }
-  }
-  return { files: hashes, tooLarge: files.length >= SNAPSHOT_MAX_FILES };
-}
-
-function changedFiles(before, after) {
-  if (before.tooLarge || after.tooLarge) return null;
-  const changed = [];
-  for (const [file, hash] of before.files) {
-    if (!after.files.has(file) || after.files.get(file) !== hash) changed.push(file);
-  }
-  for (const file of after.files.keys()) {
-    if (!before.files.has(file)) changed.push(file);
-  }
-  return [...new Set(changed)].sort().slice(0, 40);
-}
-
-function baselineCopyFilter(root) {
-  const absoluteRoot = path.resolve(root);
-  return (source) => {
-    const relative = path.relative(absoluteRoot, source);
-    if (!relative) return true;
-    const topLevel = relative.split(path.sep)[0];
-    return !BASELINE_COPY_EXCLUDES.has(topLevel);
-  };
-}
-
-function cleanupBaselineCopy(copyRoot, removeCopy) {
-  try {
-    removeCopy(copyRoot);
-    return { status: 'pass', detail: '临时项目副本已清理' };
-  } catch (error) {
-    return { status: 'fail', detail: error.message };
-  }
-}
-
-function projectMutationEvidence(before, after) {
-  const changed = changedFiles(before, after);
-  return {
-    projectUnchanged: changed ? changed.length === 0 : null,
-    changedFiles: changed ?? [],
-    snapshotComplete: changed !== null,
-  };
 }
 
 /**
