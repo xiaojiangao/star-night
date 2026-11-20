@@ -233,6 +233,7 @@ export class ModelRouter {
   }
 
   create(route, options = {}) {
+    const { resilient = true, ...providerOptions } = options;
     const resolved = route?.provider ? route : this.route(route);
     const profile = resolved.profileId && this.profileStore
       ? this.profileStore.resolve(resolved.profileId)
@@ -259,14 +260,15 @@ export class ModelRouter {
             ? this.openaiBaseUrl || undefined
             : resolved.provider === 'deepseek' ? this.deepseekBaseUrl || undefined : undefined,
       };
+    const provider = createProvider({
+      provider: resolved.provider,
+      ...credentials,
+      ...providerOptions,
+      fetchImpl: providerOptions.fetchImpl || this.fetchImpl || undefined,
+    });
     return {
       ...resolved,
-      client: createResilientProvider(createProvider({
-        provider: resolved.provider,
-        ...credentials,
-        ...options,
-        fetchImpl: options.fetchImpl || this.fetchImpl || undefined,
-      }), this.resilience),
+      client: resilient ? createResilientProvider(provider, this.resilience) : provider,
     };
   }
 }

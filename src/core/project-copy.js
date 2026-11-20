@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -91,6 +92,27 @@ export function projectMutationEvidence(before, after) {
     changedFiles: changed ?? [],
     snapshotComplete: changed !== null,
   };
+}
+
+/**
+ * Copy a project tree with the standard exclusions. Electron's patched fs
+ * treats .asar as a package archive and can fail on node_modules; original-fs
+ * bypasses that patch while keeping the same copy semantics. Node tests use
+ * node:fs/promises.
+ */
+export async function copyProjectTree(root, destination) {
+  const options = { recursive: true, filter: baselineCopyFilter(root) };
+  if (process.versions?.electron) {
+    try {
+      const originalFs = (await import('original-fs')).default;
+      if (originalFs?.promises?.cp) {
+        return await originalFs.promises.cp(root, destination, options);
+      }
+    } catch {
+      // Fall through to node:fs/promises.
+    }
+  }
+  return cp(root, destination, options);
 }
 
 export function summarizeSnapshot(snapshot) {

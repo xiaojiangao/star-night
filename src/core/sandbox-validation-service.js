@@ -10,7 +10,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -20,8 +19,8 @@ import {
   validateCandidatePath,
 } from './candidate-diff-service.js';
 import {
-  baselineCopyFilter,
   cleanupBaselineCopy,
+  copyProjectTree,
   projectMutationEvidence,
   snapshotProject,
   summarizeSnapshot,
@@ -170,6 +169,9 @@ function sandboxEnv(baseEnv = process.env) {
   // A test spawned from inside `node --test` inherits NODE_TEST_CONTEXT; that
   // makes the child runner exit without executing tests.
   delete env.NODE_TEST_CONTEXT;
+  // The desktop server runs inside Electron; ELECTRON_RUN_AS_NODE makes the
+  // same binary execute the Node test runner. Node itself ignores this.
+  if (process.versions?.electron) env.ELECTRON_RUN_AS_NODE = '1';
   for (const key of Object.keys(env)) {
     if (
       /^STARTNIGHT_PROVIDER/i.test(key)
@@ -614,10 +616,7 @@ export class SandboxValidationService {
 
     try {
       copyRoot = mkdtempSync(path.join(tempRoot, 'startnight-sandbox-'));
-      await cp(this.root, copyRoot, {
-        recursive: true,
-        filter: baselineCopyFilter(this.root),
-      });
+      await copyProjectTree(this.root, copyRoot);
 
       copyBaselineMatches = true;
       const copyRootReal = realpathSync(copyRoot);

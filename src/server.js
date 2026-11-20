@@ -22,6 +22,10 @@ import {
   createCandidateDiffService,
 } from './core/candidate-diff-service.js';
 import {
+  CandidateGenerationError,
+  createModelCandidateProvider,
+} from './core/candidate-diff-provider.js';
+import {
   ChangeProposalError,
   createChangeProposalService,
 } from './core/change-proposal-service.js';
@@ -31,6 +35,10 @@ import {
   restoreProjectBackup,
   verifyProjectBackup,
 } from './core/backup-service.js';
+import {
+  SandboxValidationError,
+  createSandboxValidationService,
+} from './core/sandbox-validation-service.js';
 import { verifyHandoffSignature } from './core/handoff-envelope.js';
 import { replayAgentRun } from './core/agent-protocol.js';
 import { detectClarification } from './core/clarification.js';
@@ -2852,7 +2860,7 @@ async function handleChangeProposals(url, req, res) {
   }
 }
 
-async function handleChangeProposalCandidates(url, req, res) {
+async function handleChangeProposalCandidates(url, req, res, context) {
   const body = req.method === 'POST' ? await readJson(req) : {};
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -2879,13 +2887,77 @@ async function handleChangeProposalCandidates(url, req, res) {
 
     const proposalId = String(body.proposalId || body.id || '');
     if (!proposalId) throw new HttpError(400, '缺少 proposalId。');
+
+    let requestCount = 0;
+    const baseFetch = context.modelRouter.fetchImpl || fetch;
+    const countedFetch = (...args) => {
+      if (requestCount >= 1) {
+        throw new CandidateGenerationError(
+          'SECOND_REQUEST_BLOCKED',
+          '候选生成只允许一次 Provider 请求，已阻止第二次请求。',
+        );
+      }
+      requestCount += 1;
+      return baseFetch(...args);
+    };
+    const route = routeFor(body, context);
+    const created = context.modelRouter.create(route, {
+      fetchImpl: countedFetch,
+      resilient: false,
+    });
+    const provider = createModelCandidateProvider({
+      client: created.client,
+      route,
+      getRequestCount: () => requestCount,
+    });
     const candidate = await service.generate(proposalId, {
-      fixture: body.fixture ? String(body.fixture) : 'normal',
+      provider,
       runBaseline: body.runBaseline !== false,
     });
-    return sendJson(res, 200, { root, candidate });
+    return sendJson(res, 200, {
+      root,
+      candidate,
+      generation: provider.lastGeneration,
+      requestCount,
+    });
   } catch (err) {
     if (err instanceof CandidateDiffError) throw new HttpError(400, err.message);
+    if (err instanceof CandidateGenerationError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleChangeProposalSandbox(url, req, res, context) {
+  const body = req.method === 'POST' ? await readJson(req) : {};
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const candidateId = String(body.candidateId || url.searchParams.get('candidateId') || '');
+    if (!candidateId) throw new HttpError(400, '缺少 candidateId。');
+    const factory = context.sandboxValidationFactory || createSandboxValidationService;
+    const service = factory({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const result = await service.validate(candidateId);
+    const { logs, reportMarkdown, ...bodyResult } = result;
+    return sendJson(res, 200, {
+      root,
+      result: {
+        ...bodyResult,
+        reportMarkdown,
+        logFiles: (logs ?? []).map((entry) => ({
+          name: entry.name,
+          truncated: Boolean(entry.truncated),
+          tail: String(entry.content ?? '').slice(-4000),
+        })),
+      },
+    });
+  } catch (err) {
+    if (err instanceof SandboxValidationError) throw new HttpError(400, err.message);
     throw err;
   } finally {
     projects.release(project);
@@ -4252,7 +4324,10 @@ async function route(req, res, context) {
     return handleChangeProposalCandidates(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/change-proposals/candidates') {
-    return handleChangeProposalCandidates(url, req, res);
+    return handleChangeProposalCandidates(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals/sandbox') {
+    return handleChangeProposalSandbox(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals') {
     return handleChangeProposals(url, req, res);
@@ -4324,6 +4399,7 @@ export function createServer({
   hostIdentity = createHostIdentity(),
   agentToolProviderFactory = null,
   providerServices = null,
+  sandboxValidationFactory = null,
 } = {}) {
   const { providerConfig, modelRouter } = providerServices || createProviderServices();
   const context = {
@@ -4333,6 +4409,7 @@ export function createServer({
     agentToolProviderFactory,
     providerConfig,
     modelRouter,
+    sandboxValidationFactory,
     watchers: new Map(),
   };
   const handle = (req, res) => {

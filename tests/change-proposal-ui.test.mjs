@@ -50,7 +50,100 @@ before(async () => {
     closeProject(project);
   }
 
-  server = createServer();
+  const fakeClient = {
+    async generate({ prompt }) {
+      const user = JSON.parse(prompt.user);
+      const file = user.files.find((item) => item.path === 'src/core/tool-gateway.js')
+        || user.files[0];
+      return {
+        text: JSON.stringify({
+          files: [{
+            path: file.path,
+            fileHash: file.fileHash,
+            edits: [{
+              search: 'export function createToolGateway(options) {',
+              replace: '// candidate ui test marker\nexport function createToolGateway(options) {',
+              reason: 'ui test',
+            }],
+          }],
+        }),
+        usage: { provider: 'fake', model: 'fake-model' },
+      };
+    },
+  };
+  const fakeRouter = {
+    fetchImpl: null,
+    listProfiles: () => ({
+      initialized: true,
+      defaultProfileId: 'fake-profile',
+      profiles: [{ id: 'fake-profile', name: 'Fake', provider: 'openai', model: 'fake-model' }],
+    }),
+    listProviders: () => [{
+      name: 'openai',
+      locality: 'cloud',
+      label: 'Fake OpenAI',
+      defaultModel: 'fake-model',
+      configured: true,
+      available: true,
+    }],
+    route: () => ({
+      task: 'chat',
+      profileId: null,
+      provider: 'openai',
+      model: 'fake-model',
+      locality: 'cloud',
+      sensitivity: 'L1',
+      reason: 'test',
+    }),
+    create: () => ({ client: fakeClient }),
+  };
+  const fakeSandbox = () => ({
+    async validate(candidateId) {
+      return {
+        status: 'PASS',
+        candidateId,
+        staticChecks: {
+          status: 'pass',
+          detail: '所有修改文件通过本次静态检查',
+          source: 'sandbox_applied_copy',
+          historical: 'pass',
+          files: [],
+        },
+        apply: { status: 'pass', files: [], error: null },
+        targetedTests: {
+          status: 'pass',
+          cases: [{ name: 'SBOX-TOOL-01', status: 'pass' }],
+          detail: '1/1 通过',
+          timedOut: false,
+        },
+        regressionTests: {
+          status: 'pass',
+          suites: [{
+            file: 'tests/fake.test.mjs',
+            status: 'pass',
+            testCount: 1,
+            failedCount: 0,
+            detail: '1/1 通过',
+          }],
+          detail: '1/1 套件通过',
+        },
+        originalIntegrity: { unchanged: true, changedFiles: [], snapshotComplete: true },
+        sandbox: {
+          isolationLevel: 'L0',
+          copyCleanup: { status: 'pass', detail: '临时项目副本已清理' },
+          processTreeCleanup: { status: 'not_needed', detail: '测试进程均正常结束' },
+        },
+        limitations: ['L0 不是安全沙箱'],
+        logs: [],
+        reportMarkdown: '# fake sandbox report',
+        error: null,
+      };
+    },
+  });
+  server = createServer({
+    providerServices: { providerConfig: {}, modelRouter: fakeRouter },
+    sandboxValidationFactory: fakeSandbox,
+  });
   const port = await listen(server);
   browser = await launchBrowser(exe, `http://127.0.0.1:${port}/`);
 });
@@ -132,9 +225,17 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
     10000,
   );
 
+  await waitFor(
+    () => evaluate(`[...document.querySelectorAll('#changeProposalDialog button')]
+      .some((item) => item.textContent.includes('生成候选 Diff'))`),
+    10000,
+  );
   await evaluate(`(() => {
-    const button = [...document.querySelectorAll('#changeProposalDialog button')]
-      .find((item) => item.textContent.includes('生成候选 Diff'));
+    const buttons = [...document.querySelectorAll('#changeProposalDialog button')];
+    const button = buttons.find((item) => item.textContent.includes('生成候选 Diff'));
+    if (!button) {
+      throw new Error('missing generate button: ' + buttons.map((item) => item.textContent).join(' | '))
+    }
     button.click();
     return true;
   })()`);
@@ -149,6 +250,25 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
   assert.match(candidateText, /候选代码实际影响：尚未验证/);
   assert.match(candidateText, /项目文件写入：否/);
   assert.match(candidateText, /候选 Diff 检查：PASS/);
+
+  await evaluate(`(() => {
+    const button = document.querySelector('#changeProposalSandboxBtn');
+    if (!button) throw new Error('missing sandbox button');
+    button.click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalDialog .sn-sandbox-result")'),
+    20000,
+  );
+  const sandboxText = await evaluate(
+    'document.querySelector("#changeProposalDialog .sn-sandbox-result").textContent',
+  );
+  assert.match(sandboxText, /沙箱验证：PASS/);
+  assert.match(sandboxText, /静态检查：pass/);
+  assert.match(sandboxText, /原项目完整性：未变化/);
+  assert.match(sandboxText, /不授权 Apply/);
+  assert.match(sandboxText, /INCOMPLETE \/ BLOCKED 不是成功/);
 
   await evaluate(`(() => {
     const button = [...document.querySelectorAll('#changeProposalDialog .sn-dock-actions button')]

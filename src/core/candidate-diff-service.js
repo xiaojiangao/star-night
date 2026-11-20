@@ -9,15 +9,14 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import { createFixtureCandidateProvider, FIXTURE_NAMES } from './candidate-diff-fixtures.js';
 import { analyzeImpact } from './impact-analysis.js';
 import {
-  baselineCopyFilter,
   cleanupBaselineCopy,
+  copyProjectTree,
   projectMutationEvidence,
   snapshotProject,
 } from './project-copy.js';
@@ -224,6 +223,10 @@ function checkSyntax(filePath, content) {
     const result = spawnSync(process.execPath, ['--check', temp], {
       encoding: 'utf8',
       timeout: 10_000,
+      env: {
+        ...process.env,
+        ...(process.versions?.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+      },
     });
     return {
       status: result.status === 0 ? 'pass' : 'fail',
@@ -280,10 +283,7 @@ export async function runBaselineTests(root, {
   let copyRoot = null;
   try {
     copyRoot = mkdtempSync(path.join(tempRoot, 'startnight-baseline-'));
-    await cp(root, copyRoot, {
-      recursive: true,
-      filter: baselineCopyFilter(root),
-    });
+    await copyProjectTree(root, copyRoot);
   } catch (error) {
     const cleanup = copyRoot
       ? cleanupBaselineCopy(copyRoot, removeCopy)

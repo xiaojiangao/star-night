@@ -103,6 +103,48 @@ type Candidate = {
   createdAt: number;
 };
 
+type SandboxResult = {
+  status: 'PASS' | 'FAIL' | 'INCOMPLETE' | 'BLOCKED';
+  candidateId?: string;
+  staticChecks?: {
+    status: string;
+    detail?: string;
+    source?: string;
+    historical?: string | null;
+    files?: { path: string; status: string; detail: string }[];
+  };
+  apply?: { status: string; error?: string | null };
+  targetedTests?: {
+    status: string;
+    cases?: { name: string; status: string }[];
+    detail?: string;
+    timedOut?: boolean;
+  };
+  regressionTests?: {
+    status: string;
+    detail?: string;
+    suites?: {
+      file: string;
+      status: string;
+      testCount?: number;
+      failedCount?: number;
+      detail?: string;
+    }[];
+  };
+  originalIntegrity?: {
+    unchanged: boolean | null;
+    changedFiles?: string[];
+    snapshotComplete?: boolean;
+  };
+  sandbox?: {
+    isolationLevel: string;
+    copyCleanup?: { status: string; detail?: string };
+    processTreeCleanup?: { status: string; detail?: string };
+  };
+  limitations?: string[];
+  error?: { code: string; message: string } | null;
+};
+
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   reviewed: '已审阅',
@@ -137,11 +179,27 @@ export default function ChangeProposalDialog({
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selectedCandidateId, setSelectedCandidateId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const [sandboxResults, setSandboxResults] = useState<Record<string, SandboxResult>>({});
+  const [generations, setGenerations] = useState<Record<string, {
+    provider?: string;
+    model?: string;
+    requestCount?: number;
+    durationMs?: number;
+    usage?: Record<string, unknown> | null;
+    error?: string;
+  }>>({});
   const [hint, setHint] = useState('');
   const selected = proposals.find((item) => item.id === selectedId) || proposals[0] || null;
   const selectedCandidate = candidates.find((item) => item.id === selectedCandidateId)
     || candidates[0]
     || null;
+  const selectedSandbox = selectedCandidate
+    ? sandboxResults[selectedCandidate.id] || null
+    : null;
+  const selectedGeneration = selectedCandidate
+    ? generations[selectedCandidate.id] || null
+    : null;
 
   async function load() {
     if (!root) return;
@@ -262,16 +320,36 @@ export default function ChangeProposalDialog({
     setBusy(true);
     setHint('');
     try {
-      const data = await api<{ candidate: Candidate }>('/api/change-proposals/candidates', {
+      const data = await api<{
+        candidate: Candidate;
+        generation?: {
+          provider?: string;
+          model?: string;
+          requestCount?: number;
+          durationMs?: number;
+          usage?: Record<string, unknown> | null;
+          error?: string;
+        };
+      }>('/api/change-proposals/candidates', {
         method: 'POST',
-        body: JSON.stringify({ root, proposalId: selected.id }),
+        body: JSON.stringify({
+          root,
+          proposalId: selected.id,
+          runBaseline: false,
+        }),
       });
       setCandidates((prev) => [data.candidate, ...prev]);
       setSelectedCandidateId(data.candidate.id);
+      const generation = data.generation;
+      if (generation) {
+        setGenerations((prev) => ({ ...prev, [data.candidate.id]: generation }));
+      }
       pushToast(
         '候选 Diff 已生成',
         data.candidate.status === 'validated'
-          ? '范围与静态检查通过；未写入项目文件。'
+          ? generation
+            ? `${generation.provider || ''}/${generation.model || ''} · ${generation.durationMs ?? 0}ms · 请求 ${generation.requestCount ?? 0} 次`
+            : '范围与静态检查通过；未写入项目文件。'
           : `结果：${STATUS_LABEL[data.candidate.status] || data.candidate.status}`,
         data.candidate.status === 'validated' ? 'success' : 'warn',
       );
@@ -279,6 +357,35 @@ export default function ChangeProposalDialog({
       setHint((error as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function validateCandidate() {
+    if (!root || !selectedCandidate) return;
+    if (selectedCandidate.status !== 'validated') {
+      setHint('只有已验证的候选 Diff 可以进入沙箱验证。');
+      return;
+    }
+    setSandboxBusy(true);
+    setHint('');
+    try {
+      const data = await api<{ result: SandboxResult }>('/api/change-proposals/sandbox', {
+        method: 'POST',
+        body: JSON.stringify({ root, candidateId: selectedCandidate.id }),
+      });
+      setSandboxResults((prev) => ({ ...prev, [selectedCandidate.id]: data.result }));
+      const result = data.result;
+      pushToast(
+        `沙箱验证：${result.status}`,
+        result.status === 'PASS'
+          ? '候选在当前验证范围内通过；不代表允许 Apply。'
+          : result.error?.message || '请查看验证结果与限制。',
+        result.status === 'PASS' ? 'success' : 'warn',
+      );
+    } catch (error) {
+      setHint((error as Error).message);
+    } finally {
+      setSandboxBusy(false);
     }
   }
 
@@ -466,6 +573,14 @@ export default function ChangeProposalDialog({
 
                   {selectedCandidate && (
                     <div className="sn-candidate-detail">
+                      {selectedGeneration && (
+                        <p className="help-text">
+                          生成：{selectedGeneration.provider || 'unknown'}/{selectedGeneration.model || 'unknown'}
+                          {' · '}请求 {selectedGeneration.requestCount ?? 0} 次
+                          {' · '}{selectedGeneration.durationMs ?? 0}ms
+                          {selectedGeneration.error ? ` · ${selectedGeneration.error}` : ''}
+                        </p>
+                      )}
                       <div className="sn-candidate-checks">
                         <span>候选 Diff 检查：{selectedCandidate.checks.candidateDiff.status.toUpperCase()}</span>
                         <span>静态检查：{selectedCandidate.checks.static.status}</span>
@@ -501,6 +616,75 @@ export default function ChangeProposalDialog({
                           ))}
                         </div>
                       )}
+
+                      <div className="sn-change-section">
+                        <strong>沙箱行为验证</strong>
+                        <p className="help-text">
+                          在隔离临时副本中应用候选并运行定向/回归测试；不写入项目文件，也不授权 Apply。
+                        </p>
+                        <button
+                          className="mini-btn"
+                          type="button"
+                          id="changeProposalSandboxBtn"
+                          disabled={sandboxBusy || selectedCandidate.status !== 'validated'}
+                          onClick={() => void validateCandidate()}
+                        >
+                          {sandboxBusy ? '验证中…' : '沙箱验证'}
+                        </button>
+                        {selectedCandidate.status !== 'validated' && (
+                          <p className="help-text">只有已验证的候选 Diff 可以进入沙箱验证。</p>
+                        )}
+                        {selectedSandbox && (
+                          <div className={`sn-sandbox-result ${selectedSandbox.status.toLowerCase()}`}>
+                            <div className="sn-sandbox-head">
+                              <strong>沙箱验证：{selectedSandbox.status}</strong>
+                              <span>{selectedSandbox.sandbox?.isolationLevel || 'L0'}</span>
+                            </div>
+                            <p>
+                              静态检查：{selectedSandbox.staticChecks?.status || 'n/a'}
+                              （副本实际 · 历史 {selectedSandbox.staticChecks?.historical || 'n/a'}）
+                            </p>
+                            <p>
+                              定向测试：{selectedSandbox.targetedTests?.status || 'n/a'}
+                              {selectedSandbox.targetedTests?.detail ? ` · ${selectedSandbox.targetedTests.detail}` : ''}
+                            </p>
+                            <p>
+                              回归测试：{selectedSandbox.regressionTests?.status || 'n/a'}
+                              {selectedSandbox.regressionTests?.detail ? ` · ${selectedSandbox.regressionTests.detail}` : ''}
+                            </p>
+                            <p>
+                              原项目完整性：{selectedSandbox.originalIntegrity?.unchanged === true ? '未变化' : selectedSandbox.originalIntegrity?.unchanged === false ? '发生变化' : '未确认'}
+                              {' · '}副本清理：{selectedSandbox.sandbox?.copyCleanup?.status || 'n/a'}
+                              {' · '}进程清理：{selectedSandbox.sandbox?.processTreeCleanup?.status || 'n/a'}
+                            </p>
+                            {(selectedSandbox.targetedTests?.cases || []).map((item) => (
+                              <div className="sn-impact-row" key={`sandbox-case-${item.name}`}>
+                                <span className={item.status === 'fail' ? 'sn-bad' : ''}>{item.status.toUpperCase()}</span>
+                                <span>{item.name}</span>
+                              </div>
+                            ))}
+                            {(selectedSandbox.regressionTests?.suites || []).map((suite) => (
+                              <div className="sn-impact-row" key={`sandbox-suite-${suite.file}`}>
+                                <span className={suite.status === 'fail' ? 'sn-bad' : ''}>{suite.status.toUpperCase()}</span>
+                                <code>{suite.file}</code>
+                                <span>{suite.detail || ''}</span>
+                              </div>
+                            ))}
+                            {selectedSandbox.error && (
+                              <p className="sn-bad">
+                                {selectedSandbox.error.code}: {selectedSandbox.error.message}
+                              </p>
+                            )}
+                            {(selectedSandbox.limitations || []).map((item, index) => (
+                              <div className="sn-impact-empty" key={`sandbox-limit-${index}`}>· {item}</div>
+                            ))}
+                            <p className="help-text">
+                              沙箱 PASS 只代表当前验证范围通过；不授权 Apply，也不代表代码绝对正确。
+                              INCOMPLETE / BLOCKED 不是成功。
+                            </p>
+                          </div>
+                        )}
+                      </div>
 
                       {selectedCandidate.files.map((file) => (
                         <details className="sn-candidate-file" key={file.path}>
