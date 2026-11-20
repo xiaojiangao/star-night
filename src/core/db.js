@@ -1511,6 +1511,29 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // M5.6 candidate diffs are immutable versions. A candidate is generated
+    // against a reviewed proposal and never applied to the project.
+    version: 53,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS change_proposal_candidates (
+          id             TEXT PRIMARY KEY,
+          proposal_id    TEXT NOT NULL,
+          project_id     TEXT NOT NULL,
+          version        INTEGER NOT NULL,
+          status         TEXT NOT NULL
+            CHECK (status IN ('generated', 'validated', 'out_of_scope', 'failed')),
+          source         TEXT NOT NULL,
+          candidate_json TEXT NOT NULL,
+          created_at     INTEGER NOT NULL,
+          UNIQUE(proposal_id, version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_change_candidates_proposal
+          ON change_proposal_candidates(proposal_id, version DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

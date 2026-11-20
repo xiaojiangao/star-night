@@ -18,6 +18,10 @@ import { Worker } from 'node:worker_threads';
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { AuditLog, exportAuditLog } from './core/audit-log.js';
 import {
+  CandidateDiffError,
+  createCandidateDiffService,
+} from './core/candidate-diff-service.js';
+import {
   ChangeProposalError,
   createChangeProposalService,
 } from './core/change-proposal-service.js';
@@ -2848,6 +2852,46 @@ async function handleChangeProposals(url, req, res) {
   }
 }
 
+async function handleChangeProposalCandidates(url, req, res) {
+  const body = req.method === 'POST' ? await readJson(req) : {};
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = createCandidateDiffService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (req.method === 'GET') {
+      const id = url.searchParams.get('id');
+      if (id) {
+        const candidate = service.get(id);
+        if (!candidate) throw new HttpError(404, '找不到候选 Diff。');
+        return sendJson(res, 200, { root, candidate });
+      }
+      const proposalId = url.searchParams.get('proposalId');
+      if (!proposalId) throw new HttpError(400, '缺少 proposalId。');
+      return sendJson(res, 200, {
+        root,
+        candidates: service.list(proposalId),
+      });
+    }
+
+    const proposalId = String(body.proposalId || body.id || '');
+    if (!proposalId) throw new HttpError(400, '缺少 proposalId。');
+    const candidate = await service.generate(proposalId, {
+      fixture: body.fixture ? String(body.fixture) : 'normal',
+      runBaseline: body.runBaseline !== false,
+    });
+    return sendJson(res, 200, { root, candidate });
+  } catch (err) {
+    if (err instanceof CandidateDiffError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleProviderConfig(url, req, res, context) {
   const body = await readJson(req);
   try {
@@ -4203,6 +4247,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/rebind') {
     return handleDocumentRebind(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/change-proposals/candidates') {
+    return handleChangeProposalCandidates(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals/candidates') {
+    return handleChangeProposalCandidates(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals') {
     return handleChangeProposals(url, req, res);

@@ -50,11 +50,68 @@ type ChangeProposal = {
   updatedAt: number;
 };
 
+type Candidate = {
+  id: string;
+  proposalId: string;
+  version: number;
+  status: 'generated' | 'validated' | 'out_of_scope' | 'failed';
+  source: string;
+  error?: { code: string; message: string };
+  scope: {
+    allowedFiles: string[];
+    changedFiles: string[];
+    violations: { path: string; reason: string }[];
+  };
+  files: {
+    path: string;
+    before: string;
+    after: string;
+    diff: string;
+    stats: { added: number; removed: number };
+    checks: {
+      format: string;
+      syntax: { status: string; detail: string };
+    };
+  }[];
+  checks: {
+    candidateDiff: { status: string; reasons: string[] };
+    static: { status: string; files: { path: string; status: string; detail: string }[] };
+    baselineTest: {
+      status: string;
+      testStatus?: string;
+      execution?: string;
+      detail?: string;
+      command?: string | null;
+      exitCode?: number | null;
+      durationMs?: number;
+      projectUnchanged?: boolean | null;
+      changedFiles?: string[];
+      copy?: { status: string; detail: string };
+      cleanup?: { status: string; detail: string };
+    };
+    behavior: { status: string; detail: string };
+    projectWrite: { status: string; detail: string };
+  };
+  impact?: {
+    basis: string;
+    counts?: Record<string, number>;
+    features?: { name: string; file: string; line: number; routes: { path: string; line: number }[] }[];
+    blindSpots?: string[];
+    status?: string;
+    reason?: string;
+  };
+  createdAt: number;
+};
+
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   reviewed: '已审阅',
   approved: '已批准',
   rejected: '已拒绝',
+  generated: '已生成',
+  validated: '已验证',
+  out_of_scope: '越界',
+  failed: '失败',
 };
 
 export default function ChangeProposalDialog({
@@ -77,9 +134,14 @@ export default function ChangeProposalDialog({
   const [targetFile, setTargetFile] = useState('');
   const [proposals, setProposals] = useState<ChangeProposal[]>([]);
   const [selectedId, setSelectedId] = useState('');
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [selectedCandidateId, setSelectedCandidateId] = useState('');
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
   const selected = proposals.find((item) => item.id === selectedId) || proposals[0] || null;
+  const selectedCandidate = candidates.find((item) => item.id === selectedCandidateId)
+    || candidates[0]
+    || null;
 
   async function load() {
     if (!root) return;
@@ -89,6 +151,27 @@ export default function ChangeProposalDialog({
       );
       setProposals(data.proposals || []);
       setSelectedId((current) => current || data.proposals?.[0]?.id || '');
+    } catch (error) {
+      setHint((error as Error).message);
+    }
+  }
+
+  async function loadCandidates(proposalId: string) {
+    if (!root || !proposalId) {
+      setCandidates([]);
+      setSelectedCandidateId('');
+      return;
+    }
+    try {
+      const data = await api<{ candidates: Candidate[] }>(
+        `/api/change-proposals/candidates?root=${encodeURIComponent(root)}&proposalId=${encodeURIComponent(proposalId)}`,
+      );
+      setCandidates(data.candidates || []);
+      setSelectedCandidateId((current) => (
+        data.candidates?.some((item) => item.id === current)
+          ? current
+          : data.candidates?.[0]?.id || ''
+      ));
     } catch (error) {
       setHint((error as Error).message);
     }
@@ -105,6 +188,15 @@ export default function ChangeProposalDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, root, initialGoal, initialTargetFile]);
+
+  useEffect(() => {
+    if (selected?.id) void loadCandidates(selected.id);
+    else {
+      setCandidates([]);
+      setSelectedCandidateId('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, root]);
 
   async function createProposal() {
     if (!root) {
@@ -153,6 +245,35 @@ export default function ChangeProposalDialog({
         action === 'review' ? '提案已标记审阅' : action === 'approve' ? '计划已批准' : '提案已拒绝',
         action === 'approve' ? '批准仅代表计划通过，不会写入项目文件。' : '',
         action === 'reject' ? 'warn' : 'success',
+      );
+    } catch (error) {
+      setHint((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateCandidate() {
+    if (!root || !selected) return;
+    if (selected.status !== 'reviewed') {
+      setHint('只有已审阅的提案可以生成候选 Diff。');
+      return;
+    }
+    setBusy(true);
+    setHint('');
+    try {
+      const data = await api<{ candidate: Candidate }>('/api/change-proposals/candidates', {
+        method: 'POST',
+        body: JSON.stringify({ root, proposalId: selected.id }),
+      });
+      setCandidates((prev) => [data.candidate, ...prev]);
+      setSelectedCandidateId(data.candidate.id);
+      pushToast(
+        '候选 Diff 已生成',
+        data.candidate.status === 'validated'
+          ? '范围与静态检查通过；未写入项目文件。'
+          : `结果：${STATUS_LABEL[data.candidate.status] || data.candidate.status}`,
+        data.candidate.status === 'validated' ? 'success' : 'warn',
       );
     } catch (error) {
       setHint((error as Error).message);
@@ -308,6 +429,126 @@ export default function ChangeProposalDialog({
                   </p>
                   {selected.decision.note && <p>备注：{selected.decision.note}</p>}
                   <p className="help-text">写入项目文件：{selected.decision.writePerformed ? '是' : '否'}</p>
+                </div>
+
+                <div className="sn-change-section">
+                  <strong>候选 Diff 验证</strong>
+                  <p className="help-text">
+                    候选 Diff 只读生成与检查，不应用、不写入项目文件。基线测试针对当前项目，不代表候选代码行为测试。
+                  </p>
+                  {candidates.length === 0 && (
+                    <span className="sn-change-status draft">未生成</span>
+                  )}
+                  {selected.status === 'reviewed' && (
+                    <button className="mini-btn" type="button" disabled={busy}
+                      onClick={() => void generateCandidate()}>
+                      {busy ? '生成中…' : '生成候选 Diff'}
+                    </button>
+                  )}
+                  {selected.status !== 'reviewed' && (
+                    <p className="help-text">只有已审阅提案可以生成候选 Diff。</p>
+                  )}
+
+                  {candidates.length > 0 && (
+                    <div className="sn-candidate-list">
+                      {candidates.map((candidate) => (
+                        <button
+                          className={`sn-candidate-chip${candidate.id === selectedCandidate?.id ? ' active' : ''}`}
+                          type="button"
+                          key={candidate.id}
+                          onClick={() => setSelectedCandidateId(candidate.id)}
+                        >
+                          v{candidate.version} · {STATUS_LABEL[candidate.status] || candidate.status}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedCandidate && (
+                    <div className="sn-candidate-detail">
+                      <div className="sn-candidate-checks">
+                        <span>候选 Diff 检查：{selectedCandidate.checks.candidateDiff.status.toUpperCase()}</span>
+                        <span>静态检查：{selectedCandidate.checks.static.status}</span>
+                        <span className={`baseline-${selectedCandidate.checks.baselineTest.status}`}>
+                          当前项目基线测试：{selectedCandidate.checks.baselineTest.status}
+                          {selectedCandidate.checks.baselineTest.execution === 'temp_copy' ? '（临时副本）' : ''}
+                        </span>
+                        <span>候选代码行为测试：未执行</span>
+                        <span>候选代码实际影响：尚未验证</span>
+                        <span>项目文件写入：否</span>
+                      </div>
+                      {selectedCandidate.checks.baselineTest.execution === 'temp_copy' && (
+                        <p className="help-text">基线测试在独立临时副本中执行，原项目目录只读，候选 Diff 未应用到副本。</p>
+                      )}
+                      {selectedCandidate.checks.baselineTest.detail && (
+                        <p className="help-text">{selectedCandidate.checks.baselineTest.detail}</p>
+                      )}
+                      {selectedCandidate.checks.baselineTest.changedFiles?.length > 0 && (
+                        <p className="sn-bad">
+                          原项目文件在基线测试期间发生变化：{selectedCandidate.checks.baselineTest.changedFiles.join('、')}
+                        </p>
+                      )}
+                      {selectedCandidate.error && (
+                        <p className="sn-bad">{selectedCandidate.error.code}: {selectedCandidate.error.message}</p>
+                      )}
+                      {selectedCandidate.scope.violations.length > 0 && (
+                        <div>
+                          <strong>范围越界</strong>
+                          {selectedCandidate.scope.violations.map((item) => (
+                            <p className="sn-bad" key={`${item.path}:${item.reason}`}>
+                              {item.path}：{item.reason}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {selectedCandidate.files.map((file) => (
+                        <details className="sn-candidate-file" key={file.path}>
+                          <summary>
+                            <code>{file.path}</code>
+                            <span>+{file.stats.added} / -{file.stats.removed}</span>
+                            <span className={`sn-change-status ${file.checks.syntax.status === 'fail' ? 'rejected' : 'approved'}`}>
+                              语法 {file.checks.syntax.status}
+                            </span>
+                          </summary>
+                          <pre className="sn-candidate-diff">{file.diff}</pre>
+                          <details>
+                            <summary>修改前</summary>
+                            <pre className="sn-candidate-code">{file.before}</pre>
+                          </details>
+                          <details>
+                            <summary>修改后</summary>
+                            <pre className="sn-candidate-code">{file.after}</pre>
+                          </details>
+                        </details>
+                      ))}
+
+                      {selectedCandidate.impact && (
+                        <div className="sn-impact-section">
+                          <strong>影响范围重算 · 基于当前代码</strong>
+                          {selectedCandidate.impact.counts && (
+                            <p>
+                              直接 {selectedCandidate.impact.counts.directProduction ?? 0} ·
+                              间接 {selectedCandidate.impact.counts.indirectProduction ?? 0} ·
+                              用户入口 {selectedCandidate.impact.counts.features ?? 0}
+                            </p>
+                          )}
+                          {selectedCandidate.impact.status === 'not_computed' && (
+                            <p className="help-text">{selectedCandidate.impact.reason}</p>
+                          )}
+                          {(selectedCandidate.impact.features || []).map((feature) => (
+                            <div className="sn-impact-row" key={`candidate-${feature.file}:${feature.name}`}>
+                              <code>{feature.file}:{feature.line}</code>
+                              <span>{feature.name} → {feature.routes.map((route) => route.path).join('、') || '无路由'}</span>
+                            </div>
+                          ))}
+                          {(selectedCandidate.impact.blindSpots || []).map((spot, index) => (
+                            <div className="sn-impact-empty" key={`candidate-blind-${index}`}>· {spot}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             )}

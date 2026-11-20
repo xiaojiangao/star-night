@@ -1890,3 +1890,35 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   color: var(--text-3); border: 1px solid var(--border-soft, #2a2f3a);
   border-radius: 4px; padding: 1px 5px;
 }
+
+.sn-candidate-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.sn-candidate-chip {
+  border: 1px solid var(--border-soft, #2a2f3a); border-radius: 999px;
+  background: rgba(255,255,255,.03); color: var(--text-2);
+  padding: 3px 8px; font-size: 11px; cursor: pointer;
+}
+.sn-candidate-chip.active { border-color: rgba(120,160,255,.55); color: var(--text-1); }
+.sn-candidate-detail { display: grid; gap: 8px; margin-top: 6px; }
+.sn-candidate-checks {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px;
+  color: var(--text-2);
+}
+.sn-candidate-checks .baseline-pass { color: #6fd6b0; }
+.sn-candidate-checks .baseline-fail,
+.sn-candidate-checks .baseline-error,
+.sn-candidate-checks .baseline-project_mutated { color: #f56b6b; }
+.sn-candidate-checks .baseline-timeout,
+.sn-candidate-checks .baseline-not_applicable { color: #f5c27a; }
+.sn-candidate-file {
+  border: 1px solid var(--border-soft, #2a2f3a); border-radius: 8px;
+  padding: 8px 10px; background: rgba(255,255,255,.02);
+}
+.sn-candidate-file > summary { cursor: pointer; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sn-candidate-file > summary span { color: var(--text-3); font-size: 11px; }
+.sn-candidate-diff, .sn-candidate-code {
+  margin: 6px 0; padding: 8px; max-height: 260px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word;
+  background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.06);
+  border-radius: 6px; font: 11px/1.5 "Cascadia Code", Consolas, monospace;
+  color: var(--text-2);
+}

@@ -131,6 +131,25 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
     () => evaluate('document.querySelector("#changeProposalDialog .sn-dock-actions")?.textContent.includes("已审阅")'),
     10000,
   );
+
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll('#changeProposalDialog button')]
+      .find((item) => item.textContent.includes('生成候选 Diff'));
+    button.click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalDialog .sn-candidate-checks")'),
+    20000,
+  );
+  const candidateText = await evaluate(
+    'document.querySelector("#changeProposalDialog .sn-candidate-detail").textContent',
+  );
+  assert.match(candidateText, /候选代码行为测试：未执行/);
+  assert.match(candidateText, /候选代码实际影响：尚未验证/);
+  assert.match(candidateText, /项目文件写入：否/);
+  assert.match(candidateText, /候选 Diff 检查：PASS/);
+
   await evaluate(`(() => {
     const button = [...document.querySelectorAll('#changeProposalDialog .sn-dock-actions button')]
       .find((item) => item.textContent.includes('批准计划'));
