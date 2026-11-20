@@ -18,6 +18,10 @@ import { Worker } from 'node:worker_threads';
 import { createAgentRuntime } from './core/agent-runtime.js';
 import { AuditLog, exportAuditLog } from './core/audit-log.js';
 import {
+  ChangeProposalError,
+  createChangeProposalService,
+} from './core/change-proposal-service.js';
+import {
   BackupError,
   createProjectBackup,
   restoreProjectBackup,
@@ -2799,6 +2803,51 @@ async function handleDocksWrite(url, req, res) {
   }
 }
 
+async function handleChangeProposals(url, req, res) {
+  const body = req.method === 'POST' ? await readJson(req) : {};
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = createChangeProposalService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    if (req.method === 'GET') {
+      const id = url.searchParams.get('id');
+      if (id) {
+        const proposal = service.get(id);
+        if (!proposal) throw new HttpError(404, '找不到变更提案。');
+        return sendJson(res, 200, { root, proposal });
+      }
+      return sendJson(res, 200, { root, proposals: service.list() });
+    }
+
+    const action = String(body.action || 'create');
+    let proposal;
+    if (action === 'create') {
+      proposal = service.create({
+        goal: body.goal,
+        targetFile: body.targetFile || null,
+      });
+    } else if (action === 'review') {
+      proposal = service.review(String(body.id || ''));
+    } else if (action === 'approve') {
+      proposal = service.approve(String(body.id || ''), { note: body.note });
+    } else if (action === 'reject') {
+      proposal = service.reject(String(body.id || ''), { note: body.note });
+    } else {
+      throw new HttpError(400, `未知变更提案操作：${action}`);
+    }
+    return sendJson(res, 200, { root, proposal });
+  } catch (err) {
+    if (err instanceof ChangeProposalError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleProviderConfig(url, req, res, context) {
   const body = await readJson(req);
   try {
@@ -4154,6 +4203,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/rebind') {
     return handleDocumentRebind(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/change-proposals') {
+    return handleChangeProposals(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals') {
+    return handleChangeProposals(url, req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/providers') {
     return sendJson(res, 200, {

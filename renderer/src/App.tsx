@@ -4,6 +4,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import ChangeProposalDialog from './ChangeProposalDialog';
 import DockingDialog from './DockingDialog';
 import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
 import AgentEditPanel from './AgentEditPanel';
@@ -212,6 +213,8 @@ export default function App() {
   const [lanVisible, setLanVisible] = useState(false);
   const [settingsTools, setSettingsTools] = useState<any[]>([]);
   const [dockOpen, setDockOpen] = useState(false);
+  const [changeProposalOpen, setChangeProposalOpen] = useState(false);
+  const [changeProposalSeed, setChangeProposalSeed] = useState({ goal: '', targetFile: '' });
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [proposals, setProposals] = useState<EvolutionProposal[]>([]);
   const [evolutionHint, setEvolutionHint] = useState('');
@@ -1637,6 +1640,14 @@ export default function App() {
     setBackupOpen(true);
   }
 
+  function openChangeProposalDialog(seed: { goal?: string; targetFile?: string } = {}) {
+    setChangeProposalSeed({
+      goal: seed.goal || '',
+      targetFile: seed.targetFile || '',
+    });
+    setChangeProposalOpen(true);
+  }
+
   async function createBackup() {
     if (!root) {
       pushToast('先打开一个项目', '', 'warn');
@@ -1954,6 +1965,7 @@ export default function App() {
     { id: 'new-chat', title: '新建会话', desc: '清空当前对话', icon: 'plus', run: newChat },
     { id: 'theme', title: '切换主题', desc: '深色 / 浅色', icon: theme === 'dark' ? 'moon' : 'sun', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
     { id: 'drawer', title: '任务队列', desc: '索引任务与最近会话', icon: 'tasks', run: () => setDrawerOpen(true) },
+    { id: 'change-proposal', title: '变更提案…', desc: '生成文件级变更计划，不写项目文件', icon: 'file-text', run: () => openChangeProposalDialog() },
     { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
     { id: 'rules', title: '项目规则…', desc: '编辑 .startnight/rules.md', icon: 'lock', run: () => openRulesDialog() },
     { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单', icon: 'download', run: () => exportData() },
@@ -2274,6 +2286,10 @@ export default function App() {
                 <span className="sn-collection-badge">
                   {result.impact.target.sourceKind === 'test' ? '测试代码' : result.impact.target.sourceKind === 'design' ? '设计文档' : '生产代码'}
                 </span>
+                <button className="mini-btn" type="button"
+                  onClick={() => openChangeProposalDialog({ targetFile: result.impact!.target.file })}>
+                  生成变更提案
+                </button>
               </div>
               <div className="sn-impact-section">
                 <strong>直接影响（生产代码）</strong>
@@ -2524,6 +2540,7 @@ export default function App() {
               <button className="rail-btn" type="button" aria-label="知识库（M1）" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
             </div>
             <div className="rail-group rail-bottom">
+              <button className="rail-btn" id="changeProposalBtn" type="button" aria-label="变更提案" title="变更提案" onClick={() => openChangeProposalDialog()}><Icon name="file-text" /></button>
               <button className="rail-btn" id="dockBtn" type="button" aria-label="对接中心" title="对接中心" onClick={() => setDockOpen(true)}><Icon name="layers" /></button>
               <button className="rail-btn" id="evolutionBtn" type="button" aria-label="受控自进化" title="受控自进化" onClick={() => { setEvolutionOpen(true); void loadEvolution(); }}><Icon name="wand" /></button>
               <button className="rail-btn" id="settingsBtn" type="button" aria-label="设置" title="设置" onClick={openSettings}><Icon name="settings" /></button>
@@ -3278,6 +3295,15 @@ export default function App() {
         onAction={dockAction}
         onRegister={registerDock}
         onInvoke={invokeDock}
+      />
+
+      <ChangeProposalDialog
+        open={changeProposalOpen}
+        root={root}
+        initialGoal={changeProposalSeed.goal}
+        initialTargetFile={changeProposalSeed.targetFile}
+        onClose={() => setChangeProposalOpen(false)}
+        pushToast={pushToast}
       />
 
       <dialog className="sn-dialog" id="settingsDialog" aria-label="设置" ref={settingsDialogRef} onClose={() => setSettingsOpen(false)}>

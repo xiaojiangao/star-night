@@ -1486,6 +1486,31 @@ const MIGRATIONS = [
       ensureColumn(db, 'code_calls', 'caller_owner', 'TEXT');
     },
   },
+  {
+    // M5.6: file-level change proposals. A proposal is a review artifact,
+    // never an execution grant; approving it does not write project files.
+    version: 52,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS change_proposals (
+          id            TEXT PRIMARY KEY,
+          project_id    TEXT NOT NULL,
+          goal          TEXT NOT NULL,
+          target_file   TEXT,
+          status        TEXT NOT NULL DEFAULT 'draft'
+            CHECK (status IN ('draft', 'reviewed', 'approved', 'rejected')),
+          proposal_json TEXT NOT NULL,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL,
+          reviewed_at   INTEGER,
+          decided_at    INTEGER,
+          decision_note TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_change_proposals_project
+          ON change_proposals(project_id, updated_at DESC);
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
