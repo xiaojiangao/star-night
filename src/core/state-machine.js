@@ -29,8 +29,14 @@ const TRANSITIONS = {
     verifying: ['done', 'partial', 'failed', 'running', 'cancelled', 'error', 'interrupted'],
   },
   tool_call: {
-    awaiting_approval: ['approved', 'denied'],
-    approved: ['executing'],
+    awaiting_approval: ['approved', 'denied', 'expired', 'revoked'],
+    // Approval lifecycle: consumption is a terminal authorization state, not
+    // an execution state. Execution rows transition separately below.
+    approved: ['consumed', 'expired', 'revoked'],
+    consumed: [],
+    denied: [],
+    expired: [],
+    revoked: [],
     executing: ['succeeded', 'failed', 'unknown'],
     // EXEC-02: an unknown outcome must be reconciled before it is retried or
     // declared successful/failed.

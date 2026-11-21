@@ -114,7 +114,10 @@ test('TOOL-05：审批令牌绑定 callId / argsHash / 身份 / 设备 / 有效�
       (err) => err instanceof ToolError && err.code === 'APPROVAL_IDENTITY',
     );
     assert.throws(
-      () => gateway.approve(approval.id, approval.token, { deviceId: 'device-b' }),
+      () => gateway.approve(approval.id, approval.token, {
+        identity: 'alice',
+        deviceId: 'device-b',
+      }),
       (err) => err instanceof ToolError && err.code === 'APPROVAL_DEVICE',
     );
     gateway.approve(approval.id, approval.token, {
@@ -154,7 +157,10 @@ test('TOOL-05：审批令牌绑定 callId / argsHash / 身份 / 设备 / 有效�
       path: 'docs/expired.md',
       content: 'x',
     }, { identity: 'alice', deviceId: 'device-a' });
-    gateway.approve(expired.id, expired.token);
+    gateway.approve(expired.id, expired.token, {
+      identity: 'alice',
+      deviceId: 'device-a',
+    });
     project.db.prepare('UPDATE tool_calls SET expires_at = ? WHERE id = ?')
       .run(Date.now() - 1, expired.id);
     await assert.rejects(
@@ -170,7 +176,10 @@ test('TOOL-05：审批令牌绑定 callId / argsHash / 身份 / 设备 / 有效�
       identity: 'alice',
       deviceId: 'device-a',
     });
-    gateway.approve(approved.id, approved.token);
+    gateway.approve(approved.id, approved.token, {
+      identity: 'alice',
+      deviceId: 'device-a',
+    });
     const result = await gateway.execute(
       'file.write',
       args,

@@ -74,7 +74,9 @@ export function createDocumentToolRuntime({
     ? (approvalService ?? approvalIssuer.service)
     : null;
   const gateway = enableWriteTools
-    ? (toolGateway ?? createToolGateway({ db, projectId, root, allowedTools: [] }))
+    ? (toolGateway ?? createToolGateway({
+      db, projectId, root, allowedTools: [], identity, deviceId,
+    }))
     : null;
   if (enableWriteTools) {
     edit.approvalService = approvals;

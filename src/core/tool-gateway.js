@@ -15,6 +15,7 @@ import { createPolicyEngine } from './policy-engine.js';
 import { fileProvenance } from './provenance.js';
 import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
+import { runInTransaction } from './transaction.js';
 
 const MAX_READ_BYTES = 5 * 1024 * 1024;
 const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -34,6 +35,12 @@ export function executionState(status) {
     case 'unknown':
       return 'unknown';
     case 'denied':
+      return 'denied';
+    case 'consumed':
+      // Approval authorization was consumed; this is not an execution success.
+      return 'approval_consumed';
+    case 'expired':
+    case 'revoked':
       return 'denied';
     default:
       return 'unknown';
@@ -332,6 +339,7 @@ export class ToolGateway {
     runId = null,
     traceId = null,
     approvalId = null,
+    approvalToken = null,
     identity = null,
     deviceId = null,
   } = {}) {
@@ -381,19 +389,6 @@ export class ToolGateway {
       throw new ToolDeniedError(reason);
     }
 
-    if (policy === 'ask') {
-      if (approvalId) {
-        this._consumeApproval(approvalId, tool, args, { identity, deviceId });
-      } else {
-        const approval = this.createApproval(tool, args, { runId, traceId });
-        throw new ApprovalRequiredError(
-          approval.id,
-          approval.token,
-          `${tool} 需要用户审批后才能执行。`,
-        );
-      }
-    }
-
     if (['file.write', 'net.fetch'].includes(tool) && this.ownership) {
       try {
         this.ownership.assertFencing({
@@ -412,23 +407,67 @@ export class ToolGateway {
     }
 
     const startedAt = Date.now();
-    const callId = randomUUID();
-    this._insertCall({
-      id: callId,
-      tool,
-      args,
-      policy,
-      decision: policy === 'ask' ? 'approved' : 'auto',
-      status: 'executing',
-      risk: spec.risk,
-      reversibility: spec.reversibility,
-      runId,
-      traceId,
-      reconcileHash: tool === 'file.write'
-        ? sha256(String(args.content ?? ''))
-        : null,
-      startedAt,
-    });
+    let callId;
+    if (policy === 'ask') {
+      if (!approvalId) {
+        const approval = this.createApproval(tool, args, {
+          runId, traceId, identity, deviceId,
+        });
+        throw new ApprovalRequiredError(
+          approval.id,
+          approval.token,
+          `${tool} 需要用户审批后才能执行。`,
+        );
+      }
+      try {
+        callId = runInTransaction(this.db, () => {
+          this._consumeApproval(approvalId, tool, args, {
+            identity,
+            deviceId,
+            approvalToken,
+          });
+          const id = randomUUID();
+          this._insertCall({
+            id,
+            tool,
+            args,
+            policy,
+            decision: 'approved',
+            status: 'executing',
+            risk: spec.risk,
+            reversibility: spec.reversibility,
+            runId,
+            traceId,
+            reconcileHash: tool === 'file.write'
+              ? sha256(String(args.content ?? ''))
+              : null,
+            startedAt,
+          });
+          return id;
+        });
+      } catch (error) {
+        if (error.code === 'APPROVAL_EXPIRED') this._markApprovalExpired(approvalId);
+        throw error;
+      }
+    } else {
+      callId = randomUUID();
+      this._insertCall({
+        id: callId,
+        tool,
+        args,
+        policy,
+        decision: 'auto',
+        status: 'executing',
+        risk: spec.risk,
+        reversibility: spec.reversibility,
+        runId,
+        traceId,
+        reconcileHash: tool === 'file.write'
+          ? sha256(String(args.content ?? ''))
+          : null,
+        startedAt,
+      });
+    }
 
     const releaseSlot = await this._acquireSlot();
     try {
@@ -541,6 +580,7 @@ export class ToolGateway {
     args = {},
     runId = null,
     traceId = null,
+    approvalToken = null,
     identity = null,
     deviceId = null,
   } = {}) {
@@ -552,7 +592,7 @@ export class ToolGateway {
       tool = row.tool;
     }
     return this.execute(tool, args, {
-      approvalId, runId, traceId, identity, deviceId,
+      approvalId, runId, traceId, approvalToken, identity, deviceId,
     });
   }
 
@@ -592,8 +632,11 @@ export class ToolGateway {
       runId,
       traceId,
       approvalHash: sha256(token),
-      approvalIdentity: identity ?? this.identity,
-      approvalDeviceId: deviceId ?? this.deviceId,
+      // New approvals always store the resolving host identity. Device may be
+      // null only when the host has no device configured; that null is an
+      // explicit binding value, not a wildcard.
+      approvalIdentity: identity ?? this.identity ?? 'local-user',
+      approvalDeviceId: deviceId ?? this.deviceId ?? null,
     });
     return { id, token, expiresAt: Date.now() + this.approvalTtlMs };
   }
@@ -621,9 +664,9 @@ export class ToolGateway {
   revokeApprovals() {
     const result = this.db.prepare(`
       UPDATE tool_calls
-      SET status = 'denied', decision = 'denied', error = ?, finished_at = ?
+      SET status = 'revoked', decision = 'revoked', error = ?
       WHERE project_id = ? AND status IN ('awaiting_approval', 'approved')
-    `).run('Kill switch 撤销了临时能力', Date.now(), this.projectId);
+    `).run('Kill switch 撤销了临时能力', this.projectId);
     return Number(result.changes || 0);
   }
 
@@ -635,9 +678,9 @@ export class ToolGateway {
     assertTransition('tool_call', row.status, 'denied');
     this.db.prepare(`
       UPDATE tool_calls
-      SET status = 'denied', decision = 'denied', finished_at = ?
+      SET status = 'denied', decision = 'denied'
       WHERE id = ? AND project_id = ? AND status = 'awaiting_approval'
-    `).run(Date.now(), approvalId, this.projectId);
+    `).run(approvalId, this.projectId);
     return { id: approvalId, status: 'denied' };
   }
 
@@ -795,32 +838,93 @@ export class ToolGateway {
 
   _assertBinding(row, { identity = null, deviceId = null } = {}) {
     // TOOL-05: approval is bound to callId, argsHash, identity, device and
-    // expiry. A different identity/device cannot reuse the token.
-    if (row.approval_identity && identity && row.approval_identity !== identity) {
+    // expiry. A different identity/device cannot reuse the token. Omitted
+    // caller identity/device resolve to this gateway's host binding.
+    const expectedIdentity = identity ?? this.identity ?? 'local-user';
+    const expectedDevice = deviceId ?? this.deviceId;
+    // Exact binding, including null. NULL is an explicit "no device" value,
+    // not a wildcard for historical rows.
+    if (row.approval_identity !== expectedIdentity) {
       throw new ToolError('APPROVAL_IDENTITY', '审批令牌属于其他身份。');
     }
-    if (row.approval_device_id && deviceId && row.approval_device_id !== deviceId) {
+    if (row.approval_device_id !== expectedDevice) {
       throw new ToolError('APPROVAL_DEVICE', '审批令牌属于其他设备。');
     }
   }
 
-  _consumeApproval(approvalId, tool, args, { identity = null, deviceId = null } = {}) {
+  _argsHash(args) {
+    // Keep the same normalization as createApproval/_insertCall. Do not
+    // replace this with a different serializer.
+    return sha256(JSON.stringify(args || {}));
+  }
+
+  _markApprovalExpired(approvalId) {
+    try {
+      this.db.prepare(`
+        UPDATE tool_calls SET status = 'expired'
+        WHERE id = ? AND project_id = ? AND status = 'approved'
+      `).run(approvalId, this.projectId);
+    } catch {
+      // Best effort; the approval remains approved and expire-checked on retry.
+    }
+  }
+
+  _consumeApproval(approvalId, tool, args, {
+    identity = null,
+    deviceId = null,
+    approvalToken = null,
+  } = {}) {
     const row = this.db.prepare(
       'SELECT * FROM tool_calls WHERE id = ? AND project_id = ?',
     ).get(approvalId, this.projectId);
     if (!row) throw new ToolError('APPROVAL_NOT_FOUND', '找不到审批请求。');
     if (row.tool !== tool) throw new ToolError('APPROVAL_TOOL', '审批请求与工具不匹配。');
-    if (row.args_hash !== sha256(JSON.stringify(args))) {
+    if (row.args_hash !== this._argsHash(args)) {
       throw new ToolError('APPROVAL_ARGS', '审批参数与请求不一致。');
     }
     this._assertBinding(row, { identity, deviceId });
-    if (row.status !== 'approved' || row.decision !== 'approved') {
-      throw new ToolError('APPROVAL_STATE', '审批请求尚未批准。');
+    if (approvalToken != null && row.approval_hash !== sha256(String(approvalToken))) {
+      throw new ToolError('APPROVAL_TOKEN', '审批令牌不匹配。');
     }
-    if (row.expires_at && row.expires_at < Date.now()) {
+    if (row.status === 'consumed') {
+      throw new ToolError('APPROVAL_STATE', '审批请求已被消费。');
+    }
+    if (row.status === 'expired') {
       throw new ToolError('APPROVAL_EXPIRED', '审批已过期。');
     }
-    this.db.prepare('UPDATE tool_calls SET status = ? WHERE id = ?').run('approved', approvalId);
+    if (row.status !== 'approved' || row.decision !== 'approved') {
+      throw new ToolError(
+        'APPROVAL_STATE',
+        `审批请求状态不可消费：${row.status}/${row.decision ?? 'null'}。`,
+      );
+    }
+    const now = Date.now();
+    if (row.expires_at && row.expires_at < now) {
+      throw new ToolError('APPROVAL_EXPIRED', '审批已过期。');
+    }
+    const expectedIdentity = identity ?? this.identity ?? 'local-user';
+    const expectedDevice = deviceId ?? this.deviceId;
+    const consumed = this.db.prepare(`
+      UPDATE tool_calls
+      SET status = 'consumed', decision = 'approved'
+      WHERE id = ? AND project_id = ? AND tool = ? AND args_hash = ?
+        AND status = 'approved' AND decision = 'approved'
+        AND approval_hash IS NOT NULL
+        AND approval_identity IS ?
+        AND approval_device_id IS ?
+        AND (expires_at IS NULL OR expires_at >= ?)
+    `).run(
+      approvalId,
+      this.projectId,
+      tool,
+      this._argsHash(args),
+      expectedIdentity,
+      expectedDevice,
+      now,
+    );
+    if (Number(consumed.changes) !== 1) {
+      throw new ToolError('APPROVAL_STATE', '审批请求已被消费或状态已变化。');
+    }
     return row;
   }
 
@@ -925,7 +1029,7 @@ export class ToolGateway {
       runId,
       traceId,
       tool,
-      sha256(JSON.stringify(args || {})),
+      this._argsHash(args),
       redactArgs(args),
       status,
       policy,

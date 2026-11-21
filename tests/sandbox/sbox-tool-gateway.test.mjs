@@ -94,6 +94,8 @@ test('SBOX-TOOL-01 正确 identity / device 创建并批准审批后执行成功
     assert.equal(outcome.status, 'succeeded');
     assert.equal(readFileSync(path.join(fixture.root, 'out/one.txt'), 'utf8'), 'one');
     assert.equal(succeededWrites(fixture).length, 1);
+    assert.equal(approvalRow(fixture, approval.id).status, 'consumed');
+    assert.equal(approvalRow(fixture, approval.id).decision, 'approved');
   } finally {
     cleanup(fixture.root);
   }
@@ -168,6 +170,7 @@ test('SBOX-TOOL-04 同一审批重复消费只允许一次成功', async () => {
     );
 
     assert.equal(succeededWrites(fixture).length, 1);
+    assert.equal(approvalRow(fixture, approval.id).status, 'consumed');
     assert.equal(readFileSync(path.join(fixture.root, 'out/repeat.txt'), 'utf8'), 'once');
   } finally {
     cleanup(fixture.root);
@@ -327,6 +330,7 @@ test('SBOX-TOOL-06 过期审批消费被拒绝', async () => {
       (error) => error.code === 'APPROVAL_EXPIRED',
     );
     assert.equal(succeededWrites(fixture).length, 0);
+    assert.equal(approvalRow(fixture, approval.id).status, 'expired');
   } finally {
     cleanup(fixture.root);
   }
@@ -339,6 +343,7 @@ test('SBOX-TOOL-07 已撤销审批消费被拒绝', async () => {
     const args = { path: 'out/revoked.txt', content: 'x' };
     const approval = await createApproved(fixture, gateway, args);
     gateway.revokeApprovals();
+    assert.equal(approvalRow(fixture, approval.id).status, 'revoked');
 
     await assert.rejects(
       () => gateway.resume(approval.id, {
@@ -346,6 +351,83 @@ test('SBOX-TOOL-07 已撤销审批消费被拒绝', async () => {
       }),
       (error) => error.code === 'APPROVAL_STATE',
     );
+    assert.equal(succeededWrites(fixture).length, 0);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('SBOX-TOOL-09 消费身份/设备不匹配被拒绝，匹配后可消费', async () => {
+  const fixture = makeProject();
+  try {
+    const gateway = gatewayFor(fixture);
+    const args = { path: 'out/binding-consume.txt', content: 'bound' };
+    const approval = await createApproved(fixture, gateway, args);
+
+    await assert.rejects(
+      () => gateway.resume(approval.id, {
+        tool: 'file.write', args, identity: 'bob', deviceId: 'device-A',
+      }),
+      (error) => error.code === 'APPROVAL_IDENTITY',
+    );
+    await assert.rejects(
+      () => gateway.resume(approval.id, {
+        tool: 'file.write', args, identity: 'alice', deviceId: 'device-B',
+      }),
+      (error) => error.code === 'APPROVAL_DEVICE',
+    );
+    assert.equal(approvalRow(fixture, approval.id).status, 'approved');
+
+    const outcome = await gateway.resume(approval.id, {
+      tool: 'file.write', args, identity: 'alice', deviceId: 'device-A',
+    });
+    assert.equal(outcome.status, 'succeeded');
+    assert.equal(approvalRow(fixture, approval.id).status, 'consumed');
+    assert.equal(succeededWrites(fixture).length, 1);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('SBOX-TOOL-10 执行失败时审批保持 consumed，执行行 failed', async () => {
+  const fixture = makeProject();
+  try {
+    const gateway = gatewayFor(fixture);
+    mkdirSync(path.join(fixture.root, 'out/dir'), { recursive: true });
+    const args = { path: 'out/dir', content: 'cannot-write-a-directory' };
+    const approval = await createApproved(fixture, gateway, args);
+
+    await assert.rejects(() => gateway.resume(approval.id, {
+      tool: 'file.write', args, identity: 'alice', deviceId: 'device-A',
+    }));
+    assert.equal(approvalRow(fixture, approval.id).status, 'consumed');
+    const executions = writeRows(fixture).filter((row) => !row.approval_hash);
+    assert.equal(executions.length, 1);
+    assert.equal(executions[0].status, 'failed');
+    assert.equal(succeededWrites(fixture).length, 0);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('SBOX-TOOL-11 执行行插入失败时审批消费回滚', async () => {
+  const fixture = makeProject();
+  try {
+    const gateway = gatewayFor(fixture);
+    const args = { path: 'out/atomic.txt', content: 'atomic' };
+    const approval = await createApproved(fixture, gateway, args);
+    const originalInsert = gateway._insertCall.bind(gateway);
+    gateway._insertCall = (options) => {
+      if (options.status === 'executing') throw new Error('simulated insert failure');
+      return originalInsert(options);
+    };
+
+    await assert.rejects(() => gateway.resume(approval.id, {
+      tool: 'file.write', args, identity: 'alice', deviceId: 'device-A',
+    }));
+    assert.equal(approvalRow(fixture, approval.id).status, 'approved');
+    const executions = writeRows(fixture).filter((row) => !row.approval_hash);
+    assert.equal(executions.length, 0);
     assert.equal(succeededWrites(fixture).length, 0);
   } finally {
     cleanup(fixture.root);

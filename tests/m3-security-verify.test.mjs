@@ -131,7 +131,7 @@ test('SEC-10：Kill switch 撤销待审批/已批准能力', () => {
     const rows = project.db.prepare(
       'SELECT status, decision FROM tool_calls WHERE id IN (?, ?) ORDER BY id',
     ).all(pending.id, approved.id);
-    assert.ok(rows.every((row) => row.status === 'denied' && row.decision === 'denied'));
+    assert.ok(rows.every((row) => row.status === 'revoked' && row.decision === 'revoked'));
     assert.equal(gateway.revokeApprovals(), 0);
   } finally {
     closeProject(project);
@@ -371,9 +371,13 @@ test('EXEC-01：工具调用执行状态映射 not_started / in_flight / confirm
     const approval = gateway.createApproval('file.write', { path: 'docs/x.md', content: 'x' });
     assert.equal(gateway.listCalls(10)[0].execution_state, 'not_started');
     gateway.approve(approval.id, approval.token);
-    await gateway.execute('file.write', { path: 'docs/x.md', content: 'x' }, { approvalId: approval.id });
+    const executed = await gateway.execute(
+      'file.write',
+      { path: 'docs/x.md', content: 'x' },
+      { approvalId: approval.id },
+    );
     assert.ok(gateway.listCalls(10).some((call) => call.execution_state === 'confirmed_succeeded'));
-    project.db.prepare("UPDATE tool_calls SET status = 'unknown' WHERE id = ?").run(approval.id);
+    project.db.prepare("UPDATE tool_calls SET status = 'unknown' WHERE id = ?").run(executed.callId);
     assert.ok(gateway.listCalls(10).some((call) => call.execution_state === 'unknown'));
   } finally {
     closeProject(project);

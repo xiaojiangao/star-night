@@ -215,6 +215,8 @@ export class ToolRuntime {
       allowedTools: [],
       allowWrite: false,
       allowNetwork: false,
+      identity,
+      deviceId,
     });
     this.active = 0;
     this.activeByTool = new Map();

@@ -78,6 +78,8 @@ export class ProjectExecutionServicesRegistry {
       projectId,
       root,
       allowedTools: [],
+      identity: this.identity,
+      deviceId: this.deviceId,
     });
     const sessionLifecycle = createSessionLifecycleService({
       db,
