@@ -12,6 +12,8 @@ const SENSITIVE_PATTERNS = [
   /\b\d{17}[\dXx]\b/,
 ];
 
+const EVIDENCE_STATUSES = new Set(['verified', 'inferred', 'uncertain']);
+
 const TYPE_WEIGHTS = {
   decision: 1.3,
   glossary: 1.3,
@@ -124,6 +126,7 @@ export class MemoryService {
         confidence: memory.confidence,
         importance: memory.importance,
         taint: memory.taint ?? 'trusted',
+        evidenceStatus: memory.evidenceStatus ?? 'uncertain',
         updatedAt: memory.updatedAt,
       },
     });
@@ -137,6 +140,9 @@ export class MemoryService {
     chatId = null,
     sourceType = 'user_explicit',
     sourceChunkId = null,
+    sourceChunkIds = [],
+    sourceRunId = null,
+    evidenceStatus = 'uncertain',
     confidence = 0.8,
     importance = 1,
     sensitivity = 'normal',
@@ -156,6 +162,9 @@ export class MemoryService {
     if (!['project', 'global', 'session'].includes(scope)) {
       throw new MemoryError('UNKNOWN_SCOPE', `未知记忆范围：${scope}`);
     }
+    if (!EVIDENCE_STATUSES.has(evidenceStatus)) {
+      throw new MemoryError('UNKNOWN_EVIDENCE_STATUS', `未知证据状态：${evidenceStatus}`);
+    }
     const sourceUntrusted = trust
       ? trust !== 'trusted'
       : UNTRUSTED_SOURCE_TYPES.has(String(sourceType));
@@ -174,6 +183,17 @@ export class MemoryService {
       throw new MemoryError('UNKNOWN_TAINT', `未知 taint：${memoryTaint}`);
     }
 
+    const chunkSourceIds = [...new Set([
+      sourceChunkId,
+      ...(Array.isArray(sourceChunkIds) ? sourceChunkIds : []),
+    ].filter(Boolean))];
+    const primaryChunkId = chunkSourceIds[0] ?? null;
+    const sourceRefs = chunkSourceIds.length ? chunkSourceIds : [null];
+    const requestedEvidenceStatus = evidenceStatus;
+    // A proposal cannot certify its own evidence. verified is only set by
+    // verifyEvidence() after source chunks are checked.
+    const effectiveEvidenceStatus = evidenceStatus === 'verified' ? 'uncertain' : evidenceStatus;
+
     const key = memKey ? normalizeKey(memKey) : normalizeKey(text);
     const existing = this.db.prepare(`
       SELECT * FROM memories
@@ -186,11 +206,15 @@ export class MemoryService {
     const normalizedImportance = Math.max(Number(importance) || 1, 1);
 
     if (existing && normalizeContent(existing.content) === text) {
-      this._addSource(existing.id, sourceType, sourceChunkId);
+      for (const chunkId of sourceRefs) {
+        this._addSource(existing.id, sourceType, chunkId, sourceRunId);
+      }
       return { memory: this.get(existing.id), duplicate: true, conflict: false };
     }
     if (existing && existing.type === type && isSimilar(existing.content, text)) {
-      this._addSource(existing.id, sourceType, sourceChunkId);
+      for (const chunkId of sourceRefs) {
+        this._addSource(existing.id, sourceType, chunkId, sourceRunId);
+      }
       this.db.prepare(`
         UPDATE memories
         SET confidence = MAX(confidence, ?), importance = MAX(importance, ?), updated_at = ?
@@ -213,16 +237,29 @@ export class MemoryService {
       this.db.prepare(`
         INSERT INTO memories
           (id, scope, project_id, chat_id, type, mem_key, content, confidence, importance,
-           sensitivity, taint, status, source_type, source_chunk_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+           sensitivity, taint, evidence_status, status, source_type, source_chunk_id,
+           created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
       `).run(
         id, scope, this.projectId, chatId, type, key, text,
         normalizedConfidence, normalizedImportance,
-        sensitivity, memoryTaint, sourceType, sourceChunkId, now, now,
+        sensitivity, memoryTaint, effectiveEvidenceStatus, sourceType, primaryChunkId, now, now,
       );
       this._index(id, text, key);
       this._event(id, 'propose', 'user', null, hash(text));
-      this._addSource(id, sourceType, sourceChunkId);
+      if (requestedEvidenceStatus === 'verified') {
+        this._event(
+          id,
+          'evidence_status_downgraded',
+          'system',
+          null,
+          null,
+          'verified requires evidence verification after proposal',
+        );
+      }
+      for (const chunkId of sourceRefs) {
+        this._addSource(id, sourceType, chunkId, sourceRunId);
+      }
 
       if (existing) {
         this.db.prepare(`
@@ -242,6 +279,7 @@ export class MemoryService {
         confidence: normalizedConfidence,
         importance: normalizedImportance,
         taint: memoryTaint,
+        evidenceStatus: effectiveEvidenceStatus,
         version: 1,
         updatedAt: now,
       });
@@ -255,9 +293,85 @@ export class MemoryService {
     };
   }
 
+  /**
+   * Set verified only after the caller has checked source chunks. The checks
+   * are intentionally explicit: a chunk reference alone is not proof that the
+   * chunk supports the memory conclusion.
+   */
+  verifyEvidence(id, { checks = [], actor = 'system' } = {}) {
+    const row = this._require(id);
+    if (!Array.isArray(checks) || !checks.length) {
+      throw new MemoryError('EVIDENCE_REQUIRED', '证据核验至少需要一条 Chunk 检查。');
+    }
+    const sourceRefs = new Set([
+      row.source_chunk_id,
+      ...this.sources(id).map((source) => source.sourceRef),
+    ].filter(Boolean));
+    const normalized = checks.map((check) => ({
+      chunkId: String(check?.chunkId ?? ''),
+      contains: String(check?.contains ?? ''),
+    }));
+    for (const check of normalized) {
+      if (!check.chunkId || !check.contains) {
+        throw new MemoryError('EVIDENCE_CHECK_INVALID', '证据检查缺少 chunkId 或 contains。');
+      }
+      if (!sourceRefs.has(check.chunkId)) {
+        throw new MemoryError('EVIDENCE_SOURCE_MISMATCH', `证据 Chunk 不属于该记忆来源：${check.chunkId}`);
+      }
+      const chunk = this.db.prepare(`
+        SELECT c.content FROM chunks c
+        JOIN files f ON f.id = c.file_id
+        WHERE c.id = ? AND f.project_id = ?
+      `).get(check.chunkId, this.projectId);
+      if (!chunk) {
+        throw new MemoryError('EVIDENCE_CHUNK_NOT_FOUND', `找不到证据 Chunk：${check.chunkId}`);
+      }
+      if (!String(chunk.content).includes(check.contains)) {
+        throw new MemoryError(
+          'EVIDENCE_MISMATCH',
+          `Chunk 未包含预期证据：${check.chunkId} / ${check.contains}`,
+        );
+      }
+    }
+    withTransaction(this.db, () => {
+      this.db.prepare(
+        "UPDATE memories SET evidence_status = 'verified', updated_at = ? WHERE id = ?",
+      ).run(Date.now(), id);
+      this._event(
+        id,
+        'evidence_verified',
+        actor,
+        null,
+        null,
+        JSON.stringify(normalized),
+      );
+      this._syncMemory(this.get(id));
+    });
+    return this.get(id);
+  }
+
   activate(id, { supersedeExisting = false, actor = 'user' } = {}) {
     const row = this._require(id);
     if (row.status === 'active') return this.get(id);
+    if (row.source_type === 'answer' && row.evidence_status === 'verified') {
+      const proof = this.db.prepare(`
+        SELECT 1 AS found FROM memory_events
+        WHERE memory_id = ? AND action = 'evidence_verified'
+        LIMIT 1
+      `).get(id);
+      if (!proof) {
+        throw new MemoryError(
+          'EVIDENCE_NOT_VERIFIED',
+          'answer 来源的 verified 需要先通过服务端证据核验。',
+        );
+      }
+    }
+    if (
+      row.sensitivity !== 'sensitive'
+      && SENSITIVE_PATTERNS.some((pattern) => pattern.test(String(row.content ?? '')))
+    ) {
+      throw new MemoryError('SENSITIVE_REJECTED', '疑似密钥或敏感信息，拒绝写入记忆。');
+    }
     assertTransition('memory', row.status, 'active');
     withTransaction(this.db, () => {
       if (supersedeExisting) {
@@ -408,10 +522,10 @@ export class MemoryService {
     const insert = this.db.prepare(`
       INSERT OR IGNORE INTO memories
         (id, scope, project_id, chat_id, type, mem_key, content, structured,
-         confidence, importance, sensitivity, taint, status, source_type,
+         confidence, importance, sensitivity, taint, evidence_status, status, source_type,
          source_chunk_id, supersedes_id, version, last_used_at, use_count,
          created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const line of lines) {
       let record;
@@ -432,6 +546,9 @@ export class MemoryService {
         continue;
       }
       const now = Date.now();
+      const evidenceStatus = EVIDENCE_STATUSES.has(record.evidenceStatus)
+        ? record.evidenceStatus
+        : 'uncertain';
       const inserted = insert.run(
         record.id,
         record.scope ?? 'project',
@@ -445,6 +562,7 @@ export class MemoryService {
         record.importance ?? 1,
         record.sensitivity ?? 'normal',
         record.taint ?? 'trusted',
+        evidenceStatus,
         record.status ?? 'proposed',
         record.sourceType ?? 'imported',
         record.sourceChunkId ?? null,
@@ -461,7 +579,7 @@ export class MemoryService {
       }
       this._index(record.id, normalizeContent(record.content), record.memKey ?? '');
       for (const source of Array.isArray(record.sources) ? record.sources : []) {
-        this._addSource(record.id, source.sourceType, source.sourceRef);
+        this._addSource(record.id, source.sourceType, source.sourceRef, source.sourceRunId);
       }
       if (record.status === 'active') {
         this._event(record.id, 'activate', actor, null, hash(record.content));
@@ -479,11 +597,18 @@ export class MemoryService {
     return row;
   }
 
-  _addSource(memoryId, sourceType, sourceRef = null) {
+  _addSource(memoryId, sourceType, sourceRef = null, sourceRunId = null) {
     this.db.prepare(`
-      INSERT OR IGNORE INTO memory_sources (memory_id, source_type, source_ref, created_at)
-      VALUES (?, ?, ?, ?)
-    `).run(memoryId, sourceType || 'unknown', sourceRef || '', Date.now());
+      INSERT OR IGNORE INTO memory_sources
+        (memory_id, source_type, source_ref, source_run_id, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      memoryId,
+      sourceType || 'unknown',
+      sourceRef || '',
+      sourceRunId || null,
+      Date.now(),
+    );
   }
 
   /**
@@ -513,12 +638,13 @@ export class MemoryService {
 
   sources(memoryId) {
     return this.db.prepare(`
-      SELECT source_type, source_ref, created_at
+      SELECT source_type, source_ref, source_run_id, created_at
       FROM memory_sources WHERE memory_id = ?
       ORDER BY created_at ASC
     `).all(memoryId).map((row) => ({
       sourceType: row.source_type,
       sourceRef: row.source_ref,
+      sourceRunId: row.source_run_id ?? null,
       createdAt: row.created_at,
     }));
   }
@@ -549,6 +675,7 @@ export class MemoryService {
       importance: row.importance,
       sensitivity: row.sensitivity,
       taint: row.taint ?? 'trusted',
+      evidenceStatus: row.evidence_status ?? 'uncertain',
       sourceCount: this.db.prepare(
         'SELECT COUNT(*) AS count FROM memory_sources WHERE memory_id = ?',
       ).get(row.id).count,

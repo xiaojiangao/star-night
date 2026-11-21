@@ -1854,6 +1854,7 @@ export async function ask({
         answer: expanded.answer,
         citations: verification.citations,
         taint: runTaint,
+        runId,
       })
       : [];
     recordLoopEvent(db, {

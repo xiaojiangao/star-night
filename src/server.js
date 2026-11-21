@@ -1441,7 +1441,10 @@ function handleMemoryList(url, res) {
       memories: service.list({
         status: url.searchParams.get('status') || 'all',
         limit: 200,
-      }),
+      }).map((memory) => ({
+        ...memory,
+        sources: service.sources(memory.id),
+      })),
     });
   } finally {
     projects.release(project);
@@ -1502,6 +1505,9 @@ async function handleMemoryWrite(url, req, res) {
           memKey: body.memKey,
           sourceType: body.sourceType || 'user_explicit',
           sourceChunkId: body.sourceChunkId,
+          sourceChunkIds: Array.isArray(body.sourceChunkIds) ? body.sourceChunkIds : [],
+          sourceRunId: body.sourceRunId,
+          evidenceStatus: body.evidenceStatus || 'uncertain',
           confidence: body.confidence,
           importance: body.importance,
           sensitivity: body.sensitivity,

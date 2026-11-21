@@ -98,6 +98,12 @@ const MEMORY_STATUS_LABELS: Record<string, string> = {
   needs_review: '待复核',
 };
 
+const MEMORY_EVIDENCE_LABELS: Record<string, string> = {
+  verified: '已验证',
+  inferred: '推断',
+  uncertain: '不确定',
+};
+
 function Icon({ name, className = '' }: { name: string; className?: string }) {
   return <svg className={className} aria-hidden="true" focusable="false"><use href={`#i-${name}`} /></svg>;
 }
@@ -195,6 +201,8 @@ export default function App() {
   const [memories, setMemories] = useState<any[]>([]);
   const [memoryContent, setMemoryContent] = useState('');
   const [memoryType, setMemoryType] = useState('decision');
+  const [memoryEvidenceStatus, setMemoryEvidenceStatus] = useState('uncertain');
+  const [memorySource, setMemorySource] = useState<{ runId?: string; chunkId?: string; chunkIds?: string[] } | null>(null);
   const [memoryHint, setMemoryHint] = useState('');
   const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesContent, setRulesContent] = useState('');
@@ -1263,14 +1271,20 @@ export default function App() {
     }
   }
 
-  function openMemoryDialog(prefill = '', type = 'decision') {
+  function openMemoryDialog(
+    prefill = '',
+    type = 'decision',
+    source: { runId?: string; chunkId?: string; chunkIds?: string[] } | null = null,
+  ) {
     if (!root) {
       pushToast('先打开一个项目', '', 'warn');
       return;
     }
     setMemoryContent(prefill);
     setMemoryType(['decision', 'fact', 'preference', 'glossary', 'outcome'].includes(type) ? type : 'decision');
-    setMemoryHint(prefill ? '已把这条回答填入记忆，请确认或编辑后保存。' : '');
+    setMemoryEvidenceStatus('uncertain');
+    setMemorySource(source);
+    setMemoryHint(prefill ? '请核对候选结论、证据状态与来源，确认后保存。' : '');
     setMemoryOpen(true);
     void loadMemories();
   }
@@ -1288,10 +1302,16 @@ export default function App() {
           action: 'remember',
           content: memoryContent.trim(),
           type: memoryType,
+          evidenceStatus: memoryEvidenceStatus,
+          sourceType: memorySource ? 'answer' : 'user_explicit',
+          sourceRunId: memorySource?.runId,
+          sourceChunkId: memorySource?.chunkId,
+          sourceChunkIds: memorySource?.chunkIds,
           supersedeExisting: true,
         }),
       });
       setMemoryContent('');
+      setMemorySource(null);
       setMemoryHint(data.conflict ? '已保存并替换同主题旧记忆。' : '已保存并启用。');
       await loadMemories();
       pushToast('记忆已保存', '下一次提问会作为记忆注入。', 'success');
@@ -2949,7 +2969,13 @@ export default function App() {
               if (kind === 'trace') void openTrace(action.dataset.run!);
               if (kind === 'remember') {
                 const message = messages.find((item) => item.id === action.dataset.msgId);
-                if (message?.result?.answer) openMemoryDialog(message.result.answer.slice(0, 1500), 'outcome');
+                if (message?.result?.answer) {
+                  openMemoryDialog(message.result.answer.slice(0, 1500), 'outcome', {
+                    runId: message.result.runId,
+                    chunkId: message.result.citations?.[0]?.chunkId,
+                    chunkIds: message.result.citations?.map((citation: any) => citation.chunkId).filter(Boolean).slice(0, 6),
+                  });
+                }
               }
               if (kind === 'open-memory') openMemoryDialog();
               if (kind === 'copy') {
@@ -3572,9 +3598,20 @@ export default function App() {
               <option value="glossary">术语</option>
               <option value="outcome">任务结果</option>
             </select>
+            <select className="input sn-memory-type" id="memoryEvidenceStatus" value={memoryEvidenceStatus} onChange={(event) => setMemoryEvidenceStatus(event.target.value)}>
+              <option value="verified" disabled>已验证（需证据核验）</option>
+              <option value="inferred">推断</option>
+              <option value="uncertain">不确定</option>
+            </select>
             <button className="btn-primary sm" id="memorySaveBtn" type="button" onClick={saveMemory}>保存并启用</button>
             <span className="help-text" id="memoryHint">{memoryHint}</span>
           </div>
+          {memorySource && (
+            <p className="help-text" id="memorySource">
+              候选来源：Run {memorySource.runId || '未知'}
+              {memorySource.chunkId ? ` · Chunk ${memorySource.chunkId}` : ''}
+            </p>
+          )}
           <div className="sn-memory-list" id="memoryList">
             {memories.length === 0
               ? <div className="empty-small">还没有记忆。保存一条后，下一次回答会优先参考它。</div>
@@ -3583,9 +3620,15 @@ export default function App() {
                   <div className="sn-memory-head">
                     <span className={`sn-memory-status ${memory.status}`}>{MEMORY_STATUS_LABELS[memory.status] || memory.status}</span>
                     <span className="sn-memory-type">{memory.type}</span>
+                    <span className="sn-memory-type">{MEMORY_EVIDENCE_LABELS[memory.evidenceStatus] || memory.evidenceStatus || '不确定'}</span>
                     <span className="sn-run-meta">{formatTime(memory.updatedAt)}</span>
                   </div>
                   <div className="sn-memory-content">{memory.content}</div>
+                  {memory.sources?.length > 0 && (
+                    <div className="sn-run-meta">
+                      来源：{memory.sources[0].sourceRunId || '无 Run'} · {memory.sources[0].sourceRef || memory.sources[0].sourceType}
+                    </div>
+                  )}
                   <div className="sn-memory-actions">
                     {memory.status === 'proposed' && (
                       <>

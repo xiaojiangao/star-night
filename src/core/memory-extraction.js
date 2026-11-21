@@ -78,6 +78,7 @@ export function extractMemories({
   answer,
   citations,
   taint,
+  runId = null,
   sourceChunkId = null,
 }) {
   if (!memoryService) return [];
@@ -90,6 +91,8 @@ export function extractMemories({
         type: candidate.type,
         sourceType: 'answer',
         sourceChunkId: candidate.sourceChunkId ?? sourceChunkId,
+        sourceRunId: runId,
+        evidenceStatus: candidate.type === 'fact' ? 'verified' : 'uncertain',
         confidence: candidate.confidence,
         taint: candidate.type === 'fact' ? taint : 'trusted',
         confirmedByUser: false,

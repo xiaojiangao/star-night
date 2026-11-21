@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
+import { indexProject } from '../src/core/indexer.js';
 import {
   extractMemories,
   extractMemoryCandidates,
@@ -60,6 +61,103 @@ test('MEM-02：自动提取结果保持 proposed，不自动启用', () => {
     for (const item of extracted) {
       assert.equal(memory.get(item.id).status, 'proposed');
     }
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('P2-3：Memory 保存证据状态与 Run 来源，且仍为 proposed', () => {
+  const { root, project } = makeProject();
+  try {
+    const memory = createMemoryService({ db: project.db, projectId: project.projectId });
+    const proposed = memory.propose({
+      content: '登录失败处理包含账户禁用、凭据过期、账户锁定、失败次数超限、密码错误。',
+      type: 'fact',
+      scope: 'project',
+      sourceType: 'answer',
+      sourceRunId: 'run-p2-2',
+      sourceChunkId: 'chunk-191-212',
+      evidenceStatus: 'verified',
+      confidence: 0.9,
+    });
+    assert.equal(proposed.memory.status, 'proposed');
+    assert.equal(proposed.memory.evidenceStatus, 'uncertain');
+    const sources = memory.sources(proposed.memory.id);
+    assert.equal(sources.length, 1);
+    assert.equal(sources[0].sourceType, 'answer');
+    assert.equal(sources[0].sourceRef, 'chunk-191-212');
+    assert.equal(sources[0].sourceRunId, 'run-p2-2');
+
+    assert.throws(
+      () => memory.propose({
+        content: '证据状态非法的记忆。',
+        type: 'fact',
+        evidenceStatus: 'certain',
+      }),
+      (error) => error.code === 'UNKNOWN_EVIDENCE_STATUS',
+    );
+
+    assert.throws(
+      () => memory.propose({
+        content: 'password = super-secret-value',
+        type: 'fact',
+        sourceType: 'answer',
+        confirmedByUser: true,
+        evidenceStatus: 'verified',
+      }),
+      (error) => error.code === 'SENSITIVE_REJECTED',
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('M3：answer 候选不能自证 verified，激活前必须核验来源 Chunk', () => {
+  const { root, project } = makeProject();
+  try {
+    indexProject({ db: project.db, projectId: project.projectId, root });
+    const chunk = project.db.prepare(`
+      SELECT c.id, c.content FROM chunks c JOIN files f ON f.id = c.file_id
+      WHERE f.project_id = ? AND f.rel_path = 'docs/a.md' LIMIT 1
+    `).get(project.projectId);
+    const memory = createMemoryService({ db: project.db, projectId: project.projectId });
+    const proposed = memory.propose({
+      content: '支付回调使用 HMAC-SHA256 验签。',
+      type: 'fact',
+      sourceType: 'answer',
+      sourceChunkId: chunk.id,
+      sourceRunId: 'run-1',
+      evidenceStatus: 'verified',
+    });
+    assert.equal(proposed.memory.status, 'proposed');
+    assert.equal(proposed.memory.evidenceStatus, 'uncertain');
+
+    // Simulate a legacy/row-level verified answer without an evidence event.
+    project.db.prepare("UPDATE memories SET evidence_status = 'verified' WHERE id = ?")
+      .run(proposed.memory.id);
+    assert.throws(
+      () => memory.activate(proposed.memory.id),
+      (error) => error.code === 'EVIDENCE_NOT_VERIFIED',
+    );
+
+    assert.throws(
+      () => memory.verifyEvidence(proposed.memory.id, {
+        checks: [{ chunkId: chunk.id, contains: '不存在的证据' }],
+      }),
+      (error) => error.code === 'EVIDENCE_MISMATCH',
+    );
+    const verified = memory.verifyEvidence(proposed.memory.id, {
+      checks: [{ chunkId: chunk.id, contains: 'HMAC' }],
+    });
+    assert.equal(verified.evidenceStatus, 'verified');
+    const active = memory.activate(proposed.memory.id);
+    assert.equal(active.status, 'active');
+    const events = project.db.prepare(
+      'SELECT action FROM memory_events WHERE memory_id = ? ORDER BY id',
+    ).all(proposed.memory.id).map((row) => row.action);
+    assert.ok(events.includes('evidence_verified'));
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

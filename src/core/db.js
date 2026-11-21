@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS memories (
   importance     INTEGER DEFAULT 1,
   sensitivity    TEXT DEFAULT 'normal',
   taint          TEXT NOT NULL DEFAULT 'trusted',
+  evidence_status TEXT NOT NULL DEFAULT 'uncertain',
   status         TEXT NOT NULL DEFAULT 'proposed',
   source_type    TEXT,
   source_chunk_id TEXT,
@@ -176,10 +177,11 @@ CREATE TABLE IF NOT EXISTS memory_links (
 );
 
 CREATE TABLE IF NOT EXISTS memory_sources (
-  memory_id   TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
-  source_type TEXT NOT NULL,
-  source_ref  TEXT NOT NULL DEFAULT '',
-  created_at  INTEGER NOT NULL,
+  memory_id     TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  source_type   TEXT NOT NULL,
+  source_ref    TEXT NOT NULL DEFAULT '',
+  source_run_id TEXT,
+  created_at    INTEGER NOT NULL,
   PRIMARY KEY (memory_id, source_type, source_ref)
 );
 
@@ -1531,6 +1533,19 @@ const MIGRATIONS = [
         );
         CREATE INDEX IF NOT EXISTS idx_change_candidates_proposal
           ON change_proposal_candidates(proposal_id, version DESC);
+      `);
+    },
+  },
+  {
+    // P2-3: separate content type from evidence strength, and preserve the
+    // originating Run alongside the existing chunk source reference.
+    version: 54,
+    up(db) {
+      ensureColumn(db, 'memories', 'evidence_status', "TEXT NOT NULL DEFAULT 'uncertain'");
+      ensureColumn(db, 'memory_sources', 'source_run_id', 'TEXT');
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_memory_sources_run
+          ON memory_sources(source_run_id);
       `);
     },
   },
