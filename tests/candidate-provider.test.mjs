@@ -195,6 +195,8 @@ test('候选 Provider：只调用一次，解析 Search/Replace JSON', async () 
   assert.match(prompt.system, /Return ONLY a JSON object/);
   assert.match(prompt.system, /preserve exact indentation/);
   assert.match(prompt.system, /comment-only or no-op edits/);
+  assert.match(prompt.system, /never leave an in-flight tool_call/);
+  assert.match(prompt.system, /Do not invent columns or schema elements/);
   assert.match(prompt.user, /"fileHash"/);
 });
 

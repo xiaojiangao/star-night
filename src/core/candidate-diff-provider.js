@@ -115,6 +115,8 @@ export function buildCandidatePrompt({ proposal, files, maxEditsPerFile }) {
     '- Copy search text character-for-character from the supplied content: preserve exact indentation, spacing, and newlines. Do not re-indent or reformat it.',
     '- search must be an exact substring of the supplied content, occur exactly once, and not overlap another edit.',
     '- Every edit must change behavior or remove the named defect. Do not return comment-only or no-op edits.',
+    '- Do not set a tool_call status to `executing` unless it represents an actual running tool execution. Consuming an approval must move it to an explicit terminal state, never leave an in-flight tool_call.',
+    '- Only use columns, fields, and APIs that are present in the supplied content or explicitly provided in the goal. Do not invent columns or schema elements.',
     '- Keep edits minimal and behavior-focused.',
     '- If no safe behavior-changing edit is possible, return {"files":[]}.',
   ].join('\n');
