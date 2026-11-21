@@ -26,6 +26,21 @@ export function redactSecrets(value) {
   return text;
 }
 
+const CODE_SECRET_VALUE = /(\b(?:api[_-]?key|password|passwd|secret|token)\b\s*[:=]\s*["'])([^"'\n]{3,})(["'])/gi;
+
+/**
+ * Code-aware redaction. Unlike the general redactor, this must not replace
+ * ordinary assignments such as `password = new String(...)`: code evidence is
+ * used for comprehension and citations, not just free text.
+ */
+export function redactCodeSecrets(value) {
+  let text = String(value ?? '');
+  text = text.replace(/sk-[A-Za-z0-9_-]{16,}/g, '[REDACTED]');
+  text = text.replace(/BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY/g, '[REDACTED]');
+  text = text.replace(CODE_SECRET_VALUE, '$1[REDACTED]$3');
+  return text;
+}
+
 export function assertNoSecret(value, label = '内容') {
   if (containsSecret(value)) {
     const error = new Error(`${label}包含疑似密钥，已拒绝。`);

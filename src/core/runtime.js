@@ -2,6 +2,7 @@ import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
 import { compareByPathLength } from './file-discovery.js';
 import { classifyQuestion } from './intent-router.js';
+import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
 import { createDefaultContextManager } from './context-manager.js';
@@ -44,6 +45,7 @@ function publicEvidence(evidence) {
     provenance: item.provenance ?? null,
     sourceKind: item.sourceKind ?? null,
     evidenceType: item.evidenceType ?? null,
+    methodExpansion: item.methodExpansion ?? null,
     relations: item.relations ?? [],
     relationSummary: item.relationSummary ?? '',
     impact: item.impact ?? null,
@@ -1568,14 +1570,36 @@ export async function ask({
         payload: { evidence: evidence.length, file: file.path },
       });
     } else {
+      const expansion = expandCodeQuery(question);
+      searched.originalQuery = question;
+      searched.retrievalQuery = expansion.expandedQuery;
+      searched.expansion = {
+        expanded: expansion.expanded,
+        terms: expansion.terms,
+        concepts: expansion.concepts,
+      };
       evidence = await step(
         'retrieve',
-        { question, limit, filePath, scope: scopeLabel, keywords: searched.keywords },
+        {
+          question,
+          retrievalQuery: expansion.expandedQuery,
+          expandedTerms: expansion.terms,
+          limit,
+          filePath,
+          scope: scopeLabel,
+          keywords: searched.keywords,
+        },
         () => (knowledge
           ? (knowledge.searchAsync
-            ? knowledge.searchAsync({ query: question, limit, filePath, collectionIds: collections })
-            : knowledge.search({ query: question, limit, filePath, collectionIds: collections }))
-          : search(db, { query: question, projectId, limit, filePath })),
+            ? knowledge.searchAsync({
+              query: expansion.expandedQuery, limit, filePath, collectionIds: collections,
+            })
+            : knowledge.search({
+              query: expansion.expandedQuery, limit, filePath, collectionIds: collections,
+            }))
+          : search(db, {
+            query: expansion.expandedQuery, projectId, limit, filePath,
+          })),
       );
 
       if (fileDiscovery && (!collections || !collections.length || collections.includes(projectId))) {

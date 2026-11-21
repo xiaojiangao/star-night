@@ -190,6 +190,230 @@ function overlaps(a, b) {
   return a.start_line <= b.end_line && b.start_line <= a.end_line;
 }
 
+const CODE_EXTS = new Set([
+  '.java', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte',
+  '.py', '.go', '.rs', '.php', '.cs', '.kt', '.kts', '.rb', '.swift',
+  '.c', '.h', '.cpp', '.hpp', '.cc',
+]);
+const CONTROL_WORDS = new Set([
+  'if', 'for', 'while', 'switch', 'catch', 'try', 'else', 'do', 'return',
+]);
+
+function latinQueryTerms(query) {
+  return [...new Set(
+    String(query ?? '').toLowerCase().match(/[a-z_$][\w$]*/g) ?? [],
+  )].filter((term) => term.length >= 3).slice(0, 16);
+}
+
+function lineMapForFile(db, fileId) {
+  const rows = db.prepare(`
+    SELECT start_line, content FROM chunks
+    WHERE file_id = ? ORDER BY ordinal
+  `).all(fileId);
+  const lines = new Map();
+  for (const row of rows) {
+    const parts = String(row.content ?? '').split(/\r?\n/);
+    for (let index = 0; index < parts.length; index += 1) {
+      lines.set(Number(row.start_line) + index, parts[index]);
+    }
+  }
+  return lines;
+}
+
+function methodSignatureName(line) {
+  const text = String(line ?? '').trim();
+  if (!text) return null;
+  if (/^(?:@|if\b|for\b|while\b|switch\b|catch\b|try\b|else\b|do\b|return\b)/.test(text)) {
+    return null;
+  }
+  const match = text.match(
+    /^(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|async)\s+)*([A-Za-z_$][\w$<>\[\],.?]*)\s+([A-Za-z_$][\w$]*)\s*\(([^;]*)\)\s*(?:throws\s+[^{]+)?\{?\s*$/,
+  );
+  if (!match) return null;
+  const name = match[2];
+  if (CONTROL_WORDS.has(name)) return null;
+  return name;
+}
+
+function detectMethodRange(db, item) {
+  if (!CODE_EXTS.has(String(item.ext ?? '').toLowerCase())) return null;
+  const lines = lineMapForFile(db, item.fileId);
+  const start = Math.max(1, Number(item.startLine) || 1);
+  const end = Math.max(start, Number(item.endLine) || start);
+  const candidates = [];
+  for (let line = start; line <= end; line += 1) {
+    const name = methodSignatureName(lines.get(line));
+    if (name) candidates.push({ line, name });
+  }
+  if (!candidates.length) {
+    const from = Math.max(1, start - 120);
+    for (let line = start - 1; line >= from; line -= 1) {
+      const name = methodSignatureName(lines.get(line));
+      if (name) {
+        candidates.push({ line, name });
+        break;
+      }
+    }
+  }
+  if (!candidates.length) {
+    for (let line = end + 1; line <= end + 120; line += 1) {
+      const name = methodSignatureName(lines.get(line));
+      if (name) {
+        candidates.push({ line, name });
+        break;
+      }
+    }
+  }
+  for (const candidate of candidates) {
+    let depth = 0;
+    let opened = false;
+    let endLine = null;
+    for (let line = candidate.line; line <= end + 400; line += 1) {
+      const text = lines.get(line);
+      if (text == null) break;
+      for (const char of text) {
+        if (char === '{') {
+          depth += 1;
+          opened = true;
+        } else if (char === '}') {
+          depth -= 1;
+        }
+      }
+      if (opened && depth === 0) {
+        endLine = line;
+        break;
+      }
+    }
+    if (endLine && endLine > candidate.line) {
+      return {
+        name: candidate.name,
+        kind: 'method',
+        line: candidate.line,
+        end_line: endLine,
+        detected: true,
+      };
+    }
+  }
+  return null;
+}
+
+function methodSymbolsForItem(db, item, query) {
+  let symbols = db.prepare(`
+    SELECT name, kind, owner, line, end_line
+    FROM code_symbols
+    WHERE file_id = ?
+      AND kind IN ('method', 'function', 'constructor')
+      AND line <= ? AND end_line >= ?
+    ORDER BY line ASC
+    LIMIT 2
+  `).all(item.fileId, item.endLine, item.startLine);
+
+  if (!symbols.length) {
+    const tokens = latinQueryTerms(query);
+    for (const token of tokens) {
+      const rows = db.prepare(`
+        SELECT name, kind, owner, line, end_line
+        FROM code_symbols
+        WHERE file_id = ?
+          AND kind IN ('method', 'function', 'constructor')
+          AND (LOWER(name) LIKE '%' || ? || '%' OR LOWER(owner) LIKE '%' || ? || '%')
+        ORDER BY line ASC
+        LIMIT 2
+      `).all(item.fileId, token, token);
+      if (rows.length) {
+        symbols = rows;
+        break;
+      }
+    }
+  }
+
+  if (!symbols.length) {
+    const detected = detectMethodRange(db, item);
+    if (detected) symbols = [detected];
+  }
+  return symbols;
+}
+
+function evidenceFromChunk(chunk, sourceItem, query, method) {
+  const locator = locatorFor({
+    startLine: chunk.start_line,
+    endLine: chunk.end_line,
+  });
+  return {
+    evidenceId: null,
+    chunkId: chunk.id,
+    fileId: chunk.file_id,
+    file: sourceItem.file,
+    ext: sourceItem.ext,
+    kind: chunk.kind,
+    heading: chunk.heading,
+    startLine: chunk.start_line,
+    endLine: chunk.end_line,
+    page: chunk.page,
+    locator,
+    quote: snippetFor(chunk.content, query),
+    content: chunk.content,
+    rank: 0,
+    bm25: null,
+    vectorScore: 0,
+    injection: scanForInjection(chunk.content),
+    provenance: sourceItem.provenance,
+    collectionId: sourceItem.collectionId,
+    collectionName: sourceItem.collectionName,
+    sources: [{ file: sourceItem.file, locator, chunkId: chunk.id }],
+    dedupedCount: 0,
+    conflictsWith: [],
+    version: null,
+    staleVersion: false,
+    sourceKind: 'code',
+    evidenceType: 'method-expansion',
+    relations: [],
+    relationSummary: '',
+    methodExpansion: {
+      symbol: method.name,
+      kind: method.kind,
+      startLine: method.line,
+      endLine: method.end_line,
+    },
+  };
+}
+
+function expandMethodEvidence(db, evidence, { query }) {
+  if (!evidence.length) return evidence;
+  const selected = new Set(evidence.map((item) => item.chunkId));
+  const extra = [];
+  let remaining = 6;
+
+  for (const item of evidence) {
+    if (remaining <= 0) break;
+    if (!item.fileId || !CODE_EXTS.has(String(item.ext ?? '').toLowerCase())) continue;
+    const symbols = methodSymbolsForItem(db, item, query);
+    for (const method of symbols) {
+      if (remaining <= 0) break;
+      const chunks = db.prepare(`
+        SELECT c.* FROM chunks c
+        WHERE c.file_id = ?
+          AND c.start_line <= ?
+          AND c.end_line >= ?
+        ORDER BY c.ordinal ASC
+      `).all(item.fileId, method.end_line, method.line);
+      for (const chunk of chunks) {
+        if (remaining <= 0) break;
+        if (selected.has(chunk.id)) continue;
+        selected.add(chunk.id);
+        extra.push(evidenceFromChunk(chunk, item, query, method));
+        remaining -= 1;
+      }
+    }
+  }
+
+  if (!extra.length) return evidence;
+  return [...evidence, ...extra].map((item, index) => ({
+    ...item,
+    evidenceId: `E${index + 1}`,
+  }));
+}
+
 /**
  * FTS5 BM25 search over the project's chunks. Returns an evidence pack:
  * every hit carries a chunkId, file, locator and a verbatim quote.
@@ -356,13 +580,14 @@ export function search(db, {
     ? [...codeRows, ...ranked].sort((a, b) => b.final_score - a.final_score)
     : ranked;
 
-  return finalizeEvidence(merged, {
+  const finalized = finalizeEvidence(merged, {
     query,
     limit,
     // Symbol evidence often needs two chunks from one file (definition and
     // call site); keyword-only queries keep the stricter default.
     maxPerFile: codeRows.length ? Math.max(maxPerFile, 5) : maxPerFile,
   });
+  return expandMethodEvidence(db, finalized, { query });
 }
 
 
@@ -551,11 +776,12 @@ export async function searchAsync(db, {
   const merged = codeRows.length
     ? [...codeRows, ...ranked].sort((a, b) => b.final_score - a.final_score)
     : ranked;
-  return finalizeEvidence(merged, {
+  const finalized = finalizeEvidence(merged, {
     query,
     limit,
     maxPerFile: codeRows.length ? Math.max(maxPerFile, 5) : maxPerFile,
   });
+  return expandMethodEvidence(db, finalized, { query });
 }
 
 export const searchProject = search;

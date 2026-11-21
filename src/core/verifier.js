@@ -1,3 +1,4 @@
+import { expandCodeQuery } from './code-query-expansion.js';
 import { tokenize } from './text.js';
 
 function comparable(text) {
@@ -92,6 +93,92 @@ export function assessAnswerSupport({ question, evidence, citations }) {
   };
 }
 
+const INSUFFICIENT_PATTERN = /证据不足|不足以回答|未找到|找不到|没有找到|无法回答|缺少证据|现有证据不|not enough evidence/i;
+const CODE_EVIDENCE_EXT = new Set([
+  'java', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'vue', 'svelte',
+  'py', 'go', 'rs', 'php', 'cs', 'kt', 'kts', 'rb', 'swift',
+  'c', 'h', 'cpp', 'hpp', 'cc',
+]);
+
+/**
+ * Coverage is based on the code concepts present in the question, not on a
+ * fixed percentage of every token. A single verified function question can be
+ * complete with one topic; a multi-branch question needs every branch group.
+ */
+export function assessTaskCoverage({ question, evidence, citations }) {
+  const expansion = expandCodeQuery(question);
+  if (!expansion.concepts.length) {
+    return {
+      status: 'not_applicable',
+      reason: '问题没有代码领域主题，沿用 answerSupport。',
+      concepts: [],
+      covered: 0,
+      total: 0,
+    };
+  }
+  const items = citedItems(evidence, citations);
+  const codeItems = items.filter((item) => {
+    const ext = String(item.ext ?? '').replace(/^\./, '').toLowerCase();
+    return item.kind === 'code' || CODE_EVIDENCE_EXT.has(ext);
+  });
+  if (!codeItems.length) {
+    return {
+      status: 'not_applicable',
+      reason: '引用证据不是代码，代码主题覆盖度不适用。',
+      concepts: [],
+      covered: 0,
+      total: 0,
+    };
+  }
+  const haystack = codeItems
+    .map((item) => `${item.file ?? ''}\n${item.heading ?? ''}\n${item.content ?? ''}`)
+    .join('\n')
+    .toLowerCase();
+  const concepts = expansion.concepts.map((concept) => {
+    const matchedTerms = concept.codeTerms.filter((term) => haystack.includes(term.toLowerCase()));
+    return {
+      key: concept.key,
+      label: concept.label,
+      matchedTerms,
+      covered: matchedTerms.length > 0,
+    };
+  });
+  const covered = concepts.filter((concept) => concept.covered).length;
+  const uncovered = concepts.filter((concept) => !concept.covered);
+  let status = 'supported';
+  if (covered === 0) status = 'unsupported';
+  else if (uncovered.length) status = 'partial';
+  return {
+    status,
+    reason: status === 'supported'
+      ? `已覆盖问题中的 ${covered}/${concepts.length} 个代码主题。`
+      : `只覆盖 ${covered}/${concepts.length} 个代码主题，缺少：${uncovered.map((item) => item.label).join('、')}。`,
+    concepts,
+    covered,
+    total: concepts.length,
+  };
+}
+
+export function assessTaskSupport({ answer, answerSupport }) {
+  const admits = INSUFFICIENT_PATTERN.test(String(answer ?? ''));
+  if (answerSupport?.status === 'unsupported') {
+    return { status: 'unsupported', reason: answerSupport.reason };
+  }
+  if (answerSupport?.status === 'unknown') {
+    return { status: 'unknown', reason: answerSupport.reason };
+  }
+  if (admits) {
+    return {
+      status: 'partial',
+      reason: '回答明确说明证据不足，引用可定位不等于任务已完整回答。',
+    };
+  }
+  return {
+    status: 'supported',
+    reason: '引用与问题主题词有重合，且回答未声明证据不足。',
+  };
+}
+
 function assessTargetBinding({ target, evidence }) {
   if (!target) {
     return {
@@ -121,6 +208,8 @@ function verificationDimensions({
   sourceValidity = null,
   citationIntegrity,
   answerSupport,
+  taskSupport = null,
+  taskCoverage = null,
 }) {
   return {
     targetBinding: targetBinding ?? {
@@ -137,6 +226,17 @@ function verificationDimensions({
     },
     citationIntegrity,
     answerSupport,
+    taskSupport: taskSupport ?? {
+      status: 'unknown',
+      reason: '未执行任务支撑度检查。',
+    },
+    taskCoverage: taskCoverage ?? {
+      status: 'unknown',
+      reason: '未执行任务覆盖度检查。',
+      concepts: [],
+      covered: 0,
+      total: 0,
+    },
   };
 }
 
@@ -250,6 +350,16 @@ export function verifyAnswer({
   const answerSupport = question
     ? assessAnswerSupport({ question, evidence, citations: checked })
     : { status: 'unknown', reason: '未提供原始问题。', matchedTerms: [] };
+  const taskCoverage = question
+    ? assessTaskCoverage({ question, evidence, citations: checked })
+    : {
+      status: 'unknown',
+      reason: '未提供原始问题。',
+      concepts: [],
+      covered: 0,
+      total: 0,
+    };
+  const taskSupport = assessTaskSupport({ answer, answerSupport });
 
   let status;
   if (supportedCount === checked.length && unresolved.length === 0) {
@@ -282,12 +392,31 @@ export function verifyAnswer({
       ? `引用真实存在，但未支持当前问题：${answerSupport.reason}`
       : `无法确认引用是否支持当前问题：${answerSupport.reason}`);
   }
+  if (status === 'verified' && question && taskSupport.status !== 'supported') {
+    status = 'partial';
+    reasons.push(`任务支撑度不足：${taskSupport.reason}`);
+  }
+  if (
+    status === 'verified'
+    && question
+    && ['partial', 'unsupported'].includes(taskCoverage.status)
+  ) {
+    status = 'partial';
+    reasons.push(`任务覆盖度不足：${taskCoverage.reason}`);
+  }
 
   return {
     status,
     reasons,
     citations: checked,
     supportedCount,
-    dimensions: verificationDimensions({ targetBinding, sourceValidity, citationIntegrity, answerSupport }),
+    dimensions: verificationDimensions({
+      targetBinding,
+      sourceValidity,
+      citationIntegrity,
+      answerSupport,
+      taskSupport,
+      taskCoverage,
+    }),
   };
 }
