@@ -77,6 +77,8 @@ before(async () => {
     return;
   }
   root = mkdtempSync(path.join(os.tmpdir(), 'startnight-int-f04-3-ui-'));
+  process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
+  mkdirSync(process.env.STARTNIGHT_HOME, { recursive: true });
   mkdirSync(path.join(root, 'src'), { recursive: true });
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x() {} }\n');
   const info = await startServer({

@@ -193,6 +193,8 @@ test('候选 Provider：只调用一次，解析 Search/Replace JSON', async () 
     maxEditsPerFile: 8,
   });
   assert.match(prompt.system, /Return ONLY a JSON object/);
+  assert.match(prompt.system, /preserve exact indentation/);
+  assert.match(prompt.system, /comment-only or no-op edits/);
   assert.match(prompt.user, /"fileHash"/);
 });
 

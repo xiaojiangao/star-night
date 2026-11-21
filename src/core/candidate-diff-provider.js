@@ -112,9 +112,11 @@ export function buildCandidatePrompt({ proposal, files, maxEditsPerFile }) {
     'Rules:',
     '- Only edit files listed in allowedFiles.',
     '- Use the exact fileHash supplied for that file.',
+    '- Copy search text character-for-character from the supplied content: preserve exact indentation, spacing, and newlines. Do not re-indent or reformat it.',
     '- search must be an exact substring of the supplied content, occur exactly once, and not overlap another edit.',
+    '- Every edit must change behavior or remove the named defect. Do not return comment-only or no-op edits.',
     '- Keep edits minimal and behavior-focused.',
-    '- If no safe edit is possible, return {"files":[]}.',
+    '- If no safe behavior-changing edit is possible, return {"files":[]}.',
   ].join('\n');
   const user = JSON.stringify({
     goal: proposal?.goal ?? '',
