@@ -329,6 +329,17 @@ export class FileDiscoveryService {
       }
     }
 
+    let indexWarnings = [];
+    try {
+      const parsedWarnings = registryRow?.index_warnings
+        ? JSON.parse(registryRow.index_warnings)
+        : [];
+      indexWarnings = Array.isArray(parsedWarnings) ? parsedWarnings : [];
+    } catch {
+      indexWarnings = [];
+    }
+    if (indexWarnings.length) reason = `${reason}；部分内容未索引`;
+
     return {
       path: file.relPath,
       canonicalPath: file.relPath,
@@ -343,6 +354,7 @@ export class FileDiscoveryService {
       indexedHash: registryRow?.hash ?? null,
       indexable,
       indexStatus: registryRow?.index_status ?? null,
+      indexWarnings,
       chunkCount: registryRow?.chunk_count ?? 0,
       fileId: registryRow?.id ?? null,
       collectionId: registryRow?.collection_id ?? this.collectionId,

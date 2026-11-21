@@ -57,10 +57,10 @@ test('DOCX API：/api/file 返回结构化 blocks，非法 DOCX 不返回文本�
     assert.equal(body.type, 'docx');
     assert.equal(body.status, 'ready');
     assert.ok(Array.isArray(body.blocks));
-    assert.ok(body.blocks.some((block) => block.anchor === 'p2'
+    assert.ok(body.blocks.some((block) => block.anchor === 'docx:p2'
       && block.text.includes('中文检索目标')));
-    assert.ok(body.blocks.some((block) => block.anchor === 't1'
-      && block.table.rows[1].cells[1].anchor === 't1:r2:c2'));
+    assert.ok(body.blocks.some((block) => block.anchor === 'docx:t1'
+      && block.table.rows[1].cells[1].anchor === 'docx:t1:r2:c2'));
     assert.ok(Array.isArray(body.warnings));
 
     const invalid = await fetch(

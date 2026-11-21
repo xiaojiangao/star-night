@@ -189,6 +189,25 @@ export function parseContent({ absPath, category, buffer }) {
   return chunkText(text, options);
 }
 
+export function parseContentWithMeta({ absPath, category, buffer }) {
+  if (category === 'docx') {
+    const parsed = parseDocx(buffer);
+    if (parsed.status === 'unsupported') {
+      throw new Error(`DOCX 没有可索引正文：${parsed.warnings.join('；') || 'empty'}`);
+    }
+    return {
+      chunks: parsed.chunks,
+      status: parsed.status,
+      warnings: parsed.warnings,
+    };
+  }
+  return {
+    chunks: parseContent({ absPath, category, buffer }),
+    status: 'ready',
+    warnings: [],
+  };
+}
+
 function deleteChunksForFile(db, fileId) {
   const rows = db.prepare('SELECT id, rowid FROM chunks WHERE file_id = ?').all(fileId);
   const deleteFts = db.prepare('DELETE FROM chunks_fts WHERE rowid = ?');
@@ -221,13 +240,16 @@ function clearFileChunks(db, fileId) {
   }
 }
 
-function upsertFile(db, projectId, file, { hash, status, error = null, existing }) {
+function upsertFile(db, projectId, file, {
+  hash, status, error = null, warnings = [], existing,
+}) {
   const id = existing?.id ?? randomUUID();
+  const warningJson = warnings.length ? JSON.stringify(warnings) : null;
   db.prepare(`
     INSERT INTO files
       (id, project_id, collection_id, rel_path, display_path, ext, size, mtime,
-       hash, index_status, index_error)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       hash, index_status, index_error, index_warnings)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id, rel_path) DO UPDATE SET
       collection_id = excluded.collection_id,
       display_path = excluded.display_path,
@@ -236,7 +258,8 @@ function upsertFile(db, projectId, file, { hash, status, error = null, existing 
       mtime = excluded.mtime,
       hash = excluded.hash,
       index_status = excluded.index_status,
-      index_error = excluded.index_error
+      index_error = excluded.index_error,
+      index_warnings = excluded.index_warnings
   `).run(
     id,
     projectId,
@@ -249,6 +272,7 @@ function upsertFile(db, projectId, file, { hash, status, error = null, existing 
     hash,
     status,
     error,
+    warningJson,
   );
   const row = db.prepare(
     'SELECT id FROM files WHERE project_id = ? AND rel_path = ?',
@@ -374,10 +398,12 @@ export function existingManifest(db, projectId, collectionId = null) {
 /** Write one parsed file on the main-thread DatabaseWriter connection. */
 export function writeParsedFile({
   db, projectId, file, hash, chunks, existing, codeRelations = null,
+  warnings = [],
 }) {
   const fileId = upsertFile(db, projectId, file, {
     hash,
     status: 'indexing',
+    warnings,
     existing,
   });
   if (existing?.hash && existing.hash !== hash) {
@@ -397,8 +423,10 @@ export function writeParsedFile({
     insertChunks(db, fileId, chunks);
     writeCodeRelations(db, fileId, codeRelations);
     db.prepare(`
-      UPDATE files SET index_status = 'ready', index_error = NULL WHERE id = ?
-    `).run(fileId);
+      UPDATE files
+      SET index_status = 'ready', index_error = NULL, index_warnings = ?
+      WHERE id = ?
+    `).run(warnings.length ? JSON.stringify(warnings) : null, fileId);
     db.exec('COMMIT');
   } catch (err) {
     try {
@@ -543,12 +571,22 @@ export function indexProject({
         stats.skipped++;
         continue;
       }
-      const chunks = parseContent({ absPath: file.absPath, category, buffer: read.buffer });
+      const parsed = parseContentWithMeta({
+        absPath: file.absPath, category, buffer: read.buffer,
+      });
+      const chunks = parsed.chunks;
       const codeRelations = category === 'code'
         ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)
         : null;
       const written = writeParsedFile({
-        db, projectId, file, hash, chunks, existing, codeRelations,
+        db,
+        projectId,
+        file,
+        hash,
+        chunks,
+        existing,
+        codeRelations,
+        warnings: parsed.warnings,
       });
       stats.indexed++;
       stats.chunks += written.chunkCount;

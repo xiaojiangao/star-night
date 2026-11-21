@@ -327,9 +327,12 @@ export interface KnowledgeCollection {
 }
 
 export interface FileContent {
-  type: 'text' | 'pdf';
+  type: 'text' | 'pdf' | 'docx' | 'table';
   content?: string;
   pages?: { page: number; text: string }[];
+  blocks?: import('./pure').DocxBlock[];
+  status?: string;
+  warnings?: string[];
   error?: string;
   size?: number;
   mtime?: number;

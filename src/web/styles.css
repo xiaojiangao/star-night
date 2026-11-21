@@ -1498,6 +1498,15 @@ html.reduce-motion *::after {
 .sn-page-no { font-size: 10px; color: var(--text-3); margin-bottom: 8px; }
 .sn-pdf-text { white-space: pre-wrap; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
 
+.docx-preview { max-width: 860px; margin: 0 auto; padding: 8px 4px 40px; }
+.docx-heading { margin: 20px 0 8px; line-height: 1.35; color: var(--text-1); }
+.docx-heading.hit, .docx-paragraph.hit, .docx-table.hit, .docx-table td.hit, .docx-table tr.hit {
+  background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); border-radius: 4px;
+}
+.docx-paragraph { margin: 0 0 10px; font-size: 12.5px; line-height: 1.8; color: var(--text-2); }
+.docx-table { margin: 12px 0 18px; }
+.docx-table td { padding: 6px 8px; border: 1px solid var(--border-soft); vertical-align: top; }
+
 .sn-evidence {
   margin-top: 8px; border: 1px solid var(--border-soft); border-radius: 8px;
   background: var(--bg-elev); overflow: hidden;

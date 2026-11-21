@@ -2,6 +2,7 @@ import { expandEvidenceMarkers } from './citations.js';
 import { claimSummary, extractClaims } from './claims.js';
 import { compareByPathLength } from './file-discovery.js';
 import { classifyQuestion } from './intent-router.js';
+import { parseDocx } from './docx.js';
 import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
@@ -34,6 +35,7 @@ function publicEvidence(evidence) {
     anchor: item.anchor ?? null,
     blockKind: item.blockKind ?? null,
     headingPath: item.headingPath ?? null,
+    indexWarnings: item.indexWarnings ?? [],
     heading: item.heading,
     quote: item.quote,
     rank: item.rank,
@@ -52,6 +54,48 @@ function publicEvidence(evidence) {
     relations: item.relations ?? [],
     relationSummary: item.relationSummary ?? '',
     impact: item.impact ?? null,
+  }));
+}
+
+function docxEvidence(parsed, record, question) {
+  return parsed.chunks.slice(0, 40).map((chunk, index) => ({
+    evidenceId: `E${index + 1}`,
+    chunkId: null,
+    fileId: record.fileId,
+    file: record.path,
+    ext: record.ext,
+    kind: 'docx',
+    heading: chunk.heading ?? null,
+    startLine: chunk.startLine ?? null,
+    endLine: chunk.endLine ?? null,
+    page: null,
+    anchor: chunk.anchor,
+    blockKind: chunk.blockKind ?? null,
+    headingPath: chunk.headingPath ?? null,
+    indexWarnings: parsed.warnings,
+    locator: chunk.anchor,
+    quote: snippetFor(chunk.content, question) || chunk.content.slice(0, 240),
+    content: chunk.content,
+    rank: 1,
+    collectionId: record.collectionId,
+    collectionName: null,
+    sources: [{ file: record.path, locator: chunk.anchor, chunkId: null }],
+    dedupedCount: 0,
+    conflictsWith: [],
+    version: null,
+    staleVersion: false,
+    injection: null,
+    provenance: {
+      source: 'workspace',
+      authority: 'file',
+      trust: 'untrusted-content',
+      classification: 'L1',
+      sensitivity: 'L1',
+      path: record.path,
+      derivedFrom: [record.path],
+    },
+    sourceStatus: 'CURRENT',
+    readSource: 'filesystem',
   }));
 }
 
@@ -1114,7 +1158,7 @@ export async function ask({
             extra: { intent: intent.kind, file: file.path, scope },
           });
         }
-        const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
+        const unsupported = ['.doc', '.xls', '.xlsx'].includes(file.ext);
         if (unsupported) {
           return await finishDeterministic({
             answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
@@ -1484,7 +1528,7 @@ export async function ask({
           extra: { intent: intent.kind, file: file?.path ?? null, scope },
         });
       }
-      const unsupported = ['.doc', '.docx', '.xls', '.xlsx'].includes(file.ext);
+      const unsupported = ['.doc', '.xls', '.xlsx'].includes(file.ext);
       if (unsupported) {
         return await finishDeterministic({
           answer: `已发现 ${file.path}，但当前不支持解析 ${file.format} 格式（UNSUPPORTED_FORMAT）。文件存在，不代表没有内容；请先转换为可读取格式或等待格式支持。`,
@@ -1537,15 +1581,49 @@ export async function ask({
           scope,
         },
       });
-      const direct = directEvidence(read, file, question);
-      if (!direct.content.trim()) {
-        return await finishDeterministic({
-          answer: `文件 ${file.path} 存在，但内容为空。`,
-          verification: deterministicVerification('file-content', 'verified', ['文件内容为空。']),
-          extra: { intent: intent.kind, file: file.path },
-        });
+      let direct;
+      if (String(file.ext).toLowerCase() === '.docx') {
+        let parsed;
+        try {
+          parsed = parseDocx(read.buffer);
+        } catch (error) {
+          return await finishDeterministic({
+            answer: `已发现 ${file.path}，但 DOCX 解析失败：${error.message}`,
+            verification: deterministicVerification('file-content', 'partial', [error.message]),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
+        if (parsed.status === 'unsupported') {
+          return await finishDeterministic({
+            answer: `已发现 ${file.path}，但没有可读取的 DOCX 正文。`,
+            verification: deterministicVerification(
+              'file-content',
+              'partial',
+              parsed.warnings.length ? parsed.warnings : ['DOCX 没有可索引正文。'],
+            ),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
+        evidence = docxEvidence(parsed, file, question);
+        if (!evidence.length) {
+          return await finishDeterministic({
+            answer: `文件 ${file.path} 存在，但没有可读取的 DOCX 正文。`,
+            verification: deterministicVerification('file-content', 'partial', parsed.warnings),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
+        direct = evidence[0];
+      } else {
+        direct = directEvidence(read, file, question);
+        if (!direct.content.trim()) {
+          return await finishDeterministic({
+            answer: `文件 ${file.path} 存在，但内容为空。`,
+            verification: deterministicVerification('file-content', 'verified', ['文件内容为空。']),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
+        evidence = [direct];
       }
-      evidence = [direct];
       targetFile = file.path;
       sourceValidity = {
         status: 'valid',

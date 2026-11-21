@@ -530,6 +530,7 @@ function startIndexJob(root, projectId = null) {
               hash: message.hash,
               chunks: message.chunks,
               codeRelations: message.codeRelations ?? null,
+              warnings: Array.isArray(message.warnings) ? message.warnings : [],
               existing: job.existingByRel.get(message.file.relPath),
             });
           }

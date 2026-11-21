@@ -210,6 +210,7 @@ function verificationDimensions({
   answerSupport,
   taskSupport = null,
   taskCoverage = null,
+  sourceCompleteness = null,
 }) {
   return {
     targetBinding: targetBinding ?? {
@@ -236,6 +237,12 @@ function verificationDimensions({
       concepts: [],
       covered: 0,
       total: 0,
+    },
+    sourceCompleteness: sourceCompleteness ?? {
+      status: 'unknown',
+      reason: '未执行来源完整性检查。',
+      files: [],
+      warnings: [],
     },
   };
 }
@@ -360,6 +367,20 @@ export function verifyAnswer({
       total: 0,
     };
   const taskSupport = assessTaskSupport({ answer, answerSupport });
+  const incompleteEvidence = checked
+    .map((citation) => (
+      evidence.find((item) => item.evidenceId === citation.evidenceId)
+      ?? evidence.find((item) => item.chunkId && item.chunkId === citation.chunkId)
+    ))
+    .filter((item) => Array.isArray(item?.indexWarnings) && item.indexWarnings.length);
+  const sourceCompleteness = {
+    status: incompleteEvidence.length ? 'partial' : 'complete',
+    files: [...new Set(incompleteEvidence.map((item) => item.file))],
+    warnings: [...new Set(incompleteEvidence.flatMap((item) => item.indexWarnings))],
+    reason: incompleteEvidence.length
+      ? '引用来源包含未索引内容，回答不能视为完整覆盖该文档。'
+      : '引用来源没有已知的未索引内容。',
+  };
 
   let status;
   if (supportedCount === checked.length && unresolved.length === 0) {
@@ -404,6 +425,10 @@ export function verifyAnswer({
     status = 'partial';
     reasons.push(`任务覆盖度不足：${taskCoverage.reason}`);
   }
+  if (status === 'verified' && sourceCompleteness.status === 'partial') {
+    status = 'partial';
+    reasons.push(`来源不完整：${sourceCompleteness.reason}`);
+  }
 
   return {
     status,
@@ -417,6 +442,7 @@ export function verifyAnswer({
       answerSupport,
       taskSupport,
       taskCoverage,
+      sourceCompleteness,
     }),
   };
 }

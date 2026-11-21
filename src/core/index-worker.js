@@ -4,7 +4,7 @@ import { extractCodeRelations } from './code-relations.js';
 import {
   classifyExt,
   maxBytesFor,
-  parseContent,
+  parseContentWithMeta,
   readAndHashFile,
   walkFiles,
 } from './indexer.js';
@@ -78,11 +78,12 @@ for (let index = 0; index < files.length; index += 1) {
       parentPort.postMessage({ type: 'skip', relPath: file.relPath });
       continue;
     }
-    const chunks = parseContent({
+    const parsed = parseContentWithMeta({
       absPath: file.absPath,
       category,
       buffer: read.buffer,
     });
+    const chunks = parsed.chunks;
     const codeRelations = category === 'code'
       ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)
       : null;
@@ -94,6 +95,8 @@ for (let index = 0; index < files.length; index += 1) {
       hash,
       chunks,
       codeRelations,
+      indexStatus: parsed.status,
+      warnings: parsed.warnings,
     });
   } catch (err) {
     stats.errors += 1;

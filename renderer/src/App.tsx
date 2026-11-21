@@ -47,11 +47,13 @@ import {
   kindOf,
   linkifyCitations,
   parseLocator,
+  renderDocx,
   renderLineRows,
   renderMarkdown,
   renderPdf,
   renderTable,
 } from './pure';
+import type { DocxBlock } from './pure';
 
 type Quote = {
   text: string;
@@ -2834,6 +2836,18 @@ export default function App() {
                   )}
                   {kind === 'pdf' && (
                     <div dangerouslySetInnerHTML={{ __html: renderPdf(activeData.pages || [], activeData.locator) }} />
+                  )}
+                  {kind === 'docx' && (
+                    <>
+                      {activeData.status === 'partial' && (
+                        <div className="sn-note sn-bad">
+                          文档部分内容未索引：{(activeData.warnings || []).join('；') || '见解析警告'}
+                        </div>
+                      )}
+                      <div className="docx-preview" dangerouslySetInnerHTML={{
+                        __html: renderDocx((activeData.blocks || []) as DocxBlock[], activeData.locator),
+                      }} />
+                    </>
                   )}
                   {kind === 'table' && (
                     <div dangerouslySetInnerHTML={{ __html: renderTable(activeData.content || '', activeTab.endsWith('.tsv') ? 'tsv' : 'csv') }} />

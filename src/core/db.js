@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS files (
   hash         TEXT,
   index_status TEXT NOT NULL DEFAULT 'pending',
   index_error  TEXT,
+  index_warnings TEXT,
   UNIQUE(project_id, rel_path)
 );
 
@@ -1559,6 +1560,13 @@ const MIGRATIONS = [
       ensureColumn(db, 'chunks', 'anchor', 'TEXT');
       ensureColumn(db, 'chunks', 'block_kind', 'TEXT');
       ensureColumn(db, 'chunks', 'heading_path', 'TEXT');
+    },
+  },
+  {
+    // D1-2: partial parse status must be visible to retrieval/context/verifier.
+    version: 56,
+    up(db) {
+      ensureColumn(db, 'files', 'index_warnings', 'TEXT');
     },
   },
 ];

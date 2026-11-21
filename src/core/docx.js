@@ -68,13 +68,13 @@ function parseTable(tableXml, tableIndex) {
       cells.push({
         row: rowIndex + 1,
         col: colIndex + 1,
-        anchor: `t${tableIndex}:r${rowIndex + 1}:c${colIndex + 1}`,
+        anchor: `docx:t${tableIndex}:r${rowIndex + 1}:c${colIndex + 1}`,
         text: paragraphs.join('\n'),
       });
     }
     rows.push({
       row: rowIndex + 1,
-      anchor: `t${tableIndex}:r${rowIndex + 1}`,
+      anchor: `docx:t${tableIndex}:r${rowIndex + 1}`,
       cells,
     });
   }
@@ -143,7 +143,7 @@ export function parseDocx(buffer, {
       headingCount += 1;
     }
     const headingPath = headings.slice();
-    const anchor = `p${paragraphIndex}`;
+    const anchor = `docx:p${paragraphIndex}`;
     const blockKind = level ? 'heading' : 'paragraph';
     blocks.push({
       block_kind: blockKind,
@@ -180,7 +180,7 @@ export function parseDocx(buffer, {
       const tableText = rows.map((row) => row.cells.map((cell) => cell.text).join(' | ')).join('\n');
       blocks.push({
         block_kind: 'table',
-        anchor: `t${tableIndex}`,
+        anchor: `docx:t${tableIndex}`,
         table: {
           index: tableIndex,
           rows,

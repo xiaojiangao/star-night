@@ -17,6 +17,19 @@ const CODE_SOURCE_EXT = new Set([
 ]);
 
 function locatorText(evidence) {
+  const anchor = String(evidence.anchor ?? '').trim();
+  if (anchor) {
+    const docxCell = /^docx:t(\d+):r(\d+):c(\d+)$/.exec(anchor);
+    if (docxCell) {
+      return `表 ${docxCell[1]} 第 ${docxCell[2]} 行第 ${docxCell[3]} 列`;
+    }
+    const docxRow = /^docx:t(\d+):r(\d+)$/.exec(anchor);
+    if (docxRow) return `表 ${docxRow[1]} 第 ${docxRow[2]} 行`;
+    const docxTable = /^docx:t(\d+)$/.exec(anchor);
+    if (docxTable) return `表 ${docxTable[1]}`;
+    const docxParagraph = /^docx:p(\d+)$/.exec(anchor);
+    if (docxParagraph) return `第 ${docxParagraph[1]} 段`;
+  }
   if (evidence.page != null) return `第 ${evidence.page} 页`;
   if (evidence.startLine != null && evidence.endLine != null && evidence.endLine > evidence.startLine) {
     return `第 ${evidence.startLine}–${evidence.endLine} 行`;
@@ -84,10 +97,13 @@ export class ContextManager {
       const relation = item.relationSummary
         ? `代码关系（静态提取，来源：${sourceKind === 'test' ? '测试代码' : sourceKind === 'design' ? '设计文档' : '生产代码'}）：${truncate(item.relationSummary, 700)}\n`
         : '';
+      const incomplete = Array.isArray(item.indexWarnings) && item.indexWarnings.length
+        ? `索引不完整：${item.indexWarnings.join('；')}\n`
+        : '';
       const ext = String(item.ext ?? '').replace(/^\./, '').toLowerCase();
       const redact = CODE_SOURCE_EXT.has(ext) ? redactCodeSecrets : redactSecrets;
       let content = redact(truncate(item.content ?? '', this.maxCharsPerEvidence));
-      let block = `${header}\n${warning}${relation}${content}`;
+      let block = `${header}\n${warning}${incomplete}${relation}${content}`;
 
       if (used + block.length > this.maxTotalChars) {
         if (!blocks.length) {

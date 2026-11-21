@@ -9,6 +9,7 @@ const CODE_EXT = new Set([
 ]);
 const TABLE_EXT = new Set(['csv', 'tsv', 'xlsx']);
 const PDF_EXT = new Set(['pdf']);
+const DOCX_EXT = new Set(['docx']);
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -26,13 +27,14 @@ export function extOf(rel: string): string {
   return index >= 0 ? name.slice(index + 1).toLowerCase() : '';
 }
 
-export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf';
+export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf' | 'docx';
 
 export function kindOf(rel: string): FileKind {
   const ext = extOf(rel);
   if (MD_EXT.has(ext)) return 'md';
   if (TABLE_EXT.has(ext)) return 'table';
   if (PDF_EXT.has(ext)) return 'pdf';
+  if (DOCX_EXT.has(ext)) return 'docx';
   if (CODE_EXT.has(ext)) return 'code';
   if (TEXT_EXT.has(ext)) return 'text';
   return 'text';
@@ -40,13 +42,13 @@ export function kindOf(rel: string): FileKind {
 
 export function iconFor(rel: string): string {
   return {
-    md: 'file-text', table: 'table', pdf: 'pdf', code: 'code', text: 'file-text',
+    md: 'file-text', table: 'table', pdf: 'pdf', docx: 'file-text', code: 'code', text: 'file-text',
   }[kindOf(rel)] || 'file';
 }
 
 export function iconClass(rel: string): string {
   return {
-    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', code: 'ft-code', text: '',
+    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', docx: 'ft-docx', code: 'ft-code', text: '',
   }[kindOf(rel)] || '';
 }
 
@@ -75,6 +77,12 @@ export function parseLocator(locator?: string | null): { page: number | null; st
 
 export function formatLocator(locator?: string | null): string {
   if (!locator) return '';
+  const docxParagraph = /^docx:p(\d+)$/.exec(locator);
+  if (docxParagraph) return `第 ${docxParagraph[1]} 段`;
+  const docxCell = /^docx:t(\d+):r(\d+):c(\d+)$/.exec(locator);
+  if (docxCell) return `表 ${docxCell[1]} 第 ${docxCell[2]} 行第 ${docxCell[3]} 列`;
+  const docxTable = /^docx:t(\d+)$/.exec(locator);
+  if (docxTable) return `表 ${docxTable[1]}`;
   if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
   return `第 ${locator.replace('-', '–')} 行`;
 }
@@ -264,8 +272,63 @@ export function renderPdf(pages: { page: number; text: string }[], locator?: str
     </section>`).join('');
 }
 
+export type DocxCell = {
+  row: number;
+  col: number;
+  anchor: string;
+  text: string;
+};
+
+export type DocxBlock = {
+  block_kind: 'heading' | 'paragraph' | 'table';
+  anchor: string;
+  text: string;
+  level?: number | null;
+  heading_path?: string[];
+  table?: {
+    index: number;
+    rows: Array<{ row: number; anchor: string; cells: DocxCell[] }>;
+  };
+};
+
+function anchorMatches(anchor: string, locator?: string | null): boolean {
+  if (!locator) return false;
+  return anchor === locator
+    || anchor.startsWith(`${locator}:`)
+    || locator.startsWith(`${anchor}:`);
+}
+
+function docxText(text: string): string {
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
+
+export function renderDocx(blocks: DocxBlock[] = [], locator?: string | null): string {
+  if (!blocks.length) {
+    return '<div class="empty-small">没有可预览的 DOCX 正文。</div>';
+  }
+  return blocks.map((block) => {
+    const hit = anchorMatches(block.anchor, locator) ? ' hit' : '';
+    if (block.block_kind === 'heading') {
+      const level = Math.min(6, Math.max(1, Number(block.level) || 1));
+      return `<h${level} class="docx-heading${hit}" data-anchor="${escapeHtml(block.anchor)}">${docxText(block.text)}</h${level}>`;
+    }
+    if (block.block_kind === 'table') {
+      const rows = (block.table?.rows || []).map((row) => {
+        const rowHit = anchorMatches(row.anchor, locator) ? ' hit' : '';
+        const cells = (row.cells || []).map((cell) => {
+          const cellHit = anchorMatches(cell.anchor, locator) ? ' hit' : '';
+          return `<td class="${cellHit.trim()}" data-anchor="${escapeHtml(cell.anchor)}">${docxText(cell.text)}</td>`;
+        }).join('');
+        return `<tr class="${rowHit.trim()}" data-anchor="${escapeHtml(row.anchor)}">${cells}</tr>`;
+      }).join('');
+      return `<div class="table-shell docx-table${hit}" data-anchor="${escapeHtml(block.anchor)}"><div class="table-scroll"><table class="data-table"><tbody>${rows}</tbody></table></div></div>`;
+    }
+    return `<p class="docx-paragraph${hit}" data-anchor="${escapeHtml(block.anchor)}">${docxText(block.text)}</p>`;
+  }).join('');
+}
+
 export function linkifyCitations(html: string): string {
-  return html.replace(/\[([^[\]<>]+?):(p\d+|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
+  return html.replace(/\[([^[\]<>]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
     if (/^E\d+$/.test(file)) return match;
     return `<button class="cite" type="button" data-file="${escapeHtml(file)}" data-locator="${escapeHtml(locator)}" title="打开原文">${file}:${locator}</button>`;
   });
@@ -284,5 +347,5 @@ export const VERIFY_LABELS: Record<string, string> = {
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {
-  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', text: '文本',
+  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', docx: 'Word', text: '文本',
 };

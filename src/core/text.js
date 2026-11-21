@@ -214,6 +214,12 @@ export function locatorFor({ page, startLine, endLine, anchor }) {
 
 export function displayLocator(locator) {
   if (!locator) return '';
+  const docxParagraph = /^docx:p(\d+)$/.exec(locator);
+  if (docxParagraph) return `第 ${docxParagraph[1]} 段`;
+  const docxCell = /^docx:t(\d+):r(\d+):c(\d+)$/.exec(locator);
+  if (docxCell) return `表 ${docxCell[1]} 第 ${docxCell[2]} 行第 ${docxCell[3]} 列`;
+  const docxTable = /^docx:t(\d+)$/.exec(locator);
+  if (docxTable) return `表 ${docxTable[1]}`;
   if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
   return `第 ${locator.replace('-', '–')} 行`;
 }

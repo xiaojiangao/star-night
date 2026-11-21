@@ -165,10 +165,11 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
     assert.match(staleMeta.answer, /索引状态：MODIFIED/);
     assert.equal(staleMeta.verification.status, 'partial');
 
-    const unsupported = await ask(base, root, 'test.docx 写了什么？');
-    assert.equal(unsupported.verification.status, 'partial');
-    assert.match(unsupported.answer, /UNSUPPORTED_FORMAT/);
-    assert.match(unsupported.answer, /不支持/);
+    const docxContent = await ask(base, root, 'test.docx 写了什么？');
+    assert.equal(docxContent.intent, 'file-content');
+    assert.doesNotMatch(docxContent.answer, /UNSUPPORTED_FORMAT/);
+    assert.ok(docxContent.evidence.some((item) => item.file === 'test.docx'
+      && item.anchor === 'docx:p1'));
 
     const identity = await ask(base, root, '你是什么模型？');
     assert.equal(identity.intent, 'runtime-metadata');

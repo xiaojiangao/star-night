@@ -38,6 +38,14 @@ function rowToEvidence(row, query, evidenceId) {
     anchor: row.anchor ?? null,
     blockKind: row.block_kind ?? null,
     headingPath: row.heading_path ?? null,
+    indexWarnings: (() => {
+      try {
+        const warnings = row.index_warnings ? JSON.parse(row.index_warnings) : [];
+        return Array.isArray(warnings) ? warnings : [];
+      } catch {
+        return [];
+      }
+    })(),
     locator,
     quote: snippetFor(row.content, query),
     content: row.content,
@@ -358,6 +366,7 @@ function evidenceFromChunk(chunk, sourceItem, query, method) {
     anchor: chunk.anchor ?? null,
     blockKind: chunk.block_kind ?? null,
     headingPath: chunk.heading_path ?? null,
+    indexWarnings: sourceItem.indexWarnings ?? [],
     locator,
     quote: snippetFor(chunk.content, query),
     content: chunk.content,
@@ -533,6 +542,7 @@ export function search(db, {
       c.heading_path  AS heading_path,
       c.content       AS content,
       f.id            AS file_id,
+      f.index_warnings AS index_warnings,
       COALESCE(f.display_path, f.rel_path) AS rel_path,
       f.ext           AS ext,
       f.collection_id AS collection_id,
@@ -700,7 +710,7 @@ export async function searchAsync(db, {
       c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
       c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
       c.anchor AS anchor, c.block_kind AS block_kind, c.heading_path AS heading_path,
-      c.content AS content, f.id AS file_id,
+      c.content AS content, f.id AS file_id, f.index_warnings AS index_warnings,
       COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
       f.collection_id AS collection_id, col.name AS collection_name,
       NULL AS bm25_score, v.vector AS vector, v.dim AS vector_dim
@@ -730,7 +740,7 @@ export async function searchAsync(db, {
       c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
       c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
       c.anchor AS anchor, c.block_kind AS block_kind, c.heading_path AS heading_path,
-      c.content AS content, f.id AS file_id,
+      c.content AS content, f.id AS file_id, f.index_warnings AS index_warnings,
       COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
       f.collection_id AS collection_id, col.name AS collection_name,
       bm25(chunks_fts) AS bm25_score

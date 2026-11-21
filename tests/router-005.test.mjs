@@ -60,9 +60,10 @@ test('ROUTER-005：打开动作支持真实文件名与动作目标，不误吞�
     const missing = await ask(base, root, '打开不存在的.md');
     assert.equal(missing.verification.status, 'not_found');
 
-    const unsupported = await ask(base, root, '打开 test.docx');
-    assert.equal(unsupported.verification.status, 'partial');
-    assert.match(unsupported.answer, /UNSUPPORTED_FORMAT/);
+    const openedDocx = await ask(base, root, '打开 test.docx');
+    assert.equal(openedDocx.verification.status, 'verified');
+    assert.equal(openedDocx.action?.type, 'open-file');
+    assert.doesNotMatch(openedDocx.answer, /UNSUPPORTED_FORMAT/);
   } finally {
     await close(server);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
