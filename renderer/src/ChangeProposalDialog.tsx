@@ -520,7 +520,7 @@ export default function ChangeProposalDialog({
       </div>
       <div className="sn-dialog-body">
         <p className="help-text">
-          提案是审查对象，不是自动修改。批准仅代表计划通过；本版本不会写入项目文件。
+          提案是审查对象，不是自动修改。批准仅代表计划通过；默认不写项目文件，只有候选经沙箱验证并 Apply 后，Save 才会写入当前项目（需全量回归与再次确认）。
         </p>
         {!root && <p className="sn-note">先打开一个已索引项目。</p>}
         {hint && <p className="sn-note sn-bad">{hint}</p>}
@@ -612,7 +612,7 @@ export default function ChangeProposalDialog({
                   <p><b>目标：</b>{selected.expectedBehavior.after}</p>
                   <p className="help-text">
                     候选 diff：{selected.expectedBehavior.diffStatus === 'not_generated'
-                      ? '尚未生成；本版本只给出文件级计划。'
+                      ? '尚未生成候选 Diff。'
                       : selected.expectedBehavior.diffStatus}
                   </p>
                 </div>
@@ -654,10 +654,13 @@ export default function ChangeProposalDialog({
                 <div className="sn-change-section">
                   <strong>6. 用户决策</strong>
                   <p className="help-text">
-                    批准只表示计划通过，不代表执行授权；写入项目文件需要后续独立阶段。
+                    批准只表示计划通过，不代表执行授权；实际写入以候选的沙箱验证、Apply 与 Save 状态为准。
                   </p>
                   {selected.decision.note && <p>备注：{selected.decision.note}</p>}
-                  <p className="help-text">写入项目文件：{selected.decision.writePerformed ? '是' : '否'}</p>
+                  <p className="help-text">
+                    提案记录中的写入标记：{selected.decision.writePerformed ? '是' : '否'}
+                    （实际结果见候选 Apply/Save 状态）
+                  </p>
                 </div>
 
                 <div className="sn-change-section">

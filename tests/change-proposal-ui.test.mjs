@@ -282,7 +282,7 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
   );
 
   const finalText = await evaluate('document.querySelector("#changeProposalDialog .sn-dock-detail").textContent');
-  assert.match(finalText, /写入项目文件：否/);
+  assert.match(finalText, /提案记录中的写入标记：否/);
   assert.equal(
     readFileSync(path.join(root, 'src', 'core', 'tool-gateway.js'), 'utf8'),
     targetBefore,
