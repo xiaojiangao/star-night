@@ -682,7 +682,13 @@ export default function App() {
     }
   }
 
-  async function openFile(rel: string, locator = '', collectionId = '', displayPath = '') {
+  async function openFile(
+    rel: string,
+    locator = '',
+    collectionId = '',
+    displayPath = '',
+    forceRefresh = false,
+  ) {
     if (!rel) return;
     setOpenTabs((prev) => (prev.includes(rel) ? prev : [...prev, rel]));
     setActiveTab(rel);
@@ -692,7 +698,7 @@ export default function App() {
         body: JSON.stringify({ root, path: rel, sessionId }),
       }).catch(() => {});
     }
-    if (cache[rel]) {
+    if (!forceRefresh && cache[rel]) {
       setCache((prev) => ({ ...prev, [rel]: { ...prev[rel], locator } }));
       return;
     }
@@ -704,6 +710,12 @@ export default function App() {
       );
       setCache((prev) => ({ ...prev, [rel]: { ...data, locator } }));
     } catch (err) {
+      // A failed manual refresh must not replace a valid preview with a
+      // half-built cache entry.
+      if (forceRefresh && cache[rel]) {
+        pushToast('重新读取失败', (err as Error).message, 'warn');
+        return;
+      }
       setCache((prev) => ({
         ...prev,
         [rel]: { type: 'text', error: (err as Error).message, locator },
@@ -2730,12 +2742,8 @@ export default function App() {
                       </button>
                     )}
                     <button className="icon-btn" type="button" title="重新读取" onClick={() => {
-                      setCache((prev) => {
-                        const next = { ...prev };
-                        if (activeTab) delete next[activeTab];
-                        return next;
-                      });
-                      void openFile(activeTab);
+                      if (!activeTab) return;
+                      void openFile(activeTab, '', '', '', true);
                     }}>
                       <Icon name="refresh" />
                     </button>
