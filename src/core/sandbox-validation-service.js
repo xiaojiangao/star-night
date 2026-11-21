@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,20 +26,6 @@ import {
   snapshotProject,
   summarizeSnapshot,
 } from './project-copy.js';
-
-export const DEFAULT_TARGETED_TEST_FILES = [
-  'tests/sandbox/sbox-tool-gateway.test.mjs',
-];
-
-export const DEFAULT_REGRESSION_TEST_FILES = [
-  'tests/tool-runtime.test.mjs',
-  'tests/tool-runtime-write.test.mjs',
-  'tests/contracts.test.mjs',
-  'tests/approval-service.test.mjs',
-  'tests/agent-run-approval.test.mjs',
-  'tests/b3-apply.test.mjs',
-  'tests/b3-save.test.mjs',
-];
 
 const ISOLATION_LEVEL = 'L0';
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -479,6 +466,294 @@ function testCommand(files, { tap = false } = {}) {
   };
 }
 
+function readProposalTestCommand(db, projectId, proposalId) {
+  if (!proposalId) return null;
+  const row = db.prepare(
+    'SELECT proposal_json FROM change_proposals WHERE id = ? AND project_id = ?',
+  ).get(proposalId, projectId);
+  if (!row?.proposal_json) return null;
+  try {
+    const proposal = JSON.parse(row.proposal_json);
+    const entry = (proposal.verificationPlan || []).find(
+      (item) => item?.kind === 'test'
+        && typeof item.command === 'string'
+        && item.command.trim(),
+    );
+    return entry ? entry.command.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function readPackageTestScript(copyRoot) {
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(copyRoot, 'package.json'), 'utf8'));
+    const script = pkg?.scripts?.test;
+    return typeof script === 'string' && script.trim() ? script.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function discoverProjectTestFiles(copyRoot) {
+  const testDir = path.join(copyRoot, 'tests');
+  if (!existsSync(testDir)) return [];
+  return listFilesRecursive(testDir)
+    .filter((relative) => /\.test\.(?:mjs|js|cjs)$/i.test(relative))
+    .map((relative) => `tests/${relative}`)
+    .sort();
+}
+
+// Project-scoped test selection for S1/L0. Never fall back to StartNight's own
+// test files: an external project without tests must be reported as not_run,
+// not validated against an unrelated suite.
+function selectProjectTestPlan({ copyRoot, proposalCommand }) {
+  const packageTest = readPackageTestScript(copyRoot);
+  const discovered = discoverProjectTestFiles(copyRoot);
+  let targeted;
+  if (proposalCommand) {
+    targeted = {
+      kind: 'command',
+      command: proposalCommand,
+      source: 'proposal_verification_plan',
+    };
+  } else if (packageTest) {
+    targeted = {
+      kind: 'command',
+      command: packageTest,
+      source: 'project_package_test',
+    };
+  } else if (discovered.length) {
+    targeted = {
+      kind: 'files',
+      files: discovered,
+      source: 'project_test_discovery',
+    };
+  } else {
+    targeted = {
+      kind: 'none',
+      source: 'none',
+      reason: '未找到项目测试命令或 tests/**/*.test.{mjs,js}',
+    };
+  }
+
+  let regression;
+  if (packageTest) {
+    regression = {
+      kind: 'command',
+      command: packageTest,
+      source: 'project_package_test',
+    };
+  } else if (discovered.length) {
+    regression = {
+      kind: 'files',
+      files: discovered,
+      source: 'project_test_discovery',
+    };
+  } else {
+    regression = {
+      kind: 'none',
+      source: 'none',
+      reason: '项目未配置 scripts.test，且未发现测试文件',
+    };
+  }
+
+  return {
+    targeted,
+    regression,
+    proposalCommand,
+    packageTestConfigured: Boolean(packageTest),
+    discoveredTestFiles: discovered,
+  };
+}
+
+function selectionEvidence(plan) {
+  return {
+    kind: plan.kind,
+    source: plan.source,
+    command: plan.command ?? null,
+    files: plan.files ?? [],
+  };
+}
+
+function summarizeCommandTest(run, { command, source }) {
+  const text = `${run.stdout || ''}\n${run.stderr || ''}`;
+  const summary = parseTestSummary(text);
+  const tap = parseTapCases(run.stdout);
+  const failedNames = parseFailedTests(text);
+  const tapPass = tap.filter((item) => item.status === 'pass').length;
+  const tapFail = tap.filter((item) => item.status === 'fail').length;
+  const passCount = summary.passCount ?? (tap.length ? tapPass : null);
+  const failCount = summary.failCount ?? (tap.length ? tapFail : failedNames.length);
+  const testCount = (passCount ?? 0) + (failCount ?? 0);
+  const cases = tap.length
+    ? tap
+    : failedNames.map((name) => ({ name, status: 'fail' }));
+  const status = run.status === 'pass' && testCount > 0 && (failCount ?? 0) === 0
+    ? 'pass'
+    : 'fail';
+  return {
+    status,
+    cases,
+    passCount,
+    failCount,
+    testCount,
+    exitCode: run.exitCode,
+    durationMs: run.durationMs,
+    timedOut: run.timedOut,
+    command,
+    source,
+    detail: run.timedOut
+      ? '测试超时'
+      : testCount === 0
+        ? '未从测试输出解析到用例'
+        : status === 'pass'
+          ? `${testCount}/${testCount} 通过`
+          : `${failCount ?? cases.filter((item) => item.status === 'fail').length}/${testCount} 失败`,
+  };
+}
+
+async function runTargetedPlan(plan, { cwd, env, timeoutMs }) {
+  if (plan.kind === 'none') {
+    return {
+      result: {
+        status: 'not_run',
+        cases: [],
+        source: plan.source,
+        detail: plan.reason,
+      },
+      runs: [],
+    };
+  }
+  if (plan.kind === 'files') {
+    const cases = [];
+    const runs = [];
+    let failed = false;
+    for (const file of plan.files) {
+      const command = testCommand([file], { tap: true });
+      const run = await runProcess(command.command, command.args, {
+        cwd,
+        env,
+        timeoutMs,
+      });
+      runs.push({ name: `targeted-${path.basename(file)}`, run });
+      const fileCases = dropFileWrapperCases(parseTapCases(run.stdout), file);
+      cases.push(...fileCases);
+      if (
+        run.status !== 'pass'
+        || fileCases.length === 0
+        || fileCases.some((item) => item.status === 'fail')
+      ) {
+        failed = true;
+      }
+    }
+    const passed = cases.filter((item) => item.status === 'pass').length;
+    return {
+      result: {
+        status: !failed && cases.length > 0 ? 'pass' : 'fail',
+        cases,
+        testCount: cases.length,
+        command: `node --no-warnings --test --test-concurrency=1 --test-reporter=tap ${plan.files.join(' ')}`,
+        source: plan.source,
+        detail: cases.length === 0
+          ? '未从测试输出解析到用例'
+          : `${passed}/${cases.length} 通过`,
+      },
+      runs,
+    };
+  }
+  const run = await runProcess(plan.command, [], {
+    cwd,
+    env,
+    timeoutMs,
+    shell: true,
+  });
+  return {
+    result: summarizeCommandTest(run, {
+      command: plan.command,
+      source: plan.source,
+    }),
+    runs: [{ name: 'targeted', run }],
+  };
+}
+
+async function runRegressionPlan(plan, { cwd, env, timeoutMs }) {
+  if (plan.kind === 'none') {
+    return {
+      result: {
+        status: 'not_run',
+        suites: [],
+        source: plan.source,
+        detail: plan.reason,
+      },
+      runs: [],
+    };
+  }
+  const suites = [];
+  const runs = [];
+  if (plan.kind === 'files') {
+    for (const file of plan.files) {
+      const command = testCommand([file], { tap: true });
+      const run = await runProcess(command.command, command.args, {
+        cwd,
+        env,
+        timeoutMs,
+      });
+      runs.push({ name: `regression-${path.basename(file)}`, run });
+      const cases = dropFileWrapperCases(parseTapCases(run.stdout), file);
+      const failing = cases.filter((item) => item.status === 'fail');
+      suites.push({
+        file,
+        status: run.status === 'pass' && cases.length > 0 && failing.length === 0
+          ? 'pass'
+          : 'fail',
+        exitCode: run.exitCode,
+        durationMs: run.durationMs,
+        timedOut: run.timedOut,
+        testCount: cases.length,
+        failedCount: failing.length,
+        detail: cases.length === 0
+          ? '未能从 TAP 输出解析到用例'
+          : `${cases.length - failing.length}/${cases.length} 通过`,
+      });
+    }
+  } else {
+    const run = await runProcess(plan.command, [], {
+      cwd,
+      env,
+      timeoutMs,
+      shell: true,
+    });
+    runs.push({ name: 'regression', run });
+    const summarized = summarizeCommandTest(run, {
+      command: plan.command,
+      source: plan.source,
+    });
+    suites.push({
+      file: plan.command,
+      status: summarized.status,
+      exitCode: summarized.exitCode,
+      durationMs: summarized.durationMs,
+      timedOut: summarized.timedOut,
+      testCount: summarized.testCount,
+      failedCount: summarized.failCount ?? 0,
+      detail: summarized.detail,
+    });
+  }
+  return {
+    result: {
+      status: suites.length > 0 && suites.every((suite) => suite.status === 'pass')
+        ? 'pass'
+        : 'fail',
+      suites,
+      source: plan.source,
+      command: plan.kind === 'command' ? plan.command : undefined,
+      detail: `${suites.filter((suite) => suite.status === 'pass').length}/${suites.length} 套件通过`,
+    },
+    runs,
+  };
+}
+
 function logEntry(name, result) {
   const parts = [
     `# ${name}`,
@@ -527,6 +802,16 @@ function buildReportMarkdown(result) {
   ];
   if (result.error) {
     lines.push('## Error', '', `${result.error.code}: ${result.error.message}`, '');
+  }
+  if (result.testSelection) {
+    lines.push(
+      '## Test selection',
+      '',
+      `- mode: ${result.testSelection.mode}`,
+      `- targeted source: ${result.testSelection.targeted?.source ?? 'n/a'}`,
+      `- regression source: ${result.testSelection.regression?.source ?? 'n/a'}`,
+      '',
+    );
   }
   if (result.targetedTests?.cases?.length) {
     lines.push('## Targeted cases', '', '| case | status |', '|---|---|');
@@ -644,8 +929,8 @@ export class SandboxValidationService {
 
   async validate(candidateId, {
     tempRoot = os.tmpdir(),
-    targetedTestFiles = DEFAULT_TARGETED_TEST_FILES,
-    regressionTestFiles = DEFAULT_REGRESSION_TEST_FILES,
+    targetedTestFiles = null,
+    regressionTestFiles = null,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     regressionTimeoutMs = timeoutMs,
     fullSuite = false,
@@ -691,6 +976,10 @@ export class SandboxValidationService {
     let failure = null;
     let applyStarted = false;
     let applyCompleted = false;
+    const autoTestSelection = targetedTestFiles == null && regressionTestFiles == null;
+    let testSelection = {
+      mode: fullSuite ? 'full_suite' : autoTestSelection ? 'auto' : 'explicit',
+    };
 
     try {
       copyRoot = mkdtempSync(path.join(tempRoot, 'startnight-sandbox-'));
@@ -867,71 +1156,131 @@ export class SandboxValidationService {
           fullSuiteResult.environmental = true;
           fullSuiteResult.detail = `候选未新增失败；基线已有 ${baselineFailed.length} 项失败`;
         }
+      } else if (autoTestSelection) {
+        const proposalCommand = readProposalTestCommand(
+          this.db,
+          this.projectId,
+          preflight.candidate.proposalId,
+        );
+        const plan = selectProjectTestPlan({ copyRoot, proposalCommand });
+
+        const targetedRun = await runTargetedPlan(plan.targeted, {
+          cwd: copyRoot,
+          env: childEnv,
+          timeoutMs,
+        });
+        targetedTests = targetedRun.result;
+        for (const entry of targetedRun.runs) {
+          logs.push(logEntry(entry.name, entry.run));
+          processTreeEntries.push(entry.run.processTreeCleanup);
+        }
+
+        const regressionRun = await runRegressionPlan(plan.regression, {
+          cwd: copyRoot,
+          env: childEnv,
+          timeoutMs: regressionTimeoutMs,
+        });
+        regressionTests = regressionRun.result;
+        for (const entry of regressionRun.runs) {
+          logs.push(logEntry(entry.name, entry.run));
+          processTreeEntries.push(entry.run.processTreeCleanup);
+        }
+
+        testSelection = {
+          mode: 'auto',
+          targeted: selectionEvidence(plan.targeted),
+          regression: selectionEvidence(plan.regression),
+          proposalCommand: plan.proposalCommand,
+          packageTestConfigured: plan.packageTestConfigured,
+          discoveredTestFiles: plan.discoveredTestFiles,
+        };
       } else {
-        const targeted = testCommand(targetedTestFiles, { tap: true });
+        const explicitTargeted = targetedTestFiles ?? [];
+        const explicitRegression = regressionTestFiles ?? [];
+        const targeted = testCommand(explicitTargeted, { tap: true });
         const targetedRun = await runProcess(targeted.command, targeted.args, {
           cwd: copyRoot,
           env: childEnv,
           timeoutMs,
         });
-      const cases = dropFileWrapperCases(
-        parseTapCases(targetedRun.stdout),
-        targetedTestFiles[0] ?? '',
-      );
-      const failing = cases.filter((item) => item.status === 'fail');
-      targetedTests = {
-        status: targetedRun.status === 'pass' && cases.length > 0 && failing.length === 0
-          ? 'pass'
-          : 'fail',
-        cases,
-        exitCode: targetedRun.exitCode,
-        durationMs: targetedRun.durationMs,
-        command: targeted.display,
-        timedOut: targetedRun.timedOut,
-        detail: cases.length === 0
-          ? '未能从 TAP 输出解析到用例'
-          : `${cases.length - failing.length}/${cases.length} 通过`,
-      };
-      logs.push(logEntry('targeted', targetedRun));
-      processTreeEntries.push(targetedRun.processTreeCleanup);
-
-      if (!regressionTestFiles.length) {
-        regressionTests = { status: 'not_run', suites: [], detail: '未配置回归测试' };
-      } else {
-        const suites = [];
-        for (const file of regressionTestFiles) {
-          const regression = testCommand([file], { tap: true });
-          const run = await runProcess(regression.command, regression.args, {
-            cwd: copyRoot,
-            env: childEnv,
-            timeoutMs: regressionTimeoutMs,
-          });
-          const cases = dropFileWrapperCases(parseTapCases(run.stdout), file);
-          const failing = cases.filter((item) => item.status === 'fail');
-          const suiteStatus = run.status === 'pass' && cases.length > 0 && failing.length === 0
+        const cases = dropFileWrapperCases(
+          parseTapCases(targetedRun.stdout),
+          explicitTargeted[0] ?? '',
+        );
+        const failing = cases.filter((item) => item.status === 'fail');
+        targetedTests = {
+          status: targetedRun.status === 'pass' && cases.length > 0 && failing.length === 0
             ? 'pass'
-            : 'fail';
-          suites.push({
-            file,
-            status: suiteStatus,
-            exitCode: run.exitCode,
-            durationMs: run.durationMs,
-            timedOut: run.timedOut,
-            testCount: cases.length,
-            failedCount: failing.length,
-            detail: cases.length === 0
-              ? '未能从 TAP 输出解析到用例'
-              : `${cases.length - failing.length}/${cases.length} 通过`,
-          });
-          logs.push(logEntry(`regression-${file.replace(/[\\/]/g, '_')}`, run));
-          processTreeEntries.push(run.processTreeCleanup);
-        }
-        regressionTests = {
-          status: suites.every((suite) => suite.status === 'pass') ? 'pass' : 'fail',
-          suites,
-          detail: `${suites.filter((suite) => suite.status === 'pass').length}/${suites.length} 套件通过`,
+            : 'fail',
+          cases,
+          exitCode: targetedRun.exitCode,
+          durationMs: targetedRun.durationMs,
+          command: targeted.display,
+          source: 'explicit',
+          timedOut: targetedRun.timedOut,
+          detail: cases.length === 0
+            ? '未能从 TAP 输出解析到用例'
+            : `${cases.length - failing.length}/${cases.length} 通过`,
         };
-      }
+        logs.push(logEntry('targeted', targetedRun));
+        processTreeEntries.push(targetedRun.processTreeCleanup);
+
+        if (!explicitRegression.length) {
+          regressionTests = {
+            status: 'not_run',
+            suites: [],
+            source: 'explicit',
+            detail: '未配置回归测试',
+          };
+        } else {
+          const suites = [];
+          for (const file of explicitRegression) {
+            const regression = testCommand([file], { tap: true });
+            const run = await runProcess(regression.command, regression.args, {
+              cwd: copyRoot,
+              env: childEnv,
+              timeoutMs: regressionTimeoutMs,
+            });
+            const cases = dropFileWrapperCases(parseTapCases(run.stdout), file);
+            const failing = cases.filter((item) => item.status === 'fail');
+            const suiteStatus = run.status === 'pass' && cases.length > 0 && failing.length === 0
+              ? 'pass'
+              : 'fail';
+            suites.push({
+              file,
+              status: suiteStatus,
+              exitCode: run.exitCode,
+              durationMs: run.durationMs,
+              timedOut: run.timedOut,
+              testCount: cases.length,
+              failedCount: failing.length,
+              detail: cases.length === 0
+                ? '未能从 TAP 输出解析到用例'
+                : `${cases.length - failing.length}/${cases.length} 通过`,
+            });
+            logs.push(logEntry(`regression-${file.replace(/[\\/]/g, '_')}`, run));
+            processTreeEntries.push(run.processTreeCleanup);
+          }
+          regressionTests = {
+            status: suites.every((suite) => suite.status === 'pass') ? 'pass' : 'fail',
+            suites,
+            source: 'explicit',
+            detail: `${suites.filter((suite) => suite.status === 'pass').length}/${suites.length} 套件通过`,
+          };
+        }
+        testSelection = {
+          mode: 'explicit',
+          targeted: {
+            kind: 'files',
+            source: 'explicit',
+            files: explicitTargeted,
+          },
+          regression: {
+            kind: 'files',
+            source: 'explicit',
+            files: explicitRegression,
+          },
+        };
       }
     } catch (error) {
       failure = error instanceof SandboxValidationError
@@ -967,6 +1316,15 @@ export class SandboxValidationService {
       } else {
         status = 'PASS';
       }
+    } else if (
+      targetedTests.status === 'not_run'
+      && regressionTests.status === 'not_run'
+    ) {
+      // No usable project tests: validation is incomplete, never a fabricated PASS.
+      status = (integrity.changedFiles.length > 0 || integrity.projectUnchanged === false
+        || copyCleanup.status === 'fail' || processTreeCleanup.status === 'fail')
+        ? 'FAIL'
+        : 'INCOMPLETE';
     } else if (targetedTests.status !== 'pass' || regressionTests.status === 'fail') {
       status = 'FAIL';
     } else if (integrity.changedFiles.length > 0 || integrity.projectUnchanged === false) {
@@ -998,6 +1356,7 @@ export class SandboxValidationService {
       staticChecks,
       targetedTests,
       regressionTests,
+      testSelection,
       fullSuite: fullSuiteResult,
       originalIntegrity: {
         beforeHash,

@@ -81,19 +81,26 @@ function makeFixture({
   currentContent = null,
   targetedBody = TARGETED_PASS,
   regressionBody = null,
+  packageScript = null,
+  proposalBody = {},
+  writeTests = true,
 } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-sandbox-unit-'));
   roots.push(root);
-  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ type: 'module' }), 'utf8');
+  const packageJson = { type: 'module' };
+  if (packageScript) packageJson.scripts = { test: packageScript };
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(packageJson), 'utf8');
   const targetFile = path.join(root, candidatePath);
   mkdirSync(path.dirname(targetFile), { recursive: true });
   writeFileSync(targetFile, currentContent ?? before, 'utf8');
-  writeTargetedTest(root, targetedBody);
-  if (regressionBody === null) {
-    writeRegressionTest(root);
-  } else {
-    mkdirSync(path.join(root, 'tests'), { recursive: true });
-    writeFileSync(path.join(root, 'tests/unit-regression.test.mjs'), regressionBody, 'utf8');
+  if (writeTests) {
+    writeTargetedTest(root, targetedBody);
+    if (regressionBody === null) {
+      writeRegressionTest(root);
+    } else {
+      mkdirSync(path.join(root, 'tests'), { recursive: true });
+      writeFileSync(path.join(root, 'tests/unit-regression.test.mjs'), regressionBody, 'utf8');
+    }
   }
 
   const project = openProject(root);
@@ -105,8 +112,17 @@ function makeFixture({
   project.db.prepare(`
     INSERT INTO change_proposals
       (id, project_id, goal, target_file, status, proposal_json, created_at, updated_at, reviewed_at)
-    VALUES (?, ?, ?, ?, 'reviewed', '{}', ?, ?, ?)
-  `).run(proposalId, project.projectId, 'unit fixture', 'src/tool.js', now, now, now);
+    VALUES (?, ?, ?, ?, 'reviewed', ?, ?, ?, ?)
+  `).run(
+    proposalId,
+    project.projectId,
+    'unit fixture',
+    'src/tool.js',
+    JSON.stringify(proposalBody),
+    now,
+    now,
+    now,
+  );
 
   const diff = buildUnifiedDiffFromContents(candidatePath, before, after);
   const body = {
@@ -191,6 +207,11 @@ function forceKill(pid) {
 const RUN_OPTIONS = {
   targetedTestFiles: ['tests/sandbox/unit-targeted.test.mjs'],
   regressionTestFiles: ['tests/unit-regression.test.mjs'],
+  timeoutMs: 30_000,
+  env: { ...process.env, CI: '1' },
+};
+
+const AUTO_OPTIONS = {
   timeoutMs: 30_000,
   env: { ...process.env, CI: '1' },
 };
@@ -323,6 +344,131 @@ test('沙箱回归：未配置回归测试时不得判 PASS', async () => {
     assert.equal(result.originalIntegrity.unchanged, true);
     assert.equal(result.sandbox.copyCleanup.status, 'pass');
     assert.equal(result.status, 'INCOMPLETE');
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱测试选择：优先使用提案验证命令，并用项目 scripts.test 做回归', async () => {
+  const fixture = makeFixture({
+    proposalBody: {
+      verificationPlan: [{
+        kind: 'test',
+        command: 'node --test tests/sandbox/unit-targeted.test.mjs',
+      }],
+    },
+    packageScript: 'node --test tests/unit-regression.test.mjs',
+  });
+  try {
+    const result = await fixture.service.validate(fixture.candidateId, AUTO_OPTIONS);
+
+    assert.equal(result.status, 'PASS', JSON.stringify({
+      error: result.error,
+      testSelection: result.testSelection,
+      targeted: result.targetedTests,
+      regression: result.regressionTests,
+    }));
+    assert.equal(result.testSelection.mode, 'auto');
+    assert.equal(result.testSelection.targeted.source, 'proposal_verification_plan');
+    assert.equal(result.testSelection.regression.source, 'project_package_test');
+    assert.equal(
+      result.targetedTests.command,
+      'node --test tests/sandbox/unit-targeted.test.mjs',
+    );
+    assert.equal(result.targetedTests.testCount, 1);
+    assert.equal(result.regressionTests.command, 'node --test tests/unit-regression.test.mjs');
+    assert.equal(result.regressionTests.suites[0].testCount, 1);
+    assert.ok(result.logs.some((entry) => entry.name === 'targeted'));
+    assert.ok(result.logs.some((entry) => entry.name === 'regression'));
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱测试选择：无提案命令时使用项目 scripts.test', async () => {
+  const fixture = makeFixture({
+    packageScript: 'node --test tests/unit-regression.test.mjs',
+  });
+  try {
+    const result = await fixture.service.validate(fixture.candidateId, AUTO_OPTIONS);
+
+    assert.equal(result.status, 'PASS', JSON.stringify({
+      error: result.error,
+      testSelection: result.testSelection,
+    }));
+    assert.equal(result.testSelection.targeted.source, 'project_package_test');
+    assert.equal(result.testSelection.regression.source, 'project_package_test');
+    assert.equal(result.targetedTests.command, 'node --test tests/unit-regression.test.mjs');
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱测试选择：无命令时发现 tests/**/*.test.mjs', async () => {
+  const fixture = makeFixture();
+  try {
+    const result = await fixture.service.validate(fixture.candidateId, AUTO_OPTIONS);
+
+    assert.equal(result.status, 'PASS', JSON.stringify({
+      error: result.error,
+      testSelection: result.testSelection,
+      targeted: result.targetedTests,
+      regression: result.regressionTests,
+    }));
+    assert.equal(result.testSelection.targeted.source, 'project_test_discovery');
+    assert.equal(result.testSelection.regression.source, 'project_test_discovery');
+    assert.equal(result.testSelection.discoveredTestFiles.length, 2);
+    assert.equal(result.targetedTests.testCount, 2);
+    assert.equal(result.regressionTests.suites.length, 2);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱测试选择：没有项目测试时 INCOMPLETE，不套用 StartNight 测试', async () => {
+  const fixture = makeFixture({ writeTests: false });
+  try {
+    const result = await fixture.service.validate(fixture.candidateId, AUTO_OPTIONS);
+
+    assert.equal(result.status, 'INCOMPLETE');
+    assert.equal(result.error, null);
+    assert.equal(result.testSelection.mode, 'auto');
+    assert.equal(result.targetedTests.status, 'not_run');
+    assert.equal(result.regressionTests.status, 'not_run');
+    assert.match(String(result.targetedTests.detail), /未找到项目测试命令/);
+    assert.equal(result.originalIntegrity.unchanged, true);
+    assert.equal(result.sandbox.copyCleanup.status, 'pass');
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱测试选择：提案命令失败时 FAIL 并保留命令日志', async () => {
+  const fixture = makeFixture({
+    proposalBody: {
+      verificationPlan: [{
+        kind: 'test',
+        command: 'node --test tests/sandbox/unit-targeted.test.mjs',
+      }],
+    },
+    targetedBody: `import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('targeted fails on purpose', () => {
+  assert.equal(1, 2);
+});
+`,
+  });
+  try {
+    const result = await fixture.service.validate(fixture.candidateId, AUTO_OPTIONS);
+    const log = result.logs.find((entry) => entry.name === 'targeted');
+
+    assert.equal(result.status, 'FAIL');
+    assert.equal(result.targetedTests.status, 'fail');
+    assert.equal(result.testSelection.targeted.source, 'proposal_verification_plan');
+    assert.ok(log);
+    assert.match(log.content, /exitCode: 1/);
+    assert.match(log.content, /## stdout/);
   } finally {
     cleanup(fixture.root);
   }
