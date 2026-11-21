@@ -26,6 +26,10 @@ import {
   createModelCandidateProvider,
 } from './core/candidate-diff-provider.js';
 import {
+  CandidateApplyError,
+  createCandidateApplyService,
+} from './core/candidate-apply-service.js';
+import {
   ChangeProposalError,
   createChangeProposalService,
 } from './core/change-proposal-service.js';
@@ -3542,6 +3546,172 @@ function handleProposalGet(url, res) {
   }
 }
 
+async function handleCandidateApply(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const candidateId = String(body.candidateId || '');
+  if (!candidateId) throw new HttpError(400, '缺少 candidateId。');
+  const project = projects.acquire(root);
+  try {
+    const sandboxFactory = context.sandboxValidationFactory || createSandboxValidationService;
+    const sandbox = sandboxFactory({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const sandboxResult = await sandbox.validate(candidateId);
+    if (sandboxResult.status !== 'PASS') {
+      return sendJson(res, 409, {
+        error: '候选未通过沙箱验证，不能 Apply。',
+        code: 'SANDBOX_NOT_PASSED',
+        sandbox: {
+          status: sandboxResult.status,
+          candidateId: sandboxResult.candidateId,
+          staticChecks: sandboxResult.staticChecks,
+          targetedTests: sandboxResult.targetedTests,
+          regressionTests: sandboxResult.regressionTests,
+          error: sandboxResult.error,
+        },
+      });
+    }
+    const services = protectedEditServiceFor(root, project);
+    const applyService = createCandidateApplyService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      docs: services.docs,
+      edit: services.edit,
+      reviews: services.reviews,
+      approvals: services.approvals,
+    });
+    const result = await project.writes.interactive(() => applyService.apply(candidateId, {
+      sandboxResult,
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    }));
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof CandidateApplyError) {
+      const status = err.code === 'CANDIDATE_NOT_FOUND'
+        ? 404
+        : ['IDENTITY_REQUIRED', 'PATH_ESCAPE'].includes(err.code) ? 400 : 409;
+      throw new HttpError(status, err.message);
+    }
+    if (err?.name === 'EditError') throw editErrorToHttp(err);
+    if (err?.name === 'DocumentError') throw documentErrorToHttp(err);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleCandidateSave(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const transactionId = String(body.transactionId || '');
+  if (!transactionId) throw new HttpError(400, '缺少 transactionId。');
+  const project = projects.acquire(root);
+  try {
+    const row = project.db.prepare(`
+      SELECT t.*, p.run_id FROM edit_transactions t
+      JOIN edit_proposals p ON p.id = t.proposal_id
+      WHERE t.id = ?
+    `).get(transactionId);
+    if (!row) throw new HttpError(404, '编辑事务不存在。');
+    const candidateMatch = String(row.run_id ?? '').match(/^candidate:(.+)$/);
+    if (!candidateMatch) {
+      throw new HttpError(400, '该事务不是候选 Apply 产生，不能通过候选保存接口保存。');
+    }
+    const candidateId = candidateMatch[1];
+    const candidateRow = project.db.prepare(`
+      SELECT status FROM change_proposal_candidates
+      WHERE id = ? AND project_id = ?
+    `).get(candidateId, project.projectId);
+    if (!candidateRow || candidateRow.status !== 'validated') {
+      return sendJson(res, 409, {
+        error: `候选状态不是 validated，不能 Save。`,
+        code: 'CANDIDATE_NOT_VALIDATED',
+        candidateStatus: candidateRow?.status ?? 'missing',
+      });
+    }
+    const sandboxFactory = context.sandboxValidationFactory || createSandboxValidationService;
+    const sandbox = sandboxFactory({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const gate = await sandbox.validate(candidateId, { fullSuite: true });
+    if (gate.status !== 'PASS') {
+      return sendJson(res, 409, {
+        error: '候选未通过保存前全量回归，不能 Save。',
+        code: 'FULL_SUITE_NOT_PASSED',
+        fullSuite: gate.fullSuite,
+        targetedTests: gate.targetedTests,
+        regressionTests: gate.regressionTests,
+        errorDetail: gate.error,
+      });
+    }
+    const services = protectedEditServiceFor(root, project);
+    const applyService = createCandidateApplyService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      docs: services.docs,
+      edit: services.edit,
+      reviews: services.reviews,
+      approvals: services.approvals,
+    });
+    const result = await project.writes.interactive(() => applyService.save(transactionId, {
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    }));
+    return sendJson(res, 200, { root, ...result, fullSuiteGate: gate.fullSuite });
+  } catch (err) {
+    if (err instanceof CandidateApplyError) throw new HttpError(409, err.message);
+    if (err?.name === 'EditError') throw editErrorToHttp(err);
+    if (err?.name === 'DocumentError') throw documentErrorToHttp(err);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleCandidateRollback(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const transactionId = String(body.transactionId || '');
+  if (!transactionId) throw new HttpError(400, '缺少 transactionId。');
+  const project = projects.acquire(root);
+  try {
+    const services = protectedEditServiceFor(root, project);
+    const applyService = createCandidateApplyService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      docs: services.docs,
+      edit: services.edit,
+      reviews: services.reviews,
+      approvals: services.approvals,
+      gateway: services.gateway,
+    });
+    const result = await project.writes.interactive(() => applyService.rollback(transactionId, {
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    }));
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof CandidateApplyError) {
+      const status = err.code === 'TRANSACTION_NOT_FOUND' ? 404 : 409;
+      throw new HttpError(status, err.message);
+    }
+    if (err?.name === 'EditError') throw editErrorToHttp(err);
+    if (err?.name === 'DocumentError') throw documentErrorToHttp(err);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleProposalReview(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -3670,6 +3840,20 @@ async function handleEditVerify(url, req, res) {
   }
 }
 
+function assertNonCandidateSave(project, transactionId) {
+  const row = project.db.prepare(`
+    SELECT p.run_id FROM edit_transactions t
+    JOIN edit_proposals p ON p.id = t.proposal_id
+    WHERE t.id = ?
+  `).get(String(transactionId ?? ''));
+  if (String(row?.run_id ?? '').startsWith('candidate:')) {
+    throw new HttpError(
+      409,
+      '候选事务必须通过 /api/change-proposals/save 的全量回归门禁保存。',
+    );
+  }
+}
+
 async function handleEditSave(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -3680,6 +3864,7 @@ async function handleEditSave(url, req, res, context) {
   }
   const project = projects.acquire(root);
   try {
+    assertNonCandidateSave(project, body.transactionId);
     const result = await project.writes.interactive(
       () => protectedEditServiceFor(root, project).edit.saveWithApproval(body.transactionId, {
         approvalId,
@@ -3704,6 +3889,7 @@ async function handleEditSaveApproval(url, req, res, context) {
   if (!transactionId) throw new HttpError(400, '缺少 transactionId。');
   const project = projects.acquire(root);
   try {
+    assertNonCandidateSave(project, transactionId);
     const approval = await project.writes.interactive(() => runInTransaction(project.db, () => {
       const { approvals } = protectedEditServiceFor(root, project);
       return approvals.issueSaveApproval({
@@ -4328,6 +4514,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/change-proposals/sandbox') {
     return handleChangeProposalSandbox(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals/apply') {
+    return handleCandidateApply(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals/save') {
+    return handleCandidateSave(url, req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-proposals/rollback') {
+    return handleCandidateRollback(url, req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals') {
     return handleChangeProposals(url, req, res);

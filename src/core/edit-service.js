@@ -300,7 +300,17 @@ function runFormatChecks({ document, text, checks }) {
         const target = path.join(document.root, '.startnight', 'verify', `${process.pid}-${Date.now()}.${ext}`);
         atomicWrite(target, Buffer.from(text, 'utf8'));
         try {
-          const result = spawnSync(process.execPath, ['--check', target], { encoding: 'utf8' });
+          const result = spawnSync(process.execPath, ['--check', target], {
+            encoding: 'utf8',
+            timeout: 10_000,
+            env: {
+              ...process.env,
+              ...(process.versions?.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+            },
+          });
+          if (result.error?.code === 'ETIMEDOUT') {
+            throw new EditError('VERIFY_TIMEOUT', 'JavaScript 语法检查超时。');
+          }
           if (result.status !== 0) {
             throw new EditError('VERIFY_CODE', result.stderr?.trim() || 'JavaScript 语法检查失败。');
           }

@@ -145,6 +145,33 @@ type SandboxResult = {
   error?: { code: string; message: string } | null;
 };
 
+type CandidateApplyResult = {
+  candidateId: string;
+  sessionId: string;
+  proposalId: string;
+  acceptanceId: string;
+  approvalId: string;
+  transactionId: string;
+  transaction?: { status?: string; verification?: unknown; [key: string]: unknown };
+  verification?: unknown;
+};
+
+type CandidateSaveResult = {
+  transactionId: string;
+  approvalId: string;
+  transaction?: { status?: string; [key: string]: unknown };
+  version?: { id?: string } | null;
+  idempotent?: boolean;
+};
+
+type CandidateRollbackResult = {
+  transactionId: string;
+  candidateId: string;
+  restoredHash: string;
+  documentVersion?: { id?: string; versionNumber?: number } | null;
+  rolledBackAt: number;
+};
+
 const STATUS_LABEL: Record<string, string> = {
   draft: '草稿',
   reviewed: '已审阅',
@@ -181,6 +208,12 @@ export default function ChangeProposalDialog({
   const [busy, setBusy] = useState(false);
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxResults, setSandboxResults] = useState<Record<string, SandboxResult>>({});
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [applyResults, setApplyResults] = useState<Record<string, CandidateApplyResult>>({});
+  const [saveResults, setSaveResults] = useState<Record<string, CandidateSaveResult>>({});
+  const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [rollbackResults, setRollbackResults] = useState<Record<string, CandidateRollbackResult>>({});
   const [generations, setGenerations] = useState<Record<string, {
     provider?: string;
     model?: string;
@@ -199,6 +232,15 @@ export default function ChangeProposalDialog({
     : null;
   const selectedGeneration = selectedCandidate
     ? generations[selectedCandidate.id] || null
+    : null;
+  const selectedApply = selectedCandidate
+    ? applyResults[selectedCandidate.id] || null
+    : null;
+  const selectedSave = selectedCandidate
+    ? saveResults[selectedCandidate.id] || null
+    : null;
+  const selectedRollback = selectedCandidate
+    ? rollbackResults[selectedCandidate.id] || null
     : null;
 
   async function load() {
@@ -386,6 +428,86 @@ export default function ChangeProposalDialog({
       setHint((error as Error).message);
     } finally {
       setSandboxBusy(false);
+    }
+  }
+
+  async function applyCandidate() {
+    if (!root || !selectedCandidate) return;
+    if (selectedSandbox?.status !== 'PASS') {
+      setHint('必须先完成沙箱验证（PASS）才能 Apply。');
+      return;
+    }
+    setApplyBusy(true);
+    setHint('');
+    try {
+      const data = await api<CandidateApplyResult>('/api/change-proposals/apply', {
+        method: 'POST',
+        body: JSON.stringify({ root, candidateId: selectedCandidate.id }),
+      });
+      setApplyResults((prev) => ({ ...prev, [selectedCandidate.id]: data }));
+      pushToast(
+        '候选已应用到工作副本',
+        '尚未写入项目文件；保存需要再次明确确认。',
+        'success',
+      );
+    } catch (error) {
+      setHint((error as Error).message);
+    } finally {
+      setApplyBusy(false);
+    }
+  }
+
+  async function saveCandidate() {
+    if (!root || !selectedApply) return;
+    setSaveBusy(true);
+    setHint('');
+    try {
+      const data = await api<CandidateSaveResult>('/api/change-proposals/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          transactionId: selectedApply.transactionId,
+        }),
+      });
+      if (selectedCandidate) {
+        setSaveResults((prev) => ({ ...prev, [selectedCandidate.id]: data }));
+      }
+      pushToast(
+        '候选已保存到项目',
+        data.version?.id ? `版本 ${data.version.id}` : '项目文件已写入。',
+        'success',
+      );
+    } catch (error) {
+      setHint((error as Error).message);
+    } finally {
+      setSaveBusy(false);
+    }
+  }
+
+  async function rollbackCandidate() {
+    if (!root || !selectedApply || !selectedSave) return;
+    setRollbackBusy(true);
+    setHint('');
+    try {
+      const data = await api<CandidateRollbackResult>('/api/change-proposals/rollback', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          transactionId: selectedApply.transactionId,
+        }),
+      });
+      if (selectedCandidate) {
+        setRollbackResults((prev) => ({ ...prev, [selectedCandidate.id]: data }));
+      }
+      pushToast(
+        '候选已回滚',
+        `已恢复原始文件哈希 ${data.restoredHash.slice(0, 12)}…`,
+        'success',
+      );
+    } catch (error) {
+      setHint((error as Error).message);
+    } finally {
+      setRollbackBusy(false);
     }
   }
 
@@ -678,8 +800,67 @@ export default function ChangeProposalDialog({
                             {(selectedSandbox.limitations || []).map((item, index) => (
                               <div className="sn-impact-empty" key={`sandbox-limit-${index}`}>· {item}</div>
                             ))}
+                            {selectedSandbox.status === 'PASS' && !selectedApply && (
+                              <button
+                                className="mini-btn"
+                                type="button"
+                                id="changeProposalApplyBtn"
+                                disabled={applyBusy}
+                                onClick={() => void applyCandidate()}
+                              >
+                                {applyBusy ? '应用中…' : '应用到工作副本（不写项目文件）'}
+                              </button>
+                            )}
+                            {selectedApply && (
+                              <div className="sn-impact-section">
+                                <strong>Apply 状态：{selectedApply.transaction?.status || 'verified'}</strong>
+                                <p className="help-text">
+                                  候选已应用到工作副本，尚未写入项目文件。
+                                </p>
+                                {!selectedSave && (
+                                  <button
+                                    className="mini-btn"
+                                    type="button"
+                                    id="changeProposalSaveBtn"
+                                    disabled={saveBusy}
+                                    onClick={() => void saveCandidate()}
+                                  >
+                                    {saveBusy ? '全量回归 / 保存中…' : '保存到项目（全量回归 + 再次确认）'}
+                                  </button>
+                                )}
+                                {selectedSave && (
+                                  <>
+                                    <p>
+                                      已保存到项目
+                                      {selectedSave.version?.id
+                                        ? ` · 版本 ${selectedSave.version.id}`
+                                        : ''}
+                                    </p>
+                                    {!selectedRollback && (
+                                      <button
+                                        className="mini-btn"
+                                        type="button"
+                                        id="changeProposalRollbackBtn"
+                                        disabled={rollbackBusy}
+                                        onClick={() => void rollbackCandidate()}
+                                      >
+                                        {rollbackBusy ? '回滚中…' : '撤销已保存候选（恢复原文件）'}
+                                      </button>
+                                    )}
+                                    {selectedRollback && (
+                                      <p className="sn-bad">
+                                        已回滚 · 原始哈希 {selectedRollback.restoredHash.slice(0, 12)}…
+                                        {selectedRollback.documentVersion?.versionNumber
+                                          ? ` · 文档版本 ${selectedRollback.documentVersion.versionNumber}`
+                                          : ''}
+                                      </p>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            )}
                             <p className="help-text">
-                              沙箱 PASS 只代表当前验证范围通过；不授权 Apply，也不代表代码绝对正确。
+                              沙箱 PASS 只代表当前验证范围通过；Apply 只写工作副本，Save 才会写项目文件。
                               INCOMPLETE / BLOCKED 不是成功。
                             </p>
                           </div>

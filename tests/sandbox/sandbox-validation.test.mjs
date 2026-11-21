@@ -490,6 +490,117 @@ test('targeted writes outside the copy', () => {
   }
 });
 
+test('沙箱全量回归：npm test 通过才允许 PASS', async () => {
+  const fixture = makeFixture();
+  try {
+    writeFileSync(
+      path.join(fixture.root, 'package.json'),
+      JSON.stringify({
+        type: 'module',
+        scripts: { test: 'node --test tests/unit-regression.test.mjs' },
+      }),
+      'utf8',
+    );
+    const result = await fixture.service.validate(fixture.candidateId, {
+      fullSuite: true,
+      targetedTestFiles: [],
+      regressionTestFiles: [],
+      timeoutMs: 30_000,
+      fullSuiteTimeoutMs: 60_000,
+      env: { ...process.env, CI: '1' },
+    });
+    assert.equal(result.status, 'PASS');
+    assert.equal(result.fullSuite.status, 'pass');
+    assert.equal(result.fullSuite.passCount, 1);
+    assert.equal(result.targetedTests.status, 'not_run');
+    assert.equal(result.originalIntegrity.unchanged, true);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱全量回归：候选新增失败时整体 FAIL', async () => {
+  const fixture = makeFixture({
+    regressionBody: `import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+test('baseline value is 1', () => {
+  const text = readFileSync(new URL('../src/tool.js', import.meta.url), 'utf8');
+  assert.match(text, /value = 1/);
+});
+`,
+  });
+  try {
+    writeFileSync(
+      path.join(fixture.root, 'package.json'),
+      JSON.stringify({
+        type: 'module',
+        scripts: { test: 'node --test tests/unit-regression.test.mjs' },
+      }),
+      'utf8',
+    );
+    const result = await fixture.service.validate(fixture.candidateId, {
+      fullSuite: true,
+      targetedTestFiles: [],
+      regressionTestFiles: [],
+      timeoutMs: 30_000,
+      fullSuiteTimeoutMs: 60_000,
+      env: { ...process.env, CI: '1' },
+    });
+    assert.equal(result.status, 'FAIL');
+    assert.equal(result.fullSuite.status, 'fail');
+    assert.equal(result.fullSuite.failCount, 1);
+    assert.equal(result.error.code, 'FULL_SUITE_FAILED');
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
+test('沙箱全量回归：失败项与基线一致时不阻断', async () => {
+  const fixture = makeFixture({
+    regressionBody: `import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('environment failure exists on baseline too', () => {
+  assert.equal(1, 2);
+});
+`,
+  });
+  try {
+    writeFileSync(
+      path.join(fixture.root, 'package.json'),
+      JSON.stringify({
+        type: 'module',
+        scripts: { test: 'node --test tests/unit-regression.test.mjs' },
+      }),
+      'utf8',
+    );
+    const result = await fixture.service.validate(fixture.candidateId, {
+      fullSuite: true,
+      targetedTestFiles: [],
+      regressionTestFiles: [],
+      timeoutMs: 30_000,
+      fullSuiteTimeoutMs: 60_000,
+      env: { ...process.env, CI: '1' },
+    });
+    assert.equal(
+      result.status,
+      'PASS',
+      JSON.stringify({
+        fullSuite: result.fullSuite,
+        baselineLog: result.logs.find((entry) => entry.name === 'full-suite-baseline')?.content,
+      }),
+    );
+    assert.equal(result.fullSuite.status, 'pass');
+    assert.equal(result.fullSuite.environmental, true);
+    assert.ok(result.fullSuite.baselineFailures.length >= 1);
+    assert.deepEqual(result.fullSuite.newFailures, []);
+  } finally {
+    cleanup(fixture.root);
+  }
+});
+
 test('证据写入：生成 preflight/result/report/logs 与 SHA256 清单', async () => {
   const fixture = makeFixture();
   const evidenceDir = mkdtempSync(path.join(os.tmpdir(), 'startnight-sandbox-evidence-'));

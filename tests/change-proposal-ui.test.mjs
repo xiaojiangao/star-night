@@ -267,7 +267,7 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
   assert.match(sandboxText, /沙箱验证：PASS/);
   assert.match(sandboxText, /静态检查：pass/);
   assert.match(sandboxText, /原项目完整性：未变化/);
-  assert.match(sandboxText, /不授权 Apply/);
+  assert.match(sandboxText, /Save 才会写项目文件/);
   assert.match(sandboxText, /INCOMPLETE \/ BLOCKED 不是成功/);
 
   await evaluate(`(() => {
@@ -287,4 +287,73 @@ test('变更提案 UI：生成、审阅、批准，且不写项目文件', async
     readFileSync(path.join(root, 'src', 'core', 'tool-gateway.js'), 'utf8'),
     targetBefore,
   );
+});
+
+test('变更提案 UI：Apply 只写工作副本，Save 才写项目文件', async (t) => {
+  if (!browser) {
+    t.skip(skipReason);
+    return;
+  }
+  const { evaluate } = browser;
+  const file = path.join(root, 'src', 'core', 'tool-gateway.js');
+  const before = readFileSync(file, 'utf8');
+
+  const dialogOpen = await evaluate(
+    'document.querySelector("#changeProposalDialog")?.open === true',
+  );
+  if (!dialogOpen) {
+    await waitFor(() => evaluate('!!document.querySelector("#changeProposalBtn")'), 10000);
+    await evaluate('document.querySelector("#changeProposalBtn").click()');
+  }
+  await waitFor(
+    () => evaluate('document.querySelector("#changeProposalDialog")?.open === true'),
+    10000,
+  );
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalSandboxBtn")'),
+    15000,
+  );
+  await evaluate('document.querySelector("#changeProposalSandboxBtn").click()');
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalDialog .sn-sandbox-result")'),
+    20000,
+  );
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalApplyBtn")'),
+    10000,
+  );
+  await evaluate('document.querySelector("#changeProposalApplyBtn").click()');
+  await waitFor(
+    () => evaluate('(document.querySelector("#changeProposalDialog .sn-sandbox-result")?.textContent || "").includes("Apply 状态")'),
+    20000,
+  );
+  assert.equal(readFileSync(file, 'utf8'), before);
+  assert.match(
+    await evaluate('document.querySelector("#changeProposalDialog .sn-sandbox-result").textContent'),
+    /尚未写入项目文件/,
+  );
+
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalSaveBtn")'),
+    10000,
+  );
+  await evaluate('document.querySelector("#changeProposalSaveBtn").click()');
+  await waitFor(
+    () => evaluate('(document.querySelector("#changeProposalDialog .sn-sandbox-result")?.textContent || "").includes("已保存到项目")'),
+    20000,
+  );
+  const after = readFileSync(file, 'utf8');
+  assert.notEqual(after, before);
+  assert.match(after, /candidate ui test marker/);
+
+  await waitFor(
+    () => evaluate('!!document.querySelector("#changeProposalRollbackBtn")'),
+    10000,
+  );
+  await evaluate('document.querySelector("#changeProposalRollbackBtn").click()');
+  await waitFor(
+    () => evaluate('(document.querySelector("#changeProposalDialog .sn-sandbox-result")?.textContent || "").includes("已回滚")'),
+    20000,
+  );
+  assert.equal(readFileSync(file, 'utf8'), before);
 });

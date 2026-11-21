@@ -245,6 +245,7 @@ function checkSyntax(filePath, content) {
  */
 export async function runBaselineTests(root, {
   tempRoot = os.tmpdir(),
+  timeoutMs = BASELINE_TIMEOUT_MS,
   removeCopy = (dir) => rmSync(dir, {
     recursive: true, force: true, maxRetries: 5, retryDelay: 50,
   }),
@@ -305,11 +306,14 @@ export async function runBaselineTests(root, {
     };
   }
 
+  const baselineEnv = { ...process.env, CI: '1' };
+  delete baselineEnv.NODE_TEST_CONTEXT;
+  if (process.versions?.electron) baselineEnv.ELECTRON_RUN_AS_NODE = '1';
   const result = spawnSync('npm', ['test'], {
     cwd: copyRoot,
-    env: { ...process.env, CI: '1' },
+    env: baselineEnv,
     encoding: 'utf8',
-    timeout: BASELINE_TIMEOUT_MS,
+    timeout: timeoutMs,
     maxBuffer: 10 * 1024 * 1024,
     shell: true,
   });
@@ -325,7 +329,7 @@ export async function runBaselineTests(root, {
   const details = [];
   let status = testStatus;
   if (timedOut) {
-    details.push(`基线测试在 ${BASELINE_TIMEOUT_MS}ms 内未完成`);
+    details.push(`基线测试在 ${timeoutMs}ms 内未完成`);
   } else if (result.error) {
     status = 'error';
     details.push(`基线测试执行失败：${result.error.message}`);

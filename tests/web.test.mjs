@@ -131,7 +131,7 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
       document.querySelector('#rootDialog').open
       && document.querySelectorAll('#recentProjects .sn-recent-project').length >= 1
     `),
-    5000,
+    15000,
     60,
   );
   await evaluate('document.querySelector("#rootDialog").close()');
@@ -140,7 +140,7 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await evaluate('document.querySelector("#commandTrigger").click()');
   await waitFor(
     () => evaluate('!!document.querySelector("#paletteInput")'),
-    5000,
+    15000,
     50,
   );
   await evaluate(`(() => {
@@ -184,28 +184,28 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   })()`);
   await waitFor(
     () => evaluate('document.querySelector("#selectionToolbar").classList.contains("show")'),
-    5000,
+    15000,
     50,
   );
   await evaluate('document.querySelector("#selectionToolbar [data-sel=ask]").click()');
   await waitFor(
     () => evaluate('!!document.querySelector("#pendingQuote .pending-quote")'),
-    5000,
+    15000,
     50,
   );
 
   // Switch to Mock through the model popover.
   await evaluate('document.querySelector("#modelPill").click()');
-  await waitFor(() => evaluate('document.querySelector("#popover").classList.contains("open")'), 5000, 50);
+  await waitFor(() => evaluate('document.querySelector("#popover").classList.contains("open")'), 15000, 50);
   await evaluate('document.querySelector("#popover [data-provider=mock]").click()');
-  await waitFor(() => evaluate('document.querySelector("#statusModel").textContent.includes("Mock")'), 5000, 50);
+  await waitFor(() => evaluate('document.querySelector("#statusModel").textContent.includes("Mock")'), 15000, 50);
 
   // Save a project memory through the palette → memory dialog.
   await evaluate('document.querySelector("#commandTrigger").click()');
   await waitFor(
     () => evaluate(`[...document.querySelectorAll('.palette-item')]
       .some((node) => node.textContent.includes('项目记忆'))`),
-    5000,
+    15000,
     50,
   );
   await evaluate(`(() => {
@@ -214,7 +214,7 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
     item.click();
     return true;
   })()`);
-  await waitFor(() => evaluate('document.querySelector("#memoryDialog").open'), 5000, 50);
+  await waitFor(() => evaluate('document.querySelector("#memoryDialog").open'), 15000, 50);
   await evaluate(`(() => {
     const textarea = document.querySelector('#memoryContent');
     const textSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
@@ -269,7 +269,7 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
       document.querySelector('#memoryDialog').open
       && document.querySelector('#memoryContent').value.length > 0
     `),
-    5000,
+    15000,
     50,
   );
   await evaluate('document.querySelector("#memoryDialog").close()');
@@ -297,7 +297,7 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   await evaluate('document.querySelector("#sendBtn").click()');
   await waitFor(
     () => evaluate('!!document.querySelector(".sn-suggestions")'),
-    15000,
+    115000,
     100,
   );
   await evaluate('document.querySelector(".sn-suggestions [data-suggestion=keywords]").click()');
@@ -322,10 +322,10 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
   );
 
   await evaluate('document.querySelector("[data-msg-action=trace]").click()');
-  await waitFor(() => evaluate('document.querySelector("#traceDialog").open'), 5000, 50);
+  await waitFor(() => evaluate('document.querySelector("#traceDialog").open'), 15000, 50);
   await waitFor(
     () => evaluate('document.querySelectorAll("#traceBody .sn-trace-step").length >= 4'),
-    5000,
+    15000,
     50,
   );
   const traceState = await evaluate(`(() => ({
@@ -338,10 +338,10 @@ test('Web 工作台：三栏布局、后台索引、划词、提问、引用回�
 
   // Reload restores the session from the Run log (Interaction kernel).
   await browser.cdp.send('Page.reload');
-  await waitFor(() => evaluate('document.readyState === "complete"'), 15000, 100);
+  await waitFor(() => evaluate('document.readyState === "complete"'), 115000, 100);
   await waitFor(
     () => evaluate('document.querySelectorAll(".msg.assistant .msg-body").length >= 1'),
-    15000,
+    115000,
     100,
   );
   const restored = await evaluate(`

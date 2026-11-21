@@ -91,6 +91,7 @@ function errorResult(code, message, extra = {}) {
     apply: { status: 'not_run', files: [], error: message },
     targetedTests: { status: 'not_run', cases: [], detail: '预检失败，未运行定向测试' },
     regressionTests: { status: 'not_run', suites: [], detail: '预检失败，未运行回归测试' },
+    fullSuite: { status: 'not_run', detail: '预检失败，未运行全量回归' },
     staticChecks: {
       status: 'not_run',
       source: 'sandbox_applied_copy',
@@ -216,7 +217,7 @@ function killProcessTree(child) {
   }
 }
 
-function runProcess(command, args, { cwd, env, timeoutMs }) {
+function runProcess(command, args, { cwd, env, timeoutMs, shell = false }) {
   return new Promise((resolve) => {
     const started = Date.now();
     let child;
@@ -226,6 +227,7 @@ function runProcess(command, args, { cwd, env, timeoutMs }) {
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        shell,
         detached: process.platform !== 'win32',
       });
     } catch (error) {
@@ -391,6 +393,78 @@ function checkAppliedFile(copyRoot, file, env) {
   };
 }
 
+function parseTestSummary(text) {
+  const source = String(text ?? '');
+  const pass = source.match(/(?:^|\n)(?:#|ℹ)\s*pass\s+(\d+)/i);
+  const fail = source.match(/(?:^|\n)(?:#|ℹ)\s*fail\s+(\d+)/i);
+  return {
+    passCount: pass ? Number(pass[1]) : null,
+    failCount: fail ? Number(fail[1]) : null,
+  };
+}
+
+function parseFailedTests(text) {
+  const names = new Set();
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const spec = line.match(/^\s*✖\s+(.+?)(?:\s+\(\d+(?:\.\d+)?ms\))?\s*$/);
+    if (spec) names.add(spec[1].trim());
+    const tap = line.match(/^not ok \d+ - (.+)$/);
+    if (tap) names.add(tap[1].trim());
+  }
+  return [...names];
+}
+
+const FULL_SUITE_UI_EXCLUDES = new Set([
+  'change-proposal-ui.test.mjs',
+  'int-f04-3-ui.test.mjs',
+  'kb-scale.test.mjs',
+  'm4-editor.test.mjs',
+  'prototype.test.mjs',
+  'react.test.mjs',
+  'web.test.mjs',
+]);
+
+function fullSuiteCommand(copyRoot) {
+  const testDir = path.join(copyRoot, 'tests');
+  const files = readdirSync(testDir)
+    .filter((name) => name.endsWith('.test.mjs') && !FULL_SUITE_UI_EXCLUDES.has(name))
+    .sort()
+    .map((name) => `tests/${name}`);
+  return {
+    command: process.execPath,
+    args: [
+      '--no-warnings',
+      '--test',
+      '--test-concurrency=1',
+      ...files,
+    ],
+    shell: false,
+    display: `node --test (non-UI full suite, ${files.length} files)`,
+    files,
+  };
+}
+
+async function runBaselineFullSuite(root, {
+  tempRoot,
+  env,
+  timeoutMs,
+  removeCopy,
+}) {
+  const baselineRoot = mkdtempSync(path.join(tempRoot, 'startnight-baseline-full-'));
+  try {
+    await copyProjectTree(root, baselineRoot);
+    const command = fullSuiteCommand(baselineRoot);
+    return await runProcess(command.command, command.args, {
+      cwd: baselineRoot,
+      env,
+      timeoutMs,
+      shell: command.shell,
+    });
+  } finally {
+    cleanupBaselineCopy(baselineRoot, removeCopy);
+  }
+}
+
 function testCommand(files, { tap = false } = {}) {
   return {
     command: process.execPath,
@@ -445,6 +519,7 @@ function buildReportMarkdown(result) {
     `- staticChecks: ${result.staticChecks?.status} (source: ${result.staticChecks?.source ?? 'n/a'}, historical: ${result.staticChecks?.historical ?? 'n/a'})`,
     `- targetedTests: ${result.targetedTests?.status}`,
     `- regressionTests: ${result.regressionTests?.status}`,
+    `- fullSuite: ${result.fullSuite?.status}`,
     `- originalUnchanged: ${result.originalIntegrity?.unchanged}`,
     `- copyCleanup: ${result.sandbox?.copyCleanup?.status}`,
     `- processTreeCleanup: ${result.sandbox?.processTreeCleanup?.status}`,
@@ -573,6 +648,8 @@ export class SandboxValidationService {
     regressionTestFiles = DEFAULT_REGRESSION_TEST_FILES,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     regressionTimeoutMs = timeoutMs,
+    fullSuite = false,
+    fullSuiteTimeoutMs = 300_000,
     removeCopy = (dir) => rmSync(dir, {
       recursive: true, force: true, maxRetries: 5, retryDelay: 50,
     }),
@@ -607,6 +684,7 @@ export class SandboxValidationService {
     };
     let targetedTests = { status: 'not_run', cases: [], detail: '未运行' };
     let regressionTests = { status: 'not_run', suites: [], detail: '未运行' };
+    let fullSuiteResult = { status: 'not_run', detail: '未请求全量回归' };
     let copyCleanup = { status: 'not_applicable', detail: '未创建临时副本' };
     const processTreeEntries = [];
     const logs = [];
@@ -718,12 +796,84 @@ export class SandboxValidationService {
         throw new SandboxValidationError('STATIC_CHECK_FAILED', staticDetail);
       }
 
-      const targeted = testCommand(targetedTestFiles, { tap: true });
-      const targetedRun = await runProcess(targeted.command, targeted.args, {
-        cwd: copyRoot,
-        env: childEnv,
-        timeoutMs,
-      });
+      if (fullSuite) {
+        const full = fullSuiteCommand(copyRoot);
+        const run = await runProcess(full.command, full.args, {
+          cwd: copyRoot,
+          env: childEnv,
+          timeoutMs: fullSuiteTimeoutMs,
+          shell: full.shell,
+        });
+        const summary = parseTestSummary(`${run.stdout}\n${run.stderr}`);
+        const failedTests = parseFailedTests(`${run.stdout}\n${run.stderr}`);
+        const passed = run.status === 'pass'
+          && (summary.passCount === null || summary.passCount > 0)
+          && (summary.failCount === null || summary.failCount === 0);
+        fullSuiteResult = {
+          status: passed ? 'pass' : 'fail',
+          exitCode: run.exitCode,
+          durationMs: run.durationMs,
+          timedOut: run.timedOut,
+          passCount: summary.passCount,
+          failCount: summary.failCount,
+          command: full.display,
+          failedTests,
+          detail: run.timedOut
+            ? '全量回归超时'
+            : passed
+              ? `全量回归通过（${summary.passCount ?? '?'} 项）`
+              : `全量回归失败（pass ${summary.passCount ?? '?'} / fail ${summary.failCount ?? '?'}）`,
+        };
+        logs.push(logEntry('full-suite', run));
+        processTreeEntries.push(run.processTreeCleanup);
+        targetedTests = { status: 'not_run', cases: [], detail: '全量回归模式' };
+        regressionTests = { status: 'not_run', suites: [], detail: '全量回归模式' };
+        if (!passed) {
+          const baseline = await runBaselineFullSuite(this.root, {
+            tempRoot,
+            env: childEnv,
+            timeoutMs: fullSuiteTimeoutMs,
+            removeCopy,
+          });
+          const baselineFailed = parseFailedTests(
+            `${baseline.stdout ?? ''}\n${baseline.stderr ?? ''}`,
+          );
+          logs.push({
+            name: 'full-suite-baseline',
+            content: `status: ${baseline.status}\n`
+              + `${baseline.stdout ?? ''}\n${baseline.stderr ?? ''}`,
+            truncated: false,
+          });
+          processTreeEntries.push(baseline.processTreeCleanup);
+          const newFailures = failedTests.filter(
+            (name) => !baselineFailed.includes(name),
+          );
+          const canCompare = baseline.status === 'pass'
+            || (baseline.status === 'fail' && baselineFailed.length > 0);
+          if (!canCompare || failedTests.length === 0 || newFailures.length > 0) {
+            fullSuiteResult.baselineStatus = baseline.status;
+            fullSuiteResult.baselineFailures = baselineFailed;
+            fullSuiteResult.newFailures = newFailures;
+            const detail = newFailures.length
+              ? `候选新增全量回归失败：${newFailures.join('；')}`
+              : '全量回归失败且无法与基线区分。';
+            fullSuiteResult.detail = detail;
+            throw new SandboxValidationError('FULL_SUITE_FAILED', detail);
+          }
+          fullSuiteResult.status = 'pass';
+          fullSuiteResult.baselineStatus = baseline.status;
+          fullSuiteResult.baselineFailures = baselineFailed;
+          fullSuiteResult.newFailures = [];
+          fullSuiteResult.environmental = true;
+          fullSuiteResult.detail = `候选未新增失败；基线已有 ${baselineFailed.length} 项失败`;
+        }
+      } else {
+        const targeted = testCommand(targetedTestFiles, { tap: true });
+        const targetedRun = await runProcess(targeted.command, targeted.args, {
+          cwd: copyRoot,
+          env: childEnv,
+          timeoutMs,
+        });
       const cases = dropFileWrapperCases(
         parseTapCases(targetedRun.stdout),
         targetedTestFiles[0] ?? '',
@@ -782,6 +932,7 @@ export class SandboxValidationService {
           detail: `${suites.filter((suite) => suite.status === 'pass').length}/${suites.length} 套件通过`,
         };
       }
+      }
     } catch (error) {
       failure = error instanceof SandboxValidationError
         ? { code: error.code, message: error.message }
@@ -804,6 +955,18 @@ export class SandboxValidationService {
     let status;
     if (failure) {
       status = blockedCodes.has(failure.code) ? 'BLOCKED' : 'FAIL';
+    } else if (fullSuite) {
+      if (fullSuiteResult.status !== 'pass') {
+        status = 'FAIL';
+      } else if (integrity.changedFiles.length > 0 || integrity.projectUnchanged === false) {
+        status = 'FAIL';
+      } else if (copyCleanup.status === 'fail' || processTreeCleanup.status === 'fail') {
+        status = 'FAIL';
+      } else if (!integrity.snapshotComplete || staticChecks.status !== 'pass') {
+        status = 'INCOMPLETE';
+      } else {
+        status = 'PASS';
+      }
     } else if (targetedTests.status !== 'pass' || regressionTests.status === 'fail') {
       status = 'FAIL';
     } else if (integrity.changedFiles.length > 0 || integrity.projectUnchanged === false) {
@@ -835,6 +998,7 @@ export class SandboxValidationService {
       staticChecks,
       targetedTests,
       regressionTests,
+      fullSuite: fullSuiteResult,
       originalIntegrity: {
         beforeHash,
         afterHash,

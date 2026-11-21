@@ -18,7 +18,10 @@ import {
 import { closeProject, openProject } from '../src/core/db.js';
 import { createDefaultRouter } from '../src/core/model-router.js';
 import { createServer } from '../src/server.js';
-import { textHash } from '../src/core/search-replace-diff.js';
+import {
+  buildUnifiedDiffFromContents,
+  textHash,
+} from '../src/core/search-replace-diff.js';
 
 const roots = [];
 
@@ -50,6 +53,51 @@ function makeProject({ content = 'export const value = 1;\n' } = {}) {
   );
   closeProject(project);
   return { root, projectId: project.projectId, proposalId };
+}
+
+function insertCandidate({ root, proposalId, before, after }) {
+  const project = openProject(root);
+  try {
+    const candidateId = 'candidate-http-test';
+    const diff = buildUnifiedDiffFromContents('src/tool.js', before, after);
+    project.db.prepare(`
+      INSERT INTO change_proposal_candidates
+        (id, proposal_id, project_id, version, status, source, candidate_json, created_at)
+      VALUES (?, ?, ?, 1, 'validated', 'model:test', ?, ?)
+    `).run(
+      candidateId,
+      proposalId,
+      project.projectId,
+      JSON.stringify({
+        schemaVersion: 1,
+        proposalId,
+        status: 'validated',
+        source: 'model:test',
+        generationProtocol: 'search-replace',
+        scope: { allowedFiles: ['src/tool.js'], changedFiles: ['src/tool.js'], violations: [] },
+        files: [{
+          path: 'src/tool.js',
+          before,
+          after,
+          diff,
+          stats: { added: 1, removed: 1 },
+          checks: { format: 'pass', syntax: { status: 'pass', detail: 'test' } },
+        }],
+        checks: {
+          candidateDiff: { status: 'pass', reasons: [] },
+          static: { status: 'pass', files: [] },
+          baselineTest: { status: 'not_run', execution: 'none', detail: 'test' },
+          behavior: { status: 'not_run', detail: 'test' },
+          projectWrite: { status: 'none', detail: 'test' },
+        },
+        impact: { basis: 'current_code', status: 'not_computed', reason: 'test' },
+      }),
+      Date.now(),
+    );
+    return candidateId;
+  } finally {
+    closeProject(project);
+  }
 }
 
 function listen(server) {
@@ -295,6 +343,132 @@ test('沙箱 HTTP 路由：返回逐项结果，不返回原始日志正文', as
     assert.equal(data.result.logFiles[0].name, 'targeted');
     assert.equal(data.result.logFiles[0].tail, 'full log body');
     assert.equal(data.result.logs, undefined);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('候选 Apply HTTP：先写工作副本，Save 后再写项目文件', async () => {
+  const { root, proposalId } = makeProject();
+  const before = 'export const value = 1;\n';
+  const after = 'export const value = 2;\n';
+  const candidateId = insertCandidate({ root, proposalId, before, after });
+  const server = createServer({
+    providerServices: { providerConfig: {}, modelRouter: {} },
+    sandboxValidationFactory: () => ({
+      async validate(id) {
+        return { status: 'PASS', candidateId: id };
+      },
+    }),
+  });
+  const port = await listen(server);
+  try {
+    const applied = await post(port, '/api/change-proposals/apply', {
+      root,
+      candidateId,
+    });
+    assert.equal(applied.status, 200);
+    assert.equal(applied.data.transaction.status, 'verified');
+    assert.equal(readFileSync(path.join(root, 'src/tool.js'), 'utf8'), before);
+
+    const saved = await post(port, '/api/change-proposals/save', {
+      root,
+      transactionId: applied.data.transactionId,
+    });
+    assert.equal(saved.status, 200);
+    assert.ok(saved.data.version.id);
+    assert.equal(readFileSync(path.join(root, 'src/tool.js'), 'utf8'), after);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('候选 Save HTTP：全量回归不通过时拒绝保存', async () => {
+  const { root, proposalId } = makeProject();
+  const before = 'export const value = 1;\n';
+  const after = 'export const value = 2;\n';
+  const candidateId = insertCandidate({ root, proposalId, before, after });
+  const server = createServer({
+    providerServices: { providerConfig: {}, modelRouter: {} },
+    sandboxValidationFactory: () => ({
+      async validate(id, options = {}) {
+        if (options.fullSuite) {
+          return {
+            status: 'FAIL',
+            candidateId: id,
+            fullSuite: { status: 'fail', passCount: 1, failCount: 1 },
+            targetedTests: { status: 'not_run' },
+            regressionTests: { status: 'not_run' },
+          };
+        }
+        return { status: 'PASS', candidateId: id };
+      },
+    }),
+  });
+  const port = await listen(server);
+  try {
+    const applied = await post(port, '/api/change-proposals/apply', { root, candidateId });
+    assert.equal(applied.status, 200);
+    const saved = await post(port, '/api/change-proposals/save', {
+      root,
+      transactionId: applied.data.transactionId,
+    });
+    assert.equal(saved.status, 409);
+    assert.equal(saved.data.code, 'FULL_SUITE_NOT_PASSED');
+    assert.equal(readFileSync(path.join(root, 'src/tool.js'), 'utf8'), before);
+
+    const genericApproval = await post(
+      port,
+      '/api/documents/edit-transactions/save-approval',
+      { root, transactionId: applied.data.transactionId },
+    );
+    assert.equal(genericApproval.status, 409);
+    const genericSave = await post(
+      port,
+      '/api/documents/edit-transactions/save',
+      {
+        root,
+        transactionId: applied.data.transactionId,
+        approvalId: 'fake',
+        approvalToken: 'fake',
+      },
+    );
+    assert.equal(genericSave.status, 409);
+    assert.equal(readFileSync(path.join(root, 'src/tool.js'), 'utf8'), before);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('候选 Apply HTTP：客户端提交的 sandbox PASS 被忽略', async () => {
+  const { root, proposalId } = makeProject();
+  const candidateId = insertCandidate({
+    root,
+    proposalId,
+    before: 'export const value = 1;\n',
+    after: 'export const value = 2;\n',
+  });
+  const server = createServer({
+    providerServices: { providerConfig: {}, modelRouter: {} },
+    sandboxValidationFactory: () => ({
+      async validate(id) {
+        return { status: 'INCOMPLETE', candidateId: id };
+      },
+    }),
+  });
+  const port = await listen(server);
+  try {
+    const applied = await post(port, '/api/change-proposals/apply', {
+      root,
+      candidateId,
+      sandboxResult: { status: 'PASS', candidateId },
+    });
+    assert.equal(applied.status, 409);
+    assert.equal(applied.data.code, 'SANDBOX_NOT_PASSED');
+    const project = openProject(root);
+    const count = project.db.prepare('SELECT COUNT(*) AS c FROM edit_transactions').get().c;
+    closeProject(project);
+    assert.equal(count, 0);
   } finally {
     await closeServer(server);
   }
