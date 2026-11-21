@@ -76,6 +76,7 @@ import {
   recordProjectOpen,
   removeRecentProject,
 } from './core/project-history.js';
+import { parseDocx } from './core/docx.js';
 import { parseXlsx } from './core/xlsx.js';
 import {
   LAN_ALLOWED_PREFIXES,
@@ -4138,6 +4139,24 @@ async function handleFile(url, res) {
       throw toolErrorToHttp(err);
     }
 
+    if (relPath.toLowerCase().endsWith('.docx')) {
+      try {
+        const parsed = parseDocx(document.buffer);
+        return sendJson(res, 200, {
+          file: relPath,
+          type: 'docx',
+          size: document.size,
+          mtime: document.mtime,
+          hash: hashBuffer(document.buffer),
+          status: parsed.status,
+          blocks: parsed.blocks,
+          warnings: parsed.warnings,
+          meta: parsed.meta,
+        });
+      } catch (err) {
+        throw new HttpError(400, `DOCX 解析失败：${err.message}`);
+      }
+    }
     if (relPath.toLowerCase().endsWith('.xlsx')) {
       try {
         const parsed = parseXlsx(document.buffer);

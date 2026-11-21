@@ -22,6 +22,7 @@ function rowToEvidence(row, query, evidenceId) {
     page: row.page,
     startLine: row.start_line,
     endLine: row.end_line,
+    anchor: row.anchor,
   });
   return {
     evidenceId,
@@ -34,6 +35,9 @@ function rowToEvidence(row, query, evidenceId) {
     startLine: row.start_line,
     endLine: row.end_line,
     page: row.page,
+    anchor: row.anchor ?? null,
+    blockKind: row.block_kind ?? null,
+    headingPath: row.heading_path ?? null,
     locator,
     quote: snippetFor(row.content, query),
     content: row.content,
@@ -338,6 +342,7 @@ function evidenceFromChunk(chunk, sourceItem, query, method) {
   const locator = locatorFor({
     startLine: chunk.start_line,
     endLine: chunk.end_line,
+    anchor: chunk.anchor,
   });
   return {
     evidenceId: null,
@@ -350,6 +355,9 @@ function evidenceFromChunk(chunk, sourceItem, query, method) {
     startLine: chunk.start_line,
     endLine: chunk.end_line,
     page: chunk.page,
+    anchor: chunk.anchor ?? null,
+    blockKind: chunk.block_kind ?? null,
+    headingPath: chunk.heading_path ?? null,
     locator,
     quote: snippetFor(chunk.content, query),
     content: chunk.content,
@@ -520,6 +528,9 @@ export function search(db, {
       c.start_line    AS start_line,
       c.end_line      AS end_line,
       c.page          AS page,
+      c.anchor        AS anchor,
+      c.block_kind    AS block_kind,
+      c.heading_path  AS heading_path,
       c.content       AS content,
       f.id            AS file_id,
       COALESCE(f.display_path, f.rel_path) AS rel_path,
@@ -688,6 +699,7 @@ export async function searchAsync(db, {
     SELECT
       c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
       c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
+      c.anchor AS anchor, c.block_kind AS block_kind, c.heading_path AS heading_path,
       c.content AS content, f.id AS file_id,
       COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
       f.collection_id AS collection_id, col.name AS collection_name,
@@ -717,6 +729,7 @@ export async function searchAsync(db, {
     SELECT
       c.id AS chunk_id, c.kind AS kind, c.heading AS heading,
       c.start_line AS start_line, c.end_line AS end_line, c.page AS page,
+      c.anchor AS anchor, c.block_kind AS block_kind, c.heading_path AS heading_path,
       c.content AS content, f.id AS file_id,
       COALESCE(f.display_path, f.rel_path) AS rel_path, f.ext AS ext,
       f.collection_id AS collection_id, col.name AS collection_name,

@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { createServer } from '../src/server.js';
+import { makeDocx, paragraph } from './helpers/docx-fixture.mjs';
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -93,7 +94,10 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
   writeFileSync(path.join(root, 'test.json'), '{"marker":"JSON-MARKER"}\n');
   writePdf(path.join(root, 'test.pdf'), 'PDF-MARKER-9C1D');
   writeFileSync(path.join(root, 'test.doc'), 'DOC-MARKER\n');
-  writeFileSync(path.join(root, 'test.docx'), 'DOCX-MARKER\n');
+  writeFileSync(
+    path.join(root, 'test.docx'),
+    makeDocx(paragraph('DOCX-MARKER')),
+  );
   writeFileSync(path.join(root, 'notes.xyz'), 'XYZ-MARKER\n');
 
   const server = createServer({ watch: false });
@@ -138,7 +142,7 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
 
     const count = await ask(base, root, '项目一共有多少文件？');
     assert.match(count.answer, /10 个文件/);
-    assert.match(count.answer, /未索引或不支持 3 个/);
+    assert.match(count.answer, /未索引或不支持 2 个/);
 
     const metadata = await ask(base, root, 't.md 是否已经索引？');
     assert.equal(metadata.intent, 'file-metadata');

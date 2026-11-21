@@ -203,7 +203,8 @@ export function extractPhrases(input) {
   return [...phrases].filter((phrase) => Array.from(phrase).length >= 2).slice(0, 48);
 }
 
-export function locatorFor({ page, startLine, endLine }) {
+export function locatorFor({ page, startLine, endLine, anchor }) {
+  if (anchor) return String(anchor);
   if (page != null) return `p${page}`;
   if (startLine != null && endLine != null && endLine > startLine) {
     return `${startLine}-${endLine}`;

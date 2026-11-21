@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS chunks (
   start_line INTEGER,
   end_line   INTEGER,
   page       INTEGER,
+  anchor     TEXT,
+  block_kind TEXT,
+  heading_path TEXT,
   content    TEXT NOT NULL,
   token_count INTEGER
 );
@@ -1547,6 +1550,15 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_memory_sources_run
           ON memory_sources(source_run_id);
       `);
+    },
+  },
+  {
+    // D1-1: DOCX blocks need stable anchors independent of line/page numbers.
+    version: 55,
+    up(db) {
+      ensureColumn(db, 'chunks', 'anchor', 'TEXT');
+      ensureColumn(db, 'chunks', 'block_kind', 'TEXT');
+      ensureColumn(db, 'chunks', 'heading_path', 'TEXT');
     },
   },
 ];

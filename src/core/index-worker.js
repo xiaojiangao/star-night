@@ -71,7 +71,7 @@ for (let index = 0; index < files.length; index += 1) {
 
   let hash = null;
   try {
-    const read = readAndHashFile(file, { allowBinary: category === 'pdf' });
+    const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx'].includes(category) });
     hash = read.hash;
     if (existing && existing.hash === hash && existing.index_status === 'ready') {
       stats.skipped += 1;

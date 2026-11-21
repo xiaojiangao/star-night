@@ -8,6 +8,7 @@ import {
 import path from 'node:path';
 
 import { deleteCodeRelations, extractCodeRelations, writeCodeRelations } from './code-relations.js';
+import { parseDocx } from './docx.js';
 import {
   EMBEDDING_DIM,
   EMBEDDING_MODEL,
@@ -30,6 +31,7 @@ const CODE_EXT = new Set([
 ]);
 const TABLE_EXT = new Set(['.csv', '.tsv']);
 const PDF_EXT = new Set(['.pdf']);
+const DOCX_EXT = new Set(['.docx']);
 
 const IGNORE_DIRS = new Set([
   '.git', '.hg', '.svn', '.startnight',
@@ -50,6 +52,7 @@ export function classifyExt(ext) {
   if (CODE_EXT.has(lower)) return 'code';
   if (TABLE_EXT.has(lower)) return 'table';
   if (PDF_EXT.has(lower)) return 'pdf';
+  if (DOCX_EXT.has(lower)) return 'docx';
   return null;
 }
 
@@ -148,6 +151,14 @@ export function extractPdfPages(absPath) {
 }
 
 export function parseContent({ absPath, category, buffer }) {
+  if (category === 'docx') {
+    const parsed = parseDocx(buffer);
+    if (parsed.status === 'unsupported') {
+      throw new Error(`DOCX 没有可索引正文：${parsed.warnings.join('；') || 'empty'}`);
+    }
+    return parsed.chunks;
+  }
+
   if (category === 'pdf') {
     const pages = extractPdfPages(absPath);
     const chunks = [];
@@ -248,8 +259,9 @@ function upsertFile(db, projectId, file, { hash, status, error = null, existing 
 function insertChunks(db, fileId, chunks) {
   const insertChunk = db.prepare(`
     INSERT INTO chunks
-      (id, file_id, ordinal, kind, heading, start_line, end_line, page, content, token_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, file_id, ordinal, kind, heading, start_line, end_line, page,
+       anchor, block_kind, heading_path, content, token_count)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertFts = db.prepare(
     'INSERT INTO chunks_fts (rowid, chunk_id, tokens) VALUES (?, ?, ?)',
@@ -271,6 +283,9 @@ function insertChunks(db, fileId, chunks) {
       chunk.startLine ?? null,
       chunk.endLine ?? null,
       chunk.page ?? null,
+      chunk.anchor ?? null,
+      chunk.blockKind ?? null,
+      chunk.headingPath ?? null,
       chunk.content,
       tokens.length,
     );
@@ -326,7 +341,7 @@ export function ensureChunkVectors(db, projectId) {
 }
 
 export function maxBytesFor(category) {
-  return category === 'pdf' ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
+  return ['pdf', 'docx'].includes(category) ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
 }
 
 /**
@@ -522,7 +537,7 @@ export function indexProject({
 
     let hash = null;
     try {
-      const read = readAndHashFile(file, { allowBinary: category === 'pdf' });
+      const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx'].includes(category) });
       hash = read.hash;
       if (existing && existing.hash === hash && existing.index_status === 'ready') {
         stats.skipped++;
