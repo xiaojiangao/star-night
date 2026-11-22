@@ -73,7 +73,9 @@ import { classifyQuestion } from './core/intent-router.js';
 import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
 import { canonicalPlanHash, createTaskPlan } from './core/task-planner.js';
 import { executeTaskPlan, TaskExecutionError } from './core/task-executor.js';
+import { buildContinuationPreview, continueTaskPlan } from './core/task-continuation.js';
 import { polishTaskReport } from './core/task-report-model.js';
+import { TaskStateError, persistPolishedReport } from './core/task-state.js';
 import {
   loadProjectHistory,
   recordProjectOpen,
@@ -2904,6 +2906,65 @@ async function handleTaskExecute(req, res) {
   }
 }
 
+async function handleTaskContinuationPreview(req, res) {
+  const body = await readJson(req);
+  if (!body.root) throw new HttpError(400, '任务延续预览需要项目 root。');
+  const root = resolveRoot(body.root);
+  const project = projects.acquire(root);
+  try {
+    const preview = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: String(body.taskId || ''),
+      previousRunId: body.previousRunId ? String(body.previousRunId) : null,
+      includeBlocked: body.includeBlocked === true,
+    });
+    return sendJson(res, 200, { root, ...preview });
+  } catch (err) {
+    if (err instanceof TaskExecutionError) throw new HttpError(err.status, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleTaskContinuationContinue(req, res) {
+  const body = await readJson(req);
+  if (!body.root) throw new HttpError(400, '任务延续需要项目 root。');
+  const root = resolveRoot(body.root);
+  const project = projects.acquire(root);
+  try {
+    const gateway = createToolGateway({
+      db: project.db, projectId: project.projectId, root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db, projectId: project.projectId, root, gateway,
+    });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db, projectId: project.projectId, root,
+    });
+    const result = await continueTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      taskId: String(body.taskId || ''),
+      previousRunId: String(body.previousRunId || ''),
+      continuationHash: String(body.continuationHash || ''),
+      confirmed: body.confirmed === true,
+      includeBlocked: body.includeBlocked === true,
+      knowledge,
+      fileDiscovery,
+      question: body.question ? String(body.question) : null,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof TaskExecutionError) throw new HttpError(err.status, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function isTaskReportShape(report) {
   return Boolean(
     report
@@ -2930,6 +2991,36 @@ async function handleTaskReportPolish(req, res, context) {
     throw new HttpError(400, '缺少可润色的结构化报告。');
   }
   const report = body.report;
+  const persistenceRequested = Boolean(body.root || body.runId);
+  let persistence = null;
+  if (persistenceRequested) {
+    if (!body.root || !body.runId) {
+      throw new HttpError(400, '持久化润色结果需要同时提供 root 和 runId。');
+    }
+    const root = resolveRoot(body.root);
+    const runId = String(body.runId);
+    const project = projects.acquire(root);
+    try {
+      const trace = getTrace(project.db, runId);
+      if (!trace || trace.run.model !== 'task-executor') {
+        throw new HttpError(404, '找不到对应的任务执行 Run。');
+      }
+      const base = trace.steps.find((step) => step.kind === 'task_deliverable')?.checkpoint;
+      if (!base?.taskId || !base?.planHash) {
+        throw new HttpError(409, '旧任务缺少完整报告状态，润色结果不可持久化。');
+      }
+      if (report.taskId !== base.taskId) {
+        throw new HttpError(400, '润色报告不属于该任务。');
+      }
+      if (report.planHash && report.planHash !== base.planHash) {
+        throw new HttpError(409, '润色报告的计划版本不一致。');
+      }
+      persistence = { root, runId };
+    } finally {
+      projects.release(project);
+    }
+  }
+
   let route;
   try {
     route = routeFor(body, context);
@@ -2951,6 +3042,33 @@ async function handleTaskReportPolish(req, res, context) {
       provider: created.client,
       model: created.model,
     });
+    if (persistence && result.status === 'polished') {
+      const project = projects.acquire(persistence.root);
+      try {
+        persistPolishedReport({
+          db: project.db,
+          runId: persistence.runId,
+          report: result.report,
+          model: created.model,
+          profileId: route.profileId ?? null,
+        });
+      } catch (err) {
+        if (err instanceof TaskStateError) {
+          return sendJson(res, 200, {
+            status: 'fallback',
+            report,
+            error: `润色结果无法持久化：${err.message}`,
+            usage: result.usage ?? null,
+            model: created.model,
+            provider: route.provider,
+            profileId: route.profileId ?? null,
+          });
+        }
+        throw err;
+      } finally {
+        projects.release(project);
+      }
+    }
     return sendJson(res, 200, publicPolishResult(result, {
       model: created.model,
       provider: route.provider,
@@ -4713,6 +4831,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/task-execute') {
     return handleTaskExecute(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/task-continuation/preview') {
+    return handleTaskContinuationPreview(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/task-continuation/continue') {
+    return handleTaskContinuationContinue(req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/task-report/polish') {
     return handleTaskReportPolish(req, res, context);

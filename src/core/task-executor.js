@@ -1,7 +1,13 @@
 import { canonicalPlanHash, validateTaskPlan } from './task-planner.js';
 import { evidenceSourceKind } from './cross-file-planner.js';
-import { addStep, createRun, finishRun } from './trace.js';
+import { withTransaction } from './outbox.js';
+import { addCitation, addStep, createRun, finishRun } from './trace.js';
 import { buildTaskReport } from './task-report.js';
+import {
+  TaskStateError,
+  buildTaskReportState,
+  serializeTaskState,
+} from './task-state.js';
 
 const READ_ONLY_TOOLS = new Set(['file.discover', 'file.read', 'search', 'verify']);
 
@@ -62,7 +68,7 @@ function discoveryFiles(fileDiscovery, requiredSources) {
   };
 }
 
-async function executeStep({
+export async function executeStep({
   step,
   index,
   runId,
@@ -240,23 +246,41 @@ export async function executeTaskPlan({
     throw new TaskExecutionError('PLAN_CHANGED_RECONFIRM', '计划已变化，请重新确认。', 409);
   }
 
+  const taskId = plan.planId;
+  let planCheckpoint;
+  try {
+    planCheckpoint = serializeTaskState({
+      taskId,
+      planHash: actualHash,
+      plan,
+      previousRunId: null,
+    }, { label: 'TaskPlan 持久化状态' });
+  } catch (error) {
+    if (error instanceof TaskStateError) {
+      throw new TaskExecutionError(error.code, error.message, 413);
+    }
+    throw error;
+  }
+
   const runId = createRun(db, {
     projectId,
     question: question || plan.goal,
     model: 'task-executor',
-    verifySpec: { kind: 'task-plan', planHash },
+    verifySpec: { kind: 'task-plan', taskId, planHash: actualHash },
   });
   addStep(db, {
     runId,
     ordinal: 0,
     kind: 'task_plan_confirmed',
-    input: { planId: plan.planId, planHash },
+    input: { taskId, planId: plan.planId, planHash: actualHash },
     output: {
+      taskId,
       goal: plan.goal,
       deliverable: plan.deliverable,
       steps: plan.steps.map((step) => ({ id: step.id, title: step.title, kind: step.kind })),
       readOnly: true,
     },
+    checkpointText: planCheckpoint.text,
   });
 
   const evidence = [];
@@ -281,91 +305,190 @@ export async function executeTaskPlan({
   }
 
   const missingSources = [...new Set(steps.flatMap((step) => step.missingSources || []))];
-  const report = buildTaskReport({ plan, evidence, missingSources });
-  const deliverablePlan = plan.steps.find((step) => step.kind === 'deliverable');
-  if (deliverablePlan) {
-    const deliverableStatus = report.completeness.status === 'complete' ? 'completed' : 'partial';
-    const ordinal = plan.steps.length * 2;
-    addStep(db, {
-      runId,
-      ordinal,
-      kind: 'task_step_started',
-      input: { stepId: deliverablePlan.id, title: deliverablePlan.title, kind: 'deliverable' },
-      output: { status: 'running' },
-    });
-    const deliverableOutput = {
-      status: deliverableStatus,
-      stepId: deliverablePlan.id,
-      title: deliverablePlan.title,
-      report,
-      evidenceIds: report.citations.map((citation) => citation.evidenceId),
-      missingSources: report.missingEvidence.map((item) => item.topic),
-      completionCheck: {
-        passed: report.completeness.status === 'complete',
-        reason: report.completeness.reason,
-      },
-    };
-    addStep(db, {
-      runId,
-      ordinal: ordinal + 1,
-      kind: 'task_deliverable',
-      input: { stepId: deliverablePlan.id },
-      output: deliverableOutput,
-    });
-    steps.push(deliverableOutput);
-  }
-
-  const evidenceSteps = steps.filter((step) => step.stepId !== deliverablePlan?.id);
-  const allBlocked = evidenceSteps.every((step) => step.status === 'blocked');
-  const status = allBlocked
-    ? 'failed'
-    : (report.status === 'completed' && steps.every((step) => step.status === 'completed')
-      ? 'completed'
-      : 'partial');
-  const summary = {
-    status,
-    planId: plan.planId,
-    planHash,
-    report,
-    deliverable: {
-      status: report.completeness.status === 'complete' ? 'completed' : 'partial',
-      completeness: report.completeness,
-    },
+  return persistTaskCompletion({
+    db,
+    taskId,
+    plan,
+    planHash: actualHash,
+    runId,
     steps,
     evidence,
     missingSources,
-    readFiles: [...new Set(steps.flatMap((step) => (step.readFiles || []).map((file) => file.file)))],
-  };
-  addStep(db, {
-    runId,
-    ordinal: plan.steps.length * 2 + 2,
-    kind: 'task_execution_summary',
-    input: { planId: plan.planId },
-    output: summary,
   });
-  finishRun(db, {
-    runId,
+}
+
+/**
+ * Persist the report, evidence, citations and terminal Run state for a task
+ * execution. Shared by initial execution and continuation.
+ */
+export function persistTaskCompletion({
+  db,
+  taskId,
+  plan,
+  planHash,
+  runId,
+  steps,
+  evidence,
+  missingSources = [],
+}) {
+  const report = buildTaskReport({ plan, evidence, missingSources });
+  let reportState;
+  let reportCheckpoint;
+  try {
+    reportState = buildTaskReportState({
+      taskId,
+      planHash,
+      runId,
+      report,
+      evidence,
+    });
+    reportCheckpoint = serializeTaskState(reportState, { label: '任务报告持久化状态' });
+  } catch (error) {
+    if (error instanceof TaskStateError) {
+      finishRun(db, {
+        runId,
+        status: 'failed',
+        answer: null,
+        verification: { status: 'failed', reasons: [error.message] },
+      });
+      throw new TaskExecutionError(error.code, error.message, 413);
+    }
+    throw error;
+  }
+
+  const persistedReport = reportState.report;
+  const allSteps = [...steps];
+  const deliverablePlan = plan.steps.find((step) => step.kind === 'deliverable');
+  const deliverableStatus = persistedReport.completeness.status === 'complete' ? 'completed' : 'partial';
+  const evidenceById = new Map(evidence.map((item) => [item.evidenceId, item]));
+  const deliverableOutput = deliverablePlan ? {
+    status: deliverableStatus,
+    stepId: deliverablePlan.id,
+    title: deliverablePlan.title,
+    reportRunId: runId,
+    planHash,
+    reportStatus: persistedReport.status,
+    completeness: persistedReport.completeness,
+    evidenceIds: persistedReport.citations.map((citation) => citation.evidenceId),
+    missingSources: persistedReport.missingEvidence.map((item) => item.topic),
+    completionCheck: {
+      passed: persistedReport.completeness.status === 'complete',
+      reason: persistedReport.completeness.reason,
+    },
+  } : null;
+
+  if (deliverablePlan) allSteps.push(deliverableOutput);
+  const evidenceSteps = allSteps.filter((step) => step.stepId !== deliverablePlan?.id);
+  const allBlocked = evidenceSteps.every((step) => step.status === 'blocked');
+  const status = allBlocked
+    ? 'failed'
+    : (persistedReport.status === 'completed' && allSteps.every((step) => step.status === 'completed')
+      ? 'completed'
+      : 'partial');
+  const readFiles = [...new Set(allSteps.flatMap((step) => (step.readFiles || []).map((file) => file.file)))];
+  const summary = {
     status,
-    answer: null,
-    verification: {
-      status: status === 'completed' ? 'verified' : 'partial',
-      reasons: [status === 'completed'
-        ? '只读任务步骤与结构化报告完成。'
-        : '部分步骤未完成或报告不完整。'],
-      dimensions: {
-        taskPlanCoverage: {
-          status: status === 'completed' ? 'complete' : 'partial',
-          reason: '按 TaskPlan 步骤执行。',
-        },
-        deliverableCompleteness: report.completeness,
-        sourceCompleteness: {
-          status: report.missingEvidence.length ? 'partial' : 'complete',
-          files: [...new Set(report.missingEvidence.flatMap((item) => item.sources || []))],
-          warnings: report.missingEvidence.map((item) => item.topic),
-          reason: report.missingEvidence.length ? '报告包含缺失证据。' : '未发现缺失来源。',
-        },
+    taskId,
+    planId: plan.planId,
+    planHash,
+    report: persistedReport,
+    deliverable: {
+      status: persistedReport.completeness.status === 'complete' ? 'completed' : 'partial',
+      completeness: persistedReport.completeness,
+    },
+    steps: allSteps,
+    evidence,
+    missingSources,
+    readFiles,
+  };
+  const traceSummary = {
+    status,
+    taskId,
+    planId: plan.planId,
+    planHash,
+    runId,
+    steps: allSteps.map((step) => ({
+      stepId: step.stepId,
+      title: step.title,
+      status: step.status,
+      evidenceIds: step.evidenceIds ?? [],
+      missingSources: step.missingSources ?? [],
+    })),
+    report: {
+      status: persistedReport.status,
+      completeness: persistedReport.completeness.status,
+      citations: persistedReport.citations.length,
+      evidenceIds: persistedReport.evidenceIds,
+    },
+    counts: {
+      evidence: evidence.length,
+      citations: persistedReport.citations.length,
+      steps: allSteps.length,
+    },
+    missingSources,
+    readFiles,
+  };
+  const verification = {
+    status: status === 'completed' ? 'verified' : 'partial',
+    reasons: [status === 'completed'
+      ? '只读任务步骤与结构化报告完成。'
+      : '部分步骤未完成或报告不完整。'],
+    dimensions: {
+      taskPlanCoverage: {
+        status: status === 'completed' ? 'complete' : 'partial',
+        reason: '按 TaskPlan 步骤执行。',
+      },
+      deliverableCompleteness: persistedReport.completeness,
+      sourceCompleteness: {
+        status: persistedReport.missingEvidence.length ? 'partial' : 'complete',
+        files: [...new Set(persistedReport.missingEvidence.flatMap((item) => item.sources || []))],
+        warnings: persistedReport.missingEvidence.map((item) => item.topic),
+        reason: persistedReport.missingEvidence.length ? '报告包含缺失证据。' : '未发现缺失来源。',
       },
     },
+  };
+
+  withTransaction(db, () => {
+    if (deliverablePlan) {
+      const ordinal = plan.steps.length * 2;
+      addStep(db, {
+        runId,
+        ordinal,
+        kind: 'task_step_started',
+        input: { stepId: deliverablePlan.id, title: deliverablePlan.title, kind: 'deliverable' },
+        output: { status: 'running' },
+      });
+      addStep(db, {
+        runId,
+        ordinal: ordinal + 1,
+        kind: 'task_deliverable',
+        input: { stepId: deliverablePlan.id, taskId, planHash },
+        output: deliverableOutput,
+        checkpointText: reportCheckpoint.text,
+      });
+    }
+    for (const citation of persistedReport.citations) {
+      const source = evidenceById.get(citation.evidenceId);
+      addCitation(db, {
+        runId,
+        citation: {
+          chunkId: source?.chunkId ?? null,
+          file: citation.file,
+          locator: citation.locator,
+          quote: citation.quote,
+          supported: true,
+          reason: null,
+        },
+      });
+    }
+    addStep(db, {
+      runId,
+      ordinal: plan.steps.length * 2 + 2,
+      kind: 'task_execution_summary',
+      input: { taskId, planId: plan.planId, planHash },
+      output: traceSummary,
+    });
+    finishRun(db, { runId, status, answer: null, verification });
   });
   return { runId, ...summary };
 }

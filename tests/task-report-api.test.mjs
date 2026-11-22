@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import { createServer } from '../src/server.js';
+import { closeProject, openProject } from '../src/core/db.js';
+import { addStep, createRun, finishRun, getTrace } from '../src/core/trace.js';
+import { buildTaskReportState, serializeTaskState } from '../src/core/task-state.js';
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -194,6 +200,89 @@ test('D5-2-3 API：结构校验失败返回安全诊断元数据，不返回 raw
     assert.equal(router.calls, 1);
   } finally {
     await close(server);
+  }
+});
+
+test('D5-3-1 API：润色结果追加保存，不改写确定性报告', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-polish-state-'));
+  const router = fakeRouter();
+  let runId;
+  try {
+    const project = openProject(root);
+    try {
+      runId = createRun(project.db, {
+        projectId: project.projectId,
+        question: 'task',
+        model: 'task-executor',
+        verifySpec: { kind: 'task-plan', taskId: 'task-fixture', planHash: 'hash-fixture' },
+      });
+      const report = reportFixture();
+      const state = buildTaskReportState({
+        taskId: 'task-fixture',
+        planHash: 'hash-fixture',
+        runId,
+        report,
+        evidence: [{
+          evidenceId: 'E1',
+          chunkId: 'chunk-1',
+          file: 'docs/项目周报.pptx',
+          locator: 'pptx:s1:sh2',
+          quote: '支付回调验签未完成。',
+        }],
+      });
+      addStep(project.db, {
+        runId,
+        ordinal: 0,
+        kind: 'task_deliverable',
+        input: { stepId: 'deliverable' },
+        output: { status: 'completed', reportRunId: runId },
+        checkpointText: serializeTaskState(state).text,
+      });
+      finishRun(project.db, {
+        runId,
+        status: 'partial',
+        verification: { status: 'partial', reasons: ['fixture'] },
+      });
+    } finally {
+      closeProject(project);
+    }
+
+    const { server, url } = await start(router);
+    try {
+      const response = await fetch(`${url}/api/task-report/polish`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          root,
+          runId,
+          report: reportFixture(),
+          confirmed: true,
+        }),
+      });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.status, 'polished');
+      assert.equal(body.report.summary.text, '模型润色后的摘要。');
+    } finally {
+      await close(server);
+    }
+
+    const projectAfter = openProject(root);
+    try {
+      const trace = getTrace(projectAfter.db, runId);
+      const polished = trace.steps.find((step) => step.kind === 'task_report_polished');
+      assert.ok(polished);
+      assert.equal(polished.checkpoint.report.summary.text, '模型润色后的摘要。');
+      assert.equal(polished.checkpoint.baseReportRunId, runId);
+      assert.equal(
+        trace.steps.find((step) => step.kind === 'task_deliverable').checkpoint.report.summary.text,
+        '原始确定性摘要。',
+      );
+    } finally {
+      closeProject(projectAfter);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

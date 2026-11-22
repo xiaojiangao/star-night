@@ -43,6 +43,7 @@ export function addStep(db, {
   input,
   output,
   checkpoint = null,
+  checkpointText = null,
   startedAt = Date.now(),
   finishedAt = Date.now(),
 }) {
@@ -58,7 +59,7 @@ export function addStep(db, {
     kind,
     safeJson(input),
     safeJson(output),
-    safeJson(checkpoint),
+    checkpointText ?? safeJson(checkpoint),
     startedAt,
     finishedAt,
   );

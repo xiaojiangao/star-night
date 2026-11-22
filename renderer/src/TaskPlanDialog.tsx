@@ -185,7 +185,12 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
     try {
       const data = await api<TaskReportPolish>('/api/task-report/polish', {
         method: 'POST',
-        body: JSON.stringify({ report: original, confirmed: true }),
+        body: JSON.stringify({
+          report: original,
+          confirmed: true,
+          root: root || undefined,
+          runId: execution?.runId,
+        }),
       });
       if (requestId !== polishRequest.current) return;
       setPolish(data.report ? data : { ...data, report: original });
