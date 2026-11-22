@@ -8,6 +8,9 @@ export interface ProjectFile {
   mtime: number;
   index_status: string;
   index_error: string | null;
+  index_warnings?: string | null;
+  indexWarnings?: string[];
+  partial?: boolean;
   chunk_count: number;
 }
 

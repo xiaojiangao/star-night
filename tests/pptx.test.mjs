@@ -108,7 +108,10 @@ test('D3-1 indexer/API：PPTX 进入 files/chunks/检索，API 返回结构化 s
   try {
     const statusResponse = await fetch(`http://127.0.0.1:${port}/api/status?root=${encodeURIComponent(root)}`);
     const status = await statusResponse.json();
-    assert.ok(status.files.some((item) => item.rel_path === 'docs/deck.pptx'));
+    const pptxFile = status.files.find((item) => item.rel_path === 'docs/deck.pptx');
+    assert.ok(pptxFile);
+    assert.equal(pptxFile.partial, true);
+    assert.ok(pptxFile.indexWarnings.some((warning) => warning.includes('图片')));
 
     const response = await fetch(`http://127.0.0.1:${port}/api/file?root=${encodeURIComponent(root)}&file=docs%2Fdeck.pptx`);
     assert.equal(response.status, 200);
@@ -123,6 +126,8 @@ test('D3-1 indexer/API：PPTX 进入 files/chunks/检索，API 返回结构化 s
     assert.equal(serialized.includes('PK\u0003\u0004'), false);
     assert.equal(serialized.includes('ppt/presentation.xml'), false);
     assert.ok(data.warnings.some((warning) => warning.includes('图片')));
+    assert.equal(data.warnings.some((warning) => /^幻灯片 \d+：幻灯片 \d+/.test(warning)), false);
+    assert.equal(data.warnings.some((warning) => /^幻灯片 \d+：幻灯片 \d+/.test(warning)), false);
 
     const after = createHash('sha256').update(readFileSync(file)).digest('hex');
     assert.equal(after, before);

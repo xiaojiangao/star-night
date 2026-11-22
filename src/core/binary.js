@@ -1,3 +1,4 @@
+import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 
 const UNSUPPORTED_OFFICE_BINARY = new Set([
@@ -7,8 +8,17 @@ const UNSUPPORTED_OFFICE_BINARY = new Set([
   '.one', '.vsd', '.vsdx',
 ]);
 
-export function unsupportedOfficeBinary(relPath) {
-  const ext = path.extname(String(relPath ?? '')).toLowerCase();
+function normalizeExt(value) {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw.startsWith('.')) return raw;
+  if (raw.includes('/') || raw.includes('\\')) return path.extname(raw);
+  if (raw.includes('.')) return path.extname(raw);
+  return `.${raw}`;
+}
+
+export function unsupportedOfficeBinary(value) {
+  const ext = normalizeExt(value);
   return UNSUPPORTED_OFFICE_BINARY.has(ext) ? ext : null;
 }
 
@@ -23,4 +33,21 @@ export function looksLikeZip(buffer) {
     && buffer[1] === 0x4b
     && buffer[2] === 0x03
     && buffer[3] === 0x04;
+}
+
+export function hasZipHeader(filePath) {
+  if (!filePath) return false;
+  let fd = null;
+  try {
+    fd = openSync(filePath, 'r');
+    const buffer = Buffer.alloc(4);
+    const count = readSync(fd, buffer, 0, 4, 0);
+    return count >= 4 && looksLikeZip(buffer);
+  } catch {
+    return false;
+  } finally {
+    if (fd != null) {
+      try { closeSync(fd); } catch { /* noop */ }
+    }
+  }
 }

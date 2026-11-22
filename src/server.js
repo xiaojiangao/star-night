@@ -670,16 +670,31 @@ function countsFor(db, projectId) {
       f.mtime,
       f.index_status,
       f.index_error,
+      f.index_warnings,
       (SELECT COUNT(*) FROM chunks c WHERE c.file_id = f.id) AS chunk_count
     FROM files f
     LEFT JOIN kb_collections col ON col.id = f.collection_id
     WHERE f.project_id = ?
     ORDER BY f.rel_path
   `).all(projectId);
-  const projectFiles = rows.filter((file) => (
+  const withWarnings = rows.map((file) => {
+    let indexWarnings = [];
+    try {
+      const parsed = file.index_warnings ? JSON.parse(file.index_warnings) : [];
+      indexWarnings = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      indexWarnings = [];
+    }
+    return {
+      ...file,
+      indexWarnings,
+      partial: indexWarnings.length > 0,
+    };
+  });
+  const projectFiles = withWarnings.filter((file) => (
     !file.collection_id || file.collection_id === projectId
   ));
-  const personalFiles = rows.filter((file) => (
+  const personalFiles = withWarnings.filter((file) => (
     file.collection_id && file.collection_id !== projectId
   ));
   const chunkCount = (files) => files.reduce((sum, file) => sum + Number(file.chunk_count || 0), 0);

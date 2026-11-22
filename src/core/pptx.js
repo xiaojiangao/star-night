@@ -376,7 +376,9 @@ export function parsePptx(buffer, options = {}) {
     };
     buildChunks(slide, title, chunks, warnings, state);
     slides.push(slide);
-    warnings.push(...slideWarnings.map((warning) => `幻灯片 ${slideIndex}：${warning}`));
+    warnings.push(...slideWarnings.map((warning) => (
+      warning.startsWith(`幻灯片 ${slideIndex}`) ? warning : `幻灯片 ${slideIndex}：${warning}`
+    )));
   }
   if (slideIds.length > maxSlides) {
     warnings.push(`幻灯片超过 ${maxSlides} 页，后续页面未索引`);

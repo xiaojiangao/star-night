@@ -5,7 +5,7 @@ import { classifyQuestion } from './intent-router.js';
 import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
 import { buildFormulaDependencies } from './xlsx-dependencies.js';
-import { looksLikeZip, unsupportedOfficeBinary } from './binary.js';
+import { hasZipHeader, looksLikeZip, unsupportedOfficeBinary } from './binary.js';
 import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
@@ -1305,8 +1305,11 @@ export async function ask({
             extra: { intent: intent.kind, file: file.path, scope },
           });
         }
-        const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.ext));
-        if (unsupported) {
+        const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.path));
+        const unknownZip = !unsupported
+          && !['.docx', '.xlsx', '.pptx'].includes(String(file.ext).toLowerCase())
+          && hasZipHeader(file.absolutePath);
+        if (unsupported || unknownZip) {
           return await finishDeterministic({
             answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
             verification: deterministicVerification('file-open', 'partial', [`UNSUPPORTED_FORMAT：${file.format}`], {
@@ -1675,7 +1678,7 @@ export async function ask({
           extra: { intent: intent.kind, file: file?.path ?? null, scope },
         });
       }
-      const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.ext));
+      const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.path));
       if (unsupported) {
         return await finishDeterministic({
           answer: `已发现 ${file.path}，但当前不支持解析 ${file.format} 格式（UNSUPPORTED_FORMAT）。文件存在，不代表没有内容；请先转换为可读取格式或等待格式支持。`,

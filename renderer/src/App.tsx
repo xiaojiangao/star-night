@@ -2095,6 +2095,7 @@ export default function App() {
             <span style={{ width: 12 }} />
             <Icon name={iconFor(file.rel_path)} className={`tree-icon ${iconClass(file.rel_path)}`} />
             <span className="tree-name">{basename(file.rel_path)}</span>
+            {file.partial && <span className="sn-badge-warn" title={(file.indexWarnings || []).join('；')}>部分</span>}
           </div>
         ))}
       </>
@@ -2112,6 +2113,7 @@ export default function App() {
             {basename(file.rel_path)}
             <span className="tree-path">{file.rel_path}</span>
           </span>
+          {file.partial && <span className="sn-badge-warn" title={(file.indexWarnings || []).join('；')}>部分</span>}
         </div>
       ))
     : renderTreeNodes(tree, 0, '');
