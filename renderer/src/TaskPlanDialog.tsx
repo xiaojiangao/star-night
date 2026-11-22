@@ -81,6 +81,16 @@ type TaskExecution = {
   report?: TaskReport;
 };
 
+type TaskReportPolish = {
+  status: 'polished' | 'fallback' | string;
+  report?: TaskReport;
+  error?: string | null;
+  model?: string | null;
+  provider?: string | null;
+  profileId?: string | null;
+  usage?: { inputTokens?: number; outputTokens?: number } | null;
+};
+
 type Props = {
   open: boolean;
   root?: string;
@@ -95,6 +105,9 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
   const [plan, setPlan] = useState<TaskPlan | null>(null);
   const [planHash, setPlanHash] = useState('');
   const [execution, setExecution] = useState<TaskExecution | null>(null);
+  const [polish, setPolish] = useState<TaskReportPolish | null>(null);
+  const [polishing, setPolishing] = useState(false);
+  const polishRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState('');
@@ -125,6 +138,9 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
       setPlan(data.plan);
       setPlanHash(data.planHash);
       setExecution(null);
+      polishRequest.current += 1;
+      setPolish(null);
+      setPolishing(false);
       if (replan) setAdjustment('');
     } catch (err) {
       setError((err as Error).message);
@@ -137,6 +153,9 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
     if (!plan || !planHash || !plan.validation.valid) return;
     setExecuting(true);
     setError('');
+    polishRequest.current += 1;
+    setPolish(null);
+    setPolishing(false);
     try {
       const data = await api<TaskExecution>('/api/task-execute', {
         method: 'POST',
@@ -155,6 +174,32 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
       setExecuting(false);
     }
   }
+
+  async function polishReport() {
+    const original = execution?.report;
+    if (!original || polishing || polish) return;
+    const requestId = polishRequest.current + 1;
+    polishRequest.current = requestId;
+    setPolishing(true);
+    setError('');
+    try {
+      const data = await api<TaskReportPolish>('/api/task-report/polish', {
+        method: 'POST',
+        body: JSON.stringify({ report: original, confirmed: true }),
+      });
+      if (requestId !== polishRequest.current) return;
+      setPolish(data.report ? data : { ...data, report: original });
+    } catch (err) {
+      if (requestId !== polishRequest.current) return;
+      setPolish({ status: 'fallback', report: original, error: (err as Error).message });
+    } finally {
+      if (requestId === polishRequest.current) setPolishing(false);
+    }
+  }
+
+  const displayReport = polish?.status === 'polished' && polish.report
+    ? polish.report
+    : execution?.report || null;
 
   return (
     <dialog className="sn-dialog task-plan-dialog" id="taskPlanDialog" ref={dialogRef} aria-label="任务规划" onCancel={onClose}>
@@ -180,7 +225,7 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
           </button>
           {plan && (
             <>
-              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setPlanHash(''); setExecution(null); setError(''); }}>
+              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
                 清空计划
               </button>
               <button
@@ -287,22 +332,53 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
                 {execution.missingSources.length > 0 && (
                   <p className="sn-note sn-bad">缺失来源：{execution.missingSources.join('、')}</p>
                 )}
-                {execution.report && (
+                {displayReport && (
                   <section className="task-report" id="taskReport">
                     <div className="task-plan-summary">
-                      <strong>结构化报告 · {execution.report.status}</strong>
+                      <strong>
+                        结构化报告{polish?.status === 'polished' ? '（模型润色）' : ''} · {displayReport.status}
+                      </strong>
                       <span className="sn-run-meta">
-                        完整性：{execution.report.completeness.status}
+                        完整性：{displayReport.completeness.status}
                       </span>
                     </div>
-                    <p>{execution.report.summary.text}</p>
+                    <div className="task-report-polish">
+                      <button
+                        className="btn-ghost"
+                        id="taskReportPolishBtn"
+                        type="button"
+                        onClick={() => void polishReport()}
+                        disabled={polishing || !!polish}
+                        title="调用当前默认模型润色报告；失败时保留原始报告，不自动重试"
+                      >
+                        {polishing ? '润色中…' : polish ? '已处理' : '润色报告'}
+                      </button>
+                      <span
+                        className={`task-report-polish-status${polish?.status === 'fallback' ? ' fallback' : polish?.status === 'polished' ? ' polished' : ''}`}
+                        id="taskReportPolishStatus"
+                        data-status={polishing ? 'polishing' : polish?.status || 'idle'}
+                        aria-live="polite"
+                      >
+                        {polishing
+                          ? '正在调用已配置模型；不会自动重试。'
+                          : polish?.status === 'polished'
+                            ? `润色成功${polish.model ? ` · ${polish.model}` : ''}`
+                            : polish?.status === 'fallback'
+                              ? `润色失败，已保留原始报告${polish.error ? `：${polish.error}` : ''}`
+                              : '可选：模型只改措辞，不改变事实、证据和状态。'}
+                      </span>
+                      <span className="help-text">
+                        润色会把报告文字发送给当前默认模型；失败时仍展示原始确定性报告。
+                      </span>
+                    </div>
+                    <p>{displayReport.summary.text}</p>
                     {[
-                      ['未完成事项', execution.report.unfinished],
-                      ['接口/代码不一致', execution.report.inconsistencies],
-                      ['预算冲突', execution.report.budgetConflicts],
-                      ['风险', execution.report.risks],
-                      ['下一步建议', execution.report.nextActions],
-                      ['缺失证据', execution.report.missingEvidence],
+                      ['未完成事项', displayReport.unfinished],
+                      ['接口/代码不一致', displayReport.inconsistencies],
+                      ['预算冲突', displayReport.budgetConflicts],
+                      ['风险', displayReport.risks],
+                      ['下一步建议', displayReport.nextActions],
+                      ['缺失证据', displayReport.missingEvidence],
                     ].map(([label, entries]) => (
                       <div className="task-report-section" key={String(label)}>
                         <h4>{String(label)}</h4>
@@ -318,9 +394,9 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
                     ))}
                     <div className="task-report-section">
                       <h4>引用</h4>
-                      {execution.report.citations.length === 0
+                      {displayReport.citations.length === 0
                         ? <p className="help-text">没有可定位引用。</p>
-                        : execution.report.citations.map((citation) => (
+                        : displayReport.citations.map((citation) => (
                           <button
                             className="cite"
                             type="button"

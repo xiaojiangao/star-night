@@ -73,6 +73,7 @@ import { classifyQuestion } from './core/intent-router.js';
 import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
 import { canonicalPlanHash, createTaskPlan } from './core/task-planner.js';
 import { executeTaskPlan, TaskExecutionError } from './core/task-executor.js';
+import { polishTaskReport } from './core/task-report-model.js';
 import {
   loadProjectHistory,
   recordProjectOpen,
@@ -2903,6 +2904,71 @@ async function handleTaskExecute(req, res) {
   }
 }
 
+function isTaskReportShape(report) {
+  return Boolean(
+    report
+    && typeof report === 'object'
+    && report.summary
+    && typeof report.summary.text === 'string'
+    && Array.isArray(report.summary.evidenceIds)
+    && ['unfinished', 'inconsistencies', 'budgetConflicts', 'risks', 'nextActions', 'missingEvidence', 'citations']
+      .every((key) => Array.isArray(report[key])),
+  );
+}
+
+function publicPolishResult(result, extra) {
+  const { rawText, ...rest } = result;
+  return { ...rest, ...extra };
+}
+
+async function handleTaskReportPolish(req, res, context) {
+  const body = await readJson(req);
+  if (body.confirmed !== true) {
+    throw new HttpError(400, '润色报告需要显式确认。');
+  }
+  if (!isTaskReportShape(body.report)) {
+    throw new HttpError(400, '缺少可润色的结构化报告。');
+  }
+  const report = body.report;
+  let route;
+  try {
+    route = routeFor(body, context);
+  } catch (err) {
+    return sendJson(res, 200, {
+      status: 'fallback',
+      report,
+      error: err.message || 'Provider 不可用。',
+      usage: null,
+      model: null,
+      provider: null,
+      profileId: null,
+    });
+  }
+  try {
+    const created = context.modelRouter.create(route, { resilient: false });
+    const result = await polishTaskReport({
+      report,
+      provider: created.client,
+      model: created.model,
+    });
+    return sendJson(res, 200, publicPolishResult(result, {
+      model: created.model,
+      provider: route.provider,
+      profileId: route.profileId ?? null,
+    }));
+  } catch (err) {
+    return sendJson(res, 200, {
+      status: 'fallback',
+      report,
+      error: err.message || '润色失败。',
+      usage: null,
+      model: route.model,
+      provider: route.provider,
+      profileId: route.profileId ?? null,
+    });
+  }
+}
+
 async function handleChangeProposals(url, req, res) {
   const body = req.method === 'POST' ? await readJson(req) : {};
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -4647,6 +4713,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/task-execute') {
     return handleTaskExecute(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/task-report/polish') {
+    return handleTaskReportPolish(req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals/candidates') {
     return handleChangeProposalCandidates(url, req, res);

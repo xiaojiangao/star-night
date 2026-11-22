@@ -15,6 +15,44 @@ let skipReason = '';
 
 const TASK = '帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。';
 
+const fakePolishRouter = {
+  calls: 0,
+  listProfiles: () => ({
+    initialized: true,
+    defaultProfileId: 'fake-polish',
+    profiles: [{
+      id: 'fake-polish',
+      name: 'Fake Polish',
+      provider: 'mock',
+      model: 'mock-polish',
+      configured: true,
+    }],
+  }),
+  listProviders: () => [],
+  route: (args) => ({
+    ...args,
+    profileId: 'fake-polish',
+    provider: 'mock',
+    model: 'mock-polish',
+    locality: 'local',
+    reason: 'test',
+  }),
+  create: () => ({
+    model: 'mock-polish',
+    client: {
+      async generate() {
+        fakePolishRouter.calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (fakePolishRouter.calls > 1) throw new Error('network down');
+        return {
+          text: JSON.stringify({ summary: '模型润色后的摘要。' }),
+          usage: { provider: 'mock', inputTokens: 10, outputTokens: 5 },
+        };
+      },
+    },
+  }),
+};
+
 before(async () => {
   const exe = findBrowser();
   if (!exe) {
@@ -26,7 +64,10 @@ before(async () => {
   writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n\nTASK-PLAN-MARKER\n');
   oldHome = process.env.STARTNIGHT_HOME;
   process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
-  server = createServer({ watch: false });
+  server = createServer({
+    watch: false,
+    providerServices: { providerConfig: {}, modelRouter: fakePolishRouter },
+  });
   const port = await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   browser = await launchBrowser(exe, `http://127.0.0.1:${port}/`);
 });
@@ -39,7 +80,7 @@ after(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('D5-2-2 UI：生成、确认、执行并展示结构化报告', async (t) => {
+test('D5-2-2/D5-2-3 UI：生成、执行、润色成功与失败回退', async (t) => {
   if (!browser) {
     t.skip(skipReason);
     return;
@@ -117,5 +158,53 @@ test('D5-2-2 UI：生成、确认、执行并展示结构化报告', async (t) =
   assert.match(executionText, /结构化报告/);
   assert.match(executionText, /完整性/);
   assert.match(executionText, /Run /);
+
+  assert.equal(await evaluate('!!document.querySelector("#taskReportPolishBtn")'), true);
+  await evaluate('document.querySelector("#taskReportPolishBtn").click()');
+  await waitFor(
+    () => evaluate('document.querySelector("#taskReportPolishStatus")?.dataset.status === "polishing"'),
+    5000,
+    20,
+  );
+  await waitFor(
+    () => evaluate('document.querySelector("#taskReportPolishStatus")?.dataset.status === "polished"'),
+    10000,
+    60,
+  );
+  const polishedText = await evaluate('document.querySelector("#taskReport").innerText');
+  assert.match(polishedText, /模型润色/);
+  assert.match(polishedText, /模型润色后的摘要/);
+  assert.match(polishedText, /润色成功/);
+  assert.match(polishedText, /预算/);
+  assert.equal(await evaluate('document.querySelector("#taskReportPolishBtn").disabled'), true);
+  assert.equal(fakePolishRouter.calls, 1);
+
+  await evaluate('document.querySelector("#taskPlanReset").click()');
+  await waitFor(() => evaluate('!document.querySelector("#taskExecutionResult")'), 5000, 60);
+  await evaluate(`(() => {
+    const input = document.querySelector('#taskPlanQuestion');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(TASK)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#taskPlanGenerate').click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 15000, 80);
+  await evaluate('document.querySelector("#taskExecuteBtn").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 20000, 100);
+  await waitFor(() => evaluate('!!document.querySelector("#taskReportPolishBtn")'), 10000, 100);
+  await evaluate('document.querySelector("#taskReportPolishBtn").click()');
+  await waitFor(
+    () => evaluate('document.querySelector("#taskReportPolishStatus")?.dataset.status === "fallback"'),
+    10000,
+    60,
+  );
+  const fallbackText = await evaluate('document.querySelector("#taskReport").innerText');
+  assert.match(fallbackText, /润色失败，已保留原始报告/);
+  assert.doesNotMatch(fallbackText, /模型润色后的摘要/);
+  assert.doesNotMatch(fallbackText, /结构化报告（模型润色）/);
+  assert.equal(await evaluate('document.querySelector("#taskReportPolishBtn").disabled'), true);
+  assert.equal(fakePolishRouter.calls, 2);
+
   assert.deepEqual(errors.filter((error) => !/404|Failed to load resource/.test(error)), []);
 });

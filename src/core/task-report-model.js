@@ -38,26 +38,83 @@ function entryMap(report) {
   return map;
 }
 
+const MAX_DIAGNOSTIC_KEYS = 8;
+const DIAGNOSTIC_SUMMARY_KEYS = new Set(['text', 'evidenceIds']);
+
+function summaryText(candidate) {
+  if (typeof candidate.summary === 'string') return candidate.summary.trim();
+  if (
+    candidate.summary
+    && typeof candidate.summary === 'object'
+    && !Array.isArray(candidate.summary)
+    && typeof candidate.summary.text === 'string'
+  ) {
+    return candidate.summary.text.trim();
+  }
+  return '';
+}
+
+function summaryDiagnostic(candidate) {
+  const summary = candidate?.summary;
+  const summaryType = summary === null
+    ? 'null'
+    : summary === undefined ? 'undefined' : typeof summary;
+  const isArray = Array.isArray(summary);
+  let keys = [];
+  let keysTruncated = false;
+  let unknownKeyCount = 0;
+  if (summary && typeof summary === 'object' && !isArray) {
+    const ownKeys = Object.keys(summary);
+    keysTruncated = ownKeys.length > MAX_DIAGNOSTIC_KEYS;
+    keys = ownKeys.filter((key) => DIAGNOSTIC_SUMMARY_KEYS.has(key));
+    unknownKeyCount = ownKeys.length - keys.length;
+  }
+  const matchedBranch = typeof summary === 'string'
+    ? 'string'
+    : summary
+      && typeof summary === 'object'
+      && !isArray
+      && typeof summary.text === 'string'
+      ? 'object_text'
+      : 'rejected';
+  return { summaryType, isArray, keys, keysTruncated, unknownKeyCount, matchedBranch };
+}
+
 function validateCandidate(report, candidate) {
-  if (!candidate || typeof candidate !== 'object') return '模型输出不是对象';
-  if (candidate.summary != null && typeof candidate.summary !== 'string') {
-    return 'summary 不是字符串';
+  if (!candidate || typeof candidate !== 'object') {
+    return { code: 'MODEL_OUTPUT_NOT_OBJECT', message: '模型输出不是对象' };
+  }
+  if (
+    candidate.summary != null
+    && typeof candidate.summary !== 'string'
+    && !(
+      candidate.summary
+      && typeof candidate.summary === 'object'
+      && !Array.isArray(candidate.summary)
+      && typeof candidate.summary.text === 'string'
+    )
+  ) {
+    return { code: 'SUMMARY_TYPE_INVALID', message: 'summary 格式非法' };
   }
   if (candidate.entries != null && (typeof candidate.entries !== 'object' || Array.isArray(candidate.entries))) {
-    return 'entries 不是对象';
+    return { code: 'ENTRIES_TYPE_INVALID', message: 'entries 不是对象' };
   }
   const allowed = entryMap(report);
   for (const [id, value] of Object.entries(candidate.entries ?? {})) {
-    if (!allowed.has(id)) return `模型新增了未知条目 ${id}`;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return `条目 ${id} 格式非法`;
+    if (!allowed.has(id)) {
+      return { code: 'ENTRY_UNKNOWN_ID', message: `模型新增了未知条目 ${id}` };
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { code: 'ENTRY_INVALID_SHAPE', message: `条目 ${id} 格式非法` };
+    }
     for (const key of Object.keys(value)) {
       if (!['text', 'action', 'reason'].includes(key)) {
-        return `条目 ${id} 修改了不允许的字段 ${key}`;
+        return { code: 'ENTRY_FIELD_NOT_ALLOWED', message: `条目 ${id} 修改了不允许的字段 ${key}` };
       }
     }
     for (const key of ['text', 'action', 'reason']) {
       if (value[key] != null && typeof value[key] !== 'string') {
-        return `条目 ${id} 的 ${key} 不是字符串`;
+        return { code: 'ENTRY_FIELD_TYPE_INVALID', message: `条目 ${id} 的 ${key} 不是字符串` };
       }
     }
   }
@@ -66,7 +123,8 @@ function validateCandidate(report, candidate) {
 
 function mergeCandidate(report, candidate, model) {
   const next = JSON.parse(JSON.stringify(report));
-  if (candidate.summary?.trim()) next.summary.text = candidate.summary.trim();
+  const summary = summaryText(candidate);
+  if (summary) next.summary.text = summary;
   const map = entryMap(next);
   for (const [id, value] of Object.entries(candidate.entries ?? {})) {
     const target = map.get(id)?.entry;
@@ -82,15 +140,26 @@ function mergeCandidate(report, candidate, model) {
 
 export async function polishTaskReport({ report, provider, model = null, signal = null }) {
   if (!provider?.generate) throw new Error('缺少 Provider。');
-  const response = await provider.generate({
-    prompt: {
-      system: SYSTEM,
-      user: `skeleton:\n${JSON.stringify(report, null, 2)}\n\n请只改写措辞并返回严格 JSON。`,
-    },
-    model: model || undefined,
-    maxTokens: 3000,
-    signal,
-  });
+  let response;
+  try {
+    response = await provider.generate({
+      prompt: {
+        system: SYSTEM,
+        user: `skeleton:\n${JSON.stringify(report, null, 2)}\n\n请只改写措辞并返回严格 JSON。`,
+      },
+      model: model || undefined,
+      maxTokens: 3000,
+      signal,
+    });
+  } catch (error) {
+    return {
+      status: 'fallback',
+      report,
+      error: `Provider 调用失败：${error.message || error}`,
+      usage: null,
+      rawText: '',
+    };
+  }
   let candidate;
   try {
     candidate = parseJson(response?.text);
@@ -108,7 +177,11 @@ export async function polishTaskReport({ report, provider, model = null, signal 
     return {
       status: 'fallback',
       report,
-      error: validationError,
+      error: validationError.message,
+      diagnostic: {
+        ...summaryDiagnostic(candidate),
+        validationError: validationError.code,
+      },
       usage: response?.usage ?? null,
       rawText: response?.text ?? '',
     };

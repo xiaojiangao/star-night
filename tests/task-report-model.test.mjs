@@ -100,5 +100,112 @@ test('D5-2-2-2：新增条目或非法 JSON 回退到骨架，不采纳', async 
   const invalidResult = await polishTaskReport({ report, provider: invalid, model: 'mock' });
   assert.equal(invalidResult.status, 'fallback');
   assert.match(invalidResult.error, /不是有效 JSON/);
+  assert.equal(invalidResult.diagnostic, undefined);
   assert.equal(invalid.calls, 1);
+});
+
+test('D5-2-3：Provider 调用失败回退到原始报告，不重试', async () => {
+  let calls = 0;
+  const provider = {
+    async generate() {
+      calls += 1;
+      throw new Error('network down');
+    },
+  };
+  const result = await polishTaskReport({ report, provider, model: 'mock' });
+  assert.equal(calls, 1);
+  assert.equal(result.status, 'fallback');
+  assert.match(result.error, /Provider 调用失败/);
+  assert.equal(result.diagnostic, undefined);
+  assert.equal(result.report, report);
+});
+
+test('D5-2-3：模型按 skeleton 返回 summary 对象时只取 text', async () => {
+  const provider = new MockProvider(JSON.stringify({
+    summary: { text: '对象形式的摘要。', evidenceIds: ['E999'] },
+    entries: {},
+  }));
+  const result = await polishTaskReport({ report, provider, model: 'mock' });
+  assert.equal(provider.calls, 1);
+  assert.equal(result.status, 'polished');
+  assert.equal(result.report.summary.text, '对象形式的摘要。');
+  assert.deepEqual(result.report.summary.evidenceIds, report.summary.evidenceIds);
+  assert.equal(result.report.completeness.status, 'complete');
+});
+
+test('D5-2-3：结构校验失败只记录安全摘要元数据', async () => {
+  const provider = new MockProvider(JSON.stringify({
+    summary: {
+      text: 123,
+      evidenceIds: ['E999'],
+      'bad\u0000key': 'unsafe',
+    },
+    entries: { X9: { text: '不应出现在诊断中的条目内容' } },
+  }));
+  const result = await polishTaskReport({ report, provider, model: 'mock' });
+  assert.equal(result.status, 'fallback');
+  assert.equal(result.error, 'summary 格式非法');
+  assert.equal(result.diagnostic.validationError, 'SUMMARY_TYPE_INVALID');
+  assert.equal(result.diagnostic.summaryType, 'object');
+  assert.equal(result.diagnostic.isArray, false);
+  assert.deepEqual(result.diagnostic.keys, ['text', 'evidenceIds']);
+  assert.equal(result.diagnostic.keysTruncated, false);
+  assert.equal(result.diagnostic.unknownKeyCount, 1);
+  assert.equal(result.diagnostic.matchedBranch, 'rejected');
+  const serialized = JSON.stringify(result.diagnostic);
+  assert.doesNotMatch(serialized, /E999/);
+  assert.doesNotMatch(serialized, /不应出现/);
+  assert.doesNotMatch(serialized, /bad/);
+
+  const arrayResult = await polishTaskReport({
+    report,
+    provider: new MockProvider(JSON.stringify({ summary: ['not', 'a', 'string'] })),
+    model: 'mock',
+  });
+  assert.equal(arrayResult.status, 'fallback');
+  assert.equal(arrayResult.diagnostic.summaryType, 'object');
+  assert.equal(arrayResult.diagnostic.isArray, true);
+  assert.deepEqual(arrayResult.diagnostic.keys, []);
+  assert.equal(arrayResult.diagnostic.matchedBranch, 'rejected');
+});
+
+test('D5-2-3：诊断限制键名数量和长度', async () => {
+  const longKey = `a${'b'.repeat(40)}`;
+  const summary = { [longKey]: 1 };
+  for (let index = 0; index < 10; index += 1) summary[`key${index}`] = index;
+  const result = await polishTaskReport({
+    report,
+    provider: new MockProvider(JSON.stringify({ summary, entries: {} })),
+    model: 'mock',
+  });
+  assert.equal(result.status, 'fallback');
+  assert.equal(result.diagnostic.validationError, 'SUMMARY_TYPE_INVALID');
+  assert.deepEqual(result.diagnostic.keys, []);
+  assert.equal(result.diagnostic.unknownKeyCount, 11);
+  assert.equal(result.diagnostic.keysTruncated, true);
+});
+
+test('D5-2-3：诊断区分 summary null 与 undefined', async () => {
+  const nullResult = await polishTaskReport({
+    report,
+    provider: new MockProvider(JSON.stringify({
+      summary: null,
+      entries: { X9: { text: 'unknown' } },
+    })),
+    model: 'mock',
+  });
+  assert.equal(nullResult.status, 'fallback');
+  assert.equal(nullResult.diagnostic.summaryType, 'null');
+  assert.equal(nullResult.diagnostic.validationError, 'ENTRY_UNKNOWN_ID');
+
+  const undefinedResult = await polishTaskReport({
+    report,
+    provider: new MockProvider(JSON.stringify({
+      entries: { X9: { text: 'unknown' } },
+    })),
+    model: 'mock',
+  });
+  assert.equal(undefinedResult.status, 'fallback');
+  assert.equal(undefinedResult.diagnostic.summaryType, 'undefined');
+  assert.equal(undefinedResult.diagnostic.validationError, 'ENTRY_UNKNOWN_ID');
 });

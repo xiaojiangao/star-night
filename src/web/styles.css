@@ -2013,3 +2013,8 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .task-report-entry { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed var(--border-soft); color: var(--text-2); font-size: 11px; }
 .task-report-entry code { font-size: 9px; color: var(--text-3); background: var(--bg-soft); border-radius: 4px; padding: 1px 4px; }
 .task-report .cite { margin: 3px 4px 3px 0; }
+.task-report-polish { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.task-report-polish-status { font-size: 10px; color: var(--text-3); }
+.task-report-polish-status.polished { color: var(--ok, #6bcb77); }
+.task-report-polish-status.fallback { color: var(--bad, #f58b8b); }
+.task-report-polish .help-text { flex-basis: 100%; margin: 0; }
