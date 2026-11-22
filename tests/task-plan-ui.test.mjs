@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -22,6 +22,8 @@ before(async () => {
     return;
   }
   root = mkdtempSync(path.join(os.tmpdir(), 'startnight-task-plan-ui-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n\nTASK-PLAN-MARKER\n');
   oldHome = process.env.STARTNIGHT_HOME;
   process.env.STARTNIGHT_HOME = path.join(root, '.startnight-home');
   server = createServer({ watch: false });
@@ -37,12 +39,28 @@ after(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('D5-1 UI：生成、展示并重新规划任务计划，不执行工作', async (t) => {
+test('D5-2-1 UI：生成、确认并执行计划，报告步骤 deferred', async (t) => {
   if (!browser) {
     t.skip(skipReason);
     return;
   }
   const { evaluate, errors } = browser;
+  await waitFor(() => evaluate('!!document.querySelector("#projectSwitchBtn")'), 15000, 80);
+  await evaluate('document.querySelector("#projectSwitchBtn").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#rootInput")'), 10000, 60);
+  await evaluate(`(() => {
+    const input = document.querySelector('#rootInput');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(root)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#rootOpenBtn').click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate(`[...document.querySelectorAll('#fileTree [data-file]')].some((el) => el.dataset.file === 'docs/a.md')`),
+    30000,
+    100,
+  );
   await waitFor(() => evaluate('!!document.querySelector("#commandTrigger")'), 15000, 80);
   await evaluate('document.querySelector("#commandTrigger").click()');
   await waitFor(
@@ -90,5 +108,12 @@ test('D5-1 UI：生成、展示并重新规划任务计划，不执行工作', a
     15000,
     80,
   );
+
+  await evaluate('document.querySelector("#taskExecuteBtn").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 20000, 100);
+  const executionText = await evaluate('document.querySelector("#taskExecutionResult").innerText');
+  assert.match(executionText, /执行结果/);
+  assert.match(executionText, /deferred|D5-2-1/);
+  assert.match(executionText, /Run /);
   assert.deepEqual(errors.filter((error) => !/404|Failed to load resource/.test(error)), []);
 });

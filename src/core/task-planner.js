@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const READ_ONLY_TOOLS = ['file.discover', 'file.read', 'search', 'verify'];
 const FORBIDDEN_TOKENS = /apply|save|write|memory|provider|delete|move|rename/i;
@@ -36,14 +36,18 @@ function makeStep(index, title, text, kind = 'evidence') {
     title,
     purpose: kind === 'deliverable'
       ? '整理并核对交付物结构，不新增事实。'
-      : '收集并核对该工作方向所需的跨文件证据。',
+      : kind === 'discovery'
+        ? '确认项目范围、文件来源和可读取性，不形成业务结论。'
+        : '收集并核对该工作方向所需的跨文件证据。',
     kind,
     evidenceTopics: evidence.topics,
     requiredSources: evidence.sources,
     allowedTools: READ_ONLY_TOOLS.slice(),
     completion: kind === 'deliverable'
       ? '交付物包含任务要求的全部章节；每项结论可追溯到证据或标记待确认。'
-      : '该方向至少有一个可定位证据，或明确记录未找到及缺失来源。',
+      : kind === 'discovery'
+        ? '每个任务要求来源在项目范围内有一个可读取文件，或明确记录缺失。'
+        : '该方向至少有一个可定位证据，或明确记录未找到及缺失来源。',
   };
 }
 
@@ -57,7 +61,7 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
   const workClauses = clauses.filter((clause) => !OUTPUT_RE.test(clause));
 
   const steps = [];
-  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`));
+  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`, 'discovery'));
   for (const clause of workClauses) {
     steps.push(makeStep(
       steps.length + 1,
@@ -112,6 +116,30 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
     validation: validateTaskPlan({ steps, requirements }),
     replannedFrom: previousPlan?.planId ?? null,
   };
+}
+
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, stableValue(value[key])]),
+    );
+  }
+  return value;
+}
+
+export function canonicalPlanHash(plan) {
+  const payload = {
+    planId: plan?.planId ?? null,
+    goal: plan?.goal ?? null,
+    deliverable: plan?.deliverable ?? null,
+    requirements: plan?.requirements ?? [],
+    planningAssumptions: plan?.planningAssumptions ?? [],
+    steps: plan?.steps ?? [],
+    completionCriteria: plan?.completionCriteria ?? [],
+    missingEvidencePolicy: plan?.missingEvidencePolicy ?? null,
+  };
+  return createHash('sha256').update(JSON.stringify(stableValue(payload))).digest('hex');
 }
 
 export function validateTaskPlan({ steps, requirements }) {

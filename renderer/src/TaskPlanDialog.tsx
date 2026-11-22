@@ -39,6 +39,23 @@ type TaskPlan = {
   replannedFrom: string | null;
 };
 
+type TaskExecutionStep = {
+  stepId: string;
+  title: string;
+  status: string;
+  evidenceIds?: string[];
+  missingSources?: string[];
+  warnings?: string[];
+};
+
+type TaskExecution = {
+  runId: string;
+  status: string;
+  steps: TaskExecutionStep[];
+  missingSources: string[];
+  deliverable: { status: string; reason: string };
+};
+
 type Props = {
   open: boolean;
   root?: string;
@@ -50,7 +67,10 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
   const [question, setQuestion] = useState('');
   const [adjustment, setAdjustment] = useState('');
   const [plan, setPlan] = useState<TaskPlan | null>(null);
+  const [planHash, setPlanHash] = useState('');
+  const [execution, setExecution] = useState<TaskExecution | null>(null);
   const [loading, setLoading] = useState(false);
+  const [executing, setExecuting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -67,7 +87,7 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
     setLoading(true);
     setError('');
     try {
-      const data = await api<{ plan: TaskPlan }>('/api/task-plan', {
+      const data = await api<{ plan: TaskPlan; planHash: string }>('/api/task-plan', {
         method: 'POST',
         body: JSON.stringify({
           root: root || undefined,
@@ -77,11 +97,36 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
         }),
       });
       setPlan(data.plan);
+      setPlanHash(data.planHash);
+      setExecution(null);
       if (replan) setAdjustment('');
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function execute() {
+    if (!plan || !planHash || !plan.validation.valid) return;
+    setExecuting(true);
+    setError('');
+    try {
+      const data = await api<TaskExecution>('/api/task-execute', {
+        method: 'POST',
+        body: JSON.stringify({
+          root: root || undefined,
+          plan,
+          planHash,
+          confirmed: true,
+          question: plan.question,
+        }),
+      });
+      setExecution(data);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setExecuting(false);
     }
   }
 
@@ -108,9 +153,20 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
             {loading ? '生成中…' : '生成计划'}
           </button>
           {plan && (
-            <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setError(''); }}>
-              清空计划
-            </button>
+            <>
+              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setPlanHash(''); setExecution(null); setError(''); }}>
+                清空计划
+              </button>
+              <button
+                className="btn-primary"
+                id="taskExecuteBtn"
+                type="button"
+                disabled={executing || !plan.validation.valid || !root}
+                onClick={() => void execute()}
+              >
+                {executing ? '执行中…' : '确认并执行（只读）'}
+              </button>
+            </>
           )}
         </div>
         {error && <div className="sn-note sn-bad">{error}</div>}
@@ -180,6 +236,32 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
                 重新规划
               </button>
             </div>
+            {execution && (
+              <section className="task-execution-result" id="taskExecutionResult">
+                <div className="task-plan-summary">
+                  <strong>执行结果：{execution.status}</strong>
+                  <span className="sn-run-meta">Run {execution.runId}</span>
+                </div>
+                <div className="task-execution-steps">
+                  {execution.steps.map((step) => (
+                    <div className={`task-execution-step ${step.status}`} key={step.stepId}>
+                      <strong>{step.title}</strong>
+                      <span>{step.status}</span>
+                      <small>
+                        证据 {step.evidenceIds?.length || 0}
+                        {step.missingSources?.length ? ` · 缺失 ${step.missingSources.join('、')}` : ''}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+                <p className="sn-note">
+                  交付物：{execution.deliverable.status} · {execution.deliverable.reason}
+                </p>
+                {execution.missingSources.length > 0 && (
+                  <p className="sn-note sn-bad">缺失来源：{execution.missingSources.join('、')}</p>
+                )}
+              </section>
+            )}
             {plan.validation.errors.length > 0 && (
               <div className="sn-note sn-bad">{plan.validation.errors.join('；')}</div>
             )}

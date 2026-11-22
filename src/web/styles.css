@@ -1994,3 +1994,14 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .task-plan-boundaries { font-size: 10px; color: var(--text-3); margin-top: 12px; }
 .task-plan-replan { display: flex; gap: 8px; margin-top: 12px; }
 .task-plan-replan .input { flex: 1; }
+
+/* D5-2-1 task execution */
+.task-execution-result { margin-top: 16px; border-top: 1px solid var(--border-soft); padding-top: 12px; }
+.task-execution-steps { display: grid; gap: 6px; margin: 10px 0; }
+.task-execution-step { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; border: 1px solid var(--border-soft); border-radius: 7px; padding: 8px 10px; color: var(--text-2); }
+.task-execution-step strong { color: var(--text-1); }
+.task-execution-step span { font-size: 10px; color: var(--text-3); }
+.task-execution-step small { grid-column: 1 / -1; color: var(--text-3); }
+.task-execution-step.completed { border-color: rgba(107, 203, 119, .45); }
+.task-execution-step.partial { border-color: rgba(232, 196, 107, .45); }
+.task-execution-step.blocked { border-color: rgba(245, 166, 91, .45); }

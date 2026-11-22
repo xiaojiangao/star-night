@@ -71,7 +71,8 @@ import { createKnowledgeService } from './core/knowledge-service.js';
 import { createFileDiscoveryService } from './core/file-discovery.js';
 import { classifyQuestion } from './core/intent-router.js';
 import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
-import { createTaskPlan } from './core/task-planner.js';
+import { canonicalPlanHash, createTaskPlan } from './core/task-planner.js';
+import { executeTaskPlan, TaskExecutionError } from './core/task-executor.js';
 import {
   loadProjectHistory,
   recordProjectOpen,
@@ -2857,10 +2858,48 @@ async function handleTaskPlan(req, res) {
     });
     return sendJson(res, 200, {
       plan,
+      planHash: canonicalPlanHash(plan),
       scope: body.root ? path.basename(resolveRoot(body.root)) : null,
     });
   } catch (err) {
     throw new HttpError(400, err.message);
+  }
+}
+
+async function handleTaskExecute(req, res) {
+  const body = await readJson(req);
+  if (!body.root) throw new HttpError(400, '执行 TaskPlan 需要项目 root。');
+  const root = resolveRoot(body.root);
+  const plan = body.plan;
+  if (!plan) throw new HttpError(400, '缺少 TaskPlan。');
+  const project = projects.acquire(root);
+  try {
+    const gateway = createToolGateway({
+      db: project.db, projectId: project.projectId, root,
+    });
+    const knowledge = createKnowledgeService({
+      db: project.db, projectId: project.projectId, root, gateway,
+    });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db, projectId: project.projectId, root,
+    });
+    const result = await executeTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      plan,
+      planHash: body.planHash,
+      confirmed: body.confirmed === true,
+      knowledge,
+      fileDiscovery,
+      question: body.question || plan.goal,
+    });
+    return sendJson(res, 200, result);
+  } catch (err) {
+    if (err instanceof TaskExecutionError) throw new HttpError(err.status, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
   }
 }
 
@@ -4605,6 +4644,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/task-plan') {
     return handleTaskPlan(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/task-execute') {
+    return handleTaskExecute(req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals/candidates') {
     return handleChangeProposalCandidates(url, req, res);
