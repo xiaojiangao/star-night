@@ -6,6 +6,7 @@ import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
 import { parsePptx } from './pptx.js';
 import { buildFormulaDependencies } from './xlsx-dependencies.js';
+import { applyCrossFilePlan } from './cross-file-planner.js';
 import { hasZipHeader, looksLikeZip, unsupportedOfficeBinary } from './binary.js';
 import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
@@ -698,6 +699,7 @@ export async function ask({
   };
 
   let evidence = [];
+  let crossFilePlan = null;
   let sourceValidity = null;
   let targetFile = null;
   let supportQuestion = question;
@@ -1963,6 +1965,40 @@ export async function ask({
           })),
       );
 
+      const searchForPlan = async (query, limit) => {
+        if (knowledge) {
+          return knowledge.searchAsync
+            ? knowledge.searchAsync({ query, limit, filePath, collectionIds: collections })
+            : knowledge.search({ query, limit, filePath, collectionIds: collections });
+        }
+        return search(db, { query, projectId, limit, filePath });
+      };
+      const planned = await applyCrossFilePlan({
+        question,
+        evidence,
+        search: searchForPlan,
+      });
+      evidence = planned.evidence;
+      crossFilePlan = planned.plan;
+      if (crossFilePlan) {
+        const traceOutput = {
+          themes: planned.records,
+          addedEvidenceIds: planned.records.flatMap((record) => record.addedEvidenceIds),
+          warnings: [...new Set(planned.records.flatMap((record) => record.warnings))],
+          plan: crossFilePlan.themes.map((theme) => ({
+            key: theme.key,
+            label: theme.label,
+            requiredSources: theme.requiredSources,
+            queries: theme.queries,
+          })),
+        };
+        await step(
+          'cross_file_evidence_plan',
+          { question, themes: crossFilePlan.themes.map((theme) => theme.key) },
+          () => traceOutput,
+        );
+      }
+
       if (fileDiscovery && (!collections || !collections.length || collections.includes(projectId))) {
         const checked = [];
         const invalid = [];
@@ -2217,6 +2253,7 @@ export async function ask({
         question: supportQuestion,
         target: targetFile,
         sourceValidity,
+        taskPlan: crossFilePlan,
       }),
     );
 

@@ -1,4 +1,5 @@
 import { expandCodeQuery } from './code-query-expansion.js';
+import { evidenceSourceKind } from './cross-file-planner.js';
 import { tokenize } from './text.js';
 
 function comparable(text) {
@@ -210,6 +211,7 @@ function verificationDimensions({
   answerSupport,
   taskSupport = null,
   taskCoverage = null,
+  taskPlanCoverage = null,
   sourceCompleteness = null,
 }) {
   return {
@@ -238,6 +240,12 @@ function verificationDimensions({
       covered: 0,
       total: 0,
     },
+    taskPlanCoverage: taskPlanCoverage ?? {
+      status: 'not_applicable',
+      reason: '没有跨文件任务计划。',
+      themes: [],
+      missingSources: [],
+    },
     sourceCompleteness: sourceCompleteness ?? {
       status: 'unknown',
       reason: '未执行来源完整性检查。',
@@ -253,6 +261,50 @@ function verificationDimensions({
  * - the quote must appear verbatim (whitespace-insensitive) in that chunk;
  * - a no-evidence answer is only "not_found" if it says so explicitly.
  */
+function assessTaskPlanCoverage({ answer, evidence, citations, taskPlan }) {
+  if (!taskPlan?.themes?.length) {
+    return {
+      status: 'not_applicable',
+      reason: '没有跨文件任务计划。',
+      themes: [],
+      missingSources: [],
+    };
+  }
+  const citedIds = new Set(citations.map((citation) => citation.evidenceId));
+  const citedChunkIds = new Set(citations.map((citation) => citation.chunkId).filter(Boolean));
+  const citedEvidence = evidence.filter((item) => (
+    citedIds.has(item.evidenceId)
+    || (item.chunkId && citedChunkIds.has(item.chunkId))
+  ));
+  const citedSources = new Set(citedEvidence.map(evidenceSourceKind));
+  const text = String(answer ?? '').toLowerCase();
+  const themes = taskPlan.themes.map((theme) => {
+    const missingSources = (theme.requiredSources ?? []).filter((source) => !citedSources.has(source));
+    const answerTerms = theme.answerAny ?? [];
+    const answerCovered = answerTerms.length === 0
+      || answerTerms.some((term) => text.includes(String(term).toLowerCase()));
+    return {
+      key: theme.key,
+      label: theme.label,
+      requiredSources: theme.requiredSources ?? [],
+      missingSources,
+      answerCovered,
+      covered: missingSources.length === 0 && answerCovered,
+    };
+  });
+  const missingSources = [...new Set(themes.flatMap((theme) => theme.missingSources))];
+  const missingThemes = themes.filter((theme) => !theme.covered).map((theme) => theme.label);
+  const complete = themes.every((theme) => theme.covered);
+  return {
+    status: complete ? 'complete' : 'partial',
+    reason: complete
+      ? '任务要求的主题和来源均已覆盖。'
+      : `任务覆盖不足：${missingThemes.join('、') || '关键来源缺失'}`,
+    themes,
+    missingSources,
+  };
+}
+
 export function verifyAnswer({
   answer,
   evidence,
@@ -261,6 +313,7 @@ export function verifyAnswer({
   question = null,
   target = null,
   sourceValidity = null,
+  taskPlan = null,
 }) {
   const reasons = [];
   const targetBinding = assessTargetBinding({ target, evidence });
@@ -367,19 +420,33 @@ export function verifyAnswer({
       total: 0,
     };
   const taskSupport = assessTaskSupport({ answer, answerSupport });
+  const taskPlanCoverage = assessTaskPlanCoverage({
+    answer,
+    evidence,
+    citations: checked,
+    taskPlan,
+  });
   const incompleteEvidence = checked
     .map((citation) => (
       evidence.find((item) => item.evidenceId === citation.evidenceId)
       ?? evidence.find((item) => item.chunkId && item.chunkId === citation.chunkId)
     ))
     .filter((item) => Array.isArray(item?.indexWarnings) && item.indexWarnings.length);
+  const planMissingSources = taskPlanCoverage.status === 'partial'
+    ? taskPlanCoverage.missingSources
+    : [];
   const sourceCompleteness = {
-    status: incompleteEvidence.length ? 'partial' : 'complete',
+    status: incompleteEvidence.length || planMissingSources.length ? 'partial' : 'complete',
     files: [...new Set(incompleteEvidence.map((item) => item.file))],
-    warnings: [...new Set(incompleteEvidence.flatMap((item) => item.indexWarnings))],
+    warnings: [...new Set([
+      ...incompleteEvidence.flatMap((item) => item.indexWarnings),
+      ...planMissingSources.map((source) => `任务来源缺失：${source}`),
+    ])],
     reason: incompleteEvidence.length
       ? '引用来源包含未索引内容，回答不能视为完整覆盖该文档。'
-      : '引用来源没有已知的未索引内容。',
+      : planMissingSources.length
+        ? `任务要求来源未纳入引用：${planMissingSources.join('、')}`
+        : '引用来源没有已知的未索引内容。',
   };
 
   let status;
@@ -425,6 +492,10 @@ export function verifyAnswer({
     status = 'partial';
     reasons.push(`任务覆盖度不足：${taskCoverage.reason}`);
   }
+  if (status === 'verified' && taskPlanCoverage.status === 'partial') {
+    status = 'partial';
+    reasons.push(`任务覆盖不足：${taskPlanCoverage.reason}`);
+  }
   if (status === 'verified' && sourceCompleteness.status === 'partial') {
     status = 'partial';
     reasons.push(`来源不完整：${sourceCompleteness.reason}`);
@@ -442,6 +513,7 @@ export function verifyAnswer({
       answerSupport,
       taskSupport,
       taskCoverage,
+      taskPlanCoverage,
       sourceCompleteness,
     }),
   };
