@@ -4167,9 +4167,14 @@ async function handleFile(url, res) {
           size: document.size,
           mtime: document.mtime,
           hash: hashBuffer(document.buffer),
+          status: parsed.status,
           content: parsed.csv,
           sheet: parsed.sheets[0] || null,
+          sheets: parsed.sheets,
+          worksheets: parsed.worksheets,
           rows: parsed.rows,
+          warnings: parsed.warnings,
+          meta: parsed.meta,
         });
       } catch (err) {
         throw new HttpError(400, `XLSX 解析失败：${err.message}`);
