@@ -5,6 +5,7 @@ import { classifyQuestion } from './intent-router.js';
 import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
 import { buildFormulaDependencies } from './xlsx-dependencies.js';
+import { looksLikeZip, unsupportedOfficeBinary } from './binary.js';
 import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
@@ -1304,7 +1305,7 @@ export async function ask({
             extra: { intent: intent.kind, file: file.path, scope },
           });
         }
-        const unsupported = ['.doc', '.xls'].includes(file.ext);
+        const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.ext));
         if (unsupported) {
           return await finishDeterministic({
             answer: `已定位 ${file.path}，但当前不支持打开 ${file.format} 格式（UNSUPPORTED_FORMAT）。`,
@@ -1674,7 +1675,7 @@ export async function ask({
           extra: { intent: intent.kind, file: file?.path ?? null, scope },
         });
       }
-      const unsupported = ['.doc', '.xls'].includes(file.ext);
+      const unsupported = file.ext === '.pptx' || Boolean(unsupportedOfficeBinary(file.ext));
       if (unsupported) {
         return await finishDeterministic({
           answer: `已发现 ${file.path}，但当前不支持解析 ${file.format} 格式（UNSUPPORTED_FORMAT）。文件存在，不代表没有内容；请先转换为可读取格式或等待格式支持。`,
@@ -1809,6 +1810,13 @@ export async function ask({
         }
         direct = evidence[0];
       } else {
+        if (looksLikeZip(read?.buffer)) {
+          return await finishDeterministic({
+            answer: `已发现 ${file.path}，但这是未支持的 ZIP/Office 二进制容器；不会按 UTF-8 文本读取。`,
+            verification: deterministicVerification('file-content', 'partial', ['UNSUPPORTED_BINARY']),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
         direct = directEvidence(read, file, question);
         if (!direct.content.trim()) {
           return await finishDeterministic({

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { deleteCodeRelations, extractCodeRelations, writeCodeRelations } from './code-relations.js';
 import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
+import { parsePptx } from './pptx.js';
 import {
   EMBEDDING_DIM,
   EMBEDDING_MODEL,
@@ -34,6 +35,7 @@ const TABLE_EXT = new Set(['.csv', '.tsv']);
 const PDF_EXT = new Set(['.pdf']);
 const DOCX_EXT = new Set(['.docx']);
 const XLSX_EXT = new Set(['.xlsx']);
+const PPTX_EXT = new Set(['.pptx']);
 
 const IGNORE_DIRS = new Set([
   '.git', '.hg', '.svn', '.startnight',
@@ -56,6 +58,7 @@ export function classifyExt(ext) {
   if (PDF_EXT.has(lower)) return 'pdf';
   if (DOCX_EXT.has(lower)) return 'docx';
   if (XLSX_EXT.has(lower)) return 'xlsx';
+  if (PPTX_EXT.has(lower)) return 'pptx';
   return null;
 }
 
@@ -170,6 +173,14 @@ export function parseContent({ absPath, category, buffer }) {
     return parsed.chunks;
   }
 
+  if (category === 'pptx') {
+    const parsed = parsePptx(buffer);
+    if (parsed.status === 'unsupported') {
+      throw new Error(`PPTX 没有可索引文本：${parsed.warnings.join('；') || 'empty'}`);
+    }
+    return parsed.chunks;
+  }
+
   if (category === 'pdf') {
     const pages = extractPdfPages(absPath);
     const chunks = [];
@@ -216,6 +227,17 @@ export function parseContentWithMeta({ absPath, category, buffer }) {
     const parsed = parseXlsx(buffer);
     if (parsed.status === 'unsupported') {
       throw new Error(`XLSX 没有可索引单元格：${parsed.warnings.join('；') || 'empty'}`);
+    }
+    return {
+      chunks: parsed.chunks,
+      status: parsed.status,
+      warnings: parsed.warnings,
+    };
+  }
+  if (category === 'pptx') {
+    const parsed = parsePptx(buffer);
+    if (parsed.status === 'unsupported') {
+      throw new Error(`PPTX 没有可索引文本：${parsed.warnings.join('；') || 'empty'}`);
     }
     return {
       chunks: parsed.chunks,
@@ -387,7 +409,7 @@ export function ensureChunkVectors(db, projectId) {
 }
 
 export function maxBytesFor(category) {
-  return ['pdf', 'docx', 'xlsx'].includes(category) ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
+  return ['pdf', 'docx', 'xlsx', 'pptx'].includes(category) ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
 }
 
 /**
@@ -587,7 +609,7 @@ export function indexProject({
 
     let hash = null;
     try {
-      const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx', 'xlsx'].includes(category) });
+      const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx', 'xlsx', 'pptx'].includes(category) });
       hash = read.hash;
       if (existing && existing.hash === hash && existing.index_status === 'ready') {
         stats.skipped++;

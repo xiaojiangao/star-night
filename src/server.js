@@ -78,6 +78,8 @@ import {
 } from './core/project-history.js';
 import { parseDocx } from './core/docx.js';
 import { parseXlsx } from './core/xlsx.js';
+import { parsePptx } from './core/pptx.js';
+import { looksLikeZip, unsupportedOfficeBinary } from './core/binary.js';
 import {
   LAN_ALLOWED_PREFIXES,
   extractLanToken,
@@ -4179,6 +4181,35 @@ async function handleFile(url, res) {
       } catch (err) {
         throw new HttpError(400, `XLSX 解析失败：${err.message}`);
       }
+    }
+    if (relPath.toLowerCase().endsWith('.pptx')) {
+      try {
+        const parsed = parsePptx(document.buffer);
+        return sendJson(res, 200, {
+          file: relPath,
+          type: 'pptx',
+          size: document.size,
+          mtime: document.mtime,
+          hash: hashBuffer(document.buffer),
+          status: parsed.status,
+          slides: parsed.slides,
+          slideCount: parsed.slideCount,
+          warnings: parsed.warnings,
+          meta: parsed.meta,
+        });
+      } catch (err) {
+        throw new HttpError(400, `PPTX 解析失败：${err.message}`);
+      }
+    }
+    const unsupportedExt = unsupportedOfficeBinary(relPath);
+    if (unsupportedExt) {
+      throw new HttpError(
+        415,
+        `${unsupportedExt} 是未支持的 Office 二进制格式（UNSUPPORTED_FORMAT）；不会按 UTF-8 文本读取。`,
+      );
+    }
+    if (looksLikeZip(document.buffer)) {
+      throw new HttpError(415, '文件是未支持的 ZIP/Office 二进制容器；不会按 UTF-8 文本读取。');
     }
     if (document.pages) {
       return sendJson(res, 200, {

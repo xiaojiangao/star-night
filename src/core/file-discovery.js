@@ -25,6 +25,11 @@ const FORMAT_NAMES = new Map([
   ['.docx', 'DOCX'],
   ['.xls', 'XLS'],
   ['.xlsx', 'XLSX'],
+  ['.pptx', 'PPTX'],
+  ['.ppt', 'PPT'],
+  ['.pptm', 'PPTM'],
+  ['.docm', 'DOCM'],
+  ['.xlsm', 'XLSM'],
 ]);
 
 export class FileDiscoveryError extends Error {
