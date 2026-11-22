@@ -110,7 +110,7 @@ test('D5-2-1：执行前必须确认计划和 hash', async () => {
   }
 });
 
-test('D5-2-1：按计划执行只读证据步骤，报告步骤标记 deferred', async () => {
+test('D5-2-2：按计划执行只读证据步骤并生成结构化报告', async () => {
   const { root, project, knowledge, fileDiscovery } = setup();
   const files = [
     'docs/需求说明.docx',
@@ -138,10 +138,18 @@ test('D5-2-1：按计划执行只读证据步骤，报告步骤标记 deferred',
     });
     assert.equal(result.status, 'partial');
     assert.ok(result.runId);
-    assert.equal(result.deliverable.status, 'deferred');
+    assert.equal(result.deliverable.status, 'completed');
     assert.ok(result.steps.some((step) => step.status === 'completed'));
     assert.ok(result.steps.some((step) => step.stepId === plan.steps.at(-1).id
-      && step.status === 'blocked'));
+      && step.status === 'completed'));
+    assert.ok(result.report);
+    assert.equal(result.report.completeness.status, 'complete');
+    assert.deepEqual(result.report.budgetConflicts[0].values.sort(), ['156000', '160000']);
+    assert.ok(result.report.unfinished.length > 0);
+    assert.ok(result.report.inconsistencies.length > 0);
+    assert.ok(result.report.missingEvidence.length > 0);
+    assert.ok(result.report.citations.length >= 4);
+    assert.equal(result.report.status, 'partial');
     assert.ok(result.evidence.length > 0);
     assert.ok(result.evidence.some((item) => String(item.locator).startsWith('xlsx:')));
     assert.ok(result.evidence.some((item) => String(item.locator) === 'pptx:s3:notes'));
@@ -150,6 +158,7 @@ test('D5-2-1：按计划执行只读证据步骤，报告步骤标记 deferred',
     assert.ok(trace.steps.some((step) => step.kind === 'task_step_started'));
     assert.ok(trace.steps.some((step) => ['task_step_completed', 'task_step_partial', 'task_step_blocked']
       .includes(step.kind)));
+    assert.ok(trace.steps.some((step) => step.kind === 'task_deliverable'));
     assert.equal(project.db.prepare('SELECT COUNT(*) AS count FROM memories').get().count, 0);
     assert.equal(project.db.prepare('SELECT COUNT(*) AS count FROM files').get().count, 5);
     for (const file of files) {

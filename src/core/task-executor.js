@@ -1,6 +1,7 @@
 import { canonicalPlanHash, validateTaskPlan } from './task-planner.js';
 import { evidenceSourceKind } from './cross-file-planner.js';
 import { addStep, createRun, finishRun } from './trace.js';
+import { buildTaskReport } from './task-report.js';
 
 const READ_ONLY_TOOLS = new Set(['file.discover', 'file.read', 'search', 'verify']);
 
@@ -262,6 +263,7 @@ export async function executeTaskPlan({
   const steps = [];
   const nextEvidenceId = { value: 1 };
   for (const [index, step] of plan.steps.entries()) {
+    if (step.kind === 'deliverable') continue;
     const output = await executeStep({
       step,
       index: index + 1,
@@ -278,43 +280,89 @@ export async function executeTaskPlan({
     steps.push(output);
   }
 
-  const allBlocked = steps
-    .filter((step) => step.status !== 'blocked' || step.stepId !== plan.steps.at(-1).id)
-    .every((step) => step.status === 'blocked');
-  const status = allBlocked ? 'failed' : (steps.some((step) => step.status !== 'completed') ? 'partial' : 'completed');
+  const missingSources = [...new Set(steps.flatMap((step) => step.missingSources || []))];
+  const report = buildTaskReport({ plan, evidence, missingSources });
+  const deliverablePlan = plan.steps.find((step) => step.kind === 'deliverable');
+  if (deliverablePlan) {
+    const deliverableStatus = report.completeness.status === 'complete' ? 'completed' : 'partial';
+    const ordinal = plan.steps.length * 2;
+    addStep(db, {
+      runId,
+      ordinal,
+      kind: 'task_step_started',
+      input: { stepId: deliverablePlan.id, title: deliverablePlan.title, kind: 'deliverable' },
+      output: { status: 'running' },
+    });
+    const deliverableOutput = {
+      status: deliverableStatus,
+      stepId: deliverablePlan.id,
+      title: deliverablePlan.title,
+      report,
+      evidenceIds: report.citations.map((citation) => citation.evidenceId),
+      missingSources: report.missingEvidence.map((item) => item.topic),
+      completionCheck: {
+        passed: report.completeness.status === 'complete',
+        reason: report.completeness.reason,
+      },
+    };
+    addStep(db, {
+      runId,
+      ordinal: ordinal + 1,
+      kind: 'task_deliverable',
+      input: { stepId: deliverablePlan.id },
+      output: deliverableOutput,
+    });
+    steps.push(deliverableOutput);
+  }
+
+  const evidenceSteps = steps.filter((step) => step.stepId !== deliverablePlan?.id);
+  const allBlocked = evidenceSteps.every((step) => step.status === 'blocked');
+  const status = allBlocked
+    ? 'failed'
+    : (report.status === 'completed' && steps.every((step) => step.status === 'completed')
+      ? 'completed'
+      : 'partial');
   const summary = {
     status,
     planId: plan.planId,
     planHash,
+    report,
     deliverable: {
-      status: 'deferred',
-      reason: 'D5-2-1 只执行证据步骤，不生成最终报告。',
+      status: report.completeness.status === 'complete' ? 'completed' : 'partial',
+      completeness: report.completeness,
     },
     steps,
     evidence,
-    missingSources: [...new Set(steps.flatMap((step) => step.missingSources || []))],
+    missingSources,
     readFiles: [...new Set(steps.flatMap((step) => (step.readFiles || []).map((file) => file.file)))],
   };
   addStep(db, {
     runId,
-    ordinal: plan.steps.length * 2 + 1,
+    ordinal: plan.steps.length * 2 + 2,
     kind: 'task_execution_summary',
     input: { planId: plan.planId },
     output: summary,
   });
   finishRun(db, {
     runId,
-    status: status === 'completed' ? 'partial' : status,
+    status,
     answer: null,
     verification: {
-      status: status === 'completed' ? 'partial' : status,
+      status: status === 'completed' ? 'verified' : 'partial',
       reasons: [status === 'completed'
-        ? 'D5-2-1 证据步骤完成；最终报告由 D5-2-2 生成。'
-        : '部分步骤未完成或未满足完成条件。'],
+        ? '只读任务步骤与结构化报告完成。'
+        : '部分步骤未完成或报告不完整。'],
       dimensions: {
         taskPlanCoverage: {
-          status: 'unknown',
-          reason: 'D5-2-1 不生成最终报告，任务覆盖度由 D5-2-2 验证。',
+          status: status === 'completed' ? 'complete' : 'partial',
+          reason: '按 TaskPlan 步骤执行。',
+        },
+        deliverableCompleteness: report.completeness,
+        sourceCompleteness: {
+          status: report.missingEvidence.length ? 'partial' : 'complete',
+          files: [...new Set(report.missingEvidence.flatMap((item) => item.sources || []))],
+          warnings: report.missingEvidence.map((item) => item.topic),
+          reason: report.missingEvidence.length ? '报告包含缺失证据。' : '未发现缺失来源。',
         },
       },
     },

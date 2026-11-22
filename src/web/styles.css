@@ -2005,3 +2005,11 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .task-execution-step.completed { border-color: rgba(107, 203, 119, .45); }
 .task-execution-step.partial { border-color: rgba(232, 196, 107, .45); }
 .task-execution-step.blocked { border-color: rgba(245, 166, 91, .45); }
+
+/* D5-2-2 structured report */
+.task-report { margin-top: 16px; border-top: 1px solid var(--border-soft); padding-top: 12px; }
+.task-report-section { margin: 12px 0; }
+.task-report-section h4 { margin: 0 0 6px; color: var(--text-1); }
+.task-report-entry { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed var(--border-soft); color: var(--text-2); font-size: 11px; }
+.task-report-entry code { font-size: 9px; color: var(--text-3); background: var(--bg-soft); border-radius: 4px; padding: 1px 4px; }
+.task-report .cite { margin: 3px 4px 3px 0; }

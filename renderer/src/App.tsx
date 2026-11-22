@@ -3430,6 +3430,7 @@ export default function App() {
         open={taskPlanOpen}
         root={root}
         onClose={() => setTaskPlanOpen(false)}
+        onOpenFile={(file, locator) => openFile(file, locator)}
       />
 
       <ChangeProposalDialog

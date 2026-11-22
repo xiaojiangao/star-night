@@ -39,7 +39,7 @@ after(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('D5-2-1 UI：生成、确认并执行计划，报告步骤 deferred', async (t) => {
+test('D5-2-2 UI：生成、确认、执行并展示结构化报告', async (t) => {
   if (!browser) {
     t.skip(skipReason);
     return;
@@ -111,9 +111,11 @@ test('D5-2-1 UI：生成、确认并执行计划，报告步骤 deferred', async
 
   await evaluate('document.querySelector("#taskExecuteBtn").click()');
   await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 20000, 100);
+  await waitFor(() => evaluate('!!document.querySelector("#taskReport")'), 10000, 100);
   const executionText = await evaluate('document.querySelector("#taskExecutionResult").innerText');
   assert.match(executionText, /执行结果/);
-  assert.match(executionText, /deferred|D5-2-1/);
+  assert.match(executionText, /结构化报告/);
+  assert.match(executionText, /完整性/);
   assert.match(executionText, /Run /);
   assert.deepEqual(errors.filter((error) => !/404|Failed to load resource/.test(error)), []);
 });

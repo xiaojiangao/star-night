@@ -48,21 +48,47 @@ type TaskExecutionStep = {
   warnings?: string[];
 };
 
+type TaskReportEntry = {
+  id?: string;
+  text?: string;
+  action?: string;
+  topic?: string;
+  severity?: string;
+  values?: string[];
+  evidenceIds?: string[];
+};
+
+type TaskReport = {
+  taskId: string;
+  status: string;
+  summary: { text: string; evidenceIds: string[] };
+  unfinished: TaskReportEntry[];
+  inconsistencies: TaskReportEntry[];
+  budgetConflicts: TaskReportEntry[];
+  risks: TaskReportEntry[];
+  nextActions: TaskReportEntry[];
+  missingEvidence: TaskReportEntry[];
+  citations: Array<{ evidenceId: string; file: string; locator: string | null; quote: string }>;
+  completeness: { status: string; reason: string };
+};
+
 type TaskExecution = {
   runId: string;
   status: string;
   steps: TaskExecutionStep[];
   missingSources: string[];
-  deliverable: { status: string; reason: string };
+  deliverable: { status: string; reason?: string; completeness?: { status: string } };
+  report?: TaskReport;
 };
 
 type Props = {
   open: boolean;
   root?: string;
   onClose: () => void;
+  onOpenFile?: (file: string, locator: string) => void;
 };
 
-export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
+export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [question, setQuestion] = useState('');
   const [adjustment, setAdjustment] = useState('');
@@ -255,10 +281,62 @@ export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
                   ))}
                 </div>
                 <p className="sn-note">
-                  交付物：{execution.deliverable.status} · {execution.deliverable.reason}
+                  交付物：{execution.deliverable.status}
+                  {execution.deliverable.reason ? ` · ${execution.deliverable.reason}` : ''}
                 </p>
                 {execution.missingSources.length > 0 && (
                   <p className="sn-note sn-bad">缺失来源：{execution.missingSources.join('、')}</p>
+                )}
+                {execution.report && (
+                  <section className="task-report" id="taskReport">
+                    <div className="task-plan-summary">
+                      <strong>结构化报告 · {execution.report.status}</strong>
+                      <span className="sn-run-meta">
+                        完整性：{execution.report.completeness.status}
+                      </span>
+                    </div>
+                    <p>{execution.report.summary.text}</p>
+                    {[
+                      ['未完成事项', execution.report.unfinished],
+                      ['接口/代码不一致', execution.report.inconsistencies],
+                      ['预算冲突', execution.report.budgetConflicts],
+                      ['风险', execution.report.risks],
+                      ['下一步建议', execution.report.nextActions],
+                      ['缺失证据', execution.report.missingEvidence],
+                    ].map(([label, entries]) => (
+                      <div className="task-report-section" key={String(label)}>
+                        <h4>{String(label)}</h4>
+                        {(entries as TaskReportEntry[]).length === 0
+                          ? <p className="help-text">未发现相关条目。</p>
+                          : (entries as TaskReportEntry[]).map((entry, index) => (
+                            <div className="task-report-entry" key={entry.id || `${String(label)}-${index}`}>
+                              <span>{entry.severity ? `[${entry.severity}] ` : ''}{entry.text || entry.action || entry.topic}</span>
+                              {(entry.evidenceIds || []).map((id) => <code key={id}>{id}</code>)}
+                            </div>
+                          ))}
+                      </div>
+                    ))}
+                    <div className="task-report-section">
+                      <h4>引用</h4>
+                      {execution.report.citations.length === 0
+                        ? <p className="help-text">没有可定位引用。</p>
+                        : execution.report.citations.map((citation) => (
+                          <button
+                            className="cite"
+                            type="button"
+                            key={citation.evidenceId}
+                            onClick={() => {
+                              if (citation.locator && onOpenFile) {
+                                onOpenFile(citation.file, citation.locator);
+                                onClose();
+                              }
+                            }}
+                          >
+                            {citation.file}:{citation.locator || '全文'}
+                          </button>
+                        ))}
+                    </div>
+                  </section>
                 )}
               </section>
             )}
