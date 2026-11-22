@@ -71,6 +71,7 @@ import { createKnowledgeService } from './core/knowledge-service.js';
 import { createFileDiscoveryService } from './core/file-discovery.js';
 import { classifyQuestion } from './core/intent-router.js';
 import { createPendingDisambiguationStore } from './core/pending-disambiguation.js';
+import { createTaskPlan } from './core/task-planner.js';
 import {
   loadProjectHistory,
   recordProjectOpen,
@@ -2844,6 +2845,25 @@ async function handleDocksWrite(url, req, res) {
   }
 }
 
+async function handleTaskPlan(req, res) {
+  const body = await readJson(req);
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '任务描述不能为空。');
+  try {
+    const plan = createTaskPlan({
+      question,
+      adjustment: body.adjustment ? String(body.adjustment) : '',
+      previousPlan: body.previousPlan ?? null,
+    });
+    return sendJson(res, 200, {
+      plan,
+      scope: body.root ? path.basename(resolveRoot(body.root)) : null,
+    });
+  } catch (err) {
+    throw new HttpError(400, err.message);
+  }
+}
+
 async function handleChangeProposals(url, req, res) {
   const body = req.method === 'POST' ? await readJson(req) : {};
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -4582,6 +4602,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/documents/rebind') {
     return handleDocumentRebind(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/task-plan') {
+    return handleTaskPlan(req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/change-proposals/candidates') {
     return handleChangeProposalCandidates(url, req, res);

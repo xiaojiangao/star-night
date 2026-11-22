@@ -1,0 +1,191 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api';
+
+type TaskStep = {
+  id: string;
+  title: string;
+  purpose: string;
+  kind: string;
+  evidenceTopics: string[];
+  requiredSources: string[];
+  allowedTools: string[];
+  completion: string;
+};
+
+type TaskPlan = {
+  planId: string;
+  version: number;
+  status: string;
+  executed: boolean;
+  question: string;
+  goal: string;
+  deliverable: string;
+  requirements: string[];
+  planningAssumptions: string[];
+  steps: TaskStep[];
+  completionCriteria: string[];
+  missingEvidencePolicy: string;
+  boundaries: {
+    readOnly: boolean;
+    autoApply: boolean;
+    memoryWrite: boolean;
+    providerCall: boolean;
+  };
+  validation: {
+    valid: boolean;
+    errors: string[];
+    readOnly: boolean;
+  };
+  replannedFrom: string | null;
+};
+
+type Props = {
+  open: boolean;
+  root?: string;
+  onClose: () => void;
+};
+
+export default function TaskPlanDialog({ open, root = '', onClose }: Props) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [question, setQuestion] = useState('');
+  const [adjustment, setAdjustment] = useState('');
+  const [plan, setPlan] = useState<TaskPlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (open) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [open]);
+
+  async function generate(replan = false) {
+    const text = question.trim();
+    if (!text) {
+      setError('请先描述要完成的任务。');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const data = await api<{ plan: TaskPlan }>('/api/task-plan', {
+        method: 'POST',
+        body: JSON.stringify({
+          root: root || undefined,
+          question: text,
+          adjustment: replan ? adjustment.trim() : '',
+          previousPlan: replan ? plan : null,
+        }),
+      });
+      setPlan(data.plan);
+      if (replan) setAdjustment('');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <dialog className="sn-dialog task-plan-dialog" id="taskPlanDialog" ref={dialogRef} aria-label="任务规划" onCancel={onClose}>
+      <div className="sn-dialog-head">
+        <strong>任务规划</strong>
+        <button className="icon-btn" type="button" onClick={onClose} aria-label="关闭任务规划">×</button>
+      </div>
+      <div className="sn-dialog-body" id="taskPlanBody">
+        <p className="sn-note">
+          只生成可检查的计划，不执行检索、不读取文件、不调用 Provider、不写 Memory。
+        </p>
+        <textarea
+          className="input task-plan-input"
+          id="taskPlanQuestion"
+          rows={4}
+          placeholder="例如：帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。"
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+        />
+        <div className="task-plan-actions">
+          <button className="btn-primary" id="taskPlanGenerate" type="button" onClick={() => void generate(false)} disabled={loading}>
+            {loading ? '生成中…' : '生成计划'}
+          </button>
+          {plan && (
+            <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setError(''); }}>
+              清空计划
+            </button>
+          )}
+        </div>
+        {error && <div className="sn-note sn-bad">{error}</div>}
+        {plan && (
+          <section className="task-plan-result" id="taskPlanResult">
+            <div className="task-plan-summary">
+              <span className="sn-badge-warn">仅规划 · 未执行</span>
+              {plan.validation.valid
+                ? <span className="sn-ok">计划校验通过</span>
+                : <span className="sn-bad">计划校验失败</span>}
+            </div>
+            <h3>{plan.goal}</h3>
+            <p><strong>交付物：</strong>{plan.deliverable}</p>
+            <div className="task-plan-grid">
+              <div>
+                <h4>任务要求</h4>
+                <ul>{plan.requirements.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+              <div>
+                <h4>规划假设（未验证）</h4>
+                <ul>{plan.planningAssumptions.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+            </div>
+            <h4>步骤</h4>
+            <div className="task-plan-steps">
+              {plan.steps.map((step, index) => (
+                <article className="task-plan-step" key={step.id}>
+                  <div className="task-plan-step-head">
+                    <strong>{index + 1}. {step.title}</strong>
+                    <span>{step.kind === 'deliverable' ? '交付' : '证据'}</span>
+                  </div>
+                  <p>{step.purpose}</p>
+                  <div className="task-plan-meta">
+                    <span>证据主题：{step.evidenceTopics.join('、')}</span>
+                    <span>来源：{step.requiredSources.join('、')}</span>
+                    <span>工具：{step.allowedTools.join('、')}</span>
+                  </div>
+                  <p className="task-plan-completion"><strong>完成条件：</strong>{step.completion}</p>
+                </article>
+              ))}
+            </div>
+            <div className="task-plan-grid">
+              <div>
+                <h4>总体验收</h4>
+                <ul>{plan.completionCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+              <div>
+                <h4>证据不足处理</h4>
+                <p>{plan.missingEvidencePolicy}</p>
+              </div>
+            </div>
+            <div className="task-plan-boundaries">
+              只读：{plan.boundaries.readOnly ? '是' : '否'} ·
+              Apply：{plan.boundaries.autoApply ? '是' : '否'} ·
+              Memory：{plan.boundaries.memoryWrite ? '是' : '否'} ·
+              Provider：{plan.boundaries.providerCall ? '是' : '否'}
+            </div>
+            <div className="task-plan-replan">
+              <input
+                className="input"
+                id="taskPlanAdjustment"
+                placeholder="补充要求，例如：增加测试报告检查"
+                value={adjustment}
+                onChange={(event) => setAdjustment(event.target.value)}
+              />
+              <button className="btn-ghost" id="taskPlanReplan" type="button" onClick={() => void generate(true)} disabled={loading || !adjustment.trim()}>
+                重新规划
+              </button>
+            </div>
+            {plan.validation.errors.length > 0 && (
+              <div className="sn-note sn-bad">{plan.validation.errors.join('；')}</div>
+            )}
+          </section>
+        )}
+      </div>
+    </dialog>
+  );
+}

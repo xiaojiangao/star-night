@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto';
+
+const READ_ONLY_TOOLS = ['file.discover', 'file.read', 'search', 'verify'];
+const FORBIDDEN_TOKENS = /apply|save|write|memory|provider|delete|move|rename/i;
+const ACTION_RE = /找出|检查|核对|分析|识别|评估|确认|比较|审阅|列出|整理|生成|给出|撰写|汇总/;
+const OUTPUT_RE = /整理|生成|给出|撰写|输出|报告|清单|建议|摘要/;
+
+const HINTS = [
+  { match: /预算|金额|成本|费用|报价/, topic: '预算/金额', sources: ['xlsx', 'pptx'] },
+  { match: /接口|代码|实现|鉴权|登录|token|auth/, topic: '接口/代码', sources: ['markdown', 'code'] },
+  { match: /未完成|待办|缺口|进度|完成状态/, topic: '未完成事项', sources: ['docx', 'xlsx', 'pptx', 'markdown', 'code'] },
+  { match: /风险|严重|问题|不一致|冲突/, topic: '风险/问题', sources: ['pptx', 'docx', 'code'] },
+  { match: /范围|交付|需求|包含|不包含/, topic: '范围/交付', sources: ['docx'] },
+];
+
+function splitClauses(question) {
+  return String(question ?? '')
+    .split(/[，。；;、\n]/)
+    .map((part) => part.replace(/^(?:帮我|请|麻烦|需要|并|再)\s*/u, '').trim())
+    .filter(Boolean);
+}
+
+function inferEvidence(text) {
+  const hints = HINTS.filter((hint) => hint.match.test(text));
+  const topics = hints.length ? hints.map((hint) => hint.topic) : ['任务相关证据'];
+  const sources = hints.length
+    ? [...new Set(hints.flatMap((hint) => hint.sources))]
+    : ['docx', 'xlsx', 'pptx', 'markdown', 'code'];
+  return { topics, sources };
+}
+
+function makeStep(index, title, text, kind = 'evidence') {
+  const evidence = inferEvidence(text);
+  return {
+    id: `step-${index}`,
+    title,
+    purpose: kind === 'deliverable'
+      ? '整理并核对交付物结构，不新增事实。'
+      : '收集并核对该工作方向所需的跨文件证据。',
+    kind,
+    evidenceTopics: evidence.topics,
+    requiredSources: evidence.sources,
+    allowedTools: READ_ONLY_TOOLS.slice(),
+    completion: kind === 'deliverable'
+      ? '交付物包含任务要求的全部章节；每项结论可追溯到证据或标记待确认。'
+      : '该方向至少有一个可定位证据，或明确记录未找到及缺失来源。',
+  };
+}
+
+function buildPlan({ question, requirementText, previousPlan = null, adjustment = '' }) {
+  const clauses = splitClauses(requirementText);
+  const requirements = [...new Set([
+    ...(previousPlan?.requirements ?? []),
+    ...clauses,
+  ])];
+  const deliverableClauses = clauses.filter((clause) => OUTPUT_RE.test(clause));
+  const workClauses = clauses.filter((clause) => !OUTPUT_RE.test(clause));
+
+  const steps = [];
+  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`));
+  for (const clause of workClauses) {
+    steps.push(makeStep(
+      steps.length + 1,
+      ACTION_RE.test(clause) ? clause : `检查${clause}`,
+      clause,
+    ));
+  }
+  if (adjustment && !steps.some((step) => step.title.includes(adjustment))) {
+    steps.push(makeStep(steps.length + 1, adjustment, adjustment));
+  }
+  steps.push(makeStep(
+    steps.length + 1,
+    '形成并核对交付物',
+    deliverableClauses.join(' ') || '整理交付物',
+    'deliverable',
+  ));
+
+  const deliverable = deliverableClauses.length
+    ? `结构化交付物：${deliverableClauses.join('；')}`
+    : '结构化交付物：报告/问题清单，包含结论、证据、冲突、缺失与下一步建议';
+  const assumptions = [
+    '计划中的检查方向是待验证假设，不代表已经发现问题。',
+    '未读取文件前，不把任何风险、冲突或缺失列为已确认事实。',
+    '本计划只使用只读工具；未授权不写项目文件、不写 Memory、不调用 Provider。',
+  ];
+  if (adjustment) assumptions.push(`补充要求：${adjustment}`);
+
+  return {
+    planId: randomUUID(),
+    version: 1,
+    status: 'planned',
+    executed: false,
+    question,
+    goal: clauses.find((clause) => ACTION_RE.test(clause)) || question,
+    deliverable,
+    requirements,
+    planningAssumptions: assumptions,
+    steps,
+    completionCriteria: [
+      '每个任务要求都有对应步骤或明确说明不适用。',
+      '每个事实性结论有可定位证据；没有证据的内容标记待确认。',
+      '冲突、缺失内容、未完成事项分别列出，不合并或掩盖。',
+      '交付物结构完整，Verifier 保留 partial 时不冒充 verified。',
+    ],
+    missingEvidencePolicy: '证据不足时停止该方向的结论生成，标记“未找到/待确认”，列出缺失来源；不猜测、不写 Memory。',
+    boundaries: {
+      readOnly: true,
+      autoApply: false,
+      memoryWrite: false,
+      providerCall: false,
+    },
+    validation: validateTaskPlan({ steps, requirements }),
+    replannedFrom: previousPlan?.planId ?? null,
+  };
+}
+
+export function validateTaskPlan({ steps, requirements }) {
+  const errors = [];
+  if (!Array.isArray(requirements) || requirements.length === 0) errors.push('任务要求不能为空。');
+  if (!Array.isArray(steps) || steps.length === 0) errors.push('任务步骤不能为空。');
+  for (const step of steps ?? []) {
+    if (!step.title || !step.completion) errors.push(`步骤 ${step.id || '?'} 缺少标题或完成条件。`);
+    if (!Array.isArray(step.allowedTools) || step.allowedTools.length === 0) {
+      errors.push(`步骤 ${step.id || '?'} 缺少工具白名单。`);
+    }
+    for (const tool of step.allowedTools ?? []) {
+      if (!READ_ONLY_TOOLS.includes(tool) || FORBIDDEN_TOKENS.test(tool)) {
+        errors.push(`步骤 ${step.id || '?'} 使用了非只读工具：${tool}`);
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors, readOnly: errors.length === 0 };
+}
+
+export function createTaskPlan({ question, adjustment = '', previousPlan = null }) {
+  const text = String(question ?? '').trim();
+  if (!text) throw new Error('任务描述不能为空。');
+  const requirementText = adjustment
+    ? `${text}；${adjustment}`
+    : text;
+  return buildPlan({
+    question: text,
+    requirementText,
+    previousPlan,
+    adjustment: String(adjustment ?? '').trim(),
+  });
+}
