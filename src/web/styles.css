@@ -1498,6 +1498,23 @@ html.reduce-motion *::after {
 .sn-page-no { font-size: 10px; color: var(--text-3); margin-bottom: 8px; }
 .sn-pdf-text { white-space: pre-wrap; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
 
+.pptx-preview { max-width: 1040px; margin: 0 auto; padding: 8px 4px 40px; }
+.ppt-slide-tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
+.ppt-slide-tab { border: 1px solid var(--border-soft); background: var(--bg-elev); color: var(--text-2); border-radius: 6px; padding: 4px 9px; font-size: 11px; cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppt-slide-tab.active { color: var(--text-1); border-color: var(--accent); background: var(--accent-soft); }
+.pptx-slide { border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-elev); padding: 18px 22px; min-height: 260px; }
+.pptx-slide.hit { border-color: var(--accent); }
+.pptx-slide-meta { font-size: 10px; color: var(--text-3); margin-bottom: 12px; }
+.pptx-shape { margin: 10px 0; padding: 7px 9px; border-radius: 6px; color: var(--text-2); line-height: 1.7; white-space: normal; }
+.pptx-text, .pptx-title { font-size: 13px; }
+.pptx-title { font-size: 20px; font-weight: 650; color: var(--text-1); }
+.pptx-shape.hit, .pptx-notes.hit, .pptx-row.hit, .pptx-cell.hit { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.pptx-table .data-table { width: 100%; }
+.pptx-table td { padding: 6px 8px; border: 1px solid var(--border-soft); }
+.pptx-unsupported { border: 1px dashed var(--border-soft); background: var(--bg-soft); display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--text-3); }
+.pptx-unsupported strong { color: var(--warn, #b7791f); }
+.pptx-notes { margin-top: 16px; padding: 8px 10px; border-top: 1px dashed var(--border-soft); font-size: 11px; color: var(--text-3); }
+.pptx-notes strong { display: block; margin-bottom: 4px; color: var(--text-2); }
 .xlsx-preview { max-width: 1100px; margin: 0 auto; padding: 8px 4px 40px; }
 .sheet-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 10px; }
 .sheet-tab { border: 1px solid var(--border-soft); background: var(--bg-elev); color: var(--text-2); border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; }

@@ -222,6 +222,18 @@ export function displayLocator(locator) {
   if (docxTable) return `表 ${docxTable[1]}`;
   const xlsx = /^xlsx:(.+)!([A-Z]+[0-9]+)(?::([A-Z]+[0-9]+))?$/i.exec(locator);
   if (xlsx) return `表 ${xlsx[1]}!${xlsx[2]}${xlsx[3] ? `:${xlsx[3]}` : ''}`;
+  const pptx = /^pptx:s(\d+)(?::(sh\d+|notes|t\d+(?::r\d+(?::c\d+)?)?))?$/i.exec(locator);
+  if (pptx) {
+    if (!pptx[2]) return `幻灯片 ${pptx[1]}`;
+    if (pptx[2] === 'notes') return `幻灯片 ${pptx[1]} 备注`;
+    const shape = /^sh(\d+)$/i.exec(pptx[2]);
+    if (shape) return `幻灯片 ${pptx[1]} 形状 ${shape[1]}`;
+    const cell = /^t(\d+):r(\d+):c(\d+)$/i.exec(pptx[2]);
+    if (cell) return `幻灯片 ${pptx[1]} 表 ${cell[1]} 第 ${cell[2]} 行第 ${cell[3]} 列`;
+    const row = /^t(\d+):r(\d+)$/i.exec(pptx[2]);
+    if (row) return `幻灯片 ${pptx[1]} 表 ${row[1]} 第 ${row[2]} 行`;
+    return `幻灯片 ${pptx[1]}`;
+  }
   if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
   return `第 ${locator.replace('-', '–')} 行`;
 }

@@ -50,12 +50,14 @@ import {
   renderDocx,
   renderLineRows,
   renderXlsx,
+  renderPptx,
+  pptxSlideIndexForLocator,
   xlsxSheetIndexForLocator,
   renderMarkdown,
   renderPdf,
   renderTable,
 } from './pure';
-import type { DocxBlock, XlsxSheet } from './pure';
+import type { DocxBlock, PptxSlide, XlsxSheet } from './pure';
 
 type Quote = {
   text: string;
@@ -170,6 +172,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Cached>>({});
   const [xlsxSheetByFile, setXlsxSheetByFile] = useState<Record<string, number>>({});
+  const [pptxSlideByFile, setPptxSlideByFile] = useState<Record<string, number>>({});
   const [messages, setMessages] = useState<Message[]>([]);
   const [provider, setProvider] = useState(() => localStorage.getItem('startnight.provider') || 'ollama');
   const [model, setModel] = useState(() => localStorage.getItem('startnight.model') || 'qwen3:30b-a3b');
@@ -670,6 +673,7 @@ export default function App() {
         setActiveTab(typeof layout?.activeTab === 'string' ? layout.activeTab : null);
         setCache({});
         setXlsxSheetByFile({});
+        setPptxSlideByFile({});
         setSessionId(uid('s'));
       }
       rememberRecent(data);
@@ -707,6 +711,8 @@ export default function App() {
       setCache((prev) => ({ ...prev, [rel]: { ...prev[rel], locator } }));
       const sheetIndex = xlsxSheetIndexForLocator(locator, cached.worksheets || []);
       if (sheetIndex != null) setXlsxSheetByFile((prev) => ({ ...prev, [rel]: sheetIndex }));
+      const slideIndex = pptxSlideIndexForLocator(locator, cached.slides || []);
+      if (slideIndex != null) setPptxSlideByFile((prev) => ({ ...prev, [rel]: slideIndex }));
       return;
     }
     try {
@@ -718,6 +724,8 @@ export default function App() {
       setCache((prev) => ({ ...prev, [rel]: { ...data, locator } }));
       const sheetIndex = xlsxSheetIndexForLocator(locator, data.worksheets || []);
       if (sheetIndex != null) setXlsxSheetByFile((prev) => ({ ...prev, [rel]: sheetIndex }));
+      const slideIndex = pptxSlideIndexForLocator(locator, data.slides || []);
+      if (slideIndex != null) setPptxSlideByFile((prev) => ({ ...prev, [rel]: slideIndex }));
     } catch (err) {
       // A failed manual refresh must not replace a valid preview with a
       // half-built cache entry.
@@ -734,6 +742,14 @@ export default function App() {
 
   function selectXlsxSheet(rel: string, index: number) {
     setXlsxSheetByFile((prev) => ({ ...prev, [rel]: index }));
+    setCache((prev) => (prev[rel] ? {
+      ...prev,
+      [rel]: { ...prev[rel], locator: '' },
+    } : prev));
+  }
+
+  function selectPptxSlide(rel: string, index: number) {
+    setPptxSlideByFile((prev) => ({ ...prev, [rel]: index }));
     setCache((prev) => (prev[rel] ? {
       ...prev,
       [rel]: { ...prev[rel], locator: '' },
@@ -2783,6 +2799,11 @@ export default function App() {
                   const index = Number(tab.dataset.xlsxTab);
                   if (Number.isInteger(index)) selectXlsxSheet(activeTab, index);
                 }
+                const slideTab = target.closest('[data-pptx-slide]') as HTMLElement | null;
+                if (slideTab && activeTab) {
+                  const index = Number(slideTab.dataset.pptxSlide);
+                  if (Number.isInteger(index)) selectPptxSlide(activeTab, index);
+                }
               }}
               onMouseUp={() => {
                 setTimeout(() => {
@@ -2884,7 +2905,22 @@ export default function App() {
                       }} />
                     </>
                   )}
-                  {kind === 'table' && activeData.worksheets?.length ? (
+                  {kind === 'pptx' && activeData.slides?.length ? (
+                    <>
+                      {activeData.status === 'partial' && (
+                        <div className="sn-note sn-bad">
+                          演示文稿部分内容未提取：{(activeData.warnings || []).join('；') || '见解析警告'}
+                        </div>
+                      )}
+                      <div className="pptx-preview" dangerouslySetInnerHTML={{
+                        __html: renderPptx(
+                          activeData.slides as PptxSlide[],
+                          activeData.locator,
+                          activeTab ? (pptxSlideByFile[activeTab] ?? 0) : 0,
+                        ),
+                      }} />
+                    </>
+                  ) : kind === 'table' && activeData.worksheets?.length ? (
                     <>
                       {activeData.status === 'partial' && (
                         <div className="sn-note sn-bad">

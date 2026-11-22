@@ -335,6 +335,8 @@ export interface FileContent {
   pages?: { page: number; text: string }[];
   blocks?: import('./pure').DocxBlock[];
   worksheets?: import('./pure').XlsxSheet[];
+  slides?: import('./pure').PptxSlide[];
+  slideCount?: number;
   sheets?: string[];
   sheet?: string | null;
   rows?: number;

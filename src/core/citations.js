@@ -44,7 +44,7 @@ export function expandEvidenceMarkers(answer, evidence) {
     return `[${item.file}:${item.locator}]`;
   });
 
-  const directPattern = /\[([^[\]]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|xlsx:[^[\]<>]+![A-Z]+\d+(?::[A-Z]+\d+)?|\d+(?:-\d+)?)\]/g;
+  const directPattern = /\[([^[\]]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|xlsx:[^[\]<>]+![A-Z]+\d+(?::[A-Z]+\d+)?|pptx:s\d+(?::(?:sh\d+|notes|t\d+(?::r\d+(?::c\d+)?)?))?|\d+(?:-\d+)?)\]/g;
   for (const match of original.matchAll(directPattern)) {
     const file = match[1].trim();
     const locator = match[2];

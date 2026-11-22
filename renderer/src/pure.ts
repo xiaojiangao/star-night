@@ -10,6 +10,7 @@ const CODE_EXT = new Set([
 const TABLE_EXT = new Set(['csv', 'tsv', 'xlsx']);
 const PDF_EXT = new Set(['pdf']);
 const DOCX_EXT = new Set(['docx']);
+const PPTX_EXT = new Set(['pptx']);
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -27,7 +28,7 @@ export function extOf(rel: string): string {
   return index >= 0 ? name.slice(index + 1).toLowerCase() : '';
 }
 
-export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf' | 'docx';
+export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf' | 'docx' | 'pptx';
 
 export function kindOf(rel: string): FileKind {
   const ext = extOf(rel);
@@ -35,6 +36,7 @@ export function kindOf(rel: string): FileKind {
   if (TABLE_EXT.has(ext)) return 'table';
   if (PDF_EXT.has(ext)) return 'pdf';
   if (DOCX_EXT.has(ext)) return 'docx';
+  if (PPTX_EXT.has(ext)) return 'pptx';
   if (CODE_EXT.has(ext)) return 'code';
   if (TEXT_EXT.has(ext)) return 'text';
   return 'text';
@@ -42,13 +44,13 @@ export function kindOf(rel: string): FileKind {
 
 export function iconFor(rel: string): string {
   return {
-    md: 'file-text', table: 'table', pdf: 'pdf', docx: 'file-text', code: 'code', text: 'file-text',
+    md: 'file-text', table: 'table', pdf: 'pdf', docx: 'file-text', pptx: 'file-text', code: 'code', text: 'file-text',
   }[kindOf(rel)] || 'file';
 }
 
 export function iconClass(rel: string): string {
   return {
-    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', docx: 'ft-docx', code: 'ft-code', text: '',
+    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', docx: 'ft-docx', pptx: 'ft-pptx', code: 'ft-code', text: '',
   }[kindOf(rel)] || '';
 }
 
@@ -85,6 +87,8 @@ export function formatLocator(locator?: string | null): string {
   if (docxTable) return `表 ${docxTable[1]}`;
   const xlsx = /^xlsx:(.+)!([A-Z]+[0-9]+)(?::([A-Z]+[0-9]+))?$/i.exec(locator);
   if (xlsx) return `表 ${xlsx[1]}!${xlsx[2]}${xlsx[3] ? `:${xlsx[3]}` : ''}`;
+  const pptx = formatPptxLocator(locator);
+  if (pptx) return pptx;
   if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
   return `第 ${locator.replace('-', '–')} 行`;
 }
@@ -448,8 +452,130 @@ export function renderXlsx(
   return `${tabs}<div class="table-shell xlsx-table"><div class="table-scroll"><table class="data-table"><thead>${head}</thead><tbody>${body}</tbody></table></div></div>`;
 }
 
+export type PptxCell = {
+  row: number;
+  col: number;
+  ref: string;
+  anchor: string;
+  text: string;
+};
+
+export type PptxTableRow = {
+  row: number;
+  anchor: string;
+  cells: PptxCell[];
+};
+
+export type PptxShape = {
+  index: number;
+  id: string | null;
+  name: string;
+  kind: 'title' | 'text' | 'table' | 'image' | 'other';
+  anchor: string;
+  text: string;
+  placeholder?: string | null;
+  table?: { index: number; anchor: string; rows: PptxTableRow[] };
+  warnings?: string[];
+};
+
+export type PptxNote = {
+  index: number;
+  anchor: string;
+  text: string;
+};
+
+export type PptxSlide = {
+  index: number;
+  id: string | null;
+  hidden: boolean;
+  title: string | null;
+  anchor: string;
+  shapes: PptxShape[];
+  notes: PptxNote[];
+  warnings: string[];
+};
+
+function parsePptxLocator(locator?: string | null) {
+  const match = /^pptx:s(\d+)(?::(sh\d+|notes|t\d+(?::r\d+(?::c\d+)?)?))?$/i.exec(String(locator ?? ''));
+  if (!match) return null;
+  return { slide: Number(match[1]), part: match[2] || null };
+}
+
+function formatPptxLocator(locator?: string | null): string | null {
+  const parsed = parsePptxLocator(locator);
+  if (!parsed) return null;
+  if (!parsed.part) return `幻灯片 ${parsed.slide}`;
+  if (parsed.part === 'notes') return `幻灯片 ${parsed.slide} 备注`;
+  const shape = /^sh(\d+)$/i.exec(parsed.part);
+  if (shape) return `幻灯片 ${parsed.slide} 形状 ${shape[1]}`;
+  const cell = /^t(\d+):r(\d+):c(\d+)$/i.exec(parsed.part);
+  if (cell) return `幻灯片 ${parsed.slide} 表 ${cell[1]} 第 ${cell[2]} 行第 ${cell[3]} 列`;
+  const row = /^t(\d+):r(\d+)$/i.exec(parsed.part);
+  if (row) return `幻灯片 ${parsed.slide} 表 ${row[1]} 第 ${row[2]} 行`;
+  return `幻灯片 ${parsed.slide}`;
+}
+
+export function pptxSlideIndexForLocator(
+  locator: string | null | undefined,
+  slides: PptxSlide[] = [],
+): number | null {
+  const parsed = parsePptxLocator(locator);
+  if (!parsed) return null;
+  const index = slides.findIndex((slide) => slide.index === parsed.slide);
+  return index >= 0 ? index : null;
+}
+
+function pptxAnchorMatches(anchor: string, locator?: string | null): boolean {
+  if (!locator) return false;
+  return anchor === locator
+    || anchor.startsWith(`${locator}:`)
+    || locator.startsWith(`${anchor}:`);
+}
+
+function pptxText(text: string): string {
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
+
+export function renderPptx(
+  slides: PptxSlide[] = [],
+  locator?: string | null,
+  preferredIndex = 0,
+): string {
+  if (!slides.length) return '<div class="empty-small">没有可预览的 PPTX 幻灯片。</div>';
+  const index = Math.min(Math.max(0, Number(preferredIndex) || 0), slides.length - 1);
+  const slide = slides[index];
+  const tabs = `<div class="ppt-slide-tabs">${slides.map((item, tabIndex) => (
+    `<button class="ppt-slide-tab${tabIndex === index ? ' active' : ''}" type="button" data-pptx-slide="${tabIndex}">${item.index}. ${escapeHtml(item.title || '未命名')}${item.hidden ? ' <span class="sheet-hidden">隐藏</span>' : ''}</button>`
+  )).join('')}<span class="sheet-meta">${slides.length} 页</span></div>`;
+  const warning = slide.warnings.length
+    ? `<div class="sn-note sn-bad">本页未提取内容：${slide.warnings.map(escapeHtml).join('；')}</div>`
+    : '';
+  const shapes = slide.shapes.map((shape) => {
+    const hit = pptxAnchorMatches(shape.anchor, locator) ? ' hit' : '';
+    if (shape.kind === 'table' && shape.table) {
+      const rows = shape.table.rows.map((row) => {
+        const rowHit = pptxAnchorMatches(row.anchor, locator) ? ' hit' : '';
+        const cells = row.cells.map((cell) => {
+          const cellHit = pptxAnchorMatches(cell.anchor, locator) ? ' hit' : '';
+          return `<td class="pptx-cell${cellHit}" data-anchor="${escapeHtml(cell.anchor)}">${pptxText(cell.text)}</td>`;
+        }).join('');
+        return `<tr class="pptx-row${rowHit}" data-anchor="${escapeHtml(row.anchor)}"><th class="row-no">${row.row}</th>${cells}</tr>`;
+      }).join('');
+      return `<div class="pptx-shape pptx-table${hit}" data-anchor="${escapeHtml(shape.anchor)}"><div class="table-shell"><div class="table-scroll"><table class="data-table"><tbody>${rows}</tbody></table></div></div></div>`;
+    }
+    if (shape.kind === 'image' || shape.kind === 'other') {
+      return `<div class="pptx-shape pptx-unsupported${hit}" data-anchor="${escapeHtml(shape.anchor)}"><strong>${shape.kind === 'image' ? '图片' : '未支持图形'}</strong><span>${escapeHtml((shape.warnings || []).join('；') || '未提取内容')}</span></div>`;
+    }
+    return `<div class="pptx-shape pptx-text${shape.kind === 'title' ? ' pptx-title' : ''}${hit}" data-anchor="${escapeHtml(shape.anchor)}">${pptxText(shape.text)}</div>`;
+  }).join('');
+  const notes = slide.notes.length
+    ? `<div class="pptx-notes${pptxAnchorMatches(`pptx:s${slide.index}:notes`, locator) ? ' hit' : ''}" data-anchor="pptx:s${slide.index}:notes"><strong>备注</strong>${slide.notes.map((note) => `<div>${pptxText(note.text)}</div>`).join('')}</div>`
+    : '';
+  return `<div class="pptx-preview">${tabs}${warning}<div class="pptx-slide${pptxAnchorMatches(slide.anchor, locator) ? ' hit' : ''}" data-anchor="${escapeHtml(slide.anchor)}"><div class="pptx-slide-meta">幻灯片 ${slide.index} / ${slides.length}${slide.hidden ? ' · 隐藏' : ''}</div>${shapes}${notes}</div></div>`;
+}
+
 export function linkifyCitations(html: string): string {
-  return html.replace(/\[([^[\]<>]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|xlsx:[^[\]<>]+![A-Z]+\d+(?::[A-Z]+\d+)?|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
+  return html.replace(/\[([^[\]<>]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|xlsx:[^[\]<>]+![A-Z]+\d+(?::[A-Z]+\d+)?|pptx:s\d+(?::(?:sh\d+|notes|t\d+(?::r\d+(?::c\d+)?)?))?|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
     if (/^E\d+$/.test(file)) return match;
     return `<button class="cite" type="button" data-file="${escapeHtml(file)}" data-locator="${escapeHtml(locator)}" title="打开原文">${file}:${locator}</button>`;
   });
@@ -468,5 +594,5 @@ export const VERIFY_LABELS: Record<string, string> = {
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {
-  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', docx: 'Word', text: '文本',
+  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', docx: 'Word', pptx: 'PPT', text: '文本',
 };

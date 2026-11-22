@@ -184,10 +184,15 @@ test('D3-1 二进制隔离：Runtime 不把 PPTX/PPTM 字节当文本证据', as
         fileDiscovery,
         memoryService: null,
       });
-      assert.equal(result.verification.status, 'partial');
+      if (file.endsWith('.pptx')) {
+        assert.ok(['verified', 'partial'].includes(result.verification.status));
+        assert.match(result.answer, /项目汇报|预算/);
+      } else {
+        assert.equal(result.verification.status, 'partial');
+        assert.ok(result.answer.includes('不支持') || result.answer.includes('二进制'));
+      }
       assert.equal(result.answer.includes('PK'), false);
       assert.equal(result.answer.includes('ppt/presentation.xml'), false);
-      assert.ok(result.answer.includes('不支持') || result.answer.includes('二进制'));
     }
   } finally {
     closeProject(project);
