@@ -4,6 +4,7 @@ import { compareByPathLength } from './file-discovery.js';
 import { classifyQuestion } from './intent-router.js';
 import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
+import { buildFormulaDependencies } from './xlsx-dependencies.js';
 import { expandCodeQuery } from './code-query-expansion.js';
 import { BudgetExceededError, recordLoopEvent } from './loop.js';
 import { extractMemories } from './memory-extraction.js';
@@ -51,6 +52,7 @@ function publicEvidence(evidence) {
     provenance: item.provenance ?? null,
     sourceKind: item.sourceKind ?? null,
     evidenceType: item.evidenceType ?? null,
+    derivedFromEvidenceId: item.derivedFromEvidenceId ?? null,
     methodExpansion: item.methodExpansion ?? null,
     relations: item.relations ?? [],
     relationSummary: item.relationSummary ?? '',
@@ -140,6 +142,107 @@ function xlsxEvidence(parsed, record, question) {
     sourceStatus: 'CURRENT',
     readSource: 'filesystem',
   }));
+}
+
+async function addXlsxFormulaEvidence({ evidence, knowledge, parsedByFile = new Map() }) {
+  const anchors = new Set(evidence.map((item) => item.anchor).filter(Boolean));
+  const records = [];
+  let nextId = evidence.reduce((max, item) => {
+    const match = /^E(\d+)$/.exec(String(item.evidenceId ?? ''));
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0) + 1;
+  for (const item of [...evidence]) {
+    if (!String(item.file ?? '').toLowerCase().endsWith('.xlsx')) continue;
+    if (!/公式/.test(String(item.content ?? '')) && !parsedByFile.has(item.file)) continue;
+    const sourceRecord = {
+      sourceEvidenceId: item.evidenceId,
+      sourceAnchor: item.anchor ?? item.locator ?? null,
+      warnings: [],
+      dependencies: [],
+      addedEvidenceIds: [],
+    };
+    let parsed = parsedByFile.get(item.file);
+    if (!parsed) {
+      if (!knowledge?.readDocument) continue;
+      try {
+        const read = await knowledge.readDocument(item.file);
+        parsed = parseXlsx(read.buffer);
+      } catch (error) {
+        const warning = `公式依赖读取失败：${error.message}`;
+        item.indexWarnings = [...new Set([
+          ...(item.indexWarnings || []),
+          warning,
+        ])];
+        sourceRecord.warnings.push(warning);
+        records.push(sourceRecord);
+        continue;
+      }
+      parsedByFile.set(item.file, parsed);
+    }
+    const result = buildFormulaDependencies({
+      parsed,
+      item,
+      existingAnchors: anchors,
+    });
+    if (result.warnings.length) {
+      item.indexWarnings = [...new Set([...(item.indexWarnings || []), ...result.warnings])];
+      sourceRecord.warnings.push(...result.warnings);
+    }
+    for (const dependency of result.dependencies) {
+      if (anchors.has(dependency.chunk.anchor)) continue;
+      const supplemental = {
+        evidenceId: `E${nextId}`,
+        chunkId: null,
+        fileId: item.fileId ?? null,
+        file: item.file,
+        ext: item.ext ?? '.xlsx',
+        kind: 'xlsx',
+        heading: dependency.chunk.heading ?? dependency.sheetName,
+        startLine: dependency.chunk.startLine ?? dependency.row,
+        endLine: dependency.chunk.endLine ?? dependency.row,
+        page: null,
+        anchor: dependency.chunk.anchor,
+        blockKind: 'table',
+        headingPath: dependency.chunk.headingPath ?? dependency.sheetName,
+        indexWarnings: parsed.warnings ?? [],
+        locator: dependency.chunk.anchor,
+        quote: dependency.chunk.content.slice(0, 500),
+        content: dependency.chunk.content,
+        rank: item.rank ?? 1,
+        collectionId: item.collectionId ?? null,
+        collectionName: item.collectionName ?? null,
+        sources: [{
+          file: item.file,
+          locator: dependency.chunk.anchor,
+          chunkId: null,
+        }],
+        dedupedCount: 0,
+        conflictsWith: [],
+        version: null,
+        staleVersion: false,
+        injection: null,
+        provenance: item.provenance ?? null,
+        sourceStatus: 'CURRENT',
+        readSource: 'filesystem',
+        evidenceType: 'xlsx-formula-dependency',
+        derivedFromEvidenceId: item.evidenceId,
+      };
+      nextId += 1;
+      anchors.add(supplemental.anchor);
+      evidence.push(supplemental);
+      sourceRecord.dependencies.push({
+        anchor: supplemental.anchor,
+        evidenceType: supplemental.evidenceType,
+        derivedFromEvidenceId: supplemental.derivedFromEvidenceId,
+        addedEvidenceId: supplemental.evidenceId,
+      });
+      sourceRecord.addedEvidenceIds.push(supplemental.evidenceId);
+    }
+    if (sourceRecord.warnings.length || sourceRecord.dependencies.length) {
+      records.push(sourceRecord);
+    }
+  }
+  return { evidence, records };
 }
 
 function checkpointFor(kind, output) {
@@ -1686,6 +1789,24 @@ export async function ask({
             extra: { intent: intent.kind, file: file.path },
           });
         }
+        const dependencyResult = await addXlsxFormulaEvidence({
+          evidence,
+          parsedByFile: new Map([[file.path, parsed]]),
+        });
+        evidence = dependencyResult.evidence;
+        if (dependencyResult.records.length) {
+          const traceOutput = {
+            trigger: 'direct-read',
+            sources: dependencyResult.records,
+            addedEvidenceIds: dependencyResult.records.flatMap((record) => record.addedEvidenceIds),
+            warnings: [...new Set(dependencyResult.records.flatMap((record) => record.warnings))],
+          };
+          await step(
+            'xlsx_formula_dependencies',
+            { trigger: 'direct-read', sourceEvidenceIds: dependencyResult.records.map((record) => record.sourceEvidenceId) },
+            () => traceOutput,
+          );
+        }
         direct = evidence[0];
       } else {
         direct = directEvidence(read, file, question);
@@ -1800,6 +1921,27 @@ export async function ask({
         evidence = mergeImpactEvidence(impact.evidence, evidence);
       } else {
         impact = null;
+      }
+    }
+
+    if (searched.intent === 'knowledge' && evidence.some((item) => (
+      String(item.file ?? '').toLowerCase().endsWith('.xlsx')
+      && /公式/.test(String(item.content ?? ''))
+    ))) {
+      const dependencyResult = await addXlsxFormulaEvidence({ evidence, knowledge });
+      evidence = dependencyResult.evidence;
+      if (dependencyResult.records.length) {
+        const traceOutput = {
+          trigger: 'retrieval',
+          sources: dependencyResult.records,
+          addedEvidenceIds: dependencyResult.records.flatMap((record) => record.addedEvidenceIds),
+          warnings: [...new Set(dependencyResult.records.flatMap((record) => record.warnings))],
+        };
+        await step(
+          'xlsx_formula_dependencies',
+          { trigger: 'retrieval', sourceEvidenceIds: dependencyResult.records.map((record) => record.sourceEvidenceId) },
+          () => traceOutput,
+        );
       }
     }
 
