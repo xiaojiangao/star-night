@@ -83,6 +83,8 @@ export function formatLocator(locator?: string | null): string {
   if (docxCell) return `表 ${docxCell[1]} 第 ${docxCell[2]} 行第 ${docxCell[3]} 列`;
   const docxTable = /^docx:t(\d+)$/.exec(locator);
   if (docxTable) return `表 ${docxTable[1]}`;
+  const xlsx = /^xlsx:(.+)!([A-Z]+[0-9]+)(?::([A-Z]+[0-9]+))?$/i.exec(locator);
+  if (xlsx) return `表 ${xlsx[1]}!${xlsx[2]}${xlsx[3] ? `:${xlsx[3]}` : ''}`;
   if (/^p\d+$/.test(locator)) return `第 ${locator.slice(1)} 页`;
   return `第 ${locator.replace('-', '–')} 行`;
 }
@@ -327,8 +329,127 @@ export function renderDocx(blocks: DocxBlock[] = [], locator?: string | null): s
   }).join('');
 }
 
+export type XlsxCell = {
+  ref: string;
+  row: number;
+  col: number;
+  value: string;
+  type?: string;
+  formula?: string;
+  cachedValue?: string;
+  formulaShared?: boolean;
+  mergedRange?: string;
+  mergedMaster?: boolean;
+  masterRef?: string;
+};
+
+export type XlsxRow = {
+  row: number;
+  anchor: string;
+  cells: XlsxCell[];
+  mergedRanges?: Array<{ ref: string; masterRef: string }>;
+};
+
+export type XlsxSheet = {
+  name: string;
+  key: string;
+  index: number;
+  hidden: boolean;
+  state?: string;
+  status: 'ready' | 'partial' | 'empty' | 'unsupported';
+  rows: XlsxRow[];
+  rowCount: number;
+  maxRow: number;
+  maxCol: number;
+  warnings?: string[];
+};
+
+function parseXlsxAnchor(anchor?: string | null) {
+  const match = /^xlsx:(.+)!([A-Z]+\d+)(?::([A-Z]+\d+))?$/i.exec(String(anchor ?? ''));
+  if (!match) return null;
+  const decode = (ref: string) => {
+    const m = /^([A-Z]+)(\d+)$/i.exec(ref);
+    if (!m) return null;
+    let col = 0;
+    for (const char of m[1].toUpperCase()) col = col * 26 + (char.charCodeAt(0) - 64);
+    return { row: Number(m[2]), col: col - 1 };
+  };
+  const start = decode(match[2]);
+  const end = decode(match[3] || match[2]);
+  if (!start || !end) return null;
+  return { key: match[1], start, end };
+}
+
+function xlsxAnchorMatches(anchor: string, locator?: string | null): boolean {
+  if (!locator) return false;
+  const target = parseXlsxAnchor(locator);
+  if (!target) return false;
+  const current = parseXlsxAnchor(anchor);
+  if (!current || current.key !== target.key) return false;
+  const rowOverlap = Math.max(current.start.row, target.start.row)
+    <= Math.min(current.end.row, target.end.row);
+  const colOverlap = Math.max(current.start.col, target.start.col)
+    <= Math.min(current.end.col, target.end.col);
+  return rowOverlap && colOverlap;
+}
+
+export function xlsxSheetIndexForLocator(
+  locator: string | null | undefined,
+  worksheets: XlsxSheet[] = [],
+): number | null {
+  const target = parseXlsxAnchor(locator);
+  if (!target) return null;
+  const index = worksheets.findIndex((sheet) => sheet.key === target.key || sheet.name === target.key);
+  return index >= 0 ? index : null;
+}
+
+function xlsxColumnName(index: number): string {
+  let value = index + 1;
+  let result = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+export function renderXlsx(
+  worksheets: XlsxSheet[] = [],
+  locator?: string | null,
+  preferredIndex = 0,
+): string {
+  if (!worksheets.length) return '<div class="empty-small">没有可预览的 XLSX 工作表。</div>';
+  const index = Math.min(Math.max(0, Number(preferredIndex) || 0), worksheets.length - 1);
+  const sheet = worksheets[index];
+  const tabs = `<div class="sheet-tabs">${worksheets.map((item, tabIndex) => (
+    `<button class="sheet-tab${tabIndex === index ? ' active' : ''}" type="button" data-xlsx-tab="${tabIndex}">${escapeHtml(item.name)}${item.hidden ? ' <span class="sheet-hidden">隐藏</span>' : ''}</button>`
+  )).join('')}<span class="sheet-meta">${sheet.rowCount} 行 · ${sheet.maxCol + 1} 列</span></div>`;
+  if (!sheet.rows.length) {
+    return `${tabs}<div class="empty-small">Sheet「${escapeHtml(sheet.name)}」没有可显示单元格。</div>`;
+  }
+  const maxCol = Math.min(100, Math.max(0, ...sheet.rows.flatMap((row) => row.cells.map((cell) => cell.col))));
+  const head = `<thead><tr><th class="row-no"></th>${Array.from({ length: maxCol + 1 }, (_, col) => `<th>${xlsxColumnName(col)}</th>`).join('')}</tr></thead>`;
+  const body = sheet.rows.map((row) => {
+    const rowHit = xlsxAnchorMatches(row.anchor, locator) ? ' hit' : '';
+    const cells = Array.from({ length: maxCol + 1 }, (_, col) => {
+      const cell = row.cells.find((item) => item.col === col);
+      const anchor = cell?.anchor || `xlsx:${sheet.key}!${xlsxColumnName(col)}${row.row}`;
+      const hit = xlsxAnchorMatches(anchor, locator) ? ' hit' : '';
+      const classes = `xlsx-cell${hit}${cell?.formula ? ' has-formula' : ''}${cell?.mergedRange ? ' merged-cell' : ''}`;
+      const value = cell ? escapeHtml(cell.value) : '';
+      const formula = cell?.formula
+        ? `<span class="xlsx-formula">公式 ${escapeHtml(cell.formula)} · 缓存值 ${escapeHtml(cell.cachedValue || '')} · 未重算</span>`
+        : '';
+      return `<td class="${classes}" data-anchor="${escapeHtml(anchor)}"${cell?.mergedRange ? ` title="合并区域 ${escapeHtml(cell.mergedRange)}"` : ''}>${value}${formula}</td>`;
+    }).join('');
+    return `<tr class="xlsx-row${rowHit}" data-anchor="${escapeHtml(row.anchor)}"><th class="row-no">${row.row}</th>${cells}</tr>`;
+  }).join('');
+  return `${tabs}<div class="table-shell xlsx-table"><div class="table-scroll"><table class="data-table"><thead>${head}</thead><tbody>${body}</tbody></table></div></div>`;
+}
+
 export function linkifyCitations(html: string): string {
-  return html.replace(/\[([^[\]<>]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
+  return html.replace(/\[([^[\]<>]+?):((?:docx:)?(?:p\d+|t\d+(?::r\d+)?(?::c\d+)?)|xlsx:[^[\]<>]+![A-Z]+\d+(?::[A-Z]+\d+)?|\d+(?:-\d+)?)\]/g, (match, file: string, locator: string) => {
     if (/^E\d+$/.test(file)) return match;
     return `<button class="cite" type="button" data-file="${escapeHtml(file)}" data-locator="${escapeHtml(locator)}" title="打开原文">${file}:${locator}</button>`;
   });

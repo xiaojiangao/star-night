@@ -1498,6 +1498,18 @@ html.reduce-motion *::after {
 .sn-page-no { font-size: 10px; color: var(--text-3); margin-bottom: 8px; }
 .sn-pdf-text { white-space: pre-wrap; font-size: 12.5px; line-height: 1.75; color: var(--text-2); }
 
+.xlsx-preview { max-width: 1100px; margin: 0 auto; padding: 8px 4px 40px; }
+.sheet-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 10px; }
+.sheet-tab { border: 1px solid var(--border-soft); background: var(--bg-elev); color: var(--text-2); border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+.sheet-tab.active { color: var(--text-1); border-color: var(--accent); background: var(--accent-soft); }
+.sheet-hidden { font-size: 9px; color: var(--text-3); margin-left: 3px; }
+.sheet-meta { margin-left: auto; font-size: 9px; color: var(--text-3); }
+.xlsx-table { margin-top: 4px; }
+.xlsx-table th, .xlsx-table td { white-space: nowrap; }
+.xlsx-table th.row-no { color: var(--text-3); font-weight: 400; font-size: 10px; }
+.xlsx-cell.hit, .xlsx-row.hit { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.xlsx-cell.has-formula { min-width: 120px; }
+.xlsx-formula { display: block; margin-top: 2px; font-size: 9px; color: var(--warn, #b7791f); white-space: normal; }
 .docx-preview { max-width: 860px; margin: 0 auto; padding: 8px 4px 40px; }
 .docx-heading { margin: 20px 0 8px; line-height: 1.35; color: var(--text-1); }
 .docx-heading.hit, .docx-paragraph.hit, .docx-table.hit, .docx-table td.hit, .docx-table tr.hit {

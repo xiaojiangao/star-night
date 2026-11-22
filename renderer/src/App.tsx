@@ -49,11 +49,13 @@ import {
   parseLocator,
   renderDocx,
   renderLineRows,
+  renderXlsx,
+  xlsxSheetIndexForLocator,
   renderMarkdown,
   renderPdf,
   renderTable,
 } from './pure';
-import type { DocxBlock } from './pure';
+import type { DocxBlock, XlsxSheet } from './pure';
 
 type Quote = {
   text: string;
@@ -167,6 +169,7 @@ export default function App() {
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [cache, setCache] = useState<Record<string, Cached>>({});
+  const [xlsxSheetByFile, setXlsxSheetByFile] = useState<Record<string, number>>({});
   const [messages, setMessages] = useState<Message[]>([]);
   const [provider, setProvider] = useState(() => localStorage.getItem('startnight.provider') || 'ollama');
   const [model, setModel] = useState(() => localStorage.getItem('startnight.model') || 'qwen3:30b-a3b');
@@ -666,6 +669,7 @@ export default function App() {
         setOpenTabs(Array.isArray(layout?.openTabs) ? layout.openTabs.filter((item: unknown) => typeof item === 'string') : []);
         setActiveTab(typeof layout?.activeTab === 'string' ? layout.activeTab : null);
         setCache({});
+        setXlsxSheetByFile({});
         setSessionId(uid('s'));
       }
       rememberRecent(data);
@@ -699,7 +703,10 @@ export default function App() {
       }).catch(() => {});
     }
     if (!forceRefresh && cache[rel]) {
+      const cached = cache[rel];
       setCache((prev) => ({ ...prev, [rel]: { ...prev[rel], locator } }));
+      const sheetIndex = xlsxSheetIndexForLocator(locator, cached.worksheets || []);
+      if (sheetIndex != null) setXlsxSheetByFile((prev) => ({ ...prev, [rel]: sheetIndex }));
       return;
     }
     try {
@@ -709,6 +716,8 @@ export default function App() {
         + (collectionId ? `&collectionId=${encodeURIComponent(collectionId)}` : ''),
       );
       setCache((prev) => ({ ...prev, [rel]: { ...data, locator } }));
+      const sheetIndex = xlsxSheetIndexForLocator(locator, data.worksheets || []);
+      if (sheetIndex != null) setXlsxSheetByFile((prev) => ({ ...prev, [rel]: sheetIndex }));
     } catch (err) {
       // A failed manual refresh must not replace a valid preview with a
       // half-built cache entry.
@@ -721,6 +730,14 @@ export default function App() {
         [rel]: { type: 'text', error: (err as Error).message, locator },
       }));
     }
+  }
+
+  function selectXlsxSheet(rel: string, index: number) {
+    setXlsxSheetByFile((prev) => ({ ...prev, [rel]: index }));
+    setCache((prev) => (prev[rel] ? {
+      ...prev,
+      [rel]: { ...prev[rel], locator: '' },
+    } : prev));
   }
 
   function closeTab(rel: string) {
@@ -2757,6 +2774,14 @@ export default function App() {
               id="previewViewport"
               ref={previewRef}
               onScroll={() => setSelection(null)}
+              onClick={(event) => {
+                const target = event.target as HTMLElement;
+                const tab = target.closest('[data-xlsx-tab]') as HTMLElement | null;
+                if (tab && activeTab) {
+                  const index = Number(tab.dataset.xlsxTab);
+                  if (Number.isInteger(index)) selectXlsxSheet(activeTab, index);
+                }
+              }}
               onMouseUp={() => {
                 setTimeout(() => {
                   if (editingActive) return;
@@ -2857,7 +2882,22 @@ export default function App() {
                       }} />
                     </>
                   )}
-                  {kind === 'table' && (
+                  {kind === 'table' && activeData.worksheets?.length ? (
+                    <>
+                      {activeData.status === 'partial' && (
+                        <div className="sn-note sn-bad">
+                          工作簿部分内容未索引：{(activeData.warnings || []).join('；') || '见解析警告'}
+                        </div>
+                      )}
+                      <div className="xlsx-preview" dangerouslySetInnerHTML={{
+                        __html: renderXlsx(
+                          activeData.worksheets as XlsxSheet[],
+                          activeData.locator,
+                          activeTab ? (xlsxSheetByFile[activeTab] ?? 0) : 0,
+                        ),
+                      }} />
+                    </>
+                  ) : kind === 'table' && (
                     <div dangerouslySetInnerHTML={{ __html: renderTable(activeData.content || '', activeTab.endsWith('.tsv') ? 'tsv' : 'csv') }} />
                   )}
                   {(kind === 'code' || kind === 'text') && (

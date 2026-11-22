@@ -29,6 +29,10 @@ function locatorText(evidence) {
     if (docxTable) return `表 ${docxTable[1]}`;
     const docxParagraph = /^docx:p(\d+)$/.exec(anchor);
     if (docxParagraph) return `第 ${docxParagraph[1]} 段`;
+    const xlsx = /^xlsx:(.+)!([A-Z]+[0-9]+)(?::([A-Z]+[0-9]+))?$/i.exec(anchor);
+    if (xlsx) {
+      return `表 ${xlsx[1]}!${xlsx[2]}${xlsx[3] ? `:${xlsx[3]}` : ''}`;
+    }
   }
   if (evidence.page != null) return `第 ${evidence.page} 页`;
   if (evidence.startLine != null && evidence.endLine != null && evidence.endLine > evidence.startLine) {

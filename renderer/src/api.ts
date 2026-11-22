@@ -331,6 +331,10 @@ export interface FileContent {
   content?: string;
   pages?: { page: number; text: string }[];
   blocks?: import('./pure').DocxBlock[];
+  worksheets?: import('./pure').XlsxSheet[];
+  sheets?: string[];
+  sheet?: string | null;
+  rows?: number;
   status?: string;
   warnings?: string[];
   error?: string;
