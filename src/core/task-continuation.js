@@ -33,7 +33,7 @@ function parseVerifySpec(run) {
   return null;
 }
 
-function loadAttempts({ db, projectId, taskId }) {
+export function loadTaskAttempts({ db, projectId, taskId }) {
   if (!taskId) fail('TASK_ID_REQUIRED', '缺少 taskId。', 400);
   const rows = db.prepare(`
     SELECT * FROM runs
@@ -77,7 +77,7 @@ function evidenceNumber(id) {
  * an id wins; failed attempts keep the evidence their completed steps already
  * persisted.
  */
-function collectEvidence(attempts) {
+export function collectTaskEvidence(attempts) {
   const catalog = new Map();
   const add = (item) => {
     const id = String(item?.evidenceId ?? '');
@@ -94,7 +94,7 @@ function collectEvidence(attempts) {
 }
 
 function selectContext({ db, projectId, taskId, previousRunId = null }) {
-  const attempts = loadAttempts({ db, projectId, taskId });
+  const attempts = loadTaskAttempts({ db, projectId, taskId });
   const latestAttempt = attempts[0];
   const latestRunId = latestAttempt.trace.run.id;
   const latestReport = attempts.find((attempt) => attempt.state.planValid && attempt.state.report) ?? null;
@@ -109,7 +109,7 @@ function selectContext({ db, projectId, taskId, previousRunId = null }) {
   if (previousRunId && previousRunId !== latestRunId) {
     fail('TASK_CONTINUATION_STALE', '任务已有新的执行尝试，请重新预览。', 409);
   }
-  const evidence = collectEvidence(attempts);
+  const evidence = collectTaskEvidence(attempts);
   try {
     assertEvidenceIdsUnique(evidence, taskId);
   } catch (error) {

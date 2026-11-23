@@ -74,6 +74,7 @@ import { createPendingDisambiguationStore } from './core/pending-disambiguation.
 import { canonicalPlanHash, createTaskPlan } from './core/task-planner.js';
 import { executeTaskPlan, TaskExecutionError } from './core/task-executor.js';
 import { buildContinuationPreview, continueTaskPlan } from './core/task-continuation.js';
+import { getTaskDetail, listTasks } from './core/task-history.js';
 import { polishTaskReport } from './core/task-report-model.js';
 import { TaskStateError, persistPolishedReport } from './core/task-state.js';
 import {
@@ -2965,6 +2966,39 @@ async function handleTaskContinuationContinue(req, res) {
   }
 }
 
+function handleTasks(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const requested = Number(url.searchParams.get('limit'));
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 50;
+    return sendJson(res, 200, {
+      root,
+      tasks: listTasks({ db: project.db, projectId: project.projectId, limit }),
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleTaskDetail(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const taskId = String(url.searchParams.get('taskId') || '');
+  if (!taskId) throw new HttpError(400, '缺少 taskId。');
+  const project = projects.acquire(root);
+  try {
+    return sendJson(res, 200, {
+      root,
+      ...getTaskDetail({ db: project.db, projectId: project.projectId, taskId }),
+    });
+  } catch (err) {
+    if (err instanceof TaskExecutionError) throw new HttpError(err.status, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
 function isTaskReportShape(report) {
   return Boolean(
     report
@@ -4837,6 +4871,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/task-continuation/continue') {
     return handleTaskContinuationContinue(req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/tasks') {
+    return handleTasks(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/task') {
+    return handleTaskDetail(url, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/task-report/polish') {
     return handleTaskReportPolish(req, res, context);

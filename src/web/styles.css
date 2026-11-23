@@ -2018,3 +2018,54 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .task-report-polish-status.polished { color: var(--ok, #6bcb77); }
 .task-report-polish-status.fallback { color: var(--bad, #f58b8b); }
 .task-report-polish .help-text { flex-basis: 100%; margin: 0; }
+
+.task-history-dialog { width: min(1180px, calc(100vw - 40px)); }
+.task-history-head-actions { display: flex; align-items: center; gap: 8px; }
+.task-history-body { max-height: 78vh; }
+.task-history-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.task-history-list { display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--border-soft); padding-right: 12px; }
+.task-history-item {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: 8px;
+  background: var(--bg-elev); color: var(--text-2); cursor: pointer;
+}
+.task-history-item:hover { border-color: var(--border-strong); }
+.task-history-item.selected { border-color: var(--accent, #7aa2f7); background: var(--bg-soft); }
+.task-history-item-title { color: var(--text-1); font-size: 12px; line-height: 1.45; }
+.task-history-item-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 10px; color: var(--text-3); }
+.task-history-item-time { font-size: 10px; color: var(--text-3); }
+.task-history-badge {
+  font-size: 9px; text-transform: uppercase; letter-spacing: .04em;
+  border: 1px solid var(--border-soft); border-radius: 999px; padding: 1px 7px; color: var(--text-2);
+}
+.task-history-badge.completed { border-color: rgba(107, 203, 119, .5); color: #6bcb77; }
+.task-history-badge.partial { border-color: rgba(232, 196, 107, .5); color: #e8c46b; }
+.task-history-badge.failed, .task-history-badge.error { border-color: rgba(245, 139, 139, .5); color: #f58b8b; }
+.task-history-badge.blocked { border-color: rgba(245, 166, 91, .5); color: #f5a65b; }
+.task-history-badge.running { border-color: rgba(122, 162, 247, .5); color: #7aa2f7; }
+.task-history-detail { min-width: 0; }
+.task-history-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.task-history-include { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--text-2); }
+.task-history-section { margin: 16px 0; border-top: 1px solid var(--border-soft); padding-top: 12px; }
+.task-history-section h4 { margin: 0 0 8px; color: var(--text-1); }
+.task-history-evidence { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed var(--border-soft); font-size: 11px; color: var(--text-2); }
+.task-history-evidence code { font-size: 9px; color: var(--text-3); background: var(--bg-soft); border-radius: 4px; padding: 1px 4px; }
+.task-history-evidence small { flex-basis: 100%; color: var(--text-3); }
+.task-history-attempts { display: grid; gap: 4px; }
+.task-history-attempt { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 10px; color: var(--text-3); }
+.task-history-trace { display: grid; gap: 3px; font-size: 10px; }
+.task-history-trace-step { display: grid; grid-template-columns: 190px 110px 90px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; border-bottom: 1px dashed var(--border-soft); color: var(--text-2); }
+.task-history-trace-step code { color: var(--text-3); }
+.task-history-trace-step.failed { color: #f58b8b; }
+.task-history-trace-step small { color: var(--text-3); }
+.task-continuation-preview { margin: 12px 0; border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px; background: var(--bg-soft); }
+.task-continuation-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.task-continuation-groups h4 { margin: 0 0 4px; color: var(--text-1); font-size: 11px; }
+.task-continuation-groups p { margin: 0; color: var(--text-2); font-size: 11px; word-break: break-word; }
+.task-continuation-warnings { margin: 10px 0 0; padding-left: 18px; color: var(--text-2); font-size: 11px; }
+.task-continuation-hash { margin: 10px 0 0; font-size: 10px; color: var(--text-3); word-break: break-all; }
+.task-continuation-hash code { font-size: 9px; }
+
+.task-history-requirements { margin: 8px 0 12px; }
+.task-history-requirements h5 { margin: 0 0 4px; color: var(--text-1); font-size: 11px; }
+.task-history-requirements ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 11px; }

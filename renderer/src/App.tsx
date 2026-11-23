@@ -6,6 +6,7 @@ import {
 
 import ChangeProposalDialog from './ChangeProposalDialog';
 import TaskPlanDialog from './TaskPlanDialog';
+import TaskHistoryDialog from './TaskHistoryDialog';
 import DockingDialog from './DockingDialog';
 import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
 import AgentEditPanel from './AgentEditPanel';
@@ -232,6 +233,8 @@ export default function App() {
   const [dockOpen, setDockOpen] = useState(false);
   const [changeProposalOpen, setChangeProposalOpen] = useState(false);
   const [taskPlanOpen, setTaskPlanOpen] = useState(false);
+  const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
+  const [taskHistoryTaskId, setTaskHistoryTaskId] = useState('');
   const [changeProposalSeed, setChangeProposalSeed] = useState({ goal: '', targetFile: '' });
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [proposals, setProposals] = useState<EvolutionProposal[]>([]);
@@ -1717,6 +1720,12 @@ export default function App() {
     setChangeProposalOpen(true);
   }
 
+  function openTaskHistory(taskId?: string) {
+    setTaskPlanOpen(false);
+    setTaskHistoryTaskId(taskId || '');
+    setTaskHistoryOpen(true);
+  }
+
   async function createBackup() {
     if (!root) {
       pushToast('先打开一个项目', '', 'warn');
@@ -2036,6 +2045,7 @@ export default function App() {
     { id: 'drawer', title: '任务队列', desc: '索引任务与最近会话', icon: 'tasks', run: () => setDrawerOpen(true) },
     { id: 'change-proposal', title: '变更提案…', desc: '生成文件级变更计划，不写项目文件', icon: 'file-text', run: () => openChangeProposalDialog() },
     { id: 'task-plan', title: '任务规划…', desc: '生成可检查的任务计划，不执行、不写文件', icon: 'tasks', run: () => setTaskPlanOpen(true) },
+    { id: 'task-history', title: '任务历史…', desc: '查看历史任务、报告、Trace 并继续执行', icon: 'history', run: () => openTaskHistory() },
     { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
     { id: 'rules', title: '项目规则…', desc: '编辑 .startnight/rules.md', icon: 'lock', run: () => openRulesDialog() },
     { id: 'export', title: '导出项目资料…', desc: '规则、记忆、Run 与文档清单', icon: 'download', run: () => exportData() },
@@ -3431,6 +3441,16 @@ export default function App() {
         root={root}
         onClose={() => setTaskPlanOpen(false)}
         onOpenFile={(file, locator) => openFile(file, locator)}
+        onOpenHistory={openTaskHistory}
+      />
+
+      <TaskHistoryDialog
+        open={taskHistoryOpen}
+        root={root}
+        initialTaskId={taskHistoryTaskId}
+        onClose={() => setTaskHistoryOpen(false)}
+        onOpenFile={(file, locator) => openFile(file, locator)}
+        onOpenTrace={(runId) => { setTaskHistoryOpen(false); void openTrace(runId); }}
       />
 
       <ChangeProposalDialog

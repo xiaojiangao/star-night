@@ -248,6 +248,7 @@ export function readStepResultsFromTrace(trace, runId = trace?.run?.id ?? null) 
     const checkpoint = step.checkpoint ?? null;
     results.push({
       stepId,
+      title: output.title ?? null,
       status: output.status ?? 'partial',
       sourceRunId: output.sourceRunId ?? checkpoint?.sourceRunId ?? runId,
       dependsOn: Array.isArray(output.dependsOn)

@@ -74,6 +74,7 @@ type TaskReport = {
 
 type TaskExecution = {
   runId: string;
+  taskId?: string;
   status: string;
   steps: TaskExecutionStep[];
   missingSources: string[];
@@ -96,9 +97,16 @@ type Props = {
   root?: string;
   onClose: () => void;
   onOpenFile?: (file: string, locator: string) => void;
+  onOpenHistory?: (taskId?: string) => void;
 };
 
-export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }: Props) {
+export default function TaskPlanDialog({
+  open,
+  root = '',
+  onClose,
+  onOpenFile,
+  onOpenHistory,
+}: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [question, setQuestion] = useState('');
   const [adjustment, setAdjustment] = useState('');
@@ -108,6 +116,7 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
   const [polish, setPolish] = useState<TaskReportPolish | null>(null);
   const [polishing, setPolishing] = useState(false);
   const polishRequest = useRef(0);
+  const executeRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState('');
@@ -125,6 +134,8 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
     }
     setLoading(true);
     setError('');
+    // A plan change invalidates any in-flight execution for the old plan.
+    executeRequest.current += 1;
     try {
       const data = await api<{ plan: TaskPlan; planHash: string }>('/api/task-plan', {
         method: 'POST',
@@ -135,6 +146,9 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
           previousPlan: replan ? plan : null,
         }),
       });
+      // Installing a new plan also invalidates any execution that may have
+      // started against the previous plan while this request was in flight.
+      executeRequest.current += 1;
       setPlan(data.plan);
       setPlanHash(data.planHash);
       setExecution(null);
@@ -151,8 +165,12 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
 
   async function execute() {
     if (!plan || !planHash || !plan.validation.valid) return;
+    const requestId = executeRequest.current + 1;
+    executeRequest.current = requestId;
     setExecuting(true);
     setError('');
+    // P2-B: a retry must not keep showing the previous run's report.
+    setExecution(null);
     polishRequest.current += 1;
     setPolish(null);
     setPolishing(false);
@@ -167,11 +185,11 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
           question: plan.question,
         }),
       });
-      setExecution(data);
+      if (requestId === executeRequest.current) setExecution(data);
     } catch (err) {
-      setError((err as Error).message);
+      if (requestId === executeRequest.current) setError((err as Error).message);
     } finally {
-      setExecuting(false);
+      if (requestId === executeRequest.current) setExecuting(false);
     }
   }
 
@@ -225,19 +243,19 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
           onChange={(event) => setQuestion(event.target.value)}
         />
         <div className="task-plan-actions">
-          <button className="btn-primary" id="taskPlanGenerate" type="button" onClick={() => void generate(false)} disabled={loading}>
+          <button className="btn-primary" id="taskPlanGenerate" type="button" onClick={() => void generate(false)} disabled={loading || executing}>
             {loading ? '生成中…' : '生成计划'}
           </button>
           {plan && (
             <>
-              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
+              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { executeRequest.current += 1; setExecuting(false); setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
                 清空计划
               </button>
               <button
                 className="btn-primary"
                 id="taskExecuteBtn"
                 type="button"
-                disabled={executing || !plan.validation.valid || !root}
+                disabled={executing || loading || !planHash || !plan.validation.valid || !root}
                 onClick={() => void execute()}
               >
                 {executing ? '执行中…' : '确认并执行（只读）'}
@@ -308,7 +326,7 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
                 value={adjustment}
                 onChange={(event) => setAdjustment(event.target.value)}
               />
-              <button className="btn-ghost" id="taskPlanReplan" type="button" onClick={() => void generate(true)} disabled={loading || !adjustment.trim()}>
+              <button className="btn-ghost" id="taskPlanReplan" type="button" onClick={() => void generate(true)} disabled={loading || executing || !adjustment.trim()}>
                 重新规划
               </button>
             </div>
@@ -317,6 +335,16 @@ export default function TaskPlanDialog({ open, root = '', onClose, onOpenFile }:
                 <div className="task-plan-summary">
                   <strong>执行结果：{execution.status}</strong>
                   <span className="sn-run-meta">Run {execution.runId}</span>
+                  {onOpenHistory && (
+                    <button
+                      className="btn-ghost"
+                      id="taskOpenHistoryBtn"
+                      type="button"
+                      onClick={() => onOpenHistory(execution.taskId)}
+                    >
+                      查看任务历史
+                    </button>
+                  )}
                 </div>
                 <div className="task-execution-steps">
                   {execution.steps.map((step) => (
