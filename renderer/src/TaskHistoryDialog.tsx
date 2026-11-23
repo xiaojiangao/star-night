@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 
 type TaskError = { code: string | null; message: string; runId?: string | null };
@@ -150,6 +150,8 @@ type Props = {
   onClose: () => void;
   onOpenFile?: (file: string, locator: string) => void;
   onOpenTrace?: (runId: string) => void;
+  onCreateTodo?: (payload: { title: string; notes: string }) => Promise<void>;
+  onProposeChange?: (goal: string, targetFile: string) => void;
 };
 
 const REPORT_SECTIONS: Array<[string, keyof TaskReport]> = [
@@ -195,6 +197,8 @@ export default function TaskHistoryDialog({
   onClose,
   onOpenFile,
   onOpenTrace,
+  onCreateTodo,
+  onProposeChange,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const detailRequest = useRef(0);
@@ -212,6 +216,11 @@ export default function TaskHistoryDialog({
   const [includeBlocked, setIncludeBlocked] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [executeError, setExecuteError] = useState('');
+  const [todoBusy, setTodoBusy] = useState<Record<string, boolean>>({});
+  const [todoDone, setTodoDone] = useState<Record<string, boolean>>({});
+  const [todoError, setTodoError] = useState('');
+  const todoBusyRef = useRef(new Set<string>());
+  const detailKeyRef = useRef('');
 
   useEffect(() => {
     if (open) dialogRef.current?.showModal();
@@ -255,6 +264,10 @@ export default function TaskHistoryDialog({
     setExecuteError('');
     setDetailError('');
     setIncludeBlocked(false);
+    todoBusyRef.current.clear();
+    setTodoBusy({});
+    setTodoDone({});
+    setTodoError('');
     void loadTasks(initialTaskId || undefined);
   }, [open, initialTaskId, loadTasks]);
 
@@ -357,6 +370,56 @@ export default function TaskHistoryDialog({
       if (selectedIdRef.current === detail.taskId) await loadDetail(detail.taskId);
     } finally {
       setExecuting(false);
+    }
+  }
+
+  const evidenceFiles = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of detail?.evidence ?? []) {
+      if (item.file) map.set(item.evidenceId, item.file);
+    }
+    return map;
+  }, [detail]);
+
+  const detailKey = detail ? `${detail.taskId}:${detail.latestReportRunId ?? 'none'}` : '';
+
+  useEffect(() => {
+    detailKeyRef.current = detailKey;
+    // Todo feedback belongs to one task/report; report ids restart per run.
+    todoBusyRef.current.clear();
+    setTodoBusy({});
+    setTodoDone({});
+    setTodoError('');
+  }, [detailKey]);
+
+  async function createTodo(entry: ReportEntry, key: string) {
+    if (!onCreateTodo || !detail) return;
+    const owner = detailKeyRef.current;
+    const busyKey = `${owner}::${key}`;
+    if (todoBusyRef.current.has(busyKey)) return;
+    todoBusyRef.current.add(busyKey);
+    setTodoBusy((previous) => ({ ...previous, [key]: true }));
+    setTodoError('');
+    const text = reportEntryText(entry);
+    try {
+      await onCreateTodo({
+        title: text.slice(0, 160),
+        notes: `来自任务 ${detail.taskId} · 报告 Run ${detail.latestReportRunId ?? '未知'}\n${text}`,
+      });
+      if (detailKeyRef.current === owner) {
+        setTodoDone((previous) => ({ ...previous, [key]: true }));
+      }
+    } catch (err) {
+      if (detailKeyRef.current === owner) setTodoError((err as Error).message);
+    } finally {
+      todoBusyRef.current.delete(busyKey);
+      if (detailKeyRef.current === owner) {
+        setTodoBusy((previous) => {
+          const next = { ...previous };
+          delete next[key];
+          return next;
+        });
+      }
     }
   }
 
@@ -598,6 +661,7 @@ export default function TaskHistoryDialog({
                         <span className="sn-run-meta">完整性：{detail.report.completeness.status}</span>
                       </div>
                       <p>{detail.report.summary.text}</p>
+                      {todoError && <p className="sn-note sn-bad" id="taskTodoError">{todoError}</p>}
                       {REPORT_SECTIONS.map(([label, key]) => {
                         const entries = (detail.report![key] as ReportEntry[] | undefined) ?? [];
                         return (
@@ -605,12 +669,45 @@ export default function TaskHistoryDialog({
                             <h4>{label}</h4>
                             {entries.length === 0
                               ? <p className="help-text">未发现相关条目。</p>
-                              : entries.map((entry, index) => (
-                                <div className="task-report-entry" key={entry.id || `${label}-${index}`}>
-                                  <span>{entry.severity ? `[${entry.severity}] ` : ''}{reportEntryText(entry)}</span>
-                                  {(entry.evidenceIds || []).map((id) => <code key={id}>{id}</code>)}
-                                </div>
-                              ))}
+                              : entries.map((entry, index) => {
+                                const entryKey = entry.id || `${label}-${index}`;
+                                const targetFile = (entry.evidenceIds || [])
+                                  .map((id) => evidenceFiles.get(id))
+                                  .find(Boolean) || null;
+                                const canTodo = (key === 'nextActions' || key === 'unfinished') && onCreateTodo;
+                                const canPropose = Boolean(targetFile)
+                                  && ['inconsistencies', 'risks', 'nextActions'].includes(String(key))
+                                  && onProposeChange;
+                                return (
+                                  <div className="task-report-entry" key={entryKey}>
+                                    <span>{entry.severity ? `[${entry.severity}] ` : ''}{reportEntryText(entry)}</span>
+                                    {(entry.evidenceIds || []).map((id) => <code key={id}>{id}</code>)}
+                                    <div className="task-report-entry-actions">
+                                      {canTodo && (
+                                        <button
+                                          className="btn-ghost sm"
+                                          type="button"
+                                          data-todo-entry={entryKey}
+                                          disabled={todoBusy[entryKey] === true || todoDone[entryKey] === true}
+                                          onClick={() => void createTodo(entry, entryKey)}
+                                        >
+                                          {todoDone[entryKey] ? '已转待办' : todoBusy[entryKey] ? '创建中…' : '转为待办'}
+                                        </button>
+                                      )}
+                                      {canPropose && (
+                                        <button
+                                          className="btn-ghost sm"
+                                          type="button"
+                                          data-propose-entry={entryKey}
+                                          onClick={() => onProposeChange!(reportEntryText(entry), targetFile!)}
+                                        >
+                                          修改建议
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                           </div>
                         );
                       })}

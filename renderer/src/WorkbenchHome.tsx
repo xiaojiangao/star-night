@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect, useMemo, useRef, useState,
+  type DragEvent as ReactDragEvent,
+} from 'react';
 import { api, type ProjectFile } from './api';
 import { basename, formatBytes, formatTime } from './pure';
+import {
+  REVIEW_TEMPLATES,
+  buildReviewQuestion,
+  type ReviewTemplateId,
+} from './taskTemplates';
 
 type TaskSummary = {
   taskId: string;
@@ -20,8 +28,7 @@ type Props = {
   files: ProjectFile[];
   refreshKey: number;
   onOpenFile: (file: string) => void;
-  onReviewProject: () => void;
-  onReviewFile: (file: string) => void;
+  onReview: (question: string) => void;
   onOpenTask: (taskId: string) => void;
 };
 
@@ -36,14 +43,16 @@ export default function WorkbenchHome({
   files,
   refreshKey,
   onOpenFile,
-  onReviewProject,
-  onReviewFile,
+  onReview,
   onOpenTask,
 }: Props) {
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [selectedDoc, setSelectedDoc] = useState('');
+  const [selectedTemplate, setSelectedTemplate] = useState<ReviewTemplateId>('project-risk');
+  const [dropError, setDropError] = useState('');
   const loadedRoot = useRef('');
 
   useEffect(() => {
@@ -76,10 +85,34 @@ export default function WorkbenchHome({
     };
   }, [root, refreshKey, refresh]);
 
-  const documents = useMemo(() => files
+  const documentOptions = useMemo(() => files
     .filter((file) => OFFICE_EXTS.has(extOf(file)))
+    .sort((a, b) => String(a.rel_path).localeCompare(String(b.rel_path))), [files]);
+  const documents = useMemo(() => [...documentOptions]
     .sort((a, b) => (Number(b.mtime) || 0) - (Number(a.mtime) || 0))
-    .slice(0, 6), [files]);
+    .slice(0, 6), [documentOptions]);
+
+  useEffect(() => {
+    if (selectedDoc && !documentOptions.some((file) => file.rel_path === selectedDoc)) {
+      setSelectedDoc('');
+    }
+  }, [documentOptions, selectedDoc]);
+
+  function handleDrop(event: ReactDragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const dropped = event.dataTransfer.files?.[0];
+    if (!dropped) return;
+    const match = documentOptions.find((file) => basename(file.rel_path) === dropped.name)
+      ?? documentOptions.find((file) => String(file.rel_path).endsWith(`/${dropped.name}`));
+    if (!match) {
+      setDropError(`项目内没有找到已索引的 Office/PDF 文档：${dropped.name}`);
+      return;
+    }
+    setSelectedDoc(match.rel_path);
+    setDropError('');
+  }
+
+  const template = REVIEW_TEMPLATES.find((item) => item.id === selectedTemplate) ?? REVIEW_TEMPLATES[0];
 
   return (
     <section className="workbench-home" id="workbenchHome">
@@ -97,7 +130,7 @@ export default function WorkbenchHome({
             className="btn-primary"
             id="workbenchReviewProject"
             type="button"
-            onClick={onReviewProject}
+            onClick={() => onReview(buildReviewQuestion('project-risk', null))}
           >
             审阅整个项目
           </button>
@@ -110,6 +143,54 @@ export default function WorkbenchHome({
           </button>
         </div>
       </div>
+
+      <section className="workbench-builder" id="workbenchBuilder">
+        <div className="workbench-builder-row">
+          <label>
+            <span>文档</span>
+            <select
+              id="workbenchDocSelect"
+              value={selectedDoc}
+              onChange={(event) => { setSelectedDoc(event.target.value); setDropError(''); }}
+            >
+              <option value="">整个项目</option>
+              {documentOptions.map((file) => (
+                <option value={file.rel_path} key={file.rel_path}>{file.rel_path}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>审阅模板</span>
+            <select
+              id="workbenchTemplateSelect"
+              value={selectedTemplate}
+              onChange={(event) => setSelectedTemplate(event.target.value as ReviewTemplateId)}
+            >
+              {REVIEW_TEMPLATES.map((item) => (
+                <option value={item.id} key={item.id}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="btn-primary"
+            id="workbenchBuildReview"
+            type="button"
+            onClick={() => onReview(buildReviewQuestion(selectedTemplate, selectedDoc || null))}
+          >
+            生成审阅任务
+          </button>
+        </div>
+        <div
+          className="workbench-drop"
+          id="workbenchDropZone"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={handleDrop}
+        >
+          也可以把项目内已索引的 Word / Excel / PPT / PDF 拖到这里
+        </div>
+        {dropError && <p className="sn-bad" id="workbenchDropError">{dropError}</p>}
+        <p className="workbench-template-desc">{template.description}</p>
+      </section>
 
       <div className="workbench-grid">
         <section className="workbench-card" id="workbenchRecentDocs">
@@ -138,7 +219,7 @@ export default function WorkbenchHome({
                     className="btn-ghost sm"
                     type="button"
                     data-review-file={file.rel_path}
-                    onClick={() => onReviewFile(file.rel_path)}
+                    onClick={() => onReview(buildReviewQuestion('project-risk', file.rel_path))}
                   >
                     审阅
                   </button>

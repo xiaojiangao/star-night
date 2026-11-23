@@ -161,3 +161,30 @@ test('D5-1：/api/task-plan 只返回计划，不索引/不写 Memory/不改文�
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('Slice 2：文件名含输出关键词时仍保留文档证据步骤', () => {
+  const plan = createTaskPlan({
+    question: '审阅文件 docs/项目报告.docx，找出尚未完成的事项，整理成报告。',
+  });
+  const fileStep = plan.steps.find((step) => (
+    step.kind !== 'deliverable' && step.title.includes('项目报告.docx')
+  ));
+  assert.ok(fileStep, '被审阅的文档必须成为证据步骤');
+  const deliverable = plan.steps.find((step) => step.kind === 'deliverable');
+  assert.ok(deliverable);
+  assert.equal(deliverable.kind, 'deliverable');
+  assert.ok(plan.steps.some((step) => step.title.includes('尚未完成')));
+  assert.equal(plan.validation.valid, true);
+
+  const spaced = createTaskPlan({
+    question: '审阅文件 docs/Q4 预算 报告.xlsx，找出尚未完成的事项，整理成报告。',
+  });
+  assert.ok(
+    spaced.steps.some((step) => step.kind !== 'deliverable' && step.title.includes('Q4 预算 报告.xlsx')),
+    '含空格的文档路径也必须成为证据步骤',
+  );
+
+  const whole = createTaskPlan({ question: '审阅这个项目，找出风险，整理成报告。' });
+  assert.ok(whole.steps.some((step) => step.kind === 'discovery'));
+  assert.ok(whole.steps.some((step) => step.kind === 'deliverable'));
+});

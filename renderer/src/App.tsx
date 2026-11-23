@@ -113,12 +113,6 @@ const MEMORY_EVIDENCE_LABELS: Record<string, string> = {
   uncertain: '不确定',
 };
 
-const PROJECT_REVIEW_QUESTION = '帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。';
-
-function fileReviewQuestion(file: string) {
-  return `审阅文件 ${file}，找出未完成事项、内容风险和与项目其他资料不一致的地方，整理成报告并给出下一步建议。`;
-}
-
 function Icon({ name, className = '' }: { name: string; className?: string }) {
   return <svg className={className} aria-hidden="true" focusable="false"><use href={`#i-${name}`} /></svg>;
 }
@@ -440,6 +434,16 @@ export default function App() {
     } catch (err) {
       setTodoHint((err as Error).message);
     }
+  }
+
+  async function createTaskTodo({ title, notes }: { title: string; notes: string }) {
+    if (!root) throw new Error('先打开一个项目。');
+    await api('/api/todos', {
+      method: 'POST',
+      body: JSON.stringify({ root, action: 'create', title, notes }),
+    });
+    pushToast('已创建待办', title, 'success');
+    await loadTodos({ notify: false });
   }
 
   async function todoAction(action: string, extra: Record<string, unknown> = {}) {
@@ -2907,8 +2911,7 @@ export default function App() {
                   files={files}
                   refreshKey={workbenchRefresh}
                   onOpenFile={(file) => { void openFile(file); }}
-                  onReviewProject={() => openTaskPlan(PROJECT_REVIEW_QUESTION)}
-                  onReviewFile={(file) => openTaskPlan(fileReviewQuestion(file))}
+                  onReview={(question) => openTaskPlan(question)}
                   onOpenTask={(taskId) => openTaskHistory(taskId)}
                 />
               )}
@@ -3494,6 +3497,12 @@ export default function App() {
         }}
         onOpenFile={(file, locator) => openFile(file, locator)}
         onOpenTrace={(runId) => { setTaskHistoryOpen(false); void openTrace(runId); }}
+        onCreateTodo={createTaskTodo}
+        onProposeChange={(goal, targetFile) => {
+          setTaskHistoryOpen(false);
+          setWorkbenchRefresh((value) => value + 1);
+          openChangeProposalDialog({ goal, targetFile });
+        }}
       />
 
       <ChangeProposalDialog

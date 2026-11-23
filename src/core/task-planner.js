@@ -4,6 +4,13 @@ const READ_ONLY_TOOLS = ['file.discover', 'file.read', 'search', 'verify'];
 const FORBIDDEN_TOKENS = /apply|save|write|memory|provider|delete|move|rename/i;
 const ACTION_RE = /找出|检查|核对|分析|识别|评估|确认|比较|审阅|列出|整理|生成|给出|撰写|汇总/;
 const OUTPUT_RE = /整理|生成|给出|撰写|输出|报告|清单|建议|摘要/;
+// A clause that names a concrete file is an evidence step even when the file
+// name itself contains an output keyword (e.g. docs/项目报告.docx).
+const FILE_REF_RE = /文件\s*[:：]?\s*[^\n，。；;、]+?\.[A-Za-z0-9]{1,10}/;
+
+function isDeliverableClause(clause) {
+  return OUTPUT_RE.test(clause) && !FILE_REF_RE.test(clause);
+}
 
 const HINTS = [
   { match: /预算|金额|成本|费用|报价/, topic: '预算/金额', sources: ['xlsx', 'pptx'] },
@@ -58,8 +65,8 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
     ...(previousPlan?.requirements ?? []),
     ...clauses,
   ])];
-  const deliverableClauses = clauses.filter((clause) => OUTPUT_RE.test(clause));
-  const workClauses = clauses.filter((clause) => !OUTPUT_RE.test(clause));
+  const deliverableClauses = clauses.filter(isDeliverableClause);
+  const workClauses = clauses.filter((clause) => !isDeliverableClause(clause));
 
   const steps = [];
   steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`, 'discovery', []));

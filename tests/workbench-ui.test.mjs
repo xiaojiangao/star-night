@@ -80,12 +80,34 @@ async function openProject(evaluate) {
   );
 }
 
+async function createTaskViaApi(evaluate, question) {
+  await evaluate(`(async () => {
+    const planResponse = await fetch('/api/task-plan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ root: ${JSON.stringify(root)}, question: ${JSON.stringify(question)} }),
+    });
+    const data = await planResponse.json();
+    await fetch('/api/task-execute', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        root: ${JSON.stringify(root)},
+        plan: data.plan,
+        planHash: data.planHash,
+        confirmed: true,
+      }),
+    });
+    return true;
+  })()`);
+}
+
 async function closeTaskPlan(evaluate) {
   await evaluate('document.querySelector("#taskPlanDialog .sn-dialog-head .icon-btn").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open !== true'), 5000, 40);
 }
 
-test('工作台 Slice 1 UI：最近文档与任务，可一键审阅/继续并恢复', async (t) => {
+test('工作台 UI：文档模板、任务、待办、修改建议与恢复', async (t) => {
   if (!browser) {
     t.skip('未找到 Edge/Chrome，可通过 EDGE_PATH 指定');
     return;
@@ -115,6 +137,12 @@ test('工作台 Slice 1 UI：最近文档与任务，可一键审阅/继续并�
   assert.match(taskText, /次尝试/);
   assert.match(taskText, /查看详情|继续执行/);
 
+  // A second task lets us verify todo feedback does not leak across reports.
+  await createTaskViaApi(
+    evaluate,
+    '审阅文件 docs/需求说明.docx，找出尚未完成的事项，检查接口与实现风险，核对资料之间的不一致，按严重程度整理，并给出下一步处理建议。',
+  );
+
   await evaluate('document.querySelector("#workbenchTaskList .workbench-task .btn-ghost").click()');
   await waitFor(() => evaluate('document.querySelector("#taskHistoryDialog")?.open === true'), 8000, 60);
   await waitFor(
@@ -122,13 +150,108 @@ test('工作台 Slice 1 UI：最近文档与任务，可一键审阅/继续并�
     15000,
     100,
   );
-  await evaluate('document.querySelector("#taskHistoryDialog .sn-dialog-head .icon-btn").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskHistoryReport")'), 10000, 60);
+  await waitFor(() => evaluate('!!document.querySelector("[data-todo-entry]")'), 10000, 60);
+  await evaluate('document.querySelector("[data-todo-entry]").click()');
+  await waitFor(
+    () => evaluate('document.querySelector("[data-todo-entry]")?.innerText.includes("已转待办")'),
+    10000,
+    60,
+  );
+  const todoCount = await evaluate(`(async () => {
+    const response = await fetch('/api/todos?root=' + encodeURIComponent(${JSON.stringify(root)}));
+    const data = await response.json();
+    return data.todos.length;
+  })()`);
+  assert.ok(todoCount >= 1, '报告条目应能转为待办');
+
+  const selectedBefore = await evaluate('document.querySelector("#taskHistoryList .task-history-item.selected")?.dataset.taskId');
+  const otherId = await evaluate(`(() => {
+    const items = [...document.querySelectorAll('#taskHistoryList .task-history-item')];
+    return items.find((item) => item.dataset.taskId !== ${JSON.stringify(selectedBefore)})?.dataset.taskId || '';
+  })()`);
+  assert.ok(otherId, '应有两个可切换的任务');
+  await evaluate(`(() => {
+    const item = [...document.querySelectorAll('#taskHistoryList .task-history-item')]
+      .find((entry) => entry.dataset.taskId === ${JSON.stringify(otherId)});
+    item.click();
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate(`document.querySelector('#taskHistoryDetail')?.innerText.includes(${JSON.stringify(otherId.slice(0, 8))})`),
+    15000,
+    100,
+  );
+  await waitFor(() => evaluate('!!document.querySelector("#taskHistoryReport")'), 10000, 60);
+  await waitFor(
+    () => evaluate('document.querySelector("[data-todo-entry]")?.innerText.includes("转为待办")'),
+    10000,
+    60,
+  );
+  assert.equal(
+    await evaluate('document.querySelector("[data-todo-entry]")?.disabled'),
+    false,
+    '切换任务后待办反馈必须重置',
+  );
+
+  await waitFor(() => evaluate('!!document.querySelector("[data-propose-entry]")'), 10000, 60);
+  await evaluate('document.querySelector("[data-propose-entry]").click()');
+  await waitFor(() => evaluate('document.querySelector("#changeProposalDialog")?.open === true'), 8000, 60);
+  const proposalGoal = await evaluate('document.querySelector("#changeProposalDialog .sn-change-form textarea").value');
+  const proposalFile = await evaluate('document.querySelector("#changeProposalDialog .sn-change-form input").value');
+  assert.ok(proposalGoal.length > 0, '修改建议应预填目标');
+  assert.ok(proposalFile.length > 0, '修改建议应预填目标文件');
+  await evaluate('document.querySelector("#changeProposalDialog .sn-dialog-head .icon-btn").click()');
 
   await evaluate('location.reload()');
   await waitFor(() => evaluate('!!document.querySelector("#workbenchHome")'), 30000, 100);
   await waitFor(() => evaluate('!!document.querySelector("#workbenchTaskList .workbench-task")'), 20000, 100);
   const restored = await evaluate('document.querySelector("#workbenchTaskList").innerText');
   assert.match(restored, /需求说明\.docx|审阅文件/);
+
+  await evaluate(`(() => {
+    const select = document.querySelector('#workbenchDocSelect');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(select, 'docs/预算表.xlsx');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    const template = document.querySelector('#workbenchTemplateSelect');
+    const templateSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    templateSetter.call(template, 'budget');
+    template.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#workbenchBuildReview').click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  const budgetQuestion = await evaluate('document.querySelector("#taskPlanQuestion").value');
+  assert.match(budgetQuestion, /预算表\.xlsx/);
+  assert.match(budgetQuestion, /预算/);
+  await closeTaskPlan(evaluate);
+
+  await evaluate(`(() => {
+    const zone = document.querySelector('#workbenchDropZone');
+    const data = new DataTransfer();
+    data.items.add(new File(['x'], '需求说明.docx'));
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    return true;
+  })()`);
+  await waitFor(
+    () => evaluate('document.querySelector("#workbenchDocSelect")?.value === "docs/需求说明.docx"'),
+    5000,
+    40,
+  );
+  await evaluate(`(() => {
+    const template = document.querySelector('#workbenchTemplateSelect');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(template, 'contract');
+    template.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#workbenchBuildReview').click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  const contractQuestion = await evaluate('document.querySelector("#taskPlanQuestion").value');
+  assert.match(contractQuestion, /需求说明\.docx/);
+  assert.match(contractQuestion, /合同/);
+  await closeTaskPlan(evaluate);
 
   await evaluate('document.querySelector("#workbenchReviewProject").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
