@@ -312,3 +312,78 @@ test('D5-3-2-R1-D：计划步骤写入失败时 Run 以 failed 收口', async ()
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('Slice 3.1：同一计划不能重复创建初始 Run', async () => {
+  const { root, project, knowledge, fileDiscovery } = setup();
+  try {
+    const plan = createTaskPlan({ question: TASK });
+    const planHash = canonicalPlanHash(plan);
+    await executeTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      plan,
+      planHash,
+      confirmed: true,
+      knowledge,
+      fileDiscovery,
+    });
+    const before = project.db.prepare(`
+      SELECT COUNT(*) AS count FROM runs WHERE model = 'task-executor'
+    `).get().count;
+    await assert.rejects(
+      () => executeTaskPlan({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+        plan,
+        planHash,
+        confirmed: true,
+        knowledge,
+        fileDiscovery,
+      }),
+      (error) => error.code === 'TASK_ALREADY_EXECUTED' && error.status === 409,
+    );
+    const after = project.db.prepare(`
+      SELECT COUNT(*) AS count FROM runs WHERE model = 'task-executor'
+    `).get().count;
+    assert.equal(after, before, '重复执行不能创建新的初始 Run');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('Slice 3.1：单文档范围只检索该文件，不要求其他来源', async () => {
+  const { root, project, knowledge, fileDiscovery } = setup();
+  try {
+    const plan = createTaskPlan({
+      question: '审阅文件 docs/需求说明.docx，找出尚未完成的事项，检查接口实现风险，整理成报告。',
+      scope: { kind: 'file', file: 'docs/需求说明.docx' },
+    });
+    const result = await executeTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      plan,
+      planHash: canonicalPlanHash(plan),
+      confirmed: true,
+      knowledge,
+      fileDiscovery,
+    });
+    assert.ok(result.evidence.length > 0);
+    assert.ok(
+      result.evidence.every((item) => item.file === 'docs/需求说明.docx'),
+      '文件范围的证据只能来自该文件',
+    );
+    assert.equal(result.missingSources.includes('xlsx'), false);
+    assert.equal(result.missingSources.includes('code'), false);
+    for (const step of result.steps) {
+      assert.equal((step.missingSources || []).includes('xlsx'), false);
+      assert.equal((step.missingSources || []).includes('code'), false);
+    }
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

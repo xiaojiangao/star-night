@@ -102,6 +102,22 @@ async function createTaskViaApi(evaluate, question) {
   })()`);
 }
 
+async function openCommand(evaluate, title) {
+  await waitFor(() => evaluate('!!document.querySelector("#commandTrigger")'), 15000, 80);
+  await evaluate('document.querySelector("#commandTrigger").click()');
+  await waitFor(
+    () => evaluate(`[...document.querySelectorAll('.palette-item')].some((item) => item.textContent.includes(${JSON.stringify(title)}))`),
+    8000,
+    60,
+  );
+  await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.palette-item')]
+      .find((entry) => entry.textContent.includes(${JSON.stringify(title)}));
+    item.click();
+    return true;
+  })()`);
+}
+
 async function closeTaskPlan(evaluate) {
   await evaluate('document.querySelector("#taskPlanDialog .sn-dialog-head .icon-btn").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open !== true'), 5000, 40);
@@ -127,8 +143,24 @@ test('工作台 UI：文档模板、任务、待办、修改建议与恢复', as
   assert.match(seeded, /需求说明\.docx/);
   await evaluate('document.querySelector("#taskPlanGenerate").click()');
   await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 15000, 80);
+  const planText = await evaluate('document.querySelector("#taskPlanResult").innerText');
+  assert.match(planText, /范围：文件 docs\/需求说明\.docx/);
+  assert.match(planText, /仅规划 · 未执行/);
   await evaluate('document.querySelector("#taskExecuteBtn").click()');
   await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 25000, 100);
+  await waitFor(
+    () => evaluate('document.querySelector("#taskExecutionStatus")?.innerText.includes("已执行")'),
+    10000,
+    60,
+  );
+  const execStatus = await evaluate('document.querySelector("#taskExecutionStatus").innerText');
+  assert.match(execStatus, /部分完成|已完成|失败/);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteBtn")'), false, '执行后不能再次点击执行');
+  assert.equal(await evaluate('!!document.querySelector("#taskOpenHistoryBtnTop")'), true);
+  await waitFor(() => evaluate('document.querySelector("#taskPlanBody")?.scrollTop > 0'), 5000, 60);
+  const executionText = await evaluate('document.querySelector("#taskExecutionResult").innerText');
+  assert.doesNotMatch(executionText, /缺失 xlsx/);
+  assert.doesNotMatch(executionText, /缺失 code/);
   await closeTaskPlan(evaluate);
 
   await waitFor(() => evaluate('!!document.querySelector("#workbenchTaskList .workbench-task")'), 15000, 100);
@@ -151,6 +183,20 @@ test('工作台 UI：文档模板、任务、待办、修改建议与恢复', as
     100,
   );
   await waitFor(() => evaluate('!!document.querySelector("#taskHistoryReport")'), 10000, 60);
+  await waitFor(() => evaluate('!!document.querySelector("#taskHistoryNav")'), 5000, 60);
+  await evaluate('document.querySelector("[data-history-jump=\\"report\\"]").click()');
+  await waitFor(
+    () => evaluate(`(() => {
+      const body = document.querySelector('#taskHistoryDialog .sn-dialog-body');
+      const report = document.querySelector('#taskHistoryReport');
+      if (!body || !report) return false;
+      const bodyRect = body.getBoundingClientRect();
+      const reportRect = report.getBoundingClientRect();
+      return reportRect.top < bodyRect.bottom && reportRect.bottom > bodyRect.top;
+    })()`),
+    5000,
+    60,
+  );
   await waitFor(() => evaluate('!!document.querySelector("[data-todo-entry]")'), 10000, 60);
   await evaluate('document.querySelector("[data-todo-entry]").click()');
   await waitFor(
@@ -208,19 +254,24 @@ test('工作台 UI：文档模板、任务、待办、修改建议与恢复', as
   await waitFor(() => evaluate('!!document.querySelector("#workbenchTaskList .workbench-task")'), 20000, 100);
   const restored = await evaluate('document.querySelector("#workbenchTaskList").innerText');
   assert.match(restored, /需求说明\.docx|审阅文件/);
+  assert.match(restored, /partial|completed|failed/i);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteBtn")'), false, '刷新后不应出现重复执行入口');
 
   await evaluate(`(() => {
     const select = document.querySelector('#workbenchDocSelect');
     const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
     setter.call(select, 'docs/预算表.xlsx');
     select.dispatchEvent(new Event('change', { bubbles: true }));
-    const template = document.querySelector('#workbenchTemplateSelect');
-    const templateSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-    templateSetter.call(template, 'budget');
-    template.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelector('#workbenchBuildReview').click();
     return true;
   })()`);
+  await evaluate(`(() => {
+    const template = document.querySelector('#workbenchTemplateSelect');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(template, 'budget');
+    template.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await evaluate('document.querySelector("#workbenchBuildReview").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
   const budgetQuestion = await evaluate('document.querySelector("#taskPlanQuestion").value');
   assert.match(budgetQuestion, /预算表\.xlsx/);
@@ -244,19 +295,69 @@ test('工作台 UI：文档模板、任务、待办、修改建议与恢复', as
     const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
     setter.call(template, 'contract');
     template.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelector('#workbenchBuildReview').click();
     return true;
   })()`);
+  await evaluate('document.querySelector("#workbenchBuildReview").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  await evaluate('document.querySelector("#taskPlanGenerate").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 15000, 80);
   const contractQuestion = await evaluate('document.querySelector("#taskPlanQuestion").value');
   assert.match(contractQuestion, /需求说明\.docx/);
   assert.match(contractQuestion, /合同/);
+  const contractPlanText = await evaluate('document.querySelector("#taskPlanResult").innerText');
+  assert.match(contractPlanText, /范围：文件 docs\/需求说明\.docx/);
+  await closeTaskPlan(evaluate);
+
+  // Reopening via the palette and generating again keeps the file scope.
+  await openCommand(evaluate, '任务规划');
+  await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  await evaluate('document.querySelector("#taskPlanGenerate").click()');
+  await waitFor(
+    () => evaluate('document.querySelector("#taskPlanGenerate")?.innerText.includes("生成中")'),
+    3000,
+    20,
+  );
+  await waitFor(
+    () => evaluate('document.querySelector("#taskPlanGenerate")?.innerText.includes("生成计划")'),
+    15000,
+    60,
+  );
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 8000, 60);
+  const retainedPlanText = await evaluate('document.querySelector("#taskPlanResult").innerText');
+  assert.match(retainedPlanText, /范围：文件 docs\/需求说明\.docx/);
   await closeTaskPlan(evaluate);
 
   await evaluate('document.querySelector("#workbenchReviewProject").click()');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
   const projectQuestion = await evaluate('document.querySelector("#taskPlanQuestion").value');
   assert.match(projectQuestion, /审阅这个项目/);
+  await evaluate('document.querySelector("#taskPlanGenerate").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 15000, 80);
+  const projectPlanText = await evaluate('document.querySelector("#taskPlanResult").innerText');
+  assert.match(projectPlanText, /范围：整个项目/);
+  const beforeCount = await evaluate(`(async () => {
+    const response = await fetch('/api/tasks?root=' + encodeURIComponent(${JSON.stringify(root)}));
+    const data = await response.json();
+    return data.tasks.length;
+  })()`);
+  await evaluate(`(() => {
+    const button = document.querySelector('#taskExecuteBtn');
+    button.click();
+    button.click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 25000, 100);
+  await waitFor(
+    () => evaluate('document.querySelector("#taskExecutionStatus")?.innerText.includes("已执行")'),
+    10000,
+    60,
+  );
+  const afterCount = await evaluate(`(async () => {
+    const response = await fetch('/api/tasks?root=' + encodeURIComponent(${JSON.stringify(root)}));
+    const data = await response.json();
+    return data.tasks.length;
+  })()`);
+  assert.equal(afterCount, beforeCount + 1, '连续点击执行只能创建一个初始 Run');
   await closeTaskPlan(evaluate);
 
   assert.deepEqual(errors.filter((error) => !/404|Failed to load resource/.test(error)), []);

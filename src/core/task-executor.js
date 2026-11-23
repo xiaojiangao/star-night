@@ -31,6 +31,21 @@ function evidenceKey(item) {
   return String(item.chunkId ?? `${item.file}|${item.locator ?? item.anchor ?? ''}`);
 }
 
+function taskHasAttempts(db, projectId, taskId) {
+  const rows = db.prepare(`
+    SELECT verify_spec FROM runs
+    WHERE project_id = ? AND model = 'task-executor'
+  `).all(projectId);
+  return rows.some((row) => {
+    try {
+      const spec = row.verify_spec ? JSON.parse(row.verify_spec) : null;
+      return spec?.taskId === taskId;
+    } catch {
+      return false;
+    }
+  });
+}
+
 function sourceSatisfied(required, kind) {
   return required.includes(kind) || (kind === 'pptx-notes' && required.includes('pptx'));
 }
@@ -101,9 +116,14 @@ export async function executeStep({
   nextEvidenceId,
   planHash = null,
   results = new Map(),
+  fileScope = null,
 }) {
   const dependsOn = step.dependsOn ?? [];
   const dependencyResultRefs = dependencyRefsOf(step, results);
+  const scopedSources = fileScope
+    ? [evidenceSourceKind({ file: fileScope })]
+    : null;
+  const requiredSources = scopedSources ?? step.requiredSources;
   addStep(db, {
     runId,
     ordinal: index * 2,
@@ -133,7 +153,7 @@ export async function executeStep({
   }
 
   if (step.kind === 'discovery') {
-    const found = discoveryFiles(fileDiscovery, step.requiredSources);
+    const found = discoveryFiles(fileDiscovery, requiredSources);
     const output = {
       status: found.files.length === 0 ? 'blocked' : found.missingSources.length ? 'partial' : 'completed',
       stepId: step.id,
@@ -174,7 +194,7 @@ export async function executeStep({
   const queries = stepQueries(step);
   const collect = async (query) => {
     const hits = await searchEvidence({
-      knowledge, db, projectId, query, limit: 8, filePath: null, collections: null,
+      knowledge, db, projectId, query, limit: 8, filePath: fileScope, collections: null,
     });
     for (const hit of hits) {
       const key = evidenceKey(hit);
@@ -192,13 +212,13 @@ export async function executeStep({
   for (const query of queries) await collect(query);
 
   let sources = new Set([...found.values()].map(evidenceSourceKind));
-  let missingSources = step.requiredSources.filter((source) => (
+  let missingSources = requiredSources.filter((source) => (
     !sources.has(source) && !(source === 'pptx' && sources.has('pptx-notes'))
   ));
   if (missingSources.length) {
     await collect(`${step.title} ${missingSources.join(' ')}`);
     sources = new Set([...found.values()].map(evidenceSourceKind));
-    missingSources = step.requiredSources.filter((source) => (
+    missingSources = requiredSources.filter((source) => (
       !sources.has(source) && !(source === 'pptx' && sources.has('pptx-notes'))
     ));
   }
@@ -311,6 +331,7 @@ export async function executeTaskPlan({
   const structural = validateTaskPlan({
     steps: plan.steps,
     requirements: plan.requirements,
+    scope: plan.scope,
   });
   if (!structural.valid || plan.validation?.valid === false) {
     throw new TaskExecutionError(
@@ -325,6 +346,14 @@ export async function executeTaskPlan({
   }
 
   const taskId = plan.planId;
+  if (taskHasAttempts(db, projectId, taskId)) {
+    throw new TaskExecutionError(
+      'TASK_ALREADY_EXECUTED',
+      '该计划已经执行过；请从任务历史查看结果或继续执行。',
+      409,
+    );
+  }
+  const fileScope = plan.scope?.kind === 'file' ? plan.scope.file : null;
   let planCheckpoint;
   try {
     planCheckpoint = serializeTaskState({
@@ -382,6 +411,7 @@ export async function executeTaskPlan({
         nextEvidenceId,
         planHash: actualHash,
         results,
+        fileScope,
       });
       results.set(step.id, output);
       steps.push(output);

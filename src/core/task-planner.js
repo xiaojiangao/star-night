@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
+import { evidenceSourceKind } from './cross-file-planner.js';
+
 const READ_ONLY_TOOLS = ['file.discover', 'file.read', 'search', 'verify'];
 const FORBIDDEN_TOKENS = /apply|save|write|memory|provider|delete|move|rename/i;
 const ACTION_RE = /找出|检查|核对|分析|识别|评估|确认|比较|审阅|列出|整理|生成|给出|撰写|汇总/;
@@ -36,7 +38,7 @@ function inferEvidence(text) {
   return { topics, sources };
 }
 
-function makeStep(index, title, text, kind = 'evidence', dependsOn = []) {
+function makeStep(index, title, text, kind = 'evidence', dependsOn = [], scopedSource = null) {
   const evidence = inferEvidence(text);
   return {
     id: `step-${index}`,
@@ -48,7 +50,7 @@ function makeStep(index, title, text, kind = 'evidence', dependsOn = []) {
         : '收集并核对该工作方向所需的跨文件证据。',
     kind,
     evidenceTopics: evidence.topics,
-    requiredSources: evidence.sources,
+    requiredSources: scopedSource ? [scopedSource] : evidence.sources,
     allowedTools: READ_ONLY_TOOLS.slice(),
     dependsOn: [...dependsOn],
     completion: kind === 'deliverable'
@@ -59,7 +61,22 @@ function makeStep(index, title, text, kind = 'evidence', dependsOn = []) {
   };
 }
 
-function buildPlan({ question, requirementText, previousPlan = null, adjustment = '' }) {
+function normalizeScope(scope) {
+  if (!scope || typeof scope !== 'object') return null;
+  if (scope.kind === 'file' && scope.file) {
+    return { kind: 'file', file: String(scope.file) };
+  }
+  if (scope.kind === 'project') return { kind: 'project' };
+  return null;
+}
+
+function buildPlan({
+  question,
+  requirementText,
+  previousPlan = null,
+  adjustment = '',
+  scope = null,
+}) {
   const clauses = splitClauses(requirementText);
   const requirements = [...new Set([
     ...(previousPlan?.requirements ?? []),
@@ -67,9 +84,20 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
   ])];
   const deliverableClauses = clauses.filter(isDeliverableClause);
   const workClauses = clauses.filter((clause) => !isDeliverableClause(clause));
+  const normalizedScope = normalizeScope(scope ?? previousPlan?.scope ?? null);
+  const scopedSource = normalizedScope?.kind === 'file'
+    ? evidenceSourceKind({ file: normalizedScope.file })
+    : null;
 
   const steps = [];
-  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`, 'discovery', []));
+  steps.push(makeStep(
+    steps.length + 1,
+    '确认任务范围与证据来源',
+    `${question} 项目范围 文件类型`,
+    'discovery',
+    [],
+    scopedSource,
+  ));
   let previousStepId = steps[0].id;
   for (const clause of workClauses) {
     const step = makeStep(
@@ -78,12 +106,20 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
       clause,
       'evidence',
       [previousStepId],
+      scopedSource,
     );
     steps.push(step);
     previousStepId = step.id;
   }
   if (adjustment && !steps.some((step) => step.title.includes(adjustment))) {
-    const step = makeStep(steps.length + 1, adjustment, adjustment, 'evidence', [previousStepId]);
+    const step = makeStep(
+      steps.length + 1,
+      adjustment,
+      adjustment,
+      'evidence',
+      [previousStepId],
+      scopedSource,
+    );
     steps.push(step);
     previousStepId = step.id;
   }
@@ -93,6 +129,7 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
     deliverableClauses.join(' ') || '整理交付物',
     'deliverable',
     steps.map((step) => step.id),
+    scopedSource,
   ));
 
   const deliverable = deliverableClauses.length
@@ -104,6 +141,11 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
     '本计划只使用只读工具；未授权不写项目文件、不写 Memory、不调用 Provider。',
   ];
   if (adjustment) assumptions.push(`补充要求：${adjustment}`);
+  if (normalizedScope?.kind === 'file') {
+    assumptions.push(
+      `审阅范围限定为文件 ${normalizedScope.file}；其他项目文件不作为必需证据。`,
+    );
+  }
 
   return {
     planId: randomUUID(),
@@ -112,6 +154,7 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
     executed: false,
     question,
     goal: clauses.find((clause) => ACTION_RE.test(clause)) || question,
+    scope: normalizedScope,
     deliverable,
     requirements,
     planningAssumptions: assumptions,
@@ -129,7 +172,7 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
       memoryWrite: false,
       providerCall: false,
     },
-    validation: validateTaskPlan({ steps, requirements }),
+    validation: validateTaskPlan({ steps, requirements, scope: normalizedScope }),
     replannedFrom: previousPlan?.planId ?? null,
   };
 }
@@ -155,11 +198,17 @@ export function canonicalPlanHash(plan) {
     completionCriteria: plan?.completionCriteria ?? [],
     missingEvidencePolicy: plan?.missingEvidencePolicy ?? null,
   };
+  // Only new plans carry a scope; omitting it for legacy plans keeps their
+  // persisted hashes valid.
+  if (plan?.scope) payload.scope = plan.scope;
   return createHash('sha256').update(JSON.stringify(stableValue(payload))).digest('hex');
 }
 
-export function validateTaskPlan({ steps, requirements }) {
+export function validateTaskPlan({ steps, requirements, scope = null }) {
   const errors = [];
+  if (scope && scope.kind === 'file' && !scope.file) {
+    errors.push('文件范围缺少文件路径。');
+  }
   if (!Array.isArray(requirements) || requirements.length === 0) errors.push('任务要求不能为空。');
   if (!Array.isArray(steps) || steps.length === 0) errors.push('任务步骤不能为空。');
   const indexById = new Map();
@@ -209,7 +258,12 @@ export function validateTaskPlan({ steps, requirements }) {
   return { valid: errors.length === 0, errors, readOnly: errors.length === 0 };
 }
 
-export function createTaskPlan({ question, adjustment = '', previousPlan = null }) {
+export function createTaskPlan({
+  question,
+  adjustment = '',
+  previousPlan = null,
+  scope = null,
+}) {
   const text = String(question ?? '').trim();
   if (!text) throw new Error('任务描述不能为空。');
   const requirementText = adjustment
@@ -220,5 +274,6 @@ export function createTaskPlan({ question, adjustment = '', previousPlan = null 
     requirementText,
     previousPlan,
     adjustment: String(adjustment ?? '').trim(),
+    scope,
   });
 }

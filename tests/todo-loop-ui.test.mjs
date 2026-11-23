@@ -196,6 +196,19 @@ test('Slice 3 UI：报告待办来源追溯、完成/删除与重复创建保护
   const sourceText = await evaluate('document.querySelector("[data-todo-source=\\"1\\"]").innerText');
   assert.match(sourceText, /来自任务报告/);
   assert.match(sourceText, /支付回调验签未完成|未完成/);
+  const filterSize = await evaluate(`(() => {
+    const button = document.querySelector('#todoFilterOpen');
+    return { width: button.offsetWidth, height: button.offsetHeight };
+  })()`);
+  assert.ok(filterSize.width >= 40, '筛选按钮不应逐字换行');
+  assert.ok(filterSize.height <= 30, '筛选按钮高度应正常');
+  const sourceTitle = await evaluate('document.querySelector("[data-todo-source=\\"1\\"] .sn-todo-main strong").innerText');
+  assert.doesNotMatch(sourceTitle, /^#/, '待办标题不应保留 Markdown 标题符号');
+  assert.equal(
+    await evaluate('!!document.querySelector("[data-todo-source=\\"1\\"] [data-todo-note]")'),
+    false,
+    '来源待办不应重复展示备注文本',
+  );
   const sourceTodoId = await evaluate('document.querySelector("[data-todo-source=\\"1\\"]").dataset.todoId');
 
   await evaluate('document.querySelector("[data-todo-source=\\"1\\"] [data-open-source]").click()');

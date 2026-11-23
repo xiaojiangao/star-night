@@ -19,6 +19,7 @@ type TaskPlan = {
   executed: boolean;
   question: string;
   goal: string;
+  scope?: { kind: string; file?: string } | null;
   deliverable: string;
   requirements: string[];
   planningAssumptions: string[];
@@ -92,10 +93,21 @@ type TaskReportPolish = {
   usage?: { inputTokens?: number; outputTokens?: number } | null;
 };
 
+const RUN_STATUS_LABEL: Record<string, string> = {
+  completed: '已完成',
+  partial: '部分完成',
+  failed: '失败',
+  error: '错误',
+  cancelled: '已取消',
+  interrupted: '已中断',
+  not_found: '未找到',
+  running: '执行中',
+};
+
 type Props = {
   open: boolean;
   root?: string;
-  seed?: { question: string; nonce: number } | null;
+  seed?: { question: string; file?: string; nonce: number } | null;
   onClose: () => void;
   onOpenFile?: (file: string, locator: string) => void;
   onOpenHistory?: (taskId?: string) => void;
@@ -119,10 +131,13 @@ export default function TaskPlanDialog({
   const [polishing, setPolishing] = useState(false);
   const polishRequest = useRef(0);
   const executeRequest = useRef(0);
+  const activeExecute = useRef(0);
   const generateRequest = useRef(0);
+  const executionRef = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState('');
+  const [failedAttempt, setFailedAttempt] = useState<{ runId: string; status: string } | null>(null);
 
   useEffect(() => {
     if (open) dialogRef.current?.showModal();
@@ -130,17 +145,25 @@ export default function TaskPlanDialog({
   }, [open]);
 
   useEffect(() => {
+    if (execution) {
+      executionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [execution]);
+
+  useEffect(() => {
     if (!open || !seed?.question) return;
     // A seeded task (from the workbench) starts a fresh plan and invalidates
     // any request that belonged to the previous plan.
     generateRequest.current += 1;
     executeRequest.current += 1;
+    activeExecute.current = 0;
     polishRequest.current += 1;
     setQuestion(seed.question);
     setAdjustment('');
     setPlan(null);
     setPlanHash('');
     setExecution(null);
+    setFailedAttempt(null);
     setPolish(null);
     setPolishing(false);
     setExecuting(false);
@@ -168,6 +191,15 @@ export default function TaskPlanDialog({
           question: text,
           adjustment: replan ? adjustment.trim() : '',
           previousPlan: replan ? plan : null,
+          scope: replan
+            ? (plan?.scope ?? null)
+            : (seed?.file
+              ? { kind: 'file', file: seed.file }
+              : (plan?.scope?.kind === 'file'
+                && plan.scope.file
+                && text.includes(plan.scope.file)
+                ? plan.scope
+                : null)),
         }),
       });
       if (requestId !== generateRequest.current) return;
@@ -177,6 +209,7 @@ export default function TaskPlanDialog({
       setPlan(data.plan);
       setPlanHash(data.planHash);
       setExecution(null);
+      setFailedAttempt(null);
       polishRequest.current += 1;
       setPolish(null);
       setPolishing(false);
@@ -190,10 +223,13 @@ export default function TaskPlanDialog({
 
   async function execute() {
     if (!plan || !planHash || !plan.validation.valid) return;
+    if (activeExecute.current !== 0) return;
     const requestId = executeRequest.current + 1;
     executeRequest.current = requestId;
+    activeExecute.current = requestId;
     setExecuting(true);
     setError('');
+    setFailedAttempt(null);
     // P2-B: a retry must not keep showing the previous run's report.
     setExecution(null);
     polishRequest.current += 1;
@@ -212,9 +248,30 @@ export default function TaskPlanDialog({
       });
       if (requestId === executeRequest.current) setExecution(data);
     } catch (err) {
-      if (requestId === executeRequest.current) setError((err as Error).message);
+      if (requestId !== executeRequest.current) return;
+      setError((err as Error).message);
+      // A failed execution may still have created a failed/interrupted Run;
+      // surface it instead of leaving a "not executed" plan.
+      if (root) {
+        try {
+          const detail = await api<{ latestAttempt: { runId: string; status: string } }>(
+            `/api/task?root=${encodeURIComponent(root)}&taskId=${encodeURIComponent(plan.planId)}`,
+          );
+          if (requestId === executeRequest.current) {
+            setFailedAttempt({
+              runId: detail.latestAttempt.runId,
+              status: detail.latestAttempt.status,
+            });
+          }
+        } catch {
+          // No attempt exists (e.g. validation failed before Run creation).
+        }
+      }
     } finally {
-      if (requestId === executeRequest.current) setExecuting(false);
+      if (activeExecute.current === requestId) {
+        activeExecute.current = 0;
+        if (requestId === executeRequest.current) setExecuting(false);
+      }
     }
   }
 
@@ -248,6 +305,9 @@ export default function TaskPlanDialog({
   const displayReport = polish?.status === 'polished' && polish.report
     ? polish.report
     : execution?.report || null;
+  const executedInfo = execution
+    ? { status: execution.status, runId: execution.runId }
+    : failedAttempt;
 
   return (
     <dialog className="sn-dialog task-plan-dialog" id="taskPlanDialog" ref={dialogRef} aria-label="任务规划" onCancel={onClose}>
@@ -273,31 +333,68 @@ export default function TaskPlanDialog({
           </button>
           {plan && (
             <>
-              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { generateRequest.current += 1; executeRequest.current += 1; setExecuting(false); setLoading(false); setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
+              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { generateRequest.current += 1; executeRequest.current += 1; activeExecute.current = 0; setExecuting(false); setLoading(false); setPlan(null); setPlanHash(''); setExecution(null); setFailedAttempt(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
                 清空计划
               </button>
-              <button
-                className="btn-primary"
-                id="taskExecuteBtn"
-                type="button"
-                disabled={executing || loading || !planHash || !plan.validation.valid || !root}
-                onClick={() => void execute()}
-              >
-                {executing ? '执行中…' : '确认并执行（只读）'}
-              </button>
+              {executedInfo ? (
+                onOpenHistory ? (
+                  <button
+                    className="btn-primary"
+                    id="taskOpenHistoryBtnTop"
+                    type="button"
+                    onClick={() => onOpenHistory(plan.planId)}
+                  >
+                    查看任务历史
+                  </button>
+                ) : (
+                  <span className="sn-note">该计划已执行；请到任务历史查看结果。</span>
+                )
+              ) : (
+                <button
+                  className="btn-primary"
+                  id="taskExecuteBtn"
+                  type="button"
+                  disabled={executing || loading || !planHash || !plan.validation.valid || !root}
+                  onClick={() => void execute()}
+                >
+                  {executing ? '执行中…' : '确认并执行（只读）'}
+                </button>
+              )}
             </>
           )}
         </div>
         {error && <div className="sn-note sn-bad">{error}</div>}
+        {failedAttempt && !execution && (
+          <div className="sn-note sn-bad" id="taskExecuteFailedNotice">
+            本次执行已创建尝试（Run {failedAttempt.runId}，状态 {RUN_STATUS_LABEL[failedAttempt.status] ?? failedAttempt.status}）；
+            请到任务历史查看错误 Trace，必要时继续执行。
+          </div>
+        )}
         {plan && (
           <section className="task-plan-result" id="taskPlanResult">
             <div className="task-plan-summary">
-              <span className="sn-badge-warn">仅规划 · 未执行</span>
+              <span
+                className={executing
+                  ? 'sn-badge-warn'
+                  : executedInfo
+                    ? (executedInfo.status === 'completed' ? 'sn-ok' : executedInfo.status === 'failed' ? 'sn-bad' : 'sn-badge-warn')
+                    : 'sn-badge-warn'}
+                id="taskExecutionStatus"
+              >
+                {executing
+                  ? '执行中…'
+                  : executedInfo
+                    ? `已执行 · ${RUN_STATUS_LABEL[executedInfo.status] ?? executedInfo.status}`
+                    : '仅规划 · 未执行'}
+              </span>
               {plan.validation.valid
                 ? <span className="sn-ok">计划校验通过</span>
                 : <span className="sn-bad">计划校验失败</span>}
             </div>
             <h3>{plan.goal}</h3>
+            <p className="sn-note">
+              范围：{plan.scope?.kind === 'file' ? `文件 ${plan.scope.file}` : '整个项目'}
+            </p>
             <p><strong>交付物：</strong>{plan.deliverable}</p>
             <div className="task-plan-grid">
               <div>
@@ -356,9 +453,9 @@ export default function TaskPlanDialog({
               </button>
             </div>
             {execution && (
-              <section className="task-execution-result" id="taskExecutionResult">
+              <section className="task-execution-result" id="taskExecutionResult" ref={executionRef}>
                 <div className="task-plan-summary">
-                  <strong>执行结果：{execution.status}</strong>
+                  <strong>执行结果：{RUN_STATUS_LABEL[execution.status] ?? execution.status}</strong>
                   <span className="sn-run-meta">Run {execution.runId}</span>
                   {onOpenHistory && (
                     <button

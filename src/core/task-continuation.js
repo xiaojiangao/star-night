@@ -289,6 +289,7 @@ export async function continueTaskPlan({
   const structural = validateTaskPlan({
     steps: context.plan.steps,
     requirements: context.plan.requirements,
+    scope: context.plan.scope,
   });
   if (!structural.valid) {
     fail('TASK_CONTINUATION_PLAN_INVALID', `TaskPlan 校验失败：${structural.errors.join('；')}`, 400);
@@ -453,6 +454,7 @@ export async function continueTaskPlan({
         nextEvidenceId,
         planHash: context.planHash,
         results,
+        fileScope: context.plan.scope?.kind === 'file' ? context.plan.scope.file : null,
       });
       results.set(step.id, output);
       steps.push(output);

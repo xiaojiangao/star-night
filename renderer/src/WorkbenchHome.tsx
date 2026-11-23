@@ -28,7 +28,7 @@ type Props = {
   files: ProjectFile[];
   refreshKey: number;
   onOpenFile: (file: string) => void;
-  onReview: (question: string) => void;
+  onReview: (question: string, file?: string | null) => void;
   onOpenTask: (taskId: string) => void;
 };
 
@@ -130,7 +130,7 @@ export default function WorkbenchHome({
             className="btn-primary"
             id="workbenchReviewProject"
             type="button"
-            onClick={() => onReview(buildReviewQuestion('project-risk', null))}
+            onClick={() => onReview(buildReviewQuestion('project-risk', null), null)}
           >
             审阅整个项目
           </button>
@@ -175,7 +175,10 @@ export default function WorkbenchHome({
             className="btn-primary"
             id="workbenchBuildReview"
             type="button"
-            onClick={() => onReview(buildReviewQuestion(selectedTemplate, selectedDoc || null))}
+            onClick={() => onReview(
+              buildReviewQuestion(selectedTemplate, selectedDoc || null),
+              selectedDoc || null,
+            )}
           >
             生成审阅任务
           </button>
@@ -219,7 +222,10 @@ export default function WorkbenchHome({
                     className="btn-ghost sm"
                     type="button"
                     data-review-file={file.rel_path}
-                    onClick={() => onReview(buildReviewQuestion('project-risk', file.rel_path))}
+                    onClick={() => onReview(
+                      buildReviewQuestion('project-risk', file.rel_path),
+                      file.rel_path,
+                    )}
                   >
                     审阅
                   </button>

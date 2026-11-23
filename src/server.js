@@ -2859,6 +2859,7 @@ async function handleTaskPlan(req, res) {
       question,
       adjustment: body.adjustment ? String(body.adjustment) : '',
       previousPlan: body.previousPlan ?? null,
+      scope: body.scope ?? body.previousPlan?.scope ?? null,
     });
     return sendJson(res, 200, {
       plan,

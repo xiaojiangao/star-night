@@ -13,7 +13,11 @@ import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { createServer } from '../src/server.js';
-import { createTaskPlan, validateTaskPlan } from '../src/core/task-planner.js';
+import {
+  canonicalPlanHash,
+  createTaskPlan,
+  validateTaskPlan,
+} from '../src/core/task-planner.js';
 
 const TASK = '帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。';
 
@@ -187,4 +191,25 @@ test('Slice 2：文件名含输出关键词时仍保留文档证据步骤', () =
   const whole = createTaskPlan({ question: '审阅这个项目，找出风险，整理成报告。' });
   assert.ok(whole.steps.some((step) => step.kind === 'discovery'));
   assert.ok(whole.steps.some((step) => step.kind === 'deliverable'));
+});
+
+test('Slice 3.1：文件范围计划只要求该文件的来源，项目范围保持跨文件', () => {
+  const filePlan = createTaskPlan({
+    question: '审阅文件 docs/项目需求说明.docx，找出尚未完成的事项，检查接口实现风险，整理成报告。',
+    scope: { kind: 'file', file: 'docs/项目需求说明.docx' },
+  });
+  assert.deepEqual(filePlan.scope, { kind: 'file', file: 'docs/项目需求说明.docx' });
+  for (const step of filePlan.steps) {
+    assert.deepEqual(step.requiredSources, ['docx'], `${step.id} 只应要求 docx`);
+  }
+  assert.ok(filePlan.planningAssumptions.some((line) => line.includes('审阅范围限定为文件')));
+  assert.equal(filePlan.validation.valid, true);
+  assert.equal(canonicalPlanHash(filePlan), canonicalPlanHash({ ...filePlan }));
+
+  const projectPlan = createTaskPlan({
+    question: '审阅这个项目，找出接口实现风险，整理成报告。',
+  });
+  assert.equal(projectPlan.scope, null);
+  assert.ok(projectPlan.steps.some((step) => step.requiredSources.length > 1));
+  assert.equal(projectPlan.validation.valid, true);
 });

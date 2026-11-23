@@ -234,7 +234,7 @@ export default function App() {
   const [dockOpen, setDockOpen] = useState(false);
   const [changeProposalOpen, setChangeProposalOpen] = useState(false);
   const [taskPlanOpen, setTaskPlanOpen] = useState(false);
-  const [taskPlanSeed, setTaskPlanSeed] = useState<{ question: string; nonce: number } | null>(null);
+  const [taskPlanSeed, setTaskPlanSeed] = useState<{ question: string; file?: string; nonce: number } | null>(null);
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
   const [taskHistoryTaskId, setTaskHistoryTaskId] = useState('');
   const [workbenchRefresh, setWorkbenchRefresh] = useState(0);
@@ -1739,8 +1739,10 @@ export default function App() {
     setTaskHistoryOpen(true);
   }
 
-  function openTaskPlan(question = '') {
-    setTaskPlanSeed(question ? { question, nonce: Date.now() + Math.random() } : null);
+  function openTaskPlan(question = '', file = '') {
+    setTaskPlanSeed(question
+      ? { question, file: file || undefined, nonce: Date.now() + Math.random() }
+      : null);
     setTaskPlanOpen(true);
   }
 
@@ -2911,7 +2913,7 @@ export default function App() {
                   files={files}
                   refreshKey={workbenchRefresh}
                   onOpenFile={(file) => { void openFile(file); }}
-                  onReview={(question) => openTaskPlan(question)}
+                  onReview={(question, file) => openTaskPlan(question, file || '')}
                   onOpenTask={(taskId) => openTaskHistory(taskId)}
                 />
               )}

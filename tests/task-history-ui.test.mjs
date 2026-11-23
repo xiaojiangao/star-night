@@ -185,7 +185,7 @@ test('D5-3-3 UI：任务历史列表、详情、续跑预览/确认与刷新恢�
   assert.deepEqual(errors.filter((error) => !/404|Failed to load resource/.test(error)), []);
 });
 
-test('D5-3-3 UI：重试执行时清除旧结果，失败不保留旧报告', async (t) => {
+test('Slice 3.1 UI：执行后不能重复执行，失败不保留旧结果', async (t) => {
   if (!browser) {
     t.skip('未找到 Edge/Chrome，可通过 EDGE_PATH 指定');
     return;
@@ -199,26 +199,63 @@ test('D5-3-3 UI：重试执行时清除旧结果，失败不保留旧报告', as
   await evaluate('document.querySelector("#taskExecuteBtn").click()');
   await waitFor(() => evaluate('!!document.querySelector("#taskExecutionResult")'), 20000, 100);
   assert.equal(await evaluate('!!document.querySelector("#taskReport")'), true);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteBtn")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#taskOpenHistoryBtnTop")'), true);
+
+  await evaluate('document.querySelector("#taskPlanDialog .sn-dialog-head .icon-btn").click()');
+  await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open !== true'), 5000, 40);
+  await openCommand(evaluate, '任务规划');
+  await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  assert.equal(
+    await evaluate('!!document.querySelector("#taskExecuteBtn")'),
+    false,
+    '重新打开已执行计划时不能再执行',
+  );
 
   await evaluate(`(() => {
     window.__startnightFetch = window.fetch;
-    window.fetch = (input, init) => String(input).includes('/api/task-execute')
-      ? Promise.resolve(new Response(JSON.stringify({ error: 'forced execute failure' }), {
-        status: 500,
-        headers: { 'content-type': 'application/json' },
-      }))
-      : window.__startnightFetch(input, init);
+    window.__fakeAttempt = false;
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (url.includes('/api/task-execute')) {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'forced execute failure' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        }));
+      }
+      if (window.__fakeAttempt && url.includes('/api/task?')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          latestAttempt: { runId: 'failed-run', status: 'failed' },
+        }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      }
+      return window.__startnightFetch(input, init);
+    };
     return true;
   })()`);
+  await evaluate('document.querySelector("#taskPlanGenerate").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 15000, 80);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecutionResult")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#taskReport")'), false);
   await evaluate('document.querySelector("#taskExecuteBtn").click()');
-  await waitFor(() => evaluate('!document.querySelector("#taskExecutionResult")'), 5000, 40);
   await waitFor(
     () => evaluate('document.querySelector("#taskPlanDialog")?.innerText.includes("forced execute failure")'),
     8000,
     60,
   );
   assert.equal(await evaluate('!!document.querySelector("#taskReport")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteFailedNotice")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteBtn")'), true);
+
+  // When the failed request did create a Run, the dialog must surface it.
+  await evaluate('window.__fakeAttempt = true');
+  await evaluate('document.querySelector("#taskExecuteBtn").click()');
+  await waitFor(() => evaluate('!!document.querySelector("#taskExecuteFailedNotice")'), 8000, 60);
+  const failedStatus = await evaluate('document.querySelector("#taskExecutionStatus").innerText');
+  assert.match(failedStatus, /已执行 · 失败/);
+  assert.equal(await evaluate('!!document.querySelector("#taskExecuteBtn")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#taskOpenHistoryBtnTop")'), true);
   await evaluate('window.fetch = window.__startnightFetch');
+  await evaluate('document.querySelector("#taskPlanDialog .sn-dialog-head .icon-btn").click()');
 });
 
 test('D5-3-3 UI：切换任务时丢弃旧任务的续跑预览', async (t) => {

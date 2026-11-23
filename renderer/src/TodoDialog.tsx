@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ReminderItem, TodoItem } from './api';
-import { parseTodoSource, stripTodoSource } from './todoSource';
+import { cleanTodoTitle, parseTodoSource, stripTodoSource } from './todoSource';
 
 export default function TodoDialog({
   open,
@@ -96,6 +96,7 @@ export default function TodoDialog({
           {shown.map((todo) => {
             const source = parseTodoSource(todo.notes);
             const noteText = stripTodoSource(todo.notes);
+            const title = source ? cleanTodoTitle(todo.title) : todo.title;
             return (
               <div
                 className={`sn-todo-row ${todo.status}`}
@@ -111,14 +112,14 @@ export default function TodoDialog({
                   onChange={() => void onAction(todo.status === 'done' ? 'reopen' : 'complete', { id: todo.id })}
                 />
                 <div className="sn-todo-main">
-                  <strong>{todo.title}</strong>
+                  <strong>{title}</strong>
                   <span className="sn-todo-badges">
                     {source
                       ? <em className="sn-todo-badge source">来自任务报告</em>
                       : <em className="sn-todo-badge manual">手动</em>}
                     {source?.legacy && <em className="sn-todo-badge legacy">旧格式</em>}
                   </span>
-                  {noteText && <span>{noteText}</span>}
+                  {!source && noteText && <span data-todo-note="1">{noteText}</span>}
                   {todo.dueAt && <span>截止 {new Date(todo.dueAt).toLocaleString()}</span>}
                 </div>
                 {source && onOpenTaskSource && (

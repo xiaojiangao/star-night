@@ -44,3 +44,19 @@ export function todoSourceKey(source: TodoSource) {
 export function legacyTodoSourceKey(source: TodoSource, text: string) {
   return `${source.taskId}:${source.runId}:${text.trim()}`;
 }
+
+export function cleanTodoTitle(value: string) {
+  const original = String(value);
+  const cleaned = original
+    // Keep fenced code content; only strip the fence markers, so a report
+    // entry that is entirely a code block still yields a usable title.
+    .replace(/```[A-Za-z0-9_-]*\s*/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^#+\s*/gm, '')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned) return cleaned;
+  const fallback = original.replace(/\s+/g, ' ').trim();
+  return fallback || '待办事项';
+}

@@ -2145,3 +2145,13 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .sn-todo-badge.manual { color: var(--text-3); }
 .sn-todo-badge.legacy { color: #e8c46b; border-color: rgba(232, 196, 107, .4); }
 .sn-todo-row .mini-btn { flex: none; }
+
+.sn-todo-filters .mini-btn,
+.sn-todo-row .mini-btn {
+  width: auto; height: auto; min-height: 24px; padding: 3px 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; white-space: nowrap;
+}
+.sn-todo-row { flex-wrap: wrap; }
+
+.task-history-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type TodoItem } from './api';
 import {
+  cleanTodoTitle,
   formatTodoNotes,
   legacyTodoSourceKey,
   parseTodoSource,
@@ -232,6 +233,14 @@ export default function TaskHistoryDialog({
   const [todoError, setTodoError] = useState('');
   const todoBusyRef = useRef(new Set<string>());
   const detailKeyRef = useRef('');
+  const planRef = useRef<HTMLElement>(null);
+  const reportRef = useRef<HTMLElement>(null);
+  const evidenceRef = useRef<HTMLElement>(null);
+  const traceRef = useRef<HTMLElement>(null);
+
+  function jumpTo(ref: { current: HTMLElement | null }) {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   useEffect(() => {
     if (open) dialogRef.current?.showModal();
@@ -467,10 +476,10 @@ export default function TaskHistoryDialog({
     setTodoError('');
     try {
       await onCreateTodo({
-        title: text.slice(0, 160),
+        title: cleanTodoTitle(text).slice(0, 160),
         notes: formatTodoNotes(
           { taskId: detail.taskId, runId, entryId: key },
-          text,
+          '',
         ),
       });
       if (detailKeyRef.current === owner) {
@@ -591,6 +600,23 @@ export default function TaskHistoryDialog({
                     <p className="sn-note">不可继续：{detail.reason}</p>
                   )}
 
+                  <nav className="task-history-nav" id="taskHistoryNav">
+                    <button className="btn-ghost sm" type="button" data-history-jump="plan" onClick={() => jumpTo(planRef)}>
+                      计划
+                    </button>
+                    {detail.report && (
+                      <button className="btn-ghost sm" type="button" data-history-jump="report" onClick={() => jumpTo(reportRef)}>
+                        报告
+                      </button>
+                    )}
+                    <button className="btn-ghost sm" type="button" data-history-jump="evidence" onClick={() => jumpTo(evidenceRef)}>
+                      Evidence
+                    </button>
+                    <button className="btn-ghost sm" type="button" data-history-jump="trace" onClick={() => jumpTo(traceRef)}>
+                      Trace
+                    </button>
+                  </nav>
+
                   <div className="task-history-actions">
                     <button
                       className="btn-primary"
@@ -669,7 +695,7 @@ export default function TaskHistoryDialog({
                     </section>
                   )}
 
-                  <section className="task-history-section">
+                  <section className="task-history-section" ref={planRef}>
                     <h4>计划与步骤</h4>
                     {detail.plan ? (
                       <>
@@ -711,7 +737,7 @@ export default function TaskHistoryDialog({
                     )}
                   </section>
 
-                  <section className="task-history-section">
+                  <section className="task-history-section" ref={evidenceRef}>
                     <h4>Evidence（{detail.evidence.length}）</h4>
                     {detail.evidence.length === 0
                       ? <p className="help-text">没有证据记录。</p>
@@ -725,7 +751,7 @@ export default function TaskHistoryDialog({
                   </section>
 
                   {detail.report && (
-                    <section className="task-report" id="taskHistoryReport">
+                    <section className="task-report" id="taskHistoryReport" ref={reportRef}>
                       <div className="task-plan-summary">
                         <strong>结构化报告 · {detail.report.status}</strong>
                         <span className="sn-run-meta">完整性：{detail.report.completeness.status}</span>
@@ -838,7 +864,7 @@ export default function TaskHistoryDialog({
                     </div>
                   </section>
 
-                  <section className="task-history-section">
+                  <section className="task-history-section" ref={traceRef}>
                     <h4>最新尝试 Trace</h4>
                     <div className="task-history-trace">
                       {detail.traceSteps
