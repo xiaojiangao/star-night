@@ -29,7 +29,7 @@ function inferEvidence(text) {
   return { topics, sources };
 }
 
-function makeStep(index, title, text, kind = 'evidence') {
+function makeStep(index, title, text, kind = 'evidence', dependsOn = []) {
   const evidence = inferEvidence(text);
   return {
     id: `step-${index}`,
@@ -43,6 +43,7 @@ function makeStep(index, title, text, kind = 'evidence') {
     evidenceTopics: evidence.topics,
     requiredSources: evidence.sources,
     allowedTools: READ_ONLY_TOOLS.slice(),
+    dependsOn: [...dependsOn],
     completion: kind === 'deliverable'
       ? '交付物包含任务要求的全部章节；每项结论可追溯到证据或标记待确认。'
       : kind === 'discovery'
@@ -61,22 +62,30 @@ function buildPlan({ question, requirementText, previousPlan = null, adjustment 
   const workClauses = clauses.filter((clause) => !OUTPUT_RE.test(clause));
 
   const steps = [];
-  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`, 'discovery'));
+  steps.push(makeStep(steps.length + 1, '确认任务范围与证据来源', `${question} 项目范围 文件类型`, 'discovery', []));
+  let previousStepId = steps[0].id;
   for (const clause of workClauses) {
-    steps.push(makeStep(
+    const step = makeStep(
       steps.length + 1,
       ACTION_RE.test(clause) ? clause : `检查${clause}`,
       clause,
-    ));
+      'evidence',
+      [previousStepId],
+    );
+    steps.push(step);
+    previousStepId = step.id;
   }
   if (adjustment && !steps.some((step) => step.title.includes(adjustment))) {
-    steps.push(makeStep(steps.length + 1, adjustment, adjustment));
+    const step = makeStep(steps.length + 1, adjustment, adjustment, 'evidence', [previousStepId]);
+    steps.push(step);
+    previousStepId = step.id;
   }
   steps.push(makeStep(
     steps.length + 1,
     '形成并核对交付物',
     deliverableClauses.join(' ') || '整理交付物',
     'deliverable',
+    steps.map((step) => step.id),
   ));
 
   const deliverable = deliverableClauses.length
@@ -146,7 +155,11 @@ export function validateTaskPlan({ steps, requirements }) {
   const errors = [];
   if (!Array.isArray(requirements) || requirements.length === 0) errors.push('任务要求不能为空。');
   if (!Array.isArray(steps) || steps.length === 0) errors.push('任务步骤不能为空。');
-  for (const step of steps ?? []) {
+  const indexById = new Map();
+  for (const [index, step] of (steps ?? []).entries()) {
+    if (step?.id) indexById.set(step.id, index);
+  }
+  for (const [index, step] of (steps ?? []).entries()) {
     if (!step.title || !step.completion) errors.push(`步骤 ${step.id || '?'} 缺少标题或完成条件。`);
     if (!Array.isArray(step.allowedTools) || step.allowedTools.length === 0) {
       errors.push(`步骤 ${step.id || '?'} 缺少工具白名单。`);
@@ -155,6 +168,35 @@ export function validateTaskPlan({ steps, requirements }) {
       if (!READ_ONLY_TOOLS.includes(tool) || FORBIDDEN_TOKENS.test(tool)) {
         errors.push(`步骤 ${step.id || '?'} 使用了非只读工具：${tool}`);
       }
+    }
+    if (!Array.isArray(step.dependsOn)) {
+      errors.push(`步骤 ${step.id || '?'} 缺少显式依赖。`);
+      continue;
+    }
+    for (const dependency of step.dependsOn) {
+      if (dependency === step.id) {
+        errors.push(`步骤 ${step.id} 不能依赖自身。`);
+        continue;
+      }
+      const dependencyIndex = indexById.get(dependency);
+      if (dependencyIndex == null) {
+        errors.push(`步骤 ${step.id} 依赖了不存在的步骤：${dependency}`);
+        continue;
+      }
+      if (dependencyIndex >= index) {
+        errors.push(`步骤 ${step.id} 依赖了非前序步骤：${dependency}`);
+      }
+    }
+  }
+  const deliverable = (steps ?? []).find((step) => step.kind === 'deliverable');
+  if (deliverable) {
+    const evidenceIds = (steps ?? [])
+      .filter((step) => step.kind !== 'deliverable')
+      .map((step) => step.id);
+    const declared = new Set(Array.isArray(deliverable.dependsOn) ? deliverable.dependsOn : []);
+    const missing = evidenceIds.filter((id) => !declared.has(id));
+    if (missing.length) {
+      errors.push(`交付步骤必须依赖全部证据步骤，缺少：${missing.join('、')}`);
     }
   }
   return { valid: errors.length === 0, errors, readOnly: errors.length === 0 };

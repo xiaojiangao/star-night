@@ -3,6 +3,14 @@ import { canonicalPlanHash } from './task-planner.js';
 
 export const TASK_STATE_MAX_BYTES = 1024 * 1024;
 
+export const TASK_STEP_RESULT_KINDS = new Set([
+  'task_step_completed',
+  'task_step_partial',
+  'task_step_blocked',
+  'task_step_reused',
+  'task_step_skipped',
+]);
+
 export class TaskStateError extends Error {
   constructor(code, message) {
     super(message);
@@ -159,8 +167,40 @@ export function persistPolishedReport({
 }
 
 /**
- * Guard for a future continuation path. Reuse is only valid when the source
- * belongs to the same task/plan version and every dependency already completed.
+ * The dependency snapshot a step consumed: for every declared dependency, the
+ * Run that produced the result actually used. Comparing snapshots is how a
+ * downstream result is invalidated when an upstream step is re-executed.
+ */
+export function dependencyRefsOf(step, results = new Map()) {
+  return (step.dependsOn ?? []).map((stepId) => ({
+    stepId,
+    sourceRunId: results.get(stepId)?.sourceRunId ?? null,
+  }));
+}
+
+export function sameDependencyRefs(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  const key = (ref) => `${ref?.stepId ?? ''}@${ref?.sourceRunId ?? ''}`;
+  const rightKeys = new Set(right.map(key));
+  return left.every((ref) => (
+    typeof ref?.stepId === 'string'
+    && typeof ref?.sourceRunId === 'string'
+    && ref.sourceRunId !== ''
+    && rightKeys.has(key(ref))
+  ));
+}
+
+export function canReuseStep({ step, prior, results = new Map() }) {
+  if (prior?.status !== 'completed') return false;
+  const dependencies = step.dependsOn ?? [];
+  if (dependencies.some((stepId) => results.get(stepId)?.status !== 'completed')) return false;
+  return sameDependencyRefs(prior.dependencyResultRefs, dependencyRefsOf(step, results));
+}
+
+/**
+ * Reuse is only valid when the source belongs to the same task/plan version,
+ * every dependency already completed, and the dependency result snapshot still
+ * matches what this step consumed.
  */
 export function assertStepReuseAllowed({
   taskId,
@@ -169,6 +209,8 @@ export function assertStepReuseAllowed({
   sourcePlanHash,
   sourceRunId,
   dependencyStatuses = [],
+  dependencyResultRefs = null,
+  currentDependencyRefs = null,
 }) {
   if (!sourceRunId) {
     throw new TaskStateError('TASK_REUSE_SOURCE_MISSING', '复用步骤缺少来源 Run。');
@@ -186,7 +228,42 @@ export function assertStepReuseAllowed({
       `复用步骤的依赖尚未完成：${blocked.join('、')}`,
     );
   }
+  if (dependencyResultRefs != null && currentDependencyRefs != null
+    && !sameDependencyRefs(dependencyResultRefs, currentDependencyRefs)) {
+    throw new TaskStateError(
+      'TASK_REUSE_RESULT_CHANGED',
+      '复用步骤的依赖结果已被重新执行，旧结果不能继续复用。',
+    );
+  }
   return true;
+}
+
+export function readStepResultsFromTrace(trace, runId = trace?.run?.id ?? null) {
+  const results = [];
+  for (const step of trace?.steps ?? []) {
+    if (!TASK_STEP_RESULT_KINDS.has(step.kind)) continue;
+    const output = step.output ?? {};
+    const stepId = output.stepId ?? step.input?.stepId;
+    if (!stepId) continue;
+    const checkpoint = step.checkpoint ?? null;
+    results.push({
+      stepId,
+      status: output.status ?? 'partial',
+      sourceRunId: output.sourceRunId ?? checkpoint?.sourceRunId ?? runId,
+      dependsOn: Array.isArray(output.dependsOn)
+        ? output.dependsOn
+        : (checkpoint?.dependsOn ?? []),
+      dependencyResultRefs: Array.isArray(output.dependencyResultRefs)
+        ? output.dependencyResultRefs
+        : (checkpoint?.dependencyResultRefs ?? []),
+      evidenceIds: output.evidenceIds ?? [],
+      missingSources: output.missingSources ?? [],
+      reused: output.reused === true,
+      skipped: output.skipped === true,
+      evidence: Array.isArray(checkpoint?.evidence) ? checkpoint.evidence : [],
+    });
+  }
+  return results;
 }
 
 /**
@@ -223,6 +300,7 @@ export function readTaskStateFromTrace(trace) {
     planValid,
     report,
     evidence: reportState?.evidence ?? [],
+    stepResults: readStepResultsFromTrace(trace, run?.id ?? null),
     citations: trace.citations ?? [],
     reportRunId: reportState?.reportRunId ?? deliverable?.output?.report?.reportRunId ?? null,
     canContinue: planValid,

@@ -17,8 +17,12 @@ import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
 import { createTaskPlan, canonicalPlanHash } from '../src/core/task-planner.js';
-import { executeTaskPlan, TaskExecutionError } from '../src/core/task-executor.js';
-import { getTrace } from '../src/core/trace.js';
+import {
+  executeStep,
+  executeTaskPlan,
+  TaskExecutionError,
+} from '../src/core/task-executor.js';
+import { createRun, getTrace } from '../src/core/trace.js';
 import { makeDocx, paragraph, table } from './helpers/docx-fixture.mjs';
 import { makeXlsx } from './helpers/xlsx-fixture.mjs';
 import { makePptx } from './helpers/pptx-fixture.mjs';
@@ -195,6 +199,114 @@ test('D5-2-1：计划含写入工具时拒绝执行', async () => {
       }),
       (error) => error instanceof TaskExecutionError && error.code === 'PLAN_TOOL_NOT_ALLOWED',
     );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('D5-3-2-R1-B：重跑步骤命中目录内已有证据时不被误判为 blocked', async () => {
+  const { root, project } = setup();
+  try {
+    const runId = createRun(project.db, {
+      projectId: project.projectId,
+      question: 're-execute invalidated step',
+      model: 'task-executor',
+      verifySpec: { kind: 'task-continuation' },
+    });
+    const evidence = [{
+      evidenceId: 'E1',
+      chunkId: 'chunk-1',
+      file: 'docs/接口说明.md',
+      locator: 'md:1',
+      anchor: 'md:1',
+      quote: '支付回调验签未完成。',
+      content: '支付回调验签未完成。',
+      originRunId: 'old-run',
+    }];
+    const hit = {
+      chunkId: 'chunk-1',
+      file: 'docs/接口说明.md',
+      locator: 'md:1',
+      anchor: 'md:1',
+      quote: '支付回调验签未完成。',
+      content: '支付回调验签未完成。',
+    };
+    const output = await executeStep({
+      step: {
+        id: 'step-2',
+        title: '检查接口实现风险',
+        kind: 'evidence',
+        evidenceTopics: ['接口/代码'],
+        requiredSources: ['markdown'],
+        allowedTools: ['search'],
+        dependsOn: [],
+      },
+      index: 1,
+      runId,
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      question: '检查接口实现风险',
+      knowledge: { searchAsync: async () => [hit] },
+      fileDiscovery: null,
+      evidence,
+      nextEvidenceId: { value: 2 },
+      planHash: 'hash-1',
+      results: new Map(),
+    });
+    assert.equal(output.status, 'completed');
+    assert.deepEqual(output.evidenceIds, ['E1']);
+    assert.equal(evidence.length, 1, '不应重复写入已有证据');
+    assert.equal(evidence[0].originRunId, 'old-run', '已有证据的来源不被改写');
+    const trace = getTrace(project.db, runId);
+    assert.equal(trace.steps.some((step) => step.kind === 'task_step_completed'), true);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('D5-3-2-R1-D：计划步骤写入失败时 Run 以 failed 收口', async () => {
+  const { root, project, knowledge, fileDiscovery } = setup();
+  try {
+    const plan = createTaskPlan({ question: TASK });
+    let failedOnce = false;
+    const flaky = {
+      prepare(sql) {
+        const statement = project.db.prepare(sql);
+        if (!failedOnce && /INSERT INTO steps/i.test(sql)) {
+          failedOnce = true;
+          return { run: () => { throw new Error('disk full'); } };
+        }
+        return statement;
+      },
+      exec: (sql) => project.db.exec(sql),
+    };
+    await assert.rejects(
+      () => executeTaskPlan({
+        db: flaky,
+        projectId: project.projectId,
+        root,
+        plan,
+        planHash: canonicalPlanHash(plan),
+        confirmed: true,
+        knowledge,
+        fileDiscovery,
+      }),
+      /disk full/,
+    );
+    const run = project.db.prepare(`
+      SELECT * FROM runs
+      WHERE project_id = ? AND model = 'task-executor'
+      ORDER BY started_at DESC, rowid DESC
+      LIMIT 1
+    `).get(project.projectId);
+    assert.ok(run);
+    assert.equal(run.status, 'failed');
+    const trace = getTrace(project.db, run.id);
+    assert.ok(trace.steps.some((step) => step.kind === 'task_execution_error'));
+    assert.equal(trace.run.verification.status, 'failed');
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

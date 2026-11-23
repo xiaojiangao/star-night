@@ -245,6 +245,8 @@ test('D5-3-1：报告状态超限时失败，不留下交付物/摘要/引用', 
     assert.ok(run);
     assert.equal(run.status, 'failed');
     const trace = getTrace(project.db, run.id);
+    assert.equal(trace.steps.some((step) => step.kind === 'task_execution_error'), true);
+    assert.equal(trace.run.verification.errorCode, 'TASK_STATE_TOO_LARGE');
     assert.equal(trace.steps.some((step) => step.kind === 'task_deliverable'), false);
     assert.equal(trace.steps.some((step) => step.kind === 'task_execution_summary'), false);
     assert.equal(

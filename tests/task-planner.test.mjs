@@ -60,6 +60,55 @@ test('D5-1：补充要求可重新规划，保留原计划来源', () => {
   assert.equal(second.validation.valid, true);
 });
 
+test('D5-3-2-R1-A：计划步骤带显式依赖，交付物依赖全部证据步骤', () => {
+  const plan = createTaskPlan({ question: TASK });
+  const ids = plan.steps.map((step) => step.id);
+  for (const [index, step] of plan.steps.entries()) {
+    assert.ok(Array.isArray(step.dependsOn), `${step.id} 缺少显式依赖`);
+    for (const dependency of step.dependsOn) {
+      const dependencyIndex = ids.indexOf(dependency);
+      assert.ok(dependencyIndex >= 0, `${step.id} 依赖不存在步骤 ${dependency}`);
+      assert.ok(dependencyIndex < index, `${step.id} 依赖了非前序步骤 ${dependency}`);
+    }
+  }
+  const evidenceSteps = plan.steps.filter((step) => step.kind !== 'deliverable');
+  const deliverable = plan.steps.find((step) => step.kind === 'deliverable');
+  assert.deepEqual(deliverable.dependsOn, evidenceSteps.map((step) => step.id));
+  assert.deepEqual(plan.steps[1].dependsOn, [plan.steps[0].id]);
+  assert.deepEqual(plan.steps[2].dependsOn, [plan.steps[1].id]);
+  const replanned = createTaskPlan({
+    question: TASK,
+    adjustment: '增加测试报告检查',
+    previousPlan: plan,
+  });
+  assert.equal(replanned.validation.valid, true);
+  assert.ok(replanned.steps.every((step) => Array.isArray(step.dependsOn)));
+});
+
+test('D5-3-2-R1-A：计划校验拒绝未知、自身、非前序依赖和交付缺口', () => {
+  const base = {
+    requirements: ['审阅项目'],
+    steps: [
+      { id: 's1', title: 'A', completion: 'c', allowedTools: ['search'], dependsOn: [] },
+      { id: 's2', title: 'B', completion: 'c', allowedTools: ['search'], dependsOn: ['s1'] },
+      { id: 's3', title: 'C', completion: 'c', allowedTools: ['search'], kind: 'deliverable', dependsOn: ['s1', 's2'] },
+    ],
+  };
+  assert.equal(validateTaskPlan(base).valid, true);
+
+  const check = (mutate, pattern) => {
+    const copy = JSON.parse(JSON.stringify(base));
+    mutate(copy.steps);
+    const result = validateTaskPlan(copy);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((error) => pattern.test(error)), result.errors.join('；'));
+  };
+  check((steps) => { steps[1].dependsOn = ['missing']; }, /不存在/);
+  check((steps) => { steps[1].dependsOn = ['s2']; }, /自身/);
+  check((steps) => { steps[0].dependsOn = ['s2']; }, /非前序/);
+  check((steps) => { steps[2].dependsOn = ['s1']; }, /全部证据步骤/);
+});
+
 test('D5-1：计划校验拒绝写入/Apply/Save 工具', () => {
   const invalid = validateTaskPlan({
     requirements: ['审阅项目'],

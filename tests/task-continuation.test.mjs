@@ -16,7 +16,11 @@ import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { createToolGateway } from '../src/core/tool-gateway.js';
 import { canonicalPlanHash, createTaskPlan } from '../src/core/task-planner.js';
 import { executeTaskPlan } from '../src/core/task-executor.js';
-import { buildContinuationPreview, continueTaskPlan } from '../src/core/task-continuation.js';
+import {
+  buildContinuationPreview,
+  continueTaskPlan,
+  planStepActions,
+} from '../src/core/task-continuation.js';
 import { addStep, createRun, finishRun, getTrace } from '../src/core/trace.js';
 import { makeDocx, paragraph, table } from './helpers/docx-fixture.mjs';
 import { makeXlsx } from './helpers/xlsx-fixture.mjs';
@@ -98,6 +102,15 @@ function setup({ simple = false } = {}) {
     db: project.db, projectId: project.projectId, root,
   });
   return { root, project, knowledge, fileDiscovery };
+}
+
+function latestTaskRun(db, projectId) {
+  return db.prepare(`
+    SELECT * FROM runs
+    WHERE project_id = ? AND model = 'task-executor'
+    ORDER BY started_at DESC, rowid DESC
+    LIMIT 1
+  `).get(projectId);
 }
 
 async function initialExecution({ project, root, knowledge, fileDiscovery }) {
@@ -311,6 +324,261 @@ test('D5-3-2：旧 previousRunId 或 hash 不匹配时拒绝，不创建 Run', a
       (error) => error.code === 'TASK_CONTINUATION_STALE' && error.status === 409,
     );
     assert.equal(project.db.prepare('SELECT COUNT(*) AS count FROM runs').get().count, before);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('D5-3-2-R1-B：上游重跑或结果变化后，下游结果失效不可复用', () => {
+  const plan = createTaskPlan({ question: TASK });
+  const evidenceSteps = plan.steps.filter((step) => step.kind !== 'deliverable');
+  const deliverable = plan.steps.find((step) => step.kind === 'deliverable');
+
+  const results = new Map();
+  for (const step of evidenceSteps) {
+    results.set(step.id, {
+      status: 'completed',
+      sourceRunId: 'run-1',
+      dependencyResultRefs: (step.dependsOn ?? []).map((id) => ({
+        stepId: id,
+        sourceRunId: results.get(id).sourceRunId,
+      })),
+      evidenceIds: [step.id],
+    });
+  }
+  const baseline = planStepActions({ plan, results });
+  for (const step of evidenceSteps) assert.equal(baseline.get(step.id), 'reuse');
+  assert.equal(baseline.get(deliverable.id), 'run');
+
+  // 中间步骤在 run-2 产生新结果：它自己仍可复用，但它下游的快照全部失效。
+  const changed = new Map();
+  for (const [id, result] of results) {
+    changed.set(id, {
+      ...result,
+      dependencyResultRefs: (result.dependencyResultRefs ?? []).map((ref) => ({ ...ref })),
+    });
+  }
+  const middle = evidenceSteps[1];
+  changed.set(middle.id, { ...changed.get(middle.id), sourceRunId: 'run-2' });
+  const afterMiddle = planStepActions({ plan, results: changed });
+  assert.equal(afterMiddle.get(evidenceSteps[0].id), 'reuse');
+  assert.equal(afterMiddle.get(middle.id), 'reuse');
+  for (const step of evidenceSteps.slice(2)) {
+    assert.equal(afterMiddle.get(step.id), 'run', `${step.id} 应因上游结果变化而失效`);
+  }
+  assert.equal(afterMiddle.get(deliverable.id), 'run');
+
+  // 最早步骤重跑：后续依赖链全部失效。
+  const rerun = new Map(results);
+  const first = evidenceSteps[0];
+  rerun.set(first.id, { ...rerun.get(first.id), status: 'partial', sourceRunId: 'run-2' });
+  const afterFirst = planStepActions({ plan, results: rerun });
+  assert.equal(afterFirst.get(first.id), 'run');
+  for (const step of evidenceSteps.slice(1)) {
+    assert.equal(afterFirst.get(step.id), 'run', `${step.id} 应随上游重跑而失效`);
+  }
+});
+
+test('D5-3-2-R1-D：continuation 异常时 Run 以 failed 收口并记录错误 Trace', async () => {
+  const { root, project, fileDiscovery } = setup({ simple: true });
+  try {
+    const { plan, result } = await initialExecution({
+      project, root, knowledge: fileDiscovery, fileDiscovery,
+    });
+    const originalBefore = JSON.stringify(getTrace(project.db, result.runId));
+    const preview = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: plan.planId,
+      previousRunId: result.runId,
+      includeBlocked: true,
+    });
+    let calls = 0;
+    const failing = {
+      searchAsync: async () => {
+        calls += 1;
+        if (calls <= 2) {
+          return [{
+            chunkId: 'error-fixture-1',
+            file: 'docs/接口说明.md',
+            locator: '1',
+            quote: '支付回调验签未完成。',
+            content: '支付回调验签未完成。',
+          }];
+        }
+        throw new Error('search boom');
+      },
+    };
+    await assert.rejects(
+      () => continueTaskPlan({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+        taskId: plan.planId,
+        previousRunId: result.runId,
+        continuationHash: preview.continuationHash,
+        confirmed: true,
+        includeBlocked: true,
+        knowledge: failing,
+        fileDiscovery,
+      }),
+      /search boom/,
+    );
+
+    const failedRun = latestTaskRun(project.db, project.projectId);
+    assert.notEqual(failedRun.id, result.runId);
+    assert.equal(failedRun.status, 'failed');
+    const failedTrace = getTrace(project.db, failedRun.id);
+    const errorStep = failedTrace.steps.find((step) => step.kind === 'task_execution_error');
+    assert.ok(errorStep, '失败 Run 必须有错误 Trace');
+    assert.match(errorStep.output.message, /search boom/);
+    assert.equal(failedTrace.run.verification.status, 'failed');
+    assert.equal(failedTrace.steps.some((step) => step.kind === 'task_deliverable'), false);
+    assert.equal(JSON.stringify(getTrace(project.db, result.runId)), originalBefore, '旧 Run 不可被覆盖');
+
+    const completedStep = failedTrace.steps.find((step) => (
+      step.kind === 'task_step_partial'
+      && Array.isArray(step.checkpoint?.evidence)
+      && step.checkpoint.evidence.length > 0
+    ));
+    assert.ok(completedStep, '失败前完成的步骤应保留证据快照');
+
+    const after = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: plan.planId,
+    });
+    assert.equal(after.previousRunId, failedRun.id, '最新 attempt 必须是失败 Run');
+    assert.equal(after.latestAttemptRunId, failedRun.id);
+    assert.equal(after.latestReportRunId, result.runId);
+    assert.equal(after.latestRunStatus, 'failed');
+    assert.ok(after.warnings.some((warning) => warning.includes('failed')));
+    assert.throws(
+      () => buildContinuationPreview({
+        db: project.db,
+        projectId: project.projectId,
+        taskId: plan.planId,
+        previousRunId: result.runId,
+      }),
+      (error) => error.code === 'TASK_CONTINUATION_STALE',
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('D5-3-2-R1-C/D：失败后从最新失败 attempt 恢复，不产生平行分支', async () => {
+  const { root, project, knowledge, fileDiscovery } = setup({ simple: true });
+  try {
+    const { plan, result } = await initialExecution({ project, root, knowledge, fileDiscovery });
+    const preview = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: plan.planId,
+      previousRunId: result.runId,
+      includeBlocked: true,
+    });
+    const failing = {
+      searchAsync: async () => { throw new Error('search boom'); },
+    };
+    await assert.rejects(() => continueTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      taskId: plan.planId,
+      previousRunId: result.runId,
+      continuationHash: preview.continuationHash,
+      confirmed: true,
+      includeBlocked: true,
+      knowledge: failing,
+      fileDiscovery,
+    }), /search boom/);
+    const failedRun = latestTaskRun(project.db, project.projectId);
+    const failedTraceBefore = JSON.stringify(getTrace(project.db, failedRun.id));
+
+    const after = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: plan.planId,
+      previousRunId: failedRun.id,
+      includeBlocked: true,
+    });
+    assert.equal(after.continuationIndex, 3);
+    const continuation = await continueTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      taskId: plan.planId,
+      previousRunId: failedRun.id,
+      continuationHash: after.continuationHash,
+      confirmed: true,
+      includeBlocked: true,
+      knowledge,
+      fileDiscovery,
+    });
+    assert.equal(continuation.continuationOf, failedRun.id);
+    assert.notEqual(continuation.runId, failedRun.id);
+    assert.equal(continuation.taskId, plan.planId);
+    assert.ok(['completed', 'partial', 'failed'].includes(continuation.status));
+    const trace = getTrace(project.db, continuation.runId);
+    assert.equal(
+      trace.steps.find((step) => step.kind === 'task_plan_confirmed').checkpoint.previousRunId,
+      failedRun.id,
+    );
+    assert.equal(JSON.stringify(getTrace(project.db, failedRun.id)), failedTraceBefore);
+    assert.equal(JSON.stringify(getTrace(project.db, result.runId)).includes('search boom'), false);
+
+    const chain = project.db.prepare(`
+      SELECT id, verify_spec FROM runs
+      WHERE project_id = ? AND model = 'task-executor'
+      ORDER BY started_at, rowid
+    `).all(project.projectId);
+    assert.equal(chain.length, 3);
+    const specs = chain.map((row) => JSON.parse(row.verify_spec || '{}'));
+    assert.equal(specs[0].previousRunId, undefined);
+    assert.equal(specs[1].previousRunId, result.runId);
+    assert.equal(specs[2].previousRunId, failedRun.id);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('D5-3-2-R1-D：同一 previousRunId 并发续接最多一个成功', async () => {
+  const { root, project, knowledge, fileDiscovery } = setup();
+  try {
+    const { plan, result } = await initialExecution({ project, root, knowledge, fileDiscovery });
+    const preview = buildContinuationPreview({
+      db: project.db,
+      projectId: project.projectId,
+      taskId: plan.planId,
+      previousRunId: result.runId,
+    });
+    const start = () => continueTaskPlan({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      taskId: plan.planId,
+      previousRunId: result.runId,
+      continuationHash: preview.continuationHash,
+      confirmed: true,
+      includeBlocked: false,
+      knowledge,
+      fileDiscovery,
+    });
+    const outcomes = await Promise.allSettled([start(), start()]);
+    const fulfilled = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+    const rejected = outcomes.filter((outcome) => outcome.status === 'rejected');
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0].reason.code, 'TASK_CONTINUATION_STALE');
+    const count = project.db.prepare(`
+      SELECT COUNT(*) AS count FROM runs
+      WHERE project_id = ? AND model = 'task-executor'
+    `).get(project.projectId).count;
+    assert.equal(count, 2, '并发续接只能创建一个新 Run');
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

@@ -1,11 +1,18 @@
 import { canonicalPlanHash, validateTaskPlan } from './task-planner.js';
 import { evidenceSourceKind } from './cross-file-planner.js';
 import { withTransaction } from './outbox.js';
-import { addCitation, addStep, createRun, finishRun } from './trace.js';
+import {
+  addCitation,
+  addStep,
+  createRun,
+  finishRun,
+  getRun,
+} from './trace.js';
 import { buildTaskReport } from './task-report.js';
 import {
   TaskStateError,
   buildTaskReportState,
+  dependencyRefsOf,
   serializeTaskState,
 } from './task-state.js';
 
@@ -68,6 +75,18 @@ function discoveryFiles(fileDiscovery, requiredSources) {
   };
 }
 
+function stepCheckpoint({ step, runId, planHash, dependencyResultRefs, added = [] }) {
+  return serializeTaskState({
+    kind: 'task_step_evidence',
+    stepId: step.id,
+    planHash,
+    sourceRunId: runId,
+    dependsOn: step.dependsOn ?? [],
+    dependencyResultRefs,
+    evidence: added,
+  }, { label: `步骤 ${step.id} 证据快照` }).text;
+}
+
 export async function executeStep({
   step,
   index,
@@ -80,7 +99,11 @@ export async function executeStep({
   fileDiscovery,
   evidence,
   nextEvidenceId,
+  planHash = null,
+  results = new Map(),
 }) {
+  const dependsOn = step.dependsOn ?? [];
+  const dependencyResultRefs = dependencyRefsOf(step, results);
   addStep(db, {
     runId,
     ordinal: index * 2,
@@ -94,6 +117,10 @@ export async function executeStep({
       status: 'blocked',
       stepId: step.id,
       title: step.title,
+      sourceRunId: runId,
+      planHash,
+      dependsOn,
+      dependencyResultRefs,
       evidenceIds: [],
       missingSources: [],
       warnings: ['D5-2-1 不生成最终报告，留 D5-2-2。'],
@@ -111,6 +138,10 @@ export async function executeStep({
       status: found.files.length === 0 ? 'blocked' : found.missingSources.length ? 'partial' : 'completed',
       stepId: step.id,
       title: step.title,
+      sourceRunId: runId,
+      planHash,
+      dependsOn,
+      dependencyResultRefs,
       files: found.files,
       sources: found.sources,
       evidenceIds: [],
@@ -129,12 +160,17 @@ export async function executeStep({
       kind: output.status === 'completed' ? 'task_step_completed' : output.status === 'partial' ? 'task_step_partial' : 'task_step_blocked',
       input: { stepId: step.id },
       output,
+      checkpointText: stepCheckpoint({ step, runId, planHash, dependencyResultRefs }),
     });
     return output;
   }
 
-  const existingKeys = new Set(evidence.map(evidenceKey));
+  const existingByKey = new Map(evidence.map((item) => [evidenceKey(item), item]));
   const added = [];
+  // Evidence a re-executed step still finds counts as found even when the
+  // merged catalog already contains it; otherwise an invalidated step would be
+  // persisted as blocked just because deduplication skipped its own hits.
+  const found = new Map();
   const queries = stepQueries(step);
   const collect = async (query) => {
     const hits = await searchEvidence({
@@ -142,28 +178,32 @@ export async function executeStep({
     });
     for (const hit of hits) {
       const key = evidenceKey(hit);
-      if (existingKeys.has(key)) continue;
-      existingKeys.add(key);
-      const item = { ...hit, evidenceId: `E${nextEvidenceId.value}` };
-      nextEvidenceId.value += 1;
-      evidence.push(item);
-      added.push(item);
+      let item = existingByKey.get(key);
+      if (!item) {
+        item = { ...hit, evidenceId: `E${nextEvidenceId.value}`, originRunId: runId };
+        nextEvidenceId.value += 1;
+        evidence.push(item);
+        existingByKey.set(key, item);
+        added.push(item);
+      }
+      found.set(key, item);
     }
   };
   for (const query of queries) await collect(query);
 
-  let sources = new Set(added.map(evidenceSourceKind));
+  let sources = new Set([...found.values()].map(evidenceSourceKind));
   let missingSources = step.requiredSources.filter((source) => (
     !sources.has(source) && !(source === 'pptx' && sources.has('pptx-notes'))
   ));
   if (missingSources.length) {
     await collect(`${step.title} ${missingSources.join(' ')}`);
-    sources = new Set(added.map(evidenceSourceKind));
+    sources = new Set([...found.values()].map(evidenceSourceKind));
     missingSources = step.requiredSources.filter((source) => (
       !sources.has(source) && !(source === 'pptx' && sources.has('pptx-notes'))
     ));
   }
 
+  const foundItems = [...found.values()];
   const files = [...new Set(added.map((item) => item.file))];
   const readFiles = [];
   for (const file of files) {
@@ -175,14 +215,18 @@ export async function executeStep({
     }
   }
 
-  const status = added.length === 0 ? 'blocked' : missingSources.length ? 'partial' : 'completed';
+  const status = found.size === 0 ? 'blocked' : missingSources.length ? 'partial' : 'completed';
   const output = {
     status,
     stepId: step.id,
     title: step.title,
+    sourceRunId: runId,
+    planHash,
+    dependsOn,
+    dependencyResultRefs,
     queries,
-    evidenceIds: added.map((item) => item.evidenceId),
-    locators: added.map((item) => item.locator ?? item.anchor ?? null),
+    evidenceIds: foundItems.map((item) => item.evidenceId),
+    locators: foundItems.map((item) => item.locator ?? item.anchor ?? null),
     sources: [...sources].sort(),
     missingSources,
     readFiles,
@@ -202,8 +246,42 @@ export async function executeStep({
     kind: status === 'completed' ? 'task_step_completed' : status === 'partial' ? 'task_step_partial' : 'task_step_blocked',
     input: { stepId: step.id },
     output,
+    checkpointText: stepCheckpoint({ step, runId, planHash, dependencyResultRefs, added }),
   });
   return output;
+}
+
+/**
+ * Terminal failure closure: every abnormal exit records an error step and ends
+ * the Run as failed. Never masks the original error, and never double-finishes.
+ */
+export function finishTaskFailure(db, runId, error) {
+  try {
+    const run = getRun(db, runId);
+    if (!run || run.status !== 'running') return;
+    const max = db.prepare(
+      'SELECT MAX(ordinal) AS ordinal FROM steps WHERE run_id = ?',
+    ).get(runId);
+    const code = error?.code ?? 'TASK_EXECUTION_ERROR';
+    const message = String(error?.message ?? error ?? '未知错误');
+    withTransaction(db, () => {
+      addStep(db, {
+        runId,
+        ordinal: Number(max?.ordinal ?? -1) + 1,
+        kind: 'task_execution_error',
+        input: { code },
+        output: { status: 'failed', code, message },
+      });
+      finishRun(db, {
+        runId,
+        status: 'failed',
+        answer: null,
+        verification: { status: 'failed', reasons: [message], errorCode: code },
+      });
+    });
+  } catch {
+    // Failure closure must not mask the original error.
+  }
 }
 
 export async function executeTaskPlan({
@@ -268,53 +346,66 @@ export async function executeTaskPlan({
     model: 'task-executor',
     verifySpec: { kind: 'task-plan', taskId, planHash: actualHash },
   });
-  addStep(db, {
-    runId,
-    ordinal: 0,
-    kind: 'task_plan_confirmed',
-    input: { taskId, planId: plan.planId, planHash: actualHash },
-    output: {
-      taskId,
-      goal: plan.goal,
-      deliverable: plan.deliverable,
-      steps: plan.steps.map((step) => ({ id: step.id, title: step.title, kind: step.kind })),
-      readOnly: true,
-    },
-    checkpointText: planCheckpoint.text,
-  });
 
   const evidence = [];
   const steps = [];
+  const results = new Map();
   const nextEvidenceId = { value: 1 };
-  for (const [index, step] of plan.steps.entries()) {
-    if (step.kind === 'deliverable') continue;
-    const output = await executeStep({
-      step,
-      index: index + 1,
+  try {
+    addStep(db, {
       runId,
-      db,
-      projectId,
-      root,
-      question: question || plan.goal,
-      knowledge,
-      fileDiscovery,
-      evidence,
-      nextEvidenceId,
+      ordinal: 0,
+      kind: 'task_plan_confirmed',
+      input: { taskId, planId: plan.planId, planHash: actualHash },
+      output: {
+        taskId,
+        goal: plan.goal,
+        deliverable: plan.deliverable,
+        steps: plan.steps.map((step) => ({ id: step.id, title: step.title, kind: step.kind })),
+        readOnly: true,
+      },
+      checkpointText: planCheckpoint.text,
     });
-    steps.push(output);
-  }
+    for (const [index, step] of plan.steps.entries()) {
+      if (step.kind === 'deliverable') continue;
+      const output = await executeStep({
+        step,
+        index: index + 1,
+        runId,
+        db,
+        projectId,
+        root,
+        question: question || plan.goal,
+        knowledge,
+        fileDiscovery,
+        evidence,
+        nextEvidenceId,
+        planHash: actualHash,
+        results,
+      });
+      results.set(step.id, output);
+      steps.push(output);
+    }
 
-  const missingSources = [...new Set(steps.flatMap((step) => step.missingSources || []))];
-  return persistTaskCompletion({
-    db,
-    taskId,
-    plan,
-    planHash: actualHash,
-    runId,
-    steps,
-    evidence,
-    missingSources,
-  });
+    const missingSources = [...new Set(steps.flatMap((step) => step.missingSources || []))];
+    return persistTaskCompletion({
+      db,
+      taskId,
+      plan,
+      planHash: actualHash,
+      runId,
+      steps,
+      evidence,
+      missingSources,
+      results,
+    });
+  } catch (error) {
+    finishTaskFailure(db, runId, error);
+    if (error instanceof TaskStateError) {
+      throw new TaskExecutionError(error.code, error.message, 413);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -330,6 +421,7 @@ export function persistTaskCompletion({
   steps,
   evidence,
   missingSources = [],
+  results = new Map(),
 }) {
   const report = buildTaskReport({ plan, evidence, missingSources });
   let reportState;
@@ -345,12 +437,7 @@ export function persistTaskCompletion({
     reportCheckpoint = serializeTaskState(reportState, { label: '任务报告持久化状态' });
   } catch (error) {
     if (error instanceof TaskStateError) {
-      finishRun(db, {
-        runId,
-        status: 'failed',
-        answer: null,
-        verification: { status: 'failed', reasons: [error.message] },
-      });
+      finishTaskFailure(db, runId, error);
       throw new TaskExecutionError(error.code, error.message, 413);
     }
     throw error;
@@ -365,8 +452,11 @@ export function persistTaskCompletion({
     status: deliverableStatus,
     stepId: deliverablePlan.id,
     title: deliverablePlan.title,
-    reportRunId: runId,
+    sourceRunId: runId,
     planHash,
+    dependsOn: deliverablePlan.dependsOn ?? [],
+    dependencyResultRefs: dependencyRefsOf(deliverablePlan, results),
+    reportRunId: runId,
     reportStatus: persistedReport.status,
     completeness: persistedReport.completeness,
     evidenceIds: persistedReport.citations.map((citation) => citation.evidenceId),
