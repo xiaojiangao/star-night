@@ -83,6 +83,9 @@ export function listTasks({ db, projectId, limit = 50 }) {
     if (!state?.taskId) continue;
     let entry = tasks.get(state.taskId);
     if (!entry) {
+      const structural = state.planValid && state.plan
+        ? validateTaskPlan({ steps: state.plan.steps, requirements: state.plan.requirements })
+        : null;
       entry = {
         taskId: state.taskId,
         goal: state.plan?.goal ?? row.question,
@@ -95,6 +98,7 @@ export function listTasks({ db, projectId, limit = 50 }) {
         attemptCount: 0,
         planHash: state.planHash ?? null,
         planValid: state.planValid === true,
+        canContinue: structural?.valid === true && row.status !== 'running',
         updatedAt: row.finished_at ?? row.started_at,
         error: null,
       };

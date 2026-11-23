@@ -7,6 +7,7 @@ import {
 import ChangeProposalDialog from './ChangeProposalDialog';
 import TaskPlanDialog from './TaskPlanDialog';
 import TaskHistoryDialog from './TaskHistoryDialog';
+import WorkbenchHome from './WorkbenchHome';
 import DockingDialog from './DockingDialog';
 import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
 import AgentEditPanel from './AgentEditPanel';
@@ -111,6 +112,12 @@ const MEMORY_EVIDENCE_LABELS: Record<string, string> = {
   inferred: '推断',
   uncertain: '不确定',
 };
+
+const PROJECT_REVIEW_QUESTION = '帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。';
+
+function fileReviewQuestion(file: string) {
+  return `审阅文件 ${file}，找出未完成事项、内容风险和与项目其他资料不一致的地方，整理成报告并给出下一步建议。`;
+}
 
 function Icon({ name, className = '' }: { name: string; className?: string }) {
   return <svg className={className} aria-hidden="true" focusable="false"><use href={`#i-${name}`} /></svg>;
@@ -233,8 +240,10 @@ export default function App() {
   const [dockOpen, setDockOpen] = useState(false);
   const [changeProposalOpen, setChangeProposalOpen] = useState(false);
   const [taskPlanOpen, setTaskPlanOpen] = useState(false);
+  const [taskPlanSeed, setTaskPlanSeed] = useState<{ question: string; nonce: number } | null>(null);
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
   const [taskHistoryTaskId, setTaskHistoryTaskId] = useState('');
+  const [workbenchRefresh, setWorkbenchRefresh] = useState(0);
   const [changeProposalSeed, setChangeProposalSeed] = useState({ goal: '', targetFile: '' });
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [proposals, setProposals] = useState<EvolutionProposal[]>([]);
@@ -1726,6 +1735,11 @@ export default function App() {
     setTaskHistoryOpen(true);
   }
 
+  function openTaskPlan(question = '') {
+    setTaskPlanSeed(question ? { question, nonce: Date.now() + Math.random() } : null);
+    setTaskPlanOpen(true);
+  }
+
   async function createBackup() {
     if (!root) {
       pushToast('先打开一个项目', '', 'warn');
@@ -2044,7 +2058,8 @@ export default function App() {
     { id: 'theme', title: '切换主题', desc: '深色 / 浅色', icon: theme === 'dark' ? 'moon' : 'sun', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
     { id: 'drawer', title: '任务队列', desc: '索引任务与最近会话', icon: 'tasks', run: () => setDrawerOpen(true) },
     { id: 'change-proposal', title: '变更提案…', desc: '生成文件级变更计划，不写项目文件', icon: 'file-text', run: () => openChangeProposalDialog() },
-    { id: 'task-plan', title: '任务规划…', desc: '生成可检查的任务计划，不执行、不写文件', icon: 'tasks', run: () => setTaskPlanOpen(true) },
+    { id: 'workbench', title: '工作台首页…', desc: '最近文档、最近任务与一键审阅', icon: 'layers', run: () => setActiveTab(null) },
+    { id: 'task-plan', title: '任务规划…', desc: '生成可检查的任务计划，不执行、不写文件', icon: 'tasks', run: () => openTaskPlan() },
     { id: 'task-history', title: '任务历史…', desc: '查看历史任务、报告、Trace 并继续执行', icon: 'history', run: () => openTaskHistory() },
     { id: 'memory', title: '项目记忆…', desc: '查看、启用、归档跨会话结论', icon: 'book', run: () => openMemoryDialog() },
     { id: 'rules', title: '项目规则…', desc: '编辑 .startnight/rules.md', icon: 'lock', run: () => openRulesDialog() },
@@ -2615,7 +2630,16 @@ export default function App() {
         <div className="workspace">
           <nav className="rail">
             <div className="rail-group">
-              <button className="rail-btn active" type="button" aria-label="工作区" title="工作区"><Icon name="layers" /></button>
+              <button
+                className="rail-btn active"
+                id="workbenchBtn"
+                type="button"
+                aria-label="工作台"
+                title="工作台首页"
+                onClick={() => setActiveTab(null)}
+              >
+                <Icon name="layers" />
+              </button>
               <button className="rail-btn" type="button" aria-label="打开项目" title="打开项目" onClick={() => openRootDialog()}><Icon name="folder" /></button>
               <button className="rail-btn" type="button" aria-label="任务队列" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
               <button className="rail-btn" type="button" aria-label="待办与提醒" title="待办与提醒" onClick={() => setTodoOpen(true)}><Icon name="todo" />{dueReminders.length > 0 && <span className="badge">{dueReminders.length}</span>}</button>
@@ -2861,7 +2885,7 @@ export default function App() {
                   onReload={() => void loadEditor(activeTab!, true)}
                 />
               )}
-              {!editingActive && !activeTab && (
+              {!editingActive && !activeTab && !root && (
                 <div className="empty-state sn-empty-state">
                   <div className="empty-logo"><Icon name="logo" /></div>
                   <h2>打开一个文件，或直接在右侧提问</h2>
@@ -2875,6 +2899,18 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+              )}
+              {!editingActive && !activeTab && root && (
+                <WorkbenchHome
+                  key={root}
+                  root={root}
+                  files={files}
+                  refreshKey={workbenchRefresh}
+                  onOpenFile={(file) => { void openFile(file); }}
+                  onReviewProject={() => openTaskPlan(PROJECT_REVIEW_QUESTION)}
+                  onReviewFile={(file) => openTaskPlan(fileReviewQuestion(file))}
+                  onOpenTask={(taskId) => openTaskHistory(taskId)}
+                />
               )}
               {!editingActive && activeTab && activeData?.error && (
                 <div className="empty-state"><h2>无法预览</h2><p>{activeData.error}</p></div>
@@ -3439,7 +3475,11 @@ export default function App() {
       <TaskPlanDialog
         open={taskPlanOpen}
         root={root}
-        onClose={() => setTaskPlanOpen(false)}
+        seed={taskPlanSeed}
+        onClose={() => {
+          setTaskPlanOpen(false);
+          setWorkbenchRefresh((value) => value + 1);
+        }}
         onOpenFile={(file, locator) => openFile(file, locator)}
         onOpenHistory={openTaskHistory}
       />
@@ -3448,7 +3488,10 @@ export default function App() {
         open={taskHistoryOpen}
         root={root}
         initialTaskId={taskHistoryTaskId}
-        onClose={() => setTaskHistoryOpen(false)}
+        onClose={() => {
+          setTaskHistoryOpen(false);
+          setWorkbenchRefresh((value) => value + 1);
+        }}
         onOpenFile={(file, locator) => openFile(file, locator)}
         onOpenTrace={(runId) => { setTaskHistoryOpen(false); void openTrace(runId); }}
       />

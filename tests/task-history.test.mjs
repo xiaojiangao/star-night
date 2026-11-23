@@ -23,6 +23,7 @@ import {
 import { getTaskDetail, listTasks } from '../src/core/task-history.js';
 import { createServer } from '../src/server.js';
 import { addStep, createRun, finishRun, getTrace } from '../src/core/trace.js';
+import { serializeTaskState } from '../src/core/task-state.js';
 
 const TASK = '帮我审阅这个项目，找出尚未完成的事项、接口实现风险、预算口径问题，按严重程度整理，并给出下一步处理建议。';
 
@@ -85,6 +86,7 @@ test('D5-3-3：任务列表聚合尝试链并标出最新报告', async () => {
     assert.equal(task.latestReportRunId, result.runId);
     assert.equal(task.attemptCount, 1);
     assert.equal(task.planValid, true);
+    assert.equal(task.canContinue, true);
     assert.ok(task.goal);
   } finally {
     closeProject(project);
@@ -230,6 +232,7 @@ test('D5-3-3：旧任务只读可查，但标记为不可继续', async () => {
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0].taskId, 'legacy-task');
     assert.equal(tasks[0].planValid, false);
+    assert.equal(tasks[0].canContinue, false);
     const detail = getTaskDetail({
       db: project.db, projectId: project.projectId, taskId: 'legacy-task',
     });
@@ -278,6 +281,71 @@ test('D5-3-3 API：GET /api/tasks 与 /api/task 返回任务历史', async () =>
     if (server) await new Promise((resolve) => server.close(resolve));
     if (oldHome === undefined) delete process.env.STARTNIGHT_HOME;
     else process.env.STARTNIGHT_HOME = oldHome;
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('工作台 Slice 1：缺少 dependsOn 的旧计划在列表中标记为不可继续', async () => {
+  const { root, project } = setup();
+  try {
+    const plan = createTaskPlan({ question: TASK });
+    const legacyPlan = {
+      ...plan,
+      steps: plan.steps.map(({ dependsOn, ...rest }) => rest),
+    };
+    const planHash = canonicalPlanHash(legacyPlan);
+    const runId = createRun(project.db, {
+      projectId: project.projectId,
+      question: TASK,
+      model: 'task-executor',
+      verifySpec: { kind: 'task-plan', taskId: plan.planId, planHash },
+    });
+    const planCheckpoint = serializeTaskState({
+      taskId: plan.planId,
+      planHash,
+      plan: legacyPlan,
+      previousRunId: null,
+    });
+    addStep(project.db, {
+      runId,
+      ordinal: 0,
+      kind: 'task_plan_confirmed',
+      input: { taskId: plan.planId, planId: plan.planId, planHash },
+      output: { taskId: plan.planId, goal: plan.goal },
+      checkpointText: planCheckpoint.text,
+    });
+    addStep(project.db, {
+      runId,
+      ordinal: 1,
+      kind: 'task_deliverable',
+      input: { stepId: plan.steps.at(-1).id },
+      output: {
+        report: {
+          taskId: plan.planId,
+          status: 'partial',
+          citations: [],
+          summary: { text: 'legacy plan report', evidenceIds: [] },
+        },
+      },
+    });
+    finishRun(project.db, {
+      runId,
+      status: 'partial',
+      verification: { status: 'partial', reasons: ['legacy plan'] },
+    });
+
+    const tasks = listTasks({ db: project.db, projectId: project.projectId });
+    assert.equal(tasks.length, 1);
+    assert.equal(tasks[0].planValid, true, '计划哈希仍然有效');
+    assert.equal(tasks[0].canContinue, false, '缺少依赖信息的旧计划不能续跑');
+
+    const detail = getTaskDetail({
+      db: project.db, projectId: project.projectId, taskId: plan.planId,
+    });
+    assert.equal(detail.canContinue, false);
+    assert.match(detail.reason, /依赖|校验/);
+  } finally {
+    closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

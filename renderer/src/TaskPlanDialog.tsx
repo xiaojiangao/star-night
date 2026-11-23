@@ -95,6 +95,7 @@ type TaskReportPolish = {
 type Props = {
   open: boolean;
   root?: string;
+  seed?: { question: string; nonce: number } | null;
   onClose: () => void;
   onOpenFile?: (file: string, locator: string) => void;
   onOpenHistory?: (taskId?: string) => void;
@@ -103,6 +104,7 @@ type Props = {
 export default function TaskPlanDialog({
   open,
   root = '',
+  seed = null,
   onClose,
   onOpenFile,
   onOpenHistory,
@@ -117,6 +119,7 @@ export default function TaskPlanDialog({
   const [polishing, setPolishing] = useState(false);
   const polishRequest = useRef(0);
   const executeRequest = useRef(0);
+  const generateRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState('');
@@ -126,12 +129,33 @@ export default function TaskPlanDialog({
     else dialogRef.current?.close();
   }, [open]);
 
+  useEffect(() => {
+    if (!open || !seed?.question) return;
+    // A seeded task (from the workbench) starts a fresh plan and invalidates
+    // any request that belonged to the previous plan.
+    generateRequest.current += 1;
+    executeRequest.current += 1;
+    polishRequest.current += 1;
+    setQuestion(seed.question);
+    setAdjustment('');
+    setPlan(null);
+    setPlanHash('');
+    setExecution(null);
+    setPolish(null);
+    setPolishing(false);
+    setExecuting(false);
+    setLoading(false);
+    setError('');
+  }, [open, seed]);
+
   async function generate(replan = false) {
     const text = question.trim();
     if (!text) {
       setError('请先描述要完成的任务。');
       return;
     }
+    const requestId = generateRequest.current + 1;
+    generateRequest.current = requestId;
     setLoading(true);
     setError('');
     // A plan change invalidates any in-flight execution for the old plan.
@@ -146,6 +170,7 @@ export default function TaskPlanDialog({
           previousPlan: replan ? plan : null,
         }),
       });
+      if (requestId !== generateRequest.current) return;
       // Installing a new plan also invalidates any execution that may have
       // started against the previous plan while this request was in flight.
       executeRequest.current += 1;
@@ -157,9 +182,9 @@ export default function TaskPlanDialog({
       setPolishing(false);
       if (replan) setAdjustment('');
     } catch (err) {
-      setError((err as Error).message);
+      if (requestId === generateRequest.current) setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (requestId === generateRequest.current) setLoading(false);
     }
   }
 
@@ -248,7 +273,7 @@ export default function TaskPlanDialog({
           </button>
           {plan && (
             <>
-              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { executeRequest.current += 1; setExecuting(false); setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
+              <button className="btn-ghost" id="taskPlanReset" type="button" onClick={() => { generateRequest.current += 1; executeRequest.current += 1; setExecuting(false); setLoading(false); setPlan(null); setPlanHash(''); setExecution(null); polishRequest.current += 1; setPolish(null); setPolishing(false); setError(''); }}>
                 清空计划
               </button>
               <button
