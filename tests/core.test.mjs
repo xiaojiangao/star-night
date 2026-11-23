@@ -72,8 +72,8 @@ async function withProject(fn) {
 }
 
 test('索引文件夹并按中文词命中片段，忽略隐藏文件与 .startnight', async () => {
-  await withProject(({ root, project }) => {
-    const stats = indexProject({
+  await withProject(async ({ root, project }) => {
+    const stats = await indexProject({
       db: project.db,
       projectId: project.projectId,
       root,
@@ -104,7 +104,7 @@ test('索引文件夹并按中文词命中片段，忽略隐藏文件与 .startn
 
 test('提问返回带引用的回答，验证通过并留下 Run/Step/Citation Trace', async () => {
   await withProject(async ({ root, project }) => {
-    indexProject({ db: project.db, projectId: project.projectId, root });
+    await indexProject({ db: project.db, projectId: project.projectId, root });
 
     const result = await ask({
       db: project.db,
@@ -135,7 +135,7 @@ test('提问返回带引用的回答，验证通过并留下 Run/Step/Citation T
 
 test('检索不到证据时明确回答未找到，且不调用模型伪造引用', async () => {
   await withProject(async ({ root, project }) => {
-    indexProject({ db: project.db, projectId: project.projectId, root });
+    await indexProject({ db: project.db, projectId: project.projectId, root });
 
     const result = await ask({
       db: project.db,
@@ -157,11 +157,11 @@ test('检索不到证据时明确回答未找到，且不调用模型伪造引�
 });
 
 test('增量索引只重建变化的文件，并移除已删除文件', async () => {
-  await withProject(({ root, project }) => {
+  await withProject(async ({ root, project }) => {
     const legacyPath = path.join(root, 'docs', 'legacy.md');
     writeFileSync(legacyPath, '# 旧方案\n\n旧方案使用 ALPHA 队列。\n');
 
-    const first = indexProject({ db: project.db, projectId: project.projectId, root });
+    const first = await indexProject({ db: project.db, projectId: project.projectId, root });
     assert.ok(first.indexed >= 4);
     assert.ok(search(project.db, {
       query: 'ALPHA',
@@ -169,7 +169,7 @@ test('增量索引只重建变化的文件，并移除已删除文件', async ()
     }).some((hit) => hit.file === 'docs/legacy.md'));
 
     writeFileSync(legacyPath, '# 新方案\n\n新方案使用 BETA 队列。\n');
-    const second = indexProject({ db: project.db, projectId: project.projectId, root });
+    const second = await indexProject({ db: project.db, projectId: project.projectId, root });
     assert.equal(second.indexed, 1);
     assert.ok(second.skipped >= 2);
 
@@ -183,7 +183,7 @@ test('增量索引只重建变化的文件，并移除已删除文件', async ()
     }).some((hit) => hit.file === 'docs/legacy.md'));
 
     unlinkSync(legacyPath);
-    const third = indexProject({ db: project.db, projectId: project.projectId, root });
+    const third = await indexProject({ db: project.db, projectId: project.projectId, root });
     assert.equal(third.removed, 1);
     assert.ok(!search(project.db, {
       query: 'BETA',
@@ -193,18 +193,18 @@ test('增量索引只重建变化的文件，并移除已删除文件', async ()
 });
 
 test('文件变成无法解析时清掉旧片段，不把过期内容当证据', async () => {
-  await withProject(({ root, project }) => {
+  await withProject(async ({ root, project }) => {
     const brokenPath = path.join(root, 'docs', 'broken.md');
     writeFileSync(brokenPath, '# 旧内容\n\nUNIQUE_STALE_TOKEN 仍然可以被检索。\n');
 
-    indexProject({ db: project.db, projectId: project.projectId, root });
+    await indexProject({ db: project.db, projectId: project.projectId, root });
     assert.ok(search(project.db, {
       query: 'UNIQUE_STALE_TOKEN',
       projectId: project.projectId,
     }).some((hit) => hit.file === 'docs/broken.md'));
 
     writeFileSync(brokenPath, Buffer.from([0, 1, 2, 3, 4]));
-    const stats = indexProject({ db: project.db, projectId: project.projectId, root });
+    const stats = await indexProject({ db: project.db, projectId: project.projectId, root });
     assert.equal(stats.errors, 1);
 
     assert.ok(!search(project.db, {

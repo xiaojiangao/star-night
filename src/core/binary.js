@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const UNSUPPORTED_OFFICE_BINARY = new Set([
   '.ppt', '.pptm', '.pps', '.ppsx', '.pot', '.potx',
-  '.doc', '.docm', '.dot', '.dotx',
+  '.docm', '.dot', '.dotx',
   '.xls', '.xlsm', '.xlsb', '.xlt', '.xltx',
   '.one', '.vsd', '.vsdx',
 ]);

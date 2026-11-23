@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import { deleteCodeRelations, extractCodeRelations, writeCodeRelations } from './code-relations.js';
 import { parseDocx } from './docx.js';
+import { legacyDocChunks, parseLegacyDoc } from './legacy-doc.js';
 import { parseXlsx } from './xlsx.js';
 import { parsePptx } from './pptx.js';
 import {
@@ -34,6 +35,7 @@ const CODE_EXT = new Set([
 const TABLE_EXT = new Set(['.csv', '.tsv']);
 const PDF_EXT = new Set(['.pdf']);
 const DOCX_EXT = new Set(['.docx']);
+const DOC_EXT = new Set(['.doc']);
 const XLSX_EXT = new Set(['.xlsx']);
 const PPTX_EXT = new Set(['.pptx']);
 
@@ -48,6 +50,7 @@ const IGNORE_DIRS = new Set([
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
+const MAX_DOC_BYTES = 200 * 1024 * 1024;
 
 export function classifyExt(ext) {
   const lower = String(ext || '').toLowerCase();
@@ -56,6 +59,7 @@ export function classifyExt(ext) {
   if (CODE_EXT.has(lower)) return 'code';
   if (TABLE_EXT.has(lower)) return 'table';
   if (PDF_EXT.has(lower)) return 'pdf';
+  if (DOC_EXT.has(lower)) return 'doc';
   if (DOCX_EXT.has(lower)) return 'docx';
   if (XLSX_EXT.has(lower)) return 'xlsx';
   if (PPTX_EXT.has(lower)) return 'pptx';
@@ -66,7 +70,7 @@ export function isIndexable(ext) {
   return classifyExt(ext) !== null;
 }
 
-const IGNORE_FILE_PATTERNS = [/\.swp$/i, /~$/, /^4913$/, /\.tmp$/i];
+const IGNORE_FILE_PATTERNS = [/\.swp$/i, /~$/, /^4913$/, /\.tmp$/i, /^~\$/];
 
 /**
  * Shared by the folder walker and the file watcher so both agree on what is
@@ -108,8 +112,9 @@ export function walkFiles(root) {
         continue;
       }
       if (!entry.isFile()) continue;
+      const relPath = toRelPath(root, absPath);
+      if (isIgnoredRelPath(relPath)) continue;
       const ext = path.extname(entry.name).toLowerCase();
-      if (!isIndexable(ext)) continue;
       let stat;
       try {
         stat = statSync(absPath);
@@ -209,6 +214,22 @@ export function parseContent({ absPath, category, buffer }) {
       : { kind: category, maxChars: 1200, overlapLines: 6 };
 
   return chunkText(text, options);
+}
+
+/**
+ * Async parse entry used by the index worker and async callers. Only legacy
+ * .doc needs to yield; all other formats stay synchronous inside this call.
+ */
+export async function parseContentWithMetaAsync({ absPath, category, buffer }) {
+  if (category === 'doc') {
+    const parsed = await parseLegacyDoc(buffer);
+    return {
+      chunks: legacyDocChunks(parsed.text),
+      status: 'ready',
+      warnings: parsed.warnings,
+    };
+  }
+  return parseContentWithMeta({ absPath, category, buffer });
 }
 
 export function parseContentWithMeta({ absPath, category, buffer }) {
@@ -409,6 +430,7 @@ export function ensureChunkVectors(db, projectId) {
 }
 
 export function maxBytesFor(category) {
+  if (category === 'doc') return MAX_DOC_BYTES;
   return ['pdf', 'docx', 'xlsx', 'pptx'].includes(category) ? MAX_PDF_BYTES : MAX_TEXT_BYTES;
 }
 
@@ -550,7 +572,7 @@ export function removeMissingFiles({ db, projectId, seen, collectionId = null })
  * Synchronous indexing path for CLI / tests. The HTTP server uses the worker
  * parser plus the same write functions so the DB stays single-writer.
  */
-export function indexProject({
+export async function indexProject({
   db,
   projectId,
   root,
@@ -591,6 +613,13 @@ export function indexProject({
     const category = classifyExt(file.ext);
     if (!category) {
       stats.skipped++;
+      writeSkippedFile({
+        db,
+        projectId,
+        file,
+        error: `当前索引器不支持 ${file.ext || '无扩展名'} 格式`,
+        existing,
+      });
       continue;
     }
 
@@ -609,15 +638,21 @@ export function indexProject({
 
     let hash = null;
     try {
-      const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx', 'xlsx', 'pptx'].includes(category) });
+      const read = readAndHashFile(file, {
+        allowBinary: ['pdf', 'doc', 'docx', 'xlsx', 'pptx'].includes(category),
+      });
       hash = read.hash;
       if (existing && existing.hash === hash && existing.index_status === 'ready') {
         stats.skipped++;
         continue;
       }
-      const parsed = parseContentWithMeta({
-        absPath: file.absPath, category, buffer: read.buffer,
-      });
+      const parsed = category === 'doc'
+        ? await parseContentWithMetaAsync({
+          absPath: file.absPath, category, buffer: read.buffer,
+        })
+        : parseContentWithMeta({
+          absPath: file.absPath, category, buffer: read.buffer,
+        });
       const chunks = parsed.chunks;
       const codeRelations = category === 'code'
         ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)

@@ -1,7 +1,6 @@
 import { watch } from 'node:fs';
-import path from 'node:path';
 
-import { isIgnoredRelPath, isIndexable } from './indexer.js';
+import { isIgnoredRelPath } from './indexer.js';
 
 /**
  * Debounced recursive watcher for one project. It never indexes by itself; the
@@ -33,8 +32,8 @@ export function createProjectWatcher({
     if (closed || !filename) return;
     const rel = String(filename);
     if (isIgnoredRelPath(rel)) return;
-    const ext = path.extname(rel).toLowerCase();
-    if (ext && !isIndexable(ext)) return;
+    // Unsupported extensions still need an index pass so their visible
+    // skipped/未索引 rows are created or removed.
     schedule();
   };
 

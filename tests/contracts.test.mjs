@@ -264,7 +264,7 @@ test('KnowledgeService：索引、检索、文档列表与受控原文读取', a
       gateway,
     });
 
-    const stats = knowledge.index();
+    const stats = await knowledge.index();
     assert.equal(stats.files, 2);
     assert.ok(stats.chunks >= 2);
 

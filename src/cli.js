@@ -111,7 +111,7 @@ function printIndexStats(stats) {
   }
 }
 
-function ensureIndexed({ db, projectId, root }) {
+async function ensureIndexed({ db, projectId, root }) {
   const row = db.prepare(`
     SELECT COUNT(*) AS count
     FROM chunks c
@@ -120,7 +120,7 @@ function ensureIndexed({ db, projectId, root }) {
   `).get(projectId);
   if (row.count > 0) return null;
   console.log('索引为空，先建立索引…');
-  const stats = indexProject({ db, projectId, root });
+  const stats = await indexProject({ db, projectId, root });
   printIndexStats(stats);
   return stats;
 }
@@ -129,7 +129,7 @@ async function commandIndex(positionals, flags) {
   const root = resolveRoot(positionals[0]);
   const project = openProject(root);
   try {
-    const stats = indexProject({
+    const stats = await indexProject({
       db: project.db,
       projectId: project.projectId,
       root,
@@ -162,7 +162,7 @@ async function commandAsk(positionals, flags) {
 
   const project = openProject(root);
   try {
-    ensureIndexed({ db: project.db, projectId: project.projectId, root });
+    await ensureIndexed({ db: project.db, projectId: project.projectId, root });
 
     const providerName = flags.mock ? 'mock' : (flags.provider || 'ollama');
     const router = createDefaultRouter();

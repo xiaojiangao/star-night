@@ -200,6 +200,7 @@ export class ToolGateway {
     fencingToken = null,
     maxReadBytes = MAX_READ_BYTES,
     maxPdfBytes = 50 * 1024 * 1024,
+    maxDocBytes = 200 * 1024 * 1024,
     approvalTtlMs = APPROVAL_TTL_MS,
     timeoutMs = 30_000,
     maxConcurrent = 4,
@@ -224,6 +225,7 @@ export class ToolGateway {
     this.fencingToken = fencingToken;
     this.maxReadBytes = maxReadBytes;
     this.maxPdfBytes = maxPdfBytes;
+    this.maxDocBytes = maxDocBytes;
     this.approvalTtlMs = approvalTtlMs;
     this.timeoutMs = timeoutMs;
     this.maxConcurrent = Math.max(1, maxConcurrent);
@@ -947,8 +949,9 @@ export class ToolGateway {
         };
       }
 
-      if (stat.size > this.maxReadBytes) {
-        throw new ToolError('FILE_TOO_LARGE', `文件超过 ${Math.round(this.maxReadBytes / 1024 / 1024)}MB 读取上限。`);
+      const limit = ext === '.doc' ? this.maxDocBytes : this.maxReadBytes;
+      if (stat.size > limit) {
+        throw new ToolError('FILE_TOO_LARGE', `文件超过 ${Math.round(limit / 1024 / 1024)}MB 读取上限。`);
       }
       return {
         path: args.path,

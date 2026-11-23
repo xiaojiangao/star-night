@@ -100,7 +100,7 @@ export class KnowledgeService {
     return this.getCollection(id);
   }
 
-  indexCollection(collectionId, { onProgress = () => {} } = {}) {
+  async indexCollection(collectionId, { onProgress = () => {} } = {}) {
     const collection = this.getCollection(collectionId);
     if (!collection) throw new KnowledgeError('COLLECTION_NOT_FOUND', '找不到集合。');
     if (collection.kind === 'project') {
@@ -109,7 +109,7 @@ export class KnowledgeService {
     if (!collection.root) {
       throw new KnowledgeError('ROOT_REQUIRED', '该集合没有可索引的文件夹。');
     }
-    const stats = indexProject({
+    const stats = await indexProject({
       db: this.db,
       projectId: this.projectId,
       root: collection.root,

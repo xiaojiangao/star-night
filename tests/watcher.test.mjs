@@ -109,6 +109,21 @@ test('文件改动自动触发后台增量索引，忽略无关文件', async ()
     const noise = await requestJson(`${base}/api/status?${qs}`);
     assert.equal(noise.data.latestJob.id, beforeNoise);
     assert.equal(noise.data.counts.files, 2);
+
+    // Unsupported files are visible; adding one must trigger an index pass
+    // that creates a skipped row with a reason.
+    writeFileSync(path.join(root, 'docs', 'unsupported.rtf'), '{\\rtf1\\ansi RTF}');
+    const watched = await waitFor(async () => {
+      const { data } = await requestJson(`${base}/api/status?${qs}`);
+      return data.latestJob?.id !== beforeNoise && data.latestJob?.state === 'done'
+        ? data
+        : null;
+    }, 15000, 150);
+    assert.equal(watched.counts.files, 3);
+    const skipped = (watched.files || []).find((file) => file.rel_path === 'docs/unsupported.rtf');
+    assert.ok(skipped);
+    assert.equal(skipped.index_status, 'skipped');
+    assert.match(skipped.index_error, /不支持 \.rtf/);
   } finally {
     await close(server);
     rmSync(root, { recursive: true, force: true });

@@ -14,17 +14,19 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { indexProject } from '../src/core/indexer.js';
 
-test('P0-1：文件清单来自真实文件系统，未索引格式不消失', () => {
+test('P0-1：文件清单来自真实文件系统，未索引格式不消失', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 't.md'), '# T\n\nT-MARKER\n');
   writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n\nA-MARKER\n');
   writeFileSync(path.join(root, 'test.txt'), 'TXT-MARKER\n');
-  writeFileSync(path.join(root, 'test.doc'), 'DOCX-MARKER\n');
+  writeFileSync(path.join(root, 'test.docm'), 'DOCX-MARKER\n');
   writeFileSync(path.join(root, 'notes.xyz'), 'XYZ-MARKER\n');
+  // Word owner/lock files must not become project entries or parse errors.
+  writeFileSync(path.join(root, '~$system.doc'), '');
   const project = openProject(root);
   try {
-    indexProject({ db: project.db, projectId: project.projectId, root });
+    await indexProject({ db: project.db, projectId: project.projectId, root });
     const discovery = createFileDiscoveryService({
       db: project.db,
       projectId: project.projectId,
@@ -34,15 +36,15 @@ test('P0-1：文件清单来自真实文件系统，未索引格式不消失', (
     assert.equal(discovery.count(), 5);
     const all = discovery.inventory();
     assert.deepEqual(all.map((file) => file.path).sort(), [
-      'docs/a.md', 'notes.xyz', 't.md', 'test.doc', 'test.txt',
+      'docs/a.md', 'notes.xyz', 't.md', 'test.docm', 'test.txt',
     ]);
     assert.equal(all.find((file) => file.path === 't.md').status, 'CURRENT');
-    const doc = all.find((file) => file.path === 'test.doc');
-    assert.equal(doc.status, 'NOT_INDEXED');
-    assert.equal(doc.format, 'DOC');
+    const doc = all.find((file) => file.path === 'test.docm');
+    assert.equal(doc.status, 'SKIPPED');
+    assert.equal(doc.format, 'DOCM');
     assert.match(doc.reason, /不支持/);
     const xyz = all.find((file) => file.path === 'notes.xyz');
-    assert.equal(xyz.status, 'NOT_INDEXED');
+    assert.equal(xyz.status, 'SKIPPED');
     assert.match(xyz.reason, /不支持/);
 
     const md = discovery.inventory({ extensions: ['.md'] });

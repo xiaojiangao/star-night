@@ -9,6 +9,7 @@ const CODE_EXT = new Set([
 ]);
 const TABLE_EXT = new Set(['csv', 'tsv', 'xlsx']);
 const PDF_EXT = new Set(['pdf']);
+const DOC_EXT = new Set(['doc']);
 const DOCX_EXT = new Set(['docx']);
 const PPTX_EXT = new Set(['pptx']);
 
@@ -28,13 +29,14 @@ export function extOf(rel: string): string {
   return index >= 0 ? name.slice(index + 1).toLowerCase() : '';
 }
 
-export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf' | 'docx' | 'pptx';
+export type FileKind = 'md' | 'text' | 'code' | 'table' | 'pdf' | 'doc' | 'docx' | 'pptx';
 
 export function kindOf(rel: string): FileKind {
   const ext = extOf(rel);
   if (MD_EXT.has(ext)) return 'md';
   if (TABLE_EXT.has(ext)) return 'table';
   if (PDF_EXT.has(ext)) return 'pdf';
+  if (DOC_EXT.has(ext)) return 'doc';
   if (DOCX_EXT.has(ext)) return 'docx';
   if (PPTX_EXT.has(ext)) return 'pptx';
   if (CODE_EXT.has(ext)) return 'code';
@@ -44,13 +46,13 @@ export function kindOf(rel: string): FileKind {
 
 export function iconFor(rel: string): string {
   return {
-    md: 'file-text', table: 'table', pdf: 'pdf', docx: 'file-text', pptx: 'file-text', code: 'code', text: 'file-text',
+    md: 'file-text', table: 'table', pdf: 'pdf', doc: 'file-text', docx: 'file-text', pptx: 'file-text', code: 'code', text: 'file-text',
   }[kindOf(rel)] || 'file';
 }
 
 export function iconClass(rel: string): string {
   return {
-    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', docx: 'ft-docx', pptx: 'ft-pptx', code: 'ft-code', text: '',
+    md: 'ft-md', table: 'ft-table', pdf: 'ft-pdf', doc: 'ft-docx', docx: 'ft-docx', pptx: 'ft-pptx', code: 'ft-code', text: '',
   }[kindOf(rel)] || '';
 }
 
@@ -594,5 +596,5 @@ export const VERIFY_LABELS: Record<string, string> = {
 };
 
 export const FILE_TYPE_LABEL: Record<FileKind, string> = {
-  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', docx: 'Word', pptx: 'PPT', text: '文本',
+  md: 'Markdown', code: '代码', table: '表格', pdf: 'PDF', doc: 'Word（旧版）', docx: 'Word', pptx: 'PPT', text: '文本',
 };

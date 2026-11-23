@@ -5,6 +5,7 @@ import {
   classifyExt,
   maxBytesFor,
   parseContentWithMeta,
+  parseContentWithMetaAsync,
   readAndHashFile,
   walkFiles,
 } from './indexer.js';
@@ -38,6 +39,7 @@ const publicFile = (file) => ({
   mtime: file.mtime,
 });
 
+async function run() {
 for (let index = 0; index < files.length; index += 1) {
   const file = files[index];
   seen.push(file.relPath);
@@ -55,6 +57,11 @@ for (let index = 0; index < files.length; index += 1) {
   const category = classifyExt(file.ext);
   if (!category) {
     stats.skipped += 1;
+    parentPort.postMessage({
+      type: 'skipped',
+      file: publicFile(file),
+      error: `当前索引器不支持 ${file.ext || '无扩展名'} 格式`,
+    });
     continue;
   }
 
@@ -71,18 +78,26 @@ for (let index = 0; index < files.length; index += 1) {
 
   let hash = null;
   try {
-    const read = readAndHashFile(file, { allowBinary: ['pdf', 'docx', 'xlsx', 'pptx'].includes(category) });
+    const read = readAndHashFile(file, {
+      allowBinary: ['pdf', 'doc', 'docx', 'xlsx', 'pptx'].includes(category),
+    });
     hash = read.hash;
     if (existing && existing.hash === hash && existing.index_status === 'ready') {
       stats.skipped += 1;
       parentPort.postMessage({ type: 'skip', relPath: file.relPath });
       continue;
     }
-    const parsed = parseContentWithMeta({
-      absPath: file.absPath,
-      category,
-      buffer: read.buffer,
-    });
+    const parsed = category === 'doc'
+      ? await parseContentWithMetaAsync({
+        absPath: file.absPath,
+        category,
+        buffer: read.buffer,
+      })
+      : parseContentWithMeta({
+        absPath: file.absPath,
+        category,
+        buffer: read.buffer,
+      });
     const chunks = parsed.chunks;
     const codeRelations = category === 'code'
       ? extractCodeRelations(read.buffer.toString('utf8'), file.relPath)
@@ -109,7 +124,9 @@ for (let index = 0; index < files.length; index += 1) {
     });
   }
 }
+}
 
+await run();
 parentPort.postMessage({
   type: 'done',
   seen,

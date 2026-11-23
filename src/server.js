@@ -64,7 +64,14 @@ import {
   ReviewAcceptanceError,
   createReviewAcceptanceService,
 } from './core/review-acceptance-service.js';
-import { existingManifest, removeMissingFiles, writeParseError, writeParsedFile, writeSkippedFile } from './core/indexer.js';
+import {
+  existingManifest,
+  isIndexable,
+  removeMissingFiles,
+  writeParseError,
+  writeParsedFile,
+  writeSkippedFile,
+} from './core/indexer.js';
 import { withIdempotency } from './core/idempotency.js';
 import { createJobService } from './core/job-service.js';
 import { createKnowledgeService } from './core/knowledge-service.js';
@@ -83,6 +90,7 @@ import {
   removeRecentProject,
 } from './core/project-history.js';
 import { parseDocx } from './core/docx.js';
+import { parseLegacyDoc } from './core/legacy-doc.js';
 import { parseXlsx } from './core/xlsx.js';
 import { parsePptx } from './core/pptx.js';
 import { looksLikeZip, unsupportedOfficeBinary } from './core/binary.js';
@@ -782,6 +790,68 @@ function normalizeWhitespace(value) {
  * client sends the hash/mtime captured when the selection was made; if the
  * file moved on, the ask is rejected instead of silently quoting stale text.
  */
+async function quoteHaystack(document, file) {
+  const ext = path.extname(String(file || '')).toLowerCase();
+  if (ext === '.doc') {
+    try {
+      return (await parseLegacyDoc(document.buffer)).text;
+    } catch {
+      return '';
+    }
+  }
+  if (ext === '.docx') {
+    try {
+      const parsed = parseDocx(document.buffer);
+      return parsed.blocks.map((block) => {
+        if (Array.isArray(block.table?.rows)) {
+          return block.table.rows.map((row) => (
+            (row.cells || []).map((cell) => cell.text ?? '').join(' ')
+          )).join('\n');
+        }
+        return block.text || '';
+      }).join('\n');
+    } catch {
+      return '';
+    }
+  }
+  if (ext === '.xlsx') {
+    try {
+      const parsed = parseXlsx(document.buffer);
+      return parsed.worksheets.map((sheet) => (
+        (sheet.rows || []).map((row) => (
+          (row.cells || []).map((cell) => cell.value ?? '').join('\t')
+        )).join('\n')
+      )).join('\n');
+    } catch {
+      return '';
+    }
+  }
+  if (ext === '.pptx') {
+    try {
+      const parsed = parsePptx(document.buffer);
+      return parsed.slides.map((slide) => {
+        const shapeText = (slide.shapes || []).flatMap((shape) => {
+          if (Array.isArray(shape.table?.rows)) {
+            return shape.table.rows.map((row) => (
+              (row.cells || []).map((cell) => cell.text ?? '').join(' ')
+            ));
+          }
+          return shape.text ? [shape.text] : [];
+        });
+        return [
+          slide.title,
+          ...shapeText,
+          ...(slide.notes || []).map((note) => note.text),
+        ].filter(Boolean).join('\n');
+      }).join('\n');
+    } catch {
+      return '';
+    }
+  }
+  if (document.pages) return document.pages.map((page) => page.text).join('\n');
+  return document.buffer ? document.buffer.toString('utf8') : '';
+}
+
 async function assertQuoteFresh(gateway, quote) {
   if (!quote || typeof quote !== 'object' || !quote.file) return null;
   let document;
@@ -803,9 +873,7 @@ async function assertQuoteFresh(gateway, quote) {
   }
 
   if (quote.text) {
-    const haystack = document.buffer
-      ? document.buffer.toString('utf8')
-      : (document.pages || []).map((page) => page.text).join('\n');
+    const haystack = await quoteHaystack(document, quote.file);
     if (!normalizeWhitespace(haystack).includes(normalizeWhitespace(quote.text))) {
       throw new HttpError(409, '选中的原文已不存在或已变化，请重新选择。');
     }
@@ -4409,6 +4477,14 @@ async function handleFile(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const relPath = url.searchParams.get('file');
   if (!relPath) throw new HttpError(400, '缺少文件路径。');
+  const requestedExt = path.extname(relPath).toLowerCase();
+  const plainReadable = ['.md', '.markdown', '.mdx', '.txt', '.log', '.json', '.jsonc', '.pdf'];
+  if (!isIndexable(requestedExt) && !plainReadable.includes(requestedExt)) {
+    throw new HttpError(
+      415,
+      `当前不支持读取 ${requestedExt || '该'} 格式（UNSUPPORTED_FORMAT）。文件仍在项目树中，可查看未索引原因。`,
+    );
+  }
 
   const project = projects.acquire(root);
   try {
@@ -4435,6 +4511,24 @@ async function handleFile(url, res) {
       throw toolErrorToHttp(err);
     }
 
+    if (relPath.toLowerCase().endsWith('.doc')) {
+      try {
+        const parsed = await parseLegacyDoc(document.buffer);
+        return sendJson(res, 200, {
+          file: relPath,
+          type: 'text',
+          size: document.size,
+          mtime: document.mtime,
+          hash: hashBuffer(document.buffer),
+          content: parsed.text,
+          extracted: true,
+          legacyDoc: true,
+          warnings: parsed.warnings,
+        });
+      } catch (err) {
+        throw new HttpError(400, `DOC 解析失败：${err.message}`);
+      }
+    }
     if (relPath.toLowerCase().endsWith('.docx')) {
       try {
         const parsed = parseDocx(document.buffer);

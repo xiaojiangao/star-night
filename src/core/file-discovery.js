@@ -307,6 +307,9 @@ export class FileDiscoveryService {
       if (registryRow.index_status === 'error') {
         status = 'FAILED';
         reason = registryRow.index_error || '索引失败';
+      } else if (registryRow.index_status === 'skipped') {
+        status = 'SKIPPED';
+        reason = registryRow.index_error || '当前索引器不支持该格式';
       } else if (registryRow.index_status === 'pending' || registryRow.index_status === 'indexing') {
         status = 'INDEXING';
         reason = '正在建立索引';
@@ -355,7 +358,7 @@ export class FileDiscoveryService {
       size: file.size,
       mtime: file.mtime,
       contentHash: diskHash,
-      indexed: Boolean(registryRow),
+      indexed: Boolean(registryRow && registryRow.index_status !== 'skipped'),
       indexedHash: registryRow?.hash ?? null,
       indexable,
       indexStatus: registryRow?.index_status ?? null,

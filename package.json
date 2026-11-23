@@ -70,13 +70,12 @@
     "test:todos": "node --no-warnings --test tests/todos.test.mjs",
     "test:health": "node --no-warnings --test tests/health.test.mjs",
     "test:personal-collection": "node --no-warnings --test tests/personal-collection.test.mjs",
-    "test:backup": "node --no-warnings --test tests/backup.test.mjs tests/backup-api.test.mjs",
+    "test:backup": "node --no-warnings --test tests/save-backup.test.mjs",
     "test:update": "node --no-warnings --test tests/update-verifier.test.mjs tests/update-manifest-signature.test.mjs tests/update-service.test.mjs tests/update-transaction.test.mjs tests/update-installer.test.mjs tests/update-health.test.mjs tests/update-handoff.test.mjs tests/update-controller.test.mjs tests/file-lock.test.mjs",
     "test:documents": "node --no-warnings --test tests/document-core.test.mjs",
     "test:edits": "node --no-warnings --test tests/edit-service.test.mjs",
     "test:tool-registry": "node --no-warnings --test tests/tool-schema.test.mjs tests/tool-registry.test.mjs",
     "test:tool-runtime": "node --no-warnings --test tests/tool-runtime.test.mjs",
-    "test:tool-write": "node --no-warnings --test tests/tool-runtime-write.test.mjs",
     "test:tool-write": "node --no-warnings --test tests/tool-runtime-write.test.mjs",
     "test:tool-adapter": "node --no-warnings --test tests/tool-adapter.test.mjs",
     "test:tool-loop": "node --no-warnings --test tests/tool-loop.test.mjs",
@@ -109,7 +108,6 @@
     "test:recovery": "node --no-warnings --test tests/recovery-service.test.mjs",
     "test:recovery-cross": "node --no-warnings --test tests/cross-process-recovery.test.mjs",
     "test:identity": "node --no-warnings --test tests/file-identity.test.mjs",
-    "test:backup": "node --no-warnings --test tests/save-backup.test.mjs",
     "test:replace": "node --no-warnings --test tests/replace-protocol.test.mjs",
     "test:recovery-file": "node --no-warnings --test tests/recovery-file.test.mjs",
     "test:windows": "node --no-warnings --test tests/windows-platform.test.mjs",
@@ -176,5 +174,8 @@
       "deleteAppDataOnUninstall": false
     }
   },
-  "author": "xiaojiangao"
+  "author": "xiaojiangao",
+  "dependencies": {
+    "word-extractor": "^1.0.4"
+  }
 }

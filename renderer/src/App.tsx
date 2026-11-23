@@ -2146,6 +2146,9 @@ export default function App() {
             <Icon name={iconFor(file.rel_path)} className={`tree-icon ${iconClass(file.rel_path)}`} />
             <span className="tree-name">{basename(file.rel_path)}</span>
             {file.partial && <span className="sn-badge-warn" title={(file.indexWarnings || []).join('；')}>部分</span>}
+            {file.index_status === 'skipped' && (
+              <span className="sn-badge-warn" title={file.index_error || '当前索引器不支持该格式'}>未索引</span>
+            )}
           </div>
         ))}
       </>
@@ -2164,6 +2167,9 @@ export default function App() {
             <span className="tree-path">{file.rel_path}</span>
           </span>
           {file.partial && <span className="sn-badge-warn" title={(file.indexWarnings || []).join('；')}>部分</span>}
+          {file.index_status === 'skipped' && (
+            <span className="sn-badge-warn" title={file.index_error || '当前索引器不支持该格式'}>未索引</span>
+          )}
         </div>
       ))
     : renderTreeNodes(tree, 0, '');
@@ -2691,7 +2697,11 @@ export default function App() {
                     ? `索引中 ${indexJob.progress?.index || 0}/${indexJob.progress?.total || 0}`
                     : counts.files ? `已索引 ${counts.ready}/${counts.files} 个文件` : '尚未索引'}
                 </span>
-                <span className="index-pct" id="indexPct">{counts.files && indexJob?.state !== 'running' ? '100%' : ''}</span>
+                <span className="index-pct" id="indexPct">
+                  {counts.files && indexJob?.state !== 'running'
+                    ? `${Math.round((counts.ready / counts.files) * 100)}%`
+                    : ''}
+                </span>
               </div>
               <div className="index-track">
                 <span
@@ -2699,7 +2709,7 @@ export default function App() {
                   style={{
                     width: `${indexJob?.state === 'running'
                       ? (indexJob.progress?.total ? Math.round(((indexJob.progress.index || 0) / indexJob.progress.total) * 100) : 0)
-                      : counts.files ? 100 : 0}%`,
+                      : counts.files ? Math.round((counts.ready / counts.files) * 100) : 0}%`,
                   }}
                 />
               </div>
@@ -2947,6 +2957,11 @@ export default function App() {
                   {kind === 'pdf' && (
                     <div dangerouslySetInnerHTML={{ __html: renderPdf(activeData.pages || [], activeData.locator) }} />
                   )}
+                  {kind === 'doc' && (
+                    <div className="sn-note">
+                      旧版 Word：仅提取纯文本，版式、图片和分页不保留。
+                    </div>
+                  )}
                   {kind === 'docx' && (
                     <>
                       {activeData.status === 'partial' && (
@@ -2992,7 +3007,7 @@ export default function App() {
                   ) : kind === 'table' && (
                     <div dangerouslySetInnerHTML={{ __html: renderTable(activeData.content || '', activeTab.endsWith('.tsv') ? 'tsv' : 'csv') }} />
                   )}
-                  {(kind === 'code' || kind === 'text') && (
+                  {(kind === 'code' || kind === 'text' || kind === 'doc') && (
                     <div dangerouslySetInnerHTML={{ __html: renderLineRows(activeData.content || '', activeData.locator, kind) }} />
                   )}
                 </>

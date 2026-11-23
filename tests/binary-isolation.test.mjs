@@ -15,9 +15,10 @@ import { unsupportedOfficeBinary } from '../src/core/binary.js';
 import { zipStored } from './helpers/xlsx-fixture.mjs';
 
 test('F-03：unsupportedOfficeBinary 同时接受路径与扩展名', () => {
-  assert.equal(unsupportedOfficeBinary('.doc'), '.doc');
-  assert.equal(unsupportedOfficeBinary('DOC'), '.doc');
-  assert.equal(unsupportedOfficeBinary('C:\\work\\legacy.DOC'), '.doc');
+  // Legacy .doc is now parsed by the pure-JS extractor and is not blocked.
+  assert.equal(unsupportedOfficeBinary('.doc'), null);
+  assert.equal(unsupportedOfficeBinary('C:\\work\\legacy.DOC'), null);
+  assert.equal(unsupportedOfficeBinary('.docm'), '.docm');
   assert.equal(unsupportedOfficeBinary('docs/book.xlsb'), '.xlsb');
   assert.equal(unsupportedOfficeBinary('.pptm'), '.pptm');
   assert.equal(unsupportedOfficeBinary('.docx'), null);
@@ -28,7 +29,7 @@ test('F-03：unsupportedOfficeBinary 同时接受路径与扩展名', () => {
 test('F-03：Runtime file-open/file-content 阻断未支持 Office 与未知 ZIP', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-binary-isolation-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
-  writeFileSync(path.join(root, 'docs/legacy.doc'), 'LEGACY-DOC-TEXT\n');
+  writeFileSync(path.join(root, 'docs/legacy.docm'), 'LEGACY-DOC-TEXT\n');
   writeFileSync(path.join(root, 'docs/legacy.xls'), 'LEGACY-XLS-TEXT\n');
   writeFileSync(path.join(root, 'docs/deck.pptm'), zipStored({ 'ppt/presentation.xml': '<p:presentation/>' }));
   writeFileSync(path.join(root, 'docs/book.xlsb'), zipStored({ 'x.txt': 'x' }));
@@ -52,7 +53,7 @@ test('F-03：Runtime file-open/file-content 阻断未支持 Office 与未知 ZIP
       fileDiscovery,
       memoryService: null,
     };
-    for (const name of ['legacy.doc', 'legacy.xls', 'deck.pptm', 'book.xlsb', 'archive.bin']) {
+    for (const name of ['legacy.docm', 'legacy.xls', 'deck.pptm', 'book.xlsb', 'archive.bin']) {
       const open = await ask({ ...common, question: `打开 docs/${name}` });
       const content = await ask({ ...common, question: `docs/${name} 写了什么？` });
       assert.equal(open.verification.status, 'partial', `${name} file-open`);
@@ -69,7 +70,7 @@ test('F-03：Runtime file-open/file-content 阻断未支持 Office 与未知 ZIP
   const server = createServer({ watch: false });
   const port = await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   try {
-    for (const name of ['legacy.doc', 'legacy.xls', 'deck.pptm', 'book.xlsb', 'archive.bin']) {
+    for (const name of ['legacy.docm', 'legacy.xls', 'deck.pptm', 'book.xlsb', 'archive.bin']) {
       const response = await fetch(`http://127.0.0.1:${port}/api/file?root=${encodeURIComponent(root)}&file=docs%2F${encodeURIComponent(name)}`);
       assert.equal(response.status, 415, `${name} API`);
       const body = await response.json();

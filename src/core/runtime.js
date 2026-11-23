@@ -5,6 +5,7 @@ import { classifyQuestion } from './intent-router.js';
 import { parseDocx } from './docx.js';
 import { parseXlsx } from './xlsx.js';
 import { parsePptx } from './pptx.js';
+import { parseLegacyDoc } from './legacy-doc.js';
 import { buildFormulaDependencies } from './xlsx-dependencies.js';
 import { applyCrossFilePlan } from './cross-file-planner.js';
 import { hasZipHeader, looksLikeZip, unsupportedOfficeBinary } from './binary.js';
@@ -403,7 +404,9 @@ function formatInventoryAnswer(files, {
     : '';
   if (countOnly) {
     const indexed = files.filter((file) => file.status === 'CURRENT').length;
-    const notIndexed = files.filter((file) => !file.exists || file.status === 'NOT_INDEXED').length;
+    const notIndexed = files.filter((file) => (
+      !file.exists || ['NOT_INDEXED', 'SKIPPED', 'FAILED'].includes(file.status)
+    )).length;
     return `${scopeText}${countsText}项目内共 ${files.length} 个${gap}${label}；其中索引与文件一致 ${indexed} 个，未索引或不支持 ${notIndexed} 个。`
       + (files.length ? '\n\n' + files.map((file) => `- ${file.path}（${file.status}）`).join('\n') : '');
   }
@@ -1888,6 +1891,24 @@ export async function ask({
           });
         }
         direct = evidence[0];
+      } else if (String(file.ext).toLowerCase() === '.doc') {
+        let parsed;
+        try {
+          parsed = await parseLegacyDoc(read.buffer);
+        } catch (error) {
+          return await finishDeterministic({
+            answer: `已发现 ${file.path}，但 DOC 解析失败：${error.message}`,
+            verification: deterministicVerification('file-content', 'partial', [error.message]),
+            extra: { intent: intent.kind, file: file.path },
+          });
+        }
+        direct = directEvidence(
+          { buffer: Buffer.from(parsed.text, 'utf8') },
+          file,
+          question,
+        );
+        direct.kind = 'doc';
+        evidence = [direct];
       } else {
         if (looksLikeZip(read?.buffer)) {
           return await finishDeterministic({

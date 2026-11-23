@@ -311,18 +311,26 @@ test('工作台 UI：文档模板、任务、待办、修改建议与恢复', as
   // Reopening via the palette and generating again keeps the file scope.
   await openCommand(evaluate, '任务规划');
   await waitFor(() => evaluate('document.querySelector("#taskPlanDialog")?.open === true'), 8000, 60);
+  await evaluate(`(() => {
+    window.__planFetchDone = false;
+    window.__snFetchPlan = window.fetch;
+    window.fetch = (input, init) => String(input).includes('/api/task-plan')
+      ? window.__snFetchPlan(input, init).then((response) => {
+        window.__planFetchDone = true;
+        return response;
+      })
+      : window.__snFetchPlan(input, init);
+    return true;
+  })()`);
   await evaluate('document.querySelector("#taskPlanGenerate").click()');
+  await waitFor(() => evaluate('window.__planFetchDone === true'), 15000, 40);
   await waitFor(
-    () => evaluate('document.querySelector("#taskPlanGenerate")?.innerText.includes("生成中")'),
-    3000,
-    20,
+    () => evaluate('document.querySelector("#taskPlanGenerate")?.disabled === false'),
+    5000,
+    40,
   );
-  await waitFor(
-    () => evaluate('document.querySelector("#taskPlanGenerate")?.innerText.includes("生成计划")'),
-    15000,
-    60,
-  );
-  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 8000, 60);
+  await waitFor(() => evaluate('!!document.querySelector("#taskPlanResult")'), 5000, 40);
+  await evaluate('window.fetch = window.__snFetchPlan');
   const retainedPlanText = await evaluate('document.querySelector("#taskPlanResult").innerText');
   assert.match(retainedPlanText, /范围：文件 docs\/需求说明\.docx/);
   await closeTaskPlan(evaluate);

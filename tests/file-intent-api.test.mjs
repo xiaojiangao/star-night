@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -93,7 +94,10 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
   writeFileSync(path.join(root, 'test.txt'), 'TXT-MARKER\n');
   writeFileSync(path.join(root, 'test.json'), '{"marker":"JSON-MARKER"}\n');
   writePdf(path.join(root, 'test.pdf'), 'PDF-MARKER-9C1D');
-  writeFileSync(path.join(root, 'test.doc'), 'DOC-MARKER\n');
+  copyFileSync(
+    path.join(import.meta.dirname, 'fixtures', 'legacy-doc-sample.doc'),
+    path.join(root, 'test.doc'),
+  );
   writeFileSync(
     path.join(root, 'test.docx'),
     makeDocx(paragraph('DOCX-MARKER')),
@@ -131,9 +135,8 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
     assert.equal(md.scope.root, root);
 
     const word = await ask(base, root, '列出所有 Word 文档。');
-    assert.match(word.answer, /test\.doc/);
+    assert.match(word.answer, /test\.doc（DOC；已索引/);
     assert.match(word.answer, /test\.docx/);
-    assert.match(word.answer, /NOT_INDEXED/);
     assert.doesNotMatch(word.answer, /t\.md/);
 
     const all = await ask(base, root, '列出全部文件。');
@@ -142,7 +145,7 @@ test('P0-1/2/3/4 API：文件枚举、元数据、直接读取与过期证据不
 
     const count = await ask(base, root, '项目一共有多少文件？');
     assert.match(count.answer, /10 个文件/);
-    assert.match(count.answer, /未索引或不支持 2 个/);
+    assert.match(count.answer, /未索引或不支持 1 个/);
 
     const metadata = await ask(base, root, 't.md 是否已经索引？');
     assert.equal(metadata.intent, 'file-metadata');
