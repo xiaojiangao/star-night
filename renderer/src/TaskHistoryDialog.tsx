@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './api';
+import { api, type TodoItem } from './api';
+import {
+  formatTodoNotes,
+  legacyTodoSourceKey,
+  parseTodoSource,
+  stripTodoSource,
+  todoSourceKey,
+} from './todoSource';
 
 type TaskError = { code: string | null; message: string; runId?: string | null };
 
@@ -217,7 +224,11 @@ export default function TaskHistoryDialog({
   const [executing, setExecuting] = useState(false);
   const [executeError, setExecuteError] = useState('');
   const [todoBusy, setTodoBusy] = useState<Record<string, boolean>>({});
-  const [todoDone, setTodoDone] = useState<Record<string, boolean>>({});
+  const [converted, setConverted] = useState<{ exact: Set<string>; legacy: Set<string> }>({
+    exact: new Set(),
+    legacy: new Set(),
+  });
+  const [todoDedupeLoaded, setTodoDedupeLoaded] = useState(false);
   const [todoError, setTodoError] = useState('');
   const todoBusyRef = useRef(new Set<string>());
   const detailKeyRef = useRef('');
@@ -238,8 +249,17 @@ export default function TaskHistoryDialog({
     setLoadingTasks(true);
     setListError('');
     try {
-      const data = await api<{ tasks: TaskSummary[] }>(`/api/tasks?root=${encodeURIComponent(root)}`);
+      const data = await api<{ tasks: TaskSummary[] }>(
+        `/api/tasks?root=${encodeURIComponent(root)}&limit=1000`,
+      );
       setTasks(data.tasks);
+      if (preferredId && !data.tasks.some((task) => task.taskId === preferredId)) {
+        selectedIdRef.current = '';
+        setSelectedId('');
+        setDetail(null);
+        setDetailError(`任务来源不可用：${preferredId}`);
+        return;
+      }
       setSelectedId((current) => {
         // Only honor a caller's preferred task if the user has not moved on
         // since the request started.
@@ -266,7 +286,8 @@ export default function TaskHistoryDialog({
     setIncludeBlocked(false);
     todoBusyRef.current.clear();
     setTodoBusy({});
-    setTodoDone({});
+    setConverted({ exact: new Set(), legacy: new Set() });
+    setTodoDedupeLoaded(false);
     setTodoError('');
     void loadTasks(initialTaskId || undefined);
   }, [open, initialTaskId, loadTasks]);
@@ -388,26 +409,75 @@ export default function TaskHistoryDialog({
     // Todo feedback belongs to one task/report; report ids restart per run.
     todoBusyRef.current.clear();
     setTodoBusy({});
-    setTodoDone({});
+    setConverted({ exact: new Set(), legacy: new Set() });
+    setTodoDedupeLoaded(false);
     setTodoError('');
-  }, [detailKey]);
+    if (!detail || !root) {
+      setTodoDedupeLoaded(true);
+      return undefined;
+    }
+    let cancelled = false;
+    // Persisted todos are the source of truth for duplicate protection. Until
+    // this read completes, todo actions stay disabled so a slow response cannot
+    // allow a duplicate creation.
+    void api<{ todos: TodoItem[] }>(`/api/todos?root=${encodeURIComponent(root)}`)
+      .then((data) => {
+        if (cancelled) return;
+        const exact = new Set<string>();
+        const legacy = new Set<string>();
+        for (const todo of data.todos ?? []) {
+          const source = parseTodoSource(todo.notes);
+          if (!source) continue;
+          if (source.entryId) exact.add(todoSourceKey(source));
+          else legacy.add(legacyTodoSourceKey(source, stripTodoSource(todo.notes)));
+        }
+        // Merge with local conversions created while this read was in flight.
+        setConverted((previous) => ({
+          exact: new Set([...previous.exact, ...exact]),
+          legacy: new Set([...previous.legacy, ...legacy]),
+        }));
+        setTodoDedupeLoaded(true);
+      })
+      .catch(() => {
+        // A read failure must not block creating a todo; it only loses dedupe.
+        if (!cancelled) setTodoDedupeLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailKey, root]);
+
+  function entryConverted(entryKey: string, text: string) {
+    if (!detail) return false;
+    const runId = detail.latestReportRunId ?? 'none';
+    return converted.exact.has(`${detail.taskId}:${runId}:${entryKey}`)
+      || converted.legacy.has(`${detail.taskId}:${runId}:${text.trim()}`);
+  }
 
   async function createTodo(entry: ReportEntry, key: string) {
-    if (!onCreateTodo || !detail) return;
+    if (!onCreateTodo || !detail || !todoDedupeLoaded) return;
+    const text = reportEntryText(entry);
+    if (entryConverted(key, text)) return;
     const owner = detailKeyRef.current;
+    const runId = detail.latestReportRunId ?? 'none';
     const busyKey = `${owner}::${key}`;
     if (todoBusyRef.current.has(busyKey)) return;
     todoBusyRef.current.add(busyKey);
     setTodoBusy((previous) => ({ ...previous, [key]: true }));
     setTodoError('');
-    const text = reportEntryText(entry);
     try {
       await onCreateTodo({
         title: text.slice(0, 160),
-        notes: `来自任务 ${detail.taskId} · 报告 Run ${detail.latestReportRunId ?? '未知'}\n${text}`,
+        notes: formatTodoNotes(
+          { taskId: detail.taskId, runId, entryId: key },
+          text,
+        ),
       });
       if (detailKeyRef.current === owner) {
-        setTodoDone((previous) => ({ ...previous, [key]: true }));
+        setConverted((previous) => ({
+          exact: new Set(previous.exact).add(`${detail.taskId}:${runId}:${key}`),
+          legacy: previous.legacy,
+        }));
       }
     } catch (err) {
       if (detailKeyRef.current === owner) setTodoError((err as Error).message);
@@ -674,6 +744,8 @@ export default function TaskHistoryDialog({
                                 const targetFile = (entry.evidenceIds || [])
                                   .map((id) => evidenceFiles.get(id))
                                   .find(Boolean) || null;
+                                const entryText = reportEntryText(entry);
+                                const alreadyConverted = entryConverted(entryKey, entryText);
                                 const canTodo = (key === 'nextActions' || key === 'unfinished') && onCreateTodo;
                                 const canPropose = Boolean(targetFile)
                                   && ['inconsistencies', 'risks', 'nextActions'].includes(String(key))
@@ -688,10 +760,14 @@ export default function TaskHistoryDialog({
                                           className="btn-ghost sm"
                                           type="button"
                                           data-todo-entry={entryKey}
-                                          disabled={todoBusy[entryKey] === true || todoDone[entryKey] === true}
+                                          disabled={!todoDedupeLoaded || todoBusy[entryKey] === true || alreadyConverted}
                                           onClick={() => void createTodo(entry, entryKey)}
                                         >
-                                          {todoDone[entryKey] ? '已转待办' : todoBusy[entryKey] ? '创建中…' : '转为待办'}
+                                          {!todoDedupeLoaded
+                                            ? '检查中…'
+                                            : alreadyConverted
+                                              ? '已转待办'
+                                              : todoBusy[entryKey] ? '创建中…' : '转为待办'}
                                         </button>
                                       )}
                                       {canPropose && (

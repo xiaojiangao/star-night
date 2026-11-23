@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ReminderItem, TodoItem } from './api';
+import { parseTodoSource, stripTodoSource } from './todoSource';
 
 export default function TodoDialog({
   open,
@@ -11,6 +12,7 @@ export default function TodoDialog({
   hint,
   onRefresh,
   onAction,
+  onOpenTaskSource,
 }: {
   open: boolean;
   onClose: () => void;
@@ -20,9 +22,12 @@ export default function TodoDialog({
   hint: string;
   onRefresh: () => Promise<void> | void;
   onAction: (action: string, extra?: Record<string, unknown>) => Promise<void>;
+  onOpenTaskSource?: (taskId: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState({ title: '', notes: '', due: '', reminder: '' });
+  const [filter, setFilter] = useState<'open' | 'done'>('open');
+  const shown = todos.filter((todo) => todo.status === filter);
 
   useEffect(() => {
     if (open) {
@@ -44,6 +49,7 @@ export default function TodoDialog({
       reminderAt,
     });
     setForm({ title: '', notes: '', due: '', reminder: '' });
+    setFilter('open');
   }
 
   return (
@@ -63,24 +69,80 @@ export default function TodoDialog({
             </button>
           </div>
         )}
+        <div className="sn-todo-filters" id="todoFilters">
+          <button
+            className={`mini-btn${filter === 'open' ? ' active' : ''}`}
+            id="todoFilterOpen"
+            type="button"
+            onClick={() => setFilter('open')}
+          >
+            待办 {todos.filter((todo) => todo.status === 'open').length}
+          </button>
+          <button
+            className={`mini-btn${filter === 'done' ? ' active' : ''}`}
+            id="todoFilterDone"
+            type="button"
+            onClick={() => setFilter('done')}
+          >
+            已完成 {todos.filter((todo) => todo.status === 'done').length}
+          </button>
+        </div>
         <div className="sn-todo-list">
-          {todos.length === 0 && <div className="empty-small">还没有待办。</div>}
-          {todos.map((todo) => (
-            <div className={`sn-todo-row ${todo.status}`} key={todo.id}>
-              <input
-                type="checkbox"
-                checked={todo.status === 'done'}
-                aria-label={todo.title}
-                onChange={() => void onAction(todo.status === 'done' ? 'reopen' : 'complete', { id: todo.id })}
-              />
-              <div className="sn-todo-main">
-                <strong>{todo.title}</strong>
-                {todo.notes && <span>{todo.notes}</span>}
-                {todo.dueAt && <span>截止 {new Date(todo.dueAt).toLocaleString()}</span>}
-              </div>
-              <button className="mini-btn" type="button" onClick={() => void onAction('remove', { id: todo.id })}>删除</button>
+          {shown.length === 0 && (
+            <div className="empty-small">
+              {filter === 'open' ? '没有未完成待办。' : '还没有已完成待办。'}
             </div>
-          ))}
+          )}
+          {shown.map((todo) => {
+            const source = parseTodoSource(todo.notes);
+            const noteText = stripTodoSource(todo.notes);
+            return (
+              <div
+                className={`sn-todo-row ${todo.status}`}
+                key={todo.id}
+                data-todo-id={todo.id}
+                data-todo-status={todo.status}
+                data-todo-source={source ? '1' : '0'}
+              >
+                <input
+                  type="checkbox"
+                  checked={todo.status === 'done'}
+                  aria-label={todo.title}
+                  onChange={() => void onAction(todo.status === 'done' ? 'reopen' : 'complete', { id: todo.id })}
+                />
+                <div className="sn-todo-main">
+                  <strong>{todo.title}</strong>
+                  <span className="sn-todo-badges">
+                    {source
+                      ? <em className="sn-todo-badge source">来自任务报告</em>
+                      : <em className="sn-todo-badge manual">手动</em>}
+                    {source?.legacy && <em className="sn-todo-badge legacy">旧格式</em>}
+                  </span>
+                  {noteText && <span>{noteText}</span>}
+                  {todo.dueAt && <span>截止 {new Date(todo.dueAt).toLocaleString()}</span>}
+                </div>
+                {source && onOpenTaskSource && (
+                  <button
+                    className="mini-btn"
+                    type="button"
+                    data-open-source="1"
+                    data-source-task={source.taskId}
+                    onClick={() => onOpenTaskSource(source.taskId)}
+                  >
+                    查看来源
+                  </button>
+                )}
+                <button
+                  className="mini-btn"
+                  type="button"
+                  data-todo-remove="1"
+                  onClick={() => void onAction('remove', { id: todo.id })}
+                >
+                  删除
+                </button>
+              </div>
+            );
+          })}
         </div>
         {reminders.length > 0 && (
           <div className="sn-reminder-list">
@@ -93,7 +155,7 @@ export default function TodoDialog({
         <div className="sn-dock-register">
           <div className="sn-provider-title">新建待办</div>
           <div className="sn-provider-form">
-            <input className="input" placeholder="标题" value={form.title}
+            <input className="input" id="todoTitleInput" placeholder="标题" value={form.title}
               onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))} />
             <input className="input" type="datetime-local" value={form.due}
               onChange={(event) => setForm((prev) => ({ ...prev, due: event.target.value }))} />
@@ -101,7 +163,7 @@ export default function TodoDialog({
               onChange={(event) => setForm((prev) => ({ ...prev, reminder: event.target.value }))} />
             <input className="input" placeholder="备注（可选）" value={form.notes}
               onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))} />
-            <button className="btn-primary sm" type="button" onClick={() => void create()}>添加</button>
+            <button className="btn-primary sm" id="todoAddBtn" type="button" onClick={() => void create()}>添加</button>
           </div>
         </div>
       </div>

@@ -3451,6 +3451,10 @@ export default function App() {
         hint={todoHint}
         onRefresh={() => loadTodos({ notify: false })}
         onAction={todoAction}
+        onOpenTaskSource={(taskId) => {
+          setTodoOpen(false);
+          openTaskHistory(taskId);
+        }}
       />
 
       <EvolutionDialog

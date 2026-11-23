@@ -2130,3 +2130,18 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .workbench-template-desc { margin: 6px 0 0; font-size: 10px; color: var(--text-3); }
 
 .task-report-entry-actions { display: flex; gap: 6px; margin-left: auto; }
+
+.sn-todo-filters { display: flex; gap: 6px; margin: 4px 0 10px; }
+.sn-todo-filters .mini-btn.active { border-color: var(--accent, #7aa2f7); color: var(--text-1); background: var(--bg-soft); }
+.sn-todo-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px dashed var(--border-soft); }
+.sn-todo-row:last-child { border-bottom: none; }
+.sn-todo-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sn-todo-main strong { color: var(--text-1); font-size: 12px; }
+.sn-todo-main > span { color: var(--text-3); font-size: 10px; }
+.sn-todo-row.done .sn-todo-main strong { text-decoration: line-through; color: var(--text-3); }
+.sn-todo-badges { display: flex; gap: 6px; }
+.sn-todo-badge { font-style: normal; font-size: 9px; border: 1px solid var(--border-soft); border-radius: 999px; padding: 1px 6px; color: var(--text-2); }
+.sn-todo-badge.source { color: #7aa2f7; border-color: rgba(122, 162, 247, .5); }
+.sn-todo-badge.manual { color: var(--text-3); }
+.sn-todo-badge.legacy { color: #e8c46b; border-color: rgba(232, 196, 107, .4); }
+.sn-todo-row .mini-btn { flex: none; }
