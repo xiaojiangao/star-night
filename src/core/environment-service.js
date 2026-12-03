@@ -13,6 +13,13 @@ import { pathToFileURL } from 'node:url';
 
 import { PageInspector, detectChromium } from './environment/page-inspector.js';
 import { PICK_SCRIPT } from './environment/picker-script.js';
+import {
+  applyPageFix,
+  decideFixVerdict,
+  elementFactsExpression,
+  rollbackPageFix,
+} from './environment/page-fixer.js';
+import { validateFixProposal } from './environment/fix-proposal.js';
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -188,4 +195,54 @@ export async function pickElement({ root, url, timeoutMs = 120000 } = {}) {
     }
     activeObservation = null;
   }
+}
+
+/**
+ * 应用一条元素修复提案，并用新的浏览器重新观察同一 selector。
+ * 只允许当前项目内的 file:// 页面；http 页面不能直接改源文件。
+ */
+export async function applyAndVerifyFix({ root, url, proposal, before } = {}) {
+  const target = resolvePageTarget(url, root);
+  if (target.kind !== 'file') {
+    throw new EnvironmentError('APPLY_FILE_ONLY', '只能修改当前项目内的本地页面文件；本机 http 页面不能直接改源文件。');
+  }
+  const normalized = validateFixProposal(before, proposal);
+  if (activeObservation) {
+    throw new EnvironmentError('ENV_BUSY', '已有页面观察或指认在进行，等它结束再试。');
+  }
+  const startedAt = Date.now();
+  activeObservation = { mode: 'apply', url: target.url, startedAt };
+  try {
+    const applied = applyPageFix({ root, file: target.file, proposal: normalized });
+    let after = null;
+    const inspector = new PageInspector({ headless: true });
+    try {
+      await inspector.launch();
+      await inspector.goto(target.url, { waitMs: 600 });
+      after = await inspector.evaluate(elementFactsExpression(normalized.selector));
+    } catch (err) {
+      after = { found: false, error: `验证失败：${err.message}` };
+    } finally {
+      try {
+        await inspector.close();
+      } catch {
+        // 关闭失败不覆盖应用结果
+      }
+    }
+    const verdict = after && !after.error ? decideFixVerdict(before, after) : 'unverified';
+    return {
+      applied: true,
+      ...applied,
+      verdict,
+      after,
+      durationMs: Date.now() - startedAt,
+    };
+  } finally {
+    activeObservation = null;
+  }
+}
+
+/** 用备份还原页面文件。 */
+export function rollbackFix({ root, file, backupPath } = {}) {
+  return rollbackPageFix({ root, file, backupPath });
 }

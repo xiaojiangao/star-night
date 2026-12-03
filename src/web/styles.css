@@ -2180,3 +2180,5 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .env-intent .env-form { margin-top: 8px; }
 .env-answer { margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg-elev); }
 .env-answer pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.7; }
+.env-fix { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.env-proposal, .env-verdict { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg-elev); }

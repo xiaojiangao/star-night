@@ -39,6 +39,33 @@ interface PageObservation {
   source: string;
 }
 
+interface FixProposal {
+  selector: string;
+  declarations: Record<string, string>;
+  reason: string;
+  expectedEffect: string;
+  confidence: number | null;
+  risk: string;
+}
+
+interface ApplyResult {
+  applied: boolean;
+  verdict: string;
+  file: string;
+  markerId: string;
+  backupPath: string;
+  durationMs: number;
+  after: {
+    found: boolean;
+    selector?: string;
+    rect?: { x: number; y: number; w: number; h: number };
+    inViewport?: boolean;
+    style?: Record<string, unknown>;
+    coveredBy?: { label: string; tag: string; position: string; zIndex: number | null } | null;
+    error?: string;
+  } | null;
+}
+
 interface PickedElement {
   label: string;
   selector: string;
@@ -92,6 +119,10 @@ export default function EnvironmentDialog({
     model: string;
     degraded?: boolean;
   } | null>(null);
+  const [proposal, setProposal] = useState<FixProposal | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -142,6 +173,8 @@ export default function EnvironmentDialog({
     setPicked(null);
     setAnswer(null);
     setInstruction('');
+    setProposal(null);
+    setApplyResult(null);
     try {
       setPicked(await api<PickedElement>('/api/environment/pick', {
         method: 'POST',
@@ -182,6 +215,79 @@ export default function EnvironmentDialog({
       setError((err as Error).message);
     } finally {
       setIntentBusy(false);
+    }
+  }
+
+  async function proposeFix() {
+    if (!picked) {
+      setError('先指认一个元素，再生成修改提案。');
+      return;
+    }
+    setProposalBusy(true);
+    setError('');
+    setApplyResult(null);
+    try {
+      const data = await api<{ proposal: FixProposal }>('/api/environment/propose', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          picked,
+          instruction: instruction.trim() || '修好这个元素的位置或遮挡问题',
+        }),
+      });
+      setProposal(data.proposal);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setProposalBusy(false);
+    }
+  }
+
+  async function applyFix() {
+    if (!picked || !proposal) return;
+    if (!window.confirm('将修改页面源文件，并先备份到 .startnight/environment/backups。确认应用？')) {
+      return;
+    }
+    setApplyBusy(true);
+    setError('');
+    try {
+      const data = await api<ApplyResult>('/api/environment/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          url: picked.pageUrl,
+          before: picked,
+          proposal,
+          authorized: true,
+        }),
+      });
+      setApplyResult(data);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setApplyBusy(false);
+    }
+  }
+
+  async function rollbackFix() {
+    if (!applyResult) return;
+    setApplyBusy(true);
+    setError('');
+    try {
+      await api('/api/environment/rollback', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          file: applyResult.file,
+          backupPath: applyResult.backupPath,
+        }),
+      });
+      setApplyResult(null);
+      setProposal(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setApplyBusy(false);
     }
   }
 
@@ -307,6 +413,61 @@ export default function EnvironmentDialog({
                   </p>
                 </div>
               )}
+
+              <div className="env-fix">
+                <div className="sn-dialog-actions">
+                  <button className="btn-primary sm" type="button" onClick={() => void proposeFix()} disabled={proposalBusy || applyBusy}>
+                    {proposalBusy ? '生成中…' : '生成修改提案'}
+                  </button>
+                  {proposal && (
+                    <button className="btn-primary sm" type="button" onClick={() => void applyFix()} disabled={applyBusy}>
+                      {applyBusy ? '应用中…' : '应用修改（先备份）'}
+                    </button>
+                  )}
+                  {applyResult && (
+                    <button className="btn-ghost sm" type="button" onClick={() => void rollbackFix()} disabled={applyBusy}>
+                      撤销修改
+                    </button>
+                  )}
+                </div>
+                {proposal && (
+                  <div className="env-proposal">
+                    <p className="sn-note">
+                      选择器 {proposal.selector} · 风险 {proposal.risk}
+                      {proposal.confidence != null ? ` · 置信度 ${Math.round(proposal.confidence * 100)}%` : ''}
+                    </p>
+                    <pre className="sn-trace-pre">
+                      {`${proposal.selector} {\n${Object.entries(proposal.declarations).map(([key, value]) => `  ${key}: ${value};`).join('\n')}\n}`}
+                    </pre>
+                    {proposal.reason && <p className="sn-note">理由：{proposal.reason}</p>}
+                    {proposal.expectedEffect && <p className="sn-note">预期：{proposal.expectedEffect}</p>}
+                  </div>
+                )}
+                {applyResult && (
+                  <div className="env-verdict">
+                    <div className="sn-trace-summary">
+                      <span className="sn-trace-chip">判定 {applyResult.verdict}</span>
+                      <span className="sn-trace-chip">{applyResult.durationMs}ms</span>
+                    </div>
+                    <p className="sn-note">备份：{applyResult.backupPath}</p>
+                    {applyResult.after && (
+                      <pre className="sn-trace-pre">
+                        {JSON.stringify({
+                          found: applyResult.after.found,
+                          rect: applyResult.after.rect,
+                          inViewport: applyResult.after.inViewport,
+                          coveredBy: applyResult.after.coveredBy,
+                          style: applyResult.after.style,
+                          error: applyResult.after.error,
+                        }, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                )}
+                <p className="sn-note">
+                  应用只支持当前项目内的 .html/.htm；写前备份到 .startnight/environment/backups；应用后会用新浏览器重新指认同一元素验证。
+                </p>
+              </div>
             </div>
           </div>
         )}

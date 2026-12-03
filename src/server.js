@@ -119,14 +119,22 @@ import { TodoError, createTodoService } from './core/todo-service.js';
 import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
   EnvironmentError,
+  applyAndVerifyFix,
   environmentCapabilities,
   observePage,
   pickElement,
+  rollbackFix,
 } from './core/environment-service.js';
 import {
   buildElementIntentPrompt,
   summarizePickedForMock,
 } from './core/environment/intent-prompt.js';
+import {
+  FixProposalError,
+  buildFixProposalPrompt,
+  buildMockFixProposal,
+  parseFixProposal,
+} from './core/environment/fix-proposal.js';
 import {
   SyncTransferError,
   completeSyncTransfer,
@@ -2766,6 +2774,93 @@ async function handleEnvironmentIntent(req, res, context) {
   }
 }
 
+function environmentErrorStatus(err) {
+  if (err.code === 'ENV_BUSY') return 429;
+  return 400;
+}
+
+async function handleEnvironmentPropose(req, res, context) {
+  const body = await readJson(req);
+  const instruction = String(body.instruction ?? '').slice(0, 4000).trim();
+  if (!body.picked || typeof body.picked !== 'object') {
+    throw new HttpError(400, '缺少 picked：请先在页面上右键指认元素。');
+  }
+  if (!instruction) throw new HttpError(400, '请先输入你要怎么修改。');
+
+  let route;
+  try {
+    route = routeFor(body, context);
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+
+  if (route.provider === 'mock') {
+    try {
+      return sendJson(res, 200, {
+        proposal: buildMockFixProposal(body.picked),
+        provider: 'mock',
+        model: 'mock',
+        degraded: true,
+      });
+    } catch (err) {
+      if (err instanceof FixProposalError) throw new HttpError(422, err.message);
+      throw err;
+    }
+  }
+
+  const { client, model } = context.modelRouter.create(route);
+  try {
+    const prompt = buildFixProposalPrompt(body.picked, instruction);
+    const result = await client.generate({ prompt, model, maxTokens: 1200 });
+    const proposal = parseFixProposal(body.picked, result.text);
+    return sendJson(res, 200, {
+      proposal,
+      provider: route.provider,
+      model,
+      usage: result.usage ?? null,
+    });
+  } catch (err) {
+    if (err instanceof FixProposalError) throw new HttpError(422, err.message);
+    throw new HttpError(502, `模型提案失败：${err.message}`);
+  }
+}
+
+async function handleEnvironmentApply(req, res) {
+  const body = await readJson(req);
+  if (body.authorized !== true) {
+    throw new HttpError(403, '应用修改必须由人显式确认（authorized: true）。');
+  }
+  const root = resolveRoot(body.root);
+  try {
+    const result = await applyAndVerifyFix({
+      root,
+      url: body.url,
+      proposal: body.proposal,
+      before: body.before ?? body.picked,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof EnvironmentError) throw new HttpError(environmentErrorStatus(err), err.message);
+    if (err instanceof FixProposalError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+
+async function handleEnvironmentRollback(req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root);
+  try {
+    return sendJson(res, 200, {
+      root,
+      ...rollbackFix({ root, file: body.file, backupPath: body.backupPath }),
+    });
+  } catch (err) {
+    if (err instanceof FixProposalError) throw new HttpError(422, err.message);
+    throw err;
+  }
+}
+
 function handleTodosGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -4949,6 +5044,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/environment/intent') {
     return handleEnvironmentIntent(req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/propose') {
+    return handleEnvironmentPropose(req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/apply') {
+    return handleEnvironmentApply(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/rollback') {
+    return handleEnvironmentRollback(req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/jobs') {
     return handleJobsGet(url, res);
