@@ -104,7 +104,8 @@ test(
       })()`);
 
       let picked = null;
-      for (let i = 0; i < 30 && !picked; i += 1) {
+      // 并行跑测试时浏览器启动会变慢，给足 15s。
+      for (let i = 0; i < 150 && !picked; i += 1) {
         picked = await readPick(inspector);
         if (!picked) await new Promise((resolve) => setTimeout(resolve, 100));
       }

@@ -2176,3 +2176,7 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .env-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .env-pick-result { margin-top: 12px; }
 .env-covered { border-color: rgba(255, 59, 107, 0.5); background: rgba(255, 59, 107, 0.08); }
+.env-intent { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.env-intent .env-form { margin-top: 8px; }
+.env-answer { margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg-elev); }
+.env-answer pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.7; }

@@ -124,6 +124,10 @@ import {
   pickElement,
 } from './core/environment-service.js';
 import {
+  buildElementIntentPrompt,
+  summarizePickedForMock,
+} from './core/environment/intent-prompt.js';
+import {
   SyncTransferError,
   completeSyncTransfer,
   putSyncChunk,
@@ -2722,6 +2726,46 @@ async function handleEnvironmentPick(req, res) {
   }
 }
 
+async function handleEnvironmentIntent(req, res, context) {
+  const body = await readJson(req);
+  const instruction = String(body.instruction ?? '').slice(0, 4000).trim();
+  if (!instruction) throw new HttpError(400, '请输入你要做什么，或想问什么。');
+  if (!body.picked || typeof body.picked !== 'object') {
+    throw new HttpError(400, '缺少 picked：请先在页面上右键指认元素。');
+  }
+
+  let route;
+  try {
+    route = routeFor(body, context);
+  } catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client, model } = context.modelRouter.create(route);
+
+  if (route.provider === 'mock') {
+    return sendJson(res, 200, {
+      answer: summarizePickedForMock(body.picked),
+      provider: 'mock',
+      model: 'mock',
+      degraded: true,
+    });
+  }
+
+  try {
+    const prompt = buildElementIntentPrompt(body.picked, instruction);
+    const result = await client.generate({ prompt, model, maxTokens: 1600 });
+    return sendJson(res, 200, {
+      answer: result.text,
+      provider: route.provider,
+      model,
+      usage: result.usage ?? null,
+    });
+  } catch (err) {
+    throw new HttpError(502, `模型调用失败：${err.message}`);
+  }
+}
+
 function handleTodosGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -4902,6 +4946,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/environment/pick') {
     return handleEnvironmentPick(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/intent') {
+    return handleEnvironmentIntent(req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/jobs') {
     return handleJobsGet(url, res);

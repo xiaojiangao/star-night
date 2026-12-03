@@ -84,6 +84,14 @@ export default function EnvironmentDialog({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [instruction, setInstruction] = useState('');
+  const [intentBusy, setIntentBusy] = useState(false);
+  const [answer, setAnswer] = useState<{
+    answer: string;
+    provider: string;
+    model: string;
+    degraded?: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -132,6 +140,8 @@ export default function EnvironmentDialog({
     setPicking(true);
     setError('');
     setPicked(null);
+    setAnswer(null);
+    setInstruction('');
     try {
       setPicked(await api<PickedElement>('/api/environment/pick', {
         method: 'POST',
@@ -141,6 +151,37 @@ export default function EnvironmentDialog({
       setError((err as Error).message);
     } finally {
       setPicking(false);
+    }
+  }
+
+  async function ask(intent?: string) {
+    if (!picked) {
+      setError('先指认一个元素，再提问。');
+      return;
+    }
+    const text = String(intent ?? instruction).trim();
+    if (!text) {
+      setError('请输入你要做什么，或想问什么。');
+      return;
+    }
+    if (intent) setInstruction(intent);
+    setIntentBusy(true);
+    setError('');
+    setAnswer(null);
+    try {
+      setAnswer(await api<{
+        answer: string;
+        provider: string;
+        model: string;
+        degraded?: boolean;
+      }>('/api/environment/intent', {
+        method: 'POST',
+        body: JSON.stringify({ root, picked, instruction: text }),
+      }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setIntentBusy(false);
     }
   }
 
@@ -228,6 +269,45 @@ export default function EnvironmentDialog({
             <h5 className="world-title">outerHTML</h5>
             <pre className="sn-trace-pre">{picked.outerHTML}</pre>
             <p className="sn-note">{picked.source}</p>
+
+            <div className="env-intent">
+              <h5 className="world-title">选中这块，接下来做什么？</h5>
+              <div className="sn-dialog-actions">
+                <button className="btn-ghost sm" type="button" onClick={() => void ask('这是干什么的？')} disabled={intentBusy}>
+                  这是干什么的
+                </button>
+                <button className="btn-ghost sm" type="button" onClick={() => void ask('这块位置不对或被遮挡，为什么？')} disabled={intentBusy}>
+                  为什么位置不对
+                </button>
+                <button className="btn-ghost sm" type="button" onClick={() => void ask('给我一个修改建议，并说明怎么验证')} disabled={intentBusy}>
+                  给修改建议
+                </button>
+              </div>
+              <div className="env-form">
+                <input
+                  className="input"
+                  value={instruction}
+                  onChange={(event) => setInstruction(event.target.value)}
+                  placeholder="输入你要做什么，或想问什么，例如：这块 logo 位置不对"
+                  aria-label="元素意图或问题"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void ask();
+                  }}
+                />
+                <button className="btn-primary sm" type="button" onClick={() => void ask()} disabled={intentBusy}>
+                  {intentBusy ? '思考中…' : '提问'}
+                </button>
+              </div>
+              {answer && (
+                <div className="env-answer">
+                  <pre>{answer.answer}</pre>
+                  <p className="sn-note">
+                    模型：{answer.model}（{answer.provider}）
+                    {answer.degraded ? ' · 离线摘要' : ''} · 依据 DOM/几何事实，非截图
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         )}
         {result && (
