@@ -2168,3 +2168,11 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .world-title { margin: 0 0 8px; font-size: 12px; }
 .world-rel { display: flex; gap: 8px; padding: 3px 0; font-size: 11px; color: var(--text-2); border-bottom: 1px dashed var(--border); }
 .world-rel-type { color: var(--text-3); white-space: nowrap; }
+
+/* U1 页面感知 */
+.env-form { display: flex; gap: 8px; margin-bottom: 10px; }
+.env-form .input { flex: 1; min-width: 0; }
+.env-item { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 0 0 6px; font-size: 11px; background: var(--bg-elev); }
+.env-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.env-pick-result { margin-top: 12px; }
+.env-covered { border-color: rgba(255, 59, 107, 0.5); background: rgba(255, 59, 107, 0.08); }

@@ -15,6 +15,7 @@ import WorkspaceEditor, { type EditorViewState } from './WorkspaceEditor';
 import EvolutionDialog from './EvolutionDialog';
 import TodoDialog from './TodoDialog';
 import WorldDialog from './WorldDialog';
+import EnvironmentDialog from './EnvironmentDialog';
 import {
   api,
   requestAskStream,
@@ -245,6 +246,7 @@ export default function App() {
   const [evolutionHint, setEvolutionHint] = useState('');
   const [todoOpen, setTodoOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
+  const [envOpen, setEnvOpen] = useState(false);
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [dueReminders, setDueReminders] = useState<ReminderItem[]>([]);
@@ -2658,6 +2660,7 @@ export default function App() {
               <button className="rail-btn" type="button" aria-label="任务队列" title="任务队列" onClick={() => setDrawerOpen(true)}><Icon name="tasks" /></button>
               <button className="rail-btn" type="button" aria-label="待办与提醒" title="待办与提醒" onClick={() => setTodoOpen(true)}><Icon name="todo" />{dueReminders.length > 0 && <span className="badge">{dueReminders.length}</span>}</button>
               <button className="rail-btn" type="button" aria-label="工作对象" title="工作对象" onClick={() => setWorldOpen(true)}><Icon name="layers" /></button>
+              <button className="rail-btn" type="button" aria-label="页面感知" title="页面感知" onClick={() => setEnvOpen(true)}><Icon name="globe" /></button>
               <button className="rail-btn" type="button" aria-label="知识库（M1）" title="知识库（M1）" onClick={() => pushToast('尚未开放', '知识库集合将在 M1 开放', 'warn')}><Icon name="book" /></button>
             </div>
             <div className="rail-group rail-bottom">
@@ -3465,6 +3468,12 @@ export default function App() {
       <WorldDialog
         open={worldOpen}
         onClose={() => setWorldOpen(false)}
+        root={root}
+      />
+
+      <EnvironmentDialog
+        open={envOpen}
+        onClose={() => setEnvOpen(false)}
         root={root}
       />
 

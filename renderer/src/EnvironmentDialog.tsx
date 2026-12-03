@@ -1,0 +1,276 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { api } from './api';
+
+interface EnvironmentCapabilities {
+  chromium: { path: string; found: boolean };
+  allowed: { file: string; http: string };
+  observing: { url: string; startedAt: number } | null;
+}
+
+interface Occlusion {
+  blocker: string;
+  target: string;
+  overlapRatio: number;
+  blockerZ: number | null;
+  blockerPosition: string;
+  hitTestAt: string | null;
+  actuallyBlocked: boolean;
+}
+
+interface Overflow {
+  element: string;
+  axis?: string;
+  note?: string;
+  belowViewportBy?: number;
+  beyondViewportBy?: number;
+}
+
+interface PageObservation {
+  url: string;
+  kind: string;
+  viewport: { w: number; h: number };
+  documentSize: { scrollW: number; scrollH: number };
+  counts: { elements: number; floatingLayers: number; interactives: number };
+  occlusions: Occlusion[];
+  suspectOcclusions: Occlusion[];
+  overflows: Overflow[];
+  durationMs: number;
+  source: string;
+}
+
+interface PickedElement {
+  label: string;
+  selector: string;
+  tag: string;
+  id: string | null;
+  className: string | null;
+  text: string;
+  role: string | null;
+  ariaLabel: string | null;
+  title: string | null;
+  href: string | null;
+  inputType: string | null;
+  name: string | null;
+  disabled: boolean | null;
+  eventAttributes: Record<string, string>;
+  rect: { x: number; y: number; w: number; h: number };
+  viewport: { w: number; h: number };
+  inViewport: boolean;
+  style: Record<string, unknown>;
+  ancestors: Array<{ label: string; position: string; zIndex: number | null; display: string }>;
+  coveredBy: { label: string; tag: string; position: string; zIndex: number | null } | null;
+  outerHTML: string;
+  pageUrl: string;
+  pickedAt: number;
+  durationMs: number;
+  source: string;
+}
+
+export default function EnvironmentDialog({
+  open,
+  onClose,
+  root,
+}: {
+  open: boolean;
+  onClose: () => void;
+  root: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [caps, setCaps] = useState<EnvironmentCapabilities | null>(null);
+  const [url, setUrl] = useState('');
+  const [result, setResult] = useState<PageObservation | null>(null);
+  const [picked, setPicked] = useState<PickedElement | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      ref.current?.showModal();
+      setUrl((prev) => prev || `${window.location.origin}/`);
+      void loadCaps();
+    } else {
+      ref.current?.close();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  async function loadCaps() {
+    try {
+      setCaps(await api<EnvironmentCapabilities>('/api/environment/capabilities'));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function observe() {
+    if (!root) {
+      setError('先打开一个项目，再观察页面。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(await api<PageObservation>('/api/environment/observe', {
+        method: 'POST',
+        body: JSON.stringify({ root, url }),
+      }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickOnPage() {
+    if (!root) {
+      setError('先打开一个项目，再指认页面元素。');
+      return;
+    }
+    setPicking(true);
+    setError('');
+    setPicked(null);
+    try {
+      setPicked(await api<PickedElement>('/api/environment/pick', {
+        method: 'POST',
+        body: JSON.stringify({ root, url, timeoutMs: 120000 }),
+      }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  return (
+    <dialog
+      className="sn-dialog wide"
+      id="environmentDialog"
+      ref={ref}
+      aria-label="页面感知"
+      onCancel={onClose}
+      onClose={onClose}
+    >
+      <div className="sn-dialog-head">
+        <strong>页面感知</strong>
+        <button className="icon-btn" type="button" onClick={onClose}>×</button>
+      </div>
+      <div className="sn-dialog-body">
+        <div className="env-form">
+          <input
+            className="input"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="file:///当前项目内的页面 或 http://127.0.0.1:端口"
+            aria-label="页面地址"
+          />
+          <button className="btn-primary sm" type="button" onClick={() => void observe()} disabled={busy}>
+            {busy ? '观察中…' : '观察'}
+          </button>
+        </div>
+        <div className="sn-dialog-actions">
+          <button className="btn-ghost sm" type="button" onClick={() => setUrl(`${window.location.origin}/`)}>
+            当前工作台
+          </button>
+          {caps && (
+            <span className="sn-note">
+              Chromium：{caps.chromium.found ? '已找到' : '未找到'} · {caps.chromium.path}
+            </span>
+          )}
+        </div>
+        <p className="sn-note">
+          只允许当前项目目录内的本地页面，以及本机 localhost / 127.0.0.1。观察是无头浏览器的只读审计；指认会打开一个可见窗口。
+        </p>
+
+        <div className="env-pick">
+          <button className="btn-primary sm" type="button" onClick={() => void pickOnPage()} disabled={picking || !root}>
+            {picking ? '等待你在页面上选择…' : '在页面里指认元素（右键选择）'}
+          </button>
+          <span className="sn-note">
+            鼠标移到元素看高亮，右键确认，Esc 取消。不用截图，也不用文字描述。
+          </span>
+        </div>
+        {picking && <div className="loading-line"><span className="spinner" />浏览器已打开，请在页面上右键选择元素。</div>}
+        {error && <div className="empty-small sn-bad">{error}</div>}
+
+        {picked && (
+          <div className="env-pick-result">
+            <div className="sn-trace-summary">
+              <span className="sn-trace-chip">{picked.tag}</span>
+              {picked.role && <span className="sn-trace-chip">role {picked.role}</span>}
+              <span className="sn-trace-chip">{picked.rect.w}×{picked.rect.h}</span>
+              <span className="sn-trace-chip">{picked.inViewport ? '在视口内' : '超出视口'}</span>
+              <span className="sn-trace-chip">{picked.durationMs}ms</span>
+            </div>
+            <p className="sn-note">选择器：{picked.selector}</p>
+            {picked.text && <p className="sn-note">文本：{picked.text}</p>}
+            {picked.href && <p className="sn-note">链接：{picked.href}</p>}
+            {picked.ariaLabel && <p className="sn-note">aria-label：{picked.ariaLabel}</p>}
+            {picked.coveredBy && (
+              <div className="env-item env-covered">
+                被 <strong>{picked.coveredBy.label}</strong> 盖住
+                （position {picked.coveredBy.position} · z-index {picked.coveredBy.zIndex ?? 'auto'}）
+              </div>
+            )}
+            <h5 className="world-title">位置与样式</h5>
+            <pre className="sn-trace-pre">
+              {JSON.stringify({ rect: picked.rect, style: picked.style, eventAttributes: picked.eventAttributes }, null, 2)}
+            </pre>
+            <h5 className="world-title">祖先链</h5>
+            {picked.ancestors.length === 0 && <div className="empty-small">没有祖先元素。</div>}
+            {picked.ancestors.map((item, index) => (
+              <div className="env-item" key={`anc-${index}`}>
+                {item.label} · {item.position} · z-index {item.zIndex ?? 'auto'}
+              </div>
+            ))}
+            <h5 className="world-title">outerHTML</h5>
+            <pre className="sn-trace-pre">{picked.outerHTML}</pre>
+            <p className="sn-note">{picked.source}</p>
+          </div>
+        )}
+        {result && (
+          <>
+            <div className="sn-trace-summary">
+              <span className="sn-trace-chip">{result.kind}</span>
+              <span className="sn-trace-chip">视口 {result.viewport.w}×{result.viewport.h}</span>
+              <span className="sn-trace-chip">元素 {result.counts.elements}</span>
+              <span className="sn-trace-chip">浮层 {result.counts.floatingLayers}</span>
+              <span className="sn-trace-chip">交互 {result.counts.interactives}</span>
+              <span className="sn-trace-chip">{result.durationMs}ms</span>
+            </div>
+            <p className="sn-note">{result.source} · {result.url}</p>
+
+            <h5 className="world-title">遮挡 · {result.occlusions.length}</h5>
+            {result.occlusions.length === 0 && <div className="empty-small">没有检出真实遮挡。</div>}
+            {result.occlusions.map((item, index) => (
+              <div className="env-item" key={`occ-${index}`}>
+                <div><strong>{item.blocker}</strong> 盖住 <strong>{item.target}</strong></div>
+                <div className="sn-note">
+                  重叠 {Math.round(item.overlapRatio * 100)}% · z-index {item.blockerZ ?? 'auto'} · 命中 {item.hitTestAt ?? '无'}
+                </div>
+              </div>
+            ))}
+            {result.suspectOcclusions.length > 0 && (
+              <p className="sn-note">
+                另有 {result.suspectOcclusions.length} 处重叠但命中测试未确认，列为待复核。
+              </p>
+            )}
+
+            <h5 className="world-title">溢出 · {result.overflows.length}</h5>
+            {result.overflows.length === 0 && <div className="empty-small">没有检出溢出。</div>}
+            {result.overflows.map((item, index) => (
+              <div className="env-item" key={`ov-${index}`}>
+                <div><strong>{item.element}</strong></div>
+                <div className="sn-note">
+                  {item.note || `${item.axis || 'vertical'} 超出 ${item.belowViewportBy ?? item.beyondViewportBy ?? '?'}px`}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}

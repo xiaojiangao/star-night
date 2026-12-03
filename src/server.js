@@ -118,6 +118,12 @@ import { createSessionService } from './core/session-service.js';
 import { TodoError, createTodoService } from './core/todo-service.js';
 import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
+  EnvironmentError,
+  environmentCapabilities,
+  observePage,
+  pickElement,
+} from './core/environment-service.js';
+import {
   SyncTransferError,
   completeSyncTransfer,
   putSyncChunk,
@@ -2665,6 +2671,57 @@ function handleWorldObject(url, res) {
   }
 }
 
+function handleEnvironmentCapabilities(res) {
+  return sendJson(res, 200, environmentCapabilities());
+}
+
+async function handleEnvironmentObserve(req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root);
+  try {
+    const result = await observePage({
+      root,
+      url: body.url,
+      windowSize: body.windowSize,
+      timeoutMs: body.timeoutMs,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof EnvironmentError) {
+      const status = err.code === 'ENV_BUSY' ? 429 : err.code === 'OBSERVE_FAILED' ? 502 : 400;
+      throw new HttpError(status, err.message);
+    }
+    throw err;
+  }
+}
+
+async function handleEnvironmentPick(req, res) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root);
+  try {
+    const result = await pickElement({
+      root,
+      url: body.url,
+      timeoutMs: body.timeoutMs,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (err) {
+    if (err instanceof EnvironmentError) {
+      const status = err.code === 'ENV_BUSY'
+        ? 429
+        : err.code === 'PICK_CANCELLED'
+          ? 409
+          : err.code === 'PICK_TIMEOUT'
+            ? 408
+            : err.code === 'PICK_FAILED'
+              ? 502
+              : 400;
+      throw new HttpError(status, err.message);
+    }
+    throw err;
+  }
+}
+
 function handleTodosGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -4836,6 +4893,15 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/world/object') {
     return handleWorldObject(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/environment/capabilities') {
+    return handleEnvironmentCapabilities(res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/observe') {
+    return handleEnvironmentObserve(req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/environment/pick') {
+    return handleEnvironmentPick(req, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/jobs') {
     return handleJobsGet(url, res);
