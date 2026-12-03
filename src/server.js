@@ -116,6 +116,7 @@ import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
 import { TodoError, createTodoService } from './core/todo-service.js';
+import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
   SyncTransferError,
   completeSyncTransfer,
@@ -2621,6 +2622,49 @@ function todoFor(project) {
   return createTodoService({ db: project.db, projectId: project.projectId });
 }
 
+function worldFor(project) {
+  return createWorldModelService({ db: project.db, projectId: project.projectId });
+}
+
+function worldTypes(url) {
+  const raw = url.searchParams.get('types');
+  return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : null;
+}
+
+function handleWorldObjects(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const limitRaw = Number(url.searchParams.get('limit'));
+    return sendJson(res, 200, {
+      root,
+      ...worldFor(project).list({
+        types: worldTypes(url),
+        limit: Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 500,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof WorldModelError) throw new HttpError(400, err.message);
+    throw err;
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleWorldObject(url, res) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const id = url.searchParams.get('id');
+  if (!id) throw new HttpError(400, '缺少 id：形如 file:<uuid>。');
+  const project = projects.acquire(root);
+  try {
+    const detail = worldFor(project).get(id);
+    if (!detail) throw new HttpError(404, '找不到对象。');
+    return sendJson(res, 200, { root, ...detail });
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleTodosGet(url, res) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -4786,6 +4830,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/todos') {
     return handleTodosWrite(url, req, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/world/objects') {
+    return handleWorldObjects(url, res);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/world/object') {
+    return handleWorldObject(url, res);
   }
   if (req.method === 'GET' && url.pathname === '/api/jobs') {
     return handleJobsGet(url, res);

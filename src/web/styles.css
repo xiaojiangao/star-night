@@ -2155,3 +2155,16 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .sn-todo-row { flex-wrap: wrap; }
 
 .task-history-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+
+/* M1 工作对象：现有表投影出的统一对象与关系 */
+.world-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(280px, 1.3fr); gap: 14px; margin-top: 10px; }
+.world-list { max-height: 48vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; background: var(--bg-elev); }
+.world-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.world-item:hover { background: var(--bg-hover); }
+.world-item[aria-pressed="true"] { background: var(--bg-hover-strong); }
+.world-type, .world-state { color: var(--text-3); font-size: 10px; white-space: nowrap; }
+.world-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.world-detail { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--bg-elev); max-height: 48vh; overflow: auto; }
+.world-title { margin: 0 0 8px; font-size: 12px; }
+.world-rel { display: flex; gap: 8px; padding: 3px 0; font-size: 11px; color: var(--text-2); border-bottom: 1px dashed var(--border); }
+.world-rel-type { color: var(--text-3); white-space: nowrap; }
