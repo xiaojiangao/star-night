@@ -25,7 +25,7 @@ export class ResultVerifier {
 
   verify({ tool, args = {}, content = null } = {}) {
     if (tool === 'document.apply_edit') return this._apply(args, content);
-    if (tool === 'document.verify_edit') return { status: 'verified', checks: [] };
+    if (tool === 'document.verify_edit') return this._verifyRecord(args, content);
     if (tool === 'document.save') return this._save(args, content);
     return { status: 'verified', checks: [] };
   }
@@ -92,14 +92,28 @@ export class ResultVerifier {
           { name: 'verification_record', ok: false, detail: 'missing' },
         ]);
       }
-      if (record.status === 'verified') return this._result('verified', [
-        { name: 'verification_record', ok: true },
-      ]);
-      if (record.status === 'failed') return this._result('verification_failed', [
-        { name: 'verification_record', ok: false, detail: 'failed' },
-      ]);
+      // Content and durable record must agree. A handler claiming verified while
+      // the durable record is missing/failed/different is not a success.
+      if (content.status === 'verified') {
+        if (record.status === 'verified') {
+          return this._result('verified', [{ name: 'verification_record', ok: true }]);
+        }
+        if (record.status === 'failed') {
+          return this._result('verification_failed', [
+            { name: 'verification_record', ok: false, detail: 'failed' },
+          ]);
+        }
+        return this._result('verification_incomplete', [
+          { name: 'verification_record', ok: false, detail: record.status },
+        ]);
+      }
+      if (content.status === 'verification_failed' && record.status === 'failed') {
+        return this._result('verification_failed', [
+          { name: 'verification_record', ok: false, detail: 'failed' },
+        ]);
+      }
       return this._result('verification_incomplete', [
-        { name: 'verification_record', ok: false, detail: record.status },
+        { name: 'verification_record', ok: false, detail: 'content/record mismatch' },
       ]);
     }
     return this._result('verification_incomplete', [
