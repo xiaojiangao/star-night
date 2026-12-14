@@ -7,6 +7,8 @@
 
 > **命名澄清：** 本文件的 M5 是“新 v0.1 文档/Agent 能力”的里程碑，不是历史路线中的“M5 受控自进化（EVO-01～06）”，也不是 Task Workspace 设计里的 M5 阶段。涉及冲突时以本文件标题和 `docs/ACCEPTANCE_TESTS.md` §2.20 为准。
 
+> **实现状态校准（2026-12-14）**：`agent-tool-loop.js`、`runToolLoop()`、Provider Tool Adapter、多轮工具循环、工具预算、重复调用检测与审批 checkpoint 源码已落地；流式工具循环、任务级 Work Verification、Experience 注入仍未完成。P0 已新增 `agent_tool_observations`、`agent_run_acceptances`、`agent_runs.outcome/verification`，并修复 `document.verify_edit` 的独立复读。本文中“M5.3 未实现”是历史描述，以本校准为准。
+
 ---
 
 ## 0. v0.2 设计补丁
@@ -781,6 +783,8 @@ Runtime 返回模型：
 - `src/core/providers/anthropic.js` / `openai.js` / `Ollama` 路由只有 `generate({prompt, model, maxTokens, signal}) → {text, usage}`，没有 tools/tool_use/tool_calls。
 - `src/core/agent-runtime.js` 当前没有工具循环，`used.toolCalls` 为 0。
 - ToolGateway 已有 `file.read`/`file.write`/`net.fetch`、策略、审批与审计，但未注册为 Agent 工具。
+
+> **2026-12-14 校准**：以上是本文写作时的状态。当前已落地 `providers/tool-adapter.js`、`agent-tool-loop.js`、`agent-runtime.js` 工具循环与 Provider tool adapter；流式工具循环、任务级 Work Verification、Experience 注入仍未完成。以校准段为准。
 
 M5 适配契约（不引入第二套 Agent）：
 

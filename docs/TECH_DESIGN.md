@@ -5,6 +5,8 @@
 > 状态：Kernel First 架构 + Workspace Document Model。当前代码已落地 **M1 Document Core**、**M2 文本保存/撤销**、**M3 AI 编辑事务**、**M4 文本编辑工作区**、**M5.1 Tool Registry**、**M5.2 只读 Tool Runtime**、**M5 C1 双授权服务层**、**M5 C2.1 执行意图 Schema**、**M5 C2.2 Apply Intent**；Save Handler、恢复/多文件、M5.3 tool-calling 仍为设计。EditorAdapter（Office/PDF）、Task Workspace/Handoff 尚未实现。本文明确区分“已有实现 / 设计目标 / 未实现”。
 >
 > 命名说明：文档中的旧路线 M0/M1–M6 是 Kernel/productization 编号；“新 v0.1 文档能力 M1–M5”是文档编辑闭环编号。二者不是同一序列。M5 Agent Tool Runtime 也不同于历史“M5 受控自进化”；冲突处以“新 v0.1/M5 Tool Runtime”上下文为准。
+>
+> **实现状态校准（2026-12-14）**：`agent-tool-loop.js`、`runToolLoop()`、Provider Tool Adapter、多轮工具循环与审批 checkpoint 源码已落地；流式工具循环、任务级 Work Verification、Experience 注入仍未完成。P0 已新增 `agent_tool_observations`、`agent_run_acceptances`、`agent_runs.outcome/verification`，并修复 `document.verify_edit` 的独立复读。本文中“M5.3 tool-calling 仍为设计”是历史描述，以本校准为准。
 
 ---
 
@@ -2714,9 +2716,9 @@ interface Capability {
 | 文件意图 / 消歧 / 会话指代 | ✅ | `intent-router.js`、`pending-disambiguation.js` |
 | 多 Agent 固定拓扑 | 🟡 后端 | `multi-agent.js`、`/api/agents/run`、无 UI |
 | 通用任务规划器 | ⛔ | 无 |
-| Agent tool-calling 循环 | 🧪 M5 设计 | ToolCall/ToolResult、预算/终止、原生+JSON fallback；未实现 |
+| Agent tool-calling 循环 | ✅ 源码 / 🟡 验收 | `agent-tool-loop.js`、`agent-runtime.js`、Provider tool adapter；流式与任务级 Work Verification 未完成（2026-12-14 审计） |
 | Task Workspace / Handoff / 任务接手 | ⛔ | 仅设计；见 `TASK_WORKSPACE_AND_HANDOFF_DESIGN.md` |
-| Agent 编辑工具 | 🧪 M5 设计 | M3/M4 后端与 UI 已有；Agent 工具注册/权限/审批未实现 |
+| Agent 编辑工具 | ✅ 源码 / 🟡 验收 | `document-tool-runtime.js`、`tool-catalog-document.js`；注册/权限/审批/验证已接通；Experience 注入未实现（2026-12-14 审计） |
 
 ### 14.4 任务 / 工具 / 扩展
 
