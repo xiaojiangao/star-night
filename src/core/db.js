@@ -1569,6 +1569,70 @@ const MIGRATIONS = [
       ensureColumn(db, 'files', 'index_warnings', 'TEXT');
     },
   },
+  {
+    // P0: durable tool observations, post-run user acceptance, and a canonical
+    // tool-path outcome. Additive only; existing run rows stay valid.
+    version: 57,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'outcome', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'verification', 'TEXT');
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS agent_tool_observations (
+          id            TEXT PRIMARY KEY,
+          project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          agent_run_id  TEXT NOT NULL,
+          tool_call_id  TEXT,
+          tool          TEXT NOT NULL,
+          status        TEXT NOT NULL,
+          summary       TEXT,
+          content_json  TEXT,
+          content_hash  TEXT,
+          content_bytes INTEGER NOT NULL DEFAULT 0,
+          truncated     INTEGER NOT NULL DEFAULT 0,
+          taint         TEXT,
+          artifact_ref  TEXT,
+          created_at    INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_obs_run
+          ON agent_tool_observations(project_id, agent_run_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_obs_tool_call
+          ON agent_tool_observations(tool_call_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_obs_once
+          ON agent_tool_observations(project_id, tool_call_id)
+          WHERE tool_call_id IS NOT NULL;
+
+        CREATE TABLE IF NOT EXISTS agent_run_acceptances (
+          id                TEXT PRIMARY KEY,
+          project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          agent_run_id      TEXT NOT NULL,
+          agent_tool_run_id TEXT,
+          decision          TEXT NOT NULL CHECK(decision IN ('accepted','rejected')),
+          reviewer_identity TEXT NOT NULL,
+          device_id         TEXT,
+          note              TEXT,
+          evidence_refs     TEXT,
+          idempotency_key   TEXT,
+          created_at        INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_run_acceptances
+          ON agent_run_acceptances(project_id, agent_run_id, created_at DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_run_acceptance_idem
+          ON agent_run_acceptances(project_id, idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+
+        CREATE TRIGGER IF NOT EXISTS agent_run_acceptances_no_update
+        BEFORE UPDATE ON agent_run_acceptances
+        BEGIN
+          SELECT RAISE(ABORT, 'agent_run_acceptances is append-only');
+        END;
+        CREATE TRIGGER IF NOT EXISTS agent_run_acceptances_no_delete
+        BEFORE DELETE ON agent_run_acceptances
+        BEGIN
+          SELECT RAISE(ABORT, 'agent_run_acceptances is append-only');
+        END;
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
