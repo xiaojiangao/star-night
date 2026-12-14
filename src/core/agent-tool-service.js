@@ -4,7 +4,6 @@ import { AgentRuntime } from './agent-runtime.js';
 import { AuditLog } from './audit-log.js';
 import { resumeAgentToolLoop } from './agent-tool-loop.js';
 import { executeResumedToolCall } from './resumed-tool-executor.js';
-import { assertTransition } from './state-machine.js';
 import { runInTransaction } from './transaction.js';
 import { toolArgsHash } from './tool-runtime.js';
 import { verifyWork } from './work-verification.js';
@@ -440,15 +439,6 @@ export class AgentToolService {
         ? this.hooksFactory({ wait, runId, identity, deviceId })
         : null,
     });
-    try {
-      assertTransition('agent_run', 'waiting_approval', 'running');
-      this.db.prepare(`
-        UPDATE agent_runs SET status = 'running'
-        WHERE id = ? AND project_id = ? AND status = 'waiting_approval'
-      `).run(wait.runId, this.projectId);
-    } catch {
-      // The run may already be terminal; execution evidence still settles below.
-    }
     const executed = await executeResumedToolCall({
       resumed,
       toolRuntime: this.services.toolRuntime,
@@ -668,19 +658,12 @@ export class AgentToolService {
       ? 'done'
       : loopStatus === 'cancelled' ? 'canceled' : 'failed';
     try {
-      assertTransition('agent_run', 'running', finalStatus);
-      this.db.prepare(`
-        UPDATE agent_runs
-        SET status = ?, outcome = ?, verification = ?, finished_at = ?
-        WHERE id = ? AND project_id = ? AND status = 'running'
-      `).run(
-        finalStatus,
-        work.outcome,
-        JSON.stringify(work),
-        this.now(),
-        agentRunId,
-        this.projectId,
-      );
+      this.services.waitService.settleRun({
+        runId: agentRunId,
+        status: finalStatus,
+        outcome: work.outcome,
+        verification: work,
+      });
     } catch {
       // A raced/terminal run keeps its existing record; work evidence is still
       // returned to the caller.

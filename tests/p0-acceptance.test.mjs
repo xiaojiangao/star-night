@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
+import { createAgentRunWaitService } from '../src/core/agent-run-wait-service.js';
 import {
   AgentRunAcceptanceError,
   createAgentRunAcceptanceService,
@@ -17,9 +18,14 @@ function makeProject() {
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
   const project = openProject(root);
+  const waitService = createAgentRunWaitService({
+    db: project.db,
+    projectId: project.projectId,
+  });
   const service = createAgentRunAcceptanceService({
     db: project.db,
     projectId: project.projectId,
+    waitService,
   });
   return {
     root,

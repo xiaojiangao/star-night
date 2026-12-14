@@ -61,7 +61,6 @@ export class ProjectExecutionServicesRegistry {
     const { db, projectId } = project;
     const messageBus = createMessageBus({ db, projectId });
     const observationRecorder = createObservationRecorder({ db, projectId, root });
-    const acceptanceService = createAgentRunAcceptanceService({ db, projectId, messageBus });
     const docs = createDocumentService({ db, projectId, root });
     const edit = createEditService({
       db,
@@ -108,6 +107,12 @@ export class ProjectExecutionServicesRegistry {
       projectId,
       executionControl,
       sessionLifecycle,
+    });
+    const acceptanceService = createAgentRunAcceptanceService({
+      db,
+      projectId,
+      messageBus,
+      waitService,
     });
     const approvalHost = createAgentRunApprovalService({
       db,

@@ -213,6 +213,57 @@ export class AgentRunWaitService {
     return result;
   }
 
+  /**
+   * P0: settle a resumed run after its pending call executes. This stays in
+   * the Wait service because it is the allowed authority for agent_runs state.
+   */
+  settleRun({ runId, status, outcome = null, verification = null } = {}) {
+    requiredString(runId, 'runId');
+    if (!['done', 'partial', 'failed', 'canceled'].includes(status)) {
+      fail('WAIT_RUN_STATUS_INVALID', `未知 Agent Run 状态：${String(status)}`);
+    }
+    assertTransition('agent_run', 'running', status);
+    const at = this.now();
+    const updated = this.db.prepare(`
+      UPDATE agent_runs
+      SET status = ?, outcome = ?, verification = ?, finished_at = ?
+      WHERE id = ? AND project_id = ? AND status = 'running'
+    `).run(
+      status,
+      outcome,
+      verification == null ? null : JSON.stringify(verification),
+      at,
+      runId,
+      this.projectId,
+    );
+    if (Number(updated.changes) !== 1) {
+      fail('WAIT_RUN_STATE', 'Run 不在 running 状态，不能结算。');
+    }
+    return { runId, status, outcome };
+  }
+
+  /** P0: update only the task-level outcome after a terminal run is accepted. */
+  updateOutcome({ runId, outcome, verification = null } = {}) {
+    requiredString(runId, 'runId');
+    if (typeof outcome !== 'string' || !outcome) {
+      fail('WAIT_RUN_OUTCOME_INVALID', 'Agent Run outcome 必须是非空字符串。');
+    }
+    const updated = this.db.prepare(`
+      UPDATE agent_runs
+      SET outcome = ?, verification = ?
+      WHERE id = ? AND project_id = ?
+    `).run(
+      outcome,
+      verification == null ? null : JSON.stringify(verification),
+      runId,
+      this.projectId,
+    );
+    if (Number(updated.changes) !== 1) {
+      fail('WAIT_RUN_NOT_FOUND', 'Agent Run 不存在。');
+    }
+    return { runId, outcome };
+  }
+
   get(waitId) {
     requiredString(waitId, 'waitId');
     const row = this.db.prepare(`

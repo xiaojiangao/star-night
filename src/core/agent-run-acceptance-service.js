@@ -43,6 +43,7 @@ export class AgentRunAcceptanceService {
     now = Date.now,
     idFactory = () => randomUUID(),
     messageBus = null,
+    waitService = null,
   } = {}) {
     if (!db) throw new Error('AgentRunAcceptanceService 需要数据库连接。');
     if (!projectId) throw new Error('AgentRunAcceptanceService 需要 projectId。');
@@ -51,6 +52,7 @@ export class AgentRunAcceptanceService {
     this.now = now;
     this.idFactory = idFactory;
     this.messageBus = messageBus ?? new MessageBus({ db, projectId });
+    this.waitService = waitService;
   }
 
   record({
@@ -139,10 +141,11 @@ export class AgentRunAcceptanceService {
         loopStatus,
         toolResults: [],
       });
-      this.db.prepare(`
-        UPDATE agent_runs SET outcome = ?, verification = ?
-        WHERE id = ? AND project_id = ?
-      `).run(work.outcome, JSON.stringify(work), agentRunId, this.projectId);
+      this.waitService?.updateOutcome?.({
+        runId: agentRunId,
+        outcome: work.outcome,
+        verification: work,
+      });
     } catch {
       // The acceptance row stands even if outcome recomputation fails.
     }

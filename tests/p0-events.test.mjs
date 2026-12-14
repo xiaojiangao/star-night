@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { AgentToolService } from '../src/core/agent-tool-service.js';
+import { createAgentRunWaitService } from '../src/core/agent-run-wait-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { MockToolProvider } from '../src/core/provider.js';
 import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
@@ -32,6 +33,10 @@ test('resumed settle reports the legacy final status, not the verification statu
       INSERT INTO agent_runs (id, project_id, root_agent, status, created_at)
       VALUES ('run-1', ?, 'query', 'running', ?)
     `).run(fixture.project.projectId, Date.now());
+    const waitService = createAgentRunWaitService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
     const service = new AgentToolService({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
@@ -39,7 +44,7 @@ test('resumed settle reports the legacy final status, not the verification statu
       processInstanceId: 'process-1',
       services: {
         toolRuntime: {},
-        waitService: {},
+        waitService,
         executionService: {},
         messageBus: { publish() {} },
       },
