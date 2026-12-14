@@ -10,6 +10,7 @@ import { createDocumentService } from './document-service.js';
 import { createDocumentToolRuntime } from './document-tool-runtime.js';
 import { createEditService } from './edit-service.js';
 import { createExecutionControlService } from './execution-control-service.js';
+import { createMessageBus } from './message-bus.js';
 import { createReviewAcceptanceService } from './review-acceptance-service.js';
 import { createSessionLifecycleService } from './session-lifecycle-service.js';
 import { createToolGateway } from './tool-gateway.js';
@@ -58,8 +59,9 @@ export class ProjectExecutionServicesRegistry {
 
   _create(root, project) {
     const { db, projectId } = project;
+    const messageBus = createMessageBus({ db, projectId });
     const observationRecorder = createObservationRecorder({ db, projectId, root });
-    const acceptanceService = createAgentRunAcceptanceService({ db, projectId });
+    const acceptanceService = createAgentRunAcceptanceService({ db, projectId, messageBus });
     const docs = createDocumentService({ db, projectId, root });
     const edit = createEditService({
       db,
@@ -160,6 +162,7 @@ export class ProjectExecutionServicesRegistry {
       toolRuntime: built.runtime,
       documentToolRuntime: built,
       resultVerifier: built.resultVerifier,
+      messageBus,
       observationRecorder,
       acceptanceService,
       agentToolService: null,

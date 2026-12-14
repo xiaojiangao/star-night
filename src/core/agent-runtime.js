@@ -133,6 +133,12 @@ export class AgentRuntime {
         if (stream) {
           throw new Error('工具循环暂不支持流式输出。');
         }
+        this.messageBus?.publish?.('agent.run.started', {
+          projectId: this.projectId,
+          agentRunId,
+          role: roleSpec.name,
+          toolBudget: toolBudgetValue,
+        });
         const loop = await runToolLoop({
           question,
           provider,
@@ -146,21 +152,31 @@ export class AgentRuntime {
           runId: agentRunId,
           traceId: agentRunId,
           signal,
-          onToolResult: this.observationRecorder
-            ? (toolResult) => {
-              try {
-                this.observationRecorder.record({
-                  agentRunId,
-                  toolCallId: toolResult?.callId ?? null,
-                  tool: toolResult?.tool ?? null,
-                  status: toolResult?.status ?? 'unknown',
-                  result: toolResult,
-                });
-              } catch {
-                // Observation persistence is best-effort.
-              }
+          onToolResult: (toolResult) => {
+            try {
+              this.observationRecorder?.record({
+                agentRunId,
+                toolCallId: toolResult?.callId ?? null,
+                tool: toolResult?.tool ?? null,
+                status: toolResult?.status ?? 'unknown',
+                result: toolResult,
+              });
+            } catch {
+              // Observation persistence is best-effort.
             }
-            : null,
+            try {
+              this.messageBus?.publish?.('tool.call.finished', {
+                projectId: this.projectId,
+                agentRunId,
+                toolCallId: toolResult?.callId ?? null,
+                tool: toolResult?.tool ?? null,
+                status: toolResult?.status ?? 'unknown',
+                durationMs: toolResult?.execution?.durationMs ?? null,
+              });
+            } catch {
+              // Event delivery is best-effort.
+            }
+          },
         });
         const used = {
           steps: loop.steps,
@@ -213,6 +229,16 @@ export class AgentRuntime {
             SET status = 'waiting_approval', outcome = 'blocked', verification = ?
             WHERE id = ? AND status = 'running'
           `).run(JSON.stringify(blockedVerification), agentRunId);
+          try {
+            this.messageBus?.publish?.('agent.run.waiting_approval', {
+              projectId: this.projectId,
+              agentRunId,
+              waitId: wait.id,
+              tool: loop.pendingCall?.name ?? null,
+            });
+          } catch {
+            // Event delivery is best-effort.
+          }
           return {
             ...loop,
             answer: loop.text,
@@ -256,6 +282,17 @@ export class AgentRuntime {
           agentRunId,
         );
 
+        try {
+          this.messageBus?.publish?.('agent.run.finished', {
+            projectId: this.projectId,
+            agentRunId,
+            status: finalStatus,
+            outcome: work.outcome,
+            verificationStatus: work.status,
+          });
+        } catch {
+          // Event delivery is best-effort.
+        }
         return {
           ...loop,
           answer: loop.text,

@@ -457,6 +457,25 @@ export class AgentToolService {
       approvalToken: issued.approval.token,
     });
     const settledWork = this._settleResumedRun(wait.runId, executed);
+    try {
+      this.services.messageBus?.publish?.('tool.call.finished', {
+        projectId: this.projectId,
+        agentRunId: wait.runId,
+        toolCallId: executed?.result?.callId ?? null,
+        tool: executed?.result?.tool ?? wait.tool,
+        status: executed?.result?.status ?? executed?.status ?? 'unknown',
+        durationMs: executed?.result?.execution?.durationMs ?? null,
+      });
+      this.services.messageBus?.publish?.('agent.run.finished', {
+        projectId: this.projectId,
+        agentRunId: wait.runId,
+        status: settledWork.status,
+        outcome: settledWork.outcome,
+        verificationStatus: settledWork.status,
+      });
+    } catch {
+      // Event delivery is best-effort.
+    }
     if (this.services.observationRecorder && executed?.result) {
       try {
         this.services.observationRecorder.record({
@@ -532,6 +551,7 @@ export class AgentToolService {
           sessionLifecycle: this.services.sessionLifecycle,
           processInstanceId: this.processInstanceId,
           observationRecorder: this.services.observationRecorder ?? null,
+          messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({
         question,
