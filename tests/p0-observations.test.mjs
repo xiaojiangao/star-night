@@ -92,6 +92,42 @@ test('observation is idempotent per tool call', () => {
   }
 });
 
+test('observation returns the existing row when a concurrent insert wins', () => {
+  const fixture = makeFixture();
+  try {
+    let raced = false;
+    const recorder = createObservationRecorder({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+      idFactory: () => {
+        if (!raced) {
+          raced = true;
+          fixture.project.db.prepare(`
+            INSERT INTO agent_tool_observations
+              (id, project_id, agent_run_id, tool_call_id, tool, status,
+               content_json, content_hash, content_bytes, truncated, created_at)
+            VALUES ('race-winner', ?, 'run-1', 'call-race', 'file.read',
+                    'succeeded', '{}', 'hash', 2, 0, ?)
+          `).run(fixture.project.projectId, Date.now());
+        }
+        return 'race-loser';
+      },
+    });
+    const saved = recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-race',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: resultFor('call-race', 'hello'),
+    });
+    assert.equal(saved.id, 'race-winner');
+    assert.equal(recorder.listForRun('run-1').length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('observation queries are project-scoped', () => {
   const fixture = makeFixture();
   try {

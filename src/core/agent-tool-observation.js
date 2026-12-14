@@ -133,7 +133,16 @@ export class AgentToolObservationRecorder {
     const row = this.db.prepare(
       'SELECT * FROM agent_tool_observations WHERE id = ? AND project_id = ?',
     ).get(id, this.projectId);
-    return this._savedView(row);
+    if (row) return this._savedView(row);
+    if (toolCallId) {
+      const conflict = this.db.prepare(`
+        SELECT * FROM agent_tool_observations
+        WHERE project_id = ? AND tool_call_id = ?
+        LIMIT 1
+      `).get(this.projectId, toolCallId);
+      if (conflict) return this._savedView(conflict);
+    }
+    throw new Error('观察记录写入失败。');
   }
 
   get(id) {
