@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { AgentToolService } from '../src/core/agent-tool-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { MockToolProvider } from '../src/core/provider.js';
 import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
@@ -23,6 +24,41 @@ function makeProject() {
     },
   };
 }
+
+test('resumed settle reports the legacy final status, not the verification status', () => {
+  const fixture = makeProject();
+  try {
+    fixture.project.db.prepare(`
+      INSERT INTO agent_runs (id, project_id, root_agent, status, created_at)
+      VALUES ('run-1', ?, 'query', 'running', ?)
+    `).run(fixture.project.projectId, Date.now());
+    const service = new AgentToolService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+      processInstanceId: 'process-1',
+      services: {
+        toolRuntime: {},
+        waitService: {},
+        executionService: {},
+        messageBus: { publish() {} },
+      },
+    });
+    const settled = service._settleResumedRun('run-1', {
+      status: 'succeeded',
+      result: { status: 'succeeded', tool: 'document.save' },
+    });
+    assert.equal(settled.finalStatus, 'done');
+    assert.notEqual(settled.work.status, 'done');
+    const row = fixture.project.db.prepare(
+      'SELECT status, outcome FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.status, 'done');
+    assert.equal(row.outcome, settled.work.outcome);
+  } finally {
+    fixture.close();
+  }
+});
 
 test('tool path publishes ids-only lifecycle events', async () => {
   const fixture = makeProject();

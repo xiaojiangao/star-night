@@ -456,7 +456,8 @@ export class AgentToolService {
       context,
       approvalToken: issued.approval.token,
     });
-    const settledWork = this._settleResumedRun(wait.runId, executed);
+    const settled = this._settleResumedRun(wait.runId, executed);
+    const settledWork = settled.work;
     try {
       this.services.messageBus?.publish?.('tool.call.finished', {
         projectId: this.projectId,
@@ -469,7 +470,7 @@ export class AgentToolService {
       this.services.messageBus?.publish?.('agent.run.finished', {
         projectId: this.projectId,
         agentRunId: wait.runId,
-        status: settledWork.status,
+        status: settled.finalStatus,
         outcome: settledWork.outcome,
         verificationStatus: settledWork.status,
       });
@@ -684,7 +685,7 @@ export class AgentToolService {
       // A raced/terminal run keeps its existing record; work evidence is still
       // returned to the caller.
     }
-    return work;
+    return { work, finalStatus };
   }
 
   _mapExecutionStatus(value) {
