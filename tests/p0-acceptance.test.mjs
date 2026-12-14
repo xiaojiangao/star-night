@@ -10,6 +10,7 @@ import {
   AgentRunAcceptanceError,
   createAgentRunAcceptanceService,
 } from '../src/core/agent-run-acceptance-service.js';
+import { verifyWork } from '../src/core/work-verification.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-acceptance-'));
@@ -30,6 +31,43 @@ function makeProject() {
         INSERT INTO agent_runs (id, project_id, root_agent, status, created_at)
         VALUES (?, ?, 'query', ?, ?)
       `).run(agentRunId, project.projectId, status, Date.now());
+    },
+    seedSavedEdit(agentRunId) {
+      for (const [id, tool] of [
+        ['apply-call', 'document.apply_edit'],
+        ['save-call', 'document.save'],
+      ]) {
+        project.db.prepare(`
+          INSERT INTO tool_calls (id, project_id, run_id, tool, status, policy, created_at)
+          VALUES (?, ?, ?, ?, 'succeeded', 'allow', ?)
+        `).run(id, project.projectId, agentRunId, tool, Date.now());
+      }
+      const transactionId = randomUUID();
+      project.db.prepare(`
+        INSERT INTO edit_transactions
+          (id, proposal_id, document_id, session_id, base_version_id,
+           base_content_hash, accepted_operations, working_content_hash,
+           working_snapshot_path, status, created_at, apply_tool_call_id,
+           save_tool_call_id)
+        VALUES (?, 'proposal-1', 'document-1', 'session-1', 'base-1',
+                'base-hash', '[]', 'working-hash', '.startnight/working.json',
+                'applied', ?, 'apply-call', 'save-call')
+      `).run(transactionId, Date.now());
+      project.db.prepare("UPDATE edit_transactions SET status = 'verified' WHERE id = ?").run(transactionId);
+      project.db.prepare("UPDATE edit_transactions SET status = 'saving' WHERE id = ?").run(transactionId);
+      project.db.prepare("UPDATE edit_transactions SET status = 'saved' WHERE id = ?").run(transactionId);
+      project.db.prepare(`
+        INSERT INTO edit_verifications
+          (id, transaction_id, status, evidence, verified_by, created_at)
+        VALUES (?, ?, 'verified', NULL, 'test', ?)
+      `).run(randomUUID(), transactionId, Date.now());
+      project.db.prepare(`
+        INSERT INTO document_save_receipts
+          (id, session_id, document_id, version_id, content_hash, bytes,
+           status, created_at, transaction_id)
+        VALUES (?, 'session-1', 'document-1', 'version-1', 'working-hash', 10,
+                'saved', ?, ?)
+      `).run(randomUUID(), Date.now(), transactionId);
     },
     close() {
       closeProject(project);
@@ -126,6 +164,37 @@ test('acceptance rejects an unknown run and a missing identity', () => {
       (error) => error instanceof AgentRunAcceptanceError
         && error.code === 'ACCEPTANCE_IDENTITY_REQUIRED',
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('acceptance recomputes and persists the task outcome after settle', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const before = verifyWork({
+      db: fixture.db,
+      projectId: fixture.project.projectId,
+      agentRunId: 'run-1',
+      loopStatus: 'succeeded',
+    });
+    assert.equal(before.status, 'partial');
+
+    const accepted = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'success');
+    assert.equal(accepted.verification.status, 'verified');
+
+    const row = fixture.db.prepare(
+      'SELECT outcome, verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.outcome, 'success');
+    assert.equal(JSON.parse(row.verification).status, 'verified');
   } finally {
     fixture.close();
   }

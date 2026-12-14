@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { MessageBus } from './message-bus.js';
+import { verifyWork } from './work-verification.js';
 
 const DECISIONS = new Set(['accepted', 'rejected']);
 const TERMINAL_RUN_STATUSES = new Set([
@@ -123,20 +124,47 @@ export class AgentRunAcceptanceService {
       createdAt,
     );
 
+    // Acceptance is post-settle, so the run's outcome must be recomputed now.
+    // Otherwise a saved-and-accepted task would stay partial_success forever.
+    let work = null;
+    try {
+      const loopStatus = run.status === 'done'
+        ? 'succeeded'
+        : run.status === 'partial' ? 'partial'
+          : run.status === 'canceled' ? 'cancelled' : 'failed';
+      work = verifyWork({
+        db: this.db,
+        projectId: this.projectId,
+        agentRunId,
+        loopStatus,
+        toolResults: [],
+      });
+      this.db.prepare(`
+        UPDATE agent_runs SET outcome = ?, verification = ?
+        WHERE id = ? AND project_id = ?
+      `).run(work.outcome, JSON.stringify(work), agentRunId, this.projectId);
+    } catch {
+      // The acceptance row stands even if outcome recomputation fails.
+    }
+
     try {
       this.messageBus.publish('work.accepted', {
         projectId: this.projectId,
         agentRunId,
         acceptanceId: id,
         decision,
+        outcome: work?.outcome ?? null,
       });
     } catch {
       // Acceptance is durable even if the event bus is unavailable.
     }
 
-    return view(this.db.prepare(
+    const saved = view(this.db.prepare(
       'SELECT * FROM agent_run_acceptances WHERE id = ? AND project_id = ?',
     ).get(id, this.projectId));
+    return work
+      ? { ...saved, outcome: work.outcome, verification: work }
+      : saved;
   }
 
   latest(agentRunId) {
