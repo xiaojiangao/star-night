@@ -47,6 +47,7 @@ export class AgentRuntime {
     processInstanceId = null,
     executionControl = null,
     sessionLifecycle = null,
+    observationRecorder = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -65,6 +66,7 @@ export class AgentRuntime {
     this.processInstanceId = processInstanceId;
     this.executionControl = executionControl;
     this.sessionLifecycle = sessionLifecycle;
+    this.observationRecorder = observationRecorder;
   }
 
   async run({
@@ -143,6 +145,21 @@ export class AgentRuntime {
           runId: agentRunId,
           traceId: agentRunId,
           signal,
+          onToolResult: this.observationRecorder
+            ? (toolResult) => {
+              try {
+                this.observationRecorder.record({
+                  agentRunId,
+                  toolCallId: toolResult?.callId ?? null,
+                  tool: toolResult?.tool ?? null,
+                  status: toolResult?.status ?? 'unknown',
+                  result: toolResult,
+                });
+              } catch {
+                // Observation persistence is best-effort.
+              }
+            }
+            : null,
         });
         const used = {
           steps: loop.steps,

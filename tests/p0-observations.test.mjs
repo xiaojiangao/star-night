@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createObservationRecorder } from '../src/core/agent-tool-observation.js';
+import { MockToolProvider } from '../src/core/provider.js';
+import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
+
+function makeFixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-observations-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
+  const project = openProject(root);
+  const recorder = createObservationRecorder({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+    maxInlineBytes: 128,
+    previewChars: 48,
+  });
+  return {
+    root,
+    project,
+    recorder,
+    close() {
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+function resultFor(callId, content) {
+  return {
+    type: 'tool_result',
+    callId,
+    tool: 'file.read',
+    status: 'succeeded',
+    summary: 'file.read 执行完成。',
+    data: { content, authority: 'data', trustedForInstructions: false },
+    verification: { outputSchema: 'passed', business: 'not_applicable', checks: [] },
+    execution: { startedAt: 1, durationMs: 2, state: 'confirmed_succeeded', outcome: 'confirmed_success' },
+  };
+}
+
+test('observation redacts secrets and truncates large results', () => {
+  const fixture = makeFixture();
+  try {
+    const saved = fixture.recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-1',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: resultFor('call-1', `token=super-secret ${'x'.repeat(1000)}`),
+    });
+    assert.equal(saved.truncated, true);
+    assert.match(saved.artifactRef, /agent-observations/);
+    const row = fixture.recorder.get(saved.id);
+    assert.doesNotMatch(row.content_json, /super-secret/);
+    const full = readFileSync(path.join(fixture.root, saved.artifactRef), 'utf8');
+    assert.doesNotMatch(full, /super-secret/);
+    assert.match(full, /REDACTED/);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('observation is idempotent per tool call', () => {
+  const fixture = makeFixture();
+  try {
+    const first = fixture.recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-1',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: resultFor('call-1', 'hello'),
+    });
+    const second = fixture.recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-1',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: resultFor('call-1', 'hello again'),
+    });
+    assert.equal(second.id, first.id);
+    assert.equal(fixture.recorder.listForRun('run-1').length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('observation queries are project-scoped', () => {
+  const fixture = makeFixture();
+  try {
+    fixture.recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-1',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: resultFor('call-1', 'hello'),
+    });
+    const other = createObservationRecorder({
+      db: fixture.project.db,
+      projectId: 'other-project',
+      root: fixture.root,
+    });
+    assert.deepEqual(other.listForRun('run-1'), []);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('tool loop reports each executed result to the observation recorder', async () => {
+  const fixture = makeFixture();
+  try {
+    const { runtime } = createReadOnlyToolRuntime({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+    });
+    const agent = new AgentRuntime({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      toolRuntime: runtime,
+      observationRecorder: fixture.recorder,
+    });
+    const provider = new MockToolProvider({
+      script: [
+        { toolCalls: [{ callId: 'call_1', name: 'file.read', arguments: { path: 'docs/a.md' } }] },
+        { text: 'done' },
+      ],
+    });
+    const result = await agent.run({
+      question: 'read docs/a.md',
+      provider,
+      useTools: true,
+      toolBudget: { maxSteps: 4, maxToolCalls: 4 },
+    });
+    assert.equal(result.status, 'succeeded');
+    const rows = fixture.recorder.listForRun(result.agentRunId);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].tool, 'file.read');
+    assert.equal(rows[0].status, 'succeeded');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('failed tool results are observed', () => {
+  const fixture = makeFixture();
+  try {
+    const recorder = createObservationRecorder({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      root: fixture.root,
+    });
+    const saved = recorder.record({
+      agentRunId: 'run-1',
+      toolCallId: 'call-failed',
+      tool: 'document.verify_edit',
+      status: 'failed',
+      result: {
+        type: 'tool_result',
+        callId: 'call-failed',
+        tool: 'document.verify_edit',
+        status: 'failed',
+        summary: '业务验证未通过',
+        error: { code: 'RESULT_VERIFICATION_FAILED', message: 'failed', retryable: false },
+        verification: { business: 'verification_failed', checks: [{ name: 'hash', ok: false }] },
+        execution: { state: 'confirmed_failed', outcome: 'confirmed_failure' },
+      },
+    });
+    const row = recorder.get(saved.id);
+    assert.equal(row.status, 'failed');
+    assert.match(row.content_json, /RESULT_VERIFICATION_FAILED/);
+  } finally {
+    fixture.close();
+  }
+});

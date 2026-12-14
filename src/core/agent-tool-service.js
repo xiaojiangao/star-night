@@ -445,6 +445,19 @@ export class AgentToolService {
       context,
       approvalToken: issued.approval.token,
     });
+    if (this.services.observationRecorder && executed?.result) {
+      try {
+        this.services.observationRecorder.record({
+          agentRunId: wait.runId,
+          toolCallId: executed.result.callId ?? null,
+          tool: executed.result.tool ?? wait.tool,
+          status: executed.result.status ?? 'unknown',
+          result: executed.result,
+        });
+      } catch {
+        // Observation persistence is best-effort.
+      }
+    }
     const status = this._mapExecutionStatus(executed);
     const result = {
       status,
@@ -505,6 +518,7 @@ export class AgentToolService {
           executionControl: this.services.executionControl,
           sessionLifecycle: this.services.sessionLifecycle,
           processInstanceId: this.processInstanceId,
+          observationRecorder: this.services.observationRecorder ?? null,
         });
       const result = await agent.run({
         question,

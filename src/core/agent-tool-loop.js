@@ -147,6 +147,7 @@ export async function runToolLoop({
   traceId = null,
   signal = null,
   onStep = null,
+  onToolResult = null,
 } = {}) {
   if (typeof question !== 'string' || !question.trim()) {
     throw new Error('runToolLoop 需要非空 question。');
@@ -422,6 +423,13 @@ export async function runToolLoop({
       if (result?.status !== 'succeeded') toolFailureCount += 1;
       toolResults.push(result);
       results.push(result);
+      if (typeof onToolResult === 'function' && !result?.duplicate) {
+        try {
+          onToolResult(result);
+        } catch {
+          // Observation is evidence, never a reason to fail the tool call.
+        }
+      }
       if (result?.status === 'cancelled') {
         return finish('cancelled', 'aborted', '已取消。');
       }
