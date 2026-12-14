@@ -6,7 +6,7 @@
 >
 > 命名说明：文档中的旧路线 M0/M1–M6 是 Kernel/productization 编号；“新 v0.1 文档能力 M1–M5”是文档编辑闭环编号。二者不是同一序列。M5 Agent Tool Runtime 也不同于历史“M5 受控自进化”；冲突处以“新 v0.1/M5 Tool Runtime”上下文为准。
 >
-> **实现状态校准（2026-12-14）**：`agent-tool-loop.js`、`runToolLoop()`、Provider Tool Adapter、多轮工具循环与审批 checkpoint 源码已落地；流式工具循环、任务级 Work Verification、Experience 注入仍未完成。P0 已新增 `agent_tool_observations`、`agent_run_acceptances`、`agent_runs.outcome/verification`，并修复 `document.verify_edit` 的独立复读。本文中“M5.3 tool-calling 仍为设计”是历史描述，以本校准为准。
+> **实现状态校准（2026-12-14）**：`agent-tool-loop.js`、`runToolLoop()`、Provider Tool Adapter、多轮工具循环与审批 checkpoint 源码已落地；工具路径 Work Verification 已实现（`work-verification.js`）；流式工具循环、任务级验收闭环、Experience 注入仍未完成。P0 已新增 `agent_tool_observations`、`agent_run_acceptances`、`agent_runs.outcome/verification`，并修复 `document.verify_edit` 的独立复读。本文中“M5.3 tool-calling 仍为设计”是历史描述，以本校准为准。
 
 ---
 
