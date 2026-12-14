@@ -6,6 +6,7 @@ import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
 import { assertTransition } from './state-machine.js';
+import { verifyWork } from './work-verification.js';
 
 const STATUS_MAP = {
   verified: 'done',
@@ -200,10 +201,23 @@ export class AgentRuntime {
             processInstanceId: this.processInstanceId,
             ...(controlState ? { controlGeneration: controlState.generation } : {}),
           });
+          const blockedVerification = {
+            status: 'blocked',
+            outcome: 'blocked',
+            checks: [{ name: 'loop_status', ok: false, detail: 'waiting_approval' }],
+            evidenceRefs: [`agent_run:${agentRunId}`],
+            verifiedAt: Date.now(),
+          };
+          this.db.prepare(`
+            UPDATE agent_runs
+            SET status = 'waiting_approval', outcome = 'blocked', verification = ?
+            WHERE id = ? AND status = 'running'
+          `).run(JSON.stringify(blockedVerification), agentRunId);
           return {
             ...loop,
             answer: loop.text,
-            verification: { status: 'not_applicable', checks: [] },
+            verification: blockedVerification,
+            outcome: 'blocked',
             agentRunId,
             agentStatus: 'waiting_approval',
             waitId: wait.id,
@@ -220,17 +234,33 @@ export class AgentRuntime {
           cancelled: 'canceled',
         };
         const finalStatus = statuses[loop.status] ?? 'failed';
+        const work = verifyWork({
+          db: this.db,
+          projectId: this.projectId,
+          agentRunId,
+          loopStatus: loop.status,
+          toolResults: loop.toolResults ?? [],
+        });
         assertTransition('agent_run', 'running', finalStatus);
         this.db.prepare(`
           UPDATE agent_runs
-          SET status = ?, used = ?, trace_id = ?, finished_at = ?
+          SET status = ?, used = ?, outcome = ?, verification = ?, trace_id = ?, finished_at = ?
           WHERE id = ? AND status = 'running'
-        `).run(finalStatus, JSON.stringify(used), agentRunId, Date.now(), agentRunId);
+        `).run(
+          finalStatus,
+          JSON.stringify(used),
+          work.outcome,
+          JSON.stringify(work),
+          agentRunId,
+          Date.now(),
+          agentRunId,
+        );
 
         return {
           ...loop,
           answer: loop.text,
-          verification: { status: 'not_applicable', checks: [] },
+          verification: work,
+          outcome: work.outcome,
           agentRunId,
           agentStatus: finalStatus,
           role: roleSpec.name,
