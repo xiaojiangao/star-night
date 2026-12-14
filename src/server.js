@@ -2005,6 +2005,11 @@ function agentToolErrorToHttp(error) {
     RESUME_ALREADY_RESOLVED: 409,
     APPROVAL_WAIT_EXPIRED: 409,
     WAIT_NOT_FOUND: 404,
+    AGENT_RUN_NOT_TERMINAL: 409,
+    AGENT_RUN_NOT_READY: 409,
+    ACCEPTANCE_RUN_REQUIRED: 400,
+    ACCEPTANCE_DECISION_INVALID: 400,
+    ACCEPTANCE_IDENTITY_REQUIRED: 400,
   };
   const http = new HttpError(map[error?.code] ?? 409, error?.message ?? String(error));
   if (error?.code) http.code = error.code;
@@ -2082,6 +2087,76 @@ function handleAgentToolRunGet(url, res, context) {
       deviceId: context.hostIdentity.deviceId,
     });
     return sendJson(res, 200, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function acceptanceContextFor(root, project, context, runId) {
+  const services = executionServicesRegistry.get(root, project);
+  if (!services.agentToolService || !services.acceptanceService) {
+    const error = new HttpError(403, 'Agent 工具链需要单实例 owner 身份。');
+    error.code = 'SINGLE_INSTANCE_REQUIRED';
+    throw error;
+  }
+  const run = services.agentToolService.getRun({
+    runId,
+    identity: context.hostIdentity.identity,
+    deviceId: context.hostIdentity.deviceId,
+  });
+  if (!run.agentRunId) {
+    const error = new HttpError(409, 'Agent Run 尚未绑定执行记录。');
+    error.code = 'AGENT_RUN_NOT_READY';
+    throw error;
+  }
+  return { services, run };
+}
+
+async function handleAgentRunAccept(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const runId = String(body.runId ?? '');
+  const decision = String(body.decision ?? '');
+  const project = projects.acquire(root);
+  try {
+    const { services, run } = acceptanceContextFor(root, project, context, runId);
+    const acceptance = services.acceptanceService.record({
+      agentRunId: run.agentRunId,
+      agentToolRunId: run.runId,
+      decision,
+      note: body.note == null ? null : String(body.note),
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+      idempotencyKey: body.idempotencyKey == null ? null : String(body.idempotencyKey),
+    });
+    return sendJson(res, 200, {
+      root,
+      runId: run.runId,
+      agentRunId: run.agentRunId,
+      acceptance,
+    });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+function handleAgentRunAcceptGet(url, res, context) {
+  const root = resolveRoot(url.searchParams.get('root'));
+  const runId = String(url.searchParams.get('runId') ?? '');
+  const project = projects.acquire(root);
+  try {
+    const { services, run } = acceptanceContextFor(root, project, context, runId);
+    return sendJson(res, 200, {
+      root,
+      runId: run.runId,
+      agentRunId: run.agentRunId,
+      acceptance: services.acceptanceService.latest(run.agentRunId),
+      history: services.acceptanceService.list(run.agentRunId),
+    });
   } catch (error) {
     throw agentToolErrorToHttp(error);
   } finally {
@@ -5086,6 +5161,12 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRunGet(url, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/run/accept') {
+    return handleAgentRunAccept(url, req, res, context);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/agent-tools/run/accept') {
+    return handleAgentRunAcceptGet(url, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/agent-tools/wait') {
     return handleAgentToolWaitGet(url, res, context);

@@ -1,3 +1,4 @@
+import { createAgentRunAcceptanceService } from './agent-run-acceptance-service.js';
 import { createAgentRunApprovalService } from './agent-run-approval-service.js';
 import { createAgentRunExecutionService } from './agent-run-execution-service.js';
 import { createAgentRunResumeService } from './agent-run-resume-service.js';
@@ -58,6 +59,7 @@ export class ProjectExecutionServicesRegistry {
   _create(root, project) {
     const { db, projectId } = project;
     const observationRecorder = createObservationRecorder({ db, projectId, root });
+    const acceptanceService = createAgentRunAcceptanceService({ db, projectId });
     const docs = createDocumentService({ db, projectId, root });
     const edit = createEditService({
       db,
@@ -159,6 +161,7 @@ export class ProjectExecutionServicesRegistry {
       documentToolRuntime: built,
       resultVerifier: built.resultVerifier,
       observationRecorder,
+      acceptanceService,
       agentToolService: null,
     };
     if (this.processInstanceId) {

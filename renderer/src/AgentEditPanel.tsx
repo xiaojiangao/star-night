@@ -83,6 +83,7 @@ export default function AgentEditPanel({
   const [transaction, setTransaction] = useState<any>(null);
   const [lastResult, setLastResult] = useState<AgentResult | null>(null);
   const [savedEvidence, setSavedEvidence] = useState<any>(null);
+  const [acceptance, setAcceptance] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const approveKeyRef = useRef('');
@@ -125,6 +126,14 @@ export default function AgentEditPanel({
         }
         if (data.wait) approveKeyRef.current = approveKeyRef.current || newKey();
         if (data.status === 'done') {
+          try {
+            const accepted = await api<{ acceptance: any }>(
+              `/api/agent-tools/run/accept?root=${encodeURIComponent(root)}&runId=${encodeURIComponent(runId)}`,
+            );
+            if (!cancelled) setAcceptance(accepted.acceptance ?? null);
+          } catch {
+            // Acceptance is optional until the user records it.
+          }
           if (stage === 'apply') {
             const result = data.execution?.result ?? null;
             setLastResult(result);
@@ -276,6 +285,28 @@ export default function AgentEditPanel({
         onSavedRef.current();
       }
       approveKeyRef.current = '';
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitAcceptance = async (decision: 'accepted' | 'rejected') => {
+    if (!runId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api<{ acceptance: any }>('/api/agent-tools/run/accept', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          runId,
+          decision,
+          idempotencyKey: newKey(),
+        }),
+      });
+      setAcceptance(data.acceptance ?? null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -461,6 +492,30 @@ export default function AgentEditPanel({
             <li className="ok">✓ Receipt：{savedEvidence?.toolResult?.saveReceiptId || '已生成'}</li>
             <li className="ok">✓ 独立授权：Apply 与 Save 分开</li>
           </ul>
+        </div>
+      )}
+
+      {saved && run?.status === 'done' && (
+        <div className="edit-transaction-actions">
+          <span className={`transaction-state ${acceptance?.decision === 'accepted' ? 'verified' : acceptance?.decision === 'rejected' ? 'verify_failed' : ''}`}>
+            验收：{acceptance?.decision === 'accepted' ? '通过' : acceptance?.decision === 'rejected' ? '退回' : '未验收'}
+          </span>
+          <button
+            className="btn-primary sm"
+            type="button"
+            onClick={() => void submitAcceptance('accepted')}
+            disabled={busy || acceptance?.decision === 'accepted'}
+          >
+            验收通过
+          </button>
+          <button
+            className="btn-ghost sm"
+            type="button"
+            onClick={() => void submitAcceptance('rejected')}
+            disabled={busy || acceptance?.decision === 'rejected'}
+          >
+            退回
+          </button>
         </div>
       )}
 
