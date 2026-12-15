@@ -730,6 +730,23 @@ export class ExperienceService {
       });
     }
 
+    // User acceptance may arrive after the immutable Episode snapshot was
+    // captured. Resolve it against the same project + originating Run at
+    // claim-creation time rather than mutating historical Episode data.
+    const lateAcceptances = this.db.prepare(`
+      SELECT id FROM agent_run_acceptances
+      WHERE project_id = ? AND agent_run_id = ?
+    `).all(this.projectId, episode.agent_run_id);
+    for (const row of lateAcceptances) {
+      if (!allowed.has(`acceptance:${row.id}`)) {
+        allowed.set(`acceptance:${row.id}`, {
+          sourceType: 'acceptance',
+          sourceRef: row.id,
+          sourceHash: null,
+        });
+      }
+    }
+
     for (const claim of claims) {
       if (!claim || !CLAIM_TYPES.has(claim.type)) {
         throw new ExperienceError('CLAIM_TYPE_INVALID', 'Claim 类型无效。');
