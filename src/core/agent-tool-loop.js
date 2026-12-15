@@ -79,7 +79,7 @@ export function matchExperienceExecutionHints(items, call, exposedNames = null) 
       const canonicalName = String(hint?.tool ?? '').trim();
       const matchedName = canonicalName.replace(/_/g, '.');
       const toolMatches = call?.name === canonicalName || call?.name === matchedName
-        || canonicalName.replace(/\\./g, '_') === call?.name;
+        || canonicalName.replace(/\./g, '_') === call?.name;
       if (!toolMatches) continue;
       if (exposedNames && !exposedNames.has(call.name)) continue;
       if (!hint.toolArguments || stableStringify(hint.toolArguments) !== stableStringify(call.arguments ?? {})) continue;
