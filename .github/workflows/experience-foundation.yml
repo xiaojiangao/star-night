@@ -9,6 +9,7 @@ on:
       - fix/runtime-workflow-integrity
       - feat/root-workflow-settlement
       - fix/root-workflow-settlement-followups
+      - feat/experience-quality-hybrid-retrieval
   pull_request:
     branches:
       - main
