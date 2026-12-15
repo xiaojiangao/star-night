@@ -6,10 +6,12 @@ on:
       - main
       - m0a-runtime
       - feat/experience-learning-provider
+      - fix/runtime-workflow-integrity
   pull_request:
     branches:
       - main
       - m0a-runtime
+      - feat/experience-learning-provider
 
 permissions:
   contents: read
@@ -36,6 +38,8 @@ jobs:
           tests/experience-learning.test.mjs
           tests/experience-model-adapter.test.mjs
           tests/experience-learning-runner.test.mjs
+          tests/provider-limiter-tool-turn.test.mjs
+          tests/project-execution-services.test.mjs
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
           tests/experience-slice.test.mjs

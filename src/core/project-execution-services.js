@@ -13,7 +13,7 @@ import { createExecutionControlService } from './execution-control-service.js';
 import { createEpisodeRecorder } from './experience-episode.js';
 import { createExperienceService } from './experience-service.js';
 import { createExperienceStore } from './experience-store.js';
-import { createFileDiscoveryService } from './file-discovery-service.js';
+import { FileDiscoveryService } from './file-discovery.js';
 import { createKnowledgeService } from './knowledge-service.js';
 import { createMessageBus } from './message-bus.js';
 import { createReviewAcceptanceService } from './review-acceptance-service.js';
@@ -104,7 +104,7 @@ export class ProjectExecutionServicesRegistry {
     // Build their dependencies here rather than registering handlers that
     // inevitably fail at execution time.
     const knowledge = createKnowledgeService({ db, projectId, root, gateway });
-    const fileDiscovery = createFileDiscoveryService({ db, projectId, root });
+    const fileDiscovery = new FileDiscoveryService({ db, projectId, root });
     const sessionLifecycle = createSessionLifecycleService({
       db,
       projectId,
