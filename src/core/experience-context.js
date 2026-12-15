@@ -95,7 +95,9 @@ function buildItem(row, label) {
   }
   const strategyTools = [...new Set((Array.isArray(strategy?.steps) ? strategy.steps : [])
     .filter((step) => step && typeof step === 'object' && !Array.isArray(step)
-      && typeof step.tool === 'string' && step.tool.trim())
+      && typeof step.tool === 'string' && step.tool.trim()
+      && Array.isArray(step.evidenceRefs)
+      && step.evidenceRefs.some((ref) => String(ref?.sourceRef ?? ref ?? '').startsWith('tool_call:')))
     .map((step) => step.tool.trim()))].slice(0, 8);
   return {
     id: row.id,
