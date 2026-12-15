@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { withTransaction } from './outbox.js';
+import { redactSecrets } from './secrets.js';
 
 const CLAIM_TYPES = new Set([
   'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer',
@@ -156,9 +157,7 @@ export class ExperienceService {
         id: row.id,
         agentToolRunId: row.agent_tool_run_id,
         decision: row.decision,
-        reviewerIdentity: row.reviewer_identity,
-        deviceId: row.device_id,
-        note: row.note,
+        note: row.note == null ? null : redactSecrets(String(row.note)),
         evidenceRefs: parseJson(row.evidence_refs, []),
         createdAt: row.created_at,
       })),
@@ -166,8 +165,8 @@ export class ExperienceService {
     const snapshotJson = json(snapshot);
     const id = this.idFactory();
     const createdAt = this.now();
-    this.db.prepare(`
-      INSERT INTO experience_episodes
+    const inserted = this.db.prepare(`
+      INSERT OR IGNORE INTO experience_episodes
         (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
          snapshot_hash, started_at, finished_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -176,9 +175,10 @@ export class ExperienceService {
       snapshotJson, hash(snapshotJson), run.created_at, run.finished_at, createdAt,
     );
     const row = this.db.prepare(
-      'SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?',
-    ).get(id, this.projectId);
-    return { episode: this._episodeView(row), duplicate: false };
+      'SELECT * FROM experience_episodes WHERE project_id = ? AND agent_run_id = ?',
+    ).get(this.projectId, agentRunId);
+    if (!row) throw new ExperienceError('EPISODE_WRITE_FAILED', 'Episode 未能持久化。');
+    return { episode: this._episodeView(row), duplicate: inserted.changes !== 1 };
   }
 
   getEpisode(id) {
