@@ -376,3 +376,17 @@ test('evaluation-only Candidate retrieval cannot promote an unverified Candidate
     fixture.close();
   }
 });
+
+
+test('production prepareForTask fails closed when no semantic matcher is available', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store);
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = fixture.service.prepareForTask({ task: '统一日期口径' });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.skippedReason, 'semantic_matcher_unavailable');
+  } finally {
+    fixture.close();
+  }
+});
