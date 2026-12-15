@@ -514,7 +514,9 @@ export class ExperienceStore {
       ...snapshot,
     };
     const sourceEpisodeIds = [...new Set([
-      ...(Array.isArray(currentContent.sourceEpisodeIds) ? currentContent.sourceEpisodeIds : []),
+      ...(Array.isArray(currentContent.sourceEpisodeIds)
+        ? currentContent.sourceEpisodeIds
+        : (row.origin_episode_id ? [row.origin_episode_id] : [])),
       ...(Array.isArray(snapshot.sourceEpisodeIds) ? snapshot.sourceEpisodeIds : []),
     ].filter((id) => typeof id === 'string' && id.trim()))];
     for (const sourceEpisodeId of sourceEpisodeIds) {
