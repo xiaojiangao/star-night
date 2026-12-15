@@ -1394,6 +1394,7 @@ async function handleAskStream(url, req, res, context) {
       projectId: project.projectId,
     });
     messageBus.relayPending();
+    const rootWorkflowService = executionServicesRegistry.get(root, project).rootWorkflowService;
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -1402,6 +1403,7 @@ async function handleAskStream(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      rootWorkflowService,
       experienceLearningScheduler: (learningRequest) => {
         const learningProject = projects.acquire(root);
         let scheduled;
@@ -2310,13 +2312,15 @@ async function handleAgentRunAccept(url, req, res, context) {
       idempotencyKey: body.idempotencyKey == null ? null : String(body.idempotencyKey),
     });
     let settlement = null;
-    if (run.workflowId && services.rootWorkflowService?.latestSettlement(run.workflowId)) {
+    if (decision === 'accepted' && run.workflowId
+      && services.rootWorkflowService?.latestSettlement(run.workflowId)) {
       const previous = services.rootWorkflowService.latestSettlement(run.workflowId);
       settlement = services.agentToolService.settleWorkflow({
         runId: run.runId,
         outcome: previous.outcome,
         trigger: 'user_acceptance',
         requireAcceptance: true,
+        metadata: previous.package?.metadata ?? {},
         provider: (() => {
           try {
             if (context.agentToolProviderFactory) return context.agentToolProviderFactory({ body, root });
