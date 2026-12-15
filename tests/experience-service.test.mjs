@@ -136,6 +136,23 @@ test('Experience claims require evidence from their originating Episode and vers
     });
     assert.equal(revised.currentVersion, 2);
     assert.equal(revised.version.number, 2);
+    const supported = service.setLifecycle({
+      experienceId: experience.id,
+      expectedVersion: 2,
+      status: 'supported',
+      reason: 'Claim 已绑定可追溯的 Run 证据',
+    });
+    assert.equal(supported.status, 'supported');
+    assert.equal(supported.currentVersion, 3);
+    assert.equal(supported.claims[0].evidence[0].sourceRef, runId);
+    const mature = service.setLifecycle({
+      experienceId: experience.id,
+      expectedVersion: 3,
+      status: 'mature',
+      reason: '进入成熟阶段的验证占位，不代表自动晋级',
+    });
+    assert.equal(mature.status, 'mature');
+    assert.equal(mature.currentVersion, 4);
     assert.throws(() => service.reviseExperience({
       experienceId: experience.id,
       expectedVersion: 1,
