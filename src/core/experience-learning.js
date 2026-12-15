@@ -394,12 +394,21 @@ export class ExperienceLearning {
             stage: episodeStageById.get(evidence.episodeId) ?? 'unknown',
           };
         });
-      if (!validRefs.length) {
+      // A verification Claim must be backed by an actual verification record.
+      // Apply execution receipts prove that an edit was applied, not that the
+      // resulting work was independently verified. Drop misclassified Claims
+      // rather than allowing them to block (or falsely satisfy) validation.
+      const claimEvidenceRefs = claim.claimType === 'verification'
+        ? validRefs.filter((item) => isVerificationEvidence(item))
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
           evidenceRefs: rawRefs,
-          reason: 'evidence_not_in_workflow_package',
+          reason: claim.claimType === 'verification'
+            ? 'verification_claim_requires_verification_evidence'
+            : 'evidence_not_in_workflow_package',
         });
         continue;
       }
@@ -448,7 +457,7 @@ export class ExperienceLearning {
         statement: claim.statement.trim(),
         scope,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs.map(({ stage, ...item }) => item),
+        evidenceRefs: claimEvidenceRefs.map(({ stage, ...item }) => item),
       });
     }
 
