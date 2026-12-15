@@ -219,9 +219,19 @@ let activeLan = null;
 let serverProcessInstanceId = null;
 function experienceLearningSchedulerFactory({ root }) {
   return (learningRequest) => {
+    if (learningRequest.resumePendingOnly) {
+      const resumed = resumePendingExperienceLearning({
+        acquireProject: () => projects.acquire(root),
+        releaseProject: (pendingProject) => projects.release(pendingProject),
+        provider: learningRequest.provider,
+        model: learningRequest.model,
+      });
+      return { status: 'resumed', resumedCount: resumed.length };
+    }
     const learningProject = projects.acquire(root);
+    let scheduled;
     try {
-      return scheduleExperienceLearning({
+      scheduled = scheduleExperienceLearning({
         project: learningProject,
         releaseProject: () => projects.release(learningProject),
         ...learningRequest,
@@ -230,6 +240,17 @@ function experienceLearningSchedulerFactory({ root }) {
       projects.release(learningProject);
       throw error;
     }
+    try {
+      resumePendingExperienceLearning({
+        acquireProject: () => projects.acquire(root),
+        releaseProject: (pendingProject) => projects.release(pendingProject),
+        provider: learningRequest.provider,
+        model: learningRequest.model,
+      });
+    } catch {
+      // Pending learning recovery must not affect the completed user workflow.
+    }
+    return scheduled;
   };
 }
 
@@ -1222,6 +1243,7 @@ async function handleAsk(url, req, res, context) {
       projectId: project.projectId,
     });
     messageBus.relayPending();
+    const rootWorkflowService = executionServicesRegistry.get(root, project).rootWorkflowService;
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -1230,6 +1252,7 @@ async function handleAsk(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      rootWorkflowService,
       experienceLearningScheduler: (learningRequest) => {
         const learningProject = projects.acquire(root);
         let scheduled;

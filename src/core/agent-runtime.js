@@ -524,11 +524,22 @@ export class AgentRuntime {
     if (this.rootWorkflowService) {
       if (this.settlementMode === 'automatic' && !this.agentToolRunId && this.workflowId) {
         try {
-          this.rootWorkflowService.settle({
+          const settlement = this.rootWorkflowService.settle({
             workflowId: this.workflowId,
             outcome,
             trigger: 'runtime_terminal',
           });
+          if (settlement.learningReady
+            && typeof this.experienceLearningScheduler === 'function') {
+            this.experienceLearningScheduler({
+              settlementId: settlement.id,
+              workflowId: this.workflowId,
+              agentRunId,
+              task,
+              provider,
+              model,
+            });
+          }
         } catch {
           // Settlement failure is diagnostic state and must not fail delivered work.
         }
