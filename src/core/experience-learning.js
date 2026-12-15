@@ -503,7 +503,8 @@ export class ExperienceLearning {
         : Boolean(candidate.exclusions),
       reusableSignal,
       limitations: [
-        ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),\n        ...(!problem ? ['problem_not_evidence_backed'] : []),
+        ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),
+        ...(!problem ? ['problem_not_evidence_backed'] : []),
         ...(!causal ? ['causal_not_evidence_backed'] : []),
         ...(strategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
         ...(acceptedClaims.length === 0 ? ['no_evidence_backed_claims'] : []),
