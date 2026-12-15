@@ -110,9 +110,11 @@ export class ExperienceService {
     signal = null,
     limit = 20,
     resultLimit = 5,
+    includeUnverified = false,
   } = {}) {
     const candidates = this.searchExperiences(task, {
       limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
+      includeUnverified: includeUnverified === true,
     });
     if (!candidates.length) return this.prepare({ task, stage, budget });
     if (!provider || typeof provider.generate !== 'function') {
@@ -132,8 +134,13 @@ export class ExperienceService {
       const experience = allowed.get(id);
       if (!experience || seen.has(id)) continue;
       seen.add(id);
-      const decision = String(match.decision ?? '');
+      let decision = String(match.decision ?? '');
       if (!['direct', 'adaptable', 'reference', 'warning', 'rejected'].includes(decision)) continue;
+      if (['contested', 'overturned', 'deprecated', 'rejected'].includes(experience.status)) {
+        decision = 'rejected';
+      } else if (experience.status === 'candidate' && ['direct', 'adaptable'].includes(decision)) {
+        decision = 'reference';
+      }
       const score = (value) => Number.isFinite(Number(value))
         ? Math.max(0, Math.min(1, Number(value)))
         : 0;
