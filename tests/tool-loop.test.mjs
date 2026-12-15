@@ -764,3 +764,64 @@ test('approval checkpoint preserves validated experience execution attribution w
     version: 3,
   }]);
 });
+
+
+test('experience execution is not attributed when the actual tool arguments differ', async () => {
+  const recorded = [];
+  const experienceService = {
+    prepare() {
+      return {
+        items: [{ id: 'experience-usage-e3', title: '读取 README', guidance: '读取 README.md 获取当前内容。' }],
+        experienceIds: ['experience-usage-e3'],
+        modelText: '[经验 E1] 读取 README\\n建议：读取 README.md 获取当前内容。',
+      };
+    },
+    recordUsage(event) { recorded.push(event); },
+  };
+  const expAgent = new AgentRuntime({
+    db: project.db,
+    projectId: project.projectId,
+    toolRuntime: runtime,
+    experienceService,
+  });
+  const p = provider([
+    {
+      toolCalls: [
+        {
+          callId: 'mismatch-adopt',
+          name: 'experience.adopt',
+          arguments: {
+            experienceId: 'experience-usage-e3',
+            strategy: '读取 README.md',
+            rationale: '获取当前文件内容。',
+          },
+        },
+        {
+          callId: 'mismatch-attribute',
+          name: 'experience.attribute_execution',
+          arguments: {
+            experienceId: 'experience-usage-e3',
+            strategy: '读取 README.md',
+            toolName: 'file_read',
+            toolArguments: { path: 'README.md' },
+          },
+        },
+        {
+          callId: 'mismatch-real-call',
+          name: 'file.read',
+          arguments: { path: 'src/A.java' },
+        },
+      ],
+    },
+    { text: '读取了其他文件。' },
+  ]);
+  const result = await expAgent.run({
+    question: '读取项目文件。',
+    provider: p,
+    useTools: true,
+    toolBudget: { maxSteps: 3, maxToolCalls: 4 },
+  });
+  assert.equal(result.agentStatus, 'done');
+  assert.equal(recorded.some((event) => event.stage === 'adopted'), true);
+  assert.equal(recorded.some((event) => event.stage === 'executed'), false);
+});
