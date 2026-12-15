@@ -499,6 +499,11 @@ export async function runToolLoop({
         const checkpointMessages = results.length
           ? [...messages, { role: 'tool', results: results.map(clampToolResultForModel) }]
           : [...messages];
+        const experienceExecutionAttributions = pendingExecutionAttributions.get(callSignature(call)) ?? [];
+        const persistedExperienceExecutionAttributions = experienceExecutionAttributions.map((item) => ({
+          ...item,
+          version: experienceItemById.get(item.experienceId)?.version ?? null,
+        }));
         const remainingCalls = turn.toolCalls.slice(index + 1);
         return {
           ...finish('waiting_approval', 'approval_required', '等待宿主授权。'),
@@ -511,6 +516,7 @@ export async function runToolLoop({
             pendingCall,
             pendingCallIndex: index,
             remainingCalls,
+            experienceExecutionAttributions: persistedExperienceExecutionAttributions,
             counters: {
               steps,
               toolCalls: toolCallCount,
