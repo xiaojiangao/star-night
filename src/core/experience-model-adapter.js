@@ -24,6 +24,28 @@ function parseModelJson(text) {
   }
 }
 
+async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
+  const first = await provider.generate({ prompt, model, signal });
+  try {
+    return parseModelJson(first?.text);
+  } catch (error) {
+    if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON'].includes(error?.code)) {
+      throw error;
+    }
+    // One bounded format-only retry. No semantic re-prompting and no fallback
+    // to lexical injection; if the second response is malformed, fail closed.
+    const retry = await provider.generate({
+      prompt: {
+        system: `${prompt.system}\n上一次响应不是合法 JSON。请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
+        user: prompt.user,
+      },
+      model,
+      signal,
+    });
+    return parseModelJson(retry?.text);
+  }
+}
+
 function boundedJson(value, maxChars) {
   const serialized = JSON.stringify(value);
   if (serialized.length <= maxChars) return serialized;
@@ -82,8 +104,11 @@ export function createExperienceModelAdapter({
         },
         evidence,
       }, maxChars);
-      const result = await provider.generate({ prompt: { system, user }, model, signal });
-      return parseModelJson(result?.text);
+      return generateJsonWithSingleFormatRetry(provider, {
+        prompt: { system, user },
+        model,
+        signal,
+      });
     },
 
     async matchExperiences({ task, candidates = [], signal = null } = {}) {
@@ -117,8 +142,11 @@ export function createExperienceModelAdapter({
           claims: Array.isArray(item.claims) ? item.claims : [],
         })),
       }, compareMaxChars);
-      const result = await provider.generate({ prompt: { system, user }, model, signal });
-      const parsed = parseModelJson(result?.text);
+      const parsed = await generateJsonWithSingleFormatRetry(provider, {
+        prompt: { system, user },
+        model,
+        signal,
+      });
       if (!Array.isArray(parsed.matches)) {
         throw new ExperienceModelAdapterError(
           'EXPERIENCE_MODEL_MATCH_INVALID',
