@@ -475,8 +475,10 @@ export async function runToolLoop({
       }
       const attributionKey = callSignature(call);
       const attributions = pendingExecutionAttributions.get(attributionKey) ?? [];
+      // An attribution is valid only for the next real tool call. Clear stale
+      // declarations so a later unrelated call cannot accidentally inherit them.
+      pendingExecutionAttributions.clear();
       if (attributions.length && !result?.duplicate && ['succeeded', 'failed'].includes(result?.status)) {
-        pendingExecutionAttributions.delete(attributionKey);
         for (const attribution of attributions) {
           try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
             decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
@@ -503,7 +505,7 @@ export async function runToolLoop({
         const checkpointMessages = results.length
           ? [...messages, { role: 'tool', results: results.map(clampToolResultForModel) }]
           : [...messages];
-        const experienceExecutionAttributions = pendingExecutionAttributions.get(callSignature(call)) ?? [];
+        const experienceExecutionAttributions = attributions;
         const persistedExperienceExecutionAttributions = experienceExecutionAttributions.map((item) => ({
           ...item,
           version: experienceItemById.get(item.experienceId)?.version ?? null,
