@@ -128,11 +128,16 @@ export function createDocumentHandlers({
       if (!acceptance) {
         throw handlerError('ACCEPTANCE_REQUIRED', 'Apply 需要当前 Review Acceptance。');
       }
-      const requested = [...new Set((args.acceptedOperationIds ?? []).map(String))].sort();
       const accepted = [...acceptance.acceptedOperationIds].sort();
-      if (requested.length !== accepted.length
-        || requested.some((id, index) => id !== accepted[index])) {
-        throw handlerError('ACCEPTANCE_MISMATCH', 'acceptedOperationIds 与当前审阅不一致。');
+      // The host-owned Review Acceptance is the source of truth. The model
+      // should not have to copy opaque operation UUIDs into a second request.
+      // If a caller explicitly supplies IDs, retain strict mismatch rejection.
+      if (args.acceptedOperationIds != null) {
+        const requested = [...new Set(args.acceptedOperationIds.map(String))].sort();
+        if (requested.length !== accepted.length
+          || requested.some((id, index) => id !== accepted[index])) {
+          throw handlerError('ACCEPTANCE_MISMATCH', 'acceptedOperationIds 与当前审阅不一致。');
+        }
       }
       const result = editService.applyWithApproval(args.proposalId, {
         approvalId: grant.approvalId,
