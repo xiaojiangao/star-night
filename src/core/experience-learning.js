@@ -97,6 +97,42 @@ function structuredStrategySteps(strategy) {
   ));
 }
 
+function stableJson(value) {
+  if (value == null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+}
+
+function groundStrategyToolBindings(strategy, snapshot) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
+  const toolCalls = Array.isArray(snapshot?.toolCalls) ? snapshot.toolCalls : [];
+  return {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)
+        || typeof step.tool !== 'string' || !step.tool.trim()
+        || !step.toolArguments || typeof step.toolArguments !== 'object' || Array.isArray(step.toolArguments)) return step;
+      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
+      const matchingEvidence = refs.map(refSource).map((ref) => {
+        if (!ref.startsWith('tool_call:')) return null;
+        const id = ref.slice('tool_call:'.length);
+        return toolCalls.find((call) => String(call.id) === id) ?? null;
+      }).filter(Boolean);
+      const grounded = matchingEvidence.some((call) => {
+        const status = String(call.status ?? '').toLowerCase();
+        const toolMatches = String(call.tool ?? '') === step.tool.trim();
+        const recordedArgs = parseJson(call.argsRedacted, call.argsRedacted ?? null);
+        return toolMatches && ['succeeded', 'failed'].includes(status)
+          && recordedArgs && typeof recordedArgs === 'object' && !Array.isArray(recordedArgs)
+          && stableJson(recordedArgs) === stableJson(step.toolArguments);
+      });
+      if (grounded) return step;
+      const { toolArguments, ...untrustedStep } = step;
+      return untrustedStep;
+    }),
+  };
+}
+
 function isContradiction(evidence) {
   const relation = String(evidence?.relation ?? '').toLowerCase();
   return relation === 'contradicts' || relation === 'contradicted';
@@ -482,7 +518,9 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    const strategy = candidate.strategy ?? null;
+    // A model-proposed tool binding is actionable only when its exact tool name
+    // and complete redacted arguments are corroborated by this Episode's tool_call evidence.
+    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, snapshot);
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
