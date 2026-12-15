@@ -48,6 +48,29 @@ function episodeOutcomeStatus(row, db = null, projectId = null) {
   return outcome === 'cancelled' ? 'blocked' : outcome;
 }
 
+
+function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
+  const allowed = allowedEvidenceRefs instanceof Set
+    ? allowedEvidenceRefs
+    : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
+  return (Array.isArray(snapshot?.toolCalls) ? snapshot.toolCalls : [])
+    .filter((call) => {
+      const id = String(call?.id ?? '').trim();
+      const status = String(call?.status ?? '').toLowerCase();
+      const args = parseJson(call?.argsRedacted, call?.argsRedacted ?? null);
+      return Boolean(id && allowed.has(`tool_call:${id}`)
+        && typeof call?.tool === 'string' && call.tool.trim()
+        && ['succeeded', 'failed'].includes(status)
+        && args && typeof args === 'object' && !Array.isArray(args));
+    })
+    .map((call) => ({
+      id: String(call.id),
+      tool: call.tool.trim(),
+      status: String(call.status).toLowerCase(),
+      argsRedacted: parseJson(call.argsRedacted, call.argsRedacted),
+    }));
+}
+
 function episodeTask(row) {
   const snapshot = parseJson(row.snapshot_json, {}) ?? {};
   return snapshot.run?.question ?? snapshot.task ?? null;
@@ -187,6 +210,7 @@ export class ExperienceLearning {
       task: episodeTask(episodeRow),
       outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      toolCalls: modelVisibleToolCalls(snapshot, allowed),
       evidenceRefs: [...allowed],
     };
 
@@ -358,6 +382,7 @@ export class ExperienceLearning {
     }
 
     const events = [];
+    const workflowToolCalls = [];
     for (const row of episodeRows) {
       const snapshot = parseJson(row.snapshot_json, {}) ?? {};
       const workflow = snapshot.run?.workflow ?? {};
@@ -368,6 +393,8 @@ export class ExperienceLearning {
           stage: workflow.stage ?? 'unknown',
         });
       }
+      workflowToolCalls.push(...modelVisibleToolCalls(snapshot, packageEvidence)
+        .map((call) => ({ ...call, episodeId: row.id })));
     }
     events.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
     const task = workflowPackage.runs?.find((run) => run.question)?.question
@@ -386,6 +413,7 @@ export class ExperienceLearning {
       learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
       stages,
       events,
+      toolCalls: workflowToolCalls,
       evidenceRefs: [...packageEvidence],
     };
 
@@ -520,13 +548,7 @@ export class ExperienceLearning {
     );
     // A model-proposed tool binding is actionable only when its exact tool name
     // and complete redacted arguments are corroborated by packaged Episode tool_call evidence.
-    const workflowToolCalls = episodeRows.flatMap((row) => {
-      const episodeSnapshot = parseJson(row.snapshot_json, {}) ?? {};
-      return (Array.isArray(episodeSnapshot.toolCalls) ? episodeSnapshot.toolCalls : [])
-        .filter((call) => packageEvidence.has(`tool_call:${call.id}`))
-        .map((call) => ({ ...call, episodeId: row.id }));
-    });
-    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, { toolCalls: workflowToolCalls });
+    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, { toolCalls: episodeView.toolCalls });
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
