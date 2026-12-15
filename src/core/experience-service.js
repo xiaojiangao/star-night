@@ -118,7 +118,12 @@ export class ExperienceService {
     });
     if (!candidates.length) return this.prepare({ task, stage, budget });
     if (!provider || typeof provider.generate !== 'function') {
-      return this.prepare({ task, stage, budget });
+      return {
+        ...assembleExperienceContext([], { budget, stage }),
+        matchDecisions: [],
+        rejectedByApplicability: [],
+        skippedReason: 'semantic_matcher_unavailable',
+      };
     }
     const adapter = createExperienceModelAdapter({ provider, model });
     const ranked = await adapter.matchExperiences({
