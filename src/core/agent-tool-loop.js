@@ -71,6 +71,24 @@ function callSignature(call) {
   return `${call.name}\u0000${stableStringify(call.arguments ?? {})}`;
 }
 
+/** Match only explicit, structured strategy-to-tool bindings. Prose similarity is never execution evidence. */
+export function matchExperienceExecutionHints(items, call, exposedNames = null) {
+  const matches = [];
+  for (const item of items ?? []) {
+    for (const hint of item?.executionHints ?? []) {
+      const canonicalName = String(hint?.tool ?? '').trim();
+      const matchedName = canonicalName.replace(/_/g, '.');
+      const toolMatches = call?.name === canonicalName || call?.name === matchedName
+        || canonicalName.replace(/\\./g, '_') === call?.name;
+      if (!toolMatches) continue;
+      if (exposedNames && !exposedNames.has(call.name)) continue;
+      if (!hint.toolArguments || stableStringify(hint.toolArguments) !== stableStringify(call.arguments ?? {})) continue;
+      matches.push({ experienceId: item.id, strategy: `structured-tool:${canonicalName}`, source: 'runtime_inferred' });
+    }
+  }
+  return matches;
+}
+
 export function toolArgsHash(args) {
   return `sha256:${createHash('sha256').update(stableStringify(args ?? {})).digest('hex')}`;
 }
@@ -475,18 +493,37 @@ export async function runToolLoop({
       }
       const attributionKey = callSignature(call);
       const attributions = pendingExecutionAttributions.get(attributionKey) ?? [];
+      // Infer usage only from an exact, structured strategy binding. Natural-language
+      // similarity and mere context presence are deliberately insufficient.
+      if (!result?.duplicate && ['succeeded', 'failed', 'awaiting_approval'].includes(result?.status)) {
+        for (const inferred of matchExperienceExecutionHints([...experienceItemById.values()], call, exposedNames)) {
+          if (!attributions.some((item) => item.experienceId === inferred.experienceId && item.source === inferred.source)) {
+            attributions.push({ ...inferred, declarationCallId: `runtime:${call.callId}` });
+          }
+        }
+      }
       // An attribution is valid only for the next real tool call. Clear stale
       // declarations so a later unrelated call cannot accidentally inherit them.
       pendingExecutionAttributions.clear();
       if (attributions.length && !result?.duplicate && ['succeeded', 'failed'].includes(result?.status)) {
         for (const attribution of attributions) {
-          try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
+          try {
+            if (attribution.source === 'runtime_inferred') onExperienceUsage?.({
+              stage: 'adopted', experienceId: attribution.experienceId,
+              decision: 'runtime_inferred_exact_tool_binding',
+              idempotencySuffix: `inferred-adopt:${toolArgsHash({ toolCallId: result.toolCallId ?? call.callId, strategy: attribution.strategy })}`,
+              detail: { strategy: attribution.strategy, source: attribution.source,
+                tool: call.name, toolCallId: result.toolCallId ?? call.callId,
+                argumentsHash: toolArgsHash(call.arguments), inference: 'exact_structured_tool_and_arguments' },
+            });
+            onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
             decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
             idempotencySuffix: toolArgsHash({ toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId }),
             detail: { strategy: attribution.strategy, tool: call.name,
               toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId,
               status: result.status, argumentsHash: toolArgsHash(call.arguments),
-              executionState: result.execution?.state ?? null } }); } catch {}
+              executionState: result.execution?.state ?? null, source: attribution.source ?? 'model_declared' } });
+          } catch {}
         }
       }
       if (result?.status === 'awaiting_approval') {
