@@ -612,7 +612,7 @@ test('experience usage records an explicitly selected strategy and its matching 
     'retrieved', 'presented', 'adopted', 'executed', 'outcome',
   ]);
   const adopted = recorded.find((event) => event.stage === 'adopted');
-  assert.equal(adopted.decision, 'model_declared_strategy_selection');
+  assert.equal(adopted.decision, 'inline_experience_decision');
   assert.equal(adopted.detail.strategy, '先读取 README.md');
   const executed = recorded.find((event) => event.stage === 'executed');
   assert.equal(executed.decision, 'execution_succeeded');
