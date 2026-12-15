@@ -11,6 +11,7 @@ import {
   ExperienceLearningError,
   createExperienceLearning,
 } from '../src/core/experience-learning.js';
+import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -476,6 +477,48 @@ test('learning rejects malformed adapter output with a typed error', async () =>
   }
 });
 
+
+test('model extraction preserves complete redacted tool arguments within its input budget', async () => {
+  let promptSeen = null;
+  const adapter = createExperienceModelAdapter({
+    maxChars: 1400,
+    provider: {
+      async generate({ prompt }) {
+        promptSeen = prompt;
+        return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
+      },
+    },
+  });
+  await adapter.extractCandidate({
+    episode: {
+      id: 'ep-1',
+      task: 'edit document',
+      outcomeStatus: 'success',
+      toolCalls: [{
+        id: 'call-1',
+        tool: 'document.apply_edit',
+        status: 'succeeded',
+        argsRedacted: { proposalId: 'proposal-1', idempotencyKey: 'key-1' },
+      }],
+      events: Array.from({ length: 30 }, (_, index) => ({
+        type: 'large_event',
+        index,
+        detail: 'x'.repeat(100),
+      })),
+      evidenceRefs: ['tool_call:call-1'],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+  const payload = JSON.parse(promptSeen.user);
+  assert.deepEqual(payload.episode.toolCalls, [{
+    id: 'call-1',
+    tool: 'document.apply_edit',
+    status: 'succeeded',
+    argsRedacted: { proposalId: 'proposal-1', idempotencyKey: 'key-1' },
+  }]);
+  assert.ok(payload.episode.events.length < 30);
+  assert.equal(payload.episode.eventsTruncated, true);
+});
 
 test('single-Episode extraction receives only evidence-backed redacted tool-call arguments', async () => {
   const fixture = makeFixture();
