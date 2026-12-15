@@ -57,17 +57,14 @@ function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
     .filter((call) => {
       const id = String(call?.id ?? '').trim();
       const status = String(call?.status ?? '').toLowerCase();
-      const args = parseJson(call?.argsRedacted, call?.argsRedacted ?? null);
       return Boolean(id && allowed.has(`tool_call:${id}`)
         && typeof call?.tool === 'string' && call.tool.trim()
-        && ['succeeded', 'failed'].includes(status)
-        && args && typeof args === 'object' && !Array.isArray(args));
+        && ['succeeded', 'failed'].includes(status));
     })
     .map((call) => ({
       id: String(call.id),
       tool: call.tool.trim(),
       status: String(call.status).toLowerCase(),
-      argsRedacted: parseJson(call.argsRedacted, call.argsRedacted),
     }));
 }
 
@@ -120,38 +117,20 @@ function structuredStrategySteps(strategy) {
   ));
 }
 
-function stableJson(value) {
-  if (value == null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
-}
+const CAPABILITY_OWNED_STEP_FIELDS = new Set([
+  'toolArguments', 'arguments', 'inputSchema', 'parameterSchema',
+  'argumentSchema', 'argsSchema', 'parameterMapping', 'argumentMapping',
+]);
 
-function groundStrategyToolBindings(strategy, snapshot) {
+function normalizeExperienceStrategy(strategy) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
-  const toolCalls = Array.isArray(snapshot?.toolCalls) ? snapshot.toolCalls : [];
   return {
     ...strategy,
     steps: strategy.steps.map((step) => {
-      if (!step || typeof step !== 'object' || Array.isArray(step)
-        || typeof step.tool !== 'string' || !step.tool.trim()
-        || !step.toolArguments || typeof step.toolArguments !== 'object' || Array.isArray(step.toolArguments)) return step;
-      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
-      const matchingEvidence = refs.map(refSource).map((ref) => {
-        if (!ref.startsWith('tool_call:')) return null;
-        const id = ref.slice('tool_call:'.length);
-        return toolCalls.find((call) => String(call.id) === id) ?? null;
-      }).filter(Boolean);
-      const grounded = matchingEvidence.some((call) => {
-        const status = String(call.status ?? '').toLowerCase();
-        const toolMatches = String(call.tool ?? '') === step.tool.trim();
-        const recordedArgs = parseJson(call.argsRedacted, call.argsRedacted ?? null);
-        return toolMatches && ['succeeded', 'failed'].includes(status)
-          && recordedArgs && typeof recordedArgs === 'object' && !Array.isArray(recordedArgs)
-          && stableJson(recordedArgs) === stableJson(step.toolArguments);
-      });
-      if (grounded) return step;
-      const { toolArguments, ...untrustedStep } = step;
-      return untrustedStep;
+      if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
+      return Object.fromEntries(
+        Object.entries(step).filter(([key]) => !CAPABILITY_OWNED_STEP_FIELDS.has(key)),
+      );
     }),
   };
 }
@@ -279,7 +258,7 @@ export class ExperienceLearning {
       summary: candidate.summary,
       problem: candidate.problem ?? null,
       causal: candidate.causal ?? null,
-      strategy: groundStrategyToolBindings(candidate.strategy ?? null, snapshot),
+      strategy: normalizeExperienceStrategy(candidate.strategy ?? null),
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
@@ -548,7 +527,7 @@ export class ExperienceLearning {
     );
     // A model-proposed tool binding is actionable only when its exact tool name
     // and complete redacted arguments are corroborated by packaged Episode tool_call evidence.
-    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, { toolCalls: episodeView.toolCalls });
+    const strategy = normalizeExperienceStrategy(candidate.strategy ?? null);
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
