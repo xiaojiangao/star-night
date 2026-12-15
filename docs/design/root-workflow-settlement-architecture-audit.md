@@ -1,6 +1,6 @@
 # Root Workflow Settlement：生命周期盘点与最小改造边界
 
-> 状态：Implementation in progress（Phase A：身份、结算模型与显式结算入口）  
+> 状态：Phase A–C implementation complete; integration validation pending  
 > 盘点基线：`fix/runtime-workflow-integrity` @ `4d4244b65d036019ee0a922dfbcf3fd2b1c96db3`  
 > 目标分支：`feat/root-workflow-settlement`  
 > 本文记录代码盘点与当前实施边界；尚未代表完整的 Workflow Learning Package 学习链路已交付。
@@ -220,3 +220,47 @@ Job payload 绑定 Workflow ID、Settlement ID、version、packageHash。重试�
 ---
 
 **验收原则：** 只有当学习 Job 的输入是可追溯、不可变、覆盖整个根工作流的 Learning Package 时，Root Workflow Settlement 才算完成。仅仅延迟现有 `learn({ episodeId })` 调用，不算完成。
+
+
+## 9. 当前实现状态与下一轮测试
+
+### 9.1 已实现
+
+- Schema migration 64：`agent_runs.workflow_id`、`agent_tool_runs.workflow_id`、`root_workflows`、不可变 `workflow_settlements`。
+- `RootWorkflowService`：创建/读取 Workflow、结算版本、证据汇总、Package Hash、幂等结算。
+- `AgentToolService`：新建根 Tool Run 时创建 Workflow；子阶段通过 `originRunId` 继承同一 ID；阶段结束不再触发旧的单 Episode 学习 Job。
+- `AgentRuntime`：将 Workflow ID 写入 Agent Run；Episode 快照保留 Workflow ID；普通自动终态路径可结算，Agent Tool 路径保持显式结算。
+- `POST /api/agent-tools/workflow/settle`：宿主明确结束完整工作流时提交最终 Outcome 和验收要求。
+- 用户验收晚到：如果已有 Settlement，验收接口会触发新结算版本；历史版本保持不变。
+- `ExperienceLearning.learnWorkflow({ settlementId })`：验证 Settlement / Package Hash、Episode Snapshot Hash、Workflow 归属；将所有 Episode 证据合并为模型输入；每条 Claim 的证据仍绑定具体 Episode。
+- Learning Job：幂等键改为 `workflowId + settlementVersion + packageHash`；支持 Settlement Job 恢复；未就绪的 Settlement 不创建 Job。
+- 失败/阻断工作流可以在有失败证据时进入诊断性提炼；`partial_success` 不会被标记为正向经验。
+
+### 9.2 当前自动化验证
+
+最近一次 GitHub Actions（commit `5ba8ebd79633b039d99fed10e7c35488e013e3a6`）：
+
+- Architecture lint：PASS
+- Experience Foundation tests：152 PASS / 0 FAIL / 1 SKIP
+- PR #6：Draft，Base `fix/runtime-workflow-integrity`，Head `feat/root-workflow-settlement`。
+
+### 9.3 仍需真实集成验证的边界
+
+1. 宿主/UI 还需要在完整工作结束时调用 Settlement API；不能在 Apply 完成时调用。
+2. 当前 readiness policy 已支持是否要求用户验收，但还没有完成按 Workflow Type 自动要求技术验证、Save Receipt、特定事务证据的完整策略矩阵。
+3. 晚到验收会重新结算；晚到的其他验证/回执需要宿主再次调用 Settlement API。
+4. 已生成经验被后续推翻时，Settlement 版本与 Experience contested/overturned 的自动影响分析尚未全部串通。
+5. 历史 AgentToolRun / Episode 不会被猜测性回填 Workflow ID；本轮先保证新建工作流的身份链路。
+6. 真实 DeepSeek Apply → Verify → Save 端到端评测尚未执行；CI 使用确定性测试 Provider，不等于真实模型质量验收。
+
+### 9.4 下一轮真实测试步骤
+
+1. 启动新版本服务，执行一个包含 Apply、Verify、Save 的真实文档交付任务。
+2. 检查三个 AgentToolRun、AgentRun 和 Episode 的 `workflowId` 一致；Episode 的阶段资格仍各自保留。
+3. Apply / Verify / Save 各阶段完成后，确认没有提前创建 `experience.learn` Job。
+4. 宿主调用 `POST /api/agent-tools/workflow/settle`，Outcome=success，并按任务要求设置 `requireAcceptance`。
+5. 检查 Settlement Package 覆盖所有阶段 Episode、Snapshot Hash、工具证据、验证/保存/验收证据；Learning Job 只绑定该 Settlement Version 和 Package Hash。
+6. 在用户验收晚到场景中，检查产生新 Settlement 版本、新 Package Hash 和新 Job；重复提交同一事件不得重复创建 Job。
+7. 另测无 Save 的只读任务、失败恢复、partial_success、未验证阻断和跨项目隔离。
+
+**当前可以进入真实 API / DeepSeek 集成测试，但不能把本轮 CI 绿灯解释为整个工作流生命周期已经通过生产验收。**
