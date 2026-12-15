@@ -128,6 +128,7 @@ export class AgentRuntime {
     );
 
     try {
+      const experienceContext = this._retrieveExperienceContext(question, agentRunId);
       if (useTools) {
         if (!this.toolRuntime) {
           throw new Error('AgentRuntime 启用工具循环时需要注入 toolRuntime。');
@@ -148,6 +149,7 @@ export class AgentRuntime {
           model,
           systemRules: combinedRules,
           history,
+          experienceContext,
           role: roleSpec.name,
           maxSteps: toolBudgetValue.maxSteps,
           maxToolCalls: toolBudgetValue.maxToolCalls,
@@ -183,6 +185,7 @@ export class AgentRuntime {
         const used = {
           steps: loop.steps,
           memories: 0,
+          experiences: experienceContext.length,
           toolCalls: loop.toolCalls,
           toolFailures: loop.toolFailures ?? 0,
         };
@@ -300,7 +303,15 @@ export class AgentRuntime {
           agentRunId,
         );
 
-        const episodeCapture = this._captureEpisode(agentRunId);
+        this._recordExperienceOutcomes(experienceContext, agentRunId, {
+          outcome: work.outcome,
+          verificationStatus: work.status,
+        });
+        this._recordExperienceOutcomes(experienceContext, agentRunId, {
+        outcome: result.verification?.status ?? finalStatus,
+        verificationStatus: result.verification?.status ?? null,
+      });
+      const episodeCapture = this._captureEpisode(agentRunId);
         try {
           this.messageBus?.publish?.('agent.run.finished', {
             projectId: this.projectId,
@@ -345,6 +356,7 @@ export class AgentRuntime {
         pendingStore: this.pendingStore,
         sessionId,
         memoryService: this.memoryService,
+        experiences: experienceContext,
         contextManager: this.contextManager,
         messageBus: this.messageBus,
         stream,
@@ -355,6 +367,7 @@ export class AgentRuntime {
       const used = {
         steps: result.stepCount ?? 0,
         memories: result.memories?.length ?? 0,
+        experiences: result.experiences?.length ?? experienceContext.length,
         toolCalls: 0,
       };
       const status = STATUS_MAP[result.verification?.status] || 'failed';
@@ -391,6 +404,55 @@ export class AgentRuntime {
       }
       this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _retrieveExperienceContext(question, agentRunId) {
+    if (!this.experienceService || typeof this.experienceService.searchExperiences !== 'function') {
+      return [];
+    }
+    let matches = [];
+    try {
+      matches = this.experienceService.searchExperiences(question, { limit: 5 });
+    } catch {
+      return [];
+    }
+    for (const experience of matches) {
+      for (const stage of ['retrieved', 'presented']) {
+        try {
+          this.experienceService.recordUsage({
+            experienceId: experience.id,
+            version: experience.currentVersion,
+            agentRunId,
+            stage,
+            decision: stage === 'presented' ? 'included_in_model_context' : 'matched_by_fts',
+            detail: { queryHash: toolArgsHash({ question }) },
+            idempotencyKey: `${agentRunId}:${experience.id}:${stage}`,
+          });
+        } catch {
+          // Usage telemetry must not block the work loop.
+        }
+      }
+    }
+    return matches;
+  }
+
+  _recordExperienceOutcomes(experiences, agentRunId, { outcome, verificationStatus } = {}) {
+    if (!this.experienceService || !Array.isArray(experiences)) return;
+    for (const experience of experiences) {
+      try {
+        this.experienceService.recordUsage({
+          experienceId: experience.id,
+          version: experience.currentVersion,
+          agentRunId,
+          stage: 'outcome',
+          outcome: String(outcome ?? 'unknown'),
+          detail: { verificationStatus: verificationStatus ?? null },
+          idempotencyKey: `${agentRunId}:${experience.id}:outcome`,
+        });
+      } catch {
+        // A usage-recording failure must not rewrite the settled work result.
+      }
     }
   }
 
