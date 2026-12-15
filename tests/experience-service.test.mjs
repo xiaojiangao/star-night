@@ -131,6 +131,22 @@ test('no lexical match returns no experience instead of newest unrelated experie
   }
 });
 
+test('FTS errors return no matches and never fall back to recent experiences', () => {
+  const service = createExperienceService({
+    db: {
+      prepare() {
+        return {
+          all() {
+            throw new Error('simulated FTS failure');
+          },
+        };
+      },
+    },
+    projectId: 'project-1',
+  });
+  assert.deepEqual(service.searchExperiences('some query'), []);
+});
+
 test('experience context respects budget and project scope', () => {
   const fixture = makeFixture();
   try {
