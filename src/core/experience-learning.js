@@ -214,6 +214,11 @@ export class ExperienceLearning {
    * claim-level relations; this class validates Episode ownership, outcome
    * eligibility and immutable evidence provenance before writing a new version.
    * No comparison result can promote an Experience to verified/accepted.
+   *
+   * compareEpisode returns { assessments: [{ claimId, relation, evidenceRefs,
+   * claimType?, statement?, scope?, confidence? }] }. Relations are supports,
+   * contradicts, extends, new_claim or not_relevant. New/extended claims are
+   * additive; changing an existing Claim requires an explicit claimId.
    */
   async reconcileEpisode({ experienceId, episodeId } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
