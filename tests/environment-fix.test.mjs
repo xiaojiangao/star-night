@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,10 +13,14 @@ import {
   validateFixProposal,
 } from '../src/core/environment/fix-proposal.js';
 import {
+  applyCssFix,
   applyPageFix,
   rollbackPageFix,
 } from '../src/core/environment/page-fixer.js';
-import { applyAndVerifyFix } from '../src/core/environment-service.js';
+import {
+  applyAndVerifyFix,
+  resolvePageTarget,
+} from '../src/core/environment-service.js';
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   body { margin:0; font-family:sans-serif; }
@@ -134,7 +138,232 @@ test('页面修复：插入带标记的 style，先备份，撤销后内容完�
     assert.equal(rolled.restored, true);
     assert.equal(readFileSync(file, 'utf8'), original);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+function trySymlink(t, target, link) {
+  try {
+    symlinkSync(target, link, 'file');
+    return true;
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'UNKNOWN'].includes(error.code)) {
+      t.skip(`当前环境不能创建符号链接：${error.code}`);
+      return false;
+    }
+    throw error;
+  }
+}
+
+test('CSS 修复：项目内普通 CSS 允许修改，备份与回滚正常', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-normal-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const cssFile = path.join(root, 'web', 'style.css');
+  const original = '#target {\n  color: red;\n}\n';
+  writeFileSync(cssFile, original);
+  try {
+    const result = applyCssFix({
+      root,
+      cssFile,
+      proposal: { selector: '#target', declarations: { 'z-index': '10000' } },
+    });
+    assert.equal(result.mode, 'merged');
+    assert.equal(readFileSync(result.backupPath, 'utf8'), original);
+    const patched = readFileSync(cssFile, 'utf8');
+    assert.match(patched, /color:\s*red;/);
+    assert.match(patched, /z-index:\s*10000;/);
+    rollbackPageFix({ root, file: cssFile, backupPath: result.backupPath });
+    assert.equal(readFileSync(cssFile, 'utf8'), original);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('CSS 修复：拒绝指向项目外部的 CSS 符号链接', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-link-'));
+  const outsideRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-outside-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const outside = path.join(outsideRoot, 'outside.css');
+  writeFileSync(outside, '#target { color: blue; }\n');
+  const link = path.join(root, 'web', 'link.css');
+  try {
+    if (!trySymlink(t, outside, link)) return;
+    assert.throws(
+      () => applyCssFix({
+        root,
+        cssFile: link,
+        proposal: { selector: '#target', declarations: { 'z-index': '10000' } },
+      }),
+      (error) => error instanceof FixProposalError && error.code === 'OUTSIDE_PROJECT',
+    );
+    assert.equal(readFileSync(outside, 'utf8'), '#target { color: blue; }\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(outsideRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('页面修复：拒绝指向项目外部的 HTML 符号链接', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-html-link-'));
+  const outsideRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-html-outside-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const outside = path.join(outsideRoot, 'page.html');
+  const outsideHtml = PAGE;
+  writeFileSync(outside, outsideHtml);
+  const link = path.join(root, 'web', 'page.html');
+  try {
+    if (!trySymlink(t, outside, link)) return;
+    assert.throws(
+      () => applyPageFix({
+        root,
+        file: link,
+        proposal: {
+          selector: '#target',
+          declarations: { position: 'relative', 'z-index': '10000' },
+        },
+      }),
+      (error) => error instanceof FixProposalError && error.code === 'OUTSIDE_PROJECT',
+    );
+    assert.throws(
+      () => resolvePageTarget(pathToFileURL(link).href, root),
+      (error) => error.code === 'URL_OUTSIDE_PROJECT',
+    );
+    assert.equal(readFileSync(outside, 'utf8'), outsideHtml);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(outsideRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('回滚：拒绝指向项目外部的备份符号链接', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-backup-link-'));
+  const outsideRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-backup-outside-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const page = path.join(root, 'web', 'page.html');
+  writeFileSync(page, PAGE);
+  const outside = path.join(outsideRoot, 'page.html');
+  writeFileSync(outside, 'OUTSIDE');
+  const backupDir = path.join(root, '.startnight', 'environment', 'backups', 'fake');
+  mkdirSync(backupDir, { recursive: true });
+  const backupLink = path.join(backupDir, 'page.html');
+  try {
+    if (!trySymlink(t, outside, backupLink)) return;
+    assert.throws(
+      () => rollbackPageFix({ root, file: page, backupPath: backupLink }),
+      (error) => error instanceof FixProposalError && error.code === 'BAD_BACKUP',
+    );
+    assert.equal(readFileSync(page, 'utf8'), PAGE);
+    assert.equal(readFileSync(outside, 'utf8'), 'OUTSIDE');
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(outsideRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('CSS 修复：单行与压缩 CSS 合并声明并保留其他规则', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-min-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const cssFile = path.join(root, 'web', 'style.css');
+  const original = '#menu{position:fixed;z-index:999}#target{margin:0;padding:1px;padding:2px !important}#other{color:green}';
+  writeFileSync(cssFile, original);
+  try {
+    const result = applyCssFix({
+      root,
+      cssFile,
+      proposal: {
+        selector: '#target',
+        declarations: { 'z-index': '10000', padding: '8px' },
+      },
+    });
+    assert.equal(result.mode, 'merged');
+    const patched = readFileSync(cssFile, 'utf8');
+    assert.ok(patched.includes('#menu{position:fixed;z-index:999}'));
+    assert.ok(patched.includes('#other{color:green}'));
+    assert.match(patched, /#target\{[^}]*margin:0/);
+    assert.match(patched, /#target\{[^}]*z-index:\s*10000/);
+    assert.doesNotMatch(patched, /padding:\s*1px/);
+    assert.doesNotMatch(patched, /padding:\s*2px/);
+    assert.match(patched, /padding:\s*8px/);
+    assert.match(patched, /padding:\s*8px\s*!important/);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('CSS 修复：多行 CSS 保留 !important 与已有声明', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-multi-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const cssFile = path.join(root, 'web', 'style.css');
+  writeFileSync(cssFile, [
+    '#target {',
+    '  position: static;',
+    '  z-index: 1 !important;',
+    '  color: red;',
+    '  z-index: 2;',
+    '}',
+    '',
+  ].join('\n'));
+  try {
+    applyCssFix({
+      root,
+      cssFile,
+      proposal: {
+        selector: '#target',
+        declarations: { position: 'relative', 'z-index': '10000' },
+      },
+    });
+    const patched = readFileSync(cssFile, 'utf8');
+    assert.match(patched, /position:\s*relative;/);
+    assert.match(patched, /z-index:\s*10000\s*!important;/);
+    assert.match(patched, /z-index:\s*10000;/);
+    assert.match(patched, /color:\s*red;/);
+    assert.doesNotMatch(patched, /z-index:\s*1\b/);
+    assert.doesNotMatch(patched, /z-index:\s*2\b/);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('CSS 修复：不破坏注释、字符串和其他声明', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-comments-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const cssFile = path.join(root, 'web', 'style.css');
+  const original = '/* keep } ; */ #target { content: "a;b}"; color: red; }';
+  writeFileSync(cssFile, original);
+  try {
+    applyCssFix({
+      root,
+      cssFile,
+      proposal: { selector: '#target', declarations: { 'z-index': '10000' } },
+    });
+    const patched = readFileSync(cssFile, 'utf8');
+    assert.ok(patched.includes('/* keep } ; */'));
+    assert.ok(patched.includes('content: "a;b}"'));
+    assert.match(patched, /color:\s*red;/);
+    assert.match(patched, /z-index:\s*10000/);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('CSS 修复：无法安全解析的 CSS 拒绝写入', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-bad-'));
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  const cssFile = path.join(root, 'web', 'style.css');
+  const original = '#target { color: red;';
+  writeFileSync(cssFile, original);
+  try {
+    assert.throws(
+      () => applyCssFix({
+        root,
+        cssFile,
+        proposal: { selector: '#target', declarations: { 'z-index': '10000' } },
+      }),
+      (error) => error instanceof FixProposalError && error.code === 'CSS_PARSE_FAILED',
+    );
+    assert.equal(readFileSync(cssFile, 'utf8'), original);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -165,7 +394,7 @@ test(
       rollbackPageFix({ root, file, backupPath: result.backupPath });
       assert.equal(readFileSync(file, 'utf8'), original);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );
@@ -220,7 +449,7 @@ test(
       assert.equal(readFileSync(cssFile, 'utf8'), cssOriginal);
       assert.equal(readFileSync(pageFile, 'utf8'), pageOriginal);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );
@@ -274,7 +503,7 @@ test(
       assert.equal(readFileSync(file, 'utf8'), original);
     } finally {
       await close(server);
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );

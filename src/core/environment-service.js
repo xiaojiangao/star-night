@@ -7,7 +7,7 @@
 //
 // 事实来源是 DOM/几何，不是视觉模型；截图只作为证据的话后续再加。
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -20,7 +20,7 @@ import {
   elementFactsExpression,
   rollbackPageFix,
 } from './environment/page-fixer.js';
-import { validateFixProposal } from './environment/fix-proposal.js';
+import { FixProposalError, validateFixProposal } from './environment/fix-proposal.js';
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,7 +69,19 @@ export function resolvePageTarget(url, root) {
     if (!existsSync(absolute) || !statSync(absolute).isFile()) {
       throw new EnvironmentError('URL_NOT_FOUND', '页面文件不存在。');
     }
-    return { url: pathToFileURL(absolute).href, kind: 'file', file: absolute };
+    let real;
+    try {
+      const rootReal = realpathSync(projectRoot);
+      real = realpathSync(absolute);
+      const realRel = path.relative(rootReal, real);
+      if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+        throw new EnvironmentError('URL_OUTSIDE_PROJECT', '只能观察当前项目目录内的本地页面。');
+      }
+    } catch (error) {
+      if (error instanceof EnvironmentError) throw error;
+      throw new EnvironmentError('URL_NOT_FOUND', '页面文件不存在。');
+    }
+    return { url: pathToFileURL(real).href, kind: 'file', file: real };
   }
 
   if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -211,6 +223,7 @@ export async function pickElement({ root, url, timeoutMs = 120000 } = {}) {
 function projectCssTarget(root, before) {
   const rules = before && before.matchedStyles && before.matchedStyles.rules;
   if (!Array.isArray(rules)) return null;
+  const projectRoot = path.resolve(root);
   for (const rule of rules) {
     if (!rule || !rule.sourceURL || !/^file:/i.test(rule.sourceURL)) continue;
     let file;
@@ -220,10 +233,29 @@ function projectCssTarget(root, before) {
       continue;
     }
     if (!/\.css$/i.test(file)) continue;
-    const rel = path.relative(path.resolve(root), path.resolve(file));
-    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    if (!existsSync(file)) continue;
-    return file;
+    const resolved = path.resolve(file);
+    const rel = path.relative(projectRoot, resolved);
+    const lexicalInside = !rel.startsWith('..') && !path.isAbsolute(rel);
+    if (!existsSync(resolved)) continue;
+    let real;
+    try {
+      real = realpathSync(resolved);
+    } catch {
+      continue;
+    }
+    const rootReal = realpathSync(projectRoot);
+    const realRel = path.relative(rootReal, real);
+    const realInside = !realRel.startsWith('..') && !path.isAbsolute(realRel);
+    if (lexicalInside && !realInside) {
+      throw new FixProposalError(
+        'OUTSIDE_PROJECT',
+        'CSS 源文件通过符号链接指向项目目录外部，拒绝修改。',
+      );
+    }
+    if (!realInside) continue;
+    if (!/\.css$/i.test(real)) continue;
+    if (!statSync(real).isFile()) continue;
+    return real;
   }
   return null;
 }

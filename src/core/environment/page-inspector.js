@@ -576,9 +576,24 @@ export class PageInspector {
       this.proc.kill('SIGTERM');
       await delay(200);
       try { this.proc.kill('SIGKILL'); } catch (_) { /* 已退出 */ }
+      if (typeof this.proc.once === 'function') {
+        await Promise.race([
+          new Promise((resolve) => this.proc.once('exit', resolve)),
+          delay(1000),
+        ]);
+      }
     }
     if (this.profileDir) {
-      rmSync(this.profileDir, { recursive: true, force: true });
+      try {
+        rmSync(this.profileDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 50,
+          retryDelay: 100,
+        });
+      } catch (error) {
+        if (!['EBUSY', 'ENOTEMPTY', 'EPERM'].includes(error?.code)) throw error;
+      }
     }
   }
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { AuditLog } from './audit-log.js';
 import { MessageBus } from './message-bus.js';
 import { combineOutcome, verifyTechnicalWork } from './work-verification.js';
 
@@ -53,6 +54,15 @@ export class AgentRunAcceptanceService {
     this.idFactory = idFactory;
     this.messageBus = messageBus ?? new MessageBus({ db, projectId });
     this.waitService = waitService;
+    this.audit = new AuditLog({ db, projectId });
+  }
+
+  _audit(action, payload) {
+    try {
+      this.audit.append(action, payload);
+    } catch {
+      // Audit failure must not mask the original business result/error.
+    }
   }
 
   record({
@@ -132,47 +142,93 @@ export class AgentRunAcceptanceService {
       'SELECT * FROM agent_run_acceptances WHERE id = ? AND project_id = ?',
     ).get(id, this.projectId);
     const savedAcceptance = view(savedRow);
-    let technical = null;
-    let outcome = null;
+    const loopStatus = run.status === 'done'
+      ? 'succeeded'
+      : run.status === 'partial' ? 'partial'
+        : run.status === 'canceled' ? 'cancelled' : 'failed';
+
+    let technical;
+    let computedTechnical = false;
     try {
       if (run.technical_verification) {
         technical = JSON.parse(run.technical_verification);
       } else {
-        const loopStatus = run.status === 'done'
-          ? 'succeeded'
-          : run.status === 'partial' ? 'partial'
-            : run.status === 'canceled' ? 'cancelled' : 'failed';
         technical = verifyTechnicalWork({
           db: this.db,
           projectId: this.projectId,
           agentRunId,
           loopStatus,
           toolResults: [],
+          now: this.now,
         });
-        this.waitService?.setTechnicalVerification?.({
+        computedTechnical = true;
+      }
+    } catch (error) {
+      this._audit('work.acceptance.verification_failed', {
+        agentRunId,
+        acceptanceId: id,
+        message: error?.message ?? String(error),
+      });
+      const failure = new AgentRunAcceptanceError(
+        'ACCEPTANCE_VERIFICATION_FAILED',
+        `技术验证计算失败：${error?.message ?? error}`,
+      );
+      failure.acceptance = savedAcceptance;
+      failure.cause = error;
+      throw failure;
+    }
+
+    const outcome = combineOutcome({
+      loopStatus,
+      technical,
+      acceptance: savedAcceptance,
+    });
+    const projection = {
+      technical,
+      acceptance: savedAcceptance,
+      outcome,
+      status: technical.status,
+      checks: technical.checks,
+      evidenceRefs: technical.evidenceRefs,
+      verifiedAt: technical.verifiedAt,
+    };
+
+    try {
+      if (!this.waitService) {
+        throw new Error('缺少 waitService，无法持久化验收结果。');
+      }
+      if (computedTechnical) {
+        this.waitService.setTechnicalVerification({
           runId: agentRunId,
           technical,
         });
       }
-      const loopStatus = run.status === 'done'
-        ? 'succeeded'
-        : run.status === 'partial' ? 'partial'
-          : run.status === 'canceled' ? 'cancelled' : 'failed';
-      outcome = combineOutcome({ loopStatus, technical, acceptance: savedAcceptance });
-      const projection = {
-        technical,
-        acceptance: savedAcceptance,
-        outcome,
-        status: technical.status,
-        checks: technical.checks,
-        evidenceRefs: technical.evidenceRefs,
-        verifiedAt: technical.verifiedAt,
-      };
-      this.waitService?.updateOutcome?.({
+      this.waitService.updateOutcome({
         runId: agentRunId,
         outcome,
         verification: projection,
       });
+    } catch (error) {
+      this._audit('work.acceptance.persistence_failed', {
+        agentRunId,
+        acceptanceId: id,
+        message: error?.message ?? String(error),
+      });
+      const failure = new AgentRunAcceptanceError(
+        'ACCEPTANCE_PERSISTENCE_FAILED',
+        `验收结果持久化失败：${error?.message ?? error}`,
+      );
+      failure.acceptance = savedAcceptance;
+      failure.technical = technical;
+      failure.outcome = outcome;
+      failure.verification = projection;
+      failure.cause = error;
+      throw failure;
+    }
+
+    let eventPublished = true;
+    let eventError = null;
+    try {
       this.messageBus.publish('work.accepted', {
         projectId: this.projectId,
         agentRunId,
@@ -180,27 +236,24 @@ export class AgentRunAcceptanceService {
         decision,
         outcome,
       });
-      return {
-        ...savedAcceptance,
-        outcome,
-        technical,
-        verification: projection,
-      };
-    } catch {
-      // The acceptance row stands even if outcome recomputation fails.
-      try {
-        this.messageBus.publish('work.accepted', {
-          projectId: this.projectId,
-          agentRunId,
-          acceptanceId: id,
-          decision,
-          outcome: null,
-        });
-      } catch {
-        // Acceptance is durable even if the event bus is unavailable.
-      }
-      return savedAcceptance;
+    } catch (error) {
+      eventPublished = false;
+      eventError = error?.message ?? String(error);
+      this._audit('work.acceptance.event_failed', {
+        agentRunId,
+        acceptanceId: id,
+        message: eventError,
+      });
     }
+
+    return {
+      ...savedAcceptance,
+      outcome,
+      technical,
+      verification: projection,
+      eventPublished,
+      ...(eventError ? { eventError } : {}),
+    };
   }
 
   latest(agentRunId) {

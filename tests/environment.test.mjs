@@ -54,7 +54,7 @@ test('U1 环境感知：只允许项目内文件与本机页面', () => {
     assertCode(() => resolvePageTarget('', root), 'URL_REQUIRED');
     assertCode(() => resolvePageTarget('not a url', root), 'URL_INVALID');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -78,7 +78,7 @@ test(
       assert.match(result.source, /DOM/);
       assert.ok(result.durationMs >= 0);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );
@@ -119,7 +119,7 @@ test(
       assert.equal(typeof picked.outerHTML, 'string');
     } finally {
       await inspector.close();
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );
@@ -149,7 +149,7 @@ test(
       assert.equal(missing.found, false);
     } finally {
       await inspector.close();
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   },
 );
@@ -162,6 +162,6 @@ test('U1 元素指认：外部地址在启动浏览器前就被拒绝', async ()
       (err) => err instanceof EnvironmentError && err.code === 'URL_NOT_LOCAL',
     );
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

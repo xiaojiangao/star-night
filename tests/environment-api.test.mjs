@@ -95,6 +95,6 @@ test('U1 环境 API：能力、地址限制与真实观察', async (t) => {
     assert.match(observed.data.url, /^file:/);
   } finally {
     await close(server);
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

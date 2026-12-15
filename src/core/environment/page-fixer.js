@@ -12,6 +12,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -26,22 +27,70 @@ function within(root, absolute) {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+function isWithinReal(rootReal, targetReal) {
+  const rel = path.relative(rootReal, targetReal);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
 function assertProjectFile(root, file, pattern, message) {
+  const rootPath = path.resolve(root);
   const absolute = path.resolve(file);
-  if (!within(root, absolute)) {
+  if (!within(rootPath, absolute)) {
     throw new FixProposalError('OUTSIDE_PROJECT', '只能修改当前项目目录内的文件。');
   }
-  if (!pattern.test(absolute)) {
-    throw new FixProposalError('BAD_FILE_TYPE', message);
-  }
-  if (!existsSync(absolute) || !statSync(absolute).isFile()) {
+  if (!existsSync(absolute)) {
     throw new FixProposalError('FILE_NOT_FOUND', '文件不存在。');
   }
-  return absolute;
+  let rootReal;
+  let real;
+  try {
+    rootReal = realpathSync(rootPath);
+    real = realpathSync(absolute);
+  } catch {
+    throw new FixProposalError('FILE_NOT_FOUND', '文件不存在。');
+  }
+  if (!isWithinReal(rootReal, real)) {
+    throw new FixProposalError('OUTSIDE_PROJECT', '只能修改当前项目目录内的文件。');
+  }
+  if (!pattern.test(real)) {
+    throw new FixProposalError('BAD_FILE_TYPE', message);
+  }
+  if (!statSync(real).isFile()) {
+    throw new FixProposalError('FILE_NOT_FOUND', '文件不存在。');
+  }
+  return real;
+}
+
+function assertStableRealFile(realFile, root) {
+  if (!existsSync(realFile)) {
+    throw new FixProposalError('FILE_NOT_FOUND', '文件不存在。');
+  }
+  const real = realpathSync(realFile);
+  if (real !== realFile) {
+    throw new FixProposalError('OUTSIDE_PROJECT', '文件真实路径发生变化，拒绝写入。');
+  }
+  const rootReal = realpathSync(path.resolve(root));
+  if (!isWithinReal(rootReal, real)) {
+    throw new FixProposalError('OUTSIDE_PROJECT', '只能修改当前项目目录内的文件。');
+  }
+  if (!statSync(real).isFile()) {
+    throw new FixProposalError('FILE_NOT_FOUND', '文件不存在。');
+  }
+  return real;
 }
 
 function assertPageFile(root, file) {
   return assertProjectFile(root, file, /\.html?$/i, '当前只支持直接修改 .html / .htm 页面。');
+}
+
+function assertBackupDir(root, dir) {
+  mkdirSync(dir, { recursive: true });
+  const rootReal = realpathSync(path.resolve(root));
+  const dirReal = realpathSync(dir);
+  if (!isWithinReal(rootReal, dirReal)) {
+    throw new FixProposalError('BAD_BACKUP', '备份目录不在当前项目目录内。');
+  }
+  return dirReal;
 }
 
 function backupDir(root, markerId) {
@@ -81,10 +130,11 @@ export function applyPageFix({ root, file, proposal }) {
   const patched = `${html.slice(0, insertAt)}${styleTag}\n${html.slice(insertAt)}`;
 
   const dir = backupDir(root, markerId);
-  mkdirSync(dir, { recursive: true });
-  const backupPath = path.join(dir, path.basename(absolute));
+  const realDir = assertBackupDir(root, dir);
+  const backupPath = path.join(realDir, path.basename(absolute));
   copyFileSync(absolute, backupPath);
 
+  assertStableRealFile(absolute, root);
   writeFileSync(absolute, patched, 'utf8');
   return {
     file: absolute,
@@ -95,14 +145,292 @@ export function applyPageFix({ root, file, proposal }) {
   };
 }
 
-function escapeRegExp(text) {
-  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function renderDeclarations(declarations) {
   return Object.entries(declarations)
     .map(([property, value]) => `  ${property}: ${value};`)
     .join('\n');
+}
+
+function cssParseError(message) {
+  return new FixProposalError('CSS_PARSE_FAILED', message);
+}
+
+function skipCssComment(css, index, end) {
+  const close = css.indexOf('*/', index + 2);
+  if (close < 0 || close + 2 > end) throw cssParseError('CSS 注释未闭合，拒绝修改。');
+  return close + 2;
+}
+
+function skipCssString(css, index, end) {
+  const quote = css[index];
+  let i = index + 1;
+  while (i < end) {
+    if (css[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (css[i] === quote) return i + 1;
+    i += 1;
+  }
+  throw cssParseError('CSS 字符串未闭合，拒绝修改。');
+}
+
+function findCssBlockEnd(css, open, end) {
+  let depth = 0;
+  let i = open;
+  while (i < end) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      i = skipCssComment(css, i, end);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(css, i, end);
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+    i += 1;
+  }
+  throw cssParseError('CSS 大括号不匹配，拒绝修改。');
+}
+
+function stripCssComments(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '*') {
+      i = skipCssComment(text, i, text.length);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const next = skipCssString(text, i, text.length);
+      out += text.slice(i, next);
+      i = next;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function scanCssRules(css) {
+  const rules = [];
+  function parseRange(start, end, nested) {
+    let i = start;
+    let preludeStart = start;
+    while (i < end) {
+      const ch = css[i];
+      if (ch === '/' && css[i + 1] === '*') {
+        i = skipCssComment(css, i, end);
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        i = skipCssString(css, i, end);
+        continue;
+      }
+      if (ch === '{') {
+        const close = findCssBlockEnd(css, i, end);
+        const prelude = stripCssComments(css.slice(preludeStart, i)).trim();
+        if (prelude.startsWith('@')) {
+          parseRange(i + 1, close, true);
+        } else if (prelude) {
+          rules.push({
+            selectorText: prelude,
+            preludeStart,
+            bodyStart: i + 1,
+            bodyEnd: close,
+            ruleEnd: close + 1,
+          });
+        }
+        i = close + 1;
+        preludeStart = i;
+        continue;
+      }
+      if (ch === '}') {
+        if (!nested) throw cssParseError('CSS 大括号不匹配，拒绝修改。');
+        return;
+      }
+      if (ch === ';') {
+        i += 1;
+        preludeStart = i;
+        continue;
+      }
+      i += 1;
+    }
+  }
+  parseRange(0, css.length, false);
+  return rules;
+}
+
+function splitTopLevelCommas(text) {
+  const parts = [];
+  let start = 0;
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '*') {
+      i = skipCssComment(text, i, text.length);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(text, i, text.length);
+      continue;
+    }
+    if (ch === '(' || ch === '[') depth += 1;
+    else if ((ch === ')' || ch === ']') && depth > 0) depth -= 1;
+    else if (ch === ',' && depth === 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+function normalizeSelector(selector) {
+  return stripCssComments(selector).replace(/\s+/g, ' ').trim();
+}
+
+function ruleMatchesSelector(rule, normalizedTarget) {
+  return splitTopLevelCommas(rule.selectorText)
+    .some((part) => normalizeSelector(part) === normalizedTarget);
+}
+
+function findTopLevelColon(text) {
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '*') {
+      i = skipCssComment(text, i, text.length);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(text, i, text.length);
+      continue;
+    }
+    if (ch === '(' || ch === '[') depth += 1;
+    else if ((ch === ')' || ch === ']') && depth > 0) depth -= 1;
+    else if (ch === ':' && depth === 0) return i;
+    i += 1;
+  }
+  return -1;
+}
+
+function leadingCssTriviaLength(text) {
+  let i = 0;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) {
+      i += 1;
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '*') {
+      i = skipCssComment(text, i, text.length);
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function parseBodySegments(css, bodyStart, bodyEnd) {
+  const segments = [];
+  let segmentStart = bodyStart;
+  const push = (end) => {
+    const raw = css.slice(segmentStart, end);
+    const triviaLen = leadingCssTriviaLength(raw);
+    const body = raw.slice(triviaLen);
+    const colon = findTopLevelColon(body);
+    if (colon < 0) return;
+    const property = body.slice(0, colon).trim();
+    if (!/^(?:--)?[a-zA-Z_][\w-]*$/.test(property)) return;
+    const valueRaw = body.slice(colon + 1);
+    const trimmedValue = valueRaw.replace(/\s+$/, '');
+    const trailing = valueRaw.slice(trimmedValue.length);
+    const important = /!\s*important\s*$/i.test(trimmedValue);
+    const value = trimmedValue
+      .replace(/!\s*important\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    segments.push({
+      start: segmentStart,
+      end,
+      trivia: raw.slice(0, triviaLen),
+      trailing,
+      property: property.toLowerCase(),
+      important,
+      value,
+    });
+  };
+  let i = bodyStart;
+  while (i < bodyEnd) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      i = skipCssComment(css, i, bodyEnd);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(css, i, bodyEnd);
+      continue;
+    }
+    if (ch === '(') {
+      let depth = 1;
+      i += 1;
+      while (i < bodyEnd && depth > 0) {
+        const next = css[i];
+        if (next === '/' && css[i + 1] === '*') {
+          i = skipCssComment(css, i, bodyEnd);
+          continue;
+        }
+        if (next === '"' || next === "'") {
+          i = skipCssString(css, i, bodyEnd);
+          continue;
+        }
+        if (next === '(') depth += 1;
+        else if (next === ')') depth -= 1;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === ';') {
+      push(i);
+      i += 1;
+      segmentStart = i;
+      continue;
+    }
+    i += 1;
+  }
+  if (segmentStart < bodyEnd) push(bodyEnd);
+  return segments;
+}
+
+function verifyPatchedCss(css, normalizedTarget, declarations) {
+  const rules = scanCssRules(css).filter((rule) => ruleMatchesSelector(rule, normalizedTarget));
+  if (!rules.length) {
+    throw new FixProposalError('CSS_EDIT_FAILED', '修改后找不到目标选择器，拒绝写入。');
+  }
+  const found = new Set();
+  for (const rule of rules) {
+    for (const segment of parseBodySegments(css, rule.bodyStart, rule.bodyEnd)) {
+      if (!Object.prototype.hasOwnProperty.call(declarations, segment.property)) continue;
+      const expected = String(declarations[segment.property]).replace(/\s+/g, ' ').trim().toLowerCase();
+      if (segment.value === expected) found.add(segment.property);
+    }
+  }
+  for (const property of Object.keys(declarations)) {
+    if (!found.has(property)) {
+      throw new FixProposalError('CSS_EDIT_FAILED', `CSS 修改后无法确认属性 ${property}，拒绝写入。`);
+    }
+  }
 }
 
 /**
@@ -115,45 +443,57 @@ export function applyCssFix({ root, cssFile, proposal }) {
   const css = readFileSync(absolute, 'utf8');
   const markerId = `sn-fix-${randomUUID().slice(0, 8)}`;
   const declarations = normalized.declarations;
+  const normalizedTarget = normalizeSelector(normalized.selector);
 
-  const ruleRe = new RegExp(
-    `(^|\\n[ \\t]*)(${escapeRegExp(normalized.selector)})\\s*\\{([\\s\\S]*?)\\}`,
-    'm',
-  );
-  const match = ruleRe.exec(css);
+  const rules = scanCssRules(css);
+  const matching = rules.filter((rule) => ruleMatchesSelector(rule, normalizedTarget));
+  const patches = [];
+  const replacedProps = new Set();
+  for (const rule of matching) {
+    for (const segment of parseBodySegments(css, rule.bodyStart, rule.bodyEnd)) {
+      if (!Object.prototype.hasOwnProperty.call(declarations, segment.property)) continue;
+      replacedProps.add(segment.property);
+      const text = `${segment.trivia}${segment.property}: ${declarations[segment.property]}`
+        + `${segment.important ? ' !important' : ''}${segment.trailing}`;
+      patches.push({ start: segment.start, end: segment.end, text });
+    }
+  }
+  const missing = Object.keys(declarations).filter((property) => !replacedProps.has(property));
   let patched;
   let mode;
   let inserted;
-  if (match) {
-    const body = match[3];
-    const lines = body.split('\n').filter((line) => line.trim() !== '');
-    const replaced = new Set();
-    const merged = lines.map((line) => {
-      const prop = line.match(/^\s*([a-zA-Z-]+)\s*:/);
-      if (prop && Object.prototype.hasOwnProperty.call(declarations, prop[1].toLowerCase())) {
-        const key = prop[1].toLowerCase();
-        replaced.add(key);
-        return `  ${key}: ${declarations[key]};`;
-      }
-      return line;
-    });
-    for (const [key, value] of Object.entries(declarations)) {
-      if (!replaced.has(key)) merged.push(`  ${key}: ${value};`);
-    }
-    const block = `${match[1]}${normalized.selector} {\n${merged.join('\n')}\n}`;
-    patched = css.slice(0, match.index) + block + css.slice(match.index + match[0].length);
-    mode = 'merged';
-    inserted = block;
-  } else {
+  if (!matching.length) {
     inserted = `/* SN-FIX:${markerId} */\n${normalized.selector} {\n${renderDeclarations(declarations)}\n}`;
     patched = `${css.replace(/\s*$/, '')}\n\n${inserted}\n`;
     mode = 'appended';
+  } else {
+    if (missing.length) {
+      const rule = matching[matching.length - 1];
+      const body = css.slice(rule.bodyStart, rule.bodyEnd);
+      const multiline = body.includes('\n');
+      const trimmedBody = body.replace(/\s+$/, '');
+      const needsSeparator = trimmedBody.length > 0 && !trimmedBody.endsWith(';');
+      const insertion = `${needsSeparator ? ';' : ''}${missing.map((property) => (
+        `${multiline ? '\n  ' : ' '}${property}: ${declarations[property]};`
+      )).join('')}`;
+      patches.push({ start: rule.bodyEnd, end: rule.bodyEnd, text: insertion });
+    }
+    patches.sort((left, right) => right.start - left.start);
+    patched = css;
+    for (const patch of patches) {
+      patched = patched.slice(0, patch.start) + patch.text + patched.slice(patch.end);
+    }
+    mode = 'merged';
+    inserted = renderDeclarations(declarations);
   }
 
+  verifyPatchedCss(patched, normalizedTarget, declarations);
+
   const dir = backupDir(root, markerId);
-  mkdirSync(dir, { recursive: true });
-  const backupPath = path.join(dir, path.basename(absolute));
+  const realDir = assertBackupDir(root, dir);
+  const backupPath = path.join(realDir, path.basename(absolute));
   copyFileSync(absolute, backupPath);
+  assertStableRealFile(absolute, root);
   writeFileSync(absolute, patched, 'utf8');
 
   return {
@@ -169,16 +509,28 @@ export function applyCssFix({ root, cssFile, proposal }) {
 /** 用备份还原页面或 CSS 文件。 */
 export function rollbackPageFix({ root, file, backupPath }) {
   const absolute = assertProjectFile(root, file, /\.(html?|css)$/i, '只支持还原 .html/.htm/.css 文件。');
-  const backup = path.resolve(backupPath || '');
+  const backupInput = path.resolve(backupPath || '');
   const backupRoot = path.join(path.resolve(root), ...BACKUP_ROOT);
-  if (!within(backupRoot, backup)) {
-    throw new FixProposalError('BAD_BACKUP', '备份路径不在本项目的备份目录内。');
-  }
-  if (!existsSync(backup)) {
+  if (!backupPath || !existsSync(backupInput)) {
     throw new FixProposalError('BACKUP_NOT_FOUND', '备份文件不存在。');
   }
-  copyFileSync(backup, absolute);
-  return { restored: true, file: absolute, backupPath: backup };
+  if (!existsSync(backupRoot)) {
+    throw new FixProposalError('BAD_BACKUP', '备份路径不在本项目的备份目录内。');
+  }
+  const backupRootReal = realpathSync(backupRoot);
+  const backupReal = realpathSync(backupInput);
+  if (!isWithinReal(backupRootReal, backupReal)) {
+    throw new FixProposalError('BAD_BACKUP', '备份路径不在本项目的备份目录内。');
+  }
+  if (!statSync(backupReal).isFile()) {
+    throw new FixProposalError('BACKUP_NOT_FOUND', '备份文件不存在。');
+  }
+  if (path.basename(backupReal) !== path.basename(absolute)) {
+    throw new FixProposalError('BAD_BACKUP', '备份文件与目标文件不一致。');
+  }
+  assertStableRealFile(absolute, root);
+  copyFileSync(backupReal, absolute);
+  return { restored: true, file: absolute, backupPath: backupReal };
 }
 
 /** 在页面里查同一个 selector 的当前事实；找不到返回 {found:false}。 */

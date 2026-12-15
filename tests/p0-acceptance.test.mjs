@@ -315,6 +315,111 @@ test('recording a later acceptance never overwrites technical_verification', () 
   }
 });
 
+test('MessageBus failure does not change a persisted acceptance result', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    fixture.service.messageBus = {
+      publish() {
+        throw new Error('bus down');
+      },
+    };
+    const accepted = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'success');
+    assert.equal(accepted.technical.status, 'verified');
+    assert.equal(accepted.verification.technical.status, 'verified');
+    assert.equal(accepted.eventPublished, false);
+    const row = fixture.db.prepare(
+      'SELECT outcome, technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.outcome, 'success');
+    assert.equal(JSON.parse(row.technical_verification).status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('database persistence failure is exposed and never returned as success', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const service = createAgentRunAcceptanceService({
+      db: fixture.db,
+      projectId: fixture.project.projectId,
+      waitService: {
+        setTechnicalVerification() {},
+        updateOutcome() {
+          throw new Error('database write failed');
+        },
+      },
+    });
+    assert.throws(
+      () => service.record({
+        agentRunId: 'run-1',
+        decision: 'accepted',
+        identity: 'local-user',
+      }),
+      (error) => error instanceof AgentRunAcceptanceError
+        && error.code === 'ACCEPTANCE_PERSISTENCE_FAILED'
+        && error.acceptance?.decision === 'accepted'
+        && error.technical?.status === 'verified'
+        && error.outcome === 'success',
+    );
+    const audit = fixture.db.prepare(`
+      SELECT action FROM audit_log
+      WHERE project_id = ? AND action = 'work.acceptance.persistence_failed'
+      ORDER BY seq DESC LIMIT 1
+    `).get(fixture.project.projectId);
+    assert.ok(audit, '持久化失败必须写入审计记录');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('event publish success and failure persist the same technical verification', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(first.eventPublished, true);
+    const before = fixture.db.prepare(
+      'SELECT technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1').technical_verification;
+
+    fixture.service.messageBus = {
+      publish() {
+        throw new Error('bus down');
+      },
+    };
+    const second = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'rejected',
+      identity: 'local-user',
+    });
+    assert.equal(second.eventPublished, false);
+    assert.equal(second.technical.status, 'verified');
+    assert.equal(second.verification.technical.status, 'verified');
+    assert.equal(second.outcome, 'partial_success');
+    const after = fixture.db.prepare(
+      'SELECT technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1').technical_verification;
+    assert.equal(after, before);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('acceptance from another project is not visible', () => {
   const fixture = makeProject();
   try {
