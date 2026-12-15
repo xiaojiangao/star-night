@@ -472,6 +472,27 @@ test('M5.3-A-29：experienceContext 作为数据块注入模型上下文', async
   assert.match(JSON.stringify(seenMessages), /\[经验 E1\]/);
 });
 
+test('experience is not marked presented when the provider request fails', async () => {
+  const failedProvider = {
+    name: 'failing-provider',
+    async generateToolTurn() {
+      throw new Error('simulated provider failure');
+    },
+  };
+  const result = await runToolLoop({
+    question: '验证经验呈现状态',
+    provider: failedProvider,
+    toolRuntime: runtime,
+    maxSteps: 2,
+    experienceContext: {
+      modelText: '[经验 E1] 仅用于失败请求测试',
+      experienceIds: ['e1'],
+    },
+  });
+  assert.equal(result.status, 'failed');
+  assert.deepEqual(result.experienceIdsPresented, []);
+});
+
 test('M5.3-A-31：Runtime 持久化脱敏后的请求、回答与模型元数据', async () => {
   const p = provider([{
     text: '修复完成，令牌 sk-abcdefghijklmnopqrstuv 不再回显。',
