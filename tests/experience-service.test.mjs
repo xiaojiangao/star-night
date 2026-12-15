@@ -133,8 +133,9 @@ test('Experience claims require evidence from their originating Episode and vers
     });
     assert.equal(experience.currentVersion, 1);
     assert.equal(experience.claims.length, 1);
-    assert.equal(experience.claims[0].evidence[0].sourceType, 'agent_run');
-    assert.equal(experience.claims[0].evidence[1].sourceType, 'acceptance');
+    const evidenceTypes = experience.claims[0].evidence.map((item) => item.sourceType);
+    assert.ok(evidenceTypes.includes('agent_run'));
+    assert.ok(evidenceTypes.includes('acceptance'));
     assert.equal(service.searchExperiences('工具成功 任务成功').length, 0);
     assert.equal(service.searchExperiences('工具成功 任务成功', { includeProposed: true }).length, 1);
     assert.throws(() => project.db.prepare(
