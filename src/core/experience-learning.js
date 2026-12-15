@@ -184,44 +184,12 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const evidenceStages = [...new Set(validRefs.map((item) => item.stage))];
-      const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
-        ? claim.stage.trim()
-        : null;
-      if (declaredStage
-        && declaredStage !== 'workflow'
-        && !evidenceStages.includes(declaredStage)) {
-        rejectedClaims.push({
-          claimType: claim.claimType,
-          statement: claim.statement,
-          evidenceRefs: rawRefs,
-          stage: declaredStage,
-          evidenceStages,
-          reason: 'stage_evidence_mismatch',
-        });
-        continue;
-      }
-      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
-        rejectedClaims.push({
-          claimType: claim.claimType,
-          statement: claim.statement,
-          evidenceRefs: rawRefs,
-          stage: declaredStage,
-          evidenceStages,
-          reason: 'workflow_claim_requires_multiple_stages',
-        });
-        continue;
-      }
-      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
-      const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
-        ? { ...claim.scope, stage: resolvedStage }
-        : { value: claim.scope ?? null, stage: resolvedStage };
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
-        scope,
+        scope: claim.scope ?? null,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs.map(({ stage, ...item }) => item),
+        evidenceRefs: validRefs,
       });
     }
 
@@ -409,12 +377,44 @@ export class ExperienceLearning {
         });
         continue;
       }
+      const evidenceStages = [...new Set(validRefs.map((item) => item.stage))];
+      const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
+        ? claim.stage.trim()
+        : null;
+      if (declaredStage
+        && declaredStage !== 'workflow'
+        && !evidenceStages.includes(declaredStage)) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'stage_evidence_mismatch',
+        });
+        continue;
+      }
+      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'workflow_claim_requires_multiple_stages',
+        });
+        continue;
+      }
+      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
+      const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+        ? { ...claim.scope, stage: resolvedStage }
+        : { value: claim.scope ?? null, stage: resolvedStage };
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
-        scope: claim.scope ?? null,
+        scope,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs,
+        evidenceRefs: validRefs.map(({ stage, ...item }) => item),
       });
     }
 
