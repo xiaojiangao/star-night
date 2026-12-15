@@ -160,10 +160,14 @@ export class ExperienceService {
         requiredChecks: Array.isArray(match.requiredChecks) ? match.requiredChecks.slice(0, 8) : [],
       });
     }
+    // Warning is risk metadata, never operational guidance and never a
+    // bypass around the applicability threshold. Only direct/adaptable
+    // decisions may be presented as actionable experience. Reference remains
+    // low-authority context; rejected and warning are excluded from injection.
     const selected = decisions
-      .filter((item) => item.decision !== 'rejected')
+      .filter((item) => ['direct', 'adaptable', 'reference'].includes(item.decision))
       .filter((item) => item.relevance >= 0.35)
-      .filter((item) => item.decision === 'warning' || item.applicability >= 0.4)
+      .filter((item) => item.decision === 'reference' || item.applicability >= 0.4)
       .sort((a, b) => (
         (b.relevance * b.applicability - b.risk * 0.5)
         - (a.relevance * a.applicability - a.risk * 0.5)
