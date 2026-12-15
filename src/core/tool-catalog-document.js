@@ -197,7 +197,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
   'document.apply_edit': writeDefinition({
     name: 'document.apply_edit',
     title: '应用编辑提案',
-    description: '在 Review Acceptance 与 Apply Approval 同时有效时，把已接受操作应用到工作副本；不写用户文件。',
+    description: '在 Review Acceptance 与 Apply Approval 同时有效时，把当前 Review Acceptance 中已接受的操作应用到工作副本；acceptedOperationIds 由服务端读取，模型不得自行构造或传入该 ID 列表；不写用户文件。',
     requiredCapabilities: ['document.apply'],
     scopes: ['project', 'file'],
     proofKind: 'working-hash',
@@ -206,7 +206,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
       proposalHash: { type: 'string' },
       acceptedOperationIds: stringArray({ minItems: 1 }),
       idempotencyKey: { type: 'string', maxLength: 128 },
-    }, ['proposalId', 'proposalHash', 'acceptedOperationIds']),
+    }, ['proposalId', 'proposalHash']),
     outputSchema: objectSchema({
       transactionId: { type: 'string' },
       status: { type: 'string', enum: ['applied'] },
