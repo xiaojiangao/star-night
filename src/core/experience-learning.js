@@ -254,6 +254,11 @@ export class ExperienceLearning {
     if (!settlement) {
       throw new ExperienceLearningError('EXPERIENCE_SETTLEMENT_NOT_FOUND', '找不到 Workflow Settlement。');
     }
+    const workflowRecord = this.db.prepare(`
+      SELECT workflow_type FROM root_workflows
+      WHERE id = ? AND project_id = ?
+    `).get(settlement.workflow_id, this.projectId);
+    const workflowType = workflowRecord?.workflow_type ?? 'unknown';
     if (settlement.learning_ready !== 1) {
       throw new ExperienceLearningError('EXPERIENCE_WORKFLOW_NOT_READY', 'Workflow Settlement 尚未达到学习就绪条件。');
     }
@@ -473,11 +478,16 @@ export class ExperienceLearning {
         && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
       )
     );
-    const reusableSignal = (
+    // Routine read-only work is an Episode, not a reusable execution method.
+    // Do not let model-invented file.read steps promote ordinary browsing.
+    // Failed/blocked investigations may still yield diagnostic experience
+    // when causal or recovery evidence supports it.
+    const readOnlyWithoutDiagnostic = workflowType === 'read_only' && !diagnosticSignal;
+    const reusableSignal = !readOnlyWithoutDiagnostic && ((
       strategySteps.length >= 2 && strategyClaimCount > 0
     ) || (
       Boolean(causal) && causalClaimCount > 0
-    ) || diagnosticSignal;
+    ) || diagnosticSignal);
     const qualityAssessment = {
       problemEvidenceBacked: Boolean(problem),
       causalEvidenceBacked: Boolean(causal),
@@ -493,7 +503,7 @@ export class ExperienceLearning {
         : Boolean(candidate.exclusions),
       reusableSignal,
       limitations: [
-        ...(!problem ? ['problem_not_evidence_backed'] : []),
+        ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),\n        ...(!problem ? ['problem_not_evidence_backed'] : []),
         ...(!causal ? ['causal_not_evidence_backed'] : []),
         ...(strategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
         ...(acceptedClaims.length === 0 ? ['no_evidence_backed_claims'] : []),
@@ -867,14 +877,41 @@ export class ExperienceLearning {
       )),
       `${verificationClaims.length} 条 verification claims`,
     );
+    const workflowIds = [...new Set(episodes.map((episode) => (
+      this.db.prepare('SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?')
+        .get(episode.agent_run_id, this.projectId)?.workflow_id ?? null
+    )))];
+    const singleRootWorkflow = workflowIds.length === 1 && Boolean(workflowIds[0]);
+    const rootSettlement = singleRootWorkflow
+      ? this.db.prepare(`
+        SELECT learning_ready, positive_learning_ready, outcome
+        FROM workflow_settlements
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY version DESC LIMIT 1
+      `).get(this.projectId, workflowIds[0])
+      : null;
+    const rootOutcomeAccepted = Boolean(
+      rootSettlement?.learning_ready === 1
+      && rootSettlement?.positive_learning_ready === 1
+      && rootSettlement?.outcome === 'success'
+    );
+    const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
+      ['success', 'partial_success'].includes(
+        episodeOutcomeStatus(episode, this.db, this.projectId),
+      )
+    ));
+    // A Verify child can be unverified because it has no edit transaction.
+    // For multi-stage experiences, the evidence-gated root settlement is the
+    // authoritative outcome; per-Episode rules remain for standalone work.
+    const outcomeAccepted = singleRootWorkflow && episodes.length > 1
+      ? rootOutcomeAccepted
+      : episodeOutcomesAccepted;
     addCheck(
       'episode_outcome_ok',
-      episodes.length > 0 && episodes.every((episode) => (
-        ['success', 'partial_success'].includes(
-          episodeOutcomeStatus(episode, this.db, this.projectId),
-        )
-      )),
-      `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
+      outcomeAccepted,
+      singleRootWorkflow && episodes.length > 1
+        ? `root settlement: ${rootSettlement?.outcome ?? 'missing'}, learningReady=${rootSettlement?.learning_ready === 1}, positiveLearningReady=${rootSettlement?.positive_learning_ready === 1}`
+        : `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
