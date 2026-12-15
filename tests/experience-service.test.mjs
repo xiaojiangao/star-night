@@ -192,6 +192,13 @@ test('Experience usage records bind to a concrete version and deduplicate retrie
     assert.equal(first.versionId, retry.versionId);
     assert.throws(() => service.recordUsage({
       experienceId: experience.id,
+      agentRunId: runId,
+      stage: 'executed',
+      decision: 'different request',
+      idempotencyKey: 'usage-once',
+    }), (error) => error.code === 'IDEMPOTENCY_CONFLICT');
+    assert.throws(() => service.recordUsage({
+      experienceId: experience.id,
       agentRunId: 'foreign-run',
       stage: 'executed',
     }), (error) => error.code === 'RUN_NOT_FOUND');
