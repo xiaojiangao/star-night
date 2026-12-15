@@ -302,9 +302,7 @@ export async function runToolLoop({
       });
     }
     usage = mergeUsage(usage, turn.usage);
-    const experienceDecision = turn.toolCalls.length
-      ? extractExperienceDecision(turn.text)
-      : { text: turn.text, decision: null };
+    const experienceDecision = extractExperienceDecision(turn.text);
     turn.text = experienceDecision.text;
     if (typeof onStep === 'function') {
       onStep({
