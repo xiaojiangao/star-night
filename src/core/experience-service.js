@@ -351,41 +351,52 @@ export class ExperienceService {
       ).get(agentRunId, this.projectId);
       if (!run) throw new ExperienceError('RUN_NOT_FOUND', '使用记录关联的 Run 不属于当前项目。');
     }
-    if (idempotencyKey) {
+    const normalizedKey = idempotencyKey == null ? null : String(idempotencyKey).slice(0, 200);
+    const normalizedDecision = decision == null ? null : String(decision).slice(0, 100);
+    const normalizedOutcome = outcome == null ? null : String(outcome).slice(0, 100);
+    const detailJson = boundedJson(detail, '经验使用详情', 16 * 1024);
+    const matchesRequest = (row) => row.experience_id === experienceId
+      && row.experience_version_id === versionRow.id
+      && row.agent_run_id === agentRunId
+      && row.stage === stage
+      && row.decision === normalizedDecision
+      && row.outcome === normalizedOutcome
+      && row.detail_json === detailJson;
+
+    if (normalizedKey) {
       const existing = this.db.prepare(`
         SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?
-      `).get(this.projectId, String(idempotencyKey));
+      `).get(this.projectId, normalizedKey);
       if (existing) {
-        const sameRequest = existing.experience_id === experienceId
-          && existing.experience_version_id === versionRow.id
-          && existing.agent_run_id === agentRunId
-          && existing.stage === stage
-          && existing.decision === (decision == null ? null : String(decision).slice(0, 100))
-          && existing.outcome === (outcome == null ? null : String(outcome).slice(0, 100))
-          && existing.detail_json === boundedJson(detail, '经验使用详情', 16 * 1024);
-        if (!sameRequest) {
+        if (!matchesRequest(existing)) {
           throw new ExperienceError('IDEMPOTENCY_CONFLICT', '经验使用幂等键已用于不同请求。');
         }
         return this._usageView(existing);
       }
     }
+
     const id = this.idFactory();
     this.db.prepare(`
-      INSERT INTO experience_usages
+      INSERT OR IGNORE INTO experience_usages
         (id, project_id, experience_id, experience_version_id, agent_run_id,
          stage, decision, outcome, detail_json, idempotency_key, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, this.projectId, experienceId, versionRow.id, agentRunId,
-      stage, decision == null ? null : String(decision).slice(0, 100),
-      outcome == null ? null : String(outcome).slice(0, 100),
-      boundedJson(detail, '经验使用详情', 16 * 1024),
-      idempotencyKey == null ? null : String(idempotencyKey).slice(0, 200),
-      this.now(),
+      stage, normalizedDecision, normalizedOutcome, detailJson, normalizedKey, this.now(),
     );
-    return this._usageView(this.db.prepare(
-      'SELECT * FROM experience_usages WHERE id = ? AND project_id = ?',
-    ).get(id, this.projectId));
+    const saved = normalizedKey
+      ? this.db.prepare(`
+        SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?
+      `).get(this.projectId, normalizedKey)
+      : this.db.prepare(
+        'SELECT * FROM experience_usages WHERE id = ? AND project_id = ?',
+      ).get(id, this.projectId);
+    if (!saved) throw new ExperienceError('USAGE_WRITE_FAILED', '经验使用记录未能持久化。');
+    if (!matchesRequest(saved)) {
+      throw new ExperienceError('IDEMPOTENCY_CONFLICT', '经验使用幂等键已用于不同请求。');
+    }
+    return this._usageView(saved);
   }
 
   addRelation({
