@@ -88,6 +88,21 @@ function createCandidate(store, overrides = {}) {
   });
 }
 
+test('structured strategy tool bindings survive experience context preparation', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      strategy: { steps: [{ action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' }, description: '读取指定文件' }] },
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
+    const item = ctx.items.find((candidate) => candidate.id === verified.id);
+    assert.deepEqual(item.executionHints, [{ tool: 'file.read', toolArguments: { path: 'README.md' } }]);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('only verified/accepted experiences are retrieved, candidates are not', () => {
   const fixture = makeFixture();
   try {
