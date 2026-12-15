@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+import { closeProject, openProject, SCHEMA_VERSION } from '../src/core/db.js';
+import { createExperienceService, ExperienceError } from '../src/core/experience-service.js';
+
+function settledRun(db, projectId, { id = randomUUID(), status = 'done' } = {}) {
+  db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, root_agent, status, outcome, verify_spec, budget,
+       used, trace_id, verification, technical_verification, created_at, finished_at)
+    VALUES (?, ?, 'query', ?, 'success', '{}', '{}', '{}', ?, '{}', '{}', ?, ?)
+  `).run(id, projectId, status, `trace-${id}`, Date.now() - 1000, Date.now());
+  return id;
+}
+
+test('Experience migration installs seven domain tables without replacing Memory', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'experience-schema-'));
+  let project;
+  try {
+    project = openProject(root);
+    assert.equal(SCHEMA_VERSION, 61);
+    for (const table of [
+      'experience_episodes', 'experiences', 'experience_versions',
+      'experience_claims', 'experience_evidence', 'experience_relations',
+      'experience_usages', 'memories',
+    ]) {
+      const row = project.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      ).get(table);
+      assert.ok(row, `missing table ${table}`);
+    }
+  } finally {
+    if (project) closeProject(project);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Episode reconstruction is project-scoped, immutable and idempotent', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'experience-episode-'));
+  let project;
+  let other;
+  try {
+    project = openProject(root);
+    const service = createExperienceService({ db: project.db, projectId: project.projectId });
+    const runId = settledRun(project.db, project.projectId);
+    const first = service.reconstructEpisode(runId);
+    const second = service.reconstructEpisode(runId);
+    assert.equal(first.duplicate, false);
+    assert.equal(second.duplicate, true);
+    assert.equal(first.episode.id, second.episode.id);
+    assert.equal(first.episode.snapshotHash, second.episode.snapshotHash);
+
+    assert.throws(
+      () => service.reconstructEpisode('missing-run'),
+      (error) => error instanceof ExperienceError && error.code === 'RUN_NOT_FOUND',
+    );
+    const runningId = randomUUID();
+    project.db.prepare(`
+      INSERT INTO agent_runs (id, project_id, root_agent, status, created_at)
+      VALUES (?, ?, 'query', 'running', ?)
+    `).run(runningId, project.projectId, Date.now());
+    assert.throws(
+      () => service.reconstructEpisode(runningId),
+      (error) => error.code === 'RUN_NOT_SETTLED',
+    );
+
+    other = openProject(mkdtempSync(path.join(os.tmpdir(), 'experience-other-')));
+    const otherService = createExperienceService({ db: other.db, projectId: other.projectId });
+    assert.throws(
+      () => otherService.reconstructEpisode(runId),
+      (error) => error.code === 'RUN_NOT_FOUND',
+    );
+  } finally {
+    if (other) {
+      const otherRoot = other.root;
+      closeProject(other);
+      rmSync(otherRoot, { recursive: true, force: true });
+    }
+    if (project) {
+      const projectRoot = project.root;
+      closeProject(project);
+      rmSync(projectRoot, { recursive: true, force: true });
+    }
+  }
+});
+
+test('Experience claims require evidence from their originating Episode and versions are immutable', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'experience-claims-'));
+  let project;
+  try {
+    project = openProject(root);
+    const service = createExperienceService({ db: project.db, projectId: project.projectId });
+    const runId = settledRun(project.db, project.projectId);
+    const episode = service.reconstructEpisode(runId).episode;
+    const experience = service.proposeExperience({
+      episodeId: episode.id,
+      title: '先验证再交付',
+      summary: '任务完成必须由独立证据支持。',
+      content: {
+        problem: { goal: '可靠交付' },
+        strategy: { steps: ['执行', '独立验证'] },
+        applicability: { when: ['存在可检查的交付物'] },
+      },
+      claims: [{
+        type: 'strategy',
+        content: { rule: '工具成功不等于任务成功' },
+        evidenceRefs: [`agent_run:${runId}`],
+      }],
+    });
+    assert.equal(experience.currentVersion, 1);
+    assert.equal(experience.claims.length, 1);
+    assert.equal(experience.claims[0].evidence[0].sourceType, 'agent_run');
+
+    assert.throws(() => service.proposeExperience({
+      episodeId: episode.id,
+      title: '没有证据',
+      content: {},
+      claims: [{ type: 'fact', content: {}, evidenceRefs: ['tool_call:not-in-episode'] }],
+    }), (error) => error.code === 'EVIDENCE_OUT_OF_EPISODE');
+
+    const revised = service.reviseExperience({
+      experienceId: experience.id,
+      expectedVersion: 1,
+      content: { strategy: { steps: ['执行', '验证', '复盘'] } },
+      claims: [{
+        type: 'strategy',
+        content: { rule: '验证失败时必须保留失败路径' },
+        evidenceRefs: [`agent_run:${runId}`],
+      }],
+      changeNote: '补充失败路径',
+    });
+    assert.equal(revised.currentVersion, 2);
+    assert.equal(revised.version.number, 2);
+    assert.throws(() => service.reviseExperience({
+      experienceId: experience.id,
+      expectedVersion: 1,
+      content: {},
+      claims: [{
+        type: 'strategy', content: {}, evidenceRefs: [`agent_run:${runId}`],
+      }],
+    }), (error) => error.code === 'VERSION_CONFLICT');
+
+    assert.throws(() => project.db.prepare(
+      'UPDATE experience_versions SET change_note = ? WHERE id = ?',
+    ).run('mutated', experience.version.id), /immutable/);
+  } finally {
+    if (project) {
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('Experience usage records bind to a concrete version and deduplicate retries', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'experience-usage-'));
+  let project;
+  try {
+    project = openProject(root);
+    const service = createExperienceService({ db: project.db, projectId: project.projectId });
+    const runId = settledRun(project.db, project.projectId);
+    const episode = service.reconstructEpisode(runId).episode;
+    const experience = service.proposeExperience({
+      episodeId: episode.id,
+      title: '运行记录',
+      content: { strategy: ['observe', 'verify'] },
+      claims: [{
+        type: 'verification',
+        content: { check: 'result exists' },
+        evidenceRefs: [`agent_run:${runId}`],
+      }],
+    });
+    const first = service.recordUsage({
+      experienceId: experience.id,
+      agentRunId: runId,
+      stage: 'presented',
+      decision: 'considered',
+      idempotencyKey: 'usage-once',
+    });
+    const retry = service.recordUsage({
+      experienceId: experience.id,
+      agentRunId: runId,
+      stage: 'presented',
+      decision: 'considered',
+      idempotencyKey: 'usage-once',
+    });
+    assert.equal(first.id, retry.id);
+    assert.equal(first.versionId, retry.versionId);
+    assert.throws(() => service.recordUsage({
+      experienceId: experience.id,
+      agentRunId: 'foreign-run',
+      stage: 'executed',
+    }), (error) => error.code === 'RUN_NOT_FOUND');
+  } finally {
+    if (project) {
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
