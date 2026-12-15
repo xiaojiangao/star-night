@@ -32,6 +32,8 @@ test('B1.1-01：六个 Document 工具定义与 Schema 均通过 Registry 校验
     'document.save',
   ]);
   assert.deepEqual(Object.keys(DOCUMENT_TOOL_DEFINITIONS), [...DOCUMENT_TOOL_NAMES]);
+  assert.match(DOCUMENT_TOOL_DEFINITIONS['document.open'].description, /mode=edit/);
+  assert.match(DOCUMENT_TOOL_DEFINITIONS['document.propose_edit'].description, /mode=edit/);
   for (const definition of defs) {
     const normalized = validateToolDefinition(definition);
     assert.equal(normalized.name, definition.name);
