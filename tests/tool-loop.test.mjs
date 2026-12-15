@@ -187,6 +187,19 @@ test('Experience Runtime：检索已支持经验、注入上下文并记录使�
     ORDER BY created_at ASC, id ASC
   `).all(project.projectId, experience.id, result.agentRunId);
   assert.deepEqual(usages.map((item) => item.stage), ['retrieved', 'presented', 'outcome']);
+  const usageEvidence = result.episodeCapture.episode.snapshot.experienceUsages;
+  assert.equal(usageEvidence.length, 3);
+  const followup = experienceService.proposeExperience({
+    episodeId: result.episodeCapture.episode.id,
+    title: '使用既有经验后的验证反馈',
+    content: { feedback: '本次执行已形成可追溯的使用结果。' },
+    claims: [{
+      type: 'verification',
+      content: { rule: '经验使用结果必须回链到实际 Run。' },
+      evidenceRefs: [`experience_usage:${usageEvidence[0].id}`],
+    }],
+  });
+  assert.equal(followup.claims[0].evidence[0].sourceType, 'experience_usage');
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
