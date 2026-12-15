@@ -141,7 +141,7 @@ test('acceptance is rejected while the run is still running or waiting', () => {
   }
 });
 
-test('acceptance idempotency key replays the existing decision', () => {
+test('acceptance idempotency key replays only identical requests', () => {
   const fixture = makeProject();
   try {
     fixture.seedRun('run-1');
@@ -153,13 +153,49 @@ test('acceptance idempotency key replays the existing decision', () => {
     });
     const second = fixture.service.record({
       agentRunId: 'run-1',
-      decision: 'rejected',
+      decision: 'accepted',
       identity: 'local-user',
       idempotencyKey: 'accept-key-1',
     });
     assert.equal(second.id, first.id);
     assert.equal(second.decision, 'accepted');
     assert.equal(fixture.service.list('run-1').length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('acceptance idempotency key rejects changed request parameters', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1');
+    fixture.seedRun('run-2');
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      deviceId: 'device-1',
+      idempotencyKey: 'bound-key-1',
+    });
+    const conflicts = [
+      { agentRunId: 'run-2', decision: 'accepted', identity: 'local-user', deviceId: 'device-1' },
+      { agentRunId: 'run-1', decision: 'rejected', identity: 'local-user', deviceId: 'device-1' },
+      { agentRunId: 'run-1', decision: 'accepted', identity: 'other-user', deviceId: 'device-1' },
+      { agentRunId: 'run-1', decision: 'accepted', identity: 'local-user', deviceId: 'device-2' },
+    ];
+    for (const request of conflicts) {
+      assert.throws(
+        () => fixture.service.record({
+          ...request,
+          idempotencyKey: 'bound-key-1',
+        }),
+        (error) => error instanceof AgentRunAcceptanceError
+          && error.code === 'ACCEPTANCE_IDEMPOTENCY_CONFLICT',
+      );
+    }
+    assert.equal(fixture.service.list('run-1').length, 1);
+    assert.equal(fixture.service.latest('run-1').id, first.id);
+    assert.equal(fixture.service.latest('run-2'), null);
   } finally {
     fixture.close();
   }

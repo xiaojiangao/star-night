@@ -325,6 +325,28 @@ export class AgentRunAcceptanceService {
         LIMIT 1
       `).get(this.projectId, idempotencyKey);
       if (existing) {
+        const requested = {
+          agentRunId,
+          agentToolRunId: agentToolRunId ?? null,
+          decision,
+          reviewerIdentity: identity,
+          deviceId: deviceId ?? null,
+        };
+        const stored = {
+          agentRunId: existing.agent_run_id,
+          agentToolRunId: existing.agent_tool_run_id ?? null,
+          decision: existing.decision,
+          reviewerIdentity: existing.reviewer_identity,
+          deviceId: existing.device_id ?? null,
+        };
+        for (const key of Object.keys(requested)) {
+          if (requested[key] !== stored[key]) {
+            throw new AgentRunAcceptanceError(
+              'ACCEPTANCE_IDEMPOTENCY_CONFLICT',
+              `幂等键已绑定到不同的验收请求参数：${key}`,
+            );
+          }
+        }
         const existingRun = this.db.prepare(
           'SELECT id, status, outcome, technical_verification, verification FROM agent_runs WHERE id = ? AND project_id = ?',
         ).get(existing.agent_run_id, this.projectId);

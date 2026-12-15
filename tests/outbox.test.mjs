@@ -11,7 +11,7 @@ import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
-import { createMessageBus } from '../src/core/message-bus.js';
+import { createIdempotentConsumer, createMessageBus } from '../src/core/message-bus.js';
 import { enqueueOutboxEvent } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
@@ -33,6 +33,56 @@ async function withProject(fn) {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
+
+test('OUTBOX-03：至少一次投递下订阅者按 eventId 幂等消费', async () => {
+  await withProject(async ({ project }) => {
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    let sideEffects = 0;
+    bus.subscribe(createIdempotentConsumer({
+      db: project.db,
+      projectId: project.projectId,
+      consumer: 'test-consumer',
+      handler: () => { sideEffects += 1; },
+    }));
+
+    const published = bus.publish(
+      'work.accepted',
+      { agentRunId: 'run-1', acceptanceId: 'a1', decision: 'accepted' },
+      { dedupeKey: 'work.accepted:a1' },
+    );
+    assert.ok(published.eventId, 'publish 应返回稳定 eventId');
+    assert.equal(sideEffects, 1);
+
+    const row = project.db.prepare(
+      "SELECT id, status FROM outbox_events WHERE topic = 'work.accepted' LIMIT 1",
+    ).get();
+    assert.equal(row.status, 'published');
+    assert.equal(published.eventId, String(row.id));
+
+    // 模拟“订阅者副作用已执行，但 bus_events/已发布事务失败”后的重试。
+    project.db.prepare("DELETE FROM bus_events WHERE type = 'work.accepted'").run();
+    project.db.prepare(`
+      UPDATE outbox_events SET status = 'pending', published_at = NULL WHERE id = ?
+    `).run(row.id);
+    assert.equal(bus.relayPending(), 1);
+    assert.equal(sideEffects, 1, '同一 eventId 不得重复执行副作用');
+    assert.equal(
+      project.db.prepare(
+        "SELECT COUNT(*) AS n FROM bus_event_consumptions WHERE consumer = 'test-consumer'",
+      ).get().n,
+      1,
+    );
+    assert.equal(
+      project.db.prepare(
+        "SELECT COUNT(*) AS n FROM bus_events WHERE type = 'work.accepted'",
+      ).get().n,
+      1,
+    );
+  });
+});
 
 test('OUTBOX-01/02：事件入 Outbox、投递幂等、崩溃后补发', async () => {
   await withProject(async ({ root, project }) => {

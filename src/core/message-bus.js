@@ -3,6 +3,7 @@ import {
   enqueueOutboxEvent,
   withTransaction,
 } from './outbox.js';
+import { runInTransaction } from './transaction.js';
 
 const TYPE_PATTERN = /^[a-z][a-z0-9]*(\.[a-z0-9]+)+$/;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
@@ -26,9 +27,13 @@ function validate(type, payload) {
 
 /**
  * MessageBus is the event spine. With a database it uses a transactional
- * outbox: events are enqueued first, delivered to subscribers, then recorded in
- * bus_events and marked published. Pending rows survive a crash and can be
- * relayed later.
+ * outbox with AT-LEAST-ONCE delivery:
+ *   1. subscribers are notified;
+ *   2. bus_events and the published mark are written in a transaction.
+ * If step 2 fails after a subscriber already ran, the outbox row stays pending
+ * and a retry notifies the subscriber again. Side-effecting subscribers must
+ * be idempotent on event.eventId; use createIdempotentConsumer() for DB-backed
+ * consumers.
  */
 export class MessageBus {
   constructor({
@@ -42,6 +47,7 @@ export class MessageBus {
     this.events = [];
     this.maxEvents = maxEvents;
     this.outbox = db ? new OutboxService({ db, projectId }) : null;
+    this.localSequence = 0;
   }
 
   subscribe(handler) {
@@ -59,22 +65,34 @@ export class MessageBus {
     };
 
     if (!this.db) {
-      this._remember(event);
-      this._notify(event);
-      return event;
+      this.localSequence += 1;
+      const local = {
+        ...event,
+        eventId: event.eventId ?? `local-${this.localSequence}`,
+      };
+      this._remember(local);
+      this._notify(local);
+      return local;
     }
 
-    enqueueOutboxEvent(this.db, {
+    const outboxId = enqueueOutboxEvent(this.db, {
       projectId: this.projectId,
       topic: type,
       payload,
       dedupeKey,
     });
     this.relayPending();
-    return event;
+    return {
+      ...event,
+      eventId: outboxId == null ? null : String(outboxId),
+    };
   }
 
-  /** Deliver pending outbox rows in id order, exactly once per row. */
+  /**
+   * Deliver pending outbox rows in id order. Delivery is AT-LEAST-ONCE: if the
+   * post-notify transaction fails, the row stays pending and subscribers are
+   * notified again on retry. Deduplicate side effects on event.eventId.
+   */
   relayPending({ limit = 100 } = {}) {
     if (!this.outbox) return 0;
     const pending = this.outbox.pending(limit);
@@ -84,9 +102,9 @@ export class MessageBus {
       const payload = row.payload || {};
       const eventKey = String(row.id);
       const event = {
-        eventId: eventKey,
         type: row.topic,
         ...payload,
+        eventId: eventKey,
         taint: payload.taint ?? 'trusted',
         at: row.createdAt,
       };
@@ -180,4 +198,44 @@ export class MessageBus {
 
 export function createMessageBus(options = {}) {
   return new MessageBus(options);
+}
+
+/**
+ * Wrap a subscriber so its side effects run at most once per eventId for a
+ * named consumer. Use for DB-backed side effects; external side effects still
+ * need their own idempotency key derived from event.eventId.
+ */
+export function createIdempotentConsumer({
+  db,
+  projectId,
+  consumer,
+  handler,
+  now = Date.now,
+} = {}) {
+  if (!db) throw new Error('幂等消费者需要数据库连接。');
+  if (!projectId) throw new Error('幂等消费者需要 projectId。');
+  if (typeof consumer !== 'string' || !consumer.trim()) {
+    throw new Error('幂等消费者需要 consumer 名称。');
+  }
+  if (typeof handler !== 'function') {
+    throw new Error('幂等消费者需要 handler。');
+  }
+  return (event) => {
+    const eventId = event?.eventId == null ? '' : String(event.eventId);
+    if (!eventId) throw new Error('幂等消费者需要 event.eventId。');
+    return runInTransaction(db, () => {
+      const existing = db.prepare(`
+        SELECT 1 AS found FROM bus_event_consumptions
+        WHERE project_id = ? AND consumer = ? AND event_key = ?
+        LIMIT 1
+      `).get(projectId, consumer, eventId);
+      if (existing) return { skipped: true, eventId };
+      const result = handler(event);
+      db.prepare(`
+        INSERT INTO bus_event_consumptions (project_id, consumer, event_key, created_at)
+        VALUES (?, ?, ?, ?)
+      `).run(projectId, consumer, eventId, now());
+      return { skipped: false, eventId, result };
+    });
+  };
 }

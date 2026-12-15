@@ -1652,6 +1652,22 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // P0 review: outbox is at-least-once; side-effecting subscribers dedupe by
+    // (consumer, event_key) instead of assuming exactly-once delivery.
+    version: 60,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS bus_event_consumptions (
+          project_id TEXT NOT NULL,
+          consumer   TEXT NOT NULL,
+          event_key  TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (project_id, consumer, event_key)
+        );
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
