@@ -117,26 +117,23 @@ function structuredStrategySteps(strategy) {
   ));
 }
 
-const CAPABILITY_OWNED_STEP_FIELDS = new Set([
+const CAPABILITY_OWNED_FIELDS = new Set([
   'toolArguments', 'arguments', 'inputSchema', 'parameterSchema',
   'argumentSchema', 'argsSchema', 'parameterMapping', 'argumentMapping',
 ]);
 
-function withoutCapabilityFields(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+function stripCapabilityFields(value) {
+  if (Array.isArray(value)) return value.map(stripCapabilityFields);
+  if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
-    Object.entries(value).filter(([key]) => !CAPABILITY_OWNED_STEP_FIELDS.has(key)),
+    Object.entries(value)
+      .filter(([key]) => !CAPABILITY_OWNED_FIELDS.has(key))
+      .map(([key, nested]) => [key, stripCapabilityFields(nested)]),
   );
 }
 
 function normalizeExperienceStrategy(strategy) {
-  if (!strategy || typeof strategy !== 'object' || Array.isArray(strategy)) return strategy;
-  const normalized = withoutCapabilityFields(strategy);
-  if (!Array.isArray(strategy.steps)) return normalized;
-  return {
-    ...normalized,
-    steps: strategy.steps.map((step) => withoutCapabilityFields(step)),
-  };
+  return stripCapabilityFields(strategy);
 }
 
 function isContradiction(evidence) {
