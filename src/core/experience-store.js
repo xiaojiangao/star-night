@@ -109,6 +109,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
     relation: String(ref.relation ?? fallbackRelation),
     observedAt: ref.observedAt ?? ref.observed_at ?? null,
     limitations: ref.limitations ?? null,
+    episodeId: ref.episodeId ?? ref.episode_id ?? null,
   };
 }
 
