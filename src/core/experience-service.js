@@ -1,0 +1,531 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import { withTransaction } from './outbox.js';
+
+const CLAIM_TYPES = new Set([
+  'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer',
+]);
+const RELATION_TYPES = new Set([
+  'similar_to', 'specializes', 'generalizes', 'contradicts', 'derived_from', 'supersedes',
+]);
+const USAGE_STAGES = new Set(['retrieved', 'presented', 'adopted', 'executed', 'outcome']);
+const SETTLED_RUN_STATUSES = new Set([
+  'done', 'partial', 'failed', 'canceled', 'interrupted', 'blocked',
+]);
+
+function json(value) {
+  return JSON.stringify(value ?? {});
+}
+
+function parseJson(value, fallback = null) {
+  if (value == null) return fallback;
+  try { return JSON.parse(value); } catch { return fallback; }
+}
+
+function hash(value) {
+  return createHash('sha256').update(String(value ?? ''), 'utf8').digest('hex');
+}
+
+function boundedJson(value, label, maxBytes = 64 * 1024) {
+  const serialized = json(value);
+  if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
+    throw new ExperienceError('PAYLOAD_TOO_LARGE', `${label} 超过允许大小。`);
+  }
+  return serialized;
+}
+
+export class ExperienceError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'ExperienceError';
+    this.code = code;
+  }
+}
+
+/**
+ * Project-scoped Experience domain service.
+ *
+ * Episodes are immutable reconstructions of settled Agent Runs. Experiences
+ * are separate, versioned claims derived from Episodes; observations are
+ * evidence references and are never promoted to Experience automatically.
+ */
+export class ExperienceService {
+  constructor({
+    db,
+    projectId,
+    now = Date.now,
+    idFactory = () => randomUUID(),
+  } = {}) {
+    if (!db) throw new ExperienceError('DB_REQUIRED', 'ExperienceService 需要数据库连接。');
+    if (!projectId) throw new ExperienceError('PROJECT_REQUIRED', 'ExperienceService 需要 projectId。');
+    this.db = db;
+    this.projectId = projectId;
+    this.now = now;
+    this.idFactory = idFactory;
+  }
+
+  reconstructEpisode(agentRunId) {
+    if (typeof agentRunId !== 'string' || !agentRunId.trim()) {
+      throw new ExperienceError('RUN_ID_REQUIRED', '需要 agentRunId。');
+    }
+    const existing = this.db.prepare(`
+      SELECT * FROM experience_episodes
+      WHERE project_id = ? AND agent_run_id = ?
+    `).get(this.projectId, agentRunId);
+    if (existing) return { episode: this._episodeView(existing), duplicate: true };
+
+    const run = this.db.prepare(`
+      SELECT id, project_id, run_id, root_agent, status, outcome,
+             verify_spec, budget, used, trace_id, verification,
+             technical_verification, created_at, finished_at
+      FROM agent_runs
+      WHERE id = ? AND project_id = ?
+    `).get(agentRunId, this.projectId);
+    if (!run) throw new ExperienceError('RUN_NOT_FOUND', '当前项目中找不到该 Agent Run。');
+    if (!SETTLED_RUN_STATUSES.has(run.status)) {
+      throw new ExperienceError('RUN_NOT_SETTLED', '只有已经结束或明确阻塞的 Run 才能重建 Episode。');
+    }
+
+    const toolCalls = this.db.prepare(`
+      SELECT id, tool, status, args_hash, args_redacted, result_hash,
+             reconcile_hash, error, duration_ms, taint, created_at, finished_at
+      FROM tool_calls
+      WHERE project_id = ? AND run_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, agentRunId);
+    const observations = this.db.prepare(`
+      SELECT id, tool_call_id, tool, status, summary, content_hash,
+             content_bytes, truncated, taint, artifact_ref, created_at
+      FROM agent_tool_observations
+      WHERE project_id = ? AND agent_run_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, agentRunId);
+    const acceptances = this.db.prepare(`
+      SELECT id, agent_tool_run_id, decision, reviewer_identity, device_id,
+             note, evidence_refs, created_at
+      FROM agent_run_acceptances
+      WHERE project_id = ? AND agent_run_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, agentRunId);
+
+    const snapshot = {
+      schemaVersion: 1,
+      run: {
+        id: run.id,
+        runId: run.run_id,
+        rootAgent: run.root_agent,
+        status: run.status,
+        outcome: run.outcome,
+        verifySpec: parseJson(run.verify_spec),
+        budget: parseJson(run.budget),
+        used: parseJson(run.used),
+        traceId: run.trace_id,
+        verification: parseJson(run.verification),
+        technicalVerification: parseJson(run.technical_verification),
+        createdAt: run.created_at,
+        finishedAt: run.finished_at,
+      },
+      toolCalls: toolCalls.map((row) => ({
+        id: row.id,
+        tool: row.tool,
+        status: row.status,
+        argsHash: row.args_hash,
+        argsRedacted: parseJson(row.args_redacted, row.args_redacted),
+        resultHash: row.result_hash,
+        reconcileHash: row.reconcile_hash,
+        error: row.error,
+        durationMs: row.duration_ms,
+        taint: row.taint,
+        createdAt: row.created_at,
+        finishedAt: row.finished_at,
+      })),
+      observations: observations.map((row) => ({
+        id: row.id,
+        toolCallId: row.tool_call_id,
+        tool: row.tool,
+        status: row.status,
+        summary: row.summary,
+        contentHash: row.content_hash,
+        contentBytes: row.content_bytes,
+        truncated: row.truncated === 1,
+        taint: row.taint,
+        artifactRef: row.artifact_ref,
+        createdAt: row.created_at,
+      })),
+      acceptances: acceptances.map((row) => ({
+        id: row.id,
+        agentToolRunId: row.agent_tool_run_id,
+        decision: row.decision,
+        reviewerIdentity: row.reviewer_identity,
+        deviceId: row.device_id,
+        note: row.note,
+        evidenceRefs: parseJson(row.evidence_refs, []),
+        createdAt: row.created_at,
+      })),
+    };
+    const snapshotJson = json(snapshot);
+    const id = this.idFactory();
+    const createdAt = this.now();
+    this.db.prepare(`
+      INSERT INTO experience_episodes
+        (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+         snapshot_hash, started_at, finished_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, this.projectId, agentRunId, run.status, run.outcome,
+      snapshotJson, hash(snapshotJson), run.created_at, run.finished_at, createdAt,
+    );
+    const row = this.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    return { episode: this._episodeView(row), duplicate: false };
+  }
+
+  getEpisode(id) {
+    const row = this.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    return row ? this._episodeView(row) : null;
+  }
+
+  listEpisodes({ limit = 50 } = {}) {
+    const max = Math.max(1, Math.min(Number(limit) || 50, 200));
+    return this.db.prepare(`
+      SELECT * FROM experience_episodes
+      WHERE project_id = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).all(this.projectId, max).map((row) => this._episodeView(row));
+  }
+
+  proposeExperience({
+    episodeId,
+    title,
+    summary = '',
+    content,
+    claims = [],
+  } = {}) {
+    const episode = this._requireEpisode(episodeId);
+    const normalizedTitle = String(title ?? '').trim();
+    if (!normalizedTitle || normalizedTitle.length > 200) {
+      throw new ExperienceError('TITLE_INVALID', '经验标题不能为空且不能超过 200 字。');
+    }
+    if (!Array.isArray(claims) || claims.length < 1 || claims.length > 50) {
+      throw new ExperienceError('CLAIMS_REQUIRED', '经验必须包含 1–50 条结构化 Claim。');
+    }
+    const contentJson = boundedJson(content, '经验内容');
+    const summaryText = String(summary ?? '').trim().slice(0, 2000);
+    const id = this.idFactory();
+    const versionId = this.idFactory();
+    const now = this.now();
+    const contentHash = hash(contentJson);
+
+    withTransaction(this.db, () => {
+      this.db.prepare(`
+        INSERT INTO experiences
+          (id, project_id, origin_episode_id, scope, status, title, summary,
+           current_version, created_at, updated_at)
+        VALUES (?, ?, ?, 'project', 'proposed', ?, ?, 1, ?, ?)
+      `).run(id, this.projectId, episodeId, normalizedTitle, summaryText, now, now);
+      this.db.prepare(`
+        INSERT INTO experience_versions
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, 1, NULL, 'proposed', ?, ?, 'initial proposal', ?)
+      `).run(versionId, this.projectId, id, contentJson, contentHash, now);
+      this._insertClaims({ versionId, episode, claims, now });
+    });
+    return this.getExperience(id);
+  }
+
+  reviseExperience({
+    experienceId,
+    expectedVersion,
+    content,
+    claims,
+    changeNote = '',
+  } = {}) {
+    const current = this._requireExperience(experienceId);
+    if (!Number.isInteger(expectedVersion) || expectedVersion !== current.current_version) {
+      throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，请重新读取后再修订。');
+    }
+    if (!Array.isArray(claims) || claims.length < 1 || claims.length > 50) {
+      throw new ExperienceError('CLAIMS_REQUIRED', '修订版本必须包含 1–50 条 Claim。');
+    }
+    const episode = this._requireEpisode(current.origin_episode_id);
+    const versionId = this.idFactory();
+    const nextVersion = current.current_version + 1;
+    const contentJson = boundedJson(content, '经验内容');
+    const now = this.now();
+    withTransaction(this.db, () => {
+      const latest = this._requireExperience(experienceId);
+      if (latest.current_version !== expectedVersion) {
+        throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，请重新读取后再修订。');
+      }
+      const parent = this.db.prepare(`
+        SELECT id FROM experience_versions
+        WHERE experience_id = ? AND version = ?
+      `).get(experienceId, expectedVersion);
+      if (!parent) throw new ExperienceError('VERSION_NOT_FOUND', '找不到当前经验版本。');
+      this.db.prepare(`
+        INSERT INTO experience_versions
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?)
+      `).run(
+        versionId, this.projectId, experienceId, nextVersion, parent.id,
+        contentJson, hash(contentJson), String(changeNote).slice(0, 1000), now,
+      );
+      this._insertClaims({ versionId, episode, claims, now });
+      const result = this.db.prepare(`
+        UPDATE experiences
+        SET current_version = ?, status = 'revised', updated_at = ?
+        WHERE id = ? AND project_id = ? AND current_version = ?
+      `).run(nextVersion, now, experienceId, this.projectId, expectedVersion);
+      if (result.changes !== 1) {
+        throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，修订未提交。');
+      }
+    });
+    return this.getExperience(experienceId);
+  }
+
+  recordUsage({
+    experienceId,
+    version = null,
+    agentRunId = null,
+    stage,
+    decision = null,
+    outcome = null,
+    detail = {},
+    idempotencyKey = null,
+  } = {}) {
+    if (!USAGE_STAGES.has(stage)) {
+      throw new ExperienceError('USAGE_STAGE_INVALID', '无效的经验使用阶段。');
+    }
+    const experience = this._requireExperience(experienceId);
+    const versionNumber = version ?? experience.current_version;
+    const versionRow = this.db.prepare(`
+      SELECT id FROM experience_versions
+      WHERE project_id = ? AND experience_id = ? AND version = ?
+    `).get(this.projectId, experienceId, versionNumber);
+    if (!versionRow) throw new ExperienceError('VERSION_NOT_FOUND', '找不到要记录使用的经验版本。');
+    if (agentRunId) {
+      const run = this.db.prepare(
+        'SELECT id FROM agent_runs WHERE id = ? AND project_id = ?',
+      ).get(agentRunId, this.projectId);
+      if (!run) throw new ExperienceError('RUN_NOT_FOUND', '使用记录关联的 Run 不属于当前项目。');
+    }
+    if (idempotencyKey) {
+      const existing = this.db.prepare(`
+        SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?
+      `).get(this.projectId, String(idempotencyKey));
+      if (existing) return this._usageView(existing);
+    }
+    const id = this.idFactory();
+    this.db.prepare(`
+      INSERT INTO experience_usages
+        (id, project_id, experience_id, experience_version_id, agent_run_id,
+         stage, decision, outcome, detail_json, idempotency_key, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, this.projectId, experienceId, versionRow.id, agentRunId,
+      stage, decision == null ? null : String(decision).slice(0, 100),
+      outcome == null ? null : String(outcome).slice(0, 100),
+      boundedJson(detail, '经验使用详情', 16 * 1024),
+      idempotencyKey == null ? null : String(idempotencyKey).slice(0, 200),
+      this.now(),
+    );
+    return this._usageView(this.db.prepare(
+      'SELECT * FROM experience_usages WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId));
+  }
+
+  addRelation({
+    fromExperienceId,
+    toExperienceId,
+    relationType,
+    metadata = {},
+  } = {}) {
+    if (!RELATION_TYPES.has(relationType)) {
+      throw new ExperienceError('RELATION_TYPE_INVALID', '不支持的经验关系类型。');
+    }
+    if (fromExperienceId === toExperienceId) {
+      throw new ExperienceError('SELF_RELATION', '经验不能关联自身。');
+    }
+    this._requireExperience(fromExperienceId);
+    this._requireExperience(toExperienceId);
+    const id = this.idFactory();
+    this.db.prepare(`
+      INSERT OR IGNORE INTO experience_relations
+        (id, project_id, from_experience_id, to_experience_id,
+         relation_type, metadata_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, this.projectId, fromExperienceId, toExperienceId,
+      relationType, boundedJson(metadata, '关系元数据', 16 * 1024), this.now(),
+    );
+    return this.db.prepare(`
+      SELECT * FROM experience_relations
+      WHERE project_id = ? AND from_experience_id = ?
+        AND to_experience_id = ? AND relation_type = ?
+    `).get(this.projectId, fromExperienceId, toExperienceId, relationType);
+  }
+
+  getExperience(id) {
+    const experience = this._requireExperience(id);
+    const version = this.db.prepare(`
+      SELECT * FROM experience_versions
+      WHERE project_id = ? AND experience_id = ? AND version = ?
+    `).get(this.projectId, id, experience.current_version);
+    const claims = this.db.prepare(`
+      SELECT * FROM experience_claims
+      WHERE project_id = ? AND experience_version_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, version.id).map((row) => ({
+      id: row.id,
+      type: row.claim_type,
+      content: parseJson(row.content_json),
+      evidence: this.db.prepare(`
+        SELECT evidence_type AS evidenceType, source_type AS sourceType,
+               source_ref AS sourceRef, source_hash AS sourceHash, metadata_json
+        FROM experience_evidence WHERE project_id = ? AND claim_id = ?
+        ORDER BY created_at ASC, id ASC
+      `).all(this.projectId, row.id).map((evidence) => ({
+        evidenceType: evidence.evidenceType,
+        sourceType: evidence.sourceType,
+        sourceRef: evidence.sourceRef,
+        sourceHash: evidence.sourceHash,
+        metadata: parseJson(evidence.metadata_json, {}),
+      })),
+    }));
+    return {
+      id: experience.id,
+      projectId: experience.project_id,
+      episodeId: experience.origin_episode_id,
+      scope: experience.scope,
+      status: experience.status,
+      title: experience.title,
+      summary: experience.summary,
+      currentVersion: experience.current_version,
+      version: {
+        id: version.id,
+        number: version.version,
+        status: version.lifecycle_status,
+        content: parseJson(version.content_json),
+        contentHash: version.content_hash,
+        changeNote: version.change_note,
+        createdAt: version.created_at,
+      },
+      claims,
+      createdAt: experience.created_at,
+      updatedAt: experience.updated_at,
+    };
+  }
+
+  _insertClaims({ versionId, episode, claims, now }) {
+    const snapshot = parseJson(episode.snapshot_json, {});
+    const allowed = new Map();
+    allowed.set(`agent_run:${episode.agent_run_id}`, {
+      sourceType: 'agent_run',
+      sourceRef: episode.agent_run_id,
+      sourceHash: episode.snapshot_hash,
+    });
+    for (const row of snapshot.toolCalls ?? []) {
+      allowed.set(`tool_call:${row.id}`, {
+        sourceType: 'tool_call', sourceRef: row.id, sourceHash: row.resultHash ?? null,
+      });
+    }
+    for (const row of snapshot.observations ?? []) {
+      allowed.set(`observation:${row.id}`, {
+        sourceType: 'observation', sourceRef: row.id, sourceHash: row.contentHash ?? null,
+      });
+    }
+    for (const row of snapshot.acceptances ?? []) {
+      allowed.set(`acceptance:${row.id}`, {
+        sourceType: 'acceptance', sourceRef: row.id, sourceHash: null,
+      });
+    }
+
+    for (const claim of claims) {
+      if (!claim || !CLAIM_TYPES.has(claim.type)) {
+        throw new ExperienceError('CLAIM_TYPE_INVALID', 'Claim 类型无效。');
+      }
+      const evidenceRefs = Array.isArray(claim.evidenceRefs) ? [...new Set(claim.evidenceRefs)] : [];
+      if (!evidenceRefs.length || evidenceRefs.length > 20) {
+        throw new ExperienceError('CLAIM_EVIDENCE_REQUIRED', '每条 Claim 必须关联 1–20 条本 Episode 证据。');
+      }
+      const claimContent = boundedJson(claim.content, 'Claim 内容', 16 * 1024);
+      const claimId = this.idFactory();
+      this.db.prepare(`
+        INSERT INTO experience_claims
+          (id, project_id, experience_version_id, claim_type, content_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(claimId, this.projectId, versionId, claim.type, claimContent, now);
+      for (const reference of evidenceRefs) {
+        const evidence = allowed.get(String(reference));
+        if (!evidence) {
+          throw new ExperienceError('EVIDENCE_OUT_OF_EPISODE', `证据引用不属于该 Episode：${reference}`);
+        }
+        this.db.prepare(`
+          INSERT INTO experience_evidence
+            (id, project_id, episode_id, claim_id, evidence_type, source_type,
+             source_ref, source_hash, metadata_json, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)
+        `).run(
+          this.idFactory(), this.projectId, episode.id, claimId,
+          evidence.sourceType, evidence.sourceType, evidence.sourceRef,
+          evidence.sourceHash, now,
+        );
+      }
+    }
+  }
+
+  _requireEpisode(id) {
+    const row = this.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    if (!row) throw new ExperienceError('EPISODE_NOT_FOUND', 'Episode 不存在或不属于当前项目。');
+    return row;
+  }
+
+  _requireExperience(id) {
+    const row = this.db.prepare(
+      'SELECT * FROM experiences WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    if (!row) throw new ExperienceError('EXPERIENCE_NOT_FOUND', 'Experience 不存在或不属于当前项目。');
+    return row;
+  }
+
+  _episodeView(row) {
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      agentRunId: row.agent_run_id,
+      runStatus: row.run_status,
+      outcome: row.outcome,
+      snapshot: parseJson(row.snapshot_json, {}),
+      snapshotHash: row.snapshot_hash,
+      startedAt: row.started_at,
+      finishedAt: row.finished_at,
+      createdAt: row.created_at,
+    };
+  }
+
+  _usageView(row) {
+    return {
+      id: row.id,
+      experienceId: row.experience_id,
+      versionId: row.experience_version_id,
+      agentRunId: row.agent_run_id,
+      stage: row.stage,
+      decision: row.decision,
+      outcome: row.outcome,
+      detail: parseJson(row.detail_json, {}),
+      createdAt: row.created_at,
+    };
+  }
+}
+
+export function createExperienceService(options) {
+  return new ExperienceService(options);
+}
