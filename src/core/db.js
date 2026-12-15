@@ -1796,10 +1796,30 @@ const MIGRATIONS = [
           ON experience_usages(project_id, idempotency_key)
           WHERE idempotency_key IS NOT NULL;
 
+        CREATE TRIGGER IF NOT EXISTS experience_episodes_no_update
+        BEFORE UPDATE ON experience_episodes
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_episodes are immutable');
+        END;
         CREATE TRIGGER IF NOT EXISTS experience_versions_no_update
         BEFORE UPDATE ON experience_versions
         BEGIN
           SELECT RAISE(ABORT, 'experience_versions are immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS experience_claims_no_update
+        BEFORE UPDATE ON experience_claims
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_claims are immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS experience_evidence_no_update
+        BEFORE UPDATE ON experience_evidence
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_evidence is immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS experience_usages_no_update
+        BEFORE UPDATE ON experience_usages
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_usages are immutable');
         END;
       `);
     },
