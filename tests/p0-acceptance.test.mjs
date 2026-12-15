@@ -32,6 +32,7 @@ function makeProject() {
     project,
     db: project.db,
     service,
+    waitService,
     seedRun(agentRunId, status = 'done') {
       project.db.prepare(`
         INSERT INTO agent_runs (id, project_id, root_agent, status, created_at)
@@ -415,6 +416,160 @@ test('event publish success and failure persist the same technical verification'
       'SELECT technical_verification FROM agent_runs WHERE id = ?',
     ).get('run-1').technical_verification;
     assert.equal(after, before);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('idempotent retry recovers a failed settlement without duplicating acceptance', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    let failOnce = true;
+    const waitService = {
+      setTechnicalVerification: (args) => fixture.waitService.setTechnicalVerification(args),
+      updateOutcome: (args) => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error('database write failed');
+        }
+        return fixture.waitService.updateOutcome(args);
+      },
+    };
+    const service = createAgentRunAcceptanceService({
+      db: fixture.db,
+      projectId: fixture.project.projectId,
+      waitService,
+    });
+    assert.throws(
+      () => service.record({
+        agentRunId: 'run-1',
+        decision: 'accepted',
+        identity: 'local-user',
+        idempotencyKey: 'retry-key-1',
+      }),
+      (error) => error instanceof AgentRunAcceptanceError
+        && error.code === 'ACCEPTANCE_PERSISTENCE_FAILED',
+    );
+    assert.equal(
+      fixture.db.prepare(
+        'SELECT COUNT(*) AS n FROM agent_run_acceptances WHERE project_id = ?',
+      ).get(fixture.project.projectId).n,
+      1,
+    );
+
+    const retry = service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'retry-key-1',
+    });
+    assert.equal(retry.outcome, 'success');
+    assert.equal(retry.technical.status, 'verified');
+    assert.equal(retry.verification.technical.status, 'verified');
+    assert.equal(retry.eventPublished, true);
+    assert.equal(
+      fixture.db.prepare(
+        'SELECT COUNT(*) AS n FROM agent_run_acceptances WHERE project_id = ?',
+      ).get(fixture.project.projectId).n,
+      1,
+    );
+    const row = fixture.db.prepare(
+      'SELECT outcome, technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.outcome, 'success');
+    assert.equal(JSON.parse(row.technical_verification).status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('already settled idempotent retry returns the complete result', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'complete-key-1',
+    });
+    const second = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'complete-key-1',
+    });
+    assert.equal(second.id, first.id);
+    assert.equal(second.outcome, 'success');
+    assert.equal(second.technical.status, 'verified');
+    assert.equal(second.verification.technical.status, 'verified');
+    assert.equal(second.verification.acceptance.id, first.id);
+    assert.equal(
+      fixture.db.prepare(
+        'SELECT COUNT(*) AS n FROM agent_run_acceptances WHERE project_id = ?',
+      ).get(fixture.project.projectId).n,
+      1,
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('MessageBus failure is retried on idempotent retry without duplicate events', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    let failOnce = true;
+    let received = 0;
+    fixture.service.messageBus.subscribe((event) => {
+      if (event.type !== 'work.accepted') return;
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('subscriber down');
+      }
+      received += 1;
+    });
+
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'event-key-1',
+    });
+    assert.equal(first.outcome, 'success');
+    assert.equal(first.technical.status, 'verified');
+    assert.equal(first.eventPublished, false);
+    assert.equal(received, 0);
+    const countEvents = () => fixture.db.prepare(`
+      SELECT COUNT(*) AS n FROM bus_events
+      WHERE project_id = ? AND type = 'work.accepted'
+    `).get(fixture.project.projectId).n;
+    assert.equal(countEvents(), 0);
+
+    const retry = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'event-key-1',
+    });
+    assert.equal(retry.outcome, 'success');
+    assert.equal(retry.eventPublished, true);
+    assert.equal(received, 1);
+    assert.equal(countEvents(), 1);
+
+    const retryAgain = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      idempotencyKey: 'event-key-1',
+    });
+    assert.equal(retryAgain.eventPublished, true);
+    assert.equal(received, 1);
+    assert.equal(countEvents(), 1);
   } finally {
     fixture.close();
   }

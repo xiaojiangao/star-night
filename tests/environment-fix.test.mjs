@@ -155,6 +155,19 @@ function trySymlink(t, target, link) {
   }
 }
 
+function trySymlinkDir(t, target, link) {
+  try {
+    symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    return true;
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'UNKNOWN'].includes(error.code)) {
+      t.skip(`当前环境不能创建目录符号链接：${error.code}`);
+      return false;
+    }
+    throw error;
+  }
+}
+
 test('CSS 修复：项目内普通 CSS 允许修改，备份与回滚正常', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-normal-'));
   mkdirSync(path.join(root, 'web'), { recursive: true });
@@ -254,6 +267,34 @@ test('回滚：拒绝指向项目外部的备份符号链接', (t) => {
     );
     assert.equal(readFileSync(page, 'utf8'), PAGE);
     assert.equal(readFileSync(outside, 'utf8'), 'OUTSIDE');
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(outsideRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('回滚：拒绝 backups 目录符号链接指向项目外部', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-backups-dir-link-'));
+  const outsideRoot = mkdtempSync(path.join(os.tmpdir(), 'startnight-backups-dir-outside-'));
+  const page = path.join(root, 'web', 'page.html');
+  mkdirSync(path.join(root, 'web'), { recursive: true });
+  writeFileSync(page, PAGE);
+  const outsideBackups = path.join(outsideRoot, 'backups');
+  mkdirSync(outsideBackups, { recursive: true });
+  const outsideBackupFile = path.join(outsideBackups, 'page.html');
+  writeFileSync(outsideBackupFile, 'OUTSIDE BACKUP');
+  const environmentDir = path.join(root, '.startnight', 'environment');
+  mkdirSync(environmentDir, { recursive: true });
+  const backupsLink = path.join(environmentDir, 'backups');
+  try {
+    if (!trySymlinkDir(t, outsideBackups, backupsLink)) return;
+    const backupPath = path.join(backupsLink, 'page.html');
+    assert.throws(
+      () => rollbackPageFix({ root, file: page, backupPath }),
+      (error) => error instanceof FixProposalError && error.code === 'BAD_BACKUP',
+    );
+    assert.equal(readFileSync(page, 'utf8'), PAGE);
+    assert.equal(readFileSync(outsideBackupFile, 'utf8'), 'OUTSIDE BACKUP');
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     rmSync(outsideRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

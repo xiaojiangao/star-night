@@ -33,6 +33,34 @@ function view(row) {
   };
 }
 
+function loopStatusForRunStatus(status) {
+  if (status === 'done') return 'succeeded';
+  if (status === 'partial') return 'partial';
+  if (status === 'canceled') return 'cancelled';
+  return 'failed';
+}
+
+function parseJson(value) {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function projectionMatches(value, acceptanceId, outcome, technicalStatus) {
+  const parsed = parseJson(value);
+  return Boolean(
+    parsed
+    && typeof parsed === 'object'
+    && parsed.acceptance?.id === acceptanceId
+    && parsed.outcome === outcome
+    && parsed.technical?.status === technicalStatus
+    && parsed.status === technicalStatus,
+  );
+}
+
 /**
  * P0: post-run user acceptance. Append-only and distinct from
  * edit_review_acceptances (which records pre-apply operation review).
@@ -65,6 +93,205 @@ export class AgentRunAcceptanceService {
     }
   }
 
+  _latestAcceptanceRow(agentRunId) {
+    return this.db.prepare(`
+      SELECT * FROM agent_run_acceptances
+      WHERE project_id = ? AND agent_run_id = ?
+      ORDER BY created_at DESC, rowid DESC
+      LIMIT 1
+    `).get(this.projectId, agentRunId) ?? null;
+  }
+
+  _outboxRow(dedupeKey) {
+    try {
+      return this.db.prepare(`
+        SELECT id, status, last_error FROM outbox_events
+        WHERE project_id = ? AND dedupe_key = ?
+        LIMIT 1
+      `).get(this.projectId, dedupeKey) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  _publishAcceptedEvent({ acceptance, outcome }) {
+    const dedupeKey = `work.accepted:${acceptance.id}`;
+    const payload = {
+      projectId: this.projectId,
+      agentRunId: acceptance.agentRunId,
+      acceptanceId: acceptance.id,
+      decision: acceptance.decision,
+      outcome,
+    };
+    try {
+      const before = this._outboxRow(dedupeKey);
+      if (before?.status === 'published') {
+        return { published: true, error: null };
+      }
+      if (typeof this.messageBus?.publish !== 'function') {
+        throw new Error('MessageBus 不可用。');
+      }
+      this.messageBus.publish('work.accepted', payload, { dedupeKey });
+      const after = this._outboxRow(dedupeKey);
+      if (after && after.status !== 'published') {
+        const message = after.last_error || `outbox 状态为 ${after.status}`;
+        this._audit('work.acceptance.event_failed', {
+          agentRunId: acceptance.agentRunId,
+          acceptanceId: acceptance.id,
+          message,
+        });
+        return { published: false, error: message };
+      }
+      return { published: true, error: null };
+    } catch (error) {
+      const message = error?.message ?? String(error);
+      this._audit('work.acceptance.event_failed', {
+        agentRunId: acceptance.agentRunId,
+        acceptanceId: acceptance.id,
+        message,
+      });
+      return { published: false, error: message };
+    }
+  }
+
+  _settleAcceptance(acceptanceRow, run) {
+    const savedAcceptance = view(acceptanceRow);
+    const agentRunId = acceptanceRow.agent_run_id;
+    const loopStatus = loopStatusForRunStatus(run.status);
+
+    let technical;
+    let technicalMissing = false;
+    try {
+      if (run.technical_verification) {
+        technical = JSON.parse(run.technical_verification);
+        if (!technical || typeof technical !== 'object') {
+          throw new Error('technical_verification 不是对象。');
+        }
+      } else {
+        technical = verifyTechnicalWork({
+          db: this.db,
+          projectId: this.projectId,
+          agentRunId,
+          loopStatus,
+          toolResults: [],
+          now: this.now,
+        });
+        technicalMissing = true;
+      }
+    } catch (error) {
+      this._audit('work.acceptance.verification_failed', {
+        agentRunId,
+        acceptanceId: savedAcceptance.id,
+        message: error?.message ?? String(error),
+      });
+      const failure = new AgentRunAcceptanceError(
+        'ACCEPTANCE_VERIFICATION_FAILED',
+        `技术验证计算失败：${error?.message ?? error}`,
+      );
+      failure.acceptance = savedAcceptance;
+      failure.cause = error;
+      throw failure;
+    }
+
+    const latestRow = this._latestAcceptanceRow(agentRunId);
+    const isLatest = !latestRow || latestRow.id === savedAcceptance.id;
+    const expectedOutcome = combineOutcome({
+      loopStatus,
+      technical,
+      acceptance: savedAcceptance,
+    });
+
+    let outcome;
+    let projection;
+    if (isLatest) {
+      outcome = expectedOutcome;
+      projection = {
+        technical,
+        acceptance: savedAcceptance,
+        outcome,
+        status: technical.status,
+        checks: technical.checks,
+        evidenceRefs: technical.evidenceRefs,
+        verifiedAt: technical.verifiedAt,
+      };
+    } else {
+      outcome = run.outcome ?? expectedOutcome;
+      const persisted = parseJson(run.verification);
+      projection = persisted && typeof persisted === 'object'
+        ? persisted
+        : {
+          technical,
+          acceptance: savedAcceptance,
+          outcome,
+          status: technical.status,
+          checks: technical.checks,
+          evidenceRefs: technical.evidenceRefs,
+          verifiedAt: technical.verifiedAt,
+        };
+    }
+
+    const needsTechnical = technicalMissing;
+    const needsProjection = isLatest && (
+      run.outcome !== outcome
+      || !projectionMatches(
+        run.verification,
+        savedAcceptance.id,
+        outcome,
+        technical.status,
+      )
+    );
+
+    if (needsTechnical || needsProjection) {
+      try {
+        if (!this.waitService) {
+          throw new Error('缺少 waitService，无法持久化验收结果。');
+        }
+        if (needsTechnical) {
+          this.waitService.setTechnicalVerification({
+            runId: agentRunId,
+            technical,
+          });
+        }
+        if (needsProjection) {
+          this.waitService.updateOutcome({
+            runId: agentRunId,
+            outcome,
+            verification: projection,
+          });
+        }
+      } catch (error) {
+        this._audit('work.acceptance.persistence_failed', {
+          agentRunId,
+          acceptanceId: savedAcceptance.id,
+          message: error?.message ?? String(error),
+        });
+        const failure = new AgentRunAcceptanceError(
+          'ACCEPTANCE_PERSISTENCE_FAILED',
+          `验收结果持久化失败：${error?.message ?? error}`,
+        );
+        failure.acceptance = savedAcceptance;
+        failure.technical = technical;
+        failure.outcome = outcome;
+        failure.verification = projection;
+        failure.cause = error;
+        throw failure;
+      }
+    }
+
+    const event = this._publishAcceptedEvent({
+      acceptance: savedAcceptance,
+      outcome,
+    });
+    return {
+      ...savedAcceptance,
+      outcome,
+      technical,
+      verification: projection,
+      eventPublished: event.published,
+      ...(event.error ? { eventError: event.error } : {}),
+    };
+  }
+
   record({
     agentRunId,
     agentToolRunId = null,
@@ -90,16 +317,29 @@ export class AgentRunAcceptanceService {
         '验收需要 reviewer identity。',
       );
     }
+
     if (idempotencyKey) {
       const existing = this.db.prepare(`
         SELECT * FROM agent_run_acceptances
         WHERE project_id = ? AND idempotency_key = ?
         LIMIT 1
       `).get(this.projectId, idempotencyKey);
-      if (existing) return view(existing);
+      if (existing) {
+        const existingRun = this.db.prepare(
+          'SELECT id, status, outcome, technical_verification, verification FROM agent_runs WHERE id = ? AND project_id = ?',
+        ).get(existing.agent_run_id, this.projectId);
+        if (!existingRun) {
+          throw new AgentRunAcceptanceError(
+            'AGENT_RUN_NOT_FOUND',
+            '找不到该 Agent Run。',
+          );
+        }
+        return this._settleAcceptance(existing, existingRun);
+      }
     }
+
     const run = this.db.prepare(
-      'SELECT id, status, technical_verification FROM agent_runs WHERE id = ? AND project_id = ?',
+      'SELECT id, status, outcome, technical_verification, verification FROM agent_runs WHERE id = ? AND project_id = ?',
     ).get(agentRunId, this.projectId);
     if (!run) {
       throw new AgentRunAcceptanceError(
@@ -136,124 +376,10 @@ export class AgentRunAcceptanceService {
       createdAt,
     );
 
-    // Acceptance is post-settle, so the run's outcome must be recomputed now.
-    // Technical verification is independent and is never overwritten here.
     const savedRow = this.db.prepare(
       'SELECT * FROM agent_run_acceptances WHERE id = ? AND project_id = ?',
     ).get(id, this.projectId);
-    const savedAcceptance = view(savedRow);
-    const loopStatus = run.status === 'done'
-      ? 'succeeded'
-      : run.status === 'partial' ? 'partial'
-        : run.status === 'canceled' ? 'cancelled' : 'failed';
-
-    let technical;
-    let computedTechnical = false;
-    try {
-      if (run.technical_verification) {
-        technical = JSON.parse(run.technical_verification);
-      } else {
-        technical = verifyTechnicalWork({
-          db: this.db,
-          projectId: this.projectId,
-          agentRunId,
-          loopStatus,
-          toolResults: [],
-          now: this.now,
-        });
-        computedTechnical = true;
-      }
-    } catch (error) {
-      this._audit('work.acceptance.verification_failed', {
-        agentRunId,
-        acceptanceId: id,
-        message: error?.message ?? String(error),
-      });
-      const failure = new AgentRunAcceptanceError(
-        'ACCEPTANCE_VERIFICATION_FAILED',
-        `技术验证计算失败：${error?.message ?? error}`,
-      );
-      failure.acceptance = savedAcceptance;
-      failure.cause = error;
-      throw failure;
-    }
-
-    const outcome = combineOutcome({
-      loopStatus,
-      technical,
-      acceptance: savedAcceptance,
-    });
-    const projection = {
-      technical,
-      acceptance: savedAcceptance,
-      outcome,
-      status: technical.status,
-      checks: technical.checks,
-      evidenceRefs: technical.evidenceRefs,
-      verifiedAt: technical.verifiedAt,
-    };
-
-    try {
-      if (!this.waitService) {
-        throw new Error('缺少 waitService，无法持久化验收结果。');
-      }
-      if (computedTechnical) {
-        this.waitService.setTechnicalVerification({
-          runId: agentRunId,
-          technical,
-        });
-      }
-      this.waitService.updateOutcome({
-        runId: agentRunId,
-        outcome,
-        verification: projection,
-      });
-    } catch (error) {
-      this._audit('work.acceptance.persistence_failed', {
-        agentRunId,
-        acceptanceId: id,
-        message: error?.message ?? String(error),
-      });
-      const failure = new AgentRunAcceptanceError(
-        'ACCEPTANCE_PERSISTENCE_FAILED',
-        `验收结果持久化失败：${error?.message ?? error}`,
-      );
-      failure.acceptance = savedAcceptance;
-      failure.technical = technical;
-      failure.outcome = outcome;
-      failure.verification = projection;
-      failure.cause = error;
-      throw failure;
-    }
-
-    let eventPublished = true;
-    let eventError = null;
-    try {
-      this.messageBus.publish('work.accepted', {
-        projectId: this.projectId,
-        agentRunId,
-        acceptanceId: id,
-        decision,
-        outcome,
-      });
-    } catch (error) {
-      eventPublished = false;
-      eventError = error?.message ?? String(error);
-      this._audit('work.acceptance.event_failed', {
-        agentRunId,
-        acceptanceId: id,
-        message: eventError,
-      });
-    }
-
-    return {
-      ...savedAcceptance,
-      outcome,
-      technical,
-      verification: projection,
-      eventPublished,
-      ...(eventError ? { eventError } : {}),
-    };
+    return this._settleAcceptance(savedRow, run);
   }
 
   latest(agentRunId) {

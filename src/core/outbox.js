@@ -18,7 +18,28 @@ export function enqueueOutboxEvent(db, {
   projectId = null,
   topic,
   payload = {},
+  dedupeKey = null,
 }) {
+  if (dedupeKey) {
+    const existing = db.prepare(`
+      SELECT id FROM outbox_events
+      WHERE project_id = ? AND dedupe_key = ?
+      LIMIT 1
+    `).get(projectId, dedupeKey);
+    if (existing) return Number(existing.id);
+    const result = db.prepare(`
+      INSERT OR IGNORE INTO outbox_events
+        (project_id, topic, payload, status, dedupe_key, created_at)
+      VALUES (?, ?, ?, 'pending', ?, ?)
+    `).run(projectId, topic, JSON.stringify(payload), dedupeKey, Date.now());
+    if (Number(result.changes) === 1) return Number(result.lastInsertRowid);
+    const raced = db.prepare(`
+      SELECT id FROM outbox_events
+      WHERE project_id = ? AND dedupe_key = ?
+      LIMIT 1
+    `).get(projectId, dedupeKey);
+    return raced ? Number(raced.id) : null;
+  }
   const result = db.prepare(`
     INSERT INTO outbox_events (project_id, topic, payload, status, created_at)
     VALUES (?, ?, ?, 'pending', ?)

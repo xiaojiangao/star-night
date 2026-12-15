@@ -49,7 +49,7 @@ export class MessageBus {
     return () => this.subscribers.delete(handler);
   }
 
-  publish(type, payload = {}) {
+  publish(type, payload = {}, { dedupeKey = null } = {}) {
     validate(type, payload);
     const event = {
       type,
@@ -68,6 +68,7 @@ export class MessageBus {
       projectId: this.projectId,
       topic: type,
       payload,
+      dedupeKey,
     });
     this.relayPending();
     return event;

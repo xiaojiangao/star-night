@@ -1640,6 +1640,18 @@ const MIGRATIONS = [
       ensureColumn(db, 'agent_runs', 'technical_verification', 'TEXT');
     },
   },
+  {
+    // P0 review: idempotent acceptance retries must not duplicate outbox rows.
+    version: 59,
+    up(db) {
+      ensureColumn(db, 'outbox_events', 'dedupe_key', 'TEXT');
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_dedupe
+          ON outbox_events(project_id, dedupe_key)
+          WHERE dedupe_key IS NOT NULL;
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

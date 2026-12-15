@@ -517,7 +517,11 @@ export function rollbackPageFix({ root, file, backupPath }) {
   if (!existsSync(backupRoot)) {
     throw new FixProposalError('BAD_BACKUP', '备份路径不在本项目的备份目录内。');
   }
+  const rootReal = realpathSync(path.resolve(root));
   const backupRootReal = realpathSync(backupRoot);
+  if (!isWithinReal(rootReal, backupRootReal)) {
+    throw new FixProposalError('BAD_BACKUP', '备份目录不在当前项目目录内。');
+  }
   const backupReal = realpathSync(backupInput);
   if (!isWithinReal(backupRootReal, backupReal)) {
     throw new FixProposalError('BAD_BACKUP', '备份路径不在本项目的备份目录内。');

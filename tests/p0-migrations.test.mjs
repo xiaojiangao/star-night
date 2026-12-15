@@ -29,6 +29,10 @@ test('migration 57 adds observations, acceptances, agent outcome columns', () =>
     assert.ok(agentColumns.includes('verification'));
     assert.ok(agentColumns.includes('technical_verification'));
 
+    const outboxColumns = project.db.prepare('PRAGMA table_info(outbox_events)')
+      .all().map((row) => row.name);
+    assert.ok(outboxColumns.includes('dedupe_key'));
+
     project.db.prepare(`
       INSERT INTO agent_run_acceptances
         (id, project_id, agent_run_id, decision, reviewer_identity, created_at)
