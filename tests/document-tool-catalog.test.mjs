@@ -138,6 +138,10 @@ test('B1.1-07：apply / verify / save 输入 Schema 校验', () => {
   valid(apply.inputSchema, {
     proposalId: 'prop_1',
     proposalHash: 'sha256:x',
+  });
+  valid(apply.inputSchema, {
+    proposalId: 'prop_1',
+    proposalHash: 'sha256:x',
     acceptedOperationIds: ['op_1'],
   });
   invalid(apply.inputSchema, {
@@ -223,6 +227,57 @@ test('B1.1-09：getDocumentToolDefinition 返回副本，不暴露可篡改引�
   assert.equal(getDocumentToolDefinition('document.missing'), null);
 });
 
+
+test('Apply derives accepted operation IDs from the host-owned Review Acceptance', async () => {
+  let applyOptions = null;
+  const handlers = createDocumentHandlers({
+    documentService: {
+      read() {
+        return { session: { mode: 'edit' } };
+      },
+    },
+    editService: {
+      getProposal() {
+        return {
+          proposalId: 'proposal-1',
+          proposalHash: 'sha256:proposal',
+          sessionId: 'session-1',
+        };
+      },
+      applyWithApproval(_proposalId, options) {
+        applyOptions = options;
+        return {
+          transaction: {
+            transactionId: 'transaction-1',
+            status: 'applied',
+            workingContentHash: 'sha256:working',
+            documentId: 'document-1',
+          },
+        };
+      },
+    },
+    reviewAcceptanceService: {
+      getCurrent() {
+        return {
+          id: 'acceptance-1',
+          acceptedOperationIds: ['host-owned-operation-id'],
+        };
+      },
+    },
+  });
+  const result = await handlers['document.apply_edit']({
+    proposalId: 'proposal-1',
+    proposalHash: 'sha256:proposal',
+  }, {
+    approvalGrant: { approvalKind: 'apply', approvalId: 'approval-1' },
+    approvalToken: 'one-time-token',
+    identity: 'local-user',
+    deviceId: 'device-1',
+  });
+  assert.equal(result.content.status, 'applied');
+  assert.equal(result.content.transactionId, 'transaction-1');
+  assert.equal(applyOptions.approvalId, 'approval-1');
+});
 
 test('document.save forwards the resumed Agent Run and trace IDs into the durable save audit', async () => {
   let saveOptions = null;
