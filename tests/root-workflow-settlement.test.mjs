@@ -183,6 +183,25 @@ test('settled workflow package is the learning input and Claims retain per-Episo
         return {
           title: '工作流级经验',
           summary: '跨阶段汇总后的经验',
+          problem: {
+            statement: '需要在保持阶段边界的前提下完成文档交付',
+            goal: '完成已验证并保存的文档',
+            evidenceRefs: ['agent_run:run-package-apply'],
+          },
+          causal: {
+            hypothesis: '先应用、再验证、最后保存可避免未验证内容被交付',
+            mechanism: '阶段顺序将修改、验证和持久化分离',
+            evidenceRefs: ['tool_call:run-package-apply', 'tool_call:run-package-save'],
+          },
+          strategy: {
+            objective: '完成可追溯的文档交付',
+            steps: [
+              { stage: 'apply', action: '提出并应用修改', tool: 'document.apply_edit' },
+              { stage: 'verify', action: '验证修改结果', tool: 'document.verify_edit' },
+              { stage: 'save', action: '保存已验证内容', tool: 'document.save' },
+            ],
+            verification: ['检查验证结果和保存回执'],
+          },
           claims: [{
             claimType: 'strategy',
             statement: '执行阶段证据和保存阶段证据共同支持该策略',
@@ -261,6 +280,12 @@ test('settlement-based learning runner creates a package-keyed Job and learns fr
         return { text: JSON.stringify({
           title: 'Job 生成的工作流经验',
           summary: '由已结算学习包生成',
+          strategy: {
+            steps: [
+              { action: '读取任务输入', tool: 'file.read' },
+              { action: '验证结果', tool: 'document.verify_edit' },
+            ],
+          },
           claims: [{
             claimType: 'strategy',
             statement: '执行时应保留工具证据',
@@ -285,4 +310,42 @@ test('failed and partial workflows can be extracted without becoming positive ex
   const failed = service.settle({ workflowId: 'workflow-4', outcome: 'failed' });
   assert.equal(failed.learningReady, true);
   assert.equal(failed.positiveLearningReady, false);
+});
+
+
+test('workflow learning retains ordinary read-only Episodes without creating shallow Candidates', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-read-only-shallow', workflowType: 'read_only' });
+  addRun(project, { id: 'run-read-only-shallow', workflowId: 'workflow-read-only-shallow', stage: 'task' });
+  const settlement = service.settle({ workflowId: 'workflow-read-only-shallow', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '读取文件',
+          summary: '调用 file.read 读取文件',
+          strategy: { description: '读取并总结文件' },
+          claims: [{
+            claimType: 'fact',
+            statement: '工作流读取了文件',
+            stage: 'task',
+            evidenceRefs: ['tool_call:run-read-only-shallow'],
+          }],
+        };
+      },
+    },
+  });
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'not_candidate');
+  assert.equal(result.reason, 'no_reusable_signal');
+  assert.equal(result.experienceId, null);
+  assert.equal(result.qualityAssessment.reusableSignal, false);
+  assert.equal(project.db.prepare(
+    'SELECT COUNT(*) AS count FROM experiences WHERE project_id = ?',
+  ).get(project.projectId).count, 0);
 });
