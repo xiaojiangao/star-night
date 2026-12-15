@@ -105,6 +105,7 @@ test('B1.1-06：document.open / propose_edit 输入 Schema 校验', () => {
   invalid(open.inputSchema, { path: 'src/A.java', extra: true });
 
   const propose = DOCUMENT_TOOL_DEFINITIONS['document.propose_edit'];
+  assert.match(DOCUMENT_TOOL_DEFINITIONS['document.apply_edit'].description, /由服务端读取/);
   valid(propose.inputSchema, {
     documentId: 'doc_1',
     sessionId: 'sess_1',
