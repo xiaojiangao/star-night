@@ -8,6 +8,7 @@ import {
 } from '../src/core/tool-catalog-document.js';
 import { validateToolDefinition, createToolRegistry } from '../src/core/tool-registry.js';
 import { validateValue } from '../src/core/tool-schema.js';
+import { createDocumentHandlers } from '../src/core/tool-handlers/document.js';
 
 const defs = DOCUMENT_TOOL_NAMES.map((name) => DOCUMENT_TOOL_DEFINITIONS[name]);
 
@@ -218,4 +219,66 @@ test('B1.1-09：getDocumentToolDefinition 返回副本，不暴露可篡改引�
   first.title = 'changed';
   assert.notEqual(DOCUMENT_TOOL_DEFINITIONS['document.save'].title, 'changed');
   assert.equal(getDocumentToolDefinition('document.missing'), null);
+});
+
+
+test('document.save forwards the resumed Agent Run and trace IDs into the durable save audit', async () => {
+  let saveOptions = null;
+  const transaction = {
+    status: 'saved',
+    savedAt: 1234,
+    savedVersionId: 'version-2',
+    workingContentHash: 'sha256:working',
+  };
+  const editService = {
+    db: {
+      prepare() {
+        return {
+          get() {
+            return {
+              id: 'transaction-1',
+              base_version_id: 'version-1',
+              working_content_hash: 'sha256:working',
+              status: 'verified',
+            };
+          },
+        };
+      },
+    },
+    saveWithApproval(_transactionId, options) {
+      saveOptions = options;
+      return {
+        transaction,
+        save: {
+          version: {
+            id: 'version-2',
+            version_number: 2,
+            content_hash: 'sha256:saved',
+          },
+          receiptId: 'receipt-1',
+        },
+      };
+    },
+  };
+  const handlers = createDocumentHandlers({
+    documentService: {},
+    editService,
+  });
+  const result = await handlers['document.save']({
+    transactionId: 'transaction-1',
+    expectedVersionId: 'version-1',
+    contentHash: 'sha256:working',
+  }, {
+    approvalGrant: { approvalKind: 'save', approvalId: 'approval-1' },
+    approvalToken: 'one-time-token',
+    identity: 'local-user',
+    deviceId: 'device-1',
+    runId: 'agent-run-save',
+    traceId: 'trace-save',
+  });
+
+  assert.equal(saveOptions.runId, 'agent-run-save');
+  assert.equal(saveOptions.traceId, 'trace-save');
+  assert.equal(result.content.versionId, 'version-2');
+  assert.equal(result.content.saveReceiptId, 'receipt-1');
 });
