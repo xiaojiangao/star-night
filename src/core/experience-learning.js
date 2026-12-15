@@ -122,16 +122,20 @@ const CAPABILITY_OWNED_STEP_FIELDS = new Set([
   'argumentSchema', 'argsSchema', 'parameterMapping', 'argumentMapping',
 ]);
 
+function withoutCapabilityFields(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !CAPABILITY_OWNED_STEP_FIELDS.has(key)),
+  );
+}
+
 function normalizeExperienceStrategy(strategy) {
-  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
+  if (!strategy || typeof strategy !== 'object' || Array.isArray(strategy)) return strategy;
+  const normalized = withoutCapabilityFields(strategy);
+  if (!Array.isArray(strategy.steps)) return normalized;
   return {
-    ...strategy,
-    steps: strategy.steps.map((step) => {
-      if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
-      return Object.fromEntries(
-        Object.entries(step).filter(([key]) => !CAPABILITY_OWNED_STEP_FIELDS.has(key)),
-      );
-    }),
+    ...normalized,
+    steps: strategy.steps.map((step) => withoutCapabilityFields(step)),
   };
 }
 
