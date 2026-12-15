@@ -71,6 +71,9 @@ export function createDocumentHandlers({
       if (read.session.documentId !== args.documentId) {
         throw handlerError('DECLARATION_MISMATCH', 'documentId 与会话不一致。');
       }
+      if (read.session.mode !== 'edit') {
+        throw handlerError('DOCUMENT_READ_ONLY', '只读会话不能创建编辑提案，请以 edit 模式重新打开文档。');
+      }
       if (read.baseVersion.id !== args.baseVersionId) {
         throw handlerError('DECLARATION_MISMATCH', 'baseVersionId 与当前会话不一致。');
       }
@@ -114,6 +117,10 @@ export function createDocumentHandlers({
         throw handlerError('APPROVAL_REQUIRED', 'Apply 需要宿主注入 Apply Approval。');
       }
       const proposal = editService.getProposal(args.proposalId);
+      const proposalSession = documentService.read(proposal.sessionId);
+      if (proposalSession.session.mode !== 'edit') {
+        throw handlerError('DOCUMENT_READ_ONLY', '只读会话创建的提案不能应用，请以 edit 模式重新打开并创建提案。');
+      }
       if (proposal.proposalHash !== args.proposalHash) {
         throw handlerError('PROPOSAL_HASH_MISMATCH', 'proposalHash 与当前提案不一致。');
       }
