@@ -624,7 +624,7 @@ test('experience usage records an explicitly selected strategy and its matching 
     'retrieved', 'presented', 'adopted', 'executed', 'outcome',
   ]);
   const adopted = recorded.find((event) => event.stage === 'adopted');
-  assert.equal(adopted.decision, 'model_declared_adoption');
+  assert.equal(adopted.decision, 'model_declared_strategy_selection');
   assert.equal(adopted.detail.strategy, '先读取 README.md');
   const executed = recorded.find((event) => event.stage === 'executed');
   assert.equal(executed.decision, 'execution_succeeded');
@@ -638,7 +638,7 @@ test('experience adoption cannot be recorded for a strategy absent from presente
   const experienceService = {
     prepare() {
       return {
-        items: [{ id: 'experience-usage-e2', title: '只读经验', guidance: '先检查文件状态。' }],
+        items: [{ id: 'experience-usage-e2', title: '只读经验', guidance: '先检查文件状态。', strategyTools: ['file.stat'] }],
         experienceIds: ['experience-usage-e2'],
         modelText: '[经验 E1] 只读经验\\n建议：先检查文件状态。',
       };
