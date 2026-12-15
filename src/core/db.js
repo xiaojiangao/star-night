@@ -1831,6 +1831,16 @@ const MIGRATIONS = [
         END;
       `);
     },
+  {
+    // Experience episodes must preserve the actual request and delivered answer.
+    version: 62,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'question', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'answer', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'model', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'provider', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
