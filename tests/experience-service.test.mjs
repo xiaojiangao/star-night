@@ -394,6 +394,40 @@ test('production prepareForTask fails closed when no semantic matcher is availab
 });
 
 
+test('low-applicability reference matches are excluded from model context', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '旧费用口径参考经验',
+      summary: '仅在部分历史条件下适用',
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '当前费用报表按新规范处理',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'reference',
+              relevance: 0.45,
+              applicability: 0.25,
+              risk: 0.4,
+              reason: '存在部分历史相似性，但适用条件不足',
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.modelText, '');
+    assert.equal(context.matchDecisions[0].decision, 'reference');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('warning semantic matches are exposed as risk metadata but never injected as experience guidance', async () => {
   const fixture = makeFixture();
   try {
