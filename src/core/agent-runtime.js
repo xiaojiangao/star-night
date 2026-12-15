@@ -178,9 +178,12 @@ export class AgentRuntime {
         let experienceContext = null;
         if (this.experienceService) {
           try {
-            experienceContext = this.experienceService.prepare({
+            experienceContext = await this.experienceService.prepareForTask({
               task: question,
               stage: 'understand',
+              provider,
+              model,
+              signal,
             });
             this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
@@ -400,9 +403,12 @@ export class AgentRuntime {
       let askExperienceContext = null;
       if (this.experienceService) {
         try {
-          askExperienceContext = this.experienceService.prepare({
+          askExperienceContext = await this.experienceService.prepareForTask({
             task: question,
             stage: 'understand',
+            provider,
+            model,
+            signal,
           });
           this._recordExperienceRetrieved(askExperienceContext, agentRunId);
         } catch {
