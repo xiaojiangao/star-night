@@ -265,6 +265,66 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
   assert.equal(result.rejectedClaims[0].reason, 'stage_evidence_mismatch');
 });
 
+test('workflow verification Claims require independent verification evidence, not Apply receipts', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-verification-claim' });
+  addRun(project, { id: 'run-vf-apply', workflowId: 'workflow-verification-claim', stage: 'apply' });
+  addRun(project, { id: 'run-vf-save', workflowId: 'workflow-verification-claim', stage: 'save' });
+  const settlement = service.settle({ workflowId: 'workflow-verification-claim', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '按阶段执行并保留验证边界',
+          summary: 'Apply 执行事实不能替代独立验证证据',
+          strategy: {
+            steps: [
+              { stage: 'apply', action: '应用已接受的修改', tool: 'document.apply_edit' },
+              { stage: 'save', action: '保存已验证内容', tool: 'document.save' },
+            ],
+          },
+          claims: [
+            {
+              claimType: 'strategy',
+              statement: '按 Apply 到 Save 的顺序执行工作流',
+              stage: 'workflow',
+              evidenceRefs: ['tool_call:run-vf-apply', 'tool_call:run-vf-save'],
+            },
+            {
+              claimType: 'verification',
+              statement: 'Apply 事务状态为 applied，因此工作已验证',
+              stage: 'apply',
+              evidenceRefs: ['tool_call:run-vf-apply'],
+            },
+            {
+              claimType: 'fact',
+              statement: 'Save 阶段调用了保存工具',
+              stage: 'save',
+              evidenceRefs: ['tool_call:run-vf-save'],
+            },
+          ],
+        };
+      },
+    },
+  });
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'candidate');
+  assert.equal(result.claims.length, 2);
+  assert.equal(result.rejectedClaims.length, 1);
+  assert.equal(
+    result.rejectedClaims[0].reason,
+    'verification_claim_requires_verification_evidence',
+  );
+  const validation = learning.validateCandidate({ experienceId: result.experienceId });
+  assert.equal(validation.status, 'verified');
+  assert.equal(validation.checks.every((check) => check.ok), true);
+});
+
 test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
