@@ -29,6 +29,10 @@ test('M0-B：迁移只应用一次，启动时恢复中断的 Run / Agent / Job'
     assert.deepEqual(versions, Array.from({ length: SCHEMA_VERSION }, (_, index) => index + 1));
     const runColumns = first.db.prepare('PRAGMA table_info(runs)').all().map((row) => row.name);
     assert.ok(runColumns.includes('verify_spec'));
+    const agentRunColumns = first.db.prepare('PRAGMA table_info(agent_runs)').all().map((row) => row.name);
+    for (const column of ['question', 'answer', 'model', 'provider']) {
+      assert.ok(agentRunColumns.includes(column), `agent_runs 缺少 ${column}`);
+    }
     const jobColumns = first.db.prepare('PRAGMA table_info(jobs)').all().map((row) => row.name);
     for (const column of ['deps', 'timeout_ms', 'idempotency_key', 'verification']) {
       assert.ok(jobColumns.includes(column), `jobs 缺少 ${column}`);
