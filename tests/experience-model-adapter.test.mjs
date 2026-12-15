@@ -122,3 +122,38 @@ test('compareEpisode marks oversized context and enforces a bounded prompt paylo
   assert.ok(request.prompt.user.length < 400);
   assert.match(request.prompt.user, /"truncated":true/);
 });
+
+
+test('matchExperiences retries one malformed JSON response and then returns parsed matches', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: 'temporary non-JSON response' };
+        assert.match(prompt.system, /上一次响应不是合法 JSON/);
+        return { text: JSON.stringify({ matches: [] }) };
+      },
+    },
+  });
+  assert.deepEqual(await adapter.matchExperiences({ task: '修订报表', candidates: [] }), { matches: [] });
+  assert.equal(calls, 2);
+});
+
+test('matchExperiences stops after one malformed JSON retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: 'still not JSON' };
+      },
+    },
+  });
+  await assert.rejects(
+    () => adapter.matchExperiences({ task: '修订报表', candidates: [] }),
+    (error) => error instanceof ExperienceModelAdapterError
+      && error.code === 'EXPERIENCE_MODEL_NO_JSON',
+  );
+  assert.equal(calls, 2);
+});
