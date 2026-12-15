@@ -118,8 +118,11 @@ function structuredStrategySteps(strategy) {
 }
 
 const CAPABILITY_OWNED_FIELDS = new Set([
-  'toolArguments', 'arguments', 'inputSchema', 'parameterSchema',
-  'argumentSchema', 'argsSchema', 'parameterMapping', 'argumentMapping',
+  'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
+  'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
+  'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
+  'argumentMapping', 'argument_mapping',
 ]);
 
 function stripCapabilityFields(value) {
@@ -134,6 +137,33 @@ function stripCapabilityFields(value) {
 
 function normalizeExperienceStrategy(strategy) {
   return stripCapabilityFields(strategy);
+}
+
+function canonicalToolName(name) {
+  return String(name ?? '').trim().replace(/_/g, '.');
+}
+
+function groundStrategyToolChoices(strategy, toolCalls = []) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  return {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)
+        || typeof step.tool !== 'string' || !step.tool.trim()) return step;
+      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
+      const grounded = refs.map(refSource).some((ref) => {
+        if (!ref.startsWith('tool_call:')) return false;
+        const id = ref.slice('tool_call:'.length);
+        return calls.some((call) => String(call.id) === id
+          && canonicalToolName(call.tool) === canonicalToolName(step.tool)
+          && ['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase()));
+      });
+      if (grounded) return step;
+      const { tool, ...unboundStep } = step;
+      return unboundStep;
+    }),
+  };
 }
 
 function isContradiction(evidence) {
@@ -259,7 +289,10 @@ export class ExperienceLearning {
       summary: candidate.summary,
       problem: candidate.problem ?? null,
       causal: candidate.causal ?? null,
-      strategy: normalizeExperienceStrategy(candidate.strategy ?? null),
+      strategy: groundStrategyToolChoices(
+        normalizeExperienceStrategy(candidate.strategy ?? null),
+        episodeView.toolCalls,
+      ),
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
@@ -528,7 +561,10 @@ export class ExperienceLearning {
     );
     // A model-proposed tool binding is actionable only when its exact tool name
     // and complete redacted arguments are corroborated by packaged Episode tool_call evidence.
-    const strategy = normalizeExperienceStrategy(candidate.strategy ?? null);
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      workflowToolCalls,
+    );
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
