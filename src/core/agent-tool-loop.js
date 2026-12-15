@@ -33,23 +33,6 @@ const READ_ONLY_NEXT_RULE = '本轮只有只读工具，不得尝试写入或修
 const SESSION_PROPOSAL_RULE = '本轮可以调用只读、会话和提案工具；不得直接写入用户文件；Apply/Save 必须由宿主逐次授权。';
 
 const EXPOSED_WRITE_SAFE_EFFECTS = new Set(['none', 'read', 'proposal', 'session', 'write']);
-const EXPERIENCE_USAGE_TOOLS = [
-  { name: 'experience.select_strategy', description: '明确声明正在采用某条已呈现经验策略，并指出该策略下一步选择的工具。Runtime 只按工具标识关联下一次真实调用，不比较参数；参数构造与校验属于 Agent Capability。',
-    inputSchema: { type: 'object', additionalProperties: false, properties: {
-      experienceId: { type: 'string', minLength: 1 },
-      strategy: { type: 'string', minLength: 3, maxLength: 300 },
-      rationale: { type: 'string', minLength: 1, maxLength: 500 },
-      toolName: { type: 'string', minLength: 1, maxLength: 100 },
-    }, required: ['experienceId', 'strategy', 'rationale', 'toolName'] } },
-];
-const EXPERIENCE_USAGE_TOOL_NAMES = new Set(EXPERIENCE_USAGE_TOOLS.map((tool) => tool.name));
-function isExperienceUsageTool(name) { return EXPERIENCE_USAGE_TOOL_NAMES.has(name); }
-function experienceUsageResult(call, data) {
-  return { type: 'tool_result', callId: call.callId, toolCallId: call.callId, tool: call.name,
-    status: 'succeeded', summary: data.accepted ? '经验策略选择已接受，等待对应工具调用确认。' : '经验策略选择未被接受。',
-    data, error: null, execution: { state: 'runtime_control', outcome: data.accepted ? 'accepted' : 'rejected' } };
-}
-
 function isAbort(error, signal) {
   if (signal?.aborted) return true;
   return error?.name === 'AbortError'
@@ -232,7 +215,7 @@ export async function runToolLoop({
     filter: (definition) => (toolRuntime.allowWrite
       ? EXPOSED_WRITE_SAFE_EFFECTS.has(definition.sideEffect)
       : definition.sideEffect === 'read'),
-  }), ...(experienceItemById.size ? EXPERIENCE_USAGE_TOOLS : [])];
+  })];
   const exposedNames = new Set(tools.map((tool) => tool.name));
   const experienceBlock = formatExperienceBlock(experienceContext);
   const system = [
@@ -262,14 +245,12 @@ export async function runToolLoop({
 
   let steps = 0;
   let toolCallCount = 0;
-  let experienceUsageCallCount = 0;
   let toolFailureCount = 0;
   let usage = null;
   let experiencePresented = false;
   const experienceIds = Array.isArray(experienceContext?.experienceIds)
     ? experienceContext.experienceIds
     : [];
-  const pendingExecutionAttributions = new Map();
   const inlineAttributionByCallId = new Map();
   const toolResults = [];
   const signatures = new Map();
@@ -360,7 +341,7 @@ export async function runToolLoop({
       return finish('succeeded', 'final_answer', text);
     }
 
-    if (toolCallCount + experienceUsageCallCount + turn.toolCalls.length > callLimit) {
+    if (toolCallCount + turn.toolCalls.length > callLimit) {
       return finish(
         'partial',
         'max_tool_calls',
@@ -409,7 +390,6 @@ export async function runToolLoop({
         && typeof item.guidance === 'string' && item.guidance.includes(strategy)
         && rationale.length > 0 && rationale.length <= 500
         && matchedTool && exposedNames.has(matchedTool.name)
-        && !isExperienceUsageTool(matchedTool.name)
         && strategySelectsTool && matchingCall);
       if (valid) {
         inlineAttributionByCallId.set(matchingCall.callId, {
@@ -432,45 +412,6 @@ export async function runToolLoop({
       let result;
       const inlineAttribution = inlineAttributionByCallId.get(call.callId) ?? null;
       inlineAttributionByCallId.delete(call.callId);
-      if (isExperienceUsageTool(call.name)) {
-        experienceUsageCallCount += 1;
-        const args = call.arguments ?? {};
-        const item = experienceItemById.get(args.experienceId);
-        const strategy = typeof args.strategy === 'string' ? args.strategy.trim() : '';
-        const requestedToolName = typeof args.toolName === 'string' ? args.toolName.trim() : '';
-        const matchedTool = tools.find((tool) => tool.name === requestedToolName
-          || tool.name.replace(/\./g, '_') === requestedToolName);
-        const toolName = matchedTool?.name ?? '';
-        const selectedTools = Array.isArray(item?.strategyTools) ? item.strategyTools : [];
-        const strategySelectsTool = selectedTools.some((name) => (
-          canonicalToolName(name) === canonicalToolName(toolName)
-        ));
-        const valid = Boolean(item && strategy.length >= 3 && strategy.length <= 300
-          && typeof item.guidance === 'string' && item.guidance.includes(strategy)
-          && typeof args.rationale === 'string' && args.rationale.trim()
-          && toolName && exposedNames.has(toolName) && !isExperienceUsageTool(toolName)
-          && strategySelectsTool);
-        if (valid) {
-          const key = canonicalToolName(toolName);
-          const attributions = pendingExecutionAttributions.get(key) ?? [];
-          attributions.push({
-            experienceId: args.experienceId,
-            strategy,
-            declarationCallId: call.callId,
-            rationale: args.rationale.trim().slice(0, 500),
-          });
-          pendingExecutionAttributions.set(key, attributions);
-        }
-        result = experienceUsageResult(call, {
-          accepted: valid,
-          stage: 'strategy_selection',
-          experienceId: args.experienceId ?? null,
-          toolName: toolName || null,
-          reason: valid ? null : 'experience_strategy_or_tool_choice_not_in_presented_context',
-        });
-        results.push(result);
-        continue;
-      }
       if (prior) {
         if (callSignature({ name: prior.name, arguments: prior.arguments })
           !== callSignature(call)) {
@@ -527,14 +468,7 @@ export async function runToolLoop({
           });
         }
       }
-      const attributionKey = canonicalToolName(call.name);
-      const attributions = [
-        ...(pendingExecutionAttributions.get(attributionKey) ?? []),
-        ...(inlineAttribution ? [inlineAttribution] : []),
-      ];
-      // An attribution is valid only for the next real tool call. Clear stale
-      // declarations so a later unrelated call cannot accidentally inherit them.
-      pendingExecutionAttributions.clear();
+      const attributions = inlineAttribution ? [inlineAttribution] : [];
       if (attributions.length && !result?.duplicate
         && ['succeeded', 'failed', 'awaiting_approval'].includes(result?.status)) {
         for (const attribution of attributions) {
