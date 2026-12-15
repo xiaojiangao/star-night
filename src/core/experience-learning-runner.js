@@ -149,7 +149,9 @@ export function scheduleExperienceLearning({
         settlementId,
         workflowId: resolvedWorkflowId,
         agentRunId: agentRunId ?? null,
-        operation: learned ? 'candidate_created' : 'experience_reconciled',
+        operation: learned?.status === 'not_candidate'
+          ? 'episode_retained'
+          : learned ? 'candidate_created' : 'experience_reconciled',
         learned,
         reconciliations,
       };
