@@ -93,9 +93,16 @@ function buildItem(row, label) {
   if (Array.isArray(applicability) && applicability.length) {
     backgroundParts.push(`适用：${clip(applicability.join('；'), 240)}`);
   }
+  const executionHints = Array.isArray(strategy?.steps)
+    ? strategy.steps.filter((step) => step && typeof step === 'object' && !Array.isArray(step)
+      && typeof step.tool === 'string' && step.tool.trim()
+      && step.toolArguments && typeof step.toolArguments === 'object' && !Array.isArray(step.toolArguments))
+      .map((step) => ({ tool: step.tool.trim(), toolArguments: step.toolArguments }))
+    : [];
   return {
     id: row.id,
     version: row.currentVersion ?? row.current_version ?? null,
+    executionHints,
     label,
     title: clip(row.title, 120),
     summary,
@@ -114,6 +121,7 @@ function buildItem(row, label) {
       ? row.retrievalChecks.slice(0, 3).map((item) => clip(item, 100)) : [],
     status: row.status,
     scope: row.scope,
+    executionHints: executionHints.slice(0, 8),
   };
 }
 
