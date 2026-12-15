@@ -375,11 +375,17 @@ export class ExperienceLearning {
 
     const acceptedClaims = [];
     const rejectedClaims = [];
-    for (const claim of candidate.claims) {
+    for (const [claimIndex, claim] of candidate.claims.entries()) {
       if (!claim || typeof claim !== 'object' || Array.isArray(claim)
         || !CLAIM_TYPES.has(claim.claimType)
         || typeof claim.statement !== 'string' || !claim.statement.trim()) {
-        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'Workflow Claim 结构无效。');
+        rejectedClaims.push({
+          claimIndex,
+          claimType: claim?.claimType ?? null,
+          statement: typeof claim?.statement === 'string' ? claim.statement : null,
+          reason: 'claim_structure_invalid',
+        });
+        continue;
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs
