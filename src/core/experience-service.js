@@ -82,14 +82,8 @@ export class ExperienceService {
         rows = [];
       }
     }
-    if (!rows.length) {
-      rows = this.db.prepare(`
-        SELECT * FROM experiences
-        WHERE project_id = ? AND status IN (${placeholders})
-        ORDER BY updated_at DESC, rowid DESC
-        LIMIT ?
-      `).all(this.projectId, ...statuses, max);
-    }
+    // No lexical match means no reliable retrieval result. Never substitute
+    // recently updated experiences: recency is not relevance.
     return rows.map((row) => this._hydrate(row));
   }
 
