@@ -49,6 +49,53 @@ function parseJson(value) {
   }
 }
 
+function normalizeNote(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text ? text : null;
+}
+
+function normalizeEvidenceRefs(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(
+    value
+      .map((item) => (item == null ? '' : String(item).trim()))
+      .filter(Boolean),
+  )].sort();
+}
+
+function acceptanceFingerprint({
+  agentRunId,
+  agentToolRunId,
+  decision,
+  reviewerIdentity,
+  deviceId,
+  note,
+  evidenceRefs,
+}) {
+  return JSON.stringify({
+    agentRunId: agentRunId == null ? null : String(agentRunId),
+    agentToolRunId: agentToolRunId == null ? null : String(agentToolRunId),
+    decision: decision == null ? null : String(decision),
+    reviewerIdentity: reviewerIdentity == null ? null : String(reviewerIdentity),
+    deviceId: deviceId == null ? null : String(deviceId),
+    note: normalizeNote(note),
+    evidenceRefs: normalizeEvidenceRefs(evidenceRefs),
+  });
+}
+
+function storedAcceptanceFingerprint(row) {
+  return acceptanceFingerprint({
+    agentRunId: row.agent_run_id,
+    agentToolRunId: row.agent_tool_run_id,
+    decision: row.decision,
+    reviewerIdentity: row.reviewer_identity,
+    deviceId: row.device_id,
+    note: row.note,
+    evidenceRefs: parseJson(row.evidence_refs) ?? [],
+  });
+}
+
 function projectionMatches(value, acceptanceId, outcome, technicalStatus) {
   const parsed = parseJson(value);
   return Boolean(
@@ -325,27 +372,20 @@ export class AgentRunAcceptanceService {
         LIMIT 1
       `).get(this.projectId, idempotencyKey);
       if (existing) {
-        const requested = {
+        const requestedFingerprint = acceptanceFingerprint({
           agentRunId,
-          agentToolRunId: agentToolRunId ?? null,
+          agentToolRunId,
           decision,
           reviewerIdentity: identity,
-          deviceId: deviceId ?? null,
-        };
-        const stored = {
-          agentRunId: existing.agent_run_id,
-          agentToolRunId: existing.agent_tool_run_id ?? null,
-          decision: existing.decision,
-          reviewerIdentity: existing.reviewer_identity,
-          deviceId: existing.device_id ?? null,
-        };
-        for (const key of Object.keys(requested)) {
-          if (requested[key] !== stored[key]) {
-            throw new AgentRunAcceptanceError(
-              'ACCEPTANCE_IDEMPOTENCY_CONFLICT',
-              `幂等键已绑定到不同的验收请求参数：${key}`,
-            );
-          }
+          deviceId,
+          note,
+          evidenceRefs,
+        });
+        if (requestedFingerprint !== storedAcceptanceFingerprint(existing)) {
+          throw new AgentRunAcceptanceError(
+            'ACCEPTANCE_IDEMPOTENCY_CONFLICT',
+            '幂等键已绑定到不同的验收请求参数。',
+          );
         }
         const existingRun = this.db.prepare(
           'SELECT id, status, outcome, technical_verification, verification FROM agent_runs WHERE id = ? AND project_id = ?',
@@ -393,7 +433,7 @@ export class AgentRunAcceptanceService {
       identity,
       deviceId,
       note == null ? null : String(note),
-      JSON.stringify(Array.isArray(evidenceRefs) ? evidenceRefs : []),
+      JSON.stringify(normalizeEvidenceRefs(evidenceRefs)),
       idempotencyKey,
       createdAt,
     );

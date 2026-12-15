@@ -201,6 +201,85 @@ test('acceptance idempotency key rejects changed request parameters', () => {
   }
 });
 
+test('acceptance idempotency key rejects changed note or evidenceRefs', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1');
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      note: 'first note',
+      evidenceRefs: ['file:a'],
+      idempotencyKey: 'content-key-1',
+    });
+    const conflicts = [
+      { note: 'second note', evidenceRefs: ['file:a'] },
+      { note: 'first note', evidenceRefs: ['file:b'] },
+      { note: 'first note', evidenceRefs: ['file:a', 'file:b'] },
+    ];
+    for (const change of conflicts) {
+      assert.throws(
+        () => fixture.service.record({
+          agentRunId: 'run-1',
+          decision: 'accepted',
+          identity: 'local-user',
+          note: change.note,
+          evidenceRefs: change.evidenceRefs,
+          idempotencyKey: 'content-key-1',
+        }),
+        (error) => error instanceof AgentRunAcceptanceError
+          && error.code === 'ACCEPTANCE_IDEMPOTENCY_CONFLICT',
+      );
+    }
+    const saved = fixture.service.latest('run-1');
+    assert.equal(saved.id, first.id);
+    assert.equal(saved.note, 'first note');
+    assert.deepEqual(saved.evidenceRefs, ['file:a']);
+    assert.equal(fixture.service.list('run-1').length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('acceptance idempotency normalizes note and evidenceRefs representations', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1');
+    const first = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      note: null,
+      evidenceRefs: ['b', 'a', 'a'],
+      idempotencyKey: 'normalize-key-1',
+    });
+    const replayEmpty = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      note: '',
+      evidenceRefs: ['a', 'b'],
+      idempotencyKey: 'normalize-key-1',
+    });
+    const replayWhitespace = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+      note: '   ',
+      evidenceRefs: ['a', 'b', 'b'],
+      idempotencyKey: 'normalize-key-1',
+    });
+    assert.equal(replayEmpty.id, first.id);
+    assert.equal(replayWhitespace.id, first.id);
+    assert.equal(replayEmpty.outcome, first.outcome);
+    assert.equal(replayWhitespace.verification.technical.status, first.technical.status);
+    assert.equal(fixture.service.list('run-1').length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('acceptance rejects an unknown run and a missing identity', () => {
   const fixture = makeProject();
   try {

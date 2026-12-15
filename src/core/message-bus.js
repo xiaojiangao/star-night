@@ -200,10 +200,20 @@ export function createMessageBus(options = {}) {
   return new MessageBus(options);
 }
 
+function isThenable(value) {
+  return value != null
+    && (typeof value === 'object' || typeof value === 'function')
+    && typeof value.then === 'function';
+}
+
 /**
- * Wrap a subscriber so its side effects run at most once per eventId for a
- * named consumer. Use for DB-backed side effects; external side effects still
- * need their own idempotency key derived from event.eventId.
+ * Wrap a subscriber so its DB-backed side effects run at most once per
+ * eventId for a named consumer. The handler MUST be synchronous: returning a
+ * Promise/Thenable is rejected before a consumption record is written.
+ *
+ * External side effects still need their own idempotency key derived from
+ * event.eventId (or a compensation step); this helper does not provide
+ * exactly-once delivery across external systems.
  */
 export function createIdempotentConsumer({
   db,
@@ -231,6 +241,18 @@ export function createIdempotentConsumer({
       `).get(projectId, consumer, eventId);
       if (existing) return { skipped: true, eventId };
       const result = handler(event);
+      if (isThenable(result)) {
+        const error = new Error(
+          'createIdempotentConsumer 只支持同步 Handler；不能返回 Promise 或 Thenable。',
+        );
+        error.code = 'CONSUMER_ASYNC_UNSUPPORTED';
+        try {
+          Promise.resolve(result).catch(() => {});
+        } catch {
+          // Ignore a faulty thenable; the explicit error below is the source of truth.
+        }
+        throw error;
+      }
       db.prepare(`
         INSERT INTO bus_event_consumptions (project_id, consumer, event_key, created_at)
         VALUES (?, ?, ?, ?)

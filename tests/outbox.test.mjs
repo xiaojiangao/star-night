@@ -12,6 +12,7 @@ import path from 'node:path';
 import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
 import { createIdempotentConsumer, createMessageBus } from '../src/core/message-bus.js';
+import { runInTransaction } from '../src/core/transaction.js';
 import { enqueueOutboxEvent } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
@@ -33,6 +34,88 @@ async function withProject(fn) {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
+
+test('OUTBOX-04：幂等消费者只支持同步 Handler，失败不写消费记录', async () => {
+  await withProject(async ({ project }) => {
+    const db = project.db;
+    const projectId = project.projectId;
+    db.exec('CREATE TABLE test_consumer_effects (event_key TEXT PRIMARY KEY)');
+    const consumptions = (eventKey) => db.prepare(`
+      SELECT COUNT(*) AS n FROM bus_event_consumptions
+      WHERE project_id = ? AND consumer = 'sync-test' AND event_key = ?
+    `).get(projectId, eventKey).n;
+    const effects = (eventKey) => db.prepare(
+      'SELECT COUNT(*) AS n FROM test_consumer_effects WHERE event_key = ?',
+    ).get(eventKey).n;
+    const makeConsumer = (handler) => createIdempotentConsumer({
+      db,
+      projectId,
+      consumer: 'sync-test',
+      handler,
+    });
+
+    const syncConsumer = makeConsumer((event) => {
+      db.prepare(
+        'INSERT INTO test_consumer_effects (event_key) VALUES (?)',
+      ).run(event.eventId);
+      return 'ok';
+    });
+    const first = syncConsumer({ eventId: 'evt-sync-1' });
+    assert.equal(first.skipped, false);
+    assert.equal(first.result, 'ok');
+    const second = syncConsumer({ eventId: 'evt-sync-1' });
+    assert.equal(second.skipped, true);
+    assert.equal(effects('evt-sync-1'), 1);
+    assert.equal(consumptions('evt-sync-1'), 1);
+
+    const throwingConsumer = makeConsumer((event) => {
+      db.prepare(
+        'INSERT INTO test_consumer_effects (event_key) VALUES (?)',
+      ).run(event.eventId);
+      throw new Error('handler boom');
+    });
+    assert.throws(
+      () => throwingConsumer({ eventId: 'evt-throw-1' }),
+      /handler boom/,
+    );
+    assert.equal(consumptions('evt-throw-1'), 0);
+    assert.equal(effects('evt-throw-1'), 0);
+
+    const promiseConsumer = makeConsumer(() => Promise.resolve('late'));
+    assert.throws(
+      () => promiseConsumer({ eventId: 'evt-promise-1' }),
+      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED',
+    );
+    assert.equal(consumptions('evt-promise-1'), 0);
+
+    const thenableConsumer = makeConsumer(() => ({
+      then(resolve) { resolve('late'); },
+    }));
+    assert.throws(
+      () => thenableConsumer({ eventId: 'evt-thenable-1' }),
+      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED',
+    );
+    assert.equal(consumptions('evt-thenable-1'), 0);
+
+    // Nested: joins the outer transaction and commits with it.
+    runInTransaction(db, () => {
+      const nested = syncConsumer({ eventId: 'evt-nested-1' });
+      assert.equal(nested.skipped, false);
+    });
+    assert.equal(consumptions('evt-nested-1'), 1);
+    assert.equal(effects('evt-nested-1'), 1);
+
+    // Nested failure rolls back with the outer transaction.
+    assert.throws(
+      () => runInTransaction(db, () => {
+        throwingConsumer({ eventId: 'evt-nested-fail-1' });
+      }),
+      /handler boom/,
+    );
+    assert.equal(consumptions('evt-nested-fail-1'), 0);
+    assert.equal(effects('evt-nested-fail-1'), 0);
+  });
+});
 
 test('OUTBOX-03：至少一次投递下订阅者按 eventId 幂等消费', async () => {
   await withProject(async ({ project }) => {
