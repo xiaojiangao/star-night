@@ -555,7 +555,7 @@ test('M5.3-A-30：AgentRuntime 工具路径预加载经验并记录使用', asyn
 });
 
 
-test('experience usage records adopted strategy and only the exactly attributed executed tool call', async () => {
+test('experience usage records an explicitly selected strategy and its matching executed tool', async () => {
   const recorded = [];
   const experienceService = {
     prepare() {
