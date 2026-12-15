@@ -553,3 +553,137 @@ test('M5.3-A-30：AgentRuntime 工具路径预加载经验并记录使用', asyn
   assert.equal(recorded[1].decision, 'included_in_model_context');
   assert.equal(recorded[2].outcome, 'unverified');
 });
+
+
+test('experience usage records adopted strategy and only the exactly attributed executed tool call', async () => {
+  const recorded = [];
+  const experienceService = {
+    prepare() {
+      return {
+        items: [{
+          id: 'experience-usage-e1',
+          title: '读取文档后分析',
+          guidance: '先读取 README.md，再根据当前内容分析。',
+        }],
+        experienceIds: ['experience-usage-e1'],
+        modelText: '[经验 E1] 读取文档后分析\\n建议：先读取 README.md，再根据当前内容分析。',
+      };
+    },
+    recordUsage(event) { recorded.push(event); },
+  };
+  const expAgent = new AgentRuntime({
+    db: project.db,
+    projectId: project.projectId,
+    toolRuntime: runtime,
+    experienceService,
+  });
+  const p = provider([
+    {
+      toolCalls: [
+        {
+          callId: 'usage-adopt',
+          name: 'experience.adopt',
+          arguments: {
+            experienceId: 'experience-usage-e1',
+            strategy: '先读取 README.md',
+            rationale: '先获取当前文件事实。',
+          },
+        },
+        {
+          callId: 'usage-attribute',
+          name: 'experience.attribute_execution',
+          arguments: {
+            experienceId: 'experience-usage-e1',
+            strategy: '先读取 README.md',
+            toolName: 'file.read',
+            toolArguments: { path: 'README.md' },
+          },
+        },
+        {
+          callId: 'usage-read',
+          name: 'file.read',
+          arguments: { path: 'README.md' },
+        },
+      ],
+    },
+    ({ messages }) => {
+      const results = lastToolResults(messages);
+      assert.equal(results.length, 3);
+      assert.equal(results[0].data.accepted, true);
+      assert.equal(results[1].data.accepted, true);
+      assert.equal(results[2].tool, 'file.read');
+      assert.equal(results[2].status, 'succeeded');
+      assert.match(JSON.stringify(results[2].data), /LegacyClient/);
+      return { text: '已读取 README 并根据当前内容分析。' };
+    },
+  ]);
+
+  const result = await expAgent.run({
+    question: '读取 README 并说明内容。',
+    provider: p,
+    useTools: true,
+    toolBudget: { maxSteps: 3, maxToolCalls: 2 },
+  });
+
+  assert.equal(result.agentStatus, 'done');
+  assert.equal(result.used.toolCalls, 1);
+  assert.equal(result.toolResults.length, 1);
+  assert.deepEqual(recorded.map((event) => event.stage), [
+    'retrieved', 'presented', 'adopted', 'executed', 'outcome',
+  ]);
+  const adopted = recorded.find((event) => event.stage === 'adopted');
+  assert.equal(adopted.decision, 'model_declared_adoption');
+  assert.equal(adopted.detail.strategy, '先读取 README.md');
+  const executed = recorded.find((event) => event.stage === 'executed');
+  assert.equal(executed.decision, 'execution_succeeded');
+  assert.equal(executed.detail.tool, 'file.read');
+  assert.equal(executed.detail.toolCallId, 'usage-read');
+  assert.match(executed.detail.argumentsHash, /^sha256:/);
+});
+
+test('experience adoption cannot be recorded for a strategy absent from presented guidance', async () => {
+  const recorded = [];
+  const experienceService = {
+    prepare() {
+      return {
+        items: [{ id: 'experience-usage-e2', title: '只读经验', guidance: '先检查文件状态。' }],
+        experienceIds: ['experience-usage-e2'],
+        modelText: '[经验 E1] 只读经验\\n建议：先检查文件状态。',
+      };
+    },
+    recordUsage(event) { recorded.push(event); },
+  };
+  const expAgent = new AgentRuntime({
+    db: project.db,
+    projectId: project.projectId,
+    toolRuntime: runtime,
+    experienceService,
+  });
+  const p = provider([
+    {
+      toolCalls: [{
+        callId: 'usage-fake-adopt',
+        name: 'experience.adopt',
+        arguments: {
+          experienceId: 'experience-usage-e2',
+          strategy: '直接删除所有文件',
+          rationale: '模型声称采用。',
+        },
+      }],
+    },
+    ({ messages }) => {
+      const results = lastToolResults(messages);
+      assert.equal(results[0].data.accepted, false);
+      return { text: '没有采用该经验。' };
+    },
+  ]);
+  const result = await expAgent.run({
+    question: '检查项目。',
+    provider: p,
+    useTools: true,
+    toolBudget: { maxSteps: 3, maxToolCalls: 2 },
+  });
+  assert.equal(result.agentStatus, 'done');
+  assert.equal(recorded.some((event) => event.stage === 'adopted'), false);
+  assert.equal(recorded.some((event) => event.stage === 'executed'), false);
+});
