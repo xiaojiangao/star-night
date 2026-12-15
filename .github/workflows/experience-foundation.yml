@@ -53,6 +53,7 @@ jobs:
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
           tests/document-propose.test.mjs
+          tests/document-b1-integration.test.mjs
           tests/edit-service.test.mjs
           tests/experience-slice.test.mjs
           tests/root-workflow-settlement.test.mjs
