@@ -167,8 +167,8 @@ test('settled workflow package is the learning input and Claims retain per-Episo
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
   service.create({ workflowId: 'workflow-package' });
-  addRun(project, { id: 'run-package-apply', workflowId: 'workflow-package' });
-  addRun(project, { id: 'run-package-save', workflowId: 'workflow-package' });
+  addRun(project, { id: 'run-package-apply', workflowId: 'workflow-package', stage: 'apply' });
+  addRun(project, { id: 'run-package-save', workflowId: 'workflow-package', stage: 'save' });
   const settlement = service.settle({ workflowId: 'workflow-package', outcome: 'success' });
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
   const learning = createExperienceLearning({
