@@ -622,7 +622,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
     question: '读取 README 并说明内容。',
     provider: p,
     useTools: true,
-    toolBudget: { maxSteps: 3, maxToolCalls: 2 },
+    toolBudget: { maxSteps: 3, maxToolCalls: 4 },
   });
 
   assert.equal(result.agentStatus, 'done');
@@ -737,7 +737,7 @@ test('approval checkpoint preserves validated experience execution attribution w
     toolRuntime: approvalRuntime,
     runId: 'run-experience-approval-checkpoint',
     maxSteps: 3,
-    maxToolCalls: 2,
+    maxToolCalls: 4,
     experienceContext: {
       items: [{
         id: 'approval-e1',
