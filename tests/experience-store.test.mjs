@@ -410,3 +410,18 @@ test('experience versions preserve evidence provenance across source episodes', 
     fixture.close();
   }
 });
+
+
+test('experience versions reject source Episodes outside the project', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate());
+    assert.throws(
+      () => fixture.store.addVersion(exp.id, { sourceEpisodeIds: ['foreign-episode'] }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EPISODE_NOT_FOUND',
+    );
+  } finally {
+    fixture.close();
+  }
+});
