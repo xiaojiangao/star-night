@@ -428,6 +428,53 @@ test('low-applicability reference matches are excluded from model context', asyn
   }
 });
 
+test('a verified direct match is compacted into the default context budget instead of rejected', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '月度报销汇总文档的提案编辑、独立验证与保存流程',
+      summary: '报销汇总工作流。'.repeat(80),
+      strategy: {
+        objective: '按审批后的提案执行并验证保存'.repeat(15),
+        steps: [
+          { action: '应用提案并核对工作副本'.repeat(20), tool: 'document.apply_edit' },
+          { action: '独立验证结果并保存'.repeat(20), tool: 'document.save' },
+        ],
+        verification: ['重新读取文档并核对关键金额'.repeat(20)],
+        failureModes: ['验证证据缺失时不得保存'.repeat(20)],
+      },
+      exclusions: ['不适用于未审批或验证未通过的文档'.repeat(20)],
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '执行月度报销汇总文档的提案编辑、独立验证与保存流程',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'direct',
+              relevance: 0.96,
+              applicability: 0.92,
+              risk: 0.12,
+              reason: '目标、工作流阶段和验证机制一致'.repeat(20),
+              differences: ['无显著差异'],
+              requiredChecks: ['确认当前审批与验证证据'],
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, [verified.id]);
+    assert.equal(context.items[0].contextCompacted, true);
+    assert.ok(context.chars <= 1500);
+    assert.ok(context.modelText.length > 0);
+    assert.match(context.modelText, /建议：/);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('warning semantic matches are exposed as risk metadata but never injected as experience guidance', async () => {
   const fixture = makeFixture();
   try {
