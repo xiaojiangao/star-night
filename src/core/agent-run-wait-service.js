@@ -217,7 +217,13 @@ export class AgentRunWaitService {
    * P0: settle a resumed run after its pending call executes. This stays in
    * the Wait service because it is the allowed authority for agent_runs state.
    */
-  settleRun({ runId, status, outcome = null, verification = null } = {}) {
+  settleRun({
+    runId,
+    status,
+    outcome = null,
+    technical = null,
+    verification = null,
+  } = {}) {
     requiredString(runId, 'runId');
     if (!['done', 'partial', 'failed', 'canceled'].includes(status)) {
       fail('WAIT_RUN_STATUS_INVALID', `未知 Agent Run 状态：${String(status)}`);
@@ -226,11 +232,12 @@ export class AgentRunWaitService {
     const at = this.now();
     const updated = this.db.prepare(`
       UPDATE agent_runs
-      SET status = ?, outcome = ?, verification = ?, finished_at = ?
+      SET status = ?, outcome = ?, technical_verification = ?, verification = ?, finished_at = ?
       WHERE id = ? AND project_id = ? AND status = 'running'
     `).run(
       status,
       outcome,
+      technical == null ? null : JSON.stringify(technical),
       verification == null ? null : JSON.stringify(verification),
       at,
       runId,
@@ -240,6 +247,23 @@ export class AgentRunWaitService {
       fail('WAIT_RUN_STATE', 'Run 不在 running 状态，不能结算。');
     }
     return { runId, status, outcome };
+  }
+
+  /** P0: persist technical verification without touching user acceptance. */
+  setTechnicalVerification({ runId, technical } = {}) {
+    requiredString(runId, 'runId');
+    if (!technical || typeof technical !== 'object') {
+      fail('WAIT_RUN_TECHNICAL_INVALID', 'technical verification 必须是对象。');
+    }
+    const updated = this.db.prepare(`
+      UPDATE agent_runs
+      SET technical_verification = ?
+      WHERE id = ? AND project_id = ?
+    `).run(JSON.stringify(technical), runId, this.projectId);
+    if (Number(updated.changes) !== 1) {
+      fail('WAIT_RUN_NOT_FOUND', 'Agent Run 不存在。');
+    }
+    return { runId, technical };
   }
 
   /** P0: update only the task-level outcome after a terminal run is accepted. */

@@ -1633,6 +1633,13 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // P0 review: technical verification is independent from user acceptance.
+    version: 58,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'technical_verification', 'TEXT');
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

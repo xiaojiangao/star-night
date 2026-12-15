@@ -1,10 +1,11 @@
 /**
  * P0: task-level Work Verification for the tool path.
  *
- * The tool loop's `succeeded` means "the model produced a final answer and no
- * tool failed". It does not mean the task succeeded. This module re-reads the
- * durable evidence (tool calls, edit transactions, verification records, save
- * receipts and post-run acceptance) and produces an explicit status/outcome.
+ * Technical verification and user acceptance are independent:
+ * - verifyTechnicalWork() looks only at durable execution evidence.
+ * - combineOutcome() composes loop status, technical verification and the
+ *   latest user acceptance.
+ * - verifyWork() is the compatibility orchestrator returning both parts.
  */
 
 const FAILED_TRANSACTION_STATUSES = new Set([
@@ -16,27 +17,27 @@ function check(name, ok, detail, evidenceRefs = []) {
   return { name, ok: Boolean(ok), detail, evidenceRefs };
 }
 
-function result(status, outcome, checks, evidenceRefs, now) {
+function technicalResult(status, checks, evidenceRefs, transactions, now) {
   return {
     status,
-    outcome,
     checks,
     evidenceRefs: [...new Set(evidenceRefs)],
     verifiedAt: now(),
+    transactions,
   };
 }
 
 function latestVerification(db, transactionId) {
   return db.prepare(`
     SELECT * FROM edit_verifications
-    WHERE transaction_id = ? ORDER BY created_at DESC LIMIT 1
+    WHERE transaction_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(transactionId) ?? null;
 }
 
 function latestSaveReceipt(db, transactionId) {
   return db.prepare(`
     SELECT * FROM document_save_receipts
-    WHERE transaction_id = ? ORDER BY created_at DESC LIMIT 1
+    WHERE transaction_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(transactionId) ?? null;
 }
 
@@ -44,17 +45,53 @@ function latestAcceptance(db, projectId, agentRunId) {
   return db.prepare(`
     SELECT * FROM agent_run_acceptances
     WHERE project_id = ? AND agent_run_id = ?
-    ORDER BY created_at DESC LIMIT 1
+    ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(projectId, agentRunId) ?? null;
 }
 
+function acceptanceView(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    agentRunId: row.agent_run_id,
+    agentToolRunId: row.agent_tool_run_id,
+    decision: row.decision,
+    reviewerIdentity: row.reviewer_identity,
+    deviceId: row.device_id,
+    note: row.note,
+    evidenceRefs: row.evidence_refs ? JSON.parse(row.evidence_refs) : [],
+    createdAt: row.created_at,
+  };
+}
+
 function transactionsForRun(db, projectId, agentRunId) {
-  return db.prepare(`
-    SELECT DISTINCT et.* FROM edit_transactions et
+  const rows = db.prepare(`
+    SELECT et.*, et.rowid AS _rowid FROM edit_transactions et
     JOIN tool_calls tc
       ON tc.id = et.apply_tool_call_id OR tc.id = et.save_tool_call_id
     WHERE tc.project_id = ? AND tc.run_id = ?
+    ORDER BY et.created_at ASC, et.rowid ASC
   `).all(projectId, agentRunId);
+  const byId = new Map();
+  for (const row of rows) {
+    if (!byId.has(row.id)) byId.set(row.id, row);
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Delivery transactions: one per document, keeping the latest transaction.
+ * Earlier transactions for the same document are failed/abandoned attempts and
+ * remain available as Episode evidence, but do not define the final delivery.
+ */
+function deliveryTransactionsForRun(db, projectId, agentRunId) {
+  const all = transactionsForRun(db, projectId, agentRunId);
+  const byDocument = new Map();
+  for (const transaction of all) {
+    const key = transaction.document_id || `transaction:${transaction.id}`;
+    byDocument.set(key, transaction);
+  }
+  return [...byDocument.values()];
 }
 
 function reviewAcceptanceForRun(db, projectId, agentRunId) {
@@ -69,10 +106,56 @@ function reviewAcceptanceForRun(db, projectId, agentRunId) {
   `).get(projectId, agentRunId) ?? null;
 }
 
+function evaluateTransaction(db, transaction) {
+  const evidenceRefs = [`transaction:${transaction.id}`];
+  const verification = latestVerification(db, transaction.id);
+  const receipt = latestSaveReceipt(db, transaction.id);
+  if (verification) evidenceRefs.push(`edit_verification:${verification.id}`);
+  if (receipt) evidenceRefs.push(`save_receipt:${receipt.id}`);
+
+  let outcome = 'ok';
+  let reason = 'saved + verified + receipt';
+  if (FAILED_TRANSACTION_STATUSES.has(transaction.status)) {
+    outcome = 'failed';
+    reason = `transaction_${transaction.status}`;
+  } else if (transaction.status !== 'saved') {
+    outcome = 'incomplete';
+    reason = `transaction_${transaction.status}`;
+  } else if (!verification) {
+    outcome = 'incomplete';
+    reason = 'verification_record_missing';
+  } else if (verification.status !== 'verified') {
+    outcome = 'failed';
+    reason = `verification_${verification.status}`;
+  } else if (!receipt) {
+    outcome = 'incomplete';
+    reason = 'save_receipt_missing';
+  } else if (receipt.status !== 'saved') {
+    outcome = 'failed';
+    reason = `receipt_${receipt.status}`;
+  } else if (receipt.content_hash && receipt.content_hash !== transaction.working_content_hash) {
+    outcome = 'failed';
+    reason = 'receipt_hash_mismatch';
+  }
+
+  return {
+    id: transaction.id,
+    documentId: transaction.document_id ?? null,
+    proposalId: transaction.proposal_id ?? null,
+    status: transaction.status,
+    verificationStatus: verification?.status ?? null,
+    receiptStatus: receipt?.status ?? null,
+    ok: outcome === 'ok',
+    outcome,
+    reason,
+    evidenceRefs,
+  };
+}
+
 /**
- * @returns {{status:string,outcome:string,checks:Array,evidenceRefs:string[],verifiedAt:number}}
+ * Pure technical verification. It never reads user acceptance.
  */
-export function verifyWork({
+export function verifyTechnicalWork({
   db,
   projectId,
   agentRunId,
@@ -80,9 +163,9 @@ export function verifyWork({
   toolResults = [],
   now = Date.now,
 } = {}) {
-  if (!db) throw new Error('verifyWork 需要数据库连接。');
-  if (!projectId) throw new Error('verifyWork 需要 projectId。');
-  if (!agentRunId) throw new Error('verifyWork 需要 agentRunId。');
+  if (!db) throw new Error('verifyTechnicalWork 需要数据库连接。');
+  if (!projectId) throw new Error('verifyTechnicalWork 需要 projectId。');
+  if (!agentRunId) throw new Error('verifyTechnicalWork 需要 agentRunId。');
   const checks = [];
   const evidenceRefs = [`agent_run:${agentRunId}`];
 
@@ -94,19 +177,19 @@ export function verifyWork({
   ));
 
   if (loopStatus === 'waiting_approval') {
-    return result('blocked', 'blocked', checks, evidenceRefs, now);
+    return technicalResult('blocked', checks, evidenceRefs, [], now);
   }
   if (loopStatus === 'cancelled') {
-    return result('cancelled', 'cancelled', checks, evidenceRefs, now);
+    return technicalResult('cancelled', checks, evidenceRefs, [], now);
   }
   if (loopStatus === 'failed') {
-    return result('failed', 'failed', checks, evidenceRefs, now);
+    return technicalResult('failed', checks, evidenceRefs, [], now);
   }
 
   const toolCalls = db.prepare(`
     SELECT id, tool, status, error FROM tool_calls
     WHERE project_id = ? AND run_id = ?
-    ORDER BY created_at ASC
+    ORDER BY created_at ASC, rowid ASC
   `).all(projectId, agentRunId);
   const businessFailures = toolCalls.filter(
     (call) => call.status === 'failed' && BUSINESS_FAILURE.test(String(call.error ?? '')),
@@ -132,7 +215,6 @@ export function verifyWork({
     genericFailures.map((call) => `tool_call:${call.id}`),
   ));
 
-  // Tool results may carry verification status not persisted in tool_calls.
   const loopBusinessFailure = toolResults.some((entry) => {
     const business = entry?.verification?.business;
     return business && !['not_applicable', 'passed', 'verified'].includes(business);
@@ -145,68 +227,22 @@ export function verifyWork({
     ));
   }
 
-  const transactions = transactionsForRun(db, projectId, agentRunId);
-  for (const transaction of transactions) {
-    evidenceRefs.push(`transaction:${transaction.id}`);
+  const transactions = deliveryTransactionsForRun(db, projectId, agentRunId);
+  const evaluated = transactions.map((transaction) => evaluateTransaction(db, transaction));
+  for (const item of evaluated) {
+    for (const ref of item.evidenceRefs) evidenceRefs.push(ref);
   }
-  const failedTransactions = transactions.filter(
-    (transaction) => FAILED_TRANSACTION_STATUSES.has(transaction.status),
-  );
-  const savedTransactions = transactions.filter((transaction) => transaction.status === 'saved');
-  const verifiedTransactions = transactions.filter(
-    (transaction) => transaction.status === 'verified' || transaction.status === 'saved',
-  );
+  const failed = evaluated.filter((item) => item.outcome === 'failed');
+  const incomplete = evaluated.filter((item) => item.outcome === 'incomplete');
+  const ok = evaluated.filter((item) => item.outcome === 'ok');
 
   checks.push(check(
-    'edit_transaction_status',
-    failedTransactions.length === 0,
-    failedTransactions.length
-      ? `编辑事务失败：${failedTransactions.map((transaction) => `${transaction.id}:${transaction.status}`).join(', ')}`
-      : transactions.length ? '编辑事务没有失败状态。' : '没有编辑事务。',
-    failedTransactions.map((transaction) => `transaction:${transaction.id}`),
-  ));
-
-  const verificationFailures = [];
-  for (const transaction of verifiedTransactions) {
-    const record = latestVerification(db, transaction.id);
-    if (!record || record.status !== 'verified') {
-      verificationFailures.push({
-        id: transaction.id,
-        status: record?.status ?? 'missing',
-      });
-    } else {
-      evidenceRefs.push(`edit_verification:${record.id}`);
-    }
-  }
-  checks.push(check(
-    'edit_verification_record',
-    verificationFailures.length === 0,
-    verificationFailures.length
-      ? `缺少有效验证记录：${verificationFailures.map((item) => `${item.id}:${item.status}`).join(', ')}`
-      : verifiedTransactions.length ? '独立验证记录已通过。' : '没有需要验证的编辑事务。',
-    verificationFailures.map((item) => `transaction:${item.id}`),
-  ));
-
-  const receiptFailures = [];
-  for (const transaction of savedTransactions) {
-    const receipt = latestSaveReceipt(db, transaction.id);
-    if (!receipt || receipt.status !== 'saved') {
-      receiptFailures.push({ id: transaction.id, status: receipt?.status ?? 'missing' });
-      continue;
-    }
-    if (receipt.content_hash && receipt.content_hash !== transaction.working_content_hash) {
-      receiptFailures.push({ id: transaction.id, status: 'hash_mismatch' });
-      continue;
-    }
-    evidenceRefs.push(`save_receipt:${receipt.id}`);
-  }
-  checks.push(check(
-    'save_receipt',
-    receiptFailures.length === 0,
-    receiptFailures.length
-      ? `保存回执不完整：${receiptFailures.map((item) => `${item.id}:${item.status}`).join(', ')}`
-      : savedTransactions.length ? '保存回执与文件 hash 一致。' : '没有保存事务。',
-    receiptFailures.map((item) => `transaction:${item.id}`),
+    'edit_transactions',
+    evaluated.length > 0 && ok.length === evaluated.length,
+    evaluated.length === 0
+      ? '没有编辑事务。'
+      : `交付事务：${ok.length}/${evaluated.length} 通过${incomplete.length ? `，${incomplete.length} 未完成` : ''}${failed.length ? `，${failed.length} 失败` : ''}`,
+    evaluated.flatMap((item) => item.evidenceRefs),
   ));
 
   const reviewAcceptance = reviewAcceptanceForRun(db, projectId, agentRunId);
@@ -220,34 +256,69 @@ export function verifyWork({
     reviewAcceptance ? [`review_acceptance:${reviewAcceptance.id}`] : [],
   ));
 
-  const acceptance = latestAcceptance(db, projectId, agentRunId);
-  if (acceptance) evidenceRefs.push(`task_acceptance:${acceptance.id}`);
-  checks.push(check(
-    'task_acceptance',
-    acceptance?.decision === 'accepted',
-    acceptance
-      ? `任务验收：${acceptance.decision}`
-      : '没有任务完成后的用户验收。',
-    acceptance ? [`task_acceptance:${acceptance.id}`] : [],
-  ));
-
-  if (businessFailures.length || failedTransactions.length || loopBusinessFailure) {
-    return result('failed', 'failed', checks, evidenceRefs, now);
+  if (businessFailures.length || loopBusinessFailure || failed.length) {
+    return technicalResult('failed', checks, evidenceRefs, evaluated, now);
   }
-
-  if (!transactions.length) {
-    return result('unverified', 'unverified', checks, evidenceRefs, now);
+  if (!evaluated.length) {
+    return technicalResult('unverified', checks, evidenceRefs, evaluated, now);
   }
-
-  const technicalVerified = savedTransactions.length > 0
-    && verificationFailures.length === 0
-    && receiptFailures.length === 0;
-
-  if (technicalVerified && acceptance?.decision === 'accepted') {
-    return result('verified', 'success', checks, evidenceRefs, now);
+  if (incomplete.length) {
+    return technicalResult('partial', checks, evidenceRefs, evaluated, now);
   }
+  return technicalResult('verified', checks, evidenceRefs, evaluated, now);
+}
 
-  return result('partial', 'partial_success', checks, evidenceRefs, now);
+/**
+ * Compose the user-visible outcome from loop status, technical verification
+ * and the latest user acceptance. Acceptance never overrides failed/unverified
+ * technical evidence.
+ */
+export function combineOutcome({ loopStatus, technical, acceptance } = {}) {
+  if (loopStatus === 'waiting_approval') return 'blocked';
+  if (loopStatus === 'cancelled') return 'cancelled';
+  if (loopStatus === 'failed') return 'failed';
+  const technicalStatus = technical?.status;
+  if (technicalStatus === 'failed') return 'failed';
+  if (technicalStatus === 'blocked') return 'blocked';
+  if (technicalStatus === 'cancelled') return 'cancelled';
+  if (technicalStatus === 'unverified') return 'unverified';
+  if (technicalStatus === 'verified') {
+    return acceptance?.decision === 'accepted' ? 'success' : 'partial_success';
+  }
+  if (technicalStatus === 'partial') return 'partial_success';
+  return 'failed';
+}
+
+/**
+ * Compatibility orchestrator: technical + acceptance + outcome.
+ */
+export function verifyWork({
+  db,
+  projectId,
+  agentRunId,
+  loopStatus = 'failed',
+  toolResults = [],
+  now = Date.now,
+} = {}) {
+  const technical = verifyTechnicalWork({
+    db,
+    projectId,
+    agentRunId,
+    loopStatus,
+    toolResults,
+    now,
+  });
+  const acceptance = acceptanceView(latestAcceptance(db, projectId, agentRunId));
+  const outcome = combineOutcome({ loopStatus, technical, acceptance });
+  return {
+    technical,
+    acceptance,
+    outcome,
+    status: technical.status,
+    checks: technical.checks,
+    evidenceRefs: technical.evidenceRefs,
+    verifiedAt: technical.verifiedAt,
+  };
 }
 
 export default verifyWork;

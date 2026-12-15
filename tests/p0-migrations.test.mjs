@@ -27,6 +27,7 @@ test('migration 57 adds observations, acceptances, agent outcome columns', () =>
       .all().map((row) => row.name);
     assert.ok(agentColumns.includes('outcome'));
     assert.ok(agentColumns.includes('verification'));
+    assert.ok(agentColumns.includes('technical_verification'));
 
     project.db.prepare(`
       INSERT INTO agent_run_acceptances

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { MessageBus } from './message-bus.js';
-import { verifyWork } from './work-verification.js';
+import { combineOutcome, verifyTechnicalWork } from './work-verification.js';
 
 const DECISIONS = new Set(['accepted', 'rejected']);
 const TERMINAL_RUN_STATUSES = new Set([
@@ -89,7 +89,7 @@ export class AgentRunAcceptanceService {
       if (existing) return view(existing);
     }
     const run = this.db.prepare(
-      'SELECT id, status FROM agent_runs WHERE id = ? AND project_id = ?',
+      'SELECT id, status, technical_verification FROM agent_runs WHERE id = ? AND project_id = ?',
     ).get(agentRunId, this.projectId);
     if (!run) {
       throw new AgentRunAcceptanceError(
@@ -127,47 +127,80 @@ export class AgentRunAcceptanceService {
     );
 
     // Acceptance is post-settle, so the run's outcome must be recomputed now.
-    // Otherwise a saved-and-accepted task would stay partial_success forever.
-    let work = null;
+    // Technical verification is independent and is never overwritten here.
+    const savedRow = this.db.prepare(
+      'SELECT * FROM agent_run_acceptances WHERE id = ? AND project_id = ?',
+    ).get(id, this.projectId);
+    const savedAcceptance = view(savedRow);
+    let technical = null;
+    let outcome = null;
     try {
+      if (run.technical_verification) {
+        technical = JSON.parse(run.technical_verification);
+      } else {
+        const loopStatus = run.status === 'done'
+          ? 'succeeded'
+          : run.status === 'partial' ? 'partial'
+            : run.status === 'canceled' ? 'cancelled' : 'failed';
+        technical = verifyTechnicalWork({
+          db: this.db,
+          projectId: this.projectId,
+          agentRunId,
+          loopStatus,
+          toolResults: [],
+        });
+        this.waitService?.setTechnicalVerification?.({
+          runId: agentRunId,
+          technical,
+        });
+      }
       const loopStatus = run.status === 'done'
         ? 'succeeded'
         : run.status === 'partial' ? 'partial'
           : run.status === 'canceled' ? 'cancelled' : 'failed';
-      work = verifyWork({
-        db: this.db,
-        projectId: this.projectId,
-        agentRunId,
-        loopStatus,
-        toolResults: [],
-      });
+      outcome = combineOutcome({ loopStatus, technical, acceptance: savedAcceptance });
+      const projection = {
+        technical,
+        acceptance: savedAcceptance,
+        outcome,
+        status: technical.status,
+        checks: technical.checks,
+        evidenceRefs: technical.evidenceRefs,
+        verifiedAt: technical.verifiedAt,
+      };
       this.waitService?.updateOutcome?.({
         runId: agentRunId,
-        outcome: work.outcome,
-        verification: work,
+        outcome,
+        verification: projection,
       });
-    } catch {
-      // The acceptance row stands even if outcome recomputation fails.
-    }
-
-    try {
       this.messageBus.publish('work.accepted', {
         projectId: this.projectId,
         agentRunId,
         acceptanceId: id,
         decision,
-        outcome: work?.outcome ?? null,
+        outcome,
       });
+      return {
+        ...savedAcceptance,
+        outcome,
+        technical,
+        verification: projection,
+      };
     } catch {
-      // Acceptance is durable even if the event bus is unavailable.
+      // The acceptance row stands even if outcome recomputation fails.
+      try {
+        this.messageBus.publish('work.accepted', {
+          projectId: this.projectId,
+          agentRunId,
+          acceptanceId: id,
+          decision,
+          outcome: null,
+        });
+      } catch {
+        // Acceptance is durable even if the event bus is unavailable.
+      }
+      return savedAcceptance;
     }
-
-    const saved = view(this.db.prepare(
-      'SELECT * FROM agent_run_acceptances WHERE id = ? AND project_id = ?',
-    ).get(id, this.projectId));
-    return work
-      ? { ...saved, outcome: work.outcome, verification: work }
-      : saved;
   }
 
   latest(agentRunId) {

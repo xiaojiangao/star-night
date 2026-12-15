@@ -365,6 +365,10 @@ export default function AgentEditPanel({
   const applied = transaction?.status === 'applied';
   const saved = Boolean(savedEvidence?.toolResult?.versionId) || stage === 'save' && run?.status === 'done';
   const canApprove = Boolean(wait && wait.status === 'pending');
+  const verification = lastResult?.verification || run?.execution?.result?.verification || null;
+  const technicalStatus = verification?.technical?.status ?? verification?.status ?? null;
+  const acceptanceDecision = acceptance?.decision ?? verification?.acceptance?.decision ?? null;
+  const finalOutcome = verification?.outcome ?? run?.execution?.result?.outcome ?? null;
 
   const operationView = useMemo(() => proposal?.operations ?? [], [proposal]);
 
@@ -526,10 +530,19 @@ export default function AgentEditPanel({
         </div>
       )}
 
-      {(lastResult?.verification || run?.execution?.result?.verification) && (
-        <div className={`verification-box ${(lastResult?.verification || run?.execution?.result?.verification)?.status || ''}`}>
-          <strong>执行证据</strong>
-          <pre>{JSON.stringify(lastResult?.verification || run?.execution?.result?.verification, null, 2)}</pre>
+      {verification && (
+        <div className={`verification-box ${technicalStatus || ''}`}>
+          <strong>验证与验收（独立保存）</strong>
+          <ul>
+            <li className={technicalStatus === 'verified' ? 'ok' : ''}>
+              技术验证：{technicalStatus || '未知'}
+            </li>
+            <li className={acceptanceDecision === 'accepted' ? 'ok' : ''}>
+              用户验收：{acceptanceDecision === 'accepted' ? '通过' : acceptanceDecision === 'rejected' ? '退回' : '未验收'}
+            </li>
+            <li>最终结果：{finalOutcome || '未知'}</li>
+          </ul>
+          <pre>{JSON.stringify(verification, null, 2)}</pre>
         </div>
       )}
     </div>

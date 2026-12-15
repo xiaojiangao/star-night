@@ -38,6 +38,22 @@ function makeProject() {
         VALUES (?, ?, 'query', ?, ?)
       `).run(agentRunId, project.projectId, status, Date.now());
     },
+    seedFailedEdit(agentRunId) {
+      const toolCallId = `apply-failed-${randomUUID()}`;
+      project.db.prepare(`
+        INSERT INTO tool_calls (id, project_id, run_id, tool, status, policy, created_at)
+        VALUES (?, ?, ?, 'document.apply_edit', 'failed', 'allow', ?)
+      `).run(toolCallId, project.projectId, agentRunId, Date.now());
+      project.db.prepare(`
+        INSERT INTO edit_transactions
+          (id, proposal_id, document_id, session_id, base_version_id,
+           base_content_hash, accepted_operations, working_content_hash,
+           working_snapshot_path, status, created_at, apply_tool_call_id)
+        VALUES (?, ?, 'document-failed', 'session-failed', 'base-1',
+                'base-hash', '[]', 'working-hash', '.startnight/working.json',
+                'failed', ?, ?)
+      `).run(randomUUID(), `proposal-failed-${randomUUID()}`, Date.now(), toolCallId);
+    },
     seedSavedEdit(agentRunId) {
       for (const [id, tool] of [
         ['apply-call', 'document.apply_edit'],
@@ -186,7 +202,8 @@ test('acceptance recomputes and persists the task outcome after settle', () => {
       agentRunId: 'run-1',
       loopStatus: 'succeeded',
     });
-    assert.equal(before.status, 'partial');
+    assert.equal(before.status, 'verified');
+    assert.equal(before.outcome, 'partial_success');
 
     const accepted = fixture.service.record({
       agentRunId: 'run-1',
@@ -201,6 +218,98 @@ test('acceptance recomputes and persists the task outcome after settle', () => {
     ).get('run-1');
     assert.equal(row.outcome, 'success');
     assert.equal(JSON.parse(row.verification).status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('rejected acceptance preserves technical verification evidence', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const rejected = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'rejected',
+      identity: 'local-user',
+    });
+    assert.equal(rejected.outcome, 'partial_success');
+    assert.equal(rejected.technical.status, 'verified');
+    const row = fixture.db.prepare(
+      'SELECT outcome, technical_verification, verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.outcome, 'partial_success');
+    assert.equal(JSON.parse(row.technical_verification).status, 'verified');
+    assert.equal(JSON.parse(row.verification).technical.status, 'verified');
+    assert.equal(JSON.parse(row.verification).acceptance.decision, 'rejected');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('acceptance cannot override failed technical verification', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedFailedEdit('run-1');
+    const accepted = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'failed');
+    assert.equal(accepted.technical.status, 'failed');
+    const row = fixture.db.prepare(
+      'SELECT outcome, technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(row.outcome, 'failed');
+    assert.equal(JSON.parse(row.technical_verification).status, 'failed');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('acceptance cannot turn unverified work into success', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    const accepted = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'unverified');
+    assert.equal(accepted.technical.status, 'unverified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('recording a later acceptance never overwrites technical_verification', () => {
+  const fixture = makeProject();
+  try {
+    fixture.seedRun('run-1', 'done');
+    fixture.seedSavedEdit('run-1');
+    const accepted = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'success');
+    const before = fixture.db.prepare(
+      'SELECT technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1').technical_verification;
+    const rejected = fixture.service.record({
+      agentRunId: 'run-1',
+      decision: 'rejected',
+      identity: 'local-user',
+    });
+    assert.equal(rejected.outcome, 'partial_success');
+    const after = fixture.db.prepare(
+      'SELECT technical_verification FROM agent_runs WHERE id = ?',
+    ).get('run-1').technical_verification;
+    assert.equal(after, before);
+    assert.equal(JSON.parse(after).status, 'verified');
   } finally {
     fixture.close();
   }

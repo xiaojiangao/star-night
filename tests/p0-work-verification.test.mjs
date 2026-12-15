@@ -90,6 +90,74 @@ function seedAcceptance(fixture, agentRunId, decision) {
   `).run(randomUUID(), fixture.projectId, agentRunId, decision, Date.now());
 }
 
+function seedEdit(fixture, agentRunId, {
+  documentId,
+  target = 'saved',
+  createdAt = Date.now(),
+}) {
+  const suffix = `${documentId}-${randomUUID().slice(0, 8)}`;
+  const applyId = `apply-${suffix}`;
+  const saveId = target === 'saved' ? `save-${suffix}` : null;
+  seedToolCall(fixture, agentRunId, applyId, 'document.apply_edit');
+  if (saveId) seedToolCall(fixture, agentRunId, saveId, 'document.save');
+  const transactionId = randomUUID();
+  const proposalId = `proposal-${suffix}`;
+  const workingHash = `working-${suffix}`;
+  fixture.db.prepare(`
+    INSERT INTO edit_transactions
+      (id, proposal_id, document_id, session_id, base_version_id,
+       base_content_hash, accepted_operations, working_content_hash,
+       working_snapshot_path, status, created_at, apply_tool_call_id,
+       save_tool_call_id)
+    VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?)
+  `).run(
+    transactionId,
+    proposalId,
+    documentId,
+    `session-${suffix}`,
+    'base-1',
+    'base-hash',
+    workingHash,
+    '.startnight/working.json',
+    target === 'failed' ? 'failed' : 'applied',
+    createdAt,
+    applyId,
+    saveId,
+  );
+  if (target === 'applied' || target === 'failed') return transactionId;
+  if (target === 'verify_failed') {
+    fixture.db.prepare("UPDATE edit_transactions SET status = 'verify_failed' WHERE id = ?").run(transactionId);
+    fixture.db.prepare(`
+      INSERT INTO edit_verifications
+        (id, transaction_id, status, evidence, verified_by, created_at)
+      VALUES (?, ?, 'failed', NULL, 'test', ?)
+    `).run(randomUUID(), transactionId, createdAt + 1);
+    return transactionId;
+  }
+  fixture.db.prepare("UPDATE edit_transactions SET status = 'verified' WHERE id = ?").run(transactionId);
+  fixture.db.prepare("UPDATE edit_transactions SET status = 'saving' WHERE id = ?").run(transactionId);
+  fixture.db.prepare("UPDATE edit_transactions SET status = 'saved' WHERE id = ?").run(transactionId);
+  fixture.db.prepare(`
+    INSERT INTO edit_verifications
+      (id, transaction_id, status, evidence, verified_by, created_at)
+    VALUES (?, ?, 'verified', NULL, 'test', ?)
+  `).run(randomUUID(), transactionId, createdAt + 1);
+  fixture.db.prepare(`
+    INSERT INTO document_save_receipts
+      (id, session_id, document_id, version_id, content_hash, bytes,
+       status, created_at, transaction_id)
+    VALUES (?, ?, ?, 'version-1', ?, 10, 'saved', ?, ?)
+  `).run(
+    randomUUID(),
+    `session-${suffix}`,
+    documentId,
+    workingHash,
+    createdAt + 2,
+    transactionId,
+  );
+  return transactionId;
+}
+
 test('loop succeeded without acceptance is partial, not success', () => {
   const fixture = makeProject();
   try {
@@ -101,8 +169,10 @@ test('loop succeeded without acceptance is partial, not success', () => {
       agentRunId,
       loopStatus: 'succeeded',
     });
-    assert.equal(result.status, 'partial');
+    assert.equal(result.status, 'verified');
     assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.technical.status, 'verified');
+    assert.equal(result.acceptance, null);
   } finally {
     fixture.close();
   }
@@ -139,8 +209,10 @@ test('rejected acceptance stays partial', () => {
       agentRunId,
       loopStatus: 'succeeded',
     });
-    assert.equal(result.status, 'partial');
+    assert.equal(result.status, 'verified');
     assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.technical.status, 'verified');
+    assert.equal(result.acceptance.decision, 'rejected');
   } finally {
     fixture.close();
   }
@@ -181,6 +253,90 @@ test('loop succeeded without any task evidence is unverified', () => {
   }
 });
 
+test('multi-transaction: one saved and one applied cannot become success even when accepted', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedEdit(fixture, agentRunId, { documentId: 'doc-1', target: 'saved', createdAt: 1000 });
+    seedEdit(fixture, agentRunId, { documentId: 'doc-2', target: 'applied', createdAt: 2000 });
+    seedAcceptance(fixture, agentRunId, 'accepted');
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.status, 'partial');
+    assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.technical.transactions.length, 2);
+    const pending = result.technical.transactions.find((item) => item.documentId === 'doc-2');
+    assert.equal(pending.ok, false);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('multi-transaction: one saved and one failed is failed', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedEdit(fixture, agentRunId, { documentId: 'doc-1', target: 'saved', createdAt: 1000 });
+    seedEdit(fixture, agentRunId, { documentId: 'doc-2', target: 'failed', createdAt: 2000 });
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.status, 'failed');
+    assert.equal(result.outcome, 'failed');
+    assert.equal(result.technical.transactions.length, 2);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('two saved transactions both pass and can become success with acceptance', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedEdit(fixture, agentRunId, { documentId: 'doc-1', target: 'saved', createdAt: 1000 });
+    seedEdit(fixture, agentRunId, { documentId: 'doc-2', target: 'saved', createdAt: 2000 });
+    seedAcceptance(fixture, agentRunId, 'accepted');
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.status, 'verified');
+    assert.equal(result.outcome, 'success');
+    assert.equal(result.technical.transactions.every((item) => item.ok), true);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('same-document retry uses the latest transaction as the delivery', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedEdit(fixture, agentRunId, { documentId: 'doc-1', target: 'verify_failed', createdAt: 1000 });
+    seedEdit(fixture, agentRunId, { documentId: 'doc-1', target: 'saved', createdAt: 2000 });
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.status, 'verified');
+    assert.equal(result.technical.transactions.length, 1);
+    assert.equal(result.technical.transactions[0].ok, true);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('acceptance from another project is not read', () => {
   const fixture = makeProject();
   try {
@@ -201,7 +357,9 @@ test('acceptance from another project is not read', () => {
       agentRunId,
       loopStatus: 'succeeded',
     });
-    assert.equal(result.status, 'partial');
+    assert.equal(result.status, 'verified');
+    assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.acceptance, null);
   } finally {
     fixture.close();
   }

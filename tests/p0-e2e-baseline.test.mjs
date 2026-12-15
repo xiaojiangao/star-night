@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { createAgentRunAcceptanceService } from '../src/core/agent-run-acceptance-service.js';
+import { createAgentRunWaitService } from '../src/core/agent-run-wait-service.js';
 import { createObservationRecorder } from '../src/core/agent-tool-observation.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createResultVerifier } from '../src/core/result-verifier.js';
@@ -100,6 +101,10 @@ test('P0 baseline links a run to tools, observations, edit evidence and acceptan
     const acceptanceService = createAgentRunAcceptanceService({
       db: fixture.db,
       projectId: fixture.projectId,
+      waitService: createAgentRunWaitService({
+        db: fixture.db,
+        projectId: fixture.projectId,
+      }),
     });
     acceptanceService.record({
       agentRunId: 'run-1',
@@ -131,6 +136,13 @@ test('P0 baseline links a run to tools, observations, edit evidence and acceptan
     assert.equal(observations.n, 1);
     assert.equal(transactions.n, 1);
     assert.equal(acceptanceService.latest('run-1').decision, 'accepted');
+    const runRow = fixture.db.prepare(
+      'SELECT outcome, technical_verification, verification FROM agent_runs WHERE id = ?',
+    ).get('run-1');
+    assert.equal(runRow.outcome, 'success');
+    assert.equal(JSON.parse(runRow.technical_verification).status, 'verified');
+    assert.equal(JSON.parse(runRow.verification).technical.status, 'verified');
+    assert.equal(JSON.parse(runRow.verification).acceptance.decision, 'accepted');
   } finally {
     fixture.close();
   }

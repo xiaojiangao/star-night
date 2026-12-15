@@ -662,6 +662,7 @@ export class AgentToolService {
         runId: agentRunId,
         status: finalStatus,
         outcome: work.outcome,
+        technical: work.technical,
         verification: work,
       });
     } catch {

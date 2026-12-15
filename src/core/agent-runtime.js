@@ -217,18 +217,32 @@ export class AgentRuntime {
             processInstanceId: this.processInstanceId,
             ...(controlState ? { controlGeneration: controlState.generation } : {}),
           });
-          const blockedVerification = {
+          const blockedTechnical = {
             status: 'blocked',
-            outcome: 'blocked',
             checks: [{ name: 'loop_status', ok: false, detail: 'waiting_approval' }],
             evidenceRefs: [`agent_run:${agentRunId}`],
             verifiedAt: Date.now(),
+            transactions: [],
+          };
+          const blockedVerification = {
+            technical: blockedTechnical,
+            acceptance: null,
+            outcome: 'blocked',
+            status: 'blocked',
+            checks: blockedTechnical.checks,
+            evidenceRefs: blockedTechnical.evidenceRefs,
+            verifiedAt: blockedTechnical.verifiedAt,
           };
           this.db.prepare(`
             UPDATE agent_runs
-            SET status = 'waiting_approval', outcome = 'blocked', verification = ?
+            SET status = 'waiting_approval', outcome = 'blocked',
+                technical_verification = ?, verification = ?
             WHERE id = ? AND status = 'running'
-          `).run(JSON.stringify(blockedVerification), agentRunId);
+          `).run(
+            JSON.stringify(blockedTechnical),
+            JSON.stringify(blockedVerification),
+            agentRunId,
+          );
           try {
             this.messageBus?.publish?.('agent.run.waiting_approval', {
               projectId: this.projectId,
@@ -270,12 +284,14 @@ export class AgentRuntime {
         assertTransition('agent_run', 'running', finalStatus);
         this.db.prepare(`
           UPDATE agent_runs
-          SET status = ?, used = ?, outcome = ?, verification = ?, trace_id = ?, finished_at = ?
+          SET status = ?, used = ?, outcome = ?, technical_verification = ?,
+              verification = ?, trace_id = ?, finished_at = ?
           WHERE id = ? AND status = 'running'
         `).run(
           finalStatus,
           JSON.stringify(used),
           work.outcome,
+          JSON.stringify(work.technical),
           JSON.stringify(work),
           agentRunId,
           Date.now(),
