@@ -1801,11 +1801,6 @@ const MIGRATIONS = [
         BEGIN
           SELECT RAISE(ABORT, 'experience_versions are immutable');
         END;
-        CREATE TRIGGER IF NOT EXISTS experience_versions_no_delete
-        BEFORE DELETE ON experience_versions
-        BEGIN
-          SELECT RAISE(ABORT, 'experience_versions are immutable');
-        END;
       `);
     },
 ];
