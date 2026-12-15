@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,11 +11,48 @@ import {
   createExperienceStore,
 } from '../src/core/experience-store.js';
 
+function hash(value) {
+  return createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+function seedEpisode(db, projectId, id = 'ep-1') {
+  const snapshot = JSON.stringify({
+    schemaVersion: 1,
+    run: { id: `run-${id}`, status: 'done', outcome: 'success' },
+    events: [],
+    evidenceRefs: [`agent_run:run-${id}`],
+    toolCalls: [],
+    observations: [],
+    acceptances: [],
+    experienceUsages: [],
+    agentToolRuns: [],
+    editTransactions: [],
+    editVerifications: [],
+    reviewAcceptances: [],
+    saveReceipts: [],
+  });
+  db.prepare(`
+    INSERT OR IGNORE INTO experience_episodes
+      (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+       snapshot_hash, started_at, finished_at, created_at)
+    VALUES (?, ?, ?, 'done', 'success', ?, ?, ?, ?, ?)
+  `).run(id, projectId, `run-${id}`, snapshot, hash(snapshot), Date.now(), Date.now(), Date.now());
+}
+
+function seedAgentRun(db, projectId, id) {
+  db.prepare(`
+    INSERT OR IGNORE INTO agent_runs
+      (id, project_id, root_agent, status, created_at)
+    VALUES (?, ?, 'query', 'done', ?)
+  `).run(id, projectId, Date.now());
+}
+
 function makeFixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-store-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
   const project = openProject(root);
+  seedEpisode(project.db, project.projectId, 'ep-1');
   const store = createExperienceStore({
     db: project.db,
     projectId: project.projectId,
@@ -74,12 +112,12 @@ test('experience store keeps immutable versions and filters by project', () => {
     assert.equal(v2.summary, 'v2 summary');
 
     const versions = fixture.project.db.prepare(`
-      SELECT version, snapshot_json FROM experience_versions
+      SELECT version, content_json FROM experience_versions
       WHERE experience_id = ? ORDER BY version ASC
     `).all(exp.id);
     assert.equal(versions.length, 2);
-    assert.equal(JSON.parse(versions[0].snapshot_json).summary, makeCandidate().summary);
-    assert.equal(JSON.parse(versions[1].snapshot_json).summary, 'v2 summary');
+    assert.equal(JSON.parse(versions[0].content_json).summary, makeCandidate().summary);
+    assert.equal(JSON.parse(versions[1].content_json).summary, 'v2 summary');
 
     const other = createExperienceStore({
       db: fixture.project.db,
@@ -123,6 +161,126 @@ test('experience lifecycle enforces allowed transitions', () => {
   }
 });
 
+test('experience store rejects secret-bearing assets and cleans FTS with deleted versions', () => {
+  const fixture = makeFixture();
+  try {
+    assert.throws(
+      () => fixture.store.create({
+        ...makeCandidate(),
+        title: 'sk-secretsecretsecretsecret123456',
+      }),
+      (error) => error.code === 'SECRET_REJECTED',
+    );
+    const exp = fixture.store.create(makeCandidate());
+    const version1 = fixture.store.get(exp.id).version.id;
+    const updated = fixture.store.addVersion(exp.id, {
+      ...makeCandidate(),
+      summary: 'v2 summary',
+    }, { reason: 'refine' });
+    const version2 = updated.version.id;
+    assert.notEqual(version1, version2);
+    assert.equal(
+      fixture.project.db.prepare(
+        'SELECT COUNT(*) AS n FROM experience_fts WHERE experience_id = ?',
+      ).get(exp.id).n,
+      2,
+    );
+    fixture.project.db.prepare('DELETE FROM experience_versions WHERE id = ?').run(version2);
+    assert.equal(
+      fixture.project.db.prepare(
+        'SELECT COUNT(*) AS n FROM experience_fts WHERE experience_version_id = ?',
+      ).get(version2).n,
+      0,
+    );
+    assert.equal(
+      fixture.project.db.prepare(
+        'SELECT COUNT(*) AS n FROM experience_fts WHERE experience_version_id = ?',
+      ).get(version1).n,
+      1,
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('overturn records historical usage impact and is terminal', () => {
+  const fixture = makeFixture();
+  try {
+    seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-1');
+    seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-2');
+    const exp = fixture.store.create(makeCandidate());
+    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' });
+    fixture.store.recordUsage({
+      experienceId: exp.id,
+      agentRunId: 'run-1',
+      stage: 'presented',
+      decision: 'included_in_model_context',
+    });
+    fixture.store.recordUsage({
+      experienceId: exp.id,
+      agentRunId: 'run-2',
+      stage: 'outcome',
+      outcome: 'success',
+    });
+    const overturned = fixture.store.setStatus(exp.id, 'overturned', {
+      reason: 'later evidence disproved',
+      evidenceRefs: ['tool_call:call-9'],
+    });
+    assert.equal(overturned.status, 'overturned');
+    const event = overturned.events.find((item) => item.eventType === 'overturn');
+    assert.ok(event);
+    assert.deepEqual(event.impact.affectedRunIds.sort(), ['run-1', 'run-2']);
+    assert.equal(event.impact.usageCount, 2);
+    assert.equal(event.impact.distinctRunCount, 2);
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'verified', { reason: 'cannot revive' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_STATUS_TRANSITION',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('usage validates run ownership and binds to the requested version', () => {
+  const fixture = makeFixture();
+  try {
+    seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-1');
+    const exp = fixture.store.create(makeCandidate());
+    const v1 = fixture.store.get(exp.id).version.id;
+    fixture.store.addVersion(exp.id, {
+      ...makeCandidate(),
+      summary: 'v2 summary',
+    }, { reason: 'refine' });
+    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    const current = fixture.store.get(exp.id);
+    assert.equal(current.current_version, 3);
+
+    const usage = fixture.store.recordUsage({
+      experienceId: exp.id,
+      version: 1,
+      agentRunId: 'run-1',
+      stage: 'retrieved',
+      decision: 'matched_by_fts',
+    });
+    assert.equal(usage.experienceVersionId, v1);
+    assert.equal(usage.stage, 'retrieved');
+
+    assert.throws(
+      () => fixture.store.recordUsage({
+        experienceId: exp.id,
+        agentRunId: 'missing-run',
+        stage: 'presented',
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_USAGE_RUN_NOT_FOUND',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('experience store persists claims, evidence, relations and usage', () => {
   const fixture = makeFixture();
   try {
@@ -135,22 +293,40 @@ test('experience store persists claims, evidence, relations and usage', () => {
     assert.equal(relation.relationType, 'similar_to');
 
     const usage = fixture.store.recordUsage({
-      agentRunId: 'run-1',
+      agentRunId: null,
       experienceId: exp.id,
-      stage: 'plan',
-      retrieved: true,
-      presented: true,
-      outcome: 'success',
-      evidenceRefs: ['agent_run:run-1'],
+      stage: 'presented',
+      decision: 'included_in_model_context',
+      idempotencyKey: 'usage-key-1',
     });
     assert.equal(usage.experienceId, exp.id);
-    assert.equal(usage.presented, true);
-    assert.equal(usage.adopted, null);
-    assert.equal(usage.executed, null);
+    assert.equal(usage.stage, 'presented');
+    assert.equal(usage.decision, 'included_in_model_context');
+    const replay = fixture.store.recordUsage({
+      agentRunId: null,
+      experienceId: exp.id,
+      stage: 'presented',
+      decision: 'included_in_model_context',
+      idempotencyKey: 'usage-key-1',
+    });
+    assert.equal(replay.id, usage.id);
+    assert.throws(
+      () => fixture.store.recordUsage({
+        agentRunId: null,
+        experienceId: exp.id,
+        stage: 'presented',
+        decision: 'different',
+        idempotencyKey: 'usage-key-1',
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_USAGE_IDEMPOTENCY_CONFLICT',
+    );
 
-    const claims = fixture.project.db.prepare(
-      'SELECT * FROM experience_claims WHERE experience_id = ?',
-    ).all(exp.id);
+    const claims = fixture.project.db.prepare(`
+      SELECT c.* FROM experience_claims c
+      JOIN experience_versions v ON v.id = c.experience_version_id
+      WHERE v.experience_id = ?
+    `).all(exp.id);
     assert.equal(claims.length, 1);
     const evidence = fixture.project.db.prepare(
       'SELECT * FROM experience_evidence WHERE experience_id = ? ORDER BY source_ref',
@@ -159,19 +335,19 @@ test('experience store persists claims, evidence, relations and usage', () => {
     assert.ok(evidence.some((row) => row.claim_id === claims[0].id));
     assert.equal(
       fixture.project.db.prepare(
-        'SELECT COUNT(*) AS n FROM experience_relations WHERE from_id = ?',
+        'SELECT COUNT(*) AS n FROM experience_relations WHERE from_experience_id = ?',
       ).get(exp.id).n,
       1,
     );
     assert.equal(
       fixture.project.db.prepare(
-        'SELECT COUNT(*) AS n FROM experience_usage WHERE experience_id = ?',
+        'SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = ?',
       ).get(exp.id).n,
       1,
     );
     assert.equal(
       fixture.project.db.prepare(
-        'SELECT COUNT(*) AS n FROM experiences_fts WHERE experience_id = ?',
+        'SELECT COUNT(*) AS n FROM experience_fts WHERE experience_id = ?',
       ).get(exp.id).n,
       1,
     );

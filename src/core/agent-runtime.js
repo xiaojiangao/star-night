@@ -5,6 +5,7 @@ import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
+import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { verifyWork } from './work-verification.js';
 
@@ -111,8 +112,9 @@ export class AgentRuntime {
     const startedAt = Date.now();
     this.db.prepare(`
       INSERT INTO agent_runs
-        (id, project_id, root_agent, status, verify_spec, budget, created_at)
-      VALUES (?, ?, ?, 'running', ?, ?, ?)
+        (id, project_id, root_agent, status, verify_spec, budget,
+         question, model, provider, created_at)
+      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
     `).run(
       agentRunId,
       this.projectId,
@@ -126,6 +128,9 @@ export class AgentRuntime {
         requireQuoteInSource: true,
       }),
       JSON.stringify(useTools ? toolBudgetValue : budget),
+      redactSecrets(question),
+      model == null ? null : String(model),
+      provider?.name == null ? null : String(provider.name),
       startedAt,
     );
 
@@ -150,6 +155,7 @@ export class AgentRuntime {
               task: question,
               stage: 'understand',
             });
+            this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
             experienceContext = null;
           }
@@ -194,6 +200,11 @@ export class AgentRuntime {
           },
           experienceContext,
         });
+        this._recordExperiencePresented(
+          experienceContext,
+          loop.experienceIdsPresented,
+          agentRunId,
+        );
         const used = {
           steps: loop.steps,
           memories: 0,
@@ -301,7 +312,7 @@ export class AgentRuntime {
         this.db.prepare(`
           UPDATE agent_runs
           SET status = ?, used = ?, outcome = ?, technical_verification = ?,
-              verification = ?, trace_id = ?, finished_at = ?
+              verification = ?, trace_id = ?, answer = ?, finished_at = ?
           WHERE id = ? AND status = 'running'
         `).run(
           finalStatus,
@@ -310,6 +321,7 @@ export class AgentRuntime {
           JSON.stringify(work.technical),
           JSON.stringify(work),
           agentRunId,
+          redactSecrets(loop.text ?? ''),
           Date.now(),
           agentRunId,
         );
@@ -325,29 +337,12 @@ export class AgentRuntime {
         } catch {
           // Event delivery is best-effort.
         }
-        if (this.experienceService && experienceContext?.experienceIds?.length) {
-          try {
-            const answerText = String(loop.text ?? '');
-            const adopted = experienceContext.experienceIds.filter(
-              (_id, index) => answerText.includes(`[经验 E${index + 1}]`),
-            );
-            this.experienceService.recordUsage({
-              agentRunId,
-              experienceIds: experienceContext.experienceIds,
-              usage: {
-                stage: 'understand',
-                retrieved: true,
-                presented: true,
-                adopted,
-                executed: null,
-                outcome: work.outcome,
-                evidenceRefs: [`agent_run:${agentRunId}`],
-              },
-            });
-          } catch {
-            // Usage recording must not fail the completed run.
-          }
-        }
+        this._recordExperienceOutcomes(
+          experienceContext,
+          loop.experienceIdsPresented,
+          agentRunId,
+          { outcome: work.outcome, verificationStatus: work.status },
+        );
         let episode = null;
         try {
           episode = this.episodeRecorder?.recordFromRun({ agentRunId }) ?? null;
@@ -376,6 +371,7 @@ export class AgentRuntime {
             task: question,
             stage: 'understand',
           });
+          this._recordExperienceRetrieved(askExperienceContext, agentRunId);
         } catch {
           askExperienceContext = null;
         }
@@ -405,29 +401,6 @@ export class AgentRuntime {
         onToken,
         signal,
       });
-      if (this.experienceService && askExperienceContext?.experienceIds?.length) {
-        try {
-          const answerText = String(result.answer ?? '');
-          const adopted = askExperienceContext.experienceIds.filter(
-            (_id, index) => answerText.includes(`[经验 E${index + 1}]`),
-          );
-          this.experienceService.recordUsage({
-            agentRunId: result.runId ?? null,
-            experienceIds: askExperienceContext.experienceIds,
-            usage: {
-              stage: 'understand',
-              retrieved: true,
-              presented: true,
-              adopted,
-              executed: null,
-              outcome: result.verification?.status ?? null,
-              evidenceRefs: result.runId ? [`run:${result.runId}`] : [],
-            },
-          });
-        } catch {
-          // Usage recording must not fail the completed run.
-        }
-      }
 
       const used = {
         steps: result.stepCount ?? 0,
@@ -437,15 +410,36 @@ export class AgentRuntime {
       const status = STATUS_MAP[result.verification?.status] || 'failed';
       const finalStatus = used.steps > budget.maxSteps ? 'partial' : status;
       assertTransition('agent_run', 'running', finalStatus);
+      const presentedIds = result.experienceIds ?? askExperienceContext?.experienceIds ?? [];
+      this._recordExperiencePresented(askExperienceContext, presentedIds, agentRunId);
+      this._recordExperienceOutcomes(askExperienceContext, presentedIds, agentRunId, {
+        outcome: result.verification?.status ?? finalStatus,
+        verificationStatus: result.verification?.status ?? null,
+      });
 
       this.db.prepare(`
         UPDATE agent_runs
-        SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
+        SET run_id = ?, status = ?, used = ?, trace_id = ?, answer = ?, finished_at = ?
         WHERE id = ? AND status = 'running'
-      `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
+      `).run(
+        result.runId,
+        finalStatus,
+        JSON.stringify(used),
+        result.runId,
+        redactSecrets(result.answer ?? ''),
+        Date.now(),
+        agentRunId,
+      );
+      let askEpisode = null;
+      try {
+        askEpisode = this.episodeRecorder?.recordFromRun({ agentRunId }) ?? null;
+      } catch {
+        // Episode reconstruction must not fail the completed run.
+      }
 
       return {
         ...result,
+        episodeId: askEpisode?.id ?? null,
         agentRunId,
         agentStatus: finalStatus,
         role: roleSpec.name,
@@ -466,6 +460,68 @@ export class AgentRuntime {
       }
       this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _experienceItems(context) {
+    return Array.isArray(context?.items) ? context.items : [];
+  }
+
+  _recordExperienceStage(item, agentRunId, {
+    stage,
+    decision = null,
+    outcome = null,
+    detail = {},
+  } = {}) {
+    if (!this.experienceService || !item?.id || !agentRunId) return;
+    try {
+      this.experienceService.recordUsage({
+        experienceId: item.id,
+        version: item.version ?? null,
+        agentRunId,
+        stage,
+        decision,
+        outcome,
+        detail,
+        idempotencyKey: `${agentRunId}:${item.id}:${stage}`,
+      });
+    } catch {
+      // Usage telemetry must not block the work loop.
+    }
+  }
+
+  _recordExperienceRetrieved(context, agentRunId) {
+    for (const item of this._experienceItems(context)) {
+      this._recordExperienceStage(item, agentRunId, {
+        stage: 'retrieved',
+        decision: 'matched_by_fts',
+      });
+    }
+  }
+
+  _recordExperiencePresented(context, presentedIds, agentRunId) {
+    const ids = new Set(Array.isArray(presentedIds) ? presentedIds : []);
+    for (const item of this._experienceItems(context)) {
+      if (!ids.has(item.id)) continue;
+      this._recordExperienceStage(item, agentRunId, {
+        stage: 'presented',
+        decision: 'included_in_model_context',
+      });
+    }
+  }
+
+  _recordExperienceOutcomes(context, presentedIds, agentRunId, {
+    outcome = null,
+    verificationStatus = null,
+  } = {}) {
+    const ids = new Set(Array.isArray(presentedIds) ? presentedIds : []);
+    for (const item of this._experienceItems(context)) {
+      if (!ids.has(item.id)) continue;
+      this._recordExperienceStage(item, agentRunId, {
+        stage: 'outcome',
+        outcome: String(outcome ?? 'unknown'),
+        detail: { verificationStatus: verificationStatus ?? null },
+      });
     }
   }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,11 +10,37 @@ import { createExperienceStore } from '../src/core/experience-store.js';
 import { createExperienceService } from '../src/core/experience-service.js';
 import { createDefaultContextManager } from '../src/core/context-manager.js';
 
+function hash(value) {
+  return createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+function seedEpisode(db, projectId, id = 'ep-1') {
+  const snapshot = {
+    schemaVersion: 1,
+    run: { id: `run-${id}`, status: 'done', outcome: 'success', question: '统一日期口径' },
+    events: [],
+    evidenceRefs: [`agent_run:run-${id}`],
+    toolCalls: [],
+    observations: [],
+    acceptances: [],
+    experienceUsages: [],
+    agentToolRuns: [],
+  };
+  const snapshotJson = JSON.stringify(snapshot);
+  db.prepare(`
+    INSERT OR IGNORE INTO experience_episodes
+      (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+       snapshot_hash, started_at, finished_at, created_at)
+    VALUES (?, ?, ?, 'done', 'success', ?, ?, ?, ?, ?)
+  `).run(id, projectId, `run-${id}`, snapshotJson, hash(snapshotJson), Date.now(), Date.now(), Date.now());
+}
+
 function makeFixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-service-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
   const project = openProject(root);
+  seedEpisode(project.db, project.projectId, 'ep-1');
   const store = createExperienceStore({
     db: project.db,
     projectId: project.projectId,
@@ -116,7 +143,7 @@ test('experience context respects budget and project scope', () => {
   }
 });
 
-test('experience service records usage stages without overclaiming adoption', () => {
+test('experience service records stage-based idempotent usage', () => {
   const fixture = makeFixture();
   try {
     const exp = createCandidate(fixture.store);
@@ -124,27 +151,52 @@ test('experience service records usage stages without overclaiming adoption', ()
     const ctx = fixture.service.prepare({ task: '统一日期口径' });
     assert.ok(ctx.experienceIds.length > 0);
 
-    fixture.service.recordUsage({
-      agentRunId: 'run-1',
-      experienceIds: ctx.experienceIds,
-      usage: {
-        stage: 'understand',
-        retrieved: true,
-        presented: true,
-        adopted: [],
-        executed: null,
-        outcome: 'success',
-        evidenceRefs: ['agent_run:run-1'],
-      },
+    const presented = fixture.service.recordUsage({
+      experienceId: exp.id,
+      agentRunId: null,
+      stage: 'presented',
+      decision: 'included_in_model_context',
+      idempotencyKey: 'usage-1:presented',
     });
-    const row = fixture.project.db.prepare(`
-      SELECT * FROM experience_usage WHERE experience_id = ? ORDER BY created_at DESC LIMIT 1
-    `).get(exp.id);
-    assert.equal(row.stage, 'understand');
-    assert.equal(row.retrieved, 1);
-    assert.equal(row.presented, 1);
-    assert.equal(row.adopted, 0);
-    assert.equal(row.executed, null);
+    assert.equal(presented.stage, 'presented');
+    assert.equal(presented.decision, 'included_in_model_context');
+
+    const replay = fixture.service.recordUsage({
+      experienceId: exp.id,
+      agentRunId: null,
+      stage: 'presented',
+      decision: 'included_in_model_context',
+      idempotencyKey: 'usage-1:presented',
+    });
+    assert.equal(replay.id, presented.id);
+
+    assert.throws(
+      () => fixture.service.recordUsage({
+        experienceId: exp.id,
+        agentRunId: null,
+        stage: 'presented',
+        decision: 'changed',
+        idempotencyKey: 'usage-1:presented',
+      }),
+      (error) => error.code === 'EXPERIENCE_USAGE_IDEMPOTENCY_CONFLICT',
+    );
+
+    const outcome = fixture.service.recordUsage({
+      experienceId: exp.id,
+      agentRunId: null,
+      stage: 'outcome',
+      outcome: 'success',
+      detail: { verificationStatus: 'verified' },
+      idempotencyKey: 'usage-1:outcome',
+    });
+    assert.equal(outcome.stage, 'outcome');
+    assert.equal(outcome.outcome, 'success');
+    assert.equal(
+      fixture.project.db.prepare(
+        'SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = ?',
+      ).get(exp.id).n,
+      2,
+    );
   } finally {
     fixture.close();
   }

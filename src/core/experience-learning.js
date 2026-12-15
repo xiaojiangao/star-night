@@ -1,3 +1,5 @@
+import { episodeEvidenceMap } from './experience-evidence.js';
+
 const CLAIM_TYPES = new Set([
   'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification',
 ]);
@@ -27,19 +29,31 @@ function refSource(item) {
   return '';
 }
 
-function episodeEvidenceSet(row) {
-  const set = new Set();
-  for (const ref of parseJson(row.evidence_refs_json, []) ?? []) {
-    const source = refSource(ref);
-    if (source) set.add(source);
+function episodeOutcomeStatus(row, db = null, projectId = null) {
+  const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+  const captured = row.outcome ?? snapshot.run?.outcome ?? 'unverified';
+  let outcome = captured;
+  if (db && projectId && row.agent_run_id) {
+    const live = db.prepare(`
+      SELECT outcome FROM agent_runs WHERE id = ? AND project_id = ?
+    `).get(row.agent_run_id, projectId);
+    if (live?.outcome) outcome = live.outcome;
   }
-  for (const event of parseJson(row.events_json, []) ?? []) {
-    for (const ref of event?.evidenceRefs ?? event?.evidence_refs ?? []) {
-      const source = refSource(ref);
-      if (source) set.add(source);
-    }
-  }
-  return set;
+  return outcome === 'cancelled' ? 'blocked' : outcome;
+}
+
+function episodeTask(row) {
+  const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+  return snapshot.run?.question ?? snapshot.task ?? null;
+}
+
+function evidenceBelongsToEpisode(evidence, allowedMap) {
+  const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
+  const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
+  if (!sourceRef) return false;
+  return allowedMap.has(sourceRef)
+    || allowedMap.has(`${sourceType}:${sourceRef}`)
+    || allowedMap.has(sourceRef.replace(/^([a-z_]+):/, ''));
 }
 
 function isExecutedEvidence(evidence) {
@@ -101,13 +115,15 @@ export class ExperienceLearning {
       throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'learn 需要 episodeId。');
     }
     const episodeRow = this._episodeRow(episodeId);
-    const allowed = episodeEvidenceSet(episodeRow);
+    const allowedMap = episodeEvidenceMap(this.db, this.projectId, episodeRow);
+    const allowed = new Set(allowedMap.keys());
+    const snapshot = parseJson(episodeRow.snapshot_json, {}) ?? {};
     const episodeView = {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
-      task: episodeRow.task,
-      outcomeStatus: episodeRow.outcome_status,
-      events: parseJson(episodeRow.events_json, []),
+      task: episodeTask(episodeRow),
+      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      events: Array.isArray(snapshot.events) ? snapshot.events : [],
       evidenceRefs: [...allowed],
     };
 
@@ -206,18 +222,21 @@ export class ExperienceLearning {
         SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?
       `).get(id, this.projectId))
       .filter(Boolean);
-    const allowed = new Set();
+    const allowedMap = new Map();
     for (const episode of episodes) {
-      for (const ref of episodeEvidenceSet(episode)) allowed.add(ref);
+      for (const [ref, value] of episodeEvidenceMap(this.db, this.projectId, episode)) {
+        allowedMap.set(ref, value);
+      }
     }
 
     const evidenceRows = this.db.prepare(`
       SELECT * FROM experience_evidence WHERE experience_id = ?
     `).all(experienceId);
     const claims = experience.claims ?? [];
-    const contradiction = evidenceRows.some(
-      (row) => isContradiction({ relation: row.relation }),
-    ) || claims.some((claim) => (claim.evidence ?? []).some(isContradiction));
+    const contradiction = evidenceRows.some((row) => {
+      const metadata = parseJson(row.metadata_json, {}) ?? {};
+      return isContradiction({ relation: metadata.relation });
+    }) || claims.some((claim) => (claim.evidence ?? []).some(isContradiction));
 
     const checks = [];
     const addCheck = (name, ok, detail) => {
@@ -229,7 +248,7 @@ export class ExperienceLearning {
       'claims_have_episode_evidence',
       claims.length > 0 && claims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          allowed.has(evidence.sourceRef) && !isContradiction(evidence)
+          evidenceBelongsToEpisode(evidence, allowedMap) && !isContradiction(evidence)
         ))
       )),
       '每条 claim 至少有一条 Episode 内证据',
@@ -257,9 +276,11 @@ export class ExperienceLearning {
     addCheck(
       'episode_outcome_ok',
       episodes.length > 0 && episodes.every((episode) => (
-        ['success', 'partial_success'].includes(episode.outcome_status)
+        ['success', 'partial_success'].includes(
+          episodeOutcomeStatus(episode, this.db, this.projectId),
+        )
       )),
-      `${episodes.map((episode) => episode.outcome_status).join(', ')}`,
+      `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
@@ -275,7 +296,7 @@ export class ExperienceLearning {
       if (experience.status === 'candidate') {
         this.store.setStatus(experienceId, 'verified', {
           reason: 'validateCandidate: evidence complete',
-          evidenceRefs: [...allowed],
+          evidenceRefs: [...allowedMap.keys()],
         });
       }
       return { status: 'verified', checks };

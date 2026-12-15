@@ -217,6 +217,10 @@ export async function runToolLoop({
   let toolCallCount = 0;
   let toolFailureCount = 0;
   let usage = null;
+  let experiencePresented = false;
+  const experienceIds = Array.isArray(experienceContext?.experienceIds)
+    ? experienceContext.experienceIds
+    : [];
   const toolResults = [];
   const signatures = new Map();
   const executedByProviderCallId = new Map();
@@ -229,6 +233,7 @@ export async function runToolLoop({
     toolCalls: toolCallCount,
     toolFailures: toolFailureCount,
     toolResults,
+    experienceIdsPresented: experiencePresented ? experienceIds : [],
     usage,
     error,
   });
@@ -245,6 +250,7 @@ export async function runToolLoop({
 
     let turn;
     try {
+      experiencePresented = true;
       turn = await resolvedAdapter.turn({
         system,
         messages,

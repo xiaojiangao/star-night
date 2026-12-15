@@ -95,6 +95,7 @@ function buildItem(row, label) {
   }
   return {
     id: row.id,
+    version: row.currentVersion ?? row.current_version ?? null,
     label,
     title: clip(row.title, 120),
     summary,

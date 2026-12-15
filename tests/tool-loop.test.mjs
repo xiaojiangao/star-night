@@ -472,6 +472,26 @@ test('M5.3-A-29：experienceContext 作为数据块注入模型上下文', async
   assert.match(JSON.stringify(seenMessages), /\[经验 E1\]/);
 });
 
+test('M5.3-A-31：Runtime 持久化脱敏后的请求、回答与模型元数据', async () => {
+  const p = provider([{
+    text: '修复完成，令牌 sk-abcdefghijklmnopqrstuv 不再回显。',
+  }]);
+  const result = await run(p, {
+    question: '修复登录问题 token=super-secret',
+    model: 'test-model',
+  });
+  assert.equal(result.agentStatus, 'done');
+  const row = project.db.prepare(
+    'SELECT * FROM agent_runs WHERE id = ?',
+  ).get(result.agentRunId);
+  assert.match(row.question, /REDACTED/);
+  assert.doesNotMatch(row.question, /super-secret/);
+  assert.match(row.answer, /REDACTED/);
+  assert.doesNotMatch(row.answer, /sk-abcdefghijklmnopqrstuv/);
+  assert.equal(row.model, 'test-model');
+  assert.equal(row.provider, 'mock-tools');
+});
+
 test('M5.3-A-30：AgentRuntime 工具路径预加载经验并记录使用', async () => {
   const prepared = [];
   const recorded = [];
@@ -504,8 +524,11 @@ test('M5.3-A-30：AgentRuntime 工具路径预加载经验并记录使用', asyn
   assert.equal(result.status, 'succeeded');
   assert.equal(prepared.length, 1);
   assert.equal(prepared[0].task, '找出 LegacyClient 的调用点并说明。');
-  assert.equal(recorded.length, 1);
-  assert.deepEqual(recorded[0].experienceIds, ['e1']);
-  assert.equal(recorded[0].usage.presented, true);
-  assert.deepEqual(recorded[0].usage.adopted, []);
+  assert.deepEqual(
+    recorded.map((item) => item.stage),
+    ['retrieved', 'presented', 'outcome'],
+  );
+  assert.equal(recorded[0].experienceId, 'e1');
+  assert.equal(recorded[1].decision, 'included_in_model_context');
+  assert.equal(recorded[2].outcome, 'unverified');
 });

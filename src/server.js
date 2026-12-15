@@ -103,6 +103,10 @@ import {
   verifyLanToken,
 } from './core/lan-access.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
+import { createObservationRecorder } from './core/agent-tool-observation.js';
+import { createEpisodeRecorder } from './core/experience-episode.js';
+import { createExperienceService } from './core/experience-service.js';
+import { createExperienceStore } from './core/experience-store.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
@@ -1182,6 +1186,15 @@ async function handleAsk(url, req, res, context) {
       db: project.db,
       projectId: project.projectId,
     });
+    const experienceStore = createExperienceStore({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const experienceService = createExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+      store: experienceStore,
+    });
     const messageBus = createMessageBus({
       db: project.db,
       projectId: project.projectId,
@@ -1194,6 +1207,16 @@ async function handleAsk(url, req, res, context) {
       fileDiscovery,
       pendingStore: pendingDisambiguations,
       memoryService,
+      experienceService,
+      episodeRecorder: createEpisodeRecorder({
+        db: project.db,
+        projectId: project.projectId,
+      }),
+      observationRecorder: createObservationRecorder({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+      }),
       messageBus,
     });
 
@@ -1287,6 +1310,15 @@ async function handleAskStream(url, req, res, context) {
       db: project.db,
       projectId: project.projectId,
     });
+    const experienceStore = createExperienceStore({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const experienceService = createExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+      store: experienceStore,
+    });
     const messageBus = createMessageBus({
       db: project.db,
       projectId: project.projectId,
@@ -1299,6 +1331,16 @@ async function handleAskStream(url, req, res, context) {
       fileDiscovery,
       pendingStore: pendingDisambiguations,
       memoryService,
+      experienceService,
+      episodeRecorder: createEpisodeRecorder({
+        db: project.db,
+        projectId: project.projectId,
+      }),
+      observationRecorder: createObservationRecorder({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+      }),
       messageBus,
     });
     const filePath = body.file ? String(body.file) : null;

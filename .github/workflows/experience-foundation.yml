@@ -1,0 +1,47 @@
+name: Experience Foundation CI
+
+on:
+  push:
+    branches:
+      - main
+      - m0a-runtime
+  pull_request:
+    branches:
+      - main
+      - m0a-runtime
+
+permissions:
+  contents: read
+
+jobs:
+  experience-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test experience foundation
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/experience-migrations.test.mjs
+          tests/experience-store.test.mjs
+          tests/experience-episode.test.mjs
+          tests/experience-learning.test.mjs
+          tests/experience-service.test.mjs
+          tests/experience-slice.test.mjs
+          tests/tool-loop.test.mjs
+          tests/p0-migrations.test.mjs
+          tests/p0-observations.test.mjs
+          tests/p0-work-verification.test.mjs
+          tests/p0-acceptance.test.mjs
+          tests/p0-events.test.mjs
+          tests/outbox.test.mjs
+          tests/migrations.test.mjs
+          tests/security.test.mjs
+          tests/architecture.test.mjs

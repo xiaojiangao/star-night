@@ -1,22 +1,33 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
+import { assertNoSecret } from './secrets.js';
 import { ftsTokens } from './text.js';
 import { runInTransaction } from './transaction.js';
 
 const STATUSES = new Set([
-  'candidate', 'verified', 'accepted', 'contested', 'overturned', 'deprecated', 'archived',
+  'candidate', 'verified', 'accepted', 'contested', 'overturned', 'deprecated', 'rejected',
 ]);
 const TRANSITIONS = {
-  candidate: new Set(['verified', 'contested', 'deprecated']),
-  verified: new Set(['accepted', 'contested', 'deprecated']),
+  candidate: new Set(['verified', 'contested', 'deprecated', 'rejected']),
+  verified: new Set(['accepted', 'contested', 'overturned', 'deprecated']),
   accepted: new Set(['contested', 'overturned', 'deprecated']),
-  contested: new Set(['verified', 'overturned', 'deprecated']),
+  contested: new Set(['verified', 'overturned', 'deprecated', 'rejected']),
   overturned: new Set([]),
-  deprecated: new Set(['archived']),
-  archived: new Set([]),
+  deprecated: new Set([]),
+  rejected: new Set([]),
 };
 const CLAIM_TYPES = new Set([
-  'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification',
+  'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer',
+]);
+const RELATION_TYPES = new Set([
+  'similar_to', 'specializes', 'generalizes', 'contradicts', 'derived_from',
+  'supersedes', 'depends_on', 'complements', 'supports',
+]);
+const USAGE_STAGES = new Set(['retrieved', 'presented', 'adopted', 'executed', 'outcome']);
+const SOURCE_TYPES = new Set([
+  'agent_run', 'tool_call', 'observation', 'acceptance', 'task_acceptance',
+  'experience_usage', 'agent_tool_run', 'edit_transaction', 'edit_verification',
+  'review_acceptance', 'save_receipt', 'work_verification', 'evidence',
 ]);
 
 export class ExperienceStoreError extends Error {
@@ -29,11 +40,16 @@ export class ExperienceStoreError extends Error {
 
 function parseJson(value, fallback = null) {
   if (value == null) return fallback;
+  if (typeof value !== 'string') return value;
   try {
     return JSON.parse(value);
   } catch {
     return fallback;
   }
+}
+
+function hash(value) {
+  return createHash('sha256').update(String(value ?? ''), 'utf8').digest('hex');
 }
 
 function requiredText(value, label) {
@@ -47,17 +63,29 @@ function inferSourceType(ref) {
   const text = String(ref ?? '');
   const prefix = text.includes(':') ? text.slice(0, text.indexOf(':')) : '';
   const map = {
+    agent_run: 'agent_run',
     tool_call: 'tool_call',
     observation: 'observation',
+    acceptance: 'acceptance',
+    task_acceptance: 'acceptance',
+    experience_usage: 'experience_usage',
+    agent_tool_run: 'agent_tool_run',
     transaction: 'edit_transaction',
+    edit_transaction: 'edit_transaction',
     edit_verification: 'edit_verification',
     review_acceptance: 'review_acceptance',
-    task_acceptance: 'task_acceptance',
-    agent_run: 'agent_run',
     save_receipt: 'save_receipt',
     work_verification: 'work_verification',
   };
   return map[prefix] ?? 'evidence';
+}
+
+function normalizeSourceType(value, fallbackRef = '') {
+  const text = String(value ?? '').trim();
+  if (SOURCE_TYPES.has(text)) return text;
+  if (text === 'transaction') return 'edit_transaction';
+  if (text === 'task_acceptance') return 'acceptance';
+  return inferSourceType(fallbackRef);
 }
 
 function normalizeEvidence(ref, fallbackRelation = 'supports') {
@@ -76,7 +104,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
   const sourceRef = String(ref.sourceRef ?? ref.source_ref ?? '').trim();
   if (!sourceRef) return null;
   return {
-    sourceType: String(ref.sourceType ?? ref.source_type ?? inferSourceType(sourceRef)),
+    sourceType: normalizeSourceType(ref.sourceType ?? ref.source_type, sourceRef),
     sourceRef,
     relation: String(ref.relation ?? fallbackRelation),
     observedAt: ref.observedAt ?? ref.observed_at ?? null,
@@ -84,16 +112,8 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
   };
 }
 
-function ftsText(row) {
-  return [
-    row.title,
-    row.summary,
-    row.problem_json,
-    row.causal_json,
-    row.strategy_json,
-    row.applicability_json,
-    row.exclusions_json,
-  ].filter(Boolean).join(' ');
+function mapStatusForVersion(status) {
+  return STATUSES.has(status) ? status : 'candidate';
 }
 
 export class ExperienceStore {
@@ -115,73 +135,243 @@ export class ExperienceStore {
     const row = this.db.prepare(
       'SELECT * FROM experiences WHERE id = ? AND project_id = ?',
     ).get(experienceId, this.projectId);
-    if (!row) {
-      throw new ExperienceStoreError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
-    }
+    if (!row) throw new ExperienceStoreError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
     return row;
   }
 
-  _syncFts(row) {
-    this.db.prepare('DELETE FROM experiences_fts WHERE experience_id = ?').run(row.id);
-    this.db.prepare(
-      'INSERT INTO experiences_fts (experience_id, tokens) VALUES (?, ?)',
-    ).run(row.id, ftsTokens(ftsText(row)));
+  _currentVersion(experienceId, currentVersion) {
+    return this.db.prepare(`
+      SELECT * FROM experience_versions
+      WHERE project_id = ? AND experience_id = ? AND version = ?
+    `).get(this.projectId, experienceId, currentVersion) ?? null;
   }
 
-  _claimViews(experienceId) {
+  _claimViews(versionId) {
     const claims = this.db.prepare(`
       SELECT * FROM experience_claims
-      WHERE experience_id = ?
+      WHERE experience_version_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(versionId);
+    return claims.map((claim) => {
+      const content = parseJson(claim.content_json, {}) ?? {};
+      return {
+        id: claim.id,
+        experienceId: null,
+        version: null,
+        claimType: claim.claim_type,
+        statement: String(content.statement ?? content.text ?? JSON.stringify(content)),
+        scope: content.scope ?? null,
+        status: content.status ?? 'proposed',
+        confidence: content.confidence ?? null,
+        evidence: this.db.prepare(`
+          SELECT * FROM experience_evidence
+          WHERE claim_id = ?
+          ORDER BY created_at ASC, id ASC
+        `).all(claim.id).map((evidence) => {
+          const metadata = parseJson(evidence.metadata_json, {}) ?? {};
+          return {
+            id: evidence.id,
+            sourceType: evidence.source_type,
+            sourceRef: evidence.source_ref,
+            relation: metadata.relation ?? 'supports',
+            observedAt: metadata.observedAt ?? null,
+            limitations: metadata.limitations ?? null,
+            episodeId: evidence.episode_id ?? null,
+          };
+        }),
+      };
+    });
+  }
+
+  _eventViews(experienceId) {
+    return this.db.prepare(`
+      SELECT * FROM experience_events
+      WHERE project_id = ? AND experience_id = ?
       ORDER BY created_at ASC, rowid ASC
-    `).all(experienceId);
-    return claims.map((claim) => ({
-      id: claim.id,
-      experienceId: claim.experience_id,
-      version: claim.version,
-      claimType: claim.claim_type,
-      statement: claim.statement,
-      scope: parseJson(claim.scope_json, null),
-      status: claim.status,
-      confidence: claim.confidence,
-      evidence: this.db.prepare(`
-        SELECT * FROM experience_evidence
-        WHERE claim_id = ?
-        ORDER BY created_at ASC, rowid ASC
-      `).all(claim.id).map((evidence) => ({
-        id: evidence.id,
-        sourceType: evidence.source_type,
-        sourceRef: evidence.source_ref,
-        relation: evidence.relation,
-        observedAt: evidence.observed_at,
-        limitations: parseJson(evidence.limitations_json, null),
-      })),
+    `).all(this.projectId, experienceId).map((row) => ({
+      id: row.id,
+      experienceId: row.experience_id,
+      version: row.version,
+      eventType: row.event_type,
+      status: row.status,
+      reason: row.reason,
+      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      impact: parseJson(row.impact_json, null),
+      actor: row.actor,
+      createdAt: row.created_at,
     }));
   }
 
-  _view(row) {
+  _usageView(row) {
     if (!row) return null;
     return {
       id: row.id,
       projectId: row.project_id,
-      type: row.type,
+      experienceId: row.experience_id,
+      experienceVersionId: row.experience_version_id,
+      versionId: row.experience_version_id,
+      agentRunId: row.agent_run_id,
+      stage: row.stage,
+      decision: row.decision,
+      outcome: row.outcome,
+      detail: parseJson(row.detail_json, {}),
+      idempotencyKey: row.idempotency_key,
+      createdAt: row.created_at,
+    };
+  }
+
+  _view(row) {
+    if (!row) return null;
+    const version = this._currentVersion(row.id, row.current_version);
+    const content = parseJson(version?.content_json, {}) ?? {};
+    const originEpisodeId = row.origin_episode_id ?? null;
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      originEpisodeId,
+      type: content.type ?? 'atom',
       title: row.title,
       summary: row.summary,
-      problem: parseJson(row.problem_json, null),
-      causal: parseJson(row.causal_json, null),
-      strategy: parseJson(row.strategy_json, null),
-      applicability: parseJson(row.applicability_json, null),
-      exclusions: parseJson(row.exclusions_json, null),
-      sourceEpisodeIds: parseJson(row.source_episode_ids_json, []),
+      problem: content.problem ?? null,
+      causal: content.causal ?? null,
+      strategy: content.strategy ?? null,
+      applicability: content.applicability ?? null,
+      exclusions: content.exclusions ?? null,
+      sourceEpisodeIds: Array.isArray(content.sourceEpisodeIds)
+        ? content.sourceEpisodeIds
+        : (originEpisodeId ? [originEpisodeId] : []),
       scope: row.scope,
       status: row.status,
       current_version: row.current_version,
-      claims: this._claimViews(row.id),
+      currentVersion: row.current_version,
+      version: version ? {
+        id: version.id,
+        number: version.version,
+        status: version.lifecycle_status,
+        content,
+        contentHash: version.content_hash,
+        changeNote: version.change_note,
+        createdAt: version.created_at,
+      } : null,
+      claims: version ? this._claimViews(version.id) : [],
+      events: this._eventViews(row.id),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   }
 
+  _indexVersion({ versionId, experienceId, title, summary, contentJson, claims = [] }) {
+    const tokens = ftsTokens([
+      title,
+      summary,
+      contentJson,
+      ...claims.map((claim) => claim.contentJson ?? ''),
+    ].join('\n'));
+    if (!tokens) return;
+    this.db.prepare('DELETE FROM experience_fts WHERE experience_version_id = ?').run(versionId);
+    this.db.prepare(`
+      INSERT INTO experience_fts
+        (experience_version_id, project_id, experience_id, tokens)
+      VALUES (?, ?, ?, ?)
+    `).run(versionId, this.projectId, experienceId, tokens);
+  }
+
+  _resolveOriginEpisode(originEpisodeId, sourceEpisodeIds = []) {
+    const candidate = originEpisodeId ?? (Array.isArray(sourceEpisodeIds) ? sourceEpisodeIds[0] : null);
+    if (!candidate) return null;
+    const row = this.db.prepare(`
+      SELECT id FROM experience_episodes WHERE id = ? AND project_id = ?
+    `).get(String(candidate), this.projectId);
+    if (!row) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_EPISODE_NOT_FOUND',
+        `找不到来源 Episode：${String(candidate)}`,
+      );
+    }
+    return row.id;
+  }
+
+  _insertClaimsAndEvidence({
+    versionId,
+    experienceId,
+    episodeId,
+    claims,
+    evidence,
+    at,
+  }) {
+    const insertedClaims = [];
+    for (const claim of claims ?? []) {
+      if (!CLAIM_TYPES.has(claim?.claimType)) {
+        throw new ExperienceStoreError(
+          'EXPERIENCE_CLAIM_TYPE',
+          `未知 claim 类型：${String(claim?.claimType)}`,
+        );
+      }
+      const statement = requiredText(claim.statement, 'claim.statement');
+      const claimContent = {
+        statement,
+        scope: claim.scope ?? null,
+        status: claim.status ?? 'proposed',
+        confidence: Number.isFinite(Number(claim.confidence)) ? Number(claim.confidence) : null,
+      };
+      const contentJson = JSON.stringify(claimContent);
+      assertNoSecret(contentJson, 'Claim 内容');
+      const claimId = this.idFactory();
+      this.db.prepare(`
+        INSERT INTO experience_claims
+          (id, project_id, experience_version_id, claim_type, content_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(claimId, this.projectId, versionId, claim.claimType, contentJson, at);
+      const refs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
+      const seen = new Set();
+      for (const rawRef of refs) {
+        const ev = normalizeEvidence(rawRef, 'supports');
+        if (!ev) continue;
+        const uniqueKey = `${ev.sourceType}:${ev.sourceRef}`;
+        if (seen.has(uniqueKey)) continue;
+        seen.add(uniqueKey);
+        const metadataJson = JSON.stringify({
+          relation: ev.relation,
+          observedAt: ev.observedAt,
+          limitations: ev.limitations,
+        });
+        assertNoSecret(metadataJson, '证据元数据');
+        this.db.prepare(`
+          INSERT OR IGNORE INTO experience_evidence
+            (id, project_id, experience_id, episode_id, claim_id, evidence_type,
+             source_type, source_ref, source_hash, metadata_json, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        `).run(
+          this.idFactory(), this.projectId, experienceId, episodeId, claimId,
+          ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+        );
+      }
+      insertedClaims.push({ id: claimId, contentJson });
+    }
+    for (const rawRef of evidence ?? []) {
+      const ev = normalizeEvidence(rawRef, 'supports');
+      if (!ev) continue;
+      const metadataJson = JSON.stringify({
+        relation: ev.relation,
+        observedAt: ev.observedAt,
+        limitations: ev.limitations,
+      });
+      assertNoSecret(metadataJson, '证据元数据');
+      this.db.prepare(`
+        INSERT OR IGNORE INTO experience_evidence
+          (id, project_id, experience_id, episode_id, claim_id, evidence_type,
+           source_type, source_ref, source_hash, metadata_json, created_at)
+        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)
+      `).run(
+        this.idFactory(), this.projectId, experienceId, episodeId,
+        ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+      );
+    }
+    return insertedClaims;
+  }
+
   create({
+    originEpisodeId = null,
     type = 'atom',
     title,
     summary,
@@ -207,9 +397,8 @@ export class ExperienceStore {
     if (!Array.isArray(evidence)) {
       throw new ExperienceStoreError('EXPERIENCE_EVIDENCE_INVALID', 'evidence 必须是数组。');
     }
-    const id = this.idFactory();
-    const at = this.now();
-    const snapshot = {
+    const origin = this._resolveOriginEpisode(originEpisodeId, sourceEpisodeIds);
+    const content = {
       type,
       title: cleanTitle,
       summary: cleanSummary,
@@ -219,184 +408,167 @@ export class ExperienceStore {
       applicability,
       exclusions,
       scope,
-      status,
       sourceEpisodeIds: Array.isArray(sourceEpisodeIds) ? sourceEpisodeIds : [],
-      claims,
-      evidence,
     };
+    const contentJson = JSON.stringify(content);
+    assertNoSecret(cleanTitle, '经验标题');
+    assertNoSecret(cleanSummary, '经验摘要');
+    assertNoSecret(contentJson, '经验内容');
+
+    const id = this.idFactory();
+    const versionId = this.idFactory();
+    const at = this.now();
+    let insertedClaims = [];
 
     runInTransaction(this.db, () => {
       this.db.prepare(`
         INSERT INTO experiences
-          (id, project_id, type, title, summary, problem_json, causal_json,
-           strategy_json, applicability_json, exclusions_json,
-           source_episode_ids_json, scope, status, current_version,
-           created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-      `).run(
-        id,
-        this.projectId,
-        type,
-        cleanTitle,
-        cleanSummary,
-        problem == null ? null : JSON.stringify(problem),
-        causal == null ? null : JSON.stringify(causal),
-        strategy == null ? null : JSON.stringify(strategy),
-        applicability == null ? null : JSON.stringify(applicability),
-        exclusions == null ? null : JSON.stringify(exclusions),
-        JSON.stringify(snapshot.sourceEpisodeIds),
-        scope,
-        status,
-        at,
-        at,
-      );
+          (id, project_id, origin_episode_id, scope, status, title, summary,
+           current_version, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(id, this.projectId, origin, scope, status, cleanTitle, cleanSummary, at, at);
       this.db.prepare(`
         INSERT INTO experience_versions
-          (id, experience_id, version, snapshot_json, reason, created_by, created_at)
-        VALUES (?, ?, 1, ?, 'create', 'system', ?)
-      `).run(this.idFactory(), id, JSON.stringify(snapshot), at);
-
-      for (const claim of claims) {
-        if (!CLAIM_TYPES.has(claim?.claimType)) {
-          throw new ExperienceStoreError(
-            'EXPERIENCE_CLAIM_TYPE',
-            `未知 claim 类型：${String(claim?.claimType)}`,
-          );
-        }
-        const statement = requiredText(claim.statement, 'claim.statement');
-        const claimId = this.idFactory();
-        this.db.prepare(`
-          INSERT INTO experience_claims
-            (id, experience_id, version, claim_type, statement, scope_json,
-             status, confidence, created_at, updated_at)
-          VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          claimId,
-          id,
-          claim.claimType,
-          statement,
-          claim.scope == null ? null : JSON.stringify(claim.scope),
-          claim.status ?? 'proposed',
-          Number.isFinite(Number(claim.confidence)) ? Number(claim.confidence) : null,
-          at,
-          at,
-        );
-        for (const rawRef of claim.evidenceRefs ?? []) {
-          const ev = normalizeEvidence(rawRef, 'supports');
-          if (!ev) continue;
-          this.db.prepare(`
-            INSERT INTO experience_evidence
-              (id, claim_id, experience_id, source_type, source_ref, relation,
-               observed_at, limitations_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).run(
-            this.idFactory(),
-            claimId,
-            id,
-            ev.sourceType,
-            ev.sourceRef,
-            ev.relation,
-            ev.observedAt,
-            ev.limitations == null ? null : JSON.stringify(ev.limitations),
-            at,
-          );
-        }
-      }
-
-      for (const rawRef of evidence) {
-        const ev = normalizeEvidence(rawRef, 'supports');
-        if (!ev) continue;
-        this.db.prepare(`
-          INSERT INTO experience_evidence
-            (id, claim_id, experience_id, source_type, source_ref, relation,
-             observed_at, limitations_json, created_at)
-          VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          this.idFactory(),
-          id,
-          ev.sourceType,
-          ev.sourceRef,
-          ev.relation,
-          ev.observedAt,
-          ev.limitations == null ? null : JSON.stringify(ev.limitations),
-          at,
-        );
-      }
-
-      const row = this.db.prepare('SELECT * FROM experiences WHERE id = ?').get(id);
-      this._syncFts(row);
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, 1, NULL, ?, ?, ?, 'create', ?)
+      `).run(versionId, this.projectId, id, status, contentJson, hash(contentJson), at);
+      insertedClaims = this._insertClaimsAndEvidence({
+        versionId,
+        experienceId: id,
+        episodeId: origin,
+        claims,
+        evidence,
+        at,
+      });
+      this._indexVersion({
+        versionId,
+        experienceId: id,
+        title: cleanTitle,
+        summary: cleanSummary,
+        contentJson,
+        claims: insertedClaims,
+      });
     });
-
     return this.get(id);
+  }
+
+  _copyCurrentClaimsToVersion({ fromVersionId, toVersionId, experienceId, episodeId, at }) {
+    const oldClaims = this.db.prepare(
+      'SELECT * FROM experience_claims WHERE experience_version_id = ? ORDER BY created_at ASC, id ASC',
+    ).all(fromVersionId);
+    const claims = oldClaims.map((claim) => {
+      const oldEvidence = this.db.prepare(
+        'SELECT * FROM experience_evidence WHERE claim_id = ? ORDER BY created_at ASC, id ASC',
+      ).all(claim.id).map((row) => {
+        const metadata = parseJson(row.metadata_json, {}) ?? {};
+        return {
+          sourceType: row.source_type,
+          sourceRef: row.source_ref,
+          relation: metadata.relation ?? 'supports',
+          observedAt: metadata.observedAt ?? null,
+          limitations: metadata.limitations ?? null,
+        };
+      });
+      const content = parseJson(claim.content_json, {}) ?? {};
+      return {
+        claimType: claim.claim_type,
+        statement: content.statement ?? JSON.stringify(content),
+        scope: content.scope ?? null,
+        status: content.status ?? 'proposed',
+        confidence: content.confidence ?? null,
+        evidenceRefs: oldEvidence,
+      };
+    });
+    return this._insertClaimsAndEvidence({
+      versionId: toVersionId,
+      experienceId,
+      episodeId,
+      claims,
+      evidence: [],
+      at,
+    });
   }
 
   addVersion(experienceId, snapshot, { reason = null, actor = null } = {}) {
     const row = this._requireRow(experienceId);
+    if (['deprecated', 'rejected', 'overturned'].includes(row.status)) {
+      throw new ExperienceStoreError('EXPERIENCE_TERMINAL', '终态经验不能直接修订。');
+    }
     if (!snapshot || typeof snapshot !== 'object') {
       throw new ExperienceStoreError('EXPERIENCE_SNAPSHOT_INVALID', '版本快照必须是对象。');
     }
-    const nextVersion = Number(row.current_version) + 1;
-    const at = this.now();
-    const next = {
-      type: snapshot.type ?? row.type,
-      title: snapshot.title == null ? row.title : requiredText(snapshot.title, 'title'),
-      summary: snapshot.summary == null ? row.summary : requiredText(snapshot.summary, 'summary'),
-      problem: snapshot.problem === undefined ? parseJson(row.problem_json, null) : snapshot.problem,
-      causal: snapshot.causal === undefined ? parseJson(row.causal_json, null) : snapshot.causal,
-      strategy: snapshot.strategy === undefined ? parseJson(row.strategy_json, null) : snapshot.strategy,
-      applicability: snapshot.applicability === undefined
-        ? parseJson(row.applicability_json, null) : snapshot.applicability,
-      exclusions: snapshot.exclusions === undefined
-        ? parseJson(row.exclusions_json, null) : snapshot.exclusions,
-      scope: snapshot.scope ?? row.scope,
-      sourceEpisodeIds: snapshot.sourceEpisodeIds === undefined
-        ? parseJson(row.source_episode_ids_json, []) : snapshot.sourceEpisodeIds,
-      claims: snapshot.claims,
-      evidence: snapshot.evidence,
+    const current = this._currentVersion(experienceId, row.current_version);
+    if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    const currentContent = parseJson(current.content_json, {}) ?? {};
+    const nextContent = {
+      ...currentContent,
+      ...snapshot,
     };
+    const title = nextContent.title == null ? row.title : requiredText(nextContent.title, 'title');
+    const summary = nextContent.summary == null ? row.summary : requiredText(nextContent.summary, 'summary');
+    nextContent.title = title;
+    nextContent.summary = summary;
+    const contentJson = JSON.stringify(nextContent);
+    assertNoSecret(title, '经验标题');
+    assertNoSecret(summary, '经验摘要');
+    assertNoSecret(contentJson, '经验内容');
+
+    const nextVersion = Number(row.current_version) + 1;
+    const versionId = this.idFactory();
+    const at = this.now();
+    let insertedClaims = [];
     runInTransaction(this.db, () => {
       this.db.prepare(`
-        UPDATE experiences
-        SET type = ?, title = ?, summary = ?, problem_json = ?, causal_json = ?,
-            strategy_json = ?, applicability_json = ?, exclusions_json = ?,
-            source_episode_ids_json = ?, scope = ?, current_version = ?, updated_at = ?
-        WHERE id = ? AND project_id = ?
-      `).run(
-        next.type,
-        next.title,
-        next.summary,
-        next.problem == null ? null : JSON.stringify(next.problem),
-        next.causal == null ? null : JSON.stringify(next.causal),
-        next.strategy == null ? null : JSON.stringify(next.strategy),
-        next.applicability == null ? null : JSON.stringify(next.applicability),
-        next.exclusions == null ? null : JSON.stringify(next.exclusions),
-        JSON.stringify(Array.isArray(next.sourceEpisodeIds) ? next.sourceEpisodeIds : []),
-        next.scope,
-        nextVersion,
-        at,
-        experienceId,
-        this.projectId,
-      );
-      this.db.prepare(`
         INSERT INTO experience_versions
-          (id, experience_id, version, snapshot_json, reason, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        this.idFactory(),
-        experienceId,
-        nextVersion,
-        JSON.stringify(snapshot),
-        reason,
-        actor,
-        at,
+        versionId, this.projectId, experienceId, nextVersion, current.id,
+        mapStatusForVersion(snapshot.status ?? row.status),
+        contentJson, hash(contentJson), reason == null ? null : String(reason), at,
       );
-      const updated = this.db.prepare('SELECT * FROM experiences WHERE id = ?').get(experienceId);
-      this._syncFts(updated);
+      if (Array.isArray(snapshot.claims)) {
+        insertedClaims = this._insertClaimsAndEvidence({
+          versionId,
+          experienceId,
+          episodeId: row.origin_episode_id ?? null,
+          claims: snapshot.claims,
+          evidence: Array.isArray(snapshot.evidence) ? snapshot.evidence : [],
+          at,
+        });
+      } else {
+        insertedClaims = this._copyCurrentClaimsToVersion({
+          fromVersionId: current.id,
+          toVersionId: versionId,
+          experienceId,
+          episodeId: row.origin_episode_id ?? null,
+          at,
+        });
+      }
+      this.db.prepare(`
+        UPDATE experiences
+        SET title = ?, summary = ?, current_version = ?, updated_at = ?
+        WHERE id = ? AND project_id = ?
+      `).run(title, summary, nextVersion, at, experienceId, this.projectId);
+      this._indexVersion({
+        versionId,
+        experienceId,
+        title,
+        summary,
+        contentJson,
+        claims: insertedClaims,
+      });
     });
     return this.get(experienceId);
   }
 
-  setStatus(experienceId, status, { reason = null, evidenceRefs = [] } = {}) {
+  setStatus(experienceId, status, {
+    reason = null,
+    evidenceRefs = [],
+    actor = 'system',
+  } = {}) {
     if (!STATUSES.has(status)) {
       throw new ExperienceStoreError('EXPERIENCE_STATUS_INVALID', `未知经验状态：${status}`);
     }
@@ -407,30 +579,78 @@ export class ExperienceStore {
         `经验状态不能从 ${row.status} 变为 ${status}。`,
       );
     }
+    const current = this._currentVersion(experienceId, row.current_version);
+    if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    const nextVersion = Number(row.current_version) + 1;
+    const versionId = this.idFactory();
     const at = this.now();
+    const contentJson = current.content_json;
+    const eventType = status === 'overturned' ? 'overturn'
+      : status === 'accepted' ? 'acceptance'
+        : status === 'contested' ? 'contest'
+          : 'validation';
+    const riskRefs = Array.isArray(evidenceRefs) ? evidenceRefs : [];
+    let impact = null;
+    if (status === 'overturned') {
+      const usages = this.db.prepare(`
+        SELECT agent_run_id FROM experience_usages
+        WHERE project_id = ? AND experience_id = ?
+      `).all(this.projectId, experienceId);
+      const affectedRunIds = [...new Set(
+        usages.map((usage) => usage.agent_run_id).filter((id) => id != null && String(id).trim()),
+      )];
+      impact = {
+        affectedRunIds,
+        usageCount: usages.length,
+        distinctRunCount: affectedRunIds.length,
+      };
+    }
+    const eventId = this.idFactory();
+    let insertedClaims = [];
     runInTransaction(this.db, () => {
       this.db.prepare(`
-        UPDATE experiences SET status = ?, updated_at = ?
+        INSERT INTO experience_versions
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        versionId, this.projectId, experienceId, nextVersion, current.id,
+        status, contentJson, current.content_hash,
+        reason == null ? `status:${status}` : String(reason), at,
+      );
+      insertedClaims = this._copyCurrentClaimsToVersion({
+        fromVersionId: current.id,
+        toVersionId: versionId,
+        experienceId,
+        episodeId: row.origin_episode_id ?? null,
+        at,
+      });
+      this.db.prepare(`
+        UPDATE experiences
+        SET status = ?, current_version = ?, updated_at = ?
         WHERE id = ? AND project_id = ?
-      `).run(status, at, experienceId, this.projectId);
-      if (reason != null || (Array.isArray(evidenceRefs) && evidenceRefs.length)) {
-        this.db.prepare(`
-          INSERT INTO experience_versions
-            (id, experience_id, version, snapshot_json, reason, created_by, created_at)
-          VALUES (?, ?, ?, ?, ?, 'system', ?)
-        `).run(
-          this.idFactory(),
-          experienceId,
-          Number(row.current_version) + 1,
-          JSON.stringify({ status, reason, evidenceRefs }),
-          reason == null ? `status:${status}` : String(reason),
-          at,
-        );
-        this.db.prepare(`
-          UPDATE experiences SET current_version = ?, updated_at = ?
-          WHERE id = ? AND project_id = ?
-        `).run(Number(row.current_version) + 1, at, experienceId, this.projectId);
-      }
+      `).run(status, nextVersion, at, experienceId, this.projectId);
+      this.db.prepare(`
+        INSERT INTO experience_events
+          (id, project_id, experience_id, version, event_type, status, reason,
+           evidence_refs_json, impact_json, actor, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        eventId, this.projectId, experienceId, nextVersion, eventType, status,
+        reason, JSON.stringify(riskRefs),
+        impact == null ? null : JSON.stringify(impact), actor, at,
+      );
+      const content = parseJson(contentJson, {}) ?? {};
+      this._indexVersion({
+        versionId,
+        experienceId,
+        title: row.title,
+        summary: row.summary,
+        contentJson,
+        claims: insertedClaims,
+      });
+      // Keep content metadata accessible to consumers.
+      void content;
     });
     return this.get(experienceId);
   }
@@ -441,80 +661,132 @@ export class ExperienceStore {
     confidence = null,
   } = {}) {
     requiredText(relationType, 'relationType');
+    if (!RELATION_TYPES.has(relationType)) {
+      throw new ExperienceStoreError('EXPERIENCE_RELATION_TYPE', `未知关系类型：${relationType}`);
+    }
+    if (fromId === toId) {
+      throw new ExperienceStoreError('EXPERIENCE_SELF_RELATION', '经验不能关联自身。');
+    }
     this._requireRow(fromId);
     this._requireRow(toId);
+    const id = this.idFactory();
     const at = this.now();
+    const evidenceRefsJson = JSON.stringify(Array.isArray(evidenceRefs) ? evidenceRefs : []);
+    assertNoSecret(evidenceRefsJson, '关系证据');
+    if (reason != null) assertNoSecret(String(reason), '关系说明');
     this.db.prepare(`
-      INSERT OR REPLACE INTO experience_relations
-        (from_id, to_id, relation_type, reason, evidence_refs_json, confidence, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT OR IGNORE INTO experience_relations
+        (id, project_id, from_experience_id, to_experience_id, relation_type,
+         reason, evidence_refs_json, confidence, metadata_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)
     `).run(
-      fromId,
-      toId,
-      relationType,
-      reason,
-      JSON.stringify(Array.isArray(evidenceRefs) ? evidenceRefs : []),
-      confidence == null ? null : Number(confidence),
-      at,
+      id, this.projectId, fromId, toId, relationType, reason,
+      evidenceRefsJson, confidence == null ? null : Number(confidence), at,
     );
+    const row = this.db.prepare(`
+      SELECT * FROM experience_relations
+      WHERE project_id = ? AND from_experience_id = ? AND to_experience_id = ? AND relation_type = ?
+    `).get(this.projectId, fromId, toId, relationType);
     return {
+      id: row?.id ?? id,
+      projectId: this.projectId,
       fromId,
       toId,
       relationType,
-      reason,
-      evidenceRefs: Array.isArray(evidenceRefs) ? evidenceRefs : [],
-      confidence,
-      createdAt: at,
+      reason: row?.reason ?? reason,
+      evidenceRefs: parseJson(row?.evidence_refs_json, []),
+      confidence: row?.confidence ?? confidence,
+      createdAt: row?.created_at ?? at,
     };
   }
 
   recordUsage({
     agentRunId = null,
     experienceId,
-    stage = 'understand',
-    retrieved = false,
-    presented = false,
-    adopted = null,
-    executed = null,
+    version = null,
+    stage,
+    decision = null,
     outcome = null,
-    evidenceRefs = [],
+    detail = {},
+    idempotencyKey = null,
   } = {}) {
-    this._requireRow(experienceId);
+    if (!USAGE_STAGES.has(stage)) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_USAGE_STAGE_INVALID',
+        `未知经验使用阶段：${String(stage)}`,
+      );
+    }
+    const experience = this._requireRow(experienceId);
+    const versionNumber = version ?? experience.current_version;
+    const versionRow = this._currentVersion(experienceId, versionNumber);
+    if (!versionRow) {
+      throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到要记录使用的经验版本。');
+    }
+    if (agentRunId) {
+      const run = this.db.prepare(
+        'SELECT id FROM agent_runs WHERE id = ? AND project_id = ?',
+      ).get(agentRunId, this.projectId);
+      if (!run) {
+        throw new ExperienceStoreError('EXPERIENCE_USAGE_RUN_NOT_FOUND', '使用记录关联的 Run 不属于当前项目。');
+      }
+    }
+    const key = idempotencyKey == null ? null : String(idempotencyKey).slice(0, 200) || null;
+    const normalizedDecision = decision == null ? null : String(decision).slice(0, 100);
+    const normalizedOutcome = outcome == null ? null : String(outcome).slice(0, 100);
+    const detailJson = JSON.stringify(detail ?? {});
+    assertNoSecret(detailJson, '经验使用详情');
+    assertNoSecret(normalizedDecision ?? '', '经验使用决策');
+    assertNoSecret(normalizedOutcome ?? '', '经验使用结果');
+
+    const matches = (row) => row.experience_id === experienceId
+      && row.experience_version_id === versionRow.id
+      && (row.agent_run_id ?? null) === (agentRunId ?? null)
+      && row.stage === stage
+      && (row.decision ?? null) === normalizedDecision
+      && (row.outcome ?? null) === normalizedOutcome
+      && row.detail_json === detailJson;
+
+    if (key) {
+      const existing = this.db.prepare(`
+        SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?
+      `).get(this.projectId, key);
+      if (existing) {
+        if (!matches(existing)) {
+          throw new ExperienceStoreError(
+            'EXPERIENCE_USAGE_IDEMPOTENCY_CONFLICT',
+            '经验使用幂等键已用于不同请求。',
+          );
+        }
+        return this._usageView(existing);
+      }
+    }
     const id = this.idFactory();
-    const at = this.now();
-    const flag = (value) => (value == null ? null : value ? 1 : 0);
     this.db.prepare(`
-      INSERT INTO experience_usage
-        (id, project_id, agent_run_id, experience_id, stage, retrieved, presented,
-         adopted, executed, outcome, evidence_refs_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT OR IGNORE INTO experience_usages
+        (id, project_id, experience_id, experience_version_id, agent_run_id,
+         stage, decision, outcome, detail_json, idempotency_key, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      id,
-      this.projectId,
-      agentRunId,
-      experienceId,
-      stage,
-      flag(retrieved) ?? 0,
-      flag(presented) ?? 0,
-      flag(adopted),
-      flag(executed),
-      outcome,
-      JSON.stringify(Array.isArray(evidenceRefs) ? evidenceRefs : []),
-      at,
+      id, this.projectId, experienceId, versionRow.id, agentRunId,
+      stage, normalizedDecision, normalizedOutcome, detailJson, key, this.now(),
     );
-    return {
-      id,
-      agentRunId,
-      experienceId,
-      stage,
-      retrieved: Boolean(retrieved),
-      presented: Boolean(presented),
-      adopted: adopted == null ? null : Boolean(adopted),
-      executed: executed == null ? null : Boolean(executed),
-      outcome,
-      evidenceRefs: Array.isArray(evidenceRefs) ? evidenceRefs : [],
-      createdAt: at,
-    };
+    const saved = key
+      ? this.db.prepare(
+        'SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?',
+      ).get(this.projectId, key)
+      : this.db.prepare(
+        'SELECT * FROM experience_usages WHERE id = ? AND project_id = ?',
+      ).get(id, this.projectId);
+    if (!saved) {
+      throw new ExperienceStoreError('EXPERIENCE_USAGE_WRITE_FAILED', '经验使用记录未能持久化。');
+    }
+    if (!matches(saved)) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_USAGE_IDEMPOTENCY_CONFLICT',
+        '经验使用幂等键已用于不同请求。',
+      );
+    }
+    return this._usageView(saved);
   }
 
   get(experienceId) {

@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { FileLock } from './file-lock.js';
+import { unifyExperienceSchema } from './experience-schema.js';
 
 export { recoverInterruptedState };
 
@@ -1788,6 +1789,23 @@ const MIGRATIONS = [
           tokenize = 'unicode61'
         );
       `);
+    },
+  },
+  {
+    // Experience episodes must preserve the request, answer and model metadata.
+    version: 62,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'question', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'answer', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'model', 'TEXT');
+      ensureColumn(db, 'agent_runs', 'provider', 'TEXT');
+    },
+  },
+  {
+    // Unify the two P1 experience schemas into one versioned, immutable domain.
+    version: 63,
+    up(db) {
+      unifyExperienceSchema(db);
     },
   },
 ];

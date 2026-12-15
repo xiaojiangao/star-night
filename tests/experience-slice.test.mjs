@@ -238,26 +238,34 @@ test('first experience slice: episode → candidate → verified → retrieval �
     assert.ok(ctx.experienceIds.includes(learned.experienceId));
     assert.match(ctx.modelText, /\[经验 E1\]/);
 
-    fixture.service.recordUsage({
-      agentRunId: 'run-2',
-      experienceIds: ctx.experienceIds,
-      usage: {
-        stage: 'understand',
-        retrieved: true,
-        presented: true,
-        adopted: [],
-        executed: null,
-        outcome: 'success',
-        evidenceRefs: ['agent_run:run-2'],
-      },
-    });
-    const usage = fixture.db.prepare(`
-      SELECT * FROM experience_usage WHERE experience_id = ? ORDER BY created_at DESC LIMIT 1
-    `).get(learned.experienceId);
-    assert.equal(usage.retrieved, 1);
-    assert.equal(usage.presented, 1);
-    assert.equal(usage.adopted, 0);
-    assert.equal(usage.executed, null);
+    for (const [stage, extra] of [
+      ['retrieved', { decision: 'matched_by_fts' }],
+      ['presented', { decision: 'included_in_model_context' }],
+      ['outcome', { outcome: 'success' }],
+    ]) {
+      fixture.service.recordUsage({
+        experienceId: learned.experienceId,
+        agentRunId: null,
+        stage,
+        idempotencyKey: `slice:${stage}`,
+        ...extra,
+      });
+    }
+    const usageRows = fixture.db.prepare(`
+      SELECT * FROM experience_usages WHERE experience_id = ? ORDER BY created_at ASC
+    `).all(learned.experienceId);
+    assert.deepEqual(
+      usageRows.map((row) => row.stage).sort(),
+      ['outcome', 'presented', 'retrieved'],
+    );
+    assert.equal(
+      usageRows.find((row) => row.stage === 'presented').decision,
+      'included_in_model_context',
+    );
+    assert.equal(
+      usageRows.find((row) => row.stage === 'outcome').outcome,
+      'success',
+    );
 
     const other = createExperienceService({
       db: fixture.db,
@@ -268,6 +276,71 @@ test('first experience slice: episode → candidate → verified → retrieval �
       }),
     });
     assert.deepEqual(other.prepare({ task: '统一报表日期口径' }).experienceIds, []);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('late acceptance after episode capture makes candidate verifiable without mutating snapshot', async () => {
+  const fixture = makeFixture();
+  try {
+    seedRun(fixture, { agentRunId: 'run-late', outcome: 'unverified' });
+    seedTransaction(fixture, 'run-late', {
+      documentId: 'doc-late',
+      target: 'saved',
+      at: 1100,
+    });
+    const episode = fixture.recorder.recordFromRun({ agentRunId: 'run-late' });
+    assert.equal(episode.outcome_status, 'unverified');
+    const before = fixture.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+
+    const accepted = fixture.acceptanceService.record({
+      agentRunId: 'run-late',
+      decision: 'accepted',
+      identity: 'local-user',
+    });
+    assert.equal(accepted.outcome, 'success');
+
+    const learning = createExperienceLearning({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      store: fixture.store,
+      modelAdapter: adapterFrom(({ episode: ep }) => ({
+        title: '迟到验收仍可提炼经验',
+        summary: '用户验收在 Episode 捕获后到达，仍作为证据参与验证',
+        claims: [
+          {
+            claimType: 'strategy',
+            statement: '先编辑保存再验证',
+            evidenceRefs: [
+              findRef(ep, 'tool_call:'),
+              findRef(ep, 'transaction:'),
+            ].filter(Boolean),
+          },
+          {
+            claimType: 'verification',
+            statement: '保存后重新验证',
+            evidenceRefs: [findRef(ep, 'edit_verification:')].filter(Boolean),
+          },
+          {
+            claimType: 'applicability',
+            statement: '用户迟到验收通过时适用',
+            evidenceRefs: [findRef(ep, 'task_acceptance:')].filter(Boolean),
+          },
+        ],
+      })),
+    });
+    const learned = await learning.learn({ episodeId: episode.id });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'verified');
+
+    const after = fixture.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(after.snapshot_json, before.snapshot_json);
+    assert.equal(after.snapshot_hash, before.snapshot_hash);
   } finally {
     fixture.close();
   }

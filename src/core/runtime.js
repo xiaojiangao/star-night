@@ -2341,6 +2341,8 @@ export async function ask({
       action: null,
       runtimeMetadata,
       impact: publicImpact(impact),
+      experiences: prompt.experiences ?? [],
+      experienceIds: prompt.experienceIds ?? [],
       memories: memories.map((memory) => ({
         id: memory.id,
         type: memory.type,

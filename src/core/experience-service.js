@@ -1,8 +1,11 @@
 import { assembleExperienceContext } from './experience-context.js';
 import { buildFtsQuery } from './text.js';
 
+const RETRIEVABLE_STATUSES = ['verified', 'accepted'];
+
 function parseJson(value, fallback = null) {
   if (value == null) return fallback;
+  if (typeof value !== 'string') return value;
   try {
     return JSON.parse(value);
   } catch {
@@ -12,7 +15,8 @@ function parseJson(value, fallback = null) {
 
 /**
  * P1: retrieve verified/accepted experiences for the current project and
- * record usage. Candidate/contested/overturned experiences are never injected.
+ * record stage-based usage (retrieved/presented/adopted/executed/outcome).
+ * Candidates, contested and overturned experiences are never injected.
  */
 export class ExperienceService {
   constructor({
@@ -38,36 +42,42 @@ export class ExperienceService {
       id: row.id,
       title: row.title,
       summary: row.summary,
-      problem: parseJson(row.problem_json, null),
-      strategy: parseJson(row.strategy_json, null),
-      applicability: parseJson(row.applicability_json, null),
-      exclusions: parseJson(row.exclusions_json, null),
+      problem: null,
+      strategy: null,
+      applicability: null,
+      exclusions: null,
       status: row.status,
       scope: row.scope,
-      claims: this.db.prepare(`
-        SELECT * FROM experience_claims WHERE experience_id = ?
-      `).all(row.id).map((claim) => ({
-        claimType: claim.claim_type,
-        statement: claim.statement,
-      })),
+      claims: [],
     };
   }
 
-  prepare({ task = '', stage = 'understand', budget = {} } = {}) {
-    const limit = 20;
+  searchExperiences(query, { limit = 5, includeUnverified = false } = {}) {
+    const max = Math.max(1, Math.min(Number(limit) || 5, 20));
+    const statuses = includeUnverified
+      ? ['candidate', 'verified', 'accepted', 'contested']
+      : RETRIEVABLE_STATUSES;
+    const placeholders = statuses.map(() => '?').join(', ');
+    const ftsQuery = buildFtsQuery(String(query ?? ''));
     let rows = [];
-    const ftsQuery = buildFtsQuery(String(task ?? ''));
     if (ftsQuery) {
       try {
         rows = this.db.prepare(`
-          SELECT e.* FROM experiences_fts
-          JOIN experiences e ON e.id = experiences_fts.experience_id
-          WHERE experiences_fts MATCH ?
-            AND e.project_id = ?
-            AND e.status IN ('verified', 'accepted')
-          ORDER BY bm25(experiences_fts)
+          SELECT e.*, bm25(experience_fts) AS rank
+          FROM experience_fts
+          JOIN experiences e
+            ON e.id = experience_fts.experience_id
+           AND e.project_id = experience_fts.project_id
+          JOIN experience_versions v
+            ON v.id = experience_fts.experience_version_id
+           AND v.experience_id = e.id
+           AND v.version = e.current_version
+          WHERE experience_fts MATCH ?
+            AND experience_fts.project_id = ?
+            AND e.status IN (${placeholders})
+          ORDER BY rank ASC, e.updated_at DESC
           LIMIT ?
-        `).all(ftsQuery, this.projectId, limit);
+        `).all(ftsQuery, this.projectId, ...statuses, max);
       } catch {
         rows = [];
       }
@@ -75,48 +85,47 @@ export class ExperienceService {
     if (!rows.length) {
       rows = this.db.prepare(`
         SELECT * FROM experiences
-        WHERE project_id = ? AND status IN ('verified', 'accepted')
+        WHERE project_id = ? AND status IN (${placeholders})
         ORDER BY updated_at DESC, rowid DESC
         LIMIT ?
-      `).all(this.projectId, limit);
+      `).all(this.projectId, ...statuses, max);
     }
-    const hydrated = rows.map((row) => this._hydrate(row));
-    return assembleExperienceContext(hydrated, { budget, stage });
+    return rows.map((row) => this._hydrate(row));
+  }
+
+  prepare({ task = '', stage = 'understand', budget = {} } = {}) {
+    const matches = this.searchExperiences(task, { limit: 20 });
+    return assembleExperienceContext(matches, { budget, stage });
   }
 
   recordUsage({
+    experienceId,
+    version = null,
     agentRunId = null,
-    experienceIds = [],
-    usage = {},
+    stage,
+    decision = null,
+    outcome = null,
+    detail = {},
+    idempotencyKey = null,
   } = {}) {
-    if (!Array.isArray(experienceIds) || !experienceIds.length) return [];
     if (!this.store?.recordUsage) {
       throw new Error('ExperienceService.recordUsage 需要 ExperienceStore。');
     }
-    const recorded = [];
-    for (const experienceId of experienceIds) {
-      const adopted = Array.isArray(usage.adopted)
-        ? usage.adopted.includes(experienceId)
-        : usage.adopted;
-      const executed = Array.isArray(usage.executed)
-        ? usage.executed.includes(experienceId)
-        : usage.executed;
-      recorded.push(this.store.recordUsage({
-        agentRunId,
-        experienceId,
-        stage: usage.stage ?? 'understand',
-        retrieved: usage.retrieved ?? true,
-        presented: usage.presented ?? false,
-        adopted: adopted ?? null,
-        executed: executed ?? null,
-        outcome: usage.outcome ?? null,
-        evidenceRefs: usage.evidenceRefs ?? [],
-      }));
-    }
-    return recorded;
+    return this.store.recordUsage({
+      experienceId,
+      version,
+      agentRunId,
+      stage,
+      decision,
+      outcome,
+      detail,
+      idempotencyKey,
+    });
   }
 }
 
 export function createExperienceService(options = {}) {
   return new ExperienceService(options);
 }
+
+export { parseJson as _parseExperienceJson };

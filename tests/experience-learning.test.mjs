@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +11,10 @@ import {
   ExperienceLearningError,
   createExperienceLearning,
 } from '../src/core/experience-learning.js';
+
+function hash(value) {
+  return createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
 
 function makeFixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-learning-'));
@@ -42,18 +47,40 @@ function makeFixture() {
         },
       ],
     } = {}) {
+      const snapshot = {
+        schemaVersion: 1,
+        run: {
+          id: `run-${id}`,
+          status: 'done',
+          outcome,
+          question: '统一日期口径',
+          answer: null,
+        },
+        events,
+        evidenceRefs,
+        toolCalls: [],
+        observations: [],
+        acceptances: [],
+        experienceUsages: [],
+        agentToolRuns: [],
+        reviewAcceptances: [],
+        saveReceipts: [],
+      };
+      const snapshotJson = JSON.stringify(snapshot);
       project.db.prepare(`
         INSERT INTO experience_episodes
-          (id, project_id, agent_run_id, task, outcome_status, events_json,
-           evidence_refs_json, reconstruction_status, created_at)
-        VALUES (?, ?, ?, '统一日期口径', ?, ?, ?, 'reconstructed', ?)
+          (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+           snapshot_hash, started_at, finished_at, created_at)
+        VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         project.projectId,
         `run-${id}`,
         outcome,
-        JSON.stringify(events),
-        JSON.stringify(evidenceRefs),
+        snapshotJson,
+        hash(snapshotJson),
+        Date.now() - 1000,
+        Date.now(),
         Date.now(),
       );
       return id;

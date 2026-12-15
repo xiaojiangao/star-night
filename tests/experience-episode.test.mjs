@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
+import { episodeEvidenceMap } from '../src/core/experience-evidence.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 
 function makeProject() {
@@ -28,15 +29,31 @@ function seedRun(fixture, {
   agentRunId = 'run-1',
   outcome = 'success',
   status = 'done',
+  question = null,
+  answer = null,
+  model = null,
+  provider = null,
 } = {}) {
   const db = fixture.project.db;
   const projectId = fixture.project.projectId;
   const at = 1000;
   db.prepare(`
     INSERT INTO agent_runs
-      (id, project_id, root_agent, status, outcome, created_at, finished_at)
-    VALUES (?, ?, 'query', ?, ?, ?, ?)
-  `).run(agentRunId, projectId, status, outcome, at, at + 500);
+      (id, project_id, root_agent, status, outcome, question, answer, model,
+       provider, created_at, finished_at)
+    VALUES (?, ?, 'query', ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    agentRunId,
+    projectId,
+    status,
+    outcome,
+    question,
+    answer,
+    model,
+    provider,
+    at,
+    at + 500,
+  );
   const toolRunId = `tool-run-${agentRunId}`;
   db.prepare(`
     INSERT INTO agent_tool_runs
@@ -172,6 +189,90 @@ test('episode is idempotent per agent_run_id', () => {
       ).get(agentRunId).n,
       1,
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('episode snapshot preserves redacted request, answer and model metadata', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, {
+      outcome: 'success',
+      question: '修复问题 token=super-secret',
+      answer: '结果 sk-abcdefghijklmnopqrstuv',
+      model: 'test-model',
+      provider: 'test-provider',
+    });
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    assert.match(episode.snapshot.run.question, /REDACTED/);
+    assert.doesNotMatch(episode.snapshot.run.question, /super-secret/);
+    assert.match(episode.snapshot.run.answer, /REDACTED/);
+    assert.equal(episode.snapshot.run.model, 'test-model');
+    assert.equal(episode.snapshot.run.provider, 'test-provider');
+    assert.ok(episode.snapshotHash);
+    assert.throws(
+      () => fixture.project.db.prepare(
+        'UPDATE experience_episodes SET snapshot_json = ? WHERE id = ?',
+      ).run('{}', episode.id),
+      /immutable/,
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('episode capture attaches late acceptance evidence without mutating snapshot', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture);
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    const before = fixture.project.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    const row = fixture.project.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    const beforeMap = episodeEvidenceMap(
+      fixture.project.db,
+      fixture.project.projectId,
+      row,
+    );
+    assert.equal(beforeMap.has('task_acceptance:late-acceptance'), false);
+
+    fixture.project.db.prepare(`
+      INSERT INTO agent_run_acceptances
+        (id, project_id, agent_run_id, decision, reviewer_identity, created_at)
+      VALUES ('late-acceptance', ?, ?, 'accepted', 'local-user', ?)
+    `).run(fixture.project.projectId, agentRunId, 2000);
+
+    const afterMap = episodeEvidenceMap(
+      fixture.project.db,
+      fixture.project.projectId,
+      row,
+    );
+    assert.equal(afterMap.has('task_acceptance:late-acceptance'), true);
+    const after = fixture.project.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(after.snapshot_json, before.snapshot_json);
+    assert.equal(after.snapshot_hash, before.snapshot_hash);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('pending episode capture retries missed settled runs idempotently', () => {
+  const fixture = makeProject();
+  try {
+    seedRun(fixture, { agentRunId: 'run-pending-1' });
+    seedRun(fixture, { agentRunId: 'run-pending-2' });
+    const first = fixture.recorder.capturePendingEpisodes();
+    assert.equal(first.attempted, 2);
+    assert.equal(first.captured, 2);
+    const second = fixture.recorder.capturePendingEpisodes();
+    assert.equal(second.attempted, 0);
+    assert.equal(fixture.recorder.list().length, 2);
   } finally {
     fixture.close();
   }

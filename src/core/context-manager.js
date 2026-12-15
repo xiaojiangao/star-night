@@ -193,6 +193,12 @@ export class ContextManager {
       evidenceIds: included.map((item) => item.evidenceId),
       droppedEvidenceIds,
       memories: memoryLines.length ? memories.slice(0, memoryLines.length) : [],
+      experiences: experienceBlock ? (Array.isArray(experiences) ? experiences : experiences?.items ?? []) : [],
+      experienceIds: experienceBlock
+        ? (Array.isArray(experiences)
+          ? experiences.map((item) => item.id)
+          : (experiences?.experienceIds ?? experiences?.items?.map((item) => item.id) ?? []))
+        : [],
       memoryIds: memories.slice(0, memoryLines.length).map((memory) => memory.id),
       chars: system.length + user.length,
       scope,
