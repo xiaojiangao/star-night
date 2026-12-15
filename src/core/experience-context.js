@@ -31,7 +31,7 @@ function guidanceFromStrategy(strategy) {
       }
     }
   }
-  if (!parts.length) return clip(JSON.stringify(strategy));
+  if (!parts.length) return clip(strategy.objective ?? '');
   return clip(parts.join('；'), 600);
 }
 
@@ -93,12 +93,10 @@ function buildItem(row, label) {
   if (Array.isArray(applicability) && applicability.length) {
     backgroundParts.push(`适用：${clip(applicability.join('；'), 240)}`);
   }
-  const executionHints = Array.isArray(strategy?.steps)
-    ? strategy.steps.filter((step) => step && typeof step === 'object' && !Array.isArray(step)
-      && typeof step.tool === 'string' && step.tool.trim()
-      && step.toolArguments && typeof step.toolArguments === 'object' && !Array.isArray(step.toolArguments))
-      .map((step) => ({ tool: step.tool.trim(), toolArguments: step.toolArguments }))
-    : [];
+  const strategyTools = [...new Set((Array.isArray(strategy?.steps) ? strategy.steps : [])
+    .filter((step) => step && typeof step === 'object' && !Array.isArray(step)
+      && typeof step.tool === 'string' && step.tool.trim())
+    .map((step) => step.tool.trim()))].slice(0, 8);
   return {
     id: row.id,
     version: row.currentVersion ?? row.current_version ?? null,
@@ -120,13 +118,14 @@ function buildItem(row, label) {
       ? row.retrievalChecks.slice(0, 3).map((item) => clip(item, 100)) : [],
     status: row.status,
     scope: row.scope,
-    executionHints: executionHints.slice(0, 8),
+    strategyTools,
   };
 }
 
 function formatItem(item) {
   const lines = [`[经验 ${item.label}] ${item.title}`];
   if (item.background) lines.push(`背景：${item.background}`);
+  if (item.strategyTools?.length) lines.push(`经验中的工具选择：${item.strategyTools.join('、')}`);
   if (item.guidance) {
     if (item.retrievalDecision === 'direct') lines.push(`建议：${item.guidance}`);
     else if (item.retrievalDecision === 'adaptable') lines.push(`需按当前差异调整后参考：${item.guidance}`);
@@ -155,6 +154,7 @@ export function formatExperienceBlock(context) {
     title: item.title ?? '',
     background: item.background ?? '',
     guidance: item.guidance ?? '',
+    strategyTools: item.strategyTools ?? [],
     warnings: item.warnings ?? '',
     verification: item.verification ?? '',
     retrievalDecision: item.retrievalDecision ?? null,
