@@ -338,6 +338,12 @@ export class ExperienceService {
     if (current.current_version !== expectedVersion) {
       throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，请重新读取后再更新生命周期。');
     }
+    if (status === 'mature') {
+      throw new ExperienceError(
+        'MATURITY_GATE_NOT_IMPLEMENTED',
+        '成熟状态必须由跨 Episode 的可复现性与独立验证评估晋级；当前版本尚未实现该门禁。',
+      );
+    }
     const transitions = {
       proposed: new Set(['supported', 'rejected']),
       revised: new Set(['supported', 'rejected']),
