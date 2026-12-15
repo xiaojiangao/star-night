@@ -660,6 +660,7 @@ test('experience adoption cannot be recorded for a strategy absent from presente
           experienceId: 'experience-usage-e2',
           strategy: '直接删除所有文件',
           rationale: '模型声称采用。',
+          toolName: 'file.stat',
         },
       }],
     },
