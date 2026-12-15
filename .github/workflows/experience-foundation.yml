@@ -14,10 +14,12 @@ on:
       - feat/experience-usage-attribution
       - fix/runtime-native-experience-attribution
       - fix/experience-learning-tool-evidence-input
+      - feat/experience-inline-decision-attribution
   pull_request:
     branches:
       - main
       - fix/runtime-native-experience-attribution
+      - fix/experience-learning-tool-evidence-input
       - m0a-runtime
       - feat/experience-learning-provider
       - fix/runtime-workflow-integrity
