@@ -265,6 +265,59 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
   assert.equal(result.rejectedClaims[0].reason, 'stage_evidence_mismatch');
 });
 
+test('malformed workflow Claims are rejected individually without aborting the Learning Job', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-malformed-claim' });
+  addRun(project, { id: 'run-malformed-apply', workflowId: 'workflow-malformed-claim', stage: 'apply' });
+  addRun(project, { id: 'run-malformed-save', workflowId: 'workflow-malformed-claim', stage: 'save' });
+  const settlement = service.settle({ workflowId: 'workflow-malformed-claim', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '保留有效 Claim 的工作流经验',
+          summary: '一条格式错误的 Claim 不应使整个学习任务失败',
+          strategy: {
+            steps: [
+              { stage: 'apply', action: '应用已接受的修改', tool: 'document.apply_edit' },
+              { stage: 'save', action: '保存已验证内容', tool: 'document.save' },
+            ],
+          },
+          claims: [
+            null,
+            {
+              claimType: 'unknown_type',
+              statement: '不支持的 Claim 类型',
+              stage: 'workflow',
+              evidenceRefs: ['tool_call:run-malformed-apply', 'tool_call:run-malformed-save'],
+            },
+            {
+              claimType: 'strategy',
+              statement: 'Apply 与 Save 阶段均应保留可追溯工具证据',
+              stage: 'workflow',
+              evidenceRefs: ['tool_call:run-malformed-apply', 'tool_call:run-malformed-save'],
+            },
+          ],
+        };
+      },
+    },
+  });
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'candidate');
+  assert.equal(result.claims.length, 1);
+  assert.equal(result.claims[0].claimType, 'strategy');
+  assert.equal(result.rejectedClaims.length, 2);
+  assert.deepEqual(
+    result.rejectedClaims.map((claim) => claim.reason),
+    ['claim_structure_invalid', 'claim_structure_invalid'],
+  );
+});
+
 test('workflow verification Claims require independent verification evidence, not Apply receipts', async (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
