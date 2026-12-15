@@ -113,6 +113,24 @@ test('only verified/accepted experiences are retrieved, candidates are not', () 
   }
 });
 
+test('no lexical match returns no experience instead of newest unrelated experience', () => {
+  const fixture = makeFixture();
+  try {
+    const unrelated = createCandidate(fixture.store, {
+      title: '最近更新的无关经验：数据库连接池',
+      summary: '处理连接池耗尽与连接泄漏',
+    });
+    fixture.store.setStatus(unrelated.id, 'verified', { reason: 'evidence complete' });
+
+    const ctx = fixture.service.prepare({ task: '完全不同领域的量子物理问题' });
+    assert.deepEqual(ctx.experienceIds, []);
+    assert.equal(ctx.items.length, 0);
+    assert.equal(ctx.modelText, '');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('experience context respects budget and project scope', () => {
   const fixture = makeFixture();
   try {
