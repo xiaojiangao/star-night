@@ -94,7 +94,6 @@ function structuredStrategySteps(strategy) {
   return strategy.steps.filter((step) => (
     step && typeof step === 'object' && !Array.isArray(step)
     && (typeof step.action === 'string' || typeof step.tool === 'string')
-    && typeof step.stage === 'string'
   ));
 }
 
