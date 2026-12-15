@@ -19,6 +19,7 @@ import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
 import { createExperienceService } from '../src/core/experience-service.js';
+import { createObservationRecorder } from '../src/core/agent-tool-observation.js';
 
 let root = '';
 let project = null;
@@ -84,6 +85,11 @@ before(() => {
     experienceService: createExperienceService({
       db: project.db,
       projectId: project.projectId,
+    }),
+    observationRecorder: createObservationRecorder({
+      db: project.db,
+      projectId: project.projectId,
+      root,
     }),
   });
 });
