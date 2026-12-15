@@ -1831,6 +1831,7 @@ const MIGRATIONS = [
         END;
       `);
     },
+  },
   {
     // Experience episodes must preserve the actual request and delivered answer.
     version: 62,
