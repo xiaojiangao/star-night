@@ -104,6 +104,7 @@ import {
 } from './core/lan-access.js';
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createExperienceService } from './core/experience-service.js';
+import { createObservationRecorder } from './core/agent-tool-observation.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
@@ -1200,6 +1201,11 @@ async function handleAsk(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      observationRecorder: createObservationRecorder({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+      }),
       messageBus,
     });
 
@@ -1310,6 +1316,11 @@ async function handleAskStream(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      observationRecorder: createObservationRecorder({
+        db: project.db,
+        projectId: project.projectId,
+        root,
+      }),
       messageBus,
     });
     const filePath = body.file ? String(body.file) : null;
