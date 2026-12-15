@@ -741,6 +741,7 @@ test('approval checkpoint preserves validated experience execution attribution w
     experienceId: 'approval-e1',
     strategy: '先读取提案并核对差异',
     declarationCallId: 'wait-select',
+    rationale: '先核对再申请写入。',
     version: 3,
   }]);
   assert.deepEqual(result.checkpoint.experienceUsageItems, [{
