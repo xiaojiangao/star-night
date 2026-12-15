@@ -9,7 +9,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
-import { matchExperienceExecutionHints, runToolLoop } from '../src/core/agent-tool-loop.js';
+import { runToolLoop } from '../src/core/agent-tool-loop.js';
 import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
@@ -564,6 +564,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
           id: 'experience-usage-e1',
           title: '读取文档后分析',
           guidance: '先读取 README.md，再根据当前内容分析。',
+          strategyTools: ['file.read'],
         }],
         experienceIds: ['experience-usage-e1'],
         modelText: '[经验 E1] 读取文档后分析\\n建议：先读取 README.md，再根据当前内容分析。',
@@ -597,7 +598,6 @@ test('experience usage records adopted strategy and only the exactly attributed 
             experienceId: 'experience-usage-e1',
             strategy: '先读取 README.md',
             toolName: 'file_read',
-            toolArguments: { path: 'README.md' },
           },
         },
         {
@@ -722,7 +722,6 @@ test('approval checkpoint preserves validated experience execution attribution w
           experienceId: 'approval-e1',
           strategy: '先读取提案并核对差异',
           toolName: 'file.stat',
-          toolArguments: { path: 'README.md' },
         },
       },
       {
@@ -745,6 +744,7 @@ test('approval checkpoint preserves validated experience execution attribution w
         version: 3,
         title: '先核对再修改',
         guidance: '先读取提案并核对差异，然后再申请写入。',
+        strategyTools: ['file.stat'],
       }],
       experienceIds: ['approval-e1'],
       modelText: '[经验 E1] 先核对再修改\\n建议：先读取提案并核对差异，然后再申请写入。',
@@ -767,12 +767,12 @@ test('approval checkpoint preserves validated experience execution attribution w
 });
 
 
-test('experience execution is not attributed when the actual tool arguments differ', async () => {
+test('experience execution is attributed by selected tool even when Capability generates different arguments', async () => {
   const recorded = [];
   const experienceService = {
     prepare() {
       return {
-        items: [{ id: 'experience-usage-e3', title: '读取 README', guidance: '读取 README.md 获取当前内容。' }],
+        items: [{ id: 'experience-usage-e3', title: '读取 README', guidance: '读取 README.md 获取当前内容。', strategyTools: ['file.read'] }],
         experienceIds: ['experience-usage-e3'],
         modelText: '[经验 E1] 读取 README\\n建议：读取 README.md 获取当前内容。',
       };
@@ -804,7 +804,6 @@ test('experience execution is not attributed when the actual tool arguments diff
             experienceId: 'experience-usage-e3',
             strategy: '读取 README.md',
             toolName: 'file_read',
-            toolArguments: { path: 'README.md' },
           },
         },
         {
@@ -824,33 +823,14 @@ test('experience execution is not attributed when the actual tool arguments diff
   });
   assert.equal(result.agentStatus, 'done');
   assert.equal(recorded.some((event) => event.stage === 'adopted'), true);
-  assert.equal(recorded.some((event) => event.stage === 'executed'), false);
+  assert.equal(recorded.some((event) => event.stage === 'executed'), true);
+  const executed = recorded.find((event) => event.stage === 'executed');
+  assert.equal(executed.detail.tool, 'file.read');
+  assert.match(executed.detail.argumentsHash, /^sha256:/);
 });
 
 
-test('runtime inferred experience attribution requires exact structured tool and arguments', () => {
-  const items = [{ id: 'experience-1', executionHints: [
-    { tool: 'file.read', toolArguments: { path: 'README.md' } },
-  ] }];
-  assert.deepEqual(matchExperienceExecutionHints(items, {
-    name: 'file.read', arguments: { path: 'README.md' },
-  }), [{ experienceId: 'experience-1', strategy: 'structured-tool:file.read', source: 'runtime_inferred' }]);
-  assert.deepEqual(matchExperienceExecutionHints(items, {
-    name: 'file.read', arguments: { path: 'src/A.java' },
-  }), []);
-  assert.equal(matchExperienceExecutionHints(items, {
-    name: 'file_read', arguments: { path: 'README.md' },
-  }).length, 1);
-  assert.deepEqual(matchExperienceExecutionHints(items, {
-    name: 'file.search', arguments: { query: 'README.md' },
-  }), []);
-  assert.deepEqual(matchExperienceExecutionHints(items, {
-    name: 'file.read', arguments: { path: 'README.md' },
-  }, new Set(['file.stat'])), []);
-});
-
-
-test('tool loop records runtime-inferred adoption only after an exact hinted tool action executes', async () => {
+test('runtime does not infer adoption from a matching tool call without explicit experience selection', async () => {
   const events = [];
   const p = provider([
     { toolCalls: [{ callId: 'call_experience_hint', name: 'file.stat', arguments: { path: 'README.md' } }] },
@@ -867,15 +847,11 @@ test('tool loop records runtime-inferred adoption only after an exact hinted too
         id: 'experience-runtime-inferred',
         version: 1,
         guidance: '先检查目标文件状态。',
-        executionHints: [{ tool: 'file.stat', toolArguments: { path: 'README.md' } }],
+        strategyTools: ['file.stat'],
       }],
     },
     onExperienceUsage: (event) => events.push(event),
   });
   assert.equal(result.status, 'succeeded');
-  assert.deepEqual(events.map((event) => event.stage), ['adopted', 'executed']);
-  assert.equal(events[0].decision, 'runtime_inferred_exact_tool_binding');
-  assert.equal(events[0].detail.inference, 'exact_structured_tool_and_arguments');
-  assert.equal(events[1].decision, 'execution_succeeded');
-  assert.equal(events[1].detail.source, 'runtime_inferred');
+  assert.deepEqual(events, []);
 });
