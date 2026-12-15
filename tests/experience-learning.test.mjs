@@ -477,6 +477,41 @@ test('learning rejects malformed adapter output with a typed error', async () =>
 });
 
 
+test('single-Episode extraction receives only evidence-backed redacted tool-call arguments', async () => {
+  const fixture = makeFixture();
+  try {
+    fixture.seedEpisode({
+      evidenceRefs: ['tool_call:call-1'],
+      toolCalls: [
+        { id: 'call-1', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'docs/a.md' } },
+        { id: 'call-2', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'private/other.md' } },
+        { id: 'call-3', tool: 'file.read', status: 'awaiting_approval', argsRedacted: { path: 'docs/b.md' } },
+      ],
+    });
+    let receivedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate({ episode }) {
+          receivedEpisode = episode;
+          return VALID_CANDIDATE;
+        },
+      },
+    });
+    await learning.learn({ episodeId: 'ep-1' });
+    assert.deepEqual(receivedEpisode.toolCalls, [{
+      id: 'call-1',
+      tool: 'file.read',
+      status: 'succeeded',
+      argsRedacted: { path: 'docs/a.md' },
+    }]);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('structured experience tool bindings require exact Episode tool-call evidence', async () => {
   const fixture = makeFixture();
   try {
