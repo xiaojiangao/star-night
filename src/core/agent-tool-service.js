@@ -536,6 +536,38 @@ export class AgentToolService {
       context,
       approvalToken: issued.approval.token,
     });
+    if (['succeeded', 'failed'].includes(executed?.result?.status)
+      && typeof this.services.experienceService?.recordUsage === 'function') {
+      const attributions = Array.isArray(resumed.checkpoint?.experienceExecutionAttributions)
+        ? resumed.checkpoint.experienceExecutionAttributions
+        : [];
+      for (const attribution of attributions) {
+        try {
+          this.services.experienceService.recordUsage({
+            experienceId: attribution.experienceId,
+            version: attribution.version ?? null,
+            agentRunId: wait.runId,
+            stage: 'executed',
+            decision: executed.result.status === 'succeeded'
+              ? 'execution_succeeded'
+              : 'execution_failed',
+            detail: {
+              strategy: attribution.strategy,
+              tool: wait.tool,
+              toolCallId: wait.modelCallId,
+              declarationCallId: attribution.declarationCallId,
+              status: executed.result.status,
+              argumentsHash: wait.argsHash,
+              executionId: executed.execution?.id ?? null,
+              resumedAfterApproval: true,
+            },
+            idempotencyKey: `${wait.runId}:${attribution.experienceId}:executed:${wait.modelCallId}:${attribution.declarationCallId}`,
+          });
+        } catch {
+          // Usage telemetry must never interrupt an approved host action.
+        }
+      }
+    }
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
     try {
