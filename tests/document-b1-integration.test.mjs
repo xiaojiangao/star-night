@@ -37,7 +37,7 @@ after(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('B1.5-01：Agent 循环完成 open → propose → get，不写用户文件、不创建编辑事务', async () => {
+test('B1.5-01：Agent 循环使用 edit 会话完成 open → propose → get，不写用户文件、不创建编辑事务', async () => {
   const before = readFileSync(file);
   const provider = new MockToolProvider({
     script: [
@@ -45,14 +45,14 @@ test('B1.5-01：Agent 循环完成 open → propose → get，不写用户文件
         toolCalls: [{
           callId: 'call-open',
           name: 'document.open',
-          arguments: { path: 'src/A.java' },
+          arguments: { path: 'src/A.java', mode: 'edit' },
         }],
       },
       ({ messages }) => {
         const result = lastToolResults(messages)[0];
         assert.equal(result.status, 'succeeded');
         const opened = result.data.content;
-        assert.equal(opened.agentCanWrite, false);
+        assert.equal(opened.agentCanWrite, true);
         return {
           toolCalls: [{
             callId: 'call-propose',
