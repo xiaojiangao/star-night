@@ -53,6 +53,8 @@ export class AgentRuntime {
     episodeRecorder = null,
     experienceService = null,
     experienceLearningScheduler = null,
+    agentToolRunId = null,
+    workflowParentRunId = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -75,6 +77,9 @@ export class AgentRuntime {
     this.episodeRecorder = episodeRecorder;
     this.experienceService = experienceService;
     this.experienceLearningScheduler = experienceLearningScheduler;
+    // Capture enclosing workflow context before the AgentToolRun projection is settled.
+    this.agentToolRunId = agentToolRunId;
+    this.workflowParentRunId = workflowParentRunId;
   }
 
   async run({
@@ -347,7 +352,11 @@ export class AgentRuntime {
         );
         let episode = null;
         try {
-          episode = this.episodeRecorder?.recordFromRun({ agentRunId }) ?? null;
+          episode = this.episodeRecorder?.recordFromRun({
+            agentRunId,
+            agentToolRunId: this.agentToolRunId,
+            workflowParentRunId: this.workflowParentRunId,
+          }) ?? null;
         } catch {
           // Episode reconstruction must not fail the completed run.
         }

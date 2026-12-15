@@ -159,3 +159,68 @@ test('approved AgentTool execution records an Episode and persists a learning jo
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('AgentToolService passes workflow ancestry before AgentRuntime projection is linked', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-workflow-context-'));
+  const project = openProject(root);
+  const at = Date.now();
+  project.db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, root_agent, status, outcome, question, answer, created_at, finished_at)
+    VALUES ('child-agent-run', ?, 'query', 'done', 'unverified', 'verify', 'done', ?, ?)
+  `).run(project.projectId, at, at + 1);
+  project.db.prepare(`
+    INSERT INTO agent_tool_runs
+      (id, project_id, agent_run_id, identity, status, result_json,
+       created_at, updated_at, origin_run_id)
+    VALUES ('child-tool-run', ?, NULL, 'local-user', 'queued', NULL, ?, ?, 'parent-apply-run')
+  `).run(project.projectId, at, at);
+  let runnerOptions = null;
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    db: project.db,
+    projectId: project.projectId,
+    services: { messageBus: { publish() {} } },
+    runnerFactory(options) {
+      runnerOptions = options;
+      return {
+        async run() {
+          return {
+            agentStatus: 'done',
+            outcome: 'unverified',
+            verification: { outcome: 'unverified' },
+            agentRunId: 'child-agent-run',
+            answer: 'verified',
+            sessionCleanup: null,
+          };
+        },
+      };
+    },
+    audit: { append() {} },
+    controllers: new Set(),
+    now: () => at + 2,
+  });
+
+  try {
+    await service._runBackground({
+      runId: 'child-tool-run',
+      question: 'verify',
+      role: 'query',
+      provider: { name: 'test' },
+      model: 'test-model',
+      toolBudget: { maxSteps: 1, maxToolCalls: 1 },
+      identity: 'local-user',
+      deviceId: 'device-1',
+      controller: null,
+    });
+    assert.equal(runnerOptions.agentToolRunId, 'child-tool-run');
+    assert.equal(runnerOptions.workflowParentRunId, 'parent-apply-run');
+    assert.equal(project.db.prepare(
+      'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
+    ).get('child-tool-run').agent_run_id, 'child-agent-run');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

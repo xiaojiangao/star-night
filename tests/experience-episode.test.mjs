@@ -320,3 +320,37 @@ test('episode marks child workflow stages and does not treat them as independent
     fixture.close();
   }
 });
+
+
+test('episode captures workflow parent from an unlinked AgentToolRun before projection settlement', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId, toolRunId } = seedRun(fixture, {
+      agentRunId: 'verify-run-before-projection-link',
+      outcome: 'unverified',
+      status: 'done',
+    });
+    const db = fixture.project.db;
+    db.prepare(`
+      UPDATE agent_tool_runs
+      SET agent_run_id = NULL, origin_run_id = 'parent-apply-tool-run'
+      WHERE id = ? AND project_id = ?
+    `).run(toolRunId, fixture.project.projectId);
+    seedToolCall(fixture, agentRunId, 'verify-stage-call', 'document.verify_edit', 'succeeded', 1200);
+
+    const episode = fixture.recorder.recordFromRun({
+      agentRunId,
+      agentToolRunId: toolRunId,
+      workflowParentRunId: 'parent-apply-tool-run',
+    });
+
+    assert.equal(episode.snapshot.run.workflow.stage, 'verify');
+    assert.equal(episode.snapshot.run.workflow.parentRunId, 'parent-apply-tool-run');
+    assert.equal(episode.snapshot.run.workflow.learningEligible, false);
+    assert.equal(db.prepare(
+      'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
+    ).get(toolRunId).agent_run_id, null);
+  } finally {
+    fixture.close();
+  }
+});

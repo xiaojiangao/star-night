@@ -101,7 +101,11 @@ export class EpisodeRecorder {
     this.idFactory = idFactory;
   }
 
-  recordFromRun({ agentRunId, agentToolRunId = null } = {}) {
+  recordFromRun({
+    agentRunId,
+    agentToolRunId = null,
+    workflowParentRunId = undefined,
+  } = {}) {
     if (typeof agentRunId !== 'string' || !agentRunId) {
       throw new ExperienceEpisodeError('EPISODE_RUN_REQUIRED', 'Episode 需要 agentRunId。');
     }
@@ -129,13 +133,19 @@ export class EpisodeRecorder {
     const toolRun = agentToolRunId
       ? this.db.prepare(`
         SELECT * FROM agent_tool_runs
-        WHERE id = ? AND project_id = ? AND agent_run_id = ?
-      `).get(agentToolRunId, this.projectId, agentRunId)
+        WHERE id = ? AND project_id = ?
+      `).get(agentToolRunId, this.projectId)
       : this.db.prepare(`
         SELECT * FROM agent_tool_runs
         WHERE project_id = ? AND agent_run_id = ?
         ORDER BY created_at DESC, rowid DESC LIMIT 1
       `).get(this.projectId, agentRunId);
+    if (toolRun?.agent_run_id && toolRun.agent_run_id !== agentRunId) {
+      throw new ExperienceEpisodeError(
+        'EPISODE_TOOL_RUN_MISMATCH',
+        'AgentToolRun 已关联到另一个 Agent Run。',
+      );
+    }
     const toolResult = parseJson(toolRun?.result_json, {}) ?? {};
 
     const toolCalls = this.db.prepare(`
@@ -298,10 +308,11 @@ export class EpisodeRecorder {
     // AgentToolService stores the parent workflow on its durable run projection.
     // Child stage runs are evidence within a larger task, not independent tasks
     // whose local outcome should train the user's reusable experience base.
+    const parentRunId = workflowParentRunId ?? toolRun?.origin_run_id ?? null;
     const workflow = {
-      parentRunId: toolRun?.origin_run_id ?? null,
+      parentRunId,
       stage: workflowStage,
-      learningEligible: !toolRun?.origin_run_id,
+      learningEligible: !parentRunId,
     };
     if (toolRun) evidenceRefs.add(`agent_tool_run:${toolRun.id}`);
     if (run.verification || run.technical_verification) {

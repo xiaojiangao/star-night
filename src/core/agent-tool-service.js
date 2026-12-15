@@ -554,6 +554,8 @@ export class AgentToolService {
     controller,
   }) {
     this._updateRun(runId, { status: 'running' });
+    const enclosingToolRun = this._runRow(runId);
+    const workflowParentRunId = enclosingToolRun?.origin_run_id ?? null;
     try {
       const agent = this.runnerFactory
         ? this.runnerFactory({
@@ -563,6 +565,8 @@ export class AgentToolService {
           processInstanceId: this.processInstanceId,
           identity,
           deviceId,
+          agentToolRunId: runId,
+          workflowParentRunId,
         })
         : new AgentRuntime({
           db: this.db,
@@ -576,6 +580,8 @@ export class AgentToolService {
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
           experienceLearningScheduler: this.experienceLearningScheduler,
+          agentToolRunId: runId,
+          workflowParentRunId,
           messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({
