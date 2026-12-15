@@ -7,6 +7,7 @@ import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
 import { assertTransition } from './state-machine.js';
 import { verifyWork } from './work-verification.js';
+import { redactSecrets } from './secrets.js';
 
 const STATUS_MAP = {
   verified: 'done',
@@ -109,8 +110,9 @@ export class AgentRuntime {
     const startedAt = Date.now();
     this.db.prepare(`
       INSERT INTO agent_runs
-        (id, project_id, root_agent, status, verify_spec, budget, created_at)
-      VALUES (?, ?, ?, 'running', ?, ?, ?)
+        (id, project_id, root_agent, status, verify_spec, budget,
+         question, model, provider, created_at)
+      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
     `).run(
       agentRunId,
       this.projectId,
@@ -124,6 +126,9 @@ export class AgentRuntime {
         requireQuoteInSource: true,
       }),
       JSON.stringify(useTools ? toolBudgetValue : budget),
+      redactSecrets(question),
+      model == null ? null : String(model),
+      provider?.name == null ? null : String(provider.name),
       startedAt,
     );
 
@@ -295,7 +300,7 @@ export class AgentRuntime {
         this.db.prepare(`
           UPDATE agent_runs
           SET status = ?, used = ?, outcome = ?, technical_verification = ?,
-              verification = ?, trace_id = ?, finished_at = ?
+              verification = ?, trace_id = ?, answer = ?, finished_at = ?
           WHERE id = ? AND status = 'running'
         `).run(
           finalStatus,
@@ -304,6 +309,7 @@ export class AgentRuntime {
           JSON.stringify(work.technical),
           JSON.stringify(work),
           agentRunId,
+          redactSecrets(loop.text),
           Date.now(),
           agentRunId,
         );
@@ -383,9 +389,17 @@ export class AgentRuntime {
 
       this.db.prepare(`
         UPDATE agent_runs
-        SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
+        SET run_id = ?, status = ?, used = ?, trace_id = ?, answer = ?, finished_at = ?
         WHERE id = ? AND status = 'running'
-      `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
+      `).run(
+        result.runId,
+        finalStatus,
+        JSON.stringify(used),
+        result.runId,
+        redactSecrets(result.answer ?? ''),
+        Date.now(),
+        agentRunId,
+      );
       this._recordExperienceOutcomes(experienceContext, agentRunId, {
         presentedIds: result.experienceIds,
         outcome: result.verification?.status ?? finalStatus,
