@@ -46,6 +46,7 @@ function makeFixture() {
           evidenceRefs: ['tool_call:call-1'],
         },
       ],
+      toolCalls = [],
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -58,7 +59,7 @@ function makeFixture() {
         },
         events,
         evidenceRefs,
-        toolCalls: [],
+        toolCalls,
         observations: [],
         acceptances: [],
         experienceUsages: [],
@@ -470,6 +471,35 @@ test('learning rejects malformed adapter output with a typed error', async () =>
       (error) => error instanceof ExperienceLearningError
         && error.code === 'EXPERIENCE_CANDIDATE_INVALID',
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('structured experience tool bindings require exact Episode tool-call evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    fixture.seedEpisode({ toolCalls: [{
+      id: 'call-1', tool: 'file.read', status: 'succeeded',
+      argsRedacted: { path: 'docs/a.md' }, resultHash: 'result-hash',
+    }] });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: { steps: [
+          { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' }, evidenceRefs: ['tool_call:call-1'] },
+          { action: 'read', tool: 'file.read', toolArguments: { path: 'private/other.md' }, evidenceRefs: ['tool_call:call-1'] },
+        ] },
+      }),
+    });
+    const result = await learning.learn({ episodeId: 'ep-1' });
+    const experience = fixture.store.get(result.experienceId);
+    assert.deepEqual(experience.strategy.steps[0].toolArguments, { path: 'docs/a.md' });
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
   } finally {
     fixture.close();
   }
