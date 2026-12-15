@@ -23,7 +23,7 @@ test('Experience migration installs seven domain tables without replacing Memory
   let project;
   try {
     project = openProject(root);
-    assert.equal(SCHEMA_VERSION, 61);
+    assert.equal(SCHEMA_VERSION, 62);
     for (const table of [
       'experience_episodes', 'experiences', 'experience_versions',
       'experience_claims', 'experience_evidence', 'experience_relations',
