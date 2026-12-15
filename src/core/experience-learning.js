@@ -466,8 +466,13 @@ export class ExperienceLearning {
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
-    const diagnosticSignal = episodeView.outcomeStatus !== 'success'
-      && acceptedClaims.some((claim) => ['causal', 'risk', 'verification'].includes(claim.claimType));
+    const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
+      (Boolean(causal) && causalClaimCount > 0)
+      || (
+        strategySteps.length >= 1
+        && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
+      )
+    );
     const reusableSignal = (
       strategySteps.length >= 2 && strategyClaimCount > 0
     ) || (
