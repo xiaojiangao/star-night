@@ -54,6 +54,9 @@ test('Episode reconstruction is project-scoped, immutable and idempotent', () =>
     assert.equal(second.duplicate, true);
     assert.equal(first.episode.id, second.episode.id);
     assert.equal(first.episode.snapshotHash, second.episode.snapshotHash);
+    assert.throws(() => project.db.prepare(
+      'UPDATE experience_episodes SET snapshot_json = ? WHERE id = ?',
+    ).run('{}', first.episode.id), /immutable/);
     const secondRunId = settledRun(project.db, project.projectId);
     const pending = service.capturePendingEpisodes();
     assert.equal(pending.attempted, 1);
@@ -121,6 +124,12 @@ test('Experience claims require evidence from their originating Episode and vers
     assert.equal(experience.currentVersion, 1);
     assert.equal(experience.claims.length, 1);
     assert.equal(experience.claims[0].evidence[0].sourceType, 'agent_run');
+    assert.throws(() => project.db.prepare(
+      'UPDATE experience_claims SET content_json = ? WHERE id = ?',
+    ).run('{}', experience.claims[0].id), /immutable/);
+    assert.throws(() => project.db.prepare(
+      'UPDATE experience_evidence SET source_hash = ? WHERE claim_id = ?',
+    ).run('tampered', experience.claims[0].id), /immutable/);
 
     assert.throws(() => service.proposeExperience({
       episodeId: episode.id,
@@ -219,6 +228,9 @@ test('Experience usage records bind to a concrete version and deduplicate retrie
     });
     assert.equal(first.id, retry.id);
     assert.equal(first.versionId, retry.versionId);
+    assert.throws(() => project.db.prepare(
+      'UPDATE experience_usages SET outcome = ? WHERE id = ?',
+    ).run('tampered', first.id), /immutable/);
     assert.throws(() => service.recordUsage({
       experienceId: experience.id,
       agentRunId: runId,
