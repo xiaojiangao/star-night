@@ -124,6 +124,8 @@ test('Experience claims require evidence from their originating Episode and vers
     assert.equal(experience.currentVersion, 1);
     assert.equal(experience.claims.length, 1);
     assert.equal(experience.claims[0].evidence[0].sourceType, 'agent_run');
+    assert.equal(service.searchExperiences('工具成功 任务成功').length, 0);
+    assert.equal(service.searchExperiences('工具成功 任务成功', { includeProposed: true }).length, 1);
     assert.throws(() => project.db.prepare(
       'UPDATE experience_claims SET content_json = ? WHERE id = ?',
     ).run('{}', experience.claims[0].id), /immutable/);
@@ -160,6 +162,7 @@ test('Experience claims require evidence from their originating Episode and vers
     assert.equal(supported.status, 'supported');
     assert.equal(supported.currentVersion, 3);
     assert.equal(supported.claims[0].evidence[0].sourceRef, runId);
+    assert.equal(service.searchExperiences('工具成功 任务成功').length, 1);
     assert.throws(() => service.setLifecycle({
       experienceId: experience.id,
       expectedVersion: 3,
