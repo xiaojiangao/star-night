@@ -187,6 +187,15 @@ export class ExperienceService {
       rejectedByApplicability: decisions
         .filter((item) => item.decision === 'rejected')
         .map((item) => item.experienceId),
+      warningMatches: decisions
+        .filter((item) => item.decision === 'warning')
+        .map((item) => ({
+          experienceId: item.experienceId,
+          reason: item.reason,
+          risk: item.risk,
+          differences: item.differences,
+          requiredChecks: item.requiredChecks,
+        })),
     };
   }
 
