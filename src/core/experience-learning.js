@@ -209,6 +209,12 @@ export class ExperienceLearning {
     };
   }
 
+  /**
+   * Compare one new Episode with an existing Experience. The model proposes
+   * claim-level relations; this class validates Episode ownership, outcome
+   * eligibility and immutable evidence provenance before writing a new version.
+   * No comparison result can promote an Experience to verified/accepted.
+   */
   async reconcileEpisode({ experienceId, episodeId } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
       throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'reconcileEpisode 需要 experienceId。');
