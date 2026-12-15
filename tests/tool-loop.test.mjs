@@ -18,6 +18,7 @@ import { MockProvider, MockToolProvider } from '../src/core/provider.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
+import { createExperienceService } from '../src/core/experience-service.js';
 
 let root = '';
 let project = null;
@@ -80,6 +81,10 @@ before(() => {
     db: project.db,
     projectId: project.projectId,
     toolRuntime: runtime,
+    experienceService: createExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+    }),
   });
 });
 
@@ -125,6 +130,9 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
   const callRow = project.db.prepare('SELECT * FROM tool_calls WHERE run_id = ?').get(result.agentRunId);
   assert.equal(callRow.tool, 'file.search');
   assert.equal(callRow.status, 'succeeded');
+  assert.equal(result.episodeCapture.duplicate, false);
+  assert.equal(result.episodeCapture.episode.agentRunId, result.agentRunId);
+  assert.equal(result.episodeCapture.episode.snapshot.observations.length, 1);
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
