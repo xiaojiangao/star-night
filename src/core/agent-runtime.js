@@ -227,6 +227,9 @@ export class AgentRuntime {
             }
           },
           experienceContext,
+          onExperiencePresented: (presentedIds) => {
+            this._recordExperiencePresented(experienceContext, presentedIds, agentRunId);
+          },
           onExperienceUsage: (event) => {
             const item = this._experienceItems(experienceContext).find((candidate) => candidate.id === event?.experienceId);
             if (!item || !['adopted', 'executed'].includes(event?.stage)) return;
