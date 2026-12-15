@@ -497,7 +497,7 @@ export async function runToolLoop({
       // similarity and mere context presence are deliberately insufficient.
       if (!result?.duplicate && ['succeeded', 'failed', 'awaiting_approval'].includes(result?.status)) {
         for (const inferred of matchExperienceExecutionHints([...experienceItemById.values()], call, exposedNames)) {
-          if (!attributions.some((item) => item.experienceId === inferred.experienceId && item.source === inferred.source)) {
+          if (!attributions.some((item) => item.experienceId === inferred.experienceId)) {
             attributions.push({ ...inferred, declarationCallId: `runtime:${call.callId}` });
           }
         }
