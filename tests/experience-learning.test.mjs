@@ -520,7 +520,7 @@ test('model extraction preserves complete redacted tool arguments within its inp
   assert.equal(payload.episode.eventsTruncated, true);
 });
 
-test('single-Episode extraction receives only evidence-backed redacted tool-call arguments', async () => {
+test('single-Episode extraction receives Episode-owned redacted tool-call arguments and excludes approval-pending calls', async () => {
   const fixture = makeFixture();
   try {
     fixture.seedEpisode({
@@ -544,12 +544,20 @@ test('single-Episode extraction receives only evidence-backed redacted tool-call
       },
     });
     await learning.learn({ episodeId: 'ep-1' });
-    assert.deepEqual(receivedEpisode.toolCalls, [{
-      id: 'call-1',
-      tool: 'file.read',
-      status: 'succeeded',
-      argsRedacted: { path: 'docs/a.md' },
-    }]);
+    assert.deepEqual(receivedEpisode.toolCalls, [
+      {
+        id: 'call-1',
+        tool: 'file.read',
+        status: 'succeeded',
+        argsRedacted: { path: 'docs/a.md' },
+      },
+      {
+        id: 'call-2',
+        tool: 'file.read',
+        status: 'succeeded',
+        argsRedacted: { path: 'private/other.md' },
+      },
+    ]);
   } finally {
     fixture.close();
   }
