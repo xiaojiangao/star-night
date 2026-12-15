@@ -838,6 +838,9 @@ test('runtime inferred experience attribution requires exact structured tool and
   assert.deepEqual(matchExperienceExecutionHints(items, {
     name: 'file.read', arguments: { path: 'src/A.java' },
   }), []);
+  assert.equal(matchExperienceExecutionHints(items, {
+    name: 'file_read', arguments: { path: 'README.md' },
+  }).length, 1);
   assert.deepEqual(matchExperienceExecutionHints(items, {
     name: 'file.search', arguments: { query: 'README.md' },
   }), []);
