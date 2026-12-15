@@ -209,6 +209,266 @@ export class ExperienceLearning {
     };
   }
 
+  /**
+   * Compare one new Episode with an existing Experience. The model proposes
+   * claim-level relations; this class validates Episode ownership, outcome
+   * eligibility and immutable evidence provenance before writing a new version.
+   * No comparison result can promote an Experience to verified/accepted.
+   *
+   * compareEpisode returns { assessments: [{ claimId, relation, evidenceRefs,
+   * claimType?, statement?, scope?, confidence? }] }. Relations are supports,
+   * contradicts, extends, new_claim or not_relevant. New/extended claims are
+   * additive; changing an existing Claim requires an explicit claimId.
+   */
+  async reconcileEpisode({ experienceId, episodeId } = {}) {
+    if (typeof experienceId !== 'string' || !experienceId) {
+      throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'reconcileEpisode 需要 experienceId。');
+    }
+    if (typeof episodeId !== 'string' || !episodeId) {
+      throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'reconcileEpisode 需要 episodeId。');
+    }
+    if (typeof this.modelAdapter.compareEpisode !== 'function') {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_COMPARISON_UNSUPPORTED',
+        'modelAdapter.compareEpisode 未实现，不能进行跨 Episode 比较。',
+      );
+    }
+
+    const episodeRow = this._episodeRow(episodeId);
+    const experience = this.store.get(experienceId);
+    if (!experience) {
+      throw new ExperienceLearningError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
+    }
+    if (experience.sourceEpisodeIds.includes(episodeId)) {
+      return {
+        status: 'unchanged',
+        experienceId,
+        episodeId,
+        reason: 'episode_already_in_experience',
+        applied: [],
+        rejected: [],
+      };
+    }
+
+    const allowedMap = episodeEvidenceMap(this.db, this.projectId, episodeRow);
+    const allowed = new Set(allowedMap.keys());
+    const snapshot = parseJson(episodeRow.snapshot_json, {}) ?? {};
+    const episodeView = {
+      id: episodeRow.id,
+      agentRunId: episodeRow.agent_run_id,
+      task: episodeTask(episodeRow),
+      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      evidenceRefs: [...allowed],
+    };
+
+    let proposal;
+    try {
+      proposal = await this.modelAdapter.compareEpisode({
+        episode: episodeView,
+        experience: {
+          id: experience.id,
+          title: experience.title,
+          summary: experience.summary,
+          problem: experience.problem,
+          causal: experience.causal,
+          strategy: experience.strategy,
+          applicability: experience.applicability,
+          exclusions: experience.exclusions,
+          claims: (experience.claims ?? []).map((claim) => ({
+            id: claim.id,
+            claimType: claim.claimType,
+            statement: claim.statement,
+            scope: claim.scope,
+            evidence: claim.evidence,
+          })),
+        },
+      });
+    } catch (error) {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_COMPARISON_FAILED',
+        `跨 Episode 经验比较失败：${error?.message ?? error}`,
+      );
+    }
+    if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)
+      || !Array.isArray(proposal.assessments)) {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_COMPARISON_INVALID',
+        '跨 Episode 比较结果必须包含 assessments 数组。',
+      );
+    }
+
+    const currentClaims = experience.claims ?? [];
+    const claimById = new Map(currentClaims.map((claim) => [claim.id, claim]));
+    const additions = new Map();
+    const applied = [];
+    const rejected = [];
+    let hasContradiction = false;
+    const successfulOutcome = ['success', 'partial_success'].includes(episodeView.outcomeStatus);
+
+    for (const item of proposal.assessments) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        rejected.push({ reason: 'assessment_invalid' });
+        continue;
+      }
+      const relation = String(item.relation ?? '');
+      if (!['supports', 'contradicts', 'extends', 'new_claim', 'not_relevant'].includes(relation)) {
+        rejected.push({ claimId: item.claimId ?? null, reason: 'relation_invalid' });
+        continue;
+      }
+      if (relation === 'not_relevant') {
+        applied.push({ claimId: item.claimId ?? null, relation, applied: false });
+        continue;
+      }
+      const refs = Array.isArray(item.evidenceRefs) ? item.evidenceRefs : [];
+      const validRefs = refs.filter((ref) => allowed.has(refSource(ref)));
+      if (!validRefs.length || validRefs.length !== refs.length) {
+        rejected.push({
+          claimId: item.claimId ?? null,
+          relation,
+          reason: 'evidence_not_in_episode',
+          acceptedEvidenceCount: validRefs.length,
+        });
+        continue;
+      }
+      if (relation === 'supports' && !successfulOutcome) {
+        rejected.push({
+          claimId: item.claimId ?? null,
+          relation,
+          reason: 'episode_outcome_not_successful',
+        });
+        continue;
+      }
+
+      let target;
+      if (relation === 'new_claim' || relation === 'extends') {
+        if (!CLAIM_TYPES.has(item.claimType)
+          || typeof item.statement !== 'string' || !item.statement.trim()) {
+          rejected.push({ relation, reason: 'new_claim_invalid' });
+          continue;
+        }
+        const normalizedStatement = item.statement.trim();
+        const duplicate = currentClaims.some((claim) => (
+          claim.claimType === item.claimType
+          && String(claim.statement ?? '').trim().toLocaleLowerCase()
+            === normalizedStatement.toLocaleLowerCase()
+        ));
+        if (duplicate) {
+          rejected.push({ relation, reason: 'claim_already_exists_use_claim_id' });
+          continue;
+        }
+        target = {
+          claimType: item.claimType,
+          statement: normalizedStatement,
+          scope: item.scope ?? null,
+          confidence: item.confidence ?? null,
+          evidenceRefs: [],
+        };
+        additions.set(`new:${additions.size}`, target);
+      } else {
+        target = claimById.get(item.claimId);
+        if (!target) {
+          rejected.push({ claimId: item.claimId ?? null, relation, reason: 'claim_not_found' });
+          continue;
+        }
+        const existing = additions.get(item.claimId) ?? {
+          claimType: target.claimType,
+          statement: target.statement,
+          scope: target.scope ?? null,
+          confidence: target.confidence ?? null,
+          evidenceRefs: (target.evidence ?? []).map((evidence) => ({
+            sourceType: evidence.sourceType,
+            sourceRef: evidence.sourceRef,
+            relation: evidence.relation ?? 'supports',
+            observedAt: evidence.observedAt ?? null,
+            limitations: evidence.limitations ?? null,
+            episodeId: evidence.episodeId ?? null,
+          })),
+        };
+        target = existing;
+        additions.set(item.claimId, target);
+      }
+
+      const evidenceRelation = relation === 'contradicts' ? 'contradicts' : 'supports';
+      for (const ref of validRefs) {
+        const sourceRef = refSource(ref);
+        const sourceType = String(ref?.sourceType ?? ref?.source_type
+          ?? (sourceRef.includes(':') ? sourceRef.slice(0, sourceRef.indexOf(':')) : 'evidence'));
+        const duplicate = target.evidenceRefs.some((old) => (
+          refSource(old) === sourceRef && old.episodeId === episodeId
+        ));
+        if (!duplicate) {
+          target.evidenceRefs.push({
+            ...(typeof ref === 'object' ? ref : {}),
+            sourceType,
+            sourceRef,
+            relation: evidenceRelation,
+            episodeId,
+          });
+        }
+      }
+      if (relation === 'contradicts') hasContradiction = true;
+      applied.push({ claimId: item.claimId ?? null, relation, applied: true, evidenceCount: validRefs.length });
+    }
+
+    if (!applied.some((item) => item.applied)) {
+      return {
+        status: 'unchanged',
+        experienceId,
+        episodeId,
+        applied,
+        rejected,
+      };
+    }
+
+    const nextClaims = [
+      ...currentClaims.map((claim) => (
+        additions.get(claim.id) ?? {
+          claimType: claim.claimType,
+          statement: claim.statement,
+          scope: claim.scope ?? null,
+          confidence: claim.confidence ?? null,
+          evidenceRefs: (claim.evidence ?? []).map((evidence) => ({
+            sourceType: evidence.sourceType,
+            sourceRef: evidence.sourceRef,
+            relation: evidence.relation ?? 'supports',
+            observedAt: evidence.observedAt ?? null,
+            limitations: evidence.limitations ?? null,
+            episodeId: evidence.episodeId ?? null,
+          })),
+        }
+      )),
+      ...[...additions.entries()]
+        .filter(([key]) => key.startsWith('new:'))
+        .map(([, claim]) => claim),
+    ];
+    const updated = this.store.addVersion(experienceId, {
+      claims: nextClaims,
+      sourceEpisodeIds: [episodeId],
+    }, {
+      reason: `episode reconciliation: ${episodeId}`,
+      actor: 'experience-learning',
+    });
+
+    let status = updated.status;
+    if (hasContradiction && ['candidate', 'verified', 'accepted'].includes(status)) {
+      status = this.store.setStatus(experienceId, 'contested', {
+        reason: `contradictory evidence from Episode ${episodeId}`,
+        evidenceRefs: applied.filter((item) => item.relation === 'contradicts'),
+        actor: 'experience-learning',
+      }).status;
+    }
+
+    return {
+      status,
+      experienceId,
+      episodeId,
+      version: this.store.get(experienceId).currentVersion,
+      applied,
+      rejected,
+    };
+  }
+
   validateCandidate({ experienceId } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
       throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'validateCandidate 需要 experienceId。');

@@ -355,3 +355,73 @@ test('experience store persists claims, evidence, relations and usage', () => {
     fixture.close();
   }
 });
+
+
+test('experience versions preserve evidence provenance across source episodes', () => {
+  const fixture = makeFixture();
+  try {
+    seedEpisode(fixture.project.db, fixture.project.projectId, 'ep-2');
+    const exp = fixture.store.create(makeCandidate({
+      sourceEpisodeIds: ['ep-1'],
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-1',
+          episodeId: 'ep-1',
+        }],
+      }],
+    }));
+    const updated = fixture.store.addVersion(exp.id, {
+      sourceEpisodeIds: ['ep-2'],
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [
+          {
+            sourceType: 'tool_call',
+            sourceRef: 'tool_call:call-1',
+            episodeId: 'ep-1',
+          },
+          {
+            sourceType: 'tool_call',
+            sourceRef: 'tool_call:call-2',
+            episodeId: 'ep-2',
+          },
+        ],
+      }],
+    }, { reason: 'cross-episode evidence' });
+
+    assert.deepEqual(updated.sourceEpisodeIds, ['ep-1', 'ep-2']);
+    const evidence = fixture.project.db.prepare(`
+      SELECT source_ref, episode_id
+      FROM experience_evidence
+      WHERE experience_id = ? AND claim_id IN (
+        SELECT id FROM experience_claims WHERE experience_version_id = ?
+      )
+      ORDER BY source_ref
+    `).all(exp.id, updated.version.id).map((row) => ({ ...row }));
+    assert.deepEqual(evidence, [
+      { source_ref: 'tool_call:call-1', episode_id: 'ep-1' },
+      { source_ref: 'tool_call:call-2', episode_id: 'ep-2' },
+    ]);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('experience versions reject source Episodes outside the project', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate());
+    assert.throws(
+      () => fixture.store.addVersion(exp.id, { sourceEpisodeIds: ['foreign-episode'] }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EPISODE_NOT_FOUND',
+    );
+  } finally {
+    fixture.close();
+  }
+});
