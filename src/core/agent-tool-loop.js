@@ -337,7 +337,6 @@ export async function runToolLoop({
     }
 
     const realCallsThisTurn = turn.toolCalls.filter((call) => !isExperienceUsageTool(call.name)).length;
-    const experienceUsageCallsThisTurn = turn.toolCalls.length - realCallsThisTurn;
     if (toolCallCount + experienceUsageCallCount + turn.toolCalls.length > callLimit) {
       return finish(
         'partial',
