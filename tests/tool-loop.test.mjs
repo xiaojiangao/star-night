@@ -581,23 +581,12 @@ test('experience usage records an explicitly selected strategy and its matching 
   let seenUsageToolResults = [];
   const p = provider([
     {
-      toolCalls: [
-        {
-          callId: 'usage-select',
-          name: 'experience.select_strategy',
-          arguments: {
-            experienceId: 'experience-usage-e1',
-            strategy: '先读取 README.md',
-            rationale: '先获取当前文件事实。',
-            toolName: 'file_read',
-          },
-        },
-        {
-          callId: 'usage-read',
-          name: 'file.read',
-          arguments: { path: 'README.md' },
-        },
-      ],
+      text: '[[experience-decision:{"experienceId":"experience-usage-e1","strategy":"先读取 README.md","rationale":"先获取当前文件事实","toolName":"file.read"}]]',
+      toolCalls: [{
+        callId: 'usage-read',
+        name: 'file.read',
+        arguments: { path: 'README.md' },
+      }],
     },
     ({ messages }) => {
       seenUsageToolResults = lastToolResults(messages);
@@ -613,11 +602,10 @@ test('experience usage records an explicitly selected strategy and its matching 
   });
 
   assert.equal(result.agentStatus, 'done', JSON.stringify(result));
-  assert.equal(seenUsageToolResults.length, 2, JSON.stringify(seenUsageToolResults));
-  assert.equal(seenUsageToolResults[0].data.accepted, true, JSON.stringify(seenUsageToolResults[0]));
-  assert.ok(['file.read', 'file_read'].includes(seenUsageToolResults[1].tool));
-  assert.equal(seenUsageToolResults[1].status, 'succeeded');
-  assert.match(JSON.stringify(seenUsageToolResults[1].data), /LegacyClient/);
+  assert.equal(seenUsageToolResults.length, 1, JSON.stringify(seenUsageToolResults));
+  assert.ok(['file.read', 'file_read'].includes(seenUsageToolResults[0].tool));
+  assert.equal(seenUsageToolResults[0].status, 'succeeded');
+  assert.match(JSON.stringify(seenUsageToolResults[0].data), /LegacyClient/);
   assert.equal(result.used.toolCalls, 1);
   assert.equal(result.toolResults.length, 1);
   assert.deepEqual(recorded.map((event) => event.stage), [
@@ -653,22 +641,14 @@ test('experience adoption cannot be recorded for a strategy absent from presente
   });
   const p = provider([
     {
+      text: '[[experience-decision:{"experienceId":"experience-usage-e2","strategy":"直接删除所有文件","rationale":"模型声称采用","toolName":"file.stat"}]]',
       toolCalls: [{
         callId: 'usage-fake-adopt',
-        name: 'experience.select_strategy',
-        arguments: {
-          experienceId: 'experience-usage-e2',
-          strategy: '直接删除所有文件',
-          rationale: '模型声称采用。',
-          toolName: 'file.stat',
-        },
+        name: 'file.stat',
+        arguments: { path: 'README.md' },
       }],
     },
-    ({ messages }) => {
-      const results = lastToolResults(messages);
-      assert.equal(results[0].data.accepted, false);
-      return { text: '没有采用该经验。' };
-    },
+    { text: '没有采用该经验。' },
   ]);
   const result = await expAgent.run({
     question: '检查项目。',
@@ -697,23 +677,12 @@ test('approval checkpoint preserves validated experience execution attribution w
   });
   const usageEvents = [];
   const p = provider([{
-    toolCalls: [
-      {
-        callId: 'wait-select',
-        name: 'experience.select_strategy',
-        arguments: {
-          experienceId: 'approval-e1',
-          strategy: '先读取提案并核对差异',
-          rationale: '先核对再申请写入。',
-          toolName: 'file.stat',
-        },
-      },
-      {
-        callId: 'wait-write',
-        name: 'file.stat',
-        arguments: { path: 'README.md' },
-      },
-    ],
+    text: '[[experience-decision:{"experienceId":"approval-e1","strategy":"先读取提案并核对差异","rationale":"先核对再申请写入","toolName":"file.stat"}]]',
+    toolCalls: [{
+      callId: 'wait-write',
+      name: 'file.stat',
+      arguments: { path: 'README.md' },
+    }],
   }]);
   const result = await runToolLoop({
     question: '按经验核对文档后申请写入。',
@@ -741,8 +710,9 @@ test('approval checkpoint preserves validated experience execution attribution w
   assert.deepEqual(result.checkpoint.experienceExecutionAttributions, [{
     experienceId: 'approval-e1',
     strategy: '先读取提案并核对差异',
-    declarationCallId: 'wait-select',
-    rationale: '先核对再申请写入。',
+    declarationCallId: null,
+    rationale: '先核对再申请写入',
+    source: 'inline_decision_annotation',
     version: 3,
   }]);
   assert.deepEqual(result.checkpoint.experienceUsageItems, [{
@@ -772,23 +742,12 @@ test('experience execution is attributed by selected tool even when Capability g
   });
   const p = provider([
     {
-      toolCalls: [
-        {
-          callId: 'mismatch-select',
-          name: 'experience.select_strategy',
-          arguments: {
-            experienceId: 'experience-usage-e3',
-            strategy: '读取 README.md',
-            rationale: '获取当前文件内容。',
-            toolName: 'file_read',
-          },
-        },
-        {
-          callId: 'mismatch-real-call',
-          name: 'file.read',
-          arguments: { path: 'src/A.java' },
-        },
-      ],
+      text: '[[experience-decision:{"experienceId":"experience-usage-e3","strategy":"读取 README.md","rationale":"获取当前文件内容","toolName":"file.read"}]]',
+      toolCalls: [{
+        callId: 'mismatch-real-call',
+        name: 'file.read',
+        arguments: { path: 'src/A.java' },
+      }],
     },
     { text: '读取了其他文件。' },
   ]);
