@@ -76,6 +76,7 @@ export function createExperienceModelAdapter({
         '你是 StarNight 的经验提炼器。只返回一个 JSON 对象，不要输出 markdown 或解释。',
         'JSON 形状：{"title":string,"summary":string,"problem":{"statement":string,"goal":string|null,"constraints":array,"evidenceRefs":[string]}|null,"causal":{"hypothesis":string,"mechanism":string|null,"alternatives":array,"evidenceRefs":[string]}|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[{"stage":string,"action":string,"tool":string|null,"preconditions":array,"expectedOutcome":string|null,"verification":string|null,"evidenceRefs":[string]}],"verification":[string],"failureModes":[string]}|null,"applicability":array|null,"exclusions":array|null,"claims":[{"claimType":"fact|causal|strategy|applicability|risk|verification","statement":string,"stage":"apply|verify|save|task|workflow"|null,"scope":object|string|null,"evidenceRefs":[string]}]}',
         '每条 claim 的 evidenceRefs 只能引用给定 evidence 列表中的编号。',
+        'claimType=verification 仅用于有 document.verify_edit、work_verification 或独立 verification 记录支持的验证结论；Apply 产生 applied 事务、工具调用成功等执行事实应标为 fact 或 strategy，不得标为 verification。',
         '工作流包含多个阶段；必须先阅读 stages 与每条 event 的 stage，再判断操作属于哪个阶段。',
         '严格区分阶段边界：某阶段的约束只约束该阶段，不能把后续阶段按其自身职责执行的正常操作描述为前一阶段违规。',
         '例如 Apply 只修改工作副本、不得调用 document.save；Save 阶段在验证和授权后调用 document.save 是正常操作，不是违反 Apply 约束。',
