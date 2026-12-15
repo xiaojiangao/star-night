@@ -1796,6 +1796,14 @@ const MIGRATIONS = [
           ON experience_usages(project_id, idempotency_key)
           WHERE idempotency_key IS NOT NULL;
 
+        CREATE VIRTUAL TABLE IF NOT EXISTS experience_fts USING fts5(
+          experience_version_id UNINDEXED,
+          project_id UNINDEXED,
+          experience_id UNINDEXED,
+          tokens,
+          tokenize = 'unicode61'
+        );
+
         CREATE TRIGGER IF NOT EXISTS experience_episodes_no_update
         BEFORE UPDATE ON experience_episodes
         BEGIN
