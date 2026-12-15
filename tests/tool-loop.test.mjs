@@ -845,3 +845,34 @@ test('runtime inferred experience attribution requires exact structured tool and
     name: 'file.read', arguments: { path: 'README.md' },
   }, new Set(['file.stat'])), []);
 });
+
+
+test('tool loop records runtime-inferred adoption only after an exact hinted tool action executes', async () => {
+  const events = [];
+  const p = provider([
+    { toolCalls: [{ callId: 'call_experience_hint', name: 'file.stat', arguments: { path: 'README.md' } }] },
+    { text: '已读取文件状态。' },
+  ]);
+  const result = await runToolLoop({
+    question: '读取 README 状态',
+    provider: p,
+    toolRuntime: runtime,
+    experienceContext: {
+      experienceIds: ['experience-runtime-inferred'],
+      modelText: '过往经验：先检查目标文件状态。',
+      items: [{
+        id: 'experience-runtime-inferred',
+        version: 1,
+        guidance: '先检查目标文件状态。',
+        executionHints: [{ tool: 'file.stat', toolArguments: { path: 'README.md' } }],
+      }],
+    },
+    onExperienceUsage: (event) => events.push(event),
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(events.map((event) => event.stage), ['adopted', 'executed']);
+  assert.equal(events[0].decision, 'runtime_inferred_exact_tool_binding');
+  assert.equal(events[0].detail.inference, 'exact_structured_tool_and_arguments');
+  assert.equal(events[1].decision, 'execution_succeeded');
+  assert.equal(events[1].detail.source, 'runtime_inferred');
+});
