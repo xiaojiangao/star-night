@@ -15,7 +15,9 @@ function parseJson(value, fallback = null) {
 
 /**
  * P1: retrieve verified/accepted experiences for the current project and
- * record stage-based usage (retrieved/presented/adopted/executed/outcome).
+ * expose stage-based usage recording. Callers must record only stages backed
+ * by observable evidence; adopted/executed are never inferred from retrieval,
+ * presentation, or unrelated tool activity.
  * Candidates, contested and overturned experiences are never injected.
  */
 export class ExperienceService {
