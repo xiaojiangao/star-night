@@ -140,6 +140,8 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
   assert.equal(callRow.status, 'succeeded');
   assert.equal(result.episodeCapture.duplicate, false);
   assert.equal(result.episodeCapture.episode.agentRunId, result.agentRunId);
+  assert.equal(result.episodeCapture.episode.snapshot.run.question, '找出 LegacyClient 的调用点并说明。');
+  assert.equal(result.episodeCapture.episode.snapshot.run.answer, '找到 LegacyClient 的调用点。');
   assert.equal(result.episodeCapture.episode.snapshot.observations.length, 1);
 });
 
