@@ -178,13 +178,11 @@ export class AgentRuntime {
         let experienceContext = null;
         if (this.experienceService) {
           try {
-            experienceContext = await this.experienceService.prepareForTask({
-              task: question,
-              stage: 'understand',
-              provider,
-              model,
-              signal,
-            });
+            experienceContext = typeof this.experienceService.prepareForTask === 'function'
+              ? await this.experienceService.prepareForTask({
+                task: question, stage: 'understand', provider, model, signal,
+              })
+              : this.experienceService.prepare({ task: question, stage: 'understand' });
             this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
             experienceContext = null;
@@ -403,13 +401,11 @@ export class AgentRuntime {
       let askExperienceContext = null;
       if (this.experienceService) {
         try {
-          askExperienceContext = await this.experienceService.prepareForTask({
-            task: question,
-            stage: 'understand',
-            provider,
-            model,
-            signal,
-          });
+          askExperienceContext = typeof this.experienceService.prepareForTask === 'function'
+            ? await this.experienceService.prepareForTask({
+              task: question, stage: 'understand', provider, model, signal,
+            })
+            : this.experienceService.prepare({ task: question, stage: 'understand' });
           this._recordExperienceRetrieved(askExperienceContext, agentRunId);
         } catch {
           askExperienceContext = null;
