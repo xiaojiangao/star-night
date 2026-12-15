@@ -93,8 +93,8 @@ test('experience context exposes selected tools without capability parameters', 
   try {
     const verified = createCandidate(fixture.store, {
       strategy: { steps: [
-        { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' }, description: '读取指定文件' },
-        { tool: 'file.stat', toolArguments: { path: 'README.md' } },
+        { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' }, description: '读取指定文件', evidenceRefs: ['tool_call:call-1'] },
+        { tool: 'file.stat', toolArguments: { path: 'README.md' }, evidenceRefs: ['tool_call:call-2'] },
       ] },
     });
     fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
