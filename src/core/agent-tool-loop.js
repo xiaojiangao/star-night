@@ -395,7 +395,10 @@ export async function runToolLoop({
             reason: valid ? null : 'experience_or_strategy_not_in_presented_context' });
         } else {
           const strategy = typeof args.strategy === 'string' ? args.strategy.trim() : '';
-          const toolName = typeof args.toolName === 'string' ? args.toolName.trim() : '';
+          const requestedToolName = typeof args.toolName === 'string' ? args.toolName.trim() : '';
+          const matchedTool = tools.find((tool) => tool.name === requestedToolName
+            || tool.name.replace(/\\./g, '_') === requestedToolName);
+          const toolName = matchedTool?.name ?? '';
           const toolArguments = args.toolArguments;
           const valid = Boolean(item && adoptedStrategies.get(args.experienceId)?.has(strategy)
             && toolName && exposedNames.has(toolName) && !isExperienceUsageTool(toolName)
