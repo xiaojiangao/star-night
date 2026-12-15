@@ -255,7 +255,7 @@ export class ExperienceLearning {
       summary: candidate.summary,
       problem: candidate.problem ?? null,
       causal: candidate.causal ?? null,
-      strategy: candidate.strategy ?? null,
+      strategy: groundStrategyToolBindings(candidate.strategy ?? null, snapshot),
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
@@ -519,8 +519,14 @@ export class ExperienceLearning {
       causalEvidenceTypes,
     );
     // A model-proposed tool binding is actionable only when its exact tool name
-    // and complete redacted arguments are corroborated by this Episode's tool_call evidence.
-    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, snapshot);
+    // and complete redacted arguments are corroborated by packaged Episode tool_call evidence.
+    const workflowToolCalls = episodeRows.flatMap((row) => {
+      const episodeSnapshot = parseJson(row.snapshot_json, {}) ?? {};
+      return (Array.isArray(episodeSnapshot.toolCalls) ? episodeSnapshot.toolCalls : [])
+        .filter((call) => packageEvidence.has(`tool_call:${call.id}`))
+        .map((call) => ({ ...call, episodeId: row.id }));
+    });
+    const strategy = groundStrategyToolBindings(candidate.strategy ?? null, { toolCalls: workflowToolCalls });
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
