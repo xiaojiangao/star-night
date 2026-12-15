@@ -225,6 +225,19 @@ export class EpisodeRecorder {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
+    // During an internal child stage, AgentRuntime records the Episode before
+    // AgentToolService writes agent_run_id back to this projection. Preserve
+    // the enclosing tool-run evidence explicitly rather than dropping it.
+    if (toolRun && !agentToolRuns.some((item) => item.id === toolRun.id)) {
+      agentToolRuns.push({
+        id: toolRun.id,
+        status: toolRun.status,
+        resultHash: toolRun.result_json == null ? null : hash(toolRun.result_json),
+        error: redacted(toolRun.error),
+        createdAt: toolRun.created_at,
+        updatedAt: toolRun.updated_at,
+      });
+    }
 
     const transactionRows = this.db.prepare(`
       SELECT et.*, et.rowid AS _rowid FROM edit_transactions et

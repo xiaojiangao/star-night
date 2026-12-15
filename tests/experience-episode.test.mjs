@@ -347,6 +347,7 @@ test('episode captures workflow parent from an unlinked AgentToolRun before proj
     assert.equal(episode.snapshot.run.workflow.stage, 'verify');
     assert.equal(episode.snapshot.run.workflow.parentRunId, 'parent-apply-tool-run');
     assert.equal(episode.snapshot.run.workflow.learningEligible, false);
+    assert.ok(episode.snapshot.agentToolRuns.some((item) => item.id === toolRunId));
     assert.equal(db.prepare(
       'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
     ).get(toolRunId).agent_run_id, null);
