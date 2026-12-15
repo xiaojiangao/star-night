@@ -54,6 +54,12 @@ test('Episode reconstruction is project-scoped, immutable and idempotent', () =>
     assert.equal(second.duplicate, true);
     assert.equal(first.episode.id, second.episode.id);
     assert.equal(first.episode.snapshotHash, second.episode.snapshotHash);
+    const secondRunId = settledRun(project.db, project.projectId);
+    const pending = service.capturePendingEpisodes();
+    assert.equal(pending.attempted, 1);
+    assert.equal(pending.captured, 1);
+    assert.equal(pending.results[0].episode.agentRunId, secondRunId);
+    assert.equal(service.listEpisodes().length, 2);
 
     assert.throws(
       () => service.reconstructEpisode('missing-run'),
