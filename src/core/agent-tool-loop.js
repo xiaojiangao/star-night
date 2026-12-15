@@ -400,23 +400,9 @@ export async function runToolLoop({
             experienceId: args.experienceId,
             strategy,
             declarationCallId: call.callId,
+            rationale: args.rationale.trim().slice(0, 500),
           });
           pendingExecutionAttributions.set(key, attributions);
-          try {
-            onExperienceUsage?.({
-              stage: 'adopted',
-              experienceId: args.experienceId,
-              decision: 'model_declared_strategy_selection',
-              idempotencySuffix: toolArgsHash(call.callId),
-              detail: {
-                strategy,
-                rationale: args.rationale.trim().slice(0, 500),
-                tool: toolName,
-                declarationCallId: call.callId,
-                source: 'model_declared_strategy_selection',
-              },
-            });
-          } catch {}
         }
         result = experienceUsageResult(call, {
           accepted: valid,
@@ -489,28 +475,49 @@ export async function runToolLoop({
       // An attribution is valid only for the next real tool call. Clear stale
       // declarations so a later unrelated call cannot accidentally inherit them.
       pendingExecutionAttributions.clear();
-      if (attributions.length && !result?.duplicate && ['succeeded', 'failed'].includes(result?.status)) {
+      if (attributions.length && !result?.duplicate
+        && ['succeeded', 'failed', 'awaiting_approval'].includes(result?.status)) {
         for (const attribution of attributions) {
           try {
+            const usageDetail = {
+              strategy: attribution.strategy,
+              tool: call.name,
+              toolCallId: result.toolCallId ?? call.callId,
+              declarationCallId: attribution.declarationCallId,
+              argumentsHash: toolArgsHash(call.arguments),
+              source: 'model_declared_tool_choice',
+            };
             onExperienceUsage?.({
-              stage: 'executed',
+              stage: 'adopted',
               experienceId: attribution.experienceId,
-              decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
+              decision: 'model_declared_strategy_selection',
               idempotencySuffix: toolArgsHash({
                 toolCallId: result.toolCallId ?? call.callId,
                 declarationCallId: attribution.declarationCallId,
               }),
               detail: {
-                strategy: attribution.strategy,
-                tool: call.name,
-                toolCallId: result.toolCallId ?? call.callId,
-                declarationCallId: attribution.declarationCallId,
-                status: result.status,
-                argumentsHash: toolArgsHash(call.arguments),
-                executionState: result.execution?.state ?? null,
-                source: 'model_declared_tool_choice',
+                ...usageDetail,
+                rationale: attribution.rationale ?? null,
+                selectionConfirmedByToolCall: true,
               },
             });
+            if (['succeeded', 'failed'].includes(result.status)) {
+              onExperienceUsage?.({
+                stage: 'executed',
+                experienceId: attribution.experienceId,
+                decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
+                idempotencySuffix: toolArgsHash({
+                  toolCallId: result.toolCallId ?? call.callId,
+                  declarationCallId: attribution.declarationCallId,
+                  stage: 'executed',
+                }),
+                detail: {
+                  ...usageDetail,
+                  status: result.status,
+                  executionState: result.execution?.state ?? null,
+                },
+              });
+            }
           } catch {}
         }
       }
