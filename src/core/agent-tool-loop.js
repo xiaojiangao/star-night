@@ -242,6 +242,7 @@ export async function runToolLoop({
 
   let steps = 0;
   let toolCallCount = 0;
+  let experienceUsageCallCount = 0;
   let toolFailureCount = 0;
   let usage = null;
   let experiencePresented = false;
@@ -336,7 +337,8 @@ export async function runToolLoop({
     }
 
     const realCallsThisTurn = turn.toolCalls.filter((call) => !isExperienceUsageTool(call.name)).length;
-    if (toolCallCount + realCallsThisTurn > callLimit) {
+    const experienceUsageCallsThisTurn = turn.toolCalls.length - realCallsThisTurn;
+    if (toolCallCount + experienceUsageCallCount + turn.toolCalls.length > callLimit) {
       return finish(
         'partial',
         'max_tool_calls',
@@ -376,6 +378,7 @@ export async function runToolLoop({
         : null;
       let result;
       if (isExperienceUsageTool(call.name)) {
+        experienceUsageCallCount += 1;
         const args = call.arguments ?? {};
         const item = experienceItemById.get(args.experienceId);
         if (call.name === 'experience.adopt') {
@@ -386,7 +389,7 @@ export async function runToolLoop({
           if (valid) {
             adoptedStrategies.set(args.experienceId, new Set([...(adoptedStrategies.get(args.experienceId) ?? []), strategy]));
             try { onExperienceUsage?.({ stage: 'adopted', experienceId: args.experienceId,
-              decision: 'model_declared_adoption', idempotencySuffix: call.callId,
+              decision: 'model_declared_adoption', idempotencySuffix: toolArgsHash(call.callId),
               detail: { strategy, rationale: args.rationale.trim().slice(0, 500),
                 declarationCallId: call.callId, source: 'model_declaration' } }); } catch {}
           }
@@ -479,7 +482,7 @@ export async function runToolLoop({
         for (const attribution of attributions) {
           try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
             decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
-            idempotencySuffix: `${result.toolCallId ?? call.callId}:${attribution.declarationCallId}`,
+            idempotencySuffix: toolArgsHash({ toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId }),
             detail: { strategy: attribution.strategy, tool: call.name,
               toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId,
               status: result.status, argumentsHash: toolArgsHash(call.arguments),
