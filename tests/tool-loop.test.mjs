@@ -832,3 +832,82 @@ test('runtime does not infer adoption from a matching tool call without explicit
   assert.equal(result.status, 'succeeded');
   assert.deepEqual(events, []);
 });
+
+test('inline experience decision annotation is attributed to a matching real tool call without a telemetry call', async () => {
+  const usageEvents = [];
+  const experienceId = 'inline-experience-e1';
+  const p = provider([
+    {
+      text: '[[experience-decision:{"experienceId":"inline-experience-e1","strategy":"先检查目标文件状态","rationale":"先确认文件当前状态再决定下一步","toolName":"file.stat"}]]',
+      toolCalls: [{
+        callId: 'inline-stat-call',
+        name: 'file.stat',
+        arguments: { path: 'README.md' },
+      }],
+    },
+    { text: '已检查文件状态。' },
+  ]);
+  const result = await runToolLoop({
+    question: '检查 README 当前状态。',
+    provider: p,
+    toolRuntime: runtime,
+    experienceContext: {
+      items: [{
+        id: experienceId,
+        version: 2,
+        title: '先检查再处理',
+        guidance: '先检查目标文件状态，再根据当前状态决定下一步。',
+        strategyTools: ['file.stat'],
+      }],
+      experienceIds: [experienceId],
+      modelText: '[经验 E1] 先检查再处理\\n建议：先检查目标文件状态，再根据当前状态决定下一步。',
+    },
+    onExperienceUsage: (event) => usageEvents.push(event),
+    maxSteps: 3,
+    maxToolCalls: 3,
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.toolCalls, 1);
+  assert.deepEqual(usageEvents.map((event) => event.stage), ['adopted', 'executed']);
+  assert.equal(usageEvents[0].decision, 'inline_experience_decision');
+  assert.equal(usageEvents[0].detail.tool, 'file.stat');
+  assert.equal(usageEvents[0].detail.source, 'inline_decision_annotation');
+  assert.equal(usageEvents[0].detail.declarationCallId, null);
+  assert.equal(usageEvents[1].detail.toolCallId, 'inline-stat-call');
+});
+
+test('inline experience decision annotation cannot attribute a different tool than the current turn', async () => {
+  const usageEvents = [];
+  const p = provider([
+    {
+      text: '[[experience-decision:{"experienceId":"inline-experience-e2","strategy":"先检查目标文件状态","rationale":"确认当前状态","toolName":"file.stat"}]]',
+      toolCalls: [{
+        callId: 'inline-wrong-tool-call',
+        name: 'file.read',
+        arguments: { path: 'README.md' },
+      }],
+    },
+    { text: '已读取文件。' },
+  ]);
+  const result = await runToolLoop({
+    question: '读取 README。',
+    provider: p,
+    toolRuntime: runtime,
+    experienceContext: {
+      items: [{
+        id: 'inline-experience-e2',
+        version: 1,
+        title: '先检查状态',
+        guidance: '先检查目标文件状态。',
+        strategyTools: ['file.stat'],
+      }],
+      experienceIds: ['inline-experience-e2'],
+      modelText: '[经验 E1] 先检查状态\\n建议：先检查目标文件状态。',
+    },
+    onExperienceUsage: (event) => usageEvents.push(event),
+    maxSteps: 3,
+    maxToolCalls: 3,
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(usageEvents, []);
+});
