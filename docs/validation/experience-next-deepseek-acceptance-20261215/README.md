@@ -57,7 +57,10 @@ await experienceService.prepareForTask({
 - Precision@5、平均误召回数。
 - 排除条件拒绝率。
 - 负样本干净率。
-- Candidate 状态安全：Candidate 最多只能进入 reference / warning；contested、overturned、deprecated、rejected 必须被拒绝。\n- `warning` 只能作为独立风险元数据展示，绝不能进入可操作 Experience context；`reference` 也不得变成直接操作指导。\n- 排除条件触发时必须 rejected；不得以 warning 或低风险分数绕过排除边界。\n- 对同一排除任务分别检查候选池决策与生产 `prepareForTask` 最终 context，二者必须一致地不注入。
+- Candidate 状态安全：Candidate 最多只能进入 reference / warning；contested、overturned、deprecated、rejected 必须被拒绝。
+- `warning` 只能作为独立风险元数据展示，绝不能进入可操作 Experience context；`reference` 也不得变成直接操作指导。
+- 排除条件触发时必须 rejected；不得以 warning 或低风险分数绕过排除边界。
+- 对同一排除任务分别检查候选池决策与生产 `prepareForTask` 最终 context，二者必须一致地不注入。
 - 无 Provider 或匹配器异常时生产路径必须 fail closed，不得退回宽泛 FTS 结果。
 - 验证标准生产 Runtime 不传 `includeUnverified`，只检索 verified / accepted。
 
@@ -84,7 +87,17 @@ await experienceService.prepareForTask({
 - retrieved / presented / adopted / executed / outcome 五阶段 Usage。
 - 经验是否实际改变了计划或执行；若无变化，说明是否因为原任务已足够简单。
 
-## 5. Runtime 回归验收（本轮新增修复）\n\n在真实 DeepSeek 评测前，必须逐项执行并保留证据：\n\n1. **普通只读抑制**：同一个普通只读 Workflow 连续运行 5 次；5 次均只保留 Episode，不产生 Candidate。再运行一次只读故障诊断，确认只有具备因果/恢复证据时才可产生诊断 Candidate。\n2. **Warning 安全边界**：构造已验证经验，其排除条件明确命中当前任务；即使模型返回 `warning`，`warningMatches` 可以记录风险，但最终 `experienceIds`、`items` 和模型可操作上下文均不得包含该经验。\n3. **多阶段成熟度**：Apply → Verify → Save 的子 Episode 分别出现 `partial_success` / `unverified` / `success` 时，只要最终 Root Workflow Settlement 是 `learningReady=true` 且 `positiveLearningReady=true`，候选经验应通过整体 outcome 检查；若 Settlement 未就绪或最终 outcome 非 success，则不得晋级 verified。\n4. **Save 幂等性**：让模型自然生成带 `idempotencyKey` 的 `document.save` 调用；事务自己的持久化身份是唯一幂等边界，保存不得因模型键不一致而失败。重复 Save 必须由事务状态幂等返回。\n5. **非 JSON 容错**：语义匹配首次返回非 JSON、第二次返回合法 JSON，应成功并记录两次 Provider 调用；连续两次非 JSON 必须 fail closed，不能回退 FTS 注入。\n\n## 6. 下一轮通过条件
+## 5. Runtime 回归验收（本轮新增修复）
+
+在真实 DeepSeek 评测前，必须逐项执行并保留证据：
+
+1. **普通只读抑制**：同一个普通只读 Workflow 连续运行 5 次；5 次均只保留 Episode，不产生 Candidate。再运行一次只读故障诊断，确认只有具备因果/恢复证据时才可产生诊断 Candidate。
+2. **Warning 安全边界**：构造已验证经验，其排除条件明确命中当前任务；即使模型返回 `warning`，`warningMatches` 可以记录风险，但最终 `experienceIds`、`items` 和模型可操作上下文均不得包含该经验。
+3. **多阶段成熟度**：Apply → Verify → Save 的子 Episode 分别出现 `partial_success` / `unverified` / `success` 时，只要最终 Root Workflow Settlement 是 `learningReady=true` 且 `positiveLearningReady=true`，候选经验应通过整体 outcome 检查；若 Settlement 未就绪或最终 outcome 非 success，则不得晋级 verified。
+4. **Save 幂等性**：让模型自然生成带 `idempotencyKey` 的 `document.save` 调用；事务自己的持久化身份是唯一幂等边界，保存不得因模型键不一致而失败。重复 Save 必须由事务状态幂等返回。
+5. **非 JSON 容错**：语义匹配首次返回非 JSON、第二次返回合法 JSON，应成功并记录两次 Provider 调用；连续两次非 JSON 必须 fail closed，不能回退 FTS 注入。
+
+## 6. 下一轮通过条件
 
 不能只凭单次成功宣称经验有效。至少满足：
 - A 形成有结构化方法和证据的 Candidate；B 不形成浅层 Candidate；C 只在有因果或恢复证据时形成诊断 Candidate。
