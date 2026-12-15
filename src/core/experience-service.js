@@ -282,6 +282,9 @@ export class ExperienceService {
     changeNote = '',
   } = {}) {
     const current = this._requireExperience(experienceId);
+    if (['deprecated', 'rejected'].includes(current.status)) {
+      throw new ExperienceError('EXPERIENCE_TERMINAL', '已废弃或拒绝的经验不能直接修订；请基于新 Episode 创建新经验。');
+    }
     if (!Number.isInteger(expectedVersion) || expectedVersion !== current.current_version) {
       throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，请重新读取后再修订。');
     }
