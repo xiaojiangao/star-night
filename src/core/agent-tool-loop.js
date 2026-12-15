@@ -204,11 +204,11 @@ export async function runToolLoop({
       id: experience.id,
       title: experience.title,
       status: experience.status,
-      summary: experience.summary,
-      content: experience.version?.content ?? {},
-      claims: (experience.claims ?? []).slice(0, 20).map((claim) => ({
+      summary: String(experience.summary ?? '').slice(0, 300),
+      content: JSON.stringify(experience.version?.content ?? {}).slice(0, 1200),
+      claims: (experience.claims ?? []).slice(0, 8).map((claim) => ({
         type: claim.type,
-        content: claim.content,
+        content: JSON.stringify(claim.content ?? {}).slice(0, 500),
       })),
     }))
     : [];
@@ -246,6 +246,7 @@ export async function runToolLoop({
     toolCalls: toolCallCount,
     toolFailures: toolFailureCount,
     toolResults,
+    experienceIdsPresented: boundedExperiences.map((experience) => experience.id),
     usage,
     error,
   });
