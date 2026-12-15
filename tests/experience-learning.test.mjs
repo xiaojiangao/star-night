@@ -575,8 +575,9 @@ test('Experience strips Capability-owned parameters even when the extractor retu
     });
     const result = await learning.learn({ episodeId: 'ep-1' });
     const experience = fixture.store.get(result.experienceId);
-    assert.deepEqual(experience.strategy.steps[0].toolArguments, { path: 'docs/a.md' });
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+    assert.equal(experience.strategy.steps[0].tool, 'file.read');
   } finally {
     fixture.close();
   }
