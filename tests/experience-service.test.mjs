@@ -145,14 +145,20 @@ test('Experience claims require evidence from their originating Episode and vers
     assert.equal(supported.status, 'supported');
     assert.equal(supported.currentVersion, 3);
     assert.equal(supported.claims[0].evidence[0].sourceRef, runId);
-    const mature = service.setLifecycle({
+    assert.throws(() => service.setLifecycle({
       experienceId: experience.id,
       expectedVersion: 3,
       status: 'mature',
-      reason: '进入成熟阶段的验证占位，不代表自动晋级',
+      reason: '缺少跨 Episode 可复现性评估',
+    }), (error) => error.code === 'MATURITY_GATE_NOT_IMPLEMENTED');
+    const contested = service.setLifecycle({
+      experienceId: experience.id,
+      expectedVersion: 3,
+      status: 'contested',
+      reason: '发现需要进一步核验的反例',
     });
-    assert.equal(mature.status, 'mature');
-    assert.equal(mature.currentVersion, 4);
+    assert.equal(contested.status, 'contested');
+    assert.equal(contested.currentVersion, 4);
     assert.throws(() => service.reviseExperience({
       experienceId: experience.id,
       expectedVersion: 1,
