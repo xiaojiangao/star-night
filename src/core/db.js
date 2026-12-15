@@ -1668,6 +1668,146 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    // Experience foundation: immutable Episodes and versioned, evidence-linked
+    // Experience assets. Existing Memory remains a separate domain.
+    version: 61,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS experience_episodes (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          agent_run_id    TEXT NOT NULL,
+          run_status      TEXT NOT NULL,
+          outcome         TEXT,
+          snapshot_json   TEXT NOT NULL,
+          snapshot_hash   TEXT NOT NULL,
+          started_at      INTEGER,
+          finished_at     INTEGER,
+          created_at      INTEGER NOT NULL,
+          UNIQUE(project_id, agent_run_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_episodes_project
+          ON experience_episodes(project_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS experiences (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          origin_episode_id TEXT NOT NULL REFERENCES experience_episodes(id),
+          scope           TEXT NOT NULL DEFAULT 'project'
+            CHECK(scope IN ('project')),
+          status          TEXT NOT NULL DEFAULT 'proposed'
+            CHECK(status IN ('proposed','supported','mature','contested','revised','deprecated','rejected')),
+          title           TEXT NOT NULL,
+          summary         TEXT,
+          current_version INTEGER NOT NULL DEFAULT 1,
+          created_at      INTEGER NOT NULL,
+          updated_at      INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_experiences_project_status
+          ON experiences(project_id, status, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_experiences_episode
+          ON experiences(origin_episode_id);
+
+        CREATE TABLE IF NOT EXISTS experience_versions (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          experience_id   TEXT NOT NULL REFERENCES experiences(id) ON DELETE CASCADE,
+          version         INTEGER NOT NULL,
+          parent_version_id TEXT REFERENCES experience_versions(id),
+          lifecycle_status TEXT NOT NULL DEFAULT 'proposed'
+            CHECK(lifecycle_status IN ('proposed','supported','mature','contested','deprecated','rejected')),
+          content_json    TEXT NOT NULL,
+          content_hash    TEXT NOT NULL,
+          change_note     TEXT,
+          created_at      INTEGER NOT NULL,
+          UNIQUE(experience_id, version)
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_versions_history
+          ON experience_versions(experience_id, version DESC);
+
+        CREATE TABLE IF NOT EXISTS experience_claims (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          experience_version_id TEXT NOT NULL REFERENCES experience_versions(id) ON DELETE CASCADE,
+          claim_type      TEXT NOT NULL
+            CHECK(claim_type IN ('fact','causal','strategy','applicability','risk','verification','transfer')),
+          content_json    TEXT NOT NULL,
+          created_at      INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_claims_version
+          ON experience_claims(experience_version_id);
+
+        CREATE TABLE IF NOT EXISTS experience_evidence (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          episode_id      TEXT NOT NULL REFERENCES experience_episodes(id),
+          claim_id        TEXT NOT NULL REFERENCES experience_claims(id) ON DELETE CASCADE,
+          evidence_type   TEXT NOT NULL,
+          source_type     TEXT NOT NULL
+            CHECK(source_type IN ('agent_run','tool_call','observation','acceptance')),
+          source_ref      TEXT NOT NULL,
+          source_hash     TEXT,
+          metadata_json   TEXT NOT NULL DEFAULT '{}',
+          created_at      INTEGER NOT NULL,
+          UNIQUE(claim_id, source_type, source_ref)
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_evidence_episode
+          ON experience_evidence(project_id, episode_id);
+        CREATE INDEX IF NOT EXISTS idx_experience_evidence_source
+          ON experience_evidence(source_type, source_ref);
+
+        CREATE TABLE IF NOT EXISTS experience_relations (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          from_experience_id TEXT NOT NULL REFERENCES experiences(id) ON DELETE CASCADE,
+          to_experience_id TEXT NOT NULL REFERENCES experiences(id) ON DELETE CASCADE,
+          relation_type   TEXT NOT NULL
+            CHECK(relation_type IN ('similar_to','specializes','generalizes','contradicts','derived_from','supersedes')),
+          metadata_json   TEXT NOT NULL DEFAULT '{}',
+          created_at      INTEGER NOT NULL,
+          CHECK(from_experience_id <> to_experience_id),
+          UNIQUE(project_id, from_experience_id, to_experience_id, relation_type)
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_relations_from
+          ON experience_relations(project_id, from_experience_id);
+        CREATE INDEX IF NOT EXISTS idx_experience_relations_to
+          ON experience_relations(project_id, to_experience_id);
+
+        CREATE TABLE IF NOT EXISTS experience_usages (
+          id              TEXT PRIMARY KEY,
+          project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          experience_id   TEXT NOT NULL REFERENCES experiences(id),
+          experience_version_id TEXT NOT NULL REFERENCES experience_versions(id),
+          agent_run_id    TEXT,
+          stage           TEXT NOT NULL
+            CHECK(stage IN ('retrieved','presented','adopted','executed','outcome')),
+          decision        TEXT,
+          outcome         TEXT,
+          detail_json     TEXT NOT NULL DEFAULT '{}',
+          idempotency_key TEXT,
+          created_at      INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_experience_usages_run
+          ON experience_usages(project_id, agent_run_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_experience_usages_experience
+          ON experience_usages(project_id, experience_id, created_at DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_experience_usages_idempotency
+          ON experience_usages(project_id, idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+
+        CREATE TRIGGER IF NOT EXISTS experience_versions_no_update
+        BEFORE UPDATE ON experience_versions
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_versions are immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS experience_versions_no_delete
+        BEFORE DELETE ON experience_versions
+        BEGIN
+          SELECT RAISE(ABORT, 'experience_versions are immutable');
+        END;
+      `);
+    },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
