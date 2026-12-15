@@ -330,6 +330,9 @@ export class ExperienceStore {
         const uniqueKey = `${ev.sourceType}:${ev.sourceRef}`;
         if (seen.has(uniqueKey)) continue;
         seen.add(uniqueKey);
+        const evidenceEpisodeId = ev.episodeId == null
+          ? episodeId
+          : this._resolveOriginEpisode(ev.episodeId);
         const metadataJson = JSON.stringify({
           relation: ev.relation,
           observedAt: ev.observedAt,
@@ -342,7 +345,7 @@ export class ExperienceStore {
              source_type, source_ref, source_hash, metadata_json, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
         `).run(
-          this.idFactory(), this.projectId, experienceId, episodeId, claimId,
+          this.idFactory(), this.projectId, experienceId, evidenceEpisodeId, claimId,
           ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
         );
       }
@@ -351,6 +354,9 @@ export class ExperienceStore {
     for (const rawRef of evidence ?? []) {
       const ev = normalizeEvidence(rawRef, 'supports');
       if (!ev) continue;
+      const evidenceEpisodeId = ev.episodeId == null
+        ? episodeId
+        : this._resolveOriginEpisode(ev.episodeId);
       const metadataJson = JSON.stringify({
         relation: ev.relation,
         observedAt: ev.observedAt,
@@ -363,7 +369,7 @@ export class ExperienceStore {
            source_type, source_ref, source_hash, metadata_json, created_at)
         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)
       `).run(
-        this.idFactory(), this.projectId, experienceId, episodeId,
+        this.idFactory(), this.projectId, experienceId, evidenceEpisodeId,
         ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
       );
     }
@@ -468,6 +474,7 @@ export class ExperienceStore {
           relation: metadata.relation ?? 'supports',
           observedAt: metadata.observedAt ?? null,
           limitations: metadata.limitations ?? null,
+          episodeId: row.episode_id ?? null,
         };
       });
       const content = parseJson(claim.content_json, {}) ?? {};
@@ -505,6 +512,14 @@ export class ExperienceStore {
       ...currentContent,
       ...snapshot,
     };
+    const sourceEpisodeIds = [...new Set([
+      ...(Array.isArray(currentContent.sourceEpisodeIds) ? currentContent.sourceEpisodeIds : []),
+      ...(Array.isArray(snapshot.sourceEpisodeIds) ? snapshot.sourceEpisodeIds : []),
+    ].filter((id) => typeof id === 'string' && id.trim()))];
+    for (const sourceEpisodeId of sourceEpisodeIds) {
+      this._resolveOriginEpisode(sourceEpisodeId);
+    }
+    nextContent.sourceEpisodeIds = sourceEpisodeIds;
     const title = nextContent.title == null ? row.title : requiredText(nextContent.title, 'title');
     const summary = nextContent.summary == null ? row.summary : requiredText(nextContent.summary, 'summary');
     nextContent.title = title;
