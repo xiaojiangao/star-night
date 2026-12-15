@@ -381,9 +381,17 @@ export class ExperienceLearning {
       const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
         ? claim.stage.trim()
         : null;
-      if (declaredStage
-        && declaredStage !== 'workflow'
-        && !evidenceStages.includes(declaredStage)) {
+      if (!declaredStage) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          evidenceStages,
+          reason: 'claim_stage_missing',
+        });
+        continue;
+      }
+      if (declaredStage !== 'workflow' && !evidenceStages.includes(declaredStage)) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
