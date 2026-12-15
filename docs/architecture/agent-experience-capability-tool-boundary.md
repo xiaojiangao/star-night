@@ -45,18 +45,22 @@ At persistence time, Runtime strips Capability-owned fields from model-proposed 
 
 Retrieval and presentation do not prove adoption. A tool call that happens to match a past tool name does not prove Experience use either.
 
-For the current tool-loop implementation:
+The Round 8 explicit telemetry-tool path and Round 9 same-turn inline marker path both failed the natural-use gate with the real DeepSeek model:
 
-- the model may make one explicit strategy-selection declaration containing the Experience, strategy, rationale, and intended tool identifier;
-- Runtime validates that the strategy is present in the supplied Experience guidance, the tool is exposed, and the tool is among those recorded in that Experience strategy;
-- Runtime associates the declaration only with the next actual call to that same tool identifier; adoption is recorded only after that matching call is observed;
-- the execution event is recorded only after ToolRuntime returns a real execution result;
-- argument equality is deliberately not part of attribution: arguments are generated and validated by Capability/tool contracts;
-- if the next real call is to another tool, the pending attribution is discarded;
-- an approval checkpoint preserves the declared tool-choice attribution, but no execution is recorded until the approved operation actually runs.
+- Round 8: the model did not naturally call the standalone `experience.select_strategy` tool.
+- Round 9: 0 of 87 Experience-context turns emitted the inline marker; Treatment had 13/15 correct tasks versus Control's 15/15 and was slower in all 15 matched pairs.
+- Deterministic tests validated parsing and conservative attribution, but did not establish natural use or task benefit.
 
-This is an explicit, conservative attribution path. No adoption/execution is inferred from semantic similarity, context presence, or coincidental tool use. Lack of an explicit declaration means usage remains retrieved/presented/outcome, not adopted/executed.
+Therefore neither model self-report mechanism is accepted as the product's Experience integration contract. PR #13 remains a failed Draft experiment and must not be merged as evidence of Experience capability.
 
+Current trustworthy usage evidence is limited to:
+- retrieved: Runtime selected an Experience candidate;
+- presented: the model request containing that Experience context completed;
+- outcome: the enclosing task's independently verified result.
+
+Do not infer adopted/executed from context presence, a matching tool name, model prose, or a self-report marker. A future adopted/executed signal must arise from an observable Runtime-controlled plan/operation whose execution is causally linked to the Experience strategy, not from an extra telemetry action or unverified model declaration.
+
+Round 10 isolates retrieval/matcher overhead, context placement/format, and the potential value of a known-good compact Experience. Until those results exist, Experience retrieval/presentation is an experimental input, not a demonstrated capability.
 ## Compatibility and evidence
 
 - Existing Episode snapshots and tool-call audit rows retain their actual redacted arguments for audit and replay evidence.
