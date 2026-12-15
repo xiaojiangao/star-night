@@ -200,15 +200,15 @@ export async function runToolLoop({
   ].filter(Boolean).join('\n\n');
 
   const boundedExperiences = Array.isArray(experienceContext)
-    ? experienceContext.slice(0, 5).map((experience) => ({
+    ? experienceContext.slice(0, 3).map((experience) => ({
       id: experience.id,
       title: experience.title,
       status: experience.status,
-      summary: String(experience.summary ?? '').slice(0, 300),
-      content: JSON.stringify(experience.version?.content ?? {}).slice(0, 1200),
-      claims: (experience.claims ?? []).slice(0, 8).map((claim) => ({
+      summary: String(experience.summary ?? '').slice(0, 200),
+      content: JSON.stringify(experience.version?.content ?? {}).slice(0, 800),
+      claims: (experience.claims ?? []).slice(0, 3).map((claim) => ({
         type: claim.type,
-        content: JSON.stringify(claim.content ?? {}).slice(0, 500),
+        content: JSON.stringify(claim.content ?? {}).slice(0, 300),
       })),
     }))
     : [];
