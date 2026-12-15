@@ -190,6 +190,11 @@ test('validateCandidate promotes an evidence-complete successful episode', async
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified');
     assert.equal(validation.checks.every((check) => check.ok), true);
+    assert.deepEqual(validation.evidenceAssessment, {
+      episodeCount: 1,
+      crossConditionValidation: 'not_performed',
+      maturity: 'not_assessed',
+    });
     assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
   } finally {
     fixture.close();

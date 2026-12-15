@@ -250,13 +250,16 @@ export async function runToolLoop({
 
     let turn;
     try {
-      experiencePresented = true;
       turn = await resolvedAdapter.turn({
         system,
         messages,
         tools,
         signal,
       });
+      // A successful adapter response proves the request containing the
+      // experience block was sent and answered. Failed/aborted requests do
+      // not count as presented.
+      experiencePresented = true;
     } catch (error) {
       if (isAbort(error, signal)) return finish('cancelled', 'aborted', '已取消。');
       return finish('failed', 'provider_error', '', {
