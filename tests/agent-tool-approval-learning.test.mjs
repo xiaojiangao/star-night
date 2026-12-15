@@ -17,6 +17,7 @@ test('approved AgentTool execution records an Episode and persists a learning jo
   const project = openProject(root);
   project.lanes = createLaneScheduler();
   const events = [];
+  const usageRecords = [];
   const at = Date.now();
   project.db.prepare(`
     INSERT INTO agent_runs
@@ -54,6 +55,13 @@ test('approved AgentTool execution records an Episode and persists a learning jo
       argsHash: wait.argsHash,
     },
     checkpoint: {
+      experienceExecutionAttributions: [{
+        experienceId: 'experience-approval-1',
+        version: 2,
+        strategy: '先核对当前提案',
+        declarationCallId: 'adopt-call-1',
+      }],
+      experienceUsageItems: [{ experienceId: 'experience-approval-1', version: 2 }],
       pendingCall: {
         callId: wait.modelCallId,
         name: wait.tool,
@@ -109,6 +117,9 @@ test('approved AgentTool execution records an Episode and persists a learning jo
       observationRecorder: { record() {} },
       sessionLifecycle: { closeForRun: () => ({ failures: [] }) },
       episodeRecorder,
+      experienceService: {
+        recordUsage(event) { usageRecords.push(event); },
+      },
     },
   });
   service._assertWaitAccess = () => {};
@@ -136,6 +147,11 @@ test('approved AgentTool execution records an Episode and persists a learning jo
 
     assert.equal(result.status, 'done');
     assert.deepEqual(events, ['run-settled', 'episode']);
+    assert.deepEqual(usageRecords.map((event) => event.stage), ['executed', 'outcome']);
+    assert.equal(usageRecords[0].decision, 'execution_succeeded');
+    assert.equal(usageRecords[0].detail.resumedAfterApproval, true);
+    assert.equal(usageRecords[1].outcome, 'success');
+    assert.equal(usageRecords[1].detail.verificationStatus, 'verified');
     const jobs = createJobService({
       db: project.db,
       projectId: project.projectId,
