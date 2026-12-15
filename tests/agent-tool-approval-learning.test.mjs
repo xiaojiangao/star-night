@@ -58,8 +58,9 @@ test('approved AgentTool execution records an Episode and persists a learning jo
       experienceExecutionAttributions: [{
         experienceId: 'experience-approval-1',
         version: 2,
-        strategy: '先核对当前提案',
-        declarationCallId: 'adopt-call-1',
+        strategy: 'structured-tool:document.apply_edit',
+        declarationCallId: 'runtime:call-1',
+        source: 'runtime_inferred',
       }],
       experienceUsageItems: [{ experienceId: 'experience-approval-1', version: 2 }],
       pendingCall: {
@@ -147,11 +148,13 @@ test('approved AgentTool execution records an Episode and persists a learning jo
 
     assert.equal(result.status, 'done');
     assert.deepEqual(events, ['run-settled', 'episode']);
-    assert.deepEqual(usageRecords.map((event) => event.stage), ['executed', 'outcome']);
-    assert.equal(usageRecords[0].decision, 'execution_succeeded');
+    assert.deepEqual(usageRecords.map((event) => event.stage), ['adopted', 'executed', 'outcome']);
+    assert.equal(usageRecords[0].decision, 'runtime_inferred_exact_tool_binding');
     assert.equal(usageRecords[0].detail.resumedAfterApproval, true);
-    assert.equal(usageRecords[1].outcome, 'success');
-    assert.equal(usageRecords[1].detail.verificationStatus, 'verified');
+    assert.equal(usageRecords[1].decision, 'execution_succeeded');
+    assert.equal(usageRecords[1].detail.resumedAfterApproval, true);
+    assert.equal(usageRecords[2].outcome, 'success');
+    assert.equal(usageRecords[2].detail.verificationStatus, 'verified');
     const jobs = createJobService({
       db: project.db,
       projectId: project.projectId,
