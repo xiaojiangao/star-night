@@ -595,7 +595,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
           arguments: {
             experienceId: 'experience-usage-e1',
             strategy: '先读取 README.md',
-            toolName: 'file.read',
+            toolName: 'file_read',
             toolArguments: { path: 'README.md' },
           },
         },
