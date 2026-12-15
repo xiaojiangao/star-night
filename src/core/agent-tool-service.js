@@ -304,6 +304,26 @@ export class AgentToolService {
         processInstanceId: this.processInstanceId,
         resolvedBy: 'host',
       });
+      const usageItems = Array.isArray(wait.conversation?.experienceUsageItems)
+        ? wait.conversation.experienceUsageItems
+        : [];
+      if (typeof this.services.experienceService?.recordUsage === 'function') {
+        for (const item of usageItems) {
+          try {
+            this.services.experienceService.recordUsage({
+              experienceId: item.experienceId,
+              version: item.version ?? null,
+              agentRunId: wait.runId,
+              stage: 'outcome',
+              outcome: 'blocked',
+              detail: { verificationStatus: 'approval_denied' },
+              idempotencyKey: `${wait.runId}:${item.experienceId}:outcome`,
+            });
+          } catch {
+            // Usage telemetry must never interrupt an approval denial.
+          }
+        }
+      }
       const result = {
         status: 'denied',
         runId,
@@ -569,6 +589,30 @@ export class AgentToolService {
       }
     }
     const settled = this._settleResumedRun(wait.runId, executed);
+    if (typeof this.services.experienceService?.recordUsage === 'function') {
+      const usageItems = Array.isArray(resumed.checkpoint?.experienceUsageItems)
+        ? resumed.checkpoint.experienceUsageItems
+        : [];
+      for (const item of usageItems) {
+        try {
+          this.services.experienceService.recordUsage({
+            experienceId: item.experienceId,
+            version: item.version ?? null,
+            agentRunId: wait.runId,
+            stage: 'outcome',
+            outcome: settled.work?.outcome ?? 'unverified',
+            detail: {
+              verificationStatus: settled.work?.status ?? null,
+              resumedAfterApproval: true,
+              executionStatus: executed.result?.status ?? executed.status ?? 'unknown',
+            },
+            idempotencyKey: `${wait.runId}:${item.experienceId}:outcome`,
+          });
+        } catch {
+          // Usage telemetry must never interrupt an approved host action.
+        }
+      }
+    }
     const settledWork = settled.work;
     try {
       this.services.messageBus?.publish?.('tool.call.finished', {
