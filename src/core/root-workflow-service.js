@@ -229,10 +229,14 @@ export class RootWorkflowService {
     const nonTerminalRuns = runRows
       .filter((row) => !TERMINAL_RUNS.has(row.status))
       .map((row) => row.id);
+    const nonTerminalToolRuns = toolRuns
+      .filter((row) => !TERMINAL_RUNS.has(row.status))
+      .map((row) => row.id);
     const accepted = acceptances.some((item) => item.decision === 'accepted');
     const missing = [];
     if (!episodes.length) missing.push('episode_missing');
     if (nonTerminalRuns.length) missing.push('runs_not_terminal');
+    if (nonTerminalToolRuns.length) missing.push('agent_tool_runs_not_terminal');
     if (requireAcceptance && !accepted) missing.push('acceptance_missing');
     if (outcome === 'unverified') missing.push('outcome_unverified');
     if (outcome === 'overturned') missing.push('outcome_overturned');
@@ -252,6 +256,7 @@ export class RootWorkflowService {
       episodeCount: episodes.length,
       runCount: runRows.length,
       terminalRunCount: runRows.length - nonTerminalRuns.length,
+      nonTerminalAgentToolRunIds: nonTerminalToolRuns,
     };
 
     const episodeRefs = episodes.map((episode) => ({
@@ -289,7 +294,6 @@ export class RootWorkflowService {
       workflowId,
       workflowType: this.get(workflowId).workflowType,
       outcome,
-      trigger,
       episodeRefs,
       evidenceRefs: [...evidenceRefs.values()],
       acceptances: evidenceView.acceptances,
@@ -299,10 +303,11 @@ export class RootWorkflowService {
       readiness,
     };
     const packageHash = hash(JSON.stringify(packageCore));
+    const existing = this.db.prepare(
+      'SELECT * FROM workflow_settlements WHERE project_id = ? AND workflow_id = ? AND package_hash = ?',
+    ).get(this.projectId, workflowId, packageHash);
+    if (existing) return { ...rowToSettlement(existing), duplicate: true };
     const latest = this.latestSettlement(workflowId);
-    if (latest?.packageHash === packageHash && latest.outcome === outcome) {
-      return { ...latest, duplicate: true };
-    }
 
     const version = (latest?.version ?? 0) + 1;
     const id = this.idFactory();

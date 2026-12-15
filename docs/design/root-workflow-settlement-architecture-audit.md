@@ -3,7 +3,7 @@
 > 状态：Implementation in progress（Phase A：身份、结算模型与显式结算入口）  
 > 盘点基线：`fix/runtime-workflow-integrity` @ `4d4244b65d036019ee0a922dfbcf3fd2b1c96db3`  
 > 目标分支：`feat/root-workflow-settlement`  
-> 本文是代码盘点与实施约束，不代表功能已经实现。
+> 本文记录代码盘点与当前实施边界；尚未代表完整的 Workflow Learning Package 学习链路已交付。
 
 ## 1. 结论
 

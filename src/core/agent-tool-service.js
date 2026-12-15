@@ -113,9 +113,16 @@ export class AgentToolService {
       }
       const stored = parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' });
       const run = existing.run_id ? this._runRow(existing.run_id) : null;
+      const workflowId = existing.run_id
+        ? (this.services.rootWorkflowService?.resolveForToolRun({
+          agentToolRunId: existing.run_id,
+          originRunId,
+        }) ?? run?.workflow_id ?? null)
+        : null;
       return {
         ...stored,
         runId: existing.run_id,
+        workflowId,
         status: run?.status ?? stored.status ?? 'queued',
         idempotentReplay: true,
       };
@@ -363,7 +370,10 @@ export class AgentToolService {
     if (run.identity !== identity || (run.device_id ?? null) !== (deviceId ?? null)) {
       fail('AGENT_TOOL_RUN_FORBIDDEN', 'Agent Run 属于其他身份。');
     }
-    const workflowId = run.workflow_id;
+    const workflowId = run.workflow_id ?? this.services.rootWorkflowService?.resolveForToolRun({
+      agentToolRunId: runId,
+      originRunId: run.origin_run_id ?? null,
+    });
     if (!workflowId || !this.services.rootWorkflowService) {
       fail('ROOT_WORKFLOW_UNAVAILABLE', '该 Agent Tool Run 没有关联 Root Workflow。');
     }

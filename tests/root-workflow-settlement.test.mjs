@@ -103,6 +103,25 @@ test('late acceptance creates a new settlement version and same evidence is idem
   assert.equal(duplicate.version, 2);
 });
 
+test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  for (const [id, originRunId] of [['tool-root', null], ['tool-verify', 'tool-root'], ['tool-save', 'tool-verify']]) {
+    project.db.prepare(`
+      INSERT INTO agent_tool_runs
+        (id, project_id, identity, status, created_at, updated_at, origin_run_id)
+      VALUES (?, ?, 'test-user', 'queued', 1, 1, ?)
+    `).run(id, project.projectId, originRunId);
+  }
+  const rootWorkflowId = service.resolveForToolRun({ agentToolRunId: 'tool-root' });
+  assert.equal(service.resolveForToolRun({ agentToolRunId: 'tool-verify', originRunId: 'tool-root' }), rootWorkflowId);
+  assert.equal(service.resolveForToolRun({ agentToolRunId: 'tool-save', originRunId: 'tool-verify' }), rootWorkflowId);
+  const rows = project.db.prepare(
+    'SELECT id, workflow_id FROM agent_tool_runs WHERE project_id = ? ORDER BY id',
+  ).all(project.projectId);
+  assert.ok(rows.every((row) => row.workflow_id === rootWorkflowId));
+});
+
 test('failed and partial workflows can be extracted without becoming positive experience', (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });

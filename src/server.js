@@ -2228,6 +2228,30 @@ function acceptanceContextFor(root, project, context, runId) {
   return { services, run };
 }
 
+async function handleAgentToolWorkflowSettle(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const runId = String(body.runId ?? '');
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const settlement = service.settleWorkflow({
+      runId,
+      outcome: body.outcome ?? 'unverified',
+      trigger: body.trigger ?? 'host_completed',
+      requireAcceptance: body.requireAcceptance === true,
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+      metadata: body.metadata ?? {},
+    });
+    return sendJson(res, 200, { root, runId, settlement });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleAgentRunAccept(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -5303,6 +5327,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRunGet(url, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/workflow/settle') {
+    return handleAgentToolWorkflowSettle(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/agent-tools/run/accept') {
     return handleAgentRunAccept(url, req, res, context);
