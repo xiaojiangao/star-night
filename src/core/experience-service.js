@@ -1,5 +1,6 @@
 import { assembleExperienceContext } from './experience-context.js';
 import { buildFtsQuery } from './text.js';
+import { createExperienceModelAdapter } from './experience-model-adapter.js';
 
 const RETRIEVABLE_STATUSES = ['verified', 'accepted'];
 
@@ -92,6 +93,85 @@ export class ExperienceService {
   prepare({ task = '', stage = 'understand', budget = {} } = {}) {
     const matches = this.searchExperiences(task, { limit: 20 });
     return assembleExperienceContext(matches, { budget, stage });
+  }
+
+  /**
+   * Production retrieval: lexical recall is only candidate generation. A
+   * provider-backed semantic/applicability pass decides which mature
+   * experiences may enter the Agent context. If matching fails, callers must
+   * fail closed rather than inject an unfiltered lexical pool.
+   */
+  async prepareForTask({
+    task = '',
+    stage = 'understand',
+    budget = {},
+    provider,
+    model = null,
+    signal = null,
+    limit = 20,
+    resultLimit = 5,
+  } = {}) {
+    const candidates = this.searchExperiences(task, {
+      limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
+    });
+    if (!candidates.length) return this.prepare({ task, stage, budget });
+    if (!provider || typeof provider.generate !== 'function') {
+      return this.prepare({ task, stage, budget });
+    }
+    const adapter = createExperienceModelAdapter({ provider, model });
+    const ranked = await adapter.matchExperiences({
+      task,
+      candidates,
+      signal,
+    });
+    const allowed = new Map(candidates.map((item) => [item.id, item]));
+    const seen = new Set();
+    const decisions = [];
+    for (const match of ranked.matches) {
+      const id = String(match?.experienceId ?? '');
+      const experience = allowed.get(id);
+      if (!experience || seen.has(id)) continue;
+      seen.add(id);
+      const decision = String(match.decision ?? '');
+      if (!['direct', 'adaptable', 'reference', 'warning', 'rejected'].includes(decision)) continue;
+      const score = (value) => Number.isFinite(Number(value))
+        ? Math.max(0, Math.min(1, Number(value)))
+        : 0;
+      decisions.push({
+        experienceId: id,
+        decision,
+        relevance: score(match.relevance),
+        applicability: score(match.applicability),
+        risk: score(match.risk),
+        reason: String(match.reason ?? '').slice(0, 500),
+        differences: Array.isArray(match.differences) ? match.differences.slice(0, 8) : [],
+        requiredChecks: Array.isArray(match.requiredChecks) ? match.requiredChecks.slice(0, 8) : [],
+      });
+    }
+    const selected = decisions
+      .filter((item) => item.decision !== 'rejected')
+      .filter((item) => item.relevance >= 0.35)
+      .filter((item) => item.decision === 'warning' || item.applicability >= 0.4)
+      .sort((a, b) => (
+        (b.relevance * b.applicability - b.risk * 0.5)
+        - (a.relevance * a.applicability - a.risk * 0.5)
+      ))
+      .slice(0, Math.max(1, Math.min(Number(resultLimit) || 5, 10)));
+    const rows = selected.map((item) => ({
+      ...allowed.get(item.experienceId),
+      retrievalDecision: item.decision,
+      retrievalReason: item.reason,
+      retrievalDifferences: item.differences,
+      retrievalChecks: item.requiredChecks,
+    }));
+    const context = assembleExperienceContext(rows, { budget, stage });
+    return {
+      ...context,
+      matchDecisions: decisions,
+      rejectedByApplicability: decisions
+        .filter((item) => item.decision === 'rejected')
+        .map((item) => item.experienceId),
+    };
   }
 
   recordUsage({
