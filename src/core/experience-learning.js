@@ -184,12 +184,44 @@ export class ExperienceLearning {
         });
         continue;
       }
+      const evidenceStages = [...new Set(validRefs.map((item) => item.stage))];
+      const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
+        ? claim.stage.trim()
+        : null;
+      if (declaredStage
+        && declaredStage !== 'workflow'
+        && !evidenceStages.includes(declaredStage)) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'stage_evidence_mismatch',
+        });
+        continue;
+      }
+      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'workflow_claim_requires_multiple_stages',
+        });
+        continue;
+      }
+      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
+      const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+        ? { ...claim.scope, stage: resolvedStage }
+        : { value: claim.scope ?? null, stage: resolvedStage };
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
-        scope: claim.scope ?? null,
+        scope,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs,
+        evidenceRefs: validRefs.map(({ stage, ...item }) => item),
       });
     }
 
@@ -259,6 +291,7 @@ export class ExperienceLearning {
       throw new ExperienceLearningError('EXPERIENCE_PACKAGE_EPISODES_MISSING', 'Workflow Learning Package 没有 Episode。');
     }
     const episodeRows = [];
+    const episodeStageById = new Map();
     const allowedMap = new Map();
     const packageEvidence = new Set(
       (Array.isArray(workflowPackage.evidenceRefs) ? workflowPackage.evidenceRefs : [])
@@ -278,6 +311,7 @@ export class ExperienceLearning {
         throw new ExperienceLearningError('EXPERIENCE_PACKAGE_WORKFLOW_MISMATCH', 'Episode 不属于该 Root Workflow。');
       }
       episodeRows.push(row);
+      episodeStageById.set(row.id, reference.stage ?? 'unknown');
       const episodeMap = episodeEvidenceMap(this.db, this.projectId, row);
       for (const [ref, evidence] of episodeMap.entries()) {
         if (!packageEvidence.has(ref) || allowedMap.has(ref)) continue;
@@ -309,12 +343,18 @@ export class ExperienceLearning {
     const task = workflowPackage.runs?.find((run) => run.question)?.question
       ?? episodeRows.map((row) => episodeTask(row)).find(Boolean)
       ?? null;
+    const stages = episodeRefs.map((reference) => ({
+      episodeId: reference.episodeId,
+      stage: reference.stage ?? 'unknown',
+      learningEligible: reference.learningEligible !== false,
+    }));
     const episodeView = {
       id: settlement.workflow_id,
       workflowId: settlement.workflow_id,
       task,
       outcomeStatus: workflowPackage.outcome,
       learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
+      stages,
       events,
       evidenceRefs: [...packageEvidence],
     };
@@ -357,6 +397,7 @@ export class ExperienceLearning {
             sourceType: evidence.sourceType,
             sourceRef: ref,
             episodeId: evidence.episodeId,
+            stage: episodeStageById.get(evidence.episodeId) ?? 'unknown',
           };
         });
       if (!validRefs.length) {
