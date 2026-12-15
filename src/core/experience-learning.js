@@ -559,8 +559,8 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    // A model-proposed tool binding is actionable only when its exact tool name
-    // and complete redacted arguments are corroborated by packaged Episode tool_call evidence.
+    // A strategy tool choice survives only when the exact tool identity is corroborated
+    // by the referenced successful/failed Episode tool_call evidence; parameters are irrelevant.
     const strategy = groundStrategyToolChoices(
       normalizeExperienceStrategy(candidate.strategy ?? null),
       workflowToolCalls,
