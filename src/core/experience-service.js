@@ -188,6 +188,42 @@ export class ExperienceService {
     return row ? this._episodeView(row) : null;
   }
 
+  capturePendingEpisodes({ limit = 50 } = {}) {
+    const max = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const pending = this.db.prepare(`
+      SELECT r.id
+      FROM agent_runs r
+      LEFT JOIN experience_episodes e
+        ON e.project_id = r.project_id AND e.agent_run_id = r.id
+      WHERE r.project_id = ?
+        AND r.status IN ('done','partial','failed','canceled','interrupted','blocked')
+        AND e.id IS NULL
+      ORDER BY COALESCE(r.finished_at, r.created_at) ASC, r.id ASC
+      LIMIT ?
+    `).all(this.projectId, max);
+    const results = [];
+    for (const row of pending) {
+      try {
+        results.push(this.reconstructEpisode(row.id));
+      } catch (error) {
+        results.push({
+          captured: false,
+          agentRunId: row.id,
+          error: {
+            code: error?.code ?? 'EPISODE_CAPTURE_FAILED',
+            message: error?.message ?? String(error),
+          },
+        });
+      }
+    }
+    return {
+      attempted: pending.length,
+      captured: results.filter((item) => item.episode).length,
+      failed: results.filter((item) => !item.episode).length,
+      results,
+    };
+  }
+
   listEpisodes({ limit = 50 } = {}) {
     const max = Math.max(1, Math.min(Number(limit) || 50, 200));
     return this.db.prepare(`
@@ -381,6 +417,22 @@ export class ExperienceService {
       WHERE project_id = ? AND from_experience_id = ?
         AND to_experience_id = ? AND relation_type = ?
     `).get(this.projectId, fromExperienceId, toExperienceId, relationType);
+  }
+
+  listExperiences({ status = null, limit = 50 } = {}) {
+    const max = Math.max(1, Math.min(Number(limit) || 50, 200));
+    const rows = status
+      ? this.db.prepare(`
+        SELECT id FROM experiences
+        WHERE project_id = ? AND status = ?
+        ORDER BY updated_at DESC, id ASC LIMIT ?
+      `).all(this.projectId, String(status), max)
+      : this.db.prepare(`
+        SELECT id FROM experiences
+        WHERE project_id = ?
+        ORDER BY updated_at DESC, id ASC LIMIT ?
+      `).all(this.projectId, max);
+    return rows.map((row) => this.getExperience(row.id));
   }
 
   getExperience(id) {
