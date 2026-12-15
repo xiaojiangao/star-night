@@ -182,6 +182,20 @@ export class RootWorkflowService {
     this._requireWorkflow(workflowId);
     if (!OUTCOMES.has(outcome)) throw new Error(`不支持的 Workflow Outcome：${outcome}`);
 
+    // A late acceptance is a new settlement event, not a policy reset.
+    // Preserve the previous immutable package's readiness policy unless the
+    // caller explicitly supplies an overriding value.
+    const previousSettlement = this.latestSettlement(workflowId);
+    if (trigger === 'user_acceptance' && previousSettlement) {
+      metadata = {
+        ...(previousSettlement.package?.metadata ?? {}),
+        ...(metadata ?? {}),
+      };
+      requireAcceptance = Boolean(
+        requireAcceptance || previousSettlement.readiness?.requireAcceptance,
+      );
+    }
+
     const runRows = this.db.prepare(`
       SELECT id, status, outcome, question, answer, technical_verification,
              verification, created_at, finished_at
