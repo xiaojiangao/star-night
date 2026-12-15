@@ -49,6 +49,7 @@ export class AgentRuntime {
     executionControl = null,
     sessionLifecycle = null,
     observationRecorder = null,
+    experienceService = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -68,6 +69,7 @@ export class AgentRuntime {
     this.executionControl = executionControl;
     this.sessionLifecycle = sessionLifecycle;
     this.observationRecorder = observationRecorder;
+    this.experienceService = experienceService;
   }
 
   async run({
@@ -298,6 +300,7 @@ export class AgentRuntime {
           agentRunId,
         );
 
+        const episodeCapture = this._captureEpisode(agentRunId);
         try {
           this.messageBus?.publish?.('agent.run.finished', {
             projectId: this.projectId,
@@ -311,6 +314,7 @@ export class AgentRuntime {
         }
         return {
           ...loop,
+          episodeCapture,
           answer: loop.text,
           verification: work,
           outcome: work.outcome,
@@ -362,9 +366,11 @@ export class AgentRuntime {
         SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
         WHERE id = ? AND status = 'running'
       `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
+      const episodeCapture = this._captureEpisode(agentRunId);
 
       return {
         ...result,
+        episodeCapture,
         agentRunId,
         agentStatus: finalStatus,
         role: roleSpec.name,
@@ -385,6 +391,23 @@ export class AgentRuntime {
       }
       this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _captureEpisode(agentRunId) {
+    if (!this.experienceService) return null;
+    try {
+      return this.experienceService.reconstructEpisode(agentRunId);
+    } catch (error) {
+      // Episode capture is retryable and must not rewrite a settled Work outcome.
+      return {
+        captured: false,
+        retryable: true,
+        error: {
+          code: error?.code ?? 'EPISODE_CAPTURE_FAILED',
+          message: error?.message ?? String(error),
+        },
+      };
     }
   }
 
