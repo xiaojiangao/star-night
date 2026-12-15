@@ -227,6 +227,20 @@ export class AgentRuntime {
             }
           },
           experienceContext,
+          onExperienceUsage: (event) => {
+            const item = this._experienceItems(experienceContext).find((candidate) => candidate.id === event?.experienceId);
+            if (!item || !['adopted', 'executed'].includes(event?.stage)) return;
+            const detail = { ...(event.detail ?? {}) };
+            for (const key of ['strategy', 'rationale']) {
+              if (typeof detail[key] === 'string') detail[key] = redactSecrets(detail[key]);
+            }
+            this._recordExperienceStage(item, agentRunId, {
+              stage: event.stage,
+              decision: event.decision ?? null,
+              detail,
+              idempotencySuffix: event.idempotencySuffix ?? null,
+            });
+          },
         });
         this._recordExperiencePresented(
           experienceContext,
@@ -571,6 +585,7 @@ export class AgentRuntime {
     decision = null,
     outcome = null,
     detail = {},
+    idempotencySuffix = null,
   } = {}) {
     if (!this.experienceService || !item?.id || !agentRunId) return;
     try {
@@ -582,7 +597,7 @@ export class AgentRuntime {
         decision,
         outcome,
         detail,
-        idempotencyKey: `${agentRunId}:${item.id}:${stage}`,
+        idempotencyKey: `${agentRunId}:${item.id}:${stage}${idempotencySuffix ? `:${idempotencySuffix}` : ''}`,
       });
     } catch {
       // Usage telemetry must not block the work loop.
