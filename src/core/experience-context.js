@@ -104,11 +104,14 @@ function buildItem(row, label) {
     warnings: warningsFrom(row, strategy, exclusions),
     verification: verificationFrom(row, strategy, claims),
     retrievalDecision: row.retrievalDecision ?? null,
-    retrievalReason: clip(row.retrievalReason, 300),
-    retrievalDifferences: Array.isArray(row.retrievalDifferences)
-      ? row.retrievalDifferences.map((item) => clip(item, 160)) : [],
-    retrievalChecks: Array.isArray(row.retrievalChecks)
-      ? row.retrievalChecks.map((item) => clip(item, 160)) : [],
+    // Retrieval diagnostics are not all useful prompt content. Keep concise
+    // adaptation details, but do not let verbose direct-match explanations
+    // consume the entire model-context budget.
+    retrievalReason: clip(row.retrievalReason, row.retrievalDecision === 'adaptable' ? 180 : 120),
+    retrievalDifferences: row.retrievalDecision === 'adaptable' && Array.isArray(row.retrievalDifferences)
+      ? row.retrievalDifferences.slice(0, 3).map((item) => clip(item, 100)) : [],
+    retrievalChecks: row.retrievalDecision === 'adaptable' && Array.isArray(row.retrievalChecks)
+      ? row.retrievalChecks.slice(0, 3).map((item) => clip(item, 100)) : [],
     status: row.status,
     scope: row.scope,
   };
@@ -167,11 +170,45 @@ export function assembleExperienceContext(rows = [], { budget = {}, stage = 'und
     const label = `E${items.length + 1}`;
     const item = buildItem(row, label);
     const text = formatItem(item);
-    const candidateBody = body ? `${body}\n\n${text}` : text;
-    const candidateText = `${HEADER}\n${candidateBody}`;
+    let candidateBody = body ? `${body}\n\n${text}` : text;
+    let candidateText = `${HEADER}\n${candidateBody}`;
     if (candidateText.length > maxChars) {
-      rejected.push(item.id);
-      continue;
+      // Preserve a relevant verified experience by compressing prose before
+      // rejecting it solely because verbose metadata exceeds the prompt budget.
+      const compact = {
+        ...item,
+        title: clip(item.title, 90),
+        summary: clip(item.summary, 220),
+        background: clip(item.background, 300),
+        guidance: clip(item.guidance, 380),
+        warnings: clip(item.warnings, 180),
+        verification: clip(item.verification, 180),
+        retrievalReason: clip(item.retrievalReason, 80),
+        retrievalDifferences: item.retrievalDifferences.slice(0, 2).map((value) => clip(value, 70)),
+        retrievalChecks: item.retrievalChecks.slice(0, 2).map((value) => clip(value, 70)),
+      };
+      let compactText = formatItem(compact);
+      let compactBody = body ? `${body}\n\n${compactText}` : compactText;
+      candidateText = `${HEADER}\n${compactBody}`;
+      if (candidateText.length > maxChars) {
+        const available = Math.max(0, maxChars - HEADER.length - (body ? body.length + 2 : 0) - 100);
+        compact.background = clip(compact.background, Math.min(150, Math.floor(available * 0.25)));
+        compact.summary = clip(compact.summary, Math.min(100, Math.floor(available * 0.15)));
+        compact.warnings = clip(compact.warnings, Math.min(100, Math.floor(available * 0.15)));
+        compact.verification = clip(compact.verification, Math.min(100, Math.floor(available * 0.15)));
+        compact.retrievalReason = clip(compact.retrievalReason, 50);
+        compact.retrievalDifferences = compact.retrievalDifferences.slice(0, 1);
+        compact.retrievalChecks = compact.retrievalChecks.slice(0, 1);
+        compactText = formatItem(compact);
+        compactBody = body ? `${body}\n\n${compactText}` : compactText;
+        candidateText = `${HEADER}\n${compactBody}`;
+      }
+      if (candidateText.length > maxChars) {
+        rejected.push(item.id);
+        continue;
+      }
+      Object.assign(item, compact, { contextCompacted: true });
+      candidateBody = compactBody;
     }
     items.push(item);
     body = candidateBody;
