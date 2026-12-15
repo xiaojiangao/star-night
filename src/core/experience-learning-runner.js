@@ -15,7 +15,9 @@ const ACTIVE_JOBS = new Set();
 export function scheduleExperienceLearning({
   project,
   releaseProject = () => {},
-  episodeId,
+  episodeId = null,
+  settlementId = null,
+  workflowId = null,
   agentRunId,
   provider,
   model = null,
@@ -25,8 +27,8 @@ export function scheduleExperienceLearning({
   if (!project?.db || !project?.projectId || !project?.lanes) {
     throw new Error('Experience learning scheduler 需要完整的 project runtime。');
   }
-  if (!episodeId) {
-    throw new Error('Experience learning scheduler 缺少 Episode。');
+  if (!episodeId && !settlementId) {
+    throw new Error('Experience learning scheduler 缺少 Episode 或 Settlement。');
   }
   if (['mock', 'mock-tools'].includes(provider?.name)) {
     releaseProject();
@@ -34,11 +36,33 @@ export function scheduleExperienceLearning({
   }
 
   const { db, projectId, lanes } = project;
-  const episodeRow = db.prepare(
-    'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
-  ).get(episodeId, projectId);
-  const episodeSnapshot = parseSnapshot(episodeRow?.snapshot_json);
-  const workflow = episodeSnapshot.run?.workflow ?? null;
+  let episodeSnapshot = {};
+  let workflow = null;
+  let resolvedWorkflowId = workflowId;
+  let resolvedTask = task;
+  let settlementRow = null;
+  if (settlementId) {
+    settlementRow = db.prepare(
+      'SELECT workflow_id, version, learning_ready, package_json, package_hash FROM workflow_settlements WHERE id = ? AND project_id = ?',
+    ).get(settlementId, projectId);
+    if (!settlementRow) {
+      releaseProject();
+      throw new Error('找不到 Workflow Settlement，无法创建学习任务。');
+    }
+    if (settlementRow.learning_ready !== 1) {
+      releaseProject();
+      return { status: 'skipped', reason: 'workflow_not_learning_ready' };
+    }
+    const workflowPackage = parseSnapshot(settlementRow.package_json);
+    resolvedWorkflowId = settlementRow.workflow_id;
+    resolvedTask = resolvedTask || workflowPackage.runs?.find((run) => run.question)?.question || '';
+  } else {
+    const episodeRow = db.prepare(
+      'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(episodeId, projectId);
+    episodeSnapshot = parseSnapshot(episodeRow?.snapshot_json);
+    workflow = episodeSnapshot.run?.workflow ?? null;
+  }
   if (workflow?.learningEligible === false || workflow?.parentRunId) {
     releaseProject();
     return {
@@ -53,9 +77,18 @@ export function scheduleExperienceLearning({
   let { job, duplicate } = jobs.create({
     kind: 'experience.learn',
     lane: 'batch',
-    payload: { episodeId, agentRunId: agentRunId ?? null },
+    payload: settlementId
+      ? {
+        settlementId,
+        workflowId: resolvedWorkflowId,
+        settlementVersion: settlementRow.version,
+        packageHash: settlementRow.package_hash,
+      }
+      : { episodeId, agentRunId: agentRunId ?? null },
     timeoutMs: resolvedTimeoutMs,
-    idempotencyKey: 'experience.learn:' + episodeId,
+    idempotencyKey: settlementId
+      ? `experience.learn:${resolvedWorkflowId}:${settlementRow.version}:${settlementRow.package_hash}`
+      : 'experience.learn:' + episodeId,
   });
 
   if (duplicate && ['error', 'interrupted'].includes(job.status) && job.attempts < 3) {
@@ -92,28 +125,30 @@ export function scheduleExperienceLearning({
     jobs.start(job.id);
     const timeoutSignal = AbortSignal.timeout(resolvedTimeoutMs);
     try {
-      const matches = experienceService.searchExperiences(task, {
-        limit: 5,
-        includeUnverified: true,
-      }).filter((experience) => !experience.sourceEpisodeIds?.includes(episodeId));
-
-      const reconciliations = [];
-      for (const experience of matches) {
-        reconciliations.push(await learning.reconcileEpisode({
-          experienceId: experience.id,
-          episodeId,
-          signal: timeoutSignal,
-        }));
+      let learned;
+      let reconciliations = [];
+      if (settlementId) {
+        learned = await learning.learnWorkflow({ settlementId, signal: timeoutSignal });
+      } else {
+        const matches = experienceService.searchExperiences(resolvedTask, {
+          limit: 5,
+          includeUnverified: true,
+        }).filter((experience) => !experience.sourceEpisodeIds?.includes(episodeId));
+        for (const experience of matches) {
+          reconciliations.push(await learning.reconcileEpisode({
+            experienceId: experience.id,
+            episodeId,
+            signal: timeoutSignal,
+          }));
+        }
+        learned = reconciliations.some((item) => (
+          item.applied?.some((assessment) => assessment.applied)
+        )) ? null : await learning.learn({ episodeId, signal: timeoutSignal });
       }
-
-      const learned = reconciliations.some((item) => (
-        item.applied?.some((assessment) => assessment.applied)
-      ))
-        ? null
-        : await learning.learn({ episodeId, signal: timeoutSignal });
-
       const result = {
         episodeId,
+        settlementId,
+        workflowId: resolvedWorkflowId,
         agentRunId: agentRunId ?? null,
         operation: learned ? 'candidate_created' : 'experience_reconciled',
         learned,
@@ -202,13 +237,19 @@ export function resumePendingExperienceLearning({
       .slice(0, Math.max(1, Math.min(Number(limit) || 5, 20)));
 
     for (const job of pending) {
+      const settlementId = job.payload?.settlementId;
       const episodeId = job.payload?.episodeId;
-      if (!episodeId) continue;
-      const episode = scanProject.db.prepare(
-        'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
-      ).get(episodeId, scanProject.projectId);
-      if (!episode) continue;
-      const snapshot = parseSnapshot(episode.snapshot_json);
+      let episode = null;
+      let snapshot = {};
+      if (!settlementId && episodeId) {
+        episode = scanProject.db.prepare(
+          'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+        ).get(episodeId, scanProject.projectId);
+        if (!episode) continue;
+        snapshot = parseSnapshot(episode.snapshot_json);
+      } else if (!settlementId) {
+        continue;
+      }
       const run = snapshot.run ?? {};
       const project = acquireProject();
       try {
@@ -216,6 +257,8 @@ export function resumePendingExperienceLearning({
           project,
           releaseProject: () => releaseProject(project),
           episodeId,
+          settlementId,
+          workflowId: job.payload?.workflowId ?? null,
           agentRunId: job.payload?.agentRunId ?? run.id ?? null,
           provider,
           model,

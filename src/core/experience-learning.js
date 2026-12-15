@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { episodeEvidenceMap } from './experience-evidence.js';
 
 const CLAIM_TYPES = new Set([
@@ -10,6 +12,10 @@ export class ExperienceLearningError extends Error {
     this.name = 'ExperienceLearningError';
     this.code = code;
   }
+}
+
+function hash(value) {
+  return createHash('sha256').update(String(value ?? ''), 'utf8').digest('hex');
 }
 
 function parseJson(value, fallback = null) {
@@ -205,6 +211,194 @@ export class ExperienceLearning {
     return {
       experienceId: experience.id,
       status: experience.status,
+      claims: acceptedClaims,
+      rejectedClaims,
+    };
+  }
+
+
+  /**
+   * Extract a candidate from one immutable, settled Root Workflow package.
+   * The package is the model input boundary; every accepted Claim is rebound
+   * to the concrete Episode that owns its source evidence.
+   */
+  async learnWorkflow({ settlementId, signal = null } = {}) {
+    if (typeof settlementId !== 'string' || !settlementId) {
+      throw new ExperienceLearningError('EXPERIENCE_SETTLEMENT_REQUIRED', 'learnWorkflow 需要 settlementId。');
+    }
+    const settlement = this.db.prepare(`
+      SELECT * FROM workflow_settlements
+      WHERE id = ? AND project_id = ?
+    `).get(settlementId, this.projectId);
+    if (!settlement) {
+      throw new ExperienceLearningError('EXPERIENCE_SETTLEMENT_NOT_FOUND', '找不到 Workflow Settlement。');
+    }
+    if (settlement.learning_ready !== 1) {
+      throw new ExperienceLearningError('EXPERIENCE_WORKFLOW_NOT_READY', 'Workflow Settlement 尚未达到学习就绪条件。');
+    }
+    const workflowPackage = parseJson(settlement.package_json, null);
+    if (!workflowPackage || workflowPackage.packageHash !== settlement.package_hash) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_INVALID', 'Workflow Learning Package 缺失或 Hash 不匹配。');
+    }
+    const {
+      settlementId: packageSettlementId,
+      settlementVersion,
+      packageHash,
+      ...packageCore
+    } = workflowPackage;
+    if (packageSettlementId !== settlement.id
+      || settlementVersion !== settlement.version
+      || hash(JSON.stringify(packageCore)) !== packageHash) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_INVALID', 'Workflow Learning Package 完整性校验失败。');
+    }
+
+    const episodeRefs = Array.isArray(workflowPackage.episodeRefs)
+      ? workflowPackage.episodeRefs
+      : [];
+    if (!episodeRefs.length) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_EPISODES_MISSING', 'Workflow Learning Package 没有 Episode。');
+    }
+    const episodeRows = [];
+    const allowedMap = new Map();
+    const packageEvidence = new Set(
+      (Array.isArray(workflowPackage.evidenceRefs) ? workflowPackage.evidenceRefs : [])
+        .map((item) => String(item?.sourceRef ?? ''))
+        .filter(Boolean),
+    );
+    for (const reference of episodeRefs) {
+      const row = this._episodeRow(reference.episodeId);
+      if (row.snapshot_hash !== reference.snapshotHash) {
+        throw new ExperienceLearningError('EXPERIENCE_PACKAGE_EPISODE_HASH_MISMATCH', 'Package 引用的 Episode Hash 已变化。');
+      }
+      const run = this.db.prepare(`
+        SELECT workflow_id FROM agent_runs
+        WHERE id = ? AND project_id = ?
+      `).get(row.agent_run_id, this.projectId);
+      if (run?.workflow_id !== settlement.workflow_id) {
+        throw new ExperienceLearningError('EXPERIENCE_PACKAGE_WORKFLOW_MISMATCH', 'Episode 不属于该 Root Workflow。');
+      }
+      episodeRows.push(row);
+      const episodeMap = episodeEvidenceMap(this.db, this.projectId, row);
+      for (const [ref, evidence] of episodeMap.entries()) {
+        if (!packageEvidence.has(ref) || allowedMap.has(ref)) continue;
+        allowedMap.set(ref, { ...evidence, episodeId: row.id });
+      }
+    }
+    for (const ref of packageEvidence) {
+      if (!allowedMap.has(ref)) {
+        throw new ExperienceLearningError(
+          'EXPERIENCE_PACKAGE_EVIDENCE_INVALID',
+          `Package 中的证据不属于其 Episode：${ref}`,
+        );
+      }
+    }
+
+    const events = [];
+    for (const row of episodeRows) {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      const workflow = snapshot.run?.workflow ?? {};
+      for (const event of Array.isArray(snapshot.events) ? snapshot.events : []) {
+        events.push({
+          ...event,
+          episodeId: row.id,
+          stage: workflow.stage ?? 'unknown',
+        });
+      }
+    }
+    events.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
+    const task = workflowPackage.runs?.find((run) => run.question)?.question
+      ?? episodeRows.map((row) => episodeTask(row)).find(Boolean)
+      ?? null;
+    const episodeView = {
+      id: settlement.workflow_id,
+      workflowId: settlement.workflow_id,
+      task,
+      outcomeStatus: workflowPackage.outcome,
+      learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
+      events,
+      evidenceRefs: [...packageEvidence],
+    };
+
+    let candidate;
+    try {
+      candidate = await this.modelAdapter.extractCandidate({
+        episode: episodeView,
+        evidence: [...packageEvidence],
+        signal,
+      });
+    } catch (error) {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_MODEL_FAILED',
+        `工作流经验候选提炼失败：${error?.message ?? error}`,
+      );
+    }
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)
+      || typeof candidate.title !== 'string' || !candidate.title.trim()
+      || typeof candidate.summary !== 'string' || !candidate.summary.trim()
+      || !Array.isArray(candidate.claims)) {
+      throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
+    }
+
+    const acceptedClaims = [];
+    const rejectedClaims = [];
+    for (const claim of candidate.claims) {
+      if (!claim || typeof claim !== 'object' || Array.isArray(claim)
+        || !CLAIM_TYPES.has(claim.claimType)
+        || typeof claim.statement !== 'string' || !claim.statement.trim()) {
+        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'Workflow Claim 结构无效。');
+      }
+      const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
+      const validRefs = rawRefs
+        .map(refSource)
+        .filter((ref) => packageEvidence.has(ref) && allowedMap.has(ref))
+        .map((ref) => {
+          const evidence = allowedMap.get(ref);
+          return {
+            sourceType: evidence.sourceType,
+            sourceRef: evidence.sourceRef,
+            episodeId: evidence.episodeId,
+          };
+        });
+      if (!validRefs.length) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          reason: 'evidence_not_in_workflow_package',
+        });
+        continue;
+      }
+      acceptedClaims.push({
+        claimType: claim.claimType,
+        statement: claim.statement.trim(),
+        scope: claim.scope ?? null,
+        confidence: claim.confidence ?? null,
+        evidenceRefs: validRefs,
+      });
+    }
+
+    const sourceEpisodeIds = episodeRows.map((row) => row.id);
+    const experience = this.store.create({
+      originEpisodeId: sourceEpisodeIds[0],
+      title: candidate.title,
+      summary: candidate.summary,
+      problem: candidate.problem ?? null,
+      causal: candidate.causal ?? null,
+      strategy: candidate.strategy ?? null,
+      applicability: candidate.applicability ?? null,
+      exclusions: candidate.exclusions ?? null,
+      scope: candidate.scope ?? 'project',
+      status: 'candidate',
+      claims: acceptedClaims,
+      evidence: [],
+      sourceEpisodeIds,
+    });
+    return {
+      experienceId: experience.id,
+      status: experience.status,
+      settlementId,
+      workflowId: settlement.workflow_id,
+      sourceEpisodeIds,
       claims: acceptedClaims,
       rejectedClaims,
     };

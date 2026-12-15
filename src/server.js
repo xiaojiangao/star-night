@@ -2235,8 +2235,24 @@ async function handleAgentToolWorkflowSettle(url, req, res, context) {
   const project = projects.acquire(root);
   try {
     const service = agentToolServiceFor(root, project);
+    let provider = null;
+    let model = body.model ?? null;
+    try {
+      if (context.agentToolProviderFactory) {
+        provider = context.agentToolProviderFactory({ body, root });
+        model = model ?? 'mock';
+      } else {
+        const created = context.modelRouter.create(routeFor(body, context));
+        provider = created.client;
+        model = model ?? created.model;
+      }
+    } catch {
+      // Keep the learning Job durable; it can resume on a later authorized request.
+    }
     const settlement = service.settleWorkflow({
       runId,
+      provider,
+      model,
       outcome: body.outcome ?? 'unverified',
       trigger: body.trigger ?? 'host_completed',
       requireAcceptance: body.requireAcceptance === true,
@@ -2277,6 +2293,13 @@ async function handleAgentRunAccept(url, req, res, context) {
         outcome: previous.outcome,
         trigger: 'user_acceptance',
         requireAcceptance: true,
+        provider: (() => {
+          try {
+            if (context.agentToolProviderFactory) return context.agentToolProviderFactory({ body, root });
+            return context.modelRouter.create(routeFor(body, context)).client;
+          } catch { return null; }
+        })(),
+        model: body.model ?? null,
         identity: context.hostIdentity.identity,
         deviceId: context.hostIdentity.deviceId,
       });

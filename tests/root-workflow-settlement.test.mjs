@@ -6,6 +6,9 @@ import { test } from 'node:test';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
+import { createExperienceStore } from '../src/core/experience-store.js';
+import { createExperienceLearning } from '../src/core/experience-learning.js';
+import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-workflow-'));
@@ -133,6 +136,77 @@ test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
   `).run(project.projectId);
   service.resolveForToolRun({ agentToolRunId: 'tool-late-verify', originRunId: 'tool-root' });
   assert.equal(service.get(rootWorkflowId).status, 'open');
+});
+
+
+test('settled workflow package is the learning input and Claims retain per-Episode evidence ownership', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-package' });
+  addRun(project, { id: 'run-package-apply', workflowId: 'workflow-package' });
+  addRun(project, { id: 'run-package-save', workflowId: 'workflow-package' });
+  const settlement = service.settle({ workflowId: 'workflow-package', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate({ episode, evidence }) {
+        assert.equal(episode.workflowId, 'workflow-package');
+        assert.equal(episode.outcomeStatus, 'success');
+        assert.equal(evidence.length >= 2, true);
+        return {
+          title: '工作流级经验',
+          summary: '跨阶段汇总后的经验',
+          claims: [{
+            claimType: 'strategy',
+            statement: '执行阶段证据和保存阶段证据共同支持该策略',
+            evidenceRefs: ['tool_call:run-package-apply', 'tool_call:run-package-save'],
+          }],
+        };
+      },
+    },
+  });
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'candidate');
+  assert.deepEqual(result.sourceEpisodeIds, ['episode-run-package-apply', 'episode-run-package-save']);
+  const experience = store.get(result.experienceId);
+  const claim = experience.claims[0];
+  assert.deepEqual(
+    claim.evidence.map((item) => item.episodeId).sort(),
+    ['episode-run-package-apply', 'episode-run-package-save'],
+  );
+});
+
+test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-job' });
+  addRun(project, { id: 'run-job', workflowId: 'workflow-job' });
+  const settlement = service.settle({ workflowId: 'workflow-job', outcome: 'success' });
+  const scheduled = scheduleExperienceLearning({
+    project,
+    settlementId: settlement.id,
+    workflowId: 'workflow-job',
+    provider: {
+      async generate() {
+        return { text: JSON.stringify({
+          title: 'Job 生成的工作流经验',
+          summary: '由已结算学习包生成',
+          claims: [{
+            claimType: 'strategy',
+            statement: '执行时应保留工具证据',
+            evidenceRefs: ['tool_call:run-job'],
+          }],
+        }) };
+      },
+    },
+  });
+  assert.equal(scheduled.status, 'queued');
+  const result = await scheduled.completion;
+  assert.equal(result.operation, 'candidate_created');
+  assert.equal(result.learned.settlementId, settlement.id);
 });
 
 test('failed and partial workflows can be extracted without becoming positive experience', (t) => {

@@ -373,6 +373,8 @@ export class AgentToolService {
     identity = this.identity,
     deviceId = this.deviceId,
     metadata = {},
+    provider = null,
+    model = null,
   } = {}) {
     requiredString(runId, 'runId');
     const run = this._runRow(runId);
@@ -387,9 +389,30 @@ export class AgentToolService {
     if (!workflowId || !this.services.rootWorkflowService) {
       fail('ROOT_WORKFLOW_UNAVAILABLE', '该 Agent Tool Run 没有关联 Root Workflow。');
     }
-    return this.services.rootWorkflowService.settle({
+    if (!run.workflow_id) {
+      this.db.prepare(
+        'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+      ).run(workflowId, runId, this.projectId);
+    }
+    const settlement = this.services.rootWorkflowService.settle({
       workflowId, outcome, trigger, requireAcceptance, metadata,
     });
+    let learningJob = null;
+    if (settlement.learningReady && typeof this.experienceLearningScheduler === 'function') {
+      const rootRun = this.db.prepare(`
+        SELECT question FROM agent_runs
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY created_at, id LIMIT 1
+      `).get(this.projectId, workflowId);
+      learningJob = this.experienceLearningScheduler({
+        settlementId: settlement.id,
+        workflowId,
+        task: rootRun?.question ?? '',
+        provider,
+        model,
+      });
+    }
+    return { settlement, learningJob };
   }
 
   getWait({ waitId, identity = this.identity, deviceId = this.deviceId } = {}) {
