@@ -342,9 +342,19 @@ export class ExperienceLearning {
           rejected.push({ relation, reason: 'new_claim_invalid' });
           continue;
         }
+        const normalizedStatement = item.statement.trim();
+        const duplicate = currentClaims.some((claim) => (
+          claim.claimType === item.claimType
+          && String(claim.statement ?? '').trim().toLocaleLowerCase()
+            === normalizedStatement.toLocaleLowerCase()
+        ));
+        if (duplicate) {
+          rejected.push({ relation, reason: 'claim_already_exists_use_claim_id' });
+          continue;
+        }
         target = {
           claimType: item.claimType,
-          statement: item.statement.trim(),
+          statement: normalizedStatement,
           scope: item.scope ?? null,
           confidence: item.confidence ?? null,
           evidenceRefs: [],
