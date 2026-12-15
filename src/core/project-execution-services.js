@@ -11,6 +11,7 @@ import { createDocumentToolRuntime } from './document-tool-runtime.js';
 import { createEditService } from './edit-service.js';
 import { createExecutionControlService } from './execution-control-service.js';
 import { createEpisodeRecorder } from './experience-episode.js';
+import { createRootWorkflowService } from './root-workflow-service.js';
 import { createExperienceService } from './experience-service.js';
 import { createExperienceStore } from './experience-store.js';
 import { FileDiscoveryService } from './file-discovery.js';
@@ -69,6 +70,7 @@ export class ProjectExecutionServicesRegistry {
     const messageBus = createMessageBus({ db, projectId });
     const observationRecorder = createObservationRecorder({ db, projectId, root });
     const episodeRecorder = createEpisodeRecorder({ db, projectId });
+    const rootWorkflowService = createRootWorkflowService({ db, projectId });
     const experienceStore = createExperienceStore({ db, projectId });
     const experienceService = createExperienceService({
       db,
@@ -191,6 +193,7 @@ export class ProjectExecutionServicesRegistry {
       messageBus,
       observationRecorder,
       episodeRecorder,
+      rootWorkflowService,
       experienceStore,
       experienceService,
       acceptanceService,

@@ -55,6 +55,9 @@ export class AgentRuntime {
     experienceLearningScheduler = null,
     agentToolRunId = null,
     workflowParentRunId = null,
+    workflowId = null,
+    rootWorkflowService = null,
+    settlementMode = 'automatic',
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -80,6 +83,9 @@ export class AgentRuntime {
     // Capture enclosing workflow context before the AgentToolRun projection is settled.
     this.agentToolRunId = agentToolRunId;
     this.workflowParentRunId = workflowParentRunId;
+    this.workflowId = workflowId;
+    this.rootWorkflowService = rootWorkflowService;
+    this.settlementMode = settlementMode;
   }
 
   async run({
@@ -117,11 +123,19 @@ export class AgentRuntime {
 
     const agentRunId = randomUUID();
     const startedAt = Date.now();
+    const workflowId = this.workflowId ?? (this.rootWorkflowService ? randomUUID() : null);
+    if (this.rootWorkflowService && workflowId && !this.rootWorkflowService.get(workflowId)) {
+      this.rootWorkflowService.create({
+        workflowId,
+        workflowType: useTools ? 'agent_tool' : 'agent_run',
+      });
+    }
+    this.workflowId = workflowId;
     this.db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, verify_spec, budget,
-         question, model, provider, created_at)
-      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
+         question, model, provider, workflow_id, created_at)
+      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)
     `).run(
       agentRunId,
       this.projectId,
@@ -138,8 +152,14 @@ export class AgentRuntime {
       redactSecrets(question),
       model == null ? null : String(model),
       provider?.name == null ? null : String(provider.name),
+      workflowId,
       startedAt,
     );
+    if (this.rootWorkflowService && workflowId) {
+      this.rootWorkflowService.attachAgentRun(workflowId, agentRunId, {
+        root: !this.workflowParentRunId,
+      });
+    }
 
     try {
       if (useTools) {
@@ -356,11 +376,12 @@ export class AgentRuntime {
             agentRunId,
             agentToolRunId: this.agentToolRunId,
             workflowParentRunId: this.workflowParentRunId,
+            workflowId: this.workflowId,
           }) ?? null;
         } catch {
           // Episode reconstruction must not fail the completed run.
         }
-        this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question });
+        this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question, outcome: work.outcome });
         return {
           ...loop,
           answer: loop.text,
@@ -448,7 +469,10 @@ export class AgentRuntime {
       } catch {
         // Episode reconstruction must not fail the completed run.
       }
-      this._scheduleExperienceLearning({ episode: askEpisode, agentRunId, provider, model, task: question });
+      this._scheduleExperienceLearning({
+        episode: askEpisode, agentRunId, provider, model, task: question,
+        outcome: finalStatus === 'done' ? 'success' : finalStatus === 'partial' ? 'partial_success' : 'unverified',
+      });
 
       return {
         ...result,
@@ -476,8 +500,23 @@ export class AgentRuntime {
     }
   }
 
-  _scheduleExperienceLearning({ episode, agentRunId, provider, model, task }) {
-    if (!episode?.id || typeof this.experienceLearningScheduler !== 'function') return;
+  _scheduleExperienceLearning({ episode, agentRunId, provider, model, task, outcome = 'unverified' }) {
+    if (!episode?.id) return;
+    if (this.rootWorkflowService) {
+      if (this.settlementMode === 'automatic' && !this.agentToolRunId && this.workflowId) {
+        try {
+          this.rootWorkflowService.settle({
+            workflowId: this.workflowId,
+            outcome,
+            trigger: 'runtime_terminal',
+          });
+        } catch {
+          // Settlement failure is diagnostic state and must not fail delivered work.
+        }
+      }
+      return;
+    }
+    if (typeof this.experienceLearningScheduler !== 'function') return;
     try {
       this.experienceLearningScheduler({
         episodeId: episode.id,

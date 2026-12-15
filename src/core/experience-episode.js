@@ -105,6 +105,7 @@ export class EpisodeRecorder {
     agentRunId,
     agentToolRunId = null,
     workflowParentRunId = undefined,
+    workflowId = null,
   } = {}) {
     if (typeof agentRunId !== 'string' || !agentRunId) {
       throw new ExperienceEpisodeError('EPISODE_RUN_REQUIRED', 'Episode 需要 agentRunId。');
@@ -323,6 +324,7 @@ export class EpisodeRecorder {
     // whose local outcome should train the user's reusable experience base.
     const parentRunId = workflowParentRunId ?? toolRun?.origin_run_id ?? null;
     const workflow = {
+      workflowId: workflowId ?? run.workflow_id ?? null,
       parentRunId,
       stage: workflowStage,
       learningEligible: !parentRunId,

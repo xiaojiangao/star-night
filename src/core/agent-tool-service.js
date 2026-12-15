@@ -162,11 +162,16 @@ export class AgentToolService {
     } catch {
       // Audit failure must not leave an unqueryable run.
     }
+    const workflowId = this.services.rootWorkflowService?.resolveForToolRun({
+      agentToolRunId: runId,
+      originRunId,
+    }) ?? null;
     const controller = new AbortController();
     this.controllers.add(controller);
     setImmediate(() => {
       this._runBackground({
         runId,
+        workflowId,
         question,
         role,
         provider,
@@ -324,6 +329,7 @@ export class AgentToolService {
       runId: run.id,
       agentRunId: run.agent_run_id ?? null,
       originRunId: run.origin_run_id ?? null,
+      workflowId: run.workflow_id ?? null,
       proposalId: run.proposal_id ?? null,
       transactionId: run.transaction_id ?? null,
       status: run.status,
@@ -340,6 +346,30 @@ export class AgentToolService {
       createdAt: run.created_at,
       updatedAt: run.updated_at,
     };
+  }
+
+  settleWorkflow({
+    runId,
+    outcome = 'unverified',
+    trigger = 'host_completed',
+    requireAcceptance = false,
+    identity = this.identity,
+    deviceId = this.deviceId,
+    metadata = {},
+  } = {}) {
+    requiredString(runId, 'runId');
+    const run = this._runRow(runId);
+    if (!run) fail('AGENT_TOOL_RUN_NOT_FOUND', 'Agent Run 不存在。');
+    if (run.identity !== identity || (run.device_id ?? null) !== (deviceId ?? null)) {
+      fail('AGENT_TOOL_RUN_FORBIDDEN', 'Agent Run 属于其他身份。');
+    }
+    const workflowId = run.workflow_id;
+    if (!workflowId || !this.services.rootWorkflowService) {
+      fail('ROOT_WORKFLOW_UNAVAILABLE', '该 Agent Tool Run 没有关联 Root Workflow。');
+    }
+    return this.services.rootWorkflowService.settle({
+      workflowId, outcome, trigger, requireAcceptance, metadata,
+    });
   }
 
   getWait({ waitId, identity = this.identity, deviceId = this.deviceId } = {}) {
@@ -519,8 +549,15 @@ export class AgentToolService {
     if (this.services.episodeRecorder
       && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
       try {
-        const episode = this.services.episodeRecorder.recordFromRun({ agentRunId: wait.runId });
-        if (episode?.id && typeof this.experienceLearningScheduler === 'function') {
+        const workflowId = this.db.prepare(
+          'SELECT workflow_id FROM agent_tool_runs WHERE id = ? AND project_id = ?',
+        ).get(runId, this.projectId)?.workflow_id ?? null;
+        const episode = this.services.episodeRecorder.recordFromRun({
+          agentRunId: wait.runId,
+          workflowId,
+        });
+        if (!this.services.rootWorkflowService && episode?.id
+          && typeof this.experienceLearningScheduler === 'function') {
           const run = this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
             .get(wait.runId, this.projectId);
           try {
@@ -544,6 +581,7 @@ export class AgentToolService {
 
   async _runBackground({
     runId,
+    workflowId = null,
     question,
     role,
     provider,
@@ -567,6 +605,9 @@ export class AgentToolService {
           deviceId,
           agentToolRunId: runId,
           workflowParentRunId,
+          workflowId,
+          rootWorkflowService: this.services.rootWorkflowService ?? null,
+          settlementMode: 'explicit',
         })
         : new AgentRuntime({
           db: this.db,
@@ -582,6 +623,9 @@ export class AgentToolService {
           experienceLearningScheduler: this.experienceLearningScheduler,
           agentToolRunId: runId,
           workflowParentRunId,
+          workflowId,
+          rootWorkflowService: this.services.rootWorkflowService ?? null,
+          settlementMode: 'explicit',
           messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({
