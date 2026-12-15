@@ -372,6 +372,8 @@ test('evaluation-only Candidate retrieval cannot promote an unverified Candidate
     assert.deepEqual(context.experienceIds, [candidate.id]);
     assert.equal(context.items[0].retrievalDecision, 'reference');
     assert.match(context.modelText, /适用性判断：reference/);
+    assert.match(context.modelText, /参考方法（不得直接照搬）/);
+    assert.doesNotMatch(context.modelText, /建议：/);
   } finally {
     fixture.close();
   }
