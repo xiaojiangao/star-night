@@ -354,3 +354,48 @@ test('experience learning runner skips deterministic mock providers without crea
     fixture.close();
   }
 });
+
+
+test('experience learning skips child workflow Episodes without creating a job', () => {
+  const fixture = makeFixture();
+  try {
+    const childRunId = 'run-learning-child';
+    const at = Date.now();
+    fixture.project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer, created_at, finished_at)
+      VALUES (?, ?, 'query', 'done', 'unverified', '验证文档', '已验证', ?, ?)
+    `).run(childRunId, fixture.project.projectId, at, at + 1);
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_runs
+        (id, project_id, agent_run_id, identity, status, result_json,
+         created_at, updated_at, origin_run_id, transaction_id)
+      VALUES ('tool-child-projection', ?, ?, 'local-user', 'done', '{}',
+              ?, ?, 'parent-user-workflow', 'transaction-child')
+    `).run(fixture.project.projectId, childRunId, at, at + 1);
+    const childEpisode = createEpisodeRecorder({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).recordFromRun({ agentRunId: childRunId });
+    let released = false;
+    const result = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: childEpisode.id,
+      agentRunId: childRunId,
+      provider: { name: 'deepseek', async generate() { throw new Error('must not be called'); } },
+      releaseProject() { released = true; },
+    });
+    assert.equal(result.status, 'skipped');
+    assert.equal(result.reason, 'workflow_child_episode');
+    assert.equal(result.parentRunId, 'parent-user-workflow');
+    assert.equal(released, true);
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).list({ limit: 100 });
+    assert.equal(jobs.some((job) => job.kind === 'experience.learn'
+      && job.payload?.episodeId === childEpisode.id), false);
+  } finally {
+    fixture.close();
+  }
+});

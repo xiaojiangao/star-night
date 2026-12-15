@@ -74,6 +74,7 @@ function view(row) {
     snapshot,
     snapshotHash: row.snapshot_hash,
     reconstruction_status: 'reconstructed',
+    workflow: run.workflow ?? { parentRunId: null, stage: 'task', learningEligible: true },
     startedAt: row.started_at ?? null,
     finishedAt: row.finished_at ?? null,
     createdAt: row.created_at,
@@ -284,6 +285,24 @@ export class EpisodeRecorder {
 
     const events = [];
     const evidenceRefs = new Set([`agent_run:${agentRunId}`]);
+    const observedTools = new Set(toolCalls.map((call) => call.tool));
+    const workflowStage = observedTools.has('document.save')
+      ? 'save'
+      : observedTools.has('document.verify_edit')
+        ? 'verify'
+        : observedTools.has('document.apply_edit')
+          ? 'apply'
+          : observedTools.has('document.propose_edit')
+            ? 'proposal'
+            : 'task';
+    // AgentToolService stores the parent workflow on its durable run projection.
+    // Child stage runs are evidence within a larger task, not independent tasks
+    // whose local outcome should train the user's reusable experience base.
+    const workflow = {
+      parentRunId: toolRun?.origin_run_id ?? null,
+      stage: workflowStage,
+      learningEligible: !toolRun?.origin_run_id,
+    };
     if (toolRun) evidenceRefs.add(`agent_tool_run:${toolRun.id}`);
     if (run.verification || run.technical_verification) {
       evidenceRefs.add(`work_verification:${agentRunId}`);
@@ -418,6 +437,7 @@ export class EpisodeRecorder {
         budget: parseJson(run.budget, null),
         used: parseJson(run.used, null),
         traceId: run.trace_id ?? null,
+        workflow,
         verification: parseJson(run.verification, null),
         technicalVerification: parseJson(run.technical_verification, null),
         createdAt: run.created_at,

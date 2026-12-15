@@ -34,6 +34,20 @@ export function scheduleExperienceLearning({
   }
 
   const { db, projectId, lanes } = project;
+  const episodeRow = db.prepare(
+    'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+  ).get(episodeId, projectId);
+  const episodeSnapshot = parseSnapshot(episodeRow?.snapshot_json);
+  const workflow = episodeSnapshot.run?.workflow ?? null;
+  if (workflow?.learningEligible === false || workflow?.parentRunId) {
+    releaseProject();
+    return {
+      status: 'skipped',
+      reason: 'workflow_child_episode',
+      parentRunId: workflow.parentRunId ?? null,
+      stage: workflow.stage ?? 'unknown',
+    };
+  }
   const resolvedTimeoutMs = Math.max(1, Math.min(Number(timeoutMs) || 120_000, 600_000));
   const jobs = createJobService({ db, projectId });
   let { job, duplicate } = jobs.create({

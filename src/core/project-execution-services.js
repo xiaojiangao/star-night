@@ -13,6 +13,8 @@ import { createExecutionControlService } from './execution-control-service.js';
 import { createEpisodeRecorder } from './experience-episode.js';
 import { createExperienceService } from './experience-service.js';
 import { createExperienceStore } from './experience-store.js';
+import { createFileDiscoveryService } from './file-discovery-service.js';
+import { createKnowledgeService } from './knowledge-service.js';
 import { createMessageBus } from './message-bus.js';
 import { createReviewAcceptanceService } from './review-acceptance-service.js';
 import { createSessionLifecycleService } from './session-lifecycle-service.js';
@@ -98,6 +100,11 @@ export class ProjectExecutionServicesRegistry {
       identity: this.identity,
       deviceId: this.deviceId,
     });
+    // The document Agent runtime exposes the shared workspace search tools.
+    // Build their dependencies here rather than registering handlers that
+    // inevitably fail at execution time.
+    const knowledge = createKnowledgeService({ db, projectId, root, gateway });
+    const fileDiscovery = createFileDiscoveryService({ db, projectId, root });
     const sessionLifecycle = createSessionLifecycleService({
       db,
       projectId,
@@ -153,6 +160,8 @@ export class ProjectExecutionServicesRegistry {
       documentService: docs,
       editService: edit,
       reviewAcceptanceService: reviews,
+      knowledge,
+      fileDiscovery,
       approvalService: issuer.service,
       toolGateway: gateway,
       executionControl,

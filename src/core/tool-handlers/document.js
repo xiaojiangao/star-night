@@ -180,6 +180,8 @@ export function createDocumentHandlers({
         identity: context.identity,
         deviceId: context.deviceId,
         idempotencyKey: args.idempotencyKey ?? null,
+        runId: context?.runId ?? null,
+        traceId: context?.traceId ?? null,
         onIntentCommitted: toolHooks?.onIntentCommitted ?? null,
         hooks: toolHooks?.save ?? null,
       });
