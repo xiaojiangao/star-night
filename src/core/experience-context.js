@@ -27,7 +27,7 @@ function guidanceFromStrategy(strategy) {
     for (const step of strategy.steps) {
       if (typeof step === 'string') parts.push(clip(step));
       else if (step && typeof step === 'object') {
-        parts.push(clip(step.description ?? step.action ?? JSON.stringify(step)));
+        parts.push(clip(step.description ?? step.action ?? ''));
       }
     }
   }
