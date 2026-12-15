@@ -687,3 +687,80 @@ test('experience adoption cannot be recorded for a strategy absent from presente
   assert.equal(recorded.some((event) => event.stage === 'adopted'), false);
   assert.equal(recorded.some((event) => event.stage === 'executed'), false);
 });
+
+
+test('approval checkpoint preserves validated experience execution attribution without recording execution', async () => {
+  const approvalRuntime = Object.create(runtime);
+  approvalRuntime.execute = async (name, args, options) => ({
+    type: 'tool_result',
+    callId: 'runtime-call',
+    toolCallId: options?.callId ?? null,
+    tool: name,
+    status: 'awaiting_approval',
+    summary: '等待宿主审批。',
+    approval: { kind: 'apply', proposalId: 'proposal-1' },
+    data: null,
+    error: null,
+  });
+  const usageEvents = [];
+  const p = provider([{
+    toolCalls: [
+      {
+        callId: 'wait-adopt',
+        name: 'experience.adopt',
+        arguments: {
+          experienceId: 'approval-e1',
+          strategy: '先读取提案并核对差异',
+          rationale: '先核对再申请写入。',
+        },
+      },
+      {
+        callId: 'wait-attribute',
+        name: 'experience.attribute_execution',
+        arguments: {
+          experienceId: 'approval-e1',
+          strategy: '先读取提案并核对差异',
+          toolName: 'file.stat',
+          toolArguments: { path: 'README.md' },
+        },
+      },
+      {
+        callId: 'wait-write',
+        name: 'file.stat',
+        arguments: { path: 'README.md' },
+      },
+    ],
+  }]);
+  const result = await runToolLoop({
+    question: '按经验核对文档后申请写入。',
+    provider: p,
+    toolRuntime: approvalRuntime,
+    runId: 'run-experience-approval-checkpoint',
+    maxSteps: 3,
+    maxToolCalls: 2,
+    experienceContext: {
+      items: [{
+        id: 'approval-e1',
+        version: 3,
+        title: '先核对再修改',
+        guidance: '先读取提案并核对差异，然后再申请写入。',
+      }],
+      experienceIds: ['approval-e1'],
+      modelText: '[经验 E1] 先核对再修改\\n建议：先读取提案并核对差异，然后再申请写入。',
+    },
+    onExperienceUsage: (event) => usageEvents.push(event),
+  });
+  assert.equal(result.status, 'waiting_approval');
+  assert.equal(usageEvents.some((event) => event.stage === 'adopted'), true);
+  assert.equal(usageEvents.some((event) => event.stage === 'executed'), false);
+  assert.deepEqual(result.checkpoint.experienceExecutionAttributions, [{
+    experienceId: 'approval-e1',
+    strategy: '先读取提案并核对差异',
+    declarationCallId: 'wait-attribute',
+    version: 3,
+  }]);
+  assert.deepEqual(result.checkpoint.experienceUsageItems, [{
+    experienceId: 'approval-e1',
+    version: 3,
+  }]);
+});
