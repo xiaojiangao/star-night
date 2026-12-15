@@ -12,8 +12,10 @@ function settledRun(db, projectId, { id = randomUUID(), status = 'done' } = {}) 
   db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, outcome, verify_spec, budget,
-       used, trace_id, verification, technical_verification, created_at, finished_at)
-    VALUES (?, ?, 'query', ?, 'success', '{}', '{}', '{}', ?, '{}', '{}', ?, ?)
+       used, trace_id, verification, technical_verification, question, answer,
+       model, provider, created_at, finished_at)
+    VALUES (?, ?, 'query', ?, 'success', '{}', '{}', '{}', ?, '{}', '{}',
+            'test question', 'test answer', 'test-model', 'test-provider', ?, ?)
   `).run(id, projectId, status, `trace-${id}`, Date.now() - 1000, Date.now());
   return id;
 }
@@ -54,6 +56,9 @@ test('Episode reconstruction is project-scoped, immutable and idempotent', () =>
     assert.equal(second.duplicate, true);
     assert.equal(first.episode.id, second.episode.id);
     assert.equal(first.episode.snapshotHash, second.episode.snapshotHash);
+    assert.equal(first.episode.snapshot.run.question, 'test question');
+    assert.equal(first.episode.snapshot.run.answer, 'test answer');
+    assert.equal(first.episode.snapshot.run.model, 'test-model');
     assert.throws(() => project.db.prepare(
       'UPDATE experience_episodes SET snapshot_json = ? WHERE id = ?',
     ).run('{}', first.episode.id), /immutable/);
