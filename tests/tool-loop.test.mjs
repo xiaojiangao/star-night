@@ -577,6 +577,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
     toolRuntime: runtime,
     experienceService,
   });
+  let seenUsageToolResults = [];
   const p = provider([
     {
       toolCalls: [
@@ -607,13 +608,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
       ],
     },
     ({ messages }) => {
-      const results = lastToolResults(messages);
-      assert.equal(results.length, 3);
-      assert.equal(results[0].data.accepted, true);
-      assert.equal(results[1].data.accepted, true);
-      assert.equal(results[2].tool, 'file.read');
-      assert.equal(results[2].status, 'succeeded');
-      assert.match(JSON.stringify(results[2].data), /LegacyClient/);
+      seenUsageToolResults = lastToolResults(messages);
       return { text: '已读取 README 并根据当前内容分析。' };
     },
   ]);
@@ -625,7 +620,13 @@ test('experience usage records adopted strategy and only the exactly attributed 
     toolBudget: { maxSteps: 3, maxToolCalls: 4 },
   });
 
-  assert.equal(result.agentStatus, 'done');
+  assert.equal(result.agentStatus, 'done', JSON.stringify(result));
+  assert.equal(seenUsageToolResults.length, 3, JSON.stringify(seenUsageToolResults));
+  assert.equal(seenUsageToolResults[0].data.accepted, true, JSON.stringify(seenUsageToolResults[0]));
+  assert.equal(seenUsageToolResults[1].data.accepted, true, JSON.stringify(seenUsageToolResults[1]));
+  assert.equal(seenUsageToolResults[2].tool, 'file.read');
+  assert.equal(seenUsageToolResults[2].status, 'succeeded');
+  assert.match(JSON.stringify(seenUsageToolResults[2].data), /LegacyClient/);
   assert.equal(result.used.toolCalls, 1);
   assert.equal(result.toolResults.length, 1);
   assert.deepEqual(recorded.map((event) => event.stage), [
