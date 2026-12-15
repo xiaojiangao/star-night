@@ -103,6 +103,7 @@ test('experience context exposes selected tools without capability parameters', 
     assert.deepEqual(item.strategyTools, ['file.read', 'file.stat']);
     assert.equal(JSON.stringify(item).includes('toolArguments'), false);
     assert.match(ctx.modelText, /经验中的工具选择：file.read/);
+    assert.ok(ctx.modelText.includes(`经验 ID：${verified.id}`));
   } finally {
     fixture.close();
   }
