@@ -319,7 +319,19 @@ export class ExperienceService {
       const existing = this.db.prepare(`
         SELECT * FROM experience_usages WHERE project_id = ? AND idempotency_key = ?
       `).get(this.projectId, String(idempotencyKey));
-      if (existing) return this._usageView(existing);
+      if (existing) {
+        const sameRequest = existing.experience_id === experienceId
+          && existing.experience_version_id === versionRow.id
+          && existing.agent_run_id === agentRunId
+          && existing.stage === stage
+          && existing.decision === (decision == null ? null : String(decision).slice(0, 100))
+          && existing.outcome === (outcome == null ? null : String(outcome).slice(0, 100))
+          && existing.detail_json === boundedJson(detail, '经验使用详情', 16 * 1024);
+        if (!sameRequest) {
+          throw new ExperienceError('IDEMPOTENCY_CONFLICT', '经验使用幂等键已用于不同请求。');
+        }
+        return this._usageView(existing);
+      }
     }
     const id = this.idFactory();
     this.db.prepare(`
