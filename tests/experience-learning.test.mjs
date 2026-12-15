@@ -574,7 +574,7 @@ test('Experience strips Capability-owned parameters even when the extractor retu
         ...VALID_CANDIDATE,
         strategy: { steps: [
           { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' }, metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
-          { action: 'read', tool: 'file.read', toolArguments: { path: 'private/other.md' }, evidenceRefs: ['tool_call:call-1'] },
+          { action: 'read', tool: 'file.stat', toolArguments: { path: 'private/other.md' }, evidenceRefs: ['tool_call:call-1'] },
         ] },
       }),
     });
@@ -582,6 +582,7 @@ test('Experience strips Capability-owned parameters even when the extractor retu
     const experience = fixture.store.get(result.experienceId);
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'tool'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
     assert.equal(experience.strategy.steps[0].tool, 'file.read');
   } finally {
