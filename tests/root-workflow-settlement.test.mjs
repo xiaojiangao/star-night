@@ -23,7 +23,7 @@ function fixture(t) {
   return project;
 }
 
-function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task' }) {
+function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task', toolCalls = [] }) {
   project.db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, workflow_id, outcome, question,
@@ -36,6 +36,7 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
       workflow: { workflowId, parentRunId: null, stage, learningEligible: true } },
     events: [{ seq: 1, type: 'tool_call', evidenceRefs: [`tool_call:${id}`] }],
     evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`],
+    toolCalls,
   };
   project.db.prepare(`
     INSERT INTO experience_episodes
@@ -167,8 +168,14 @@ test('settled workflow package is the learning input and Claims retain per-Episo
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
   service.create({ workflowId: 'workflow-package' });
-  addRun(project, { id: 'run-package-apply', workflowId: 'workflow-package', stage: 'apply' });
-  addRun(project, { id: 'run-package-save', workflowId: 'workflow-package', stage: 'save' });
+  addRun(project, { id: 'run-package-apply', workflowId: 'workflow-package', stage: 'apply', toolCalls: [{
+    id: 'run-package-apply', tool: 'document.apply_edit', status: 'succeeded',
+    argsRedacted: { proposalId: 'proposal-apply' },
+  }] });
+  addRun(project, { id: 'run-package-save', workflowId: 'workflow-package', stage: 'save', toolCalls: [{
+    id: 'run-package-save', tool: 'document.save', status: 'succeeded',
+    argsRedacted: { documentId: 'document-1' },
+  }] });
   const settlement = service.settle({ workflowId: 'workflow-package', outcome: 'success' });
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
   const learning = createExperienceLearning({
@@ -180,6 +187,10 @@ test('settled workflow package is the learning input and Claims retain per-Episo
         assert.equal(episode.workflowId, 'workflow-package');
         assert.equal(episode.outcomeStatus, 'success');
         assert.equal(evidence.length >= 2, true);
+        assert.deepEqual(episode.toolCalls, [
+          { id: 'run-package-apply', tool: 'document.apply_edit', status: 'succeeded', argsRedacted: { proposalId: 'proposal-apply' }, episodeId: 'episode-run-package-apply' },
+          { id: 'run-package-save', tool: 'document.save', status: 'succeeded', argsRedacted: { documentId: 'document-1' }, episodeId: 'episode-run-package-save' },
+        ]);
         return {
           title: '工作流级经验',
           summary: '跨阶段汇总后的经验',
