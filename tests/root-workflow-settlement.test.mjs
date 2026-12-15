@@ -23,7 +23,7 @@ function fixture(t) {
   return project;
 }
 
-function addRun(project, { id, workflowId, status = 'done', outcome = 'success' }) {
+function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task' }) {
   project.db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, workflow_id, outcome, question,
@@ -33,7 +33,7 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success' 
   const snapshot = {
     schemaVersion: 1,
     run: { id, status, outcome, question: 'test request', answer: 'test result',
-      workflow: { workflowId, parentRunId: null, stage: 'task', learningEligible: true } },
+      workflow: { workflowId, parentRunId: null, stage, learningEligible: true } },
     events: [{ seq: 1, type: 'tool_call', evidenceRefs: [`tool_call:${id}`] }],
     evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`],
   };
@@ -101,7 +101,10 @@ test('late acceptance creates a new settlement version and same evidence is idem
   addRun(project, { id: 'run-accepted', workflowId: 'workflow-3' });
 
   const first = service.settle({
-    workflowId: 'workflow-3', outcome: 'success', requireAcceptance: true,
+    workflowId: 'workflow-3',
+    outcome: 'success',
+    requireAcceptance: true,
+    metadata: { requiredEvidence: ['tool_call'], policyVersion: 'document-edit-v1' },
   });
   assert.equal(first.learningReady, false);
 
@@ -112,10 +115,13 @@ test('late acceptance creates a new settlement version and same evidence is idem
   `).run(project.projectId);
   const second = service.settle({
     workflowId: 'workflow-3', outcome: 'success', requireAcceptance: true,
-    trigger: 'user_accepted',
+    trigger: 'user_acceptance',
   });
   assert.equal(second.version, 2);
   assert.equal(second.learningReady, true);
+  assert.deepEqual(second.package.metadata.requiredEvidence, ['tool_call']);
+  assert.equal(second.package.metadata.policyVersion, 'document-edit-v1');
+  assert.deepEqual(second.readiness.requiredEvidence, ['tool_call']);
   const duplicate = service.settle({
     workflowId: 'workflow-3', outcome: 'success', requireAcceptance: true,
     trigger: 'user_accepted',
@@ -195,6 +201,48 @@ test('settled workflow package is the learning input and Claims retain per-Episo
     claim.evidence.map((item) => item.episodeId).sort(),
     ['episode-run-package-apply', 'episode-run-package-save'],
   );
+});
+
+test('workflow Claims cannot attribute Save evidence to the Apply stage', async (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-stage-boundary' });
+  addRun(project, { id: 'run-stage-apply', workflowId: 'workflow-stage-boundary', stage: 'apply' });
+  addRun(project, { id: 'run-stage-save', workflowId: 'workflow-stage-boundary', stage: 'save' });
+  const settlement = service.settle({ workflowId: 'workflow-stage-boundary', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '阶段边界经验',
+          summary: '分别识别 Apply 与 Save 阶段职责',
+          claims: [
+            {
+              claimType: 'risk',
+              statement: 'Apply 阶段违反了不得保存的约束',
+              stage: 'apply',
+              evidenceRefs: ['tool_call:run-stage-save'],
+            },
+            {
+              claimType: 'fact',
+              statement: 'Save 阶段存在对应工具执行证据',
+              stage: 'save',
+              evidenceRefs: ['tool_call:run-stage-save'],
+            },
+          ],
+        };
+      },
+    },
+  });
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.claims.length, 1);
+  assert.equal(result.claims[0].scope.stage, 'save');
+  assert.equal(result.rejectedClaims.length, 1);
+  assert.equal(result.rejectedClaims[0].reason, 'stage_evidence_mismatch');
 });
 
 test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {
