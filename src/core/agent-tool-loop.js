@@ -517,6 +517,10 @@ export async function runToolLoop({
             pendingCallIndex: index,
             remainingCalls,
             experienceExecutionAttributions: persistedExperienceExecutionAttributions,
+            experienceUsageItems: [...experienceItemById.values()].map((item) => ({
+              experienceId: item.id,
+              version: item.version ?? null,
+            })),
             counters: {
               steps,
               toolCalls: toolCallCount,
