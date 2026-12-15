@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { withTransaction } from './outbox.js';
 import { redactSecrets } from './secrets.js';
+import { buildFtsQuery, ftsTokens } from './text.js';
 
 const CLAIM_TYPES = new Set([
   'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer',
@@ -270,6 +271,7 @@ export class ExperienceService {
         VALUES (?, ?, ?, 1, NULL, 'proposed', ?, ?, 'initial proposal', ?)
       `).run(versionId, this.projectId, id, contentJson, contentHash, now);
       this._insertClaims({ versionId, episode, claims, now });
+      this._indexVersion({ versionId, experienceId: id, title: normalizedTitle, summary: summaryText, content, claims });
     });
     return this.getExperience(id);
   }
@@ -316,6 +318,7 @@ export class ExperienceService {
         contentJson, hash(contentJson), String(changeNote).slice(0, 1000), now,
       );
       this._insertClaims({ versionId, episode, claims, now });
+      this._indexVersion({ versionId, experienceId, title: current.title, summary: current.summary, content, claims });
       const result = this.db.prepare(`
         UPDATE experiences
         SET current_version = ?, status = 'revised', updated_at = ?
@@ -404,6 +407,14 @@ export class ExperienceService {
         String(reason).slice(0, 1000), now,
       );
       this._insertClaims({ versionId, episode, claims, now });
+      this._indexVersion({
+        versionId,
+        experienceId,
+        title: current.title,
+        summary: current.summary,
+        content: parseJson(currentVersion.content_json, {}),
+        claims,
+      });
       const updated = this.db.prepare(`
         UPDATE experiences
         SET current_version = ?, status = ?, updated_at = ?
@@ -519,6 +530,52 @@ export class ExperienceService {
       WHERE project_id = ? AND from_experience_id = ?
         AND to_experience_id = ? AND relation_type = ?
     `).get(this.projectId, fromExperienceId, toExperienceId, relationType);
+  }
+
+  searchExperiences(query, { limit = 5, includeProposed = false } = {}) {
+    const ftsQuery = buildFtsQuery(query);
+    if (!ftsQuery) return [];
+    const max = Math.max(1, Math.min(Number(limit) || 5, 20));
+    const statuses = includeProposed
+      ? ['proposed', 'supported', 'mature', 'contested', 'revised']
+      : ['supported', 'mature', 'contested'];
+    const placeholders = statuses.map(() => '?').join(', ');
+    const rows = this.db.prepare(`
+      SELECT e.id, bm25(experience_fts) AS rank
+      FROM experience_fts
+      JOIN experiences e
+        ON e.id = experience_fts.experience_id
+       AND e.project_id = experience_fts.project_id
+      JOIN experience_versions v
+        ON v.id = experience_fts.experience_version_id
+       AND v.experience_id = e.id
+       AND v.version = e.current_version
+      WHERE experience_fts MATCH ?
+        AND experience_fts.project_id = ?
+        AND e.status IN (${placeholders})
+      ORDER BY rank ASC, e.updated_at DESC
+      LIMIT ?
+    `).all(ftsQuery, this.projectId, ...statuses, max);
+    return rows.map((row) => this.getExperience(row.id));
+  }
+
+  _indexVersion({ versionId, experienceId, title, summary, content, claims }) {
+    const source = [
+      title,
+      summary,
+      JSON.stringify(content ?? {}),
+      JSON.stringify(claims ?? []),
+    ].join('\n');
+    const tokens = ftsTokens(source);
+    this.db.prepare(
+      'DELETE FROM experience_fts WHERE experience_version_id = ? AND project_id = ?',
+    ).run(versionId, this.projectId);
+    if (!tokens) return;
+    this.db.prepare(`
+      INSERT INTO experience_fts
+        (experience_version_id, project_id, experience_id, tokens)
+      VALUES (?, ?, ?, ?)
+    `).run(versionId, this.projectId, experienceId, tokens);
   }
 
   listExperiences({ status = null, limit = 50 } = {}) {
