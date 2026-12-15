@@ -126,6 +126,12 @@ export class ExperienceService {
       WHERE project_id = ? AND agent_run_id = ?
       ORDER BY created_at ASC, id ASC
     `).all(this.projectId, agentRunId);
+    const agentToolRuns = this.db.prepare(`
+      SELECT id, status, result_json, error, created_at, updated_at
+      FROM agent_tool_runs
+      WHERE project_id = ? AND agent_run_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, agentRunId);
 
     const snapshot = {
       schemaVersion: 1,
@@ -192,6 +198,14 @@ export class ExperienceService {
         outcome: row.outcome,
         detail: parseJson(row.detail_json, {}),
         createdAt: row.created_at,
+      })),
+      agentToolRuns: agentToolRuns.map((row) => ({
+        id: row.id,
+        status: row.status,
+        resultHash: row.result_json == null ? null : hash(row.result_json),
+        error: row.error == null ? null : redactSecrets(String(row.error)),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
       })),
     };
     const snapshotJson = json(snapshot);
@@ -706,6 +720,13 @@ export class ExperienceService {
         sourceType: 'experience_usage',
         sourceRef: row.id,
         sourceHash: hash(JSON.stringify(row)),
+      });
+    }
+    for (const row of snapshot.agentToolRuns ?? []) {
+      allowed.set(`agent_tool_run:${row.id}`, {
+        sourceType: 'agent_tool_run',
+        sourceRef: row.id,
+        sourceHash: row.resultHash,
       });
     }
 
