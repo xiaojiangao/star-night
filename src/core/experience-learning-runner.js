@@ -46,7 +46,6 @@ export function scheduleExperienceLearning({
       'SELECT workflow_id, version, learning_ready, package_json, package_hash FROM workflow_settlements WHERE id = ? AND project_id = ?',
     ).get(settlementId, projectId);
     if (!settlementRow) {
-      releaseProject();
       throw new Error('找不到 Workflow Settlement，无法创建学习任务。');
     }
     if (settlementRow.learning_ready !== 1) {

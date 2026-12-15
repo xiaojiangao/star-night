@@ -9,11 +9,14 @@ import { createRootWorkflowService } from '../src/core/root-workflow-service.js'
 import { createExperienceStore } from '../src/core/experience-store.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
+import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-workflow-'));
   const project = openProject(root);
+  project.lanes = createLaneScheduler();
   t.after(() => {
+    project.lanes.close();
     closeProject(project);
     rmSync(root, { recursive: true, force: true });
   });

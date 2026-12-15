@@ -355,7 +355,7 @@ export class ExperienceLearning {
           const evidence = allowedMap.get(ref);
           return {
             sourceType: evidence.sourceType,
-            sourceRef: evidence.sourceRef,
+            sourceRef: ref,
             episodeId: evidence.episodeId,
           };
         });
