@@ -307,11 +307,7 @@ export class AgentRuntime {
           outcome: work.outcome,
           verificationStatus: work.status,
         });
-        this._recordExperienceOutcomes(experienceContext, agentRunId, {
-        outcome: result.verification?.status ?? finalStatus,
-        verificationStatus: result.verification?.status ?? null,
-      });
-      const episodeCapture = this._captureEpisode(agentRunId);
+        const episodeCapture = this._captureEpisode(agentRunId);
         try {
           this.messageBus?.publish?.('agent.run.finished', {
             projectId: this.projectId,
@@ -379,6 +375,10 @@ export class AgentRuntime {
         SET run_id = ?, status = ?, used = ?, trace_id = ?, finished_at = ?
         WHERE id = ? AND status = 'running'
       `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
+      this._recordExperienceOutcomes(experienceContext, agentRunId, {
+        outcome: result.verification?.status ?? finalStatus,
+        verificationStatus: result.verification?.status ?? null,
+      });
       const episodeCapture = this._captureEpisode(agentRunId);
 
       return {
