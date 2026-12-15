@@ -92,12 +92,15 @@ test('experience context exposes selected tools without capability parameters', 
   const fixture = makeFixture();
   try {
     const verified = createCandidate(fixture.store, {
-      strategy: { steps: [{ action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' }, description: '读取指定文件' }] },
+      strategy: { steps: [
+        { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' }, description: '读取指定文件' },
+        { tool: 'file.stat', toolArguments: { path: 'README.md' } },
+      ] },
     });
     fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
     const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
     const item = ctx.items.find((candidate) => candidate.id === verified.id);
-    assert.deepEqual(item.strategyTools, ['file.read']);
+    assert.deepEqual(item.strategyTools, ['file.read', 'file.stat']);
     assert.equal(JSON.stringify(item).includes('toolArguments'), false);
     assert.match(ctx.modelText, /经验中的工具选择：file.read/);
   } finally {
