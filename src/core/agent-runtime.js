@@ -495,6 +495,25 @@ export class AgentRuntime {
       } catch {
         // The run may already have reached a terminal state.
       }
+      let failureEpisode = null;
+      try {
+        failureEpisode = this.episodeRecorder?.recordFromRun({
+          agentRunId,
+          agentToolRunId: this.agentToolRunId,
+          workflowParentRunId: this.workflowParentRunId,
+          workflowId: this.workflowId,
+        }) ?? null;
+      } catch {
+        // Preserve failure evidence when the immutable Episode can be reconstructed.
+      }
+      this._scheduleExperienceLearning({
+        episode: failureEpisode,
+        agentRunId,
+        provider,
+        model,
+        task: question,
+        outcome: aborted ? 'blocked' : 'failed',
+      });
       this._cleanupRunSessions(agentRunId);
       throw err;
     }

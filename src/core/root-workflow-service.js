@@ -97,11 +97,10 @@ export class RootWorkflowService {
 
   attachAgentRun(workflowId, agentRunId, { root = false } = {}) {
     this._requireWorkflow(workflowId);
-    const changed = this.db.prepare(`
-      UPDATE agent_runs SET workflow_id = ?
-      WHERE id = ? AND project_id = ?
-    `).run(workflowId, agentRunId, this.projectId);
-    if (!changed.changes) throw new Error('Agent Run 不存在，无法关联 Root Workflow。');
+    const run = this.db.prepare(
+      'SELECT id FROM agent_runs WHERE id = ? AND project_id = ?',
+    ).get(agentRunId, this.projectId);
+    if (!run) throw new Error('Agent Run 不存在，无法关联 Root Workflow。');
     this.db.prepare(`
       UPDATE root_workflows SET status = 'open', final_outcome = NULL, updated_at = ?
       WHERE id = ? AND project_id = ?
@@ -117,11 +116,10 @@ export class RootWorkflowService {
 
   attachAgentToolRun(workflowId, agentToolRunId, { root = false } = {}) {
     this._requireWorkflow(workflowId);
-    const changed = this.db.prepare(`
-      UPDATE agent_tool_runs SET workflow_id = ?
-      WHERE id = ? AND project_id = ?
-    `).run(workflowId, agentToolRunId, this.projectId);
-    if (!changed.changes) throw new Error('Agent Tool Run 不存在，无法关联 Root Workflow。');
+    const run = this.db.prepare(
+      'SELECT id FROM agent_tool_runs WHERE id = ? AND project_id = ?',
+    ).get(agentToolRunId, this.projectId);
+    if (!run) throw new Error('Agent Tool Run 不存在，无法关联 Root Workflow。');
     this.db.prepare(`
       UPDATE root_workflows SET status = 'open', final_outcome = NULL, updated_at = ?
       WHERE id = ? AND project_id = ?
@@ -157,7 +155,6 @@ export class RootWorkflowService {
       workflowType,
       rootAgentToolRunId: inherited ? null : agentToolRunId,
     });
-    this.attachAgentToolRun(workflowId, agentToolRunId, { root: !inherited });
     return workflowId;
   }
 

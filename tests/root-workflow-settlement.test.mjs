@@ -114,8 +114,13 @@ test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
     `).run(id, project.projectId, originRunId);
   }
   const rootWorkflowId = service.resolveForToolRun({ agentToolRunId: 'tool-root' });
-  assert.equal(service.resolveForToolRun({ agentToolRunId: 'tool-verify', originRunId: 'tool-root' }), rootWorkflowId);
-  assert.equal(service.resolveForToolRun({ agentToolRunId: 'tool-save', originRunId: 'tool-verify' }), rootWorkflowId);
+  project.db.prepare('UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ?').run(rootWorkflowId, 'tool-root');
+  const verifyWorkflowId = service.resolveForToolRun({ agentToolRunId: 'tool-verify', originRunId: 'tool-root' });
+  assert.equal(verifyWorkflowId, rootWorkflowId);
+  project.db.prepare('UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ?').run(verifyWorkflowId, 'tool-verify');
+  const saveWorkflowId = service.resolveForToolRun({ agentToolRunId: 'tool-save', originRunId: 'tool-verify' });
+  assert.equal(saveWorkflowId, rootWorkflowId);
+  project.db.prepare('UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ?').run(saveWorkflowId, 'tool-save');
   const rows = project.db.prepare(
     'SELECT id, workflow_id FROM agent_tool_runs WHERE project_id = ? ORDER BY id',
   ).all(project.projectId);

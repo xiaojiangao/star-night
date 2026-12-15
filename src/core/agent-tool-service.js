@@ -119,6 +119,11 @@ export class AgentToolService {
           originRunId,
         }) ?? run?.workflow_id ?? null)
         : null;
+      if (workflowId && !run?.workflow_id) {
+        this.db.prepare(
+          'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+        ).run(workflowId, existing.run_id, this.projectId);
+      }
       return {
         ...stored,
         runId: existing.run_id,
@@ -173,6 +178,11 @@ export class AgentToolService {
       agentToolRunId: runId,
       originRunId,
     }) ?? null;
+    if (workflowId) {
+      this.db.prepare(
+        'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+      ).run(workflowId, runId, this.projectId);
+    }
     const controller = new AbortController();
     this.controllers.add(controller);
     setImmediate(() => {
