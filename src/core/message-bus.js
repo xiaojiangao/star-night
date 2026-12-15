@@ -206,10 +206,28 @@ function isThenable(value) {
     && typeof value.then === 'function';
 }
 
+function isAsyncFunction(value) {
+  if (typeof value !== 'function') return false;
+  const tag = Object.prototype.toString.call(value);
+  return tag === '[object AsyncFunction]' || tag === '[object AsyncGeneratorFunction]';
+}
+
+function asyncConsumerError(message, handlerInvoked) {
+  const error = new Error(message);
+  error.code = 'CONSUMER_ASYNC_UNSUPPORTED';
+  error.handlerInvoked = handlerInvoked;
+  return error;
+}
+
 /**
  * Wrap a subscriber so its DB-backed side effects run at most once per
- * eventId for a named consumer. The handler MUST be synchronous: returning a
- * Promise/Thenable is rejected before a consumption record is written.
+ * eventId for a named consumer.
+ *
+ * The handler MUST be synchronous. AsyncFunction handlers are rejected BEFORE
+ * invocation. A plain function that returns a Promise/Thenable is detected
+ * only after it has already been invoked; that post-call check prevents the
+ * consumption record from being written, but it CANNOT undo or prevent any
+ * side effects the handler already started. Do not use async handlers here.
  *
  * External side effects still need their own idempotency key derived from
  * event.eventId (or a compensation step); this helper does not provide
@@ -233,6 +251,12 @@ export function createIdempotentConsumer({
   return (event) => {
     const eventId = event?.eventId == null ? '' : String(event.eventId);
     if (!eventId) throw new Error('幂等消费者需要 event.eventId。');
+    if (isAsyncFunction(handler)) {
+      throw asyncConsumerError(
+        'createIdempotentConsumer 不支持 AsyncFunction；Handler 未被调用。',
+        false,
+      );
+    }
     return runInTransaction(db, () => {
       const existing = db.prepare(`
         SELECT 1 AS found FROM bus_event_consumptions
@@ -242,10 +266,10 @@ export function createIdempotentConsumer({
       if (existing) return { skipped: true, eventId };
       const result = handler(event);
       if (isThenable(result)) {
-        const error = new Error(
-          'createIdempotentConsumer 只支持同步 Handler；不能返回 Promise 或 Thenable。',
+        const error = asyncConsumerError(
+          '同步 Handler 返回了 Promise/Thenable；Handler 已被调用，调用后检查不能保证其没有产生副作用。',
+          true,
         );
-        error.code = 'CONSUMER_ASYNC_UNSUPPORTED';
         try {
           Promise.resolve(result).catch(() => {});
         } catch {

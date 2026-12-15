@@ -81,19 +81,27 @@ test('OUTBOX-04：幂等消费者只支持同步 Handler，失败不写消费记
     assert.equal(consumptions('evt-throw-1'), 0);
     assert.equal(effects('evt-throw-1'), 0);
 
-    const promiseConsumer = makeConsumer(() => Promise.resolve('late'));
+    let promiseInvoked = false;
+    const promiseConsumer = makeConsumer(() => {
+      promiseInvoked = true;
+      return Promise.resolve('late');
+    });
     assert.throws(
       () => promiseConsumer({ eventId: 'evt-promise-1' }),
-      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED',
+      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED'
+        && error.handlerInvoked === true,
     );
     assert.equal(consumptions('evt-promise-1'), 0);
+    // Post-call detection cannot prevent side effects already started by a plain function.
+    assert.equal(promiseInvoked, true);
 
     const thenableConsumer = makeConsumer(() => ({
       then(resolve) { resolve('late'); },
     }));
     assert.throws(
       () => thenableConsumer({ eventId: 'evt-thenable-1' }),
-      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED',
+      (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED'
+        && error.handlerInvoked === true,
     );
     assert.equal(consumptions('evt-thenable-1'), 0);
 
@@ -114,6 +122,54 @@ test('OUTBOX-04：幂等消费者只支持同步 Handler，失败不写消费记
     );
     assert.equal(consumptions('evt-nested-fail-1'), 0);
     assert.equal(effects('evt-nested-fail-1'), 0);
+  });
+});
+
+test('OUTBOX-05：AsyncFunction Handler 在调用前被拒绝，重试可转同步 Handler', async () => {
+  await withProject(async ({ project }) => {
+    const db = project.db;
+    const projectId = project.projectId;
+    db.exec('CREATE TABLE test_async_effects (event_key TEXT PRIMARY KEY)');
+    const consumptions = () => db.prepare(`
+      SELECT COUNT(*) AS n FROM bus_event_consumptions
+      WHERE project_id = ? AND consumer = 'async-test'
+    `).get(projectId).n;
+    let invoked = false;
+    const asyncConsumer = createIdempotentConsumer({
+      db,
+      projectId,
+      consumer: 'async-test',
+      handler: async () => {
+        invoked = true;
+      },
+    });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      assert.throws(
+        () => asyncConsumer({ eventId: 'evt-async-1' }),
+        (error) => error.code === 'CONSUMER_ASYNC_UNSUPPORTED'
+          && error.handlerInvoked === false,
+      );
+      assert.equal(invoked, false, 'AsyncFunction 不能被启动');
+      assert.equal(consumptions(), 0);
+    }
+
+    const syncConsumer = createIdempotentConsumer({
+      db,
+      projectId,
+      consumer: 'async-test',
+      handler: (event) => {
+        db.prepare(
+          'INSERT INTO test_async_effects (event_key) VALUES (?)',
+        ).run(event.eventId);
+      },
+    });
+    const processed = syncConsumer({ eventId: 'evt-async-1' });
+    assert.equal(processed.skipped, false);
+    assert.equal(consumptions(), 1);
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS n FROM test_async_effects').get().n,
+      1,
+    );
   });
 });
 
