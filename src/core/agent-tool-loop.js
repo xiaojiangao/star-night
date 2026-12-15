@@ -73,20 +73,21 @@ function canonicalToolName(name) {
 }
 
 function extractExperienceDecision(text) {
+  const source = String(text ?? '');
+  const marker = '[[experience-decision:';
+  const start = source.indexOf(marker);
+  if (start < 0) return { text: source.trim(), decision: null };
+  const payloadStart = start + marker.length;
+  const end = source.indexOf(']]', payloadStart);
+  if (end < 0) return { text: source.trim(), decision: null };
   let decision = null;
-  const cleanText = String(text ?? '').replace(
-    /\\[\\[experience-decision:(\\{[^\\n]*\\})\\]\\]/g,
-    (_match, payload) => {
-      if (decision) return '';
-      try {
-        const parsed = JSON.parse(payload);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) decision = parsed;
-      } catch {
-        // Malformed annotations are ignored and never affect tool execution.
-      }
-      return '';
-    },
-  ).trim();
+  try {
+    const parsed = JSON.parse(source.slice(payloadStart, end));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) decision = parsed;
+  } catch {
+    // Malformed annotations are ignored and never affect tool execution.
+  }
+  const cleanText = `${source.slice(0, start)}${source.slice(end + 2)}`.trim();
   return { text: cleanText, decision };
 }
 
