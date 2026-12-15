@@ -238,10 +238,10 @@ Job payload 绑定 Workflow ID、Settlement ID、version、packageHash。重试�
 
 ### 9.2 当前自动化验证
 
-最近一次 GitHub Actions（commit `5ba8ebd79633b039d99fed10e7c35488e013e3a6`）：
+最近一次代码验证 GitHub Actions（commit `c08b122dc7c7a604557d9bf3ef9b245292b8e6a8`）：
 
 - Architecture lint：PASS
-- Experience Foundation tests：152 PASS / 0 FAIL / 1 SKIP
+- Experience Foundation tests：153 PASS / 0 FAIL / 1 SKIP
 - PR #6：Draft，Base `fix/runtime-workflow-integrity`，Head `feat/root-workflow-settlement`。
 
 ### 9.3 仍需真实集成验证的边界
