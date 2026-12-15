@@ -284,13 +284,22 @@ export class ExperienceLearning {
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
+    // Verified means the current claims passed evidence checks. It does
+    // not mean the experience is mature, reproducible across conditions, or
+    // validated by independent episodes.
+    const evidenceAssessment = {
+      episodeCount: episodes.length,
+      crossConditionValidation: 'not_performed',
+      maturity: 'not_assessed',
+    };
+
     if (contradiction) {
       if (experience.status === 'candidate') {
         this.store.setStatus(experienceId, 'contested', {
           reason: 'validateCandidate: contradictory evidence',
         });
       }
-      return { status: 'contested', checks };
+      return { status: 'contested', checks, evidenceAssessment };
     }
     if (checks.every((check) => check.ok)) {
       if (experience.status === 'candidate') {
@@ -299,11 +308,12 @@ export class ExperienceLearning {
           evidenceRefs: [...allowedMap.keys()],
         });
       }
-      return { status: 'verified', checks };
+      return { status: 'verified', checks, evidenceAssessment };
     }
     return {
       status: experience.status === 'candidate' ? 'candidate' : experience.status,
       checks,
+      evidenceAssessment,
     };
   }
 }
