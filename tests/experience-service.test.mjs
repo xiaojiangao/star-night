@@ -342,3 +342,37 @@ test('production prepareForTask fails closed when semantic applicability matchin
     fixture.close();
   }
 });
+
+
+test('evaluation-only Candidate retrieval cannot promote an unverified Candidate to executable guidance', async () => {
+  const fixture = makeFixture();
+  try {
+    const candidate = createCandidate(fixture.store, {
+      title: '统一日期口径（候选）',
+      summary: '尚未验证的候选方法',
+    });
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径',
+      includeUnverified: true,
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: candidate.id,
+              decision: 'direct',
+              relevance: 0.99,
+              applicability: 0.99,
+              risk: 0,
+              reason: '模型试图直接使用未验证 Candidate',
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, [candidate.id]);
+    assert.equal(context.items[0].retrievalDecision, 'reference');
+    assert.match(context.modelText, /适用性判断：reference/);
+  } finally {
+    fixture.close();
+  }
+});
