@@ -103,9 +103,15 @@ export class ExperienceService {
       ORDER BY created_at ASC, id ASC
     `).all(this.projectId, agentRunId);
     const acceptances = this.db.prepare(`
-      SELECT id, agent_tool_run_id, decision, reviewer_identity, device_id,
-             note, evidence_refs, created_at
+      SELECT id, agent_tool_run_id, decision, note, evidence_refs, created_at
       FROM agent_run_acceptances
+      WHERE project_id = ? AND agent_run_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, agentRunId);
+    const experienceUsages = this.db.prepare(`
+      SELECT id, experience_id, experience_version_id, stage, decision,
+             outcome, detail_json, created_at
+      FROM experience_usages
       WHERE project_id = ? AND agent_run_id = ?
       ORDER BY created_at ASC, id ASC
     `).all(this.projectId, agentRunId);
@@ -160,6 +166,16 @@ export class ExperienceService {
         decision: row.decision,
         note: row.note == null ? null : redactSecrets(String(row.note)),
         evidenceRefs: parseJson(row.evidence_refs, []),
+        createdAt: row.created_at,
+      })),
+      experienceUsages: experienceUsages.map((row) => ({
+        id: row.id,
+        experienceId: row.experience_id,
+        experienceVersionId: row.experience_version_id,
+        stage: row.stage,
+        decision: row.decision,
+        outcome: row.outcome,
+        detail: parseJson(row.detail_json, {}),
         createdAt: row.created_at,
       })),
     };
@@ -666,6 +682,13 @@ export class ExperienceService {
     for (const row of snapshot.acceptances ?? []) {
       allowed.set(`acceptance:${row.id}`, {
         sourceType: 'acceptance', sourceRef: row.id, sourceHash: null,
+      });
+    }
+    for (const row of snapshot.experienceUsages ?? []) {
+      allowed.set(`experience_usage:${row.id}`, {
+        sourceType: 'experience_usage',
+        sourceRef: row.id,
+        sourceHash: hash(JSON.stringify(row)),
       });
     }
 
