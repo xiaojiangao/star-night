@@ -476,7 +476,7 @@ export async function runToolLoop({
         for (const attribution of attributions) {
           try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
             decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
-            idempotencySuffix: result.toolCallId ?? call.callId,
+            idempotencySuffix: `${result.toolCallId ?? call.callId}:${attribution.declarationCallId}`,
             detail: { strategy: attribution.strategy, tool: call.name,
               toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId,
               status: result.status, argumentsHash: toolArgsHash(call.arguments),
