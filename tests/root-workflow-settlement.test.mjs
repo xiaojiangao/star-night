@@ -125,6 +125,14 @@ test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
     'SELECT id, workflow_id FROM agent_tool_runs WHERE project_id = ? ORDER BY id',
   ).all(project.projectId);
   assert.ok(rows.every((row) => row.workflow_id === rootWorkflowId));
+  service.settle({ workflowId: rootWorkflowId, outcome: 'success' });
+  project.db.prepare(`
+    INSERT INTO agent_tool_runs
+      (id, project_id, identity, status, created_at, updated_at, origin_run_id)
+    VALUES ('tool-late-verify', ?, 'test-user', 'queued', 4, 4, 'tool-root')
+  `).run(project.projectId);
+  service.resolveForToolRun({ agentToolRunId: 'tool-late-verify', originRunId: 'tool-root' });
+  assert.equal(service.get(rootWorkflowId).status, 'open');
 });
 
 test('failed and partial workflows can be extracted without becoming positive experience', (t) => {

@@ -155,6 +155,10 @@ export class RootWorkflowService {
       workflowType,
       rootAgentToolRunId: inherited ? null : agentToolRunId,
     });
+    this.db.prepare(`
+      UPDATE root_workflows SET status = 'open', final_outcome = NULL, updated_at = ?
+      WHERE id = ? AND project_id = ?
+    `).run(this.now(), workflowId, this.projectId);
     return workflowId;
   }
 
