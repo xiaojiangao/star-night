@@ -182,6 +182,11 @@ export class AgentRuntime {
             }
           },
         });
+        this._recordExperiencePresented(
+          experienceContext,
+          loop.experienceIdsPresented,
+          agentRunId,
+        );
         const used = {
           steps: loop.steps,
           memories: 0,
@@ -304,6 +309,7 @@ export class AgentRuntime {
         );
 
         this._recordExperienceOutcomes(experienceContext, agentRunId, {
+          presentedIds: loop.experienceIdsPresented,
           outcome: work.outcome,
           verificationStatus: work.status,
         });
@@ -360,6 +366,11 @@ export class AgentRuntime {
         signal,
       });
 
+      this._recordExperiencePresented(
+        experienceContext,
+        result.experienceIds,
+        agentRunId,
+      );
       const used = {
         steps: result.stepCount ?? 0,
         memories: result.memories?.length ?? 0,
@@ -376,6 +387,7 @@ export class AgentRuntime {
         WHERE id = ? AND status = 'running'
       `).run(result.runId, finalStatus, JSON.stringify(used), result.runId, Date.now(), agentRunId);
       this._recordExperienceOutcomes(experienceContext, agentRunId, {
+        presentedIds: result.experienceIds,
         outcome: result.verification?.status ?? finalStatus,
         verificationStatus: result.verification?.status ?? null,
       });
@@ -418,28 +430,52 @@ export class AgentRuntime {
       return [];
     }
     for (const experience of matches) {
-      for (const stage of ['retrieved', 'presented']) {
-        try {
-          this.experienceService.recordUsage({
-            experienceId: experience.id,
-            version: experience.currentVersion,
-            agentRunId,
-            stage,
-            decision: stage === 'presented' ? 'included_in_model_context' : 'matched_by_fts',
-            detail: { queryHash: toolArgsHash({ question }) },
-            idempotencyKey: `${agentRunId}:${experience.id}:${stage}`,
-          });
-        } catch {
-          // Usage telemetry must not block the work loop.
-        }
+      try {
+        this.experienceService.recordUsage({
+          experienceId: experience.id,
+          version: experience.currentVersion,
+          agentRunId,
+          stage: 'retrieved',
+          decision: 'matched_by_fts',
+          detail: { queryHash: toolArgsHash({ question }) },
+          idempotencyKey: `${agentRunId}:${experience.id}:retrieved`,
+        });
+      } catch {
+        // Usage telemetry must not block the work loop.
       }
     }
     return matches;
   }
 
-  _recordExperienceOutcomes(experiences, agentRunId, { outcome, verificationStatus } = {}) {
-    if (!this.experienceService || !Array.isArray(experiences)) return;
+  _recordExperiencePresented(experiences, presentedIds, agentRunId) {
+    if (!this.experienceService || !Array.isArray(experiences) || !Array.isArray(presentedIds)) return;
+    const ids = new Set(presentedIds);
     for (const experience of experiences) {
+      if (!ids.has(experience.id)) continue;
+      try {
+        this.experienceService.recordUsage({
+          experienceId: experience.id,
+          version: experience.currentVersion,
+          agentRunId,
+          stage: 'presented',
+          decision: 'included_in_model_context',
+          idempotencyKey: `${agentRunId}:${experience.id}:presented`,
+        });
+      } catch {
+        // Usage telemetry must not block the work loop.
+      }
+    }
+  }
+
+  _recordExperienceOutcomes(experiences, agentRunId, {
+    presentedIds = [],
+    outcome,
+    verificationStatus,
+  } = {}) {
+    if (!this.experienceService || !Array.isArray(experiences)) return;
+    const ids = new Set(presentedIds);
+    for (const experience of experiences) {
+      if (!ids.has(experience.id)) continue;
       try {
         this.experienceService.recordUsage({
           experienceId: experience.id,
