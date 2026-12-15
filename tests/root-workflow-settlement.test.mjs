@@ -186,6 +186,7 @@ test('settled workflow package is the learning input and Claims retain per-Episo
           claims: [{
             claimType: 'strategy',
             statement: '执行阶段证据和保存阶段证据共同支持该策略',
+            stage: 'workflow',
             evidenceRefs: ['tool_call:run-package-apply', 'tool_call:run-package-save'],
           }],
         };
@@ -263,6 +264,7 @@ test('settlement-based learning runner creates a package-keyed Job and learns fr
           claims: [{
             claimType: 'strategy',
             statement: '执行时应保留工具证据',
+            stage: 'task',
             evidenceRefs: ['tool_call:run-job'],
           }],
         }) };
