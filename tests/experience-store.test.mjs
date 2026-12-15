@@ -401,7 +401,7 @@ test('experience versions preserve evidence provenance across source episodes', 
         SELECT id FROM experience_claims WHERE experience_version_id = ?
       )
       ORDER BY source_ref
-    `).all(exp.id, updated.version.id);
+    `).all(exp.id, updated.version.id).map((row) => ({ ...row }));
     assert.deepEqual(evidence, [
       { source_ref: 'tool_call:call-1', episode_id: 'ep-1' },
       { source_ref: 'tool_call:call-2', episode_id: 'ep-2' },
