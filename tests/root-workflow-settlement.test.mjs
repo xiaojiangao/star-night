@@ -124,7 +124,7 @@ test('late acceptance creates a new settlement version and same evidence is idem
   assert.deepEqual(second.readiness.requiredEvidence, ['tool_call']);
   const duplicate = service.settle({
     workflowId: 'workflow-3', outcome: 'success', requireAcceptance: true,
-    trigger: 'user_accepted',
+    trigger: 'user_acceptance',
   });
   assert.equal(duplicate.duplicate, true);
   assert.equal(duplicate.version, 2);
