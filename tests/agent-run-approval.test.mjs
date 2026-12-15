@@ -65,6 +65,7 @@ async function proposalWithAcceptance() {
   });
   const opened = await runtime.execute('document.open', {
     path: 'src/A.java',
+    mode: 'edit',
   }, { context });
   assert.equal(opened.status, 'succeeded');
   const proposed = await runtime.execute('document.propose_edit', {
