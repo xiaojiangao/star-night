@@ -139,6 +139,14 @@ test('Experience claims require evidence from their originating Episode and vers
       content: {},
       claims: [{ type: 'fact', content: {}, evidenceRefs: ['tool_call:not-in-episode'] }],
     }), (error) => error.code === 'EVIDENCE_OUT_OF_EPISODE');
+    assert.throws(() => service.proposeExperience({
+      episodeId: episode.id,
+      title: '敏感信息',
+      content: { token: 'sk-12345678901234567890' },
+      claims: [{
+        type: 'fact', content: {}, evidenceRefs: [`agent_run:${runId}`],
+      }],
+    }), (error) => error.code === 'SECRET_REJECTED');
 
     const revised = service.reviseExperience({
       experienceId: experience.id,
