@@ -325,6 +325,88 @@ export class ExperienceService {
     return this.getExperience(experienceId);
   }
 
+  setLifecycle({
+    experienceId,
+    expectedVersion,
+    status,
+    reason = '',
+  } = {}) {
+    const current = this._requireExperience(experienceId);
+    if (!['supported', 'mature', 'contested', 'deprecated', 'rejected'].includes(status)) {
+      throw new ExperienceError('LIFECYCLE_STATUS_INVALID', '不支持的经验生命周期状态。');
+    }
+    if (current.current_version !== expectedVersion) {
+      throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，请重新读取后再更新生命周期。');
+    }
+    const transitions = {
+      proposed: new Set(['supported', 'rejected']),
+      revised: new Set(['supported', 'rejected']),
+      supported: new Set(['mature', 'contested', 'deprecated', 'rejected']),
+      mature: new Set(['contested', 'deprecated', 'rejected']),
+      contested: new Set(['supported', 'deprecated', 'rejected']),
+      deprecated: new Set(),
+      rejected: new Set(),
+    };
+    if (!transitions[current.status]?.has(status)) {
+      throw new ExperienceError(
+        'LIFECYCLE_TRANSITION_INVALID',
+        `不允许从 ${current.status} 转换为 ${status}。`,
+      );
+    }
+    const currentVersion = this.db.prepare(`
+      SELECT * FROM experience_versions
+      WHERE project_id = ? AND experience_id = ? AND version = ?
+    `).get(this.projectId, experienceId, expectedVersion);
+    if (!currentVersion) throw new ExperienceError('VERSION_NOT_FOUND', '找不到当前经验版本。');
+    const episode = this._requireEpisode(current.origin_episode_id);
+    const claimRows = this.db.prepare(`
+      SELECT * FROM experience_claims
+      WHERE project_id = ? AND experience_version_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, currentVersion.id);
+    if (['supported', 'mature'].includes(status) && !claimRows.length) {
+      throw new ExperienceError('CLAIMS_REQUIRED', '有证据支持的经验至少需要一条 Claim。');
+    }
+    const claims = claimRows.map((row) => ({
+      type: row.claim_type,
+      content: parseJson(row.content_json),
+      evidenceRefs: this.db.prepare(`
+        SELECT source_type, source_ref FROM experience_evidence
+        WHERE project_id = ? AND claim_id = ?
+        ORDER BY created_at ASC, id ASC
+      `).all(this.projectId, row.id).map((item) => `${item.source_type}:${item.source_ref}`),
+    }));
+    const nextVersion = expectedVersion + 1;
+    const versionId = this.idFactory();
+    const now = this.now();
+    withTransaction(this.db, () => {
+      const latest = this._requireExperience(experienceId);
+      if (latest.current_version !== expectedVersion) {
+        throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，生命周期更新未提交。');
+      }
+      this.db.prepare(`
+        INSERT INTO experience_versions
+          (id, project_id, experience_id, version, parent_version_id,
+           lifecycle_status, content_json, content_hash, change_note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        versionId, this.projectId, experienceId, nextVersion, currentVersion.id,
+        status, currentVersion.content_json, currentVersion.content_hash,
+        String(reason).slice(0, 1000), now,
+      );
+      this._insertClaims({ versionId, episode, claims, now });
+      const updated = this.db.prepare(`
+        UPDATE experiences
+        SET current_version = ?, status = ?, updated_at = ?
+        WHERE id = ? AND project_id = ? AND current_version = ?
+      `).run(nextVersion, status, now, experienceId, this.projectId, expectedVersion);
+      if (updated.changes !== 1) {
+        throw new ExperienceError('VERSION_CONFLICT', '经验版本已变化，生命周期更新未提交。');
+      }
+    });
+    return this.getExperience(experienceId);
+  }
+
   recordUsage({
     experienceId,
     version = null,
