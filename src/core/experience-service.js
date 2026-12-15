@@ -167,7 +167,7 @@ export class ExperienceService {
     const selected = decisions
       .filter((item) => ['direct', 'adaptable', 'reference'].includes(item.decision))
       .filter((item) => item.relevance >= 0.35)
-      .filter((item) => item.decision === 'reference' || item.applicability >= 0.4)
+      .filter((item) => item.applicability >= 0.4)
       .sort((a, b) => (
         (b.relevance * b.applicability - b.risk * 0.5)
         - (a.relevance * a.applicability - a.risk * 0.5)
