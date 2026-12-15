@@ -1,0 +1,356 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createJobService } from '../src/core/job-service.js';
+import { createLaneScheduler } from '../src/core/lane-scheduler.js';
+import {
+  resumePendingExperienceLearning,
+  scheduleExperienceLearning,
+} from '../src/core/experience-learning-runner.js';
+
+function makeFixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-learning-runner-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
+  const project = openProject(root);
+  project.lanes = createLaneScheduler();
+  const at = Date.now();
+  project.db.prepare("INSERT INTO agent_runs (id, project_id, root_agent, status, outcome, question, answer, created_at, finished_at) VALUES ('run-learning-1', ?, 'query', 'done', 'success', '整理项目报表', '已完成', ?, ?)")
+    .run(project.projectId, at, at + 10);
+  project.db.prepare("INSERT INTO tool_calls (id, project_id, run_id, tool, status, policy, created_at, finished_at) VALUES ('call-learning-1', ?, 'run-learning-1', 'document.read', 'succeeded', 'allow', ?, ?)")
+    .run(project.projectId, at + 1, at + 2);
+  const episode = createEpisodeRecorder({
+    db: project.db,
+    projectId: project.projectId,
+  }).recordFromRun({ agentRunId: 'run-learning-1' });
+  return {
+    root,
+    project,
+    episode,
+    close() {
+      project.lanes.close();
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    },
+  };
+}
+
+test('experience learning runner persists a batch job and creates a candidate without blocking the caller', async () => {
+  const fixture = makeFixture();
+  let released = false;
+  try {
+    const scheduled = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          return {
+            text: JSON.stringify({
+              title: '先读取数据再整理项目报表',
+              summary: '先确认数据来源和范围，再组织报表内容。',
+              claims: [{
+                claimType: 'strategy',
+                statement: '整理报表前先确认数据来源和范围',
+                evidenceRefs: ['tool_call:call-learning-1'],
+              }],
+            }),
+          };
+        },
+      },
+      releaseProject() {
+        released = true;
+      },
+    });
+
+    assert.equal(scheduled.status, 'queued');
+    assert.ok(scheduled.jobId);
+    const jobBefore = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).get(scheduled.jobId);
+    assert.equal(jobBefore.kind, 'experience.learn');
+    assert.equal(jobBefore.lane, 'batch');
+
+    const result = await scheduled.completion;
+    assert.equal(result.operation, 'candidate_created');
+    assert.equal(result.learned.status, 'candidate');
+    const jobAfter = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).get(scheduled.jobId);
+    assert.equal(jobAfter.status, 'done');
+    assert.equal(jobAfter.result.learned.experienceId, result.learned.experienceId);
+    assert.equal(released, true);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience learning runner records provider failure without affecting the completed run', async () => {
+  const fixture = makeFixture();
+  let released = false;
+  try {
+    const scheduled = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          throw new Error('provider unavailable');
+        },
+      },
+      releaseProject() {
+        released = true;
+      },
+    });
+
+    await assert.rejects(scheduled.completion, /经验候选提炼失败/);
+    const job = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).get(scheduled.jobId);
+    assert.equal(job.status, 'error');
+    assert.match(job.error, /provider unavailable/);
+    const run = fixture.project.db.prepare(
+      'SELECT status FROM agent_runs WHERE id = ?',
+    ).get('run-learning-1');
+    assert.equal(run.status, 'done');
+    assert.equal(released, true);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('experience learning runner retries an interrupted provider job idempotently', async () => {
+  const fixture = makeFixture();
+  try {
+    const first = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          throw new Error('temporary provider failure');
+        },
+      },
+    });
+    await assert.rejects(first.completion, /temporary provider failure/);
+
+    const retry = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          return {
+            text: JSON.stringify({
+              title: '重试后提炼的报表经验',
+              summary: '先确认数据来源，再整理报表。',
+              claims: [{
+                claimType: 'strategy',
+                statement: '整理报表前先确认数据来源',
+                evidenceRefs: ['tool_call:call-learning-1'],
+              }],
+            }),
+          };
+        },
+      },
+    });
+    assert.equal(retry.jobId, first.jobId);
+    const result = await retry.completion;
+    assert.equal(result.operation, 'candidate_created');
+    const job = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).get(retry.jobId);
+    assert.equal(job.status, 'done');
+    assert.equal(job.attempts, 2);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('experience learning runner persists a queued job when the original provider is unavailable', async () => {
+  const fixture = makeFixture();
+  let released = false;
+  try {
+    const deferred = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-no-provider',
+      task: '整理项目报表',
+      provider: null,
+      releaseProject() { released = true; },
+    });
+    assert.equal(deferred.status, 'queued');
+    assert.equal(deferred.deferred, true);
+    assert.equal(deferred.reason, 'provider_unavailable');
+    assert.equal(released, true);
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const persisted = jobs.get(deferred.jobId);
+    assert.equal(persisted.kind, 'experience.learn');
+    assert.equal(persisted.status, 'queued');
+    assert.equal(persisted.payload.episodeId, fixture.episode.id);
+    assert.equal(persisted.payload.agentRunId, 'run-learning-no-provider');
+
+    const resumed = resumePendingExperienceLearning({
+      acquireProject: () => fixture.project,
+      releaseProject() {},
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            title: 'Provider 恢复后的候选',
+            summary: '等待中的 Episode 在 Provider 恢复后继续学习。',
+            claims: [{
+              claimType: 'strategy',
+              statement: '先确认数据来源再整理报表',
+              evidenceRefs: ['tool_call:call-learning-1'],
+            }],
+          }) };
+        },
+      },
+    });
+    assert.equal(resumed.length, 1);
+    assert.equal(resumed[0].jobId, deferred.jobId);
+    await resumed[0].completion;
+    assert.equal(jobs.get(deferred.jobId).status, 'done');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience learning runner resumes durable queued jobs when a provider becomes available', async () => {
+  const fixture = makeFixture();
+  try {
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const queued = jobs.create({
+      kind: 'experience.learn',
+      lane: 'batch',
+      payload: {
+        episodeId: fixture.episode.id,
+        agentRunId: 'run-learning-1',
+      },
+      idempotencyKey: 'experience.learn:' + fixture.episode.id,
+    }).job;
+
+    const resumed = resumePendingExperienceLearning({
+      acquireProject: () => fixture.project,
+      releaseProject: () => {},
+      provider: {
+        async generate() {
+          return {
+            text: JSON.stringify({
+              title: '恢复执行的经验候选',
+              summary: '从已持久化 Episode 恢复提炼。',
+              claims: [{
+                claimType: 'strategy',
+                statement: '先检查任务数据再整理报表',
+                evidenceRefs: ['tool_call:call-learning-1'],
+              }],
+            }),
+          };
+        },
+      },
+    });
+
+    assert.equal(resumed.length, 1);
+    assert.equal(resumed[0].jobId, queued.id);
+    const result = await resumed[0].completion;
+    assert.equal(result.operation, 'candidate_created');
+    assert.equal(jobs.get(queued.id).status, 'done');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience learning runner aborts provider work when the persisted timeout elapses', async () => {
+  const fixture = makeFixture();
+  let observedSignal = null;
+  try {
+    const scheduled = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      timeoutMs: 20,
+      provider: {
+        async generate({ signal }) {
+          observedSignal = signal;
+          return new Promise((resolve, reject) => {
+            if (signal.aborted) return reject(signal.reason);
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          });
+        },
+      },
+    });
+
+    // AbortSignal.timeout() uses an unref'ed timer in Node. Keep the test
+    // process alive until the timeout fires so the pending provider Promise
+    // cannot be cancelled by the test runner before the abort event.
+    const keepAlive = setTimeout(() => {}, 1000);
+    try {
+      await assert.rejects(scheduled.completion, (error) => (
+        error?.name === 'TimeoutError' || /timed out|timeout|超时/i.test(error?.message ?? '')
+      ));
+    } finally {
+      clearTimeout(keepAlive);
+    }
+    assert.ok(observedSignal);
+    assert.equal(observedSignal.aborted, true);
+    const job = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).get(scheduled.jobId);
+    assert.equal(job.status, 'error');
+    assert.match(job.error, /timeout|超时/i);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience learning runner skips deterministic mock providers without creating false experience', () => {
+  const fixture = makeFixture();
+  let released = false;
+  try {
+    const result = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      provider: {
+        name: 'mock',
+        async generate() {
+          throw new Error('mock must not be called for experience learning');
+        },
+      },
+      releaseProject() {
+        released = true;
+      },
+    });
+    assert.deepEqual(result, { status: 'skipped', reason: 'mock_provider' });
+    assert.equal(released, true);
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).list({ limit: 100 });
+    assert.equal(jobs.some((job) => job.kind === 'experience.learn'), false);
+  } finally {
+    fixture.close();
+  }
+});

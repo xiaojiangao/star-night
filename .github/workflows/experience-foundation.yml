@@ -5,14 +5,11 @@ on:
     branches:
       - main
       - m0a-runtime
-      - fix/experience-runtime-accuracy
-      - feat/experience-multi-episode-learning
+      - feat/experience-learning-provider
   pull_request:
     branches:
       - main
       - m0a-runtime
-      - fix/experience-runtime-accuracy
-      - feat/experience-multi-episode-learning
 
 permissions:
   contents: read
@@ -37,6 +34,9 @@ jobs:
           tests/experience-store.test.mjs
           tests/experience-episode.test.mjs
           tests/experience-learning.test.mjs
+          tests/experience-model-adapter.test.mjs
+          tests/experience-learning-runner.test.mjs
+          tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
           tests/experience-slice.test.mjs
           tests/tool-loop.test.mjs
@@ -45,6 +45,10 @@ jobs:
           tests/p0-work-verification.test.mjs
           tests/p0-acceptance.test.mjs
           tests/p0-events.test.mjs
+          tests/m4-providers.test.mjs
+          tests/agent-loop-resume.test.mjs
+          tests/agent-run-approval.test.mjs
+          tests/agent-tool-approval-learning.test.mjs
           tests/outbox.test.mjs
           tests/migrations.test.mjs
           tests/security.test.mjs

@@ -110,7 +110,7 @@ export class ExperienceLearning {
     return row;
   }
 
-  async learn({ episodeId } = {}) {
+  async learn({ episodeId, signal = null } = {}) {
     if (typeof episodeId !== 'string' || !episodeId) {
       throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'learn 需要 episodeId。');
     }
@@ -132,6 +132,7 @@ export class ExperienceLearning {
       candidate = await this.modelAdapter.extractCandidate({
         episode: episodeView,
         evidence: [...allowed],
+        signal,
       });
     } catch (error) {
       throw new ExperienceLearningError(
@@ -220,7 +221,7 @@ export class ExperienceLearning {
    * contradicts, extends, new_claim or not_relevant. New/extended claims are
    * additive; changing an existing Claim requires an explicit claimId.
    */
-  async reconcileEpisode({ experienceId, episodeId } = {}) {
+  async reconcileEpisode({ experienceId, episodeId, signal = null } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
       throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'reconcileEpisode 需要 experienceId。');
     }
@@ -283,6 +284,7 @@ export class ExperienceLearning {
             evidence: claim.evidence,
           })),
         },
+        signal,
       });
     } catch (error) {
       throw new ExperienceLearningError(

@@ -52,6 +52,7 @@ export class AgentRuntime {
     observationRecorder = null,
     episodeRecorder = null,
     experienceService = null,
+    experienceLearningScheduler = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -73,6 +74,7 @@ export class AgentRuntime {
     this.observationRecorder = observationRecorder;
     this.episodeRecorder = episodeRecorder;
     this.experienceService = experienceService;
+    this.experienceLearningScheduler = experienceLearningScheduler;
   }
 
   async run({
@@ -349,6 +351,7 @@ export class AgentRuntime {
         } catch {
           // Episode reconstruction must not fail the completed run.
         }
+        this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question });
         return {
           ...loop,
           answer: loop.text,
@@ -436,6 +439,7 @@ export class AgentRuntime {
       } catch {
         // Episode reconstruction must not fail the completed run.
       }
+      this._scheduleExperienceLearning({ episode: askEpisode, agentRunId, provider, model, task: question });
 
       return {
         ...result,
@@ -460,6 +464,21 @@ export class AgentRuntime {
       }
       this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _scheduleExperienceLearning({ episode, agentRunId, provider, model, task }) {
+    if (!episode?.id || typeof this.experienceLearningScheduler !== 'function') return;
+    try {
+      this.experienceLearningScheduler({
+        episodeId: episode.id,
+        agentRunId,
+        provider,
+        model,
+        task,
+      });
+    } catch {
+      // Learning admission must never affect the completed user task.
     }
   }
 

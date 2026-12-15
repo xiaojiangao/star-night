@@ -54,6 +54,7 @@ export class AgentToolService {
     services,
     runnerFactory = null,
     hooksFactory = null,
+    experienceLearningScheduler = null,
     now = () => Date.now(),
     idFactory = () => randomUUID(),
   }) {
@@ -72,6 +73,7 @@ export class AgentToolService {
     this.services = services;
     this.runnerFactory = runnerFactory;
     this.hooksFactory = hooksFactory;
+    this.experienceLearningScheduler = experienceLearningScheduler;
     this.now = now;
     this.idFactory = idFactory;
     this.audit = new AuditLog({ db, projectId });
@@ -186,6 +188,8 @@ export class AgentToolService {
     acceptanceId = null,
     identity = this.identity,
     deviceId = this.deviceId,
+    provider = null,
+    model = null,
   } = {}) {
     requiredString(requestId, 'requestId');
     requiredString(waitId, 'waitId');
@@ -218,6 +222,8 @@ export class AgentToolService {
         acceptanceId,
         identity,
         deviceId,
+        provider,
+        model,
       });
       this._finishOperation(requestId, 'settled', result);
       return result;
@@ -352,6 +358,8 @@ export class AgentToolService {
     acceptanceId,
     identity,
     deviceId,
+    provider,
+    model,
   }) {
     const wait = this.services.waitService.get(waitId);
     this._assertWaitAccess(wait, runId, identity, deviceId);
@@ -448,14 +456,6 @@ export class AgentToolService {
     });
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
-    if (this.services.episodeRecorder
-      && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
-      try {
-        this.services.episodeRecorder.recordFromRun({ agentRunId: wait.runId });
-      } catch {
-        // Episode reconstruction is best-effort.
-      }
-    }
     try {
       this.services.messageBus?.publish?.('tool.call.finished', {
         projectId: this.projectId,
@@ -516,6 +516,29 @@ export class AgentToolService {
       };
     }
     this._updateRun(runId, { status, result, cleanup });
+    if (this.services.episodeRecorder
+      && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
+      try {
+        const episode = this.services.episodeRecorder.recordFromRun({ agentRunId: wait.runId });
+        if (episode?.id && typeof this.experienceLearningScheduler === 'function') {
+          const run = this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
+            .get(wait.runId, this.projectId);
+          try {
+            this.experienceLearningScheduler({
+              episodeId: episode.id,
+              agentRunId: wait.runId,
+              provider,
+              model,
+              task: run?.question ?? '',
+            });
+          } catch {
+            // Learning admission must never affect the approved task result.
+          }
+        }
+      } catch {
+        // Episode reconstruction is best-effort.
+      }
+    }
     return result;
   }
 
@@ -552,6 +575,7 @@ export class AgentToolService {
           observationRecorder: this.services.observationRecorder ?? null,
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
+          experienceLearningScheduler: this.experienceLearningScheduler,
           messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({

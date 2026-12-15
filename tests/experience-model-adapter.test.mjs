@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createExperienceModelAdapter,
+  ExperienceModelAdapterError,
+} from '../src/core/experience-model-adapter.js';
+
+test('compareEpisode calls the configured provider with bounded, explicit comparison instructions', async () => {
+  let request;
+  const controller = new AbortController();
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      name: 'test-provider',
+      async generate(input) {
+        request = input;
+        return {
+          text: JSON.stringify({
+            assessments: [{
+              claimId: 'claim-1',
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          }),
+        };
+      },
+    },
+    model: 'test-model',
+    compareMaxChars: 2000,
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-2',
+      task: '完成报表导出',
+      outcomeStatus: 'success',
+      evidenceRefs: ['tool_call:call-2'],
+      events: [{ type: 'tool', result: 'saved' }],
+    },
+    signal: controller.signal,
+    experience: {
+      id: 'experience-1',
+      title: '报表导出经验',
+      summary: '先检查数据范围再导出',
+      claims: [{ id: 'claim-1', claimType: 'strategy', statement: '先检查数据范围' }],
+    },
+  });
+
+  assert.deepEqual(result.assessments[0], {
+    claimId: 'claim-1',
+    relation: 'supports',
+    evidenceRefs: ['tool_call:call-2'],
+  });
+  assert.equal(request.model, 'test-model');
+  assert.equal(request.signal, controller.signal);
+  assert.match(request.prompt.system, /supports\|contradicts\|extends\|new_claim\|not_relevant/);
+  assert.match(request.prompt.system, /不得引用旧 Episode 的证据/);
+  const payload = JSON.parse(request.prompt.user);
+  assert.equal(payload.currentEpisode.id, 'episode-2');
+  assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
+});
+
+test('compareEpisode accepts fenced JSON and rejects a missing assessments array', async () => {
+  const fenced = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        return { text: '\`\`\`json\n{"assessments":[]}\n\`\`\`' };
+      },
+    },
+  });
+  assert.deepEqual(await fenced.compareEpisode({ episode: {}, experience: {} }), { assessments: [] });
+
+  const malformed = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        return { text: '{"result":[]}' };
+      },
+    },
+  });
+  await assert.rejects(
+    () => malformed.compareEpisode({ episode: {}, experience: {} }),
+    (error) => error instanceof ExperienceModelAdapterError
+      && error.code === 'EXPERIENCE_MODEL_COMPARISON_INVALID',
+  );
+});
+
+test('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
+  const invalidJson = createExperienceModelAdapter({
+    provider: { async generate() { return { text: 'not json' }; } },
+  });
+  await assert.rejects(
+    () => invalidJson.compareEpisode({ episode: {}, experience: {} }),
+    (error) => error instanceof ExperienceModelAdapterError
+      && error.code === 'EXPERIENCE_MODEL_NO_JSON',
+  );
+
+  const providerFailure = new Error('provider timeout');
+  const failing = createExperienceModelAdapter({
+    provider: { async generate() { throw providerFailure; } },
+  });
+  await assert.rejects(
+    () => failing.compareEpisode({ episode: {}, experience: {} }),
+    (error) => error === providerFailure,
+  );
+});
+
+test('compareEpisode marks oversized context and enforces a bounded prompt payload', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return { text: '{"assessments":[]}' };
+      },
+    },
+    compareMaxChars: 220,
+  });
+  await adapter.compareEpisode({
+    episode: { id: 'episode-large', events: [{ text: 'x'.repeat(2000) }] },
+    experience: { id: 'experience-large', claims: [] },
+  });
+  assert.ok(request.prompt.user.length < 400);
+  assert.match(request.prompt.user, /"truncated":true/);
+});
