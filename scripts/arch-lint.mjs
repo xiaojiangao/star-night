@@ -73,6 +73,9 @@ const RULES = [
       'src/core/provider.js',
       'src/core/providers/anthropic.js',
       'src/core/providers/openai.js',
+      // Transparent concurrency/retry decorator: the ToolAdapter remains
+      // the only caller at the Agent boundary; this wrapper only delegates.
+      'src/core/provider-limiter.js',
     ],
     message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
   },

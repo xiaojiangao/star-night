@@ -107,6 +107,21 @@ test('ARCH-01：lint 能识别直接 SQLite 与渲染层直连内核的违规', 
   );
 
   assert.deepEqual(
+    lintSource('src/core/provider-limiter.js', "this.provider.generateToolTurn(options);\\n"),
+    [],
+    'ResilientProvider 可以透明委托 tool turn，但 Agent 边界仍只能经 ToolAdapter',
+  );
+  assert.deepEqual(
+    lintSource('src/core/untrusted-wrapper.js', "this.provider.generateToolTurn(options);\\n"),
+    [{
+      rule: 'provider-tool-turn-entry',
+      file: 'src/core/untrusted-wrapper.js',
+      message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
+    }],
+    '其他模块仍不能绕过 ToolAdapter 直接调用 tool turn',
+  );
+
+  assert.deepEqual(
     lintSource('src/core/agent-runtime.js', "import { createAgentRunApprovalService } from './agent-run-approval-service.js';\n"),
     [{
       rule: 'agent-run-approval-host-only',
