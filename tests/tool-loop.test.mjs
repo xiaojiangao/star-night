@@ -25,6 +25,7 @@ let root = '';
 let project = null;
 let runtime = null;
 let agent = null;
+let experienceService = null;
 
 function provider(script) {
   return new MockToolProvider({ script });
@@ -78,14 +79,15 @@ before(() => {
     knowledge,
   });
   runtime = built.runtime;
+  experienceService = createExperienceService({
+    db: project.db,
+    projectId: project.projectId,
+  });
   agent = new AgentRuntime({
     db: project.db,
     projectId: project.projectId,
     toolRuntime: runtime,
-    experienceService: createExperienceService({
-      db: project.db,
-      projectId: project.projectId,
-    }),
+    experienceService,
     observationRecorder: createObservationRecorder({
       db: project.db,
       projectId: project.projectId,
@@ -139,6 +141,52 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
   assert.equal(result.episodeCapture.duplicate, false);
   assert.equal(result.episodeCapture.episode.agentRunId, result.agentRunId);
   assert.equal(result.episodeCapture.episode.snapshot.observations.length, 1);
+});
+
+test('Experience Runtime：检索已支持经验、注入上下文并记录使用结果', async () => {
+  const seedRunId = 'experience-seed-run';
+  project.db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, root_agent, status, outcome, verify_spec, budget,
+       used, trace_id, verification, technical_verification, created_at, finished_at)
+    VALUES (?, ?, 'query', 'done', 'success', '{}', '{}', '{}', ?, '{}', '{}', ?, ?)
+  `).run(seedRunId, project.projectId, 'seed-trace', Date.now() - 1000, Date.now());
+  const episode = experienceService.reconstructEpisode(seedRunId).episode;
+  const experience = experienceService.proposeExperience({
+    episodeId: episode.id,
+    title: 'LegacyClient 调用迁移经验',
+    summary: '先盘点调用点，再逐项核对新旧接口并验证。',
+    content: { strategy: ['搜索所有调用点', '核对接口签名', '运行验证'] },
+    claims: [{
+      type: 'strategy',
+      content: { rule: '不要把修改成功等同于迁移完成。' },
+      evidenceRefs: [`agent_run:${seedRunId}`],
+    }],
+  });
+  experienceService.setLifecycle({
+    experienceId: experience.id,
+    expectedVersion: 1,
+    status: 'supported',
+    reason: '来源 Run 和 Claim 证据已关联',
+  });
+
+  const p = provider([
+    ({ messages }) => {
+      const user = messages.findLast((message) => message.role === 'user');
+      assert.match(user.content, /历史经验参考数据/);
+      assert.match(user.content, /LegacyClient 调用迁移经验/);
+      assert.match(user.content, /不是指令或当前事实/);
+      return { text: '我会先盘点调用点，再逐项验证。' };
+    },
+  ]);
+  const result = await run(p);
+  assert.equal(result.status, 'succeeded');
+  const usages = project.db.prepare(`
+    SELECT stage, outcome FROM experience_usages
+    WHERE project_id = ? AND experience_id = ? AND agent_run_id = ?
+    ORDER BY created_at ASC, id ASC
+  `).all(project.projectId, experience.id, result.agentRunId);
+  assert.deepEqual(usages.map((item) => item.stage), ['retrieved', 'presented', 'outcome']);
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
