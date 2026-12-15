@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { withTransaction } from './outbox.js';
-import { redactSecrets } from './secrets.js';
+import { assertNoSecret, redactSecrets } from './secrets.js';
 import { buildFtsQuery, ftsTokens } from './text.js';
 
 const CLAIM_TYPES = new Set([
@@ -30,6 +30,7 @@ function hash(value) {
 
 function boundedJson(value, label, maxBytes = 64 * 1024) {
   const serialized = json(value);
+  assertNoSecret(serialized, label);
   if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
     throw new ExperienceError('PAYLOAD_TOO_LARGE', `${label} 超过允许大小。`);
   }
@@ -141,7 +142,7 @@ export class ExperienceService {
         argsRedacted: parseJson(row.args_redacted, row.args_redacted),
         resultHash: row.result_hash,
         reconcileHash: row.reconcile_hash,
-        error: row.error,
+        error: row.error == null ? null : redactSecrets(String(row.error)),
         durationMs: row.duration_ms,
         taint: row.taint,
         createdAt: row.created_at,
@@ -268,6 +269,8 @@ export class ExperienceService {
     }
     const contentJson = boundedJson(content, '经验内容');
     const summaryText = String(summary ?? '').trim().slice(0, 2000);
+    assertNoSecret(normalizedTitle, '经验标题');
+    assertNoSecret(summaryText, '经验摘要');
     const id = this.idFactory();
     const versionId = this.idFactory();
     const now = this.now();
