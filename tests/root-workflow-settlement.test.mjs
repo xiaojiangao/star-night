@@ -188,8 +188,8 @@ test('settled workflow package is the learning input and Claims retain per-Episo
         assert.equal(episode.outcomeStatus, 'success');
         assert.equal(evidence.length >= 2, true);
         assert.deepEqual(episode.toolCalls, [
-          { id: 'run-package-apply', tool: 'document.apply_edit', status: 'succeeded', argsRedacted: { proposalId: 'proposal-apply' }, episodeId: 'episode-run-package-apply' },
-          { id: 'run-package-save', tool: 'document.save', status: 'succeeded', argsRedacted: { documentId: 'document-1' }, episodeId: 'episode-run-package-save' },
+          { id: 'run-package-apply', tool: 'document.apply_edit', status: 'succeeded', episodeId: 'episode-run-package-apply' },
+          { id: 'run-package-save', tool: 'document.save', status: 'succeeded', episodeId: 'episode-run-package-save' },
         ]);
         return {
           title: '工作流级经验',
