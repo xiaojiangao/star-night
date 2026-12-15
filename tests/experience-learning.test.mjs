@@ -478,7 +478,7 @@ test('learning rejects malformed adapter output with a typed error', async () =>
 });
 
 
-test('model extraction preserves complete redacted tool arguments within its input budget', async () => {
+test('model extraction preserves tool-choice evidence without exposing capability parameters', async () => {
   let promptSeen = null;
   const adapter = createExperienceModelAdapter({
     maxChars: 1400,
@@ -514,13 +514,14 @@ test('model extraction preserves complete redacted tool arguments within its inp
     id: 'call-1',
     tool: 'document.apply_edit',
     status: 'succeeded',
-    argsRedacted: { proposalId: 'proposal-1', idempotencyKey: 'key-1' },
   }]);
+  assert.equal(JSON.stringify(payload).includes('idempotencyKey'), false);
+  assert.equal(JSON.stringify(payload).includes('proposalId'), false);
   assert.ok(payload.episode.events.length < 30);
   assert.equal(payload.episode.eventsTruncated, true);
 });
 
-test('single-Episode extraction receives Episode-owned redacted tool-call arguments and excludes approval-pending calls', async () => {
+test('single-Episode extraction receives evidence-backed tool choices and excludes approval-pending calls', async () => {
   const fixture = makeFixture();
   try {
     fixture.seedEpisode({
@@ -545,25 +546,15 @@ test('single-Episode extraction receives Episode-owned redacted tool-call argume
     });
     await learning.learn({ episodeId: 'ep-1' });
     assert.deepEqual(receivedEpisode.toolCalls, [
-      {
-        id: 'call-1',
-        tool: 'file.read',
-        status: 'succeeded',
-        argsRedacted: { path: 'docs/a.md' },
-      },
-      {
-        id: 'call-2',
-        tool: 'file.read',
-        status: 'succeeded',
-        argsRedacted: { path: 'private/other.md' },
-      },
+      { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+      { id: 'call-2', tool: 'file.read', status: 'succeeded' },
     ]);
   } finally {
     fixture.close();
   }
 });
 
-test('structured experience tool bindings require exact Episode tool-call evidence', async () => {
+test('Experience strips Capability-owned parameters even when the extractor returns them', async () => {
   const fixture = makeFixture();
   try {
     fixture.seedEpisode({ toolCalls: [{
