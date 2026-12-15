@@ -190,7 +190,7 @@ export class AgentRuntime {
         const used = {
           steps: loop.steps,
           memories: 0,
-          experiences: experienceContext.length,
+          experiences: loop.experienceIdsPresented?.length ?? 0,
           toolCalls: loop.toolCalls,
           toolFailures: loop.toolFailures ?? 0,
         };
