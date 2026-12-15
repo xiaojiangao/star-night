@@ -255,3 +255,90 @@ test('ContextManager assembles experience context separately from evidence', () 
   assert.match(prompt.user, /\[经验 E1\]/);
   assert.match(prompt.user, /过时或不适用/);
 });
+
+
+test('production prepareForTask semantically gates lexical candidates by applicability and exclusions', async () => {
+  const fixture = makeFixture();
+  try {
+    const applicable = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行',
+      summary: '报表日期格式变化时同步检查汇总公式',
+      applicability: ['报表包含日期字段和合计行'],
+      exclusions: ['不适用于无需审批的离线批量改写'],
+    });
+    fixture.store.setStatus(applicable.id, 'verified', { reason: 'evidence complete' });
+    const excluded = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行（排除场景）',
+      summary: '处理报表日期格式变化',
+      applicability: ['报表包含日期字段'],
+      exclusions: ['不适用于无需审批的离线批量改写'],
+    });
+    fixture.store.setStatus(excluded.id, 'verified', { reason: 'evidence complete' });
+
+    let promptSeen = '';
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径并核对合计行',
+      provider: {
+        async generate({ prompt }) {
+          promptSeen = prompt.user;
+          return { text: JSON.stringify({
+            matches: [
+              {
+                experienceId: applicable.id,
+                decision: 'direct',
+                relevance: 0.98,
+                applicability: 0.95,
+                risk: 0.05,
+                reason: '目标、报表结构和验证方式一致',
+              },
+              {
+                experienceId: excluded.id,
+                decision: 'rejected',
+                relevance: 0.96,
+                applicability: 0.1,
+                risk: 0.9,
+                reason: '当前任务触发经验排除条件',
+              },
+              {
+                experienceId: 'not-in-candidate-pool',
+                decision: 'direct',
+                relevance: 1,
+                applicability: 1,
+                risk: 0,
+                reason: 'invalid ID must be ignored',
+              },
+            ],
+          }) };
+        },
+      },
+    });
+    assert.match(promptSeen, /exclusions/);
+    assert.match(promptSeen, /problem/);
+    assert.deepEqual(context.experienceIds, [applicable.id]);
+    assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
+    assert.equal(context.matchDecisions.length, 2);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('production prepareForTask fails closed when semantic applicability matching fails', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store);
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    await assert.rejects(
+      fixture.service.prepareForTask({
+        task: '统一日期口径',
+        provider: {
+          async generate() {
+            return { text: 'not-json' };
+          },
+        },
+      }),
+      (error) => error.code === 'EXPERIENCE_MODEL_NO_JSON',
+    );
+  } finally {
+    fixture.close();
+  }
+});
