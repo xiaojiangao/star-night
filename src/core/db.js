@@ -1745,7 +1745,7 @@ const MIGRATIONS = [
           claim_id        TEXT NOT NULL REFERENCES experience_claims(id) ON DELETE CASCADE,
           evidence_type   TEXT NOT NULL,
           source_type     TEXT NOT NULL
-            CHECK(source_type IN ('agent_run','tool_call','observation','acceptance','experience_usage')),
+            CHECK(source_type IN ('agent_run','tool_call','observation','acceptance','experience_usage','agent_tool_run')),
           source_ref      TEXT NOT NULL,
           source_hash     TEXT,
           metadata_json   TEXT NOT NULL DEFAULT '{}',
