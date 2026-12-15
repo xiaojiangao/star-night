@@ -245,11 +245,6 @@ export class AgentRuntime {
             });
           },
         });
-        this._recordExperiencePresented(
-          experienceContext,
-          loop.experienceIdsPresented,
-          agentRunId,
-        );
         const used = {
           steps: loop.steps,
           memories: 0,
