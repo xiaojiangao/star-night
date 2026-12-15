@@ -583,20 +583,12 @@ test('experience usage records an explicitly selected strategy and its matching 
     {
       toolCalls: [
         {
-          callId: 'usage-adopt',
-          name: 'experience.adopt',
+          callId: 'usage-select',
+          name: 'experience.select_strategy',
           arguments: {
             experienceId: 'experience-usage-e1',
             strategy: '先读取 README.md',
             rationale: '先获取当前文件事实。',
-          },
-        },
-        {
-          callId: 'usage-attribute',
-          name: 'experience.attribute_execution',
-          arguments: {
-            experienceId: 'experience-usage-e1',
-            strategy: '先读取 README.md',
             toolName: 'file_read',
           },
         },
@@ -621,12 +613,11 @@ test('experience usage records an explicitly selected strategy and its matching 
   });
 
   assert.equal(result.agentStatus, 'done', JSON.stringify(result));
-  assert.equal(seenUsageToolResults.length, 3, JSON.stringify(seenUsageToolResults));
+  assert.equal(seenUsageToolResults.length, 2, JSON.stringify(seenUsageToolResults));
   assert.equal(seenUsageToolResults[0].data.accepted, true, JSON.stringify(seenUsageToolResults[0]));
-  assert.equal(seenUsageToolResults[1].data.accepted, true, JSON.stringify(seenUsageToolResults[1]));
-  assert.ok(['file.read', 'file_read'].includes(seenUsageToolResults[2].tool));
-  assert.equal(seenUsageToolResults[2].status, 'succeeded');
-  assert.match(JSON.stringify(seenUsageToolResults[2].data), /LegacyClient/);
+  assert.ok(['file.read', 'file_read'].includes(seenUsageToolResults[1].tool));
+  assert.equal(seenUsageToolResults[1].status, 'succeeded');
+  assert.match(JSON.stringify(seenUsageToolResults[1].data), /LegacyClient/);
   assert.equal(result.used.toolCalls, 1);
   assert.equal(result.toolResults.length, 1);
   assert.deepEqual(recorded.map((event) => event.stage), [
@@ -664,7 +655,7 @@ test('experience adoption cannot be recorded for a strategy absent from presente
     {
       toolCalls: [{
         callId: 'usage-fake-adopt',
-        name: 'experience.adopt',
+        name: 'experience.select_strategy',
         arguments: {
           experienceId: 'experience-usage-e2',
           strategy: '直接删除所有文件',
@@ -707,20 +698,12 @@ test('approval checkpoint preserves validated experience execution attribution w
   const p = provider([{
     toolCalls: [
       {
-        callId: 'wait-adopt',
-        name: 'experience.adopt',
+        callId: 'wait-select',
+        name: 'experience.select_strategy',
         arguments: {
           experienceId: 'approval-e1',
           strategy: '先读取提案并核对差异',
           rationale: '先核对再申请写入。',
-        },
-      },
-      {
-        callId: 'wait-attribute',
-        name: 'experience.attribute_execution',
-        arguments: {
-          experienceId: 'approval-e1',
-          strategy: '先读取提案并核对差异',
           toolName: 'file.stat',
         },
       },
@@ -757,7 +740,7 @@ test('approval checkpoint preserves validated experience execution attribution w
   assert.deepEqual(result.checkpoint.experienceExecutionAttributions, [{
     experienceId: 'approval-e1',
     strategy: '先读取提案并核对差异',
-    declarationCallId: 'wait-attribute',
+    declarationCallId: 'wait-select',
     version: 3,
   }]);
   assert.deepEqual(result.checkpoint.experienceUsageItems, [{
@@ -789,20 +772,12 @@ test('experience execution is attributed by selected tool even when Capability g
     {
       toolCalls: [
         {
-          callId: 'mismatch-adopt',
-          name: 'experience.adopt',
+          callId: 'mismatch-select',
+          name: 'experience.select_strategy',
           arguments: {
             experienceId: 'experience-usage-e3',
             strategy: '读取 README.md',
             rationale: '获取当前文件内容。',
-          },
-        },
-        {
-          callId: 'mismatch-attribute',
-          name: 'experience.attribute_execution',
-          arguments: {
-            experienceId: 'experience-usage-e3',
-            strategy: '读取 README.md',
             toolName: 'file_read',
           },
         },
