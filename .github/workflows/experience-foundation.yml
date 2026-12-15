@@ -13,9 +13,11 @@ on:
       - fix/round2-real-deepseek-followups
       - feat/experience-usage-attribution
       - fix/runtime-native-experience-attribution
+      - fix/experience-learning-tool-evidence-input
   pull_request:
     branches:
       - main
+      - fix/runtime-native-experience-attribution
       - m0a-runtime
       - feat/experience-learning-provider
       - fix/runtime-workflow-integrity
