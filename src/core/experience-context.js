@@ -117,7 +117,12 @@ function buildItem(row, label) {
 function formatItem(item) {
   const lines = [`[经验 ${item.label}] ${item.title}`];
   if (item.background) lines.push(`背景：${item.background}`);
-  if (item.guidance) lines.push(`建议：${item.guidance}`);
+  if (item.guidance) {
+    if (item.retrievalDecision === 'direct') lines.push(`建议：${item.guidance}`);
+    else if (item.retrievalDecision === 'adaptable') lines.push(`需按当前差异调整后参考：${item.guidance}`);
+    else if (item.retrievalDecision) lines.push(`参考方法（不得直接照搬）：${item.guidance}`);
+    else lines.push(`建议：${item.guidance}`);
+  }
   if (item.warnings) lines.push(`注意：${item.warnings}`);
   if (item.verification) lines.push(`验证：${item.verification}`);
   if (item.retrievalDecision) lines.push(`适用性判断：${item.retrievalDecision}；${item.retrievalReason}`);
