@@ -111,6 +111,11 @@ test('Experience claims require evidence from their originating Episode and vers
     const service = createExperienceService({ db: project.db, projectId: project.projectId });
     const runId = settledRun(project.db, project.projectId);
     const episode = service.reconstructEpisode(runId).episode;
+    project.db.prepare(`
+      INSERT INTO agent_run_acceptances
+        (id, project_id, agent_run_id, decision, reviewer_identity, created_at)
+      VALUES ('late-acceptance', ?, ?, 'accepted', 'test-reviewer', ?)
+    `).run(project.projectId, runId, Date.now());
     const experience = service.proposeExperience({
       episodeId: episode.id,
       title: '先验证再交付',
@@ -123,12 +128,13 @@ test('Experience claims require evidence from their originating Episode and vers
       claims: [{
         type: 'strategy',
         content: { rule: '工具成功不等于任务成功' },
-        evidenceRefs: [`agent_run:${runId}`],
+        evidenceRefs: [`agent_run:${runId}`, 'acceptance:late-acceptance'],
       }],
     });
     assert.equal(experience.currentVersion, 1);
     assert.equal(experience.claims.length, 1);
     assert.equal(experience.claims[0].evidence[0].sourceType, 'agent_run');
+    assert.equal(experience.claims[0].evidence[1].sourceType, 'acceptance');
     assert.equal(service.searchExperiences('工具成功 任务成功').length, 0);
     assert.equal(service.searchExperiences('工具成功 任务成功', { includeProposed: true }).length, 1);
     assert.throws(() => project.db.prepare(
