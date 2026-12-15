@@ -79,6 +79,7 @@ export class ExperienceService {
 
     const run = this.db.prepare(`
       SELECT id, project_id, run_id, root_agent, status, outcome,
+             question, answer, model, provider,
              verify_spec, budget, used, trace_id, verification,
              technical_verification, created_at, finished_at
       FROM agent_runs
@@ -89,6 +90,15 @@ export class ExperienceService {
       throw new ExperienceError('RUN_NOT_SETTLED', '只有已经结束或明确阻塞的 Run 才能重建 Episode。');
     }
 
+    let linkedRun = null;
+    if (run.run_id) {
+      linkedRun = this.db.prepare(`
+        SELECT question, answer, model FROM runs
+        WHERE id = ? AND project_id = ?
+      `).get(run.run_id, this.projectId) ?? null;
+    }
+    const requestQuestion = run.question ?? linkedRun?.question ?? null;
+    const finalAnswer = run.answer ?? linkedRun?.answer ?? null;
     const toolCalls = this.db.prepare(`
       SELECT id, tool, status, args_hash, args_redacted, result_hash,
              reconcile_hash, error, duration_ms, taint, created_at, finished_at
@@ -125,6 +135,10 @@ export class ExperienceService {
         rootAgent: run.root_agent,
         status: run.status,
         outcome: run.outcome,
+        question: requestQuestion == null ? null : redactSecrets(String(requestQuestion)),
+        answer: finalAnswer == null ? null : redactSecrets(String(finalAnswer)),
+        model: run.model ?? linkedRun?.model ?? null,
+        provider: run.provider ?? null,
         verifySpec: parseJson(run.verify_spec),
         budget: parseJson(run.budget),
         used: parseJson(run.used),
