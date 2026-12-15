@@ -9,7 +9,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
-import { runToolLoop } from '../src/core/agent-tool-loop.js';
+import { matchExperienceExecutionHints, runToolLoop } from '../src/core/agent-tool-loop.js';
 import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
@@ -825,4 +825,23 @@ test('experience execution is not attributed when the actual tool arguments diff
   assert.equal(result.agentStatus, 'done');
   assert.equal(recorded.some((event) => event.stage === 'adopted'), true);
   assert.equal(recorded.some((event) => event.stage === 'executed'), false);
+});
+
+
+test('runtime inferred experience attribution requires exact structured tool and arguments', () => {
+  const items = [{ id: 'experience-1', executionHints: [
+    { tool: 'file.read', toolArguments: { path: 'README.md' } },
+  ] }];
+  assert.deepEqual(matchExperienceExecutionHints(items, {
+    name: 'file.read', arguments: { path: 'README.md' },
+  }), [{ experienceId: 'experience-1', strategy: 'structured-tool:file.read', source: 'runtime_inferred' }]);
+  assert.deepEqual(matchExperienceExecutionHints(items, {
+    name: 'file.read', arguments: { path: 'src/A.java' },
+  }), []);
+  assert.deepEqual(matchExperienceExecutionHints(items, {
+    name: 'file.search', arguments: { query: 'README.md' },
+  }), []);
+  assert.deepEqual(matchExperienceExecutionHints(items, {
+    name: 'file.read', arguments: { path: 'README.md' },
+  }, new Set(['file.stat'])), []);
 });
