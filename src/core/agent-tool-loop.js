@@ -46,7 +46,7 @@ const EXPERIENCE_USAGE_TOOL_NAMES = new Set(EXPERIENCE_USAGE_TOOLS.map((tool) =>
 function isExperienceUsageTool(name) { return EXPERIENCE_USAGE_TOOL_NAMES.has(name); }
 function experienceUsageResult(call, data) {
   return { type: 'tool_result', callId: call.callId, toolCallId: call.callId, tool: call.name,
-    status: 'succeeded', summary: data.accepted ? '经验使用声明已记录。' : '经验使用声明未被接受。',
+    status: 'succeeded', summary: data.accepted ? '经验策略选择已接受，等待对应工具调用确认。' : '经验策略选择未被接受。',
     data, error: null, execution: { state: 'runtime_control', outcome: data.accepted ? 'accepted' : 'rejected' } };
 }
 
