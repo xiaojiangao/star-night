@@ -549,6 +549,11 @@ test('single-Episode extraction receives evidence-backed tool choices and exclud
       { id: 'call-1', tool: 'file.read', status: 'succeeded' },
       { id: 'call-2', tool: 'file.read', status: 'succeeded' },
     ]);
+    const storedEpisode = fixture.project.db.prepare(
+      'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get('ep-1', fixture.project.projectId);
+    const storedSnapshot = JSON.parse(storedEpisode.snapshot_json);
+    assert.deepEqual(storedSnapshot.toolCalls[0].argsRedacted, { path: 'docs/a.md' });
   } finally {
     fixture.close();
   }
@@ -568,7 +573,7 @@ test('Experience strips Capability-owned parameters even when the extractor retu
       modelAdapter: fakeAdapter({
         ...VALID_CANDIDATE,
         strategy: { steps: [
-          { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' }, evidenceRefs: ['tool_call:call-1'] },
+          { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' }, metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
           { action: 'read', tool: 'file.read', toolArguments: { path: 'private/other.md' }, evidenceRefs: ['tool_call:call-1'] },
         ] },
       }),
@@ -577,6 +582,7 @@ test('Experience strips Capability-owned parameters even when the extractor retu
     const experience = fixture.store.get(result.experienceId);
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
     assert.equal(experience.strategy.steps[0].tool, 'file.read');
   } finally {
     fixture.close();
