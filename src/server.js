@@ -2179,6 +2179,7 @@ async function handleAgentToolRun(url, req, res, context) {
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
       originRunId: body.originRunId ?? null,
+      workflowType: body.workflowType ?? 'agent_tool',
       proposalId: body.proposalId ?? null,
       transactionId: body.transactionId ?? null,
     });

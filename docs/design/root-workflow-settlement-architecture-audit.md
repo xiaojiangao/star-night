@@ -247,7 +247,7 @@ Job payload 绑定 Workflow ID、Settlement ID、version、packageHash。重试�
 ### 9.3 仍需真实集成验证的边界
 
 1. 宿主/UI 还需要在完整工作结束时调用 Settlement API；不能在 Apply 完成时调用。
-2. 当前 readiness policy 已支持是否要求用户验收，但还没有完成按 Workflow Type 自动要求技术验证、Save Receipt、特定事务证据的完整策略矩阵。
+2. readiness policy 已支持用户验收、技术验证、Save Receipt 和 requiredEvidence 声明；还需要将不同 Workflow Type 的策略集中配置并由宿主按任务类型选择。
 3. 晚到验收会重新结算；晚到的其他验证/回执需要宿主再次调用 Settlement API。
 4. 已生成经验被后续推翻时，Settlement 版本与 Experience contested/overturned 的自动影响分析尚未全部串通。
 5. 历史 AgentToolRun / Episode 不会被猜测性回填 Workflow ID；本轮先保证新建工作流的身份链路。

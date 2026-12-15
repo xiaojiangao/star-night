@@ -247,6 +247,23 @@ export class RootWorkflowService {
     if (nonTerminalRuns.length) missing.push('runs_not_terminal');
     if (nonTerminalToolRuns.length) missing.push('agent_tool_runs_not_terminal');
     if (requireAcceptance && !accepted) missing.push('acceptance_missing');
+    const requiredEvidence = Array.isArray(metadata.requiredEvidence) ? metadata.requiredEvidence : [];
+    for (const evidenceType of requiredEvidence) {
+      if (evidenceType === 'acceptance') {
+        if (!accepted) missing.push('acceptance_evidence_missing');
+      } else if (![...evidenceRefs.keys()].some((ref) => ref.startsWith(`${evidenceType}:`))) {
+        missing.push(`${evidenceType}_evidence_missing`);
+      }
+    }
+    if (metadata.requireTechnicalVerification
+      && ![...evidenceRefs.keys()].some((ref) => ref.startsWith('work_verification:'))
+      && !runRows.some((row) => parseJson(row.technical_verification, null))) {
+      missing.push('technical_verification_missing');
+    }
+    if (metadata.requireSaveReceipt
+      && ![...evidenceRefs.keys()].some((ref) => ref.startsWith('save_receipt:'))) {
+      missing.push('save_receipt_missing');
+    }
     if (outcome === 'unverified') missing.push('outcome_unverified');
     if (outcome === 'overturned') missing.push('outcome_overturned');
     if (['failed', 'blocked'].includes(outcome)
@@ -261,6 +278,9 @@ export class RootWorkflowService {
       positiveLearningReady,
       reasons: missing,
       requireAcceptance: Boolean(requireAcceptance),
+      requiredEvidence,
+      requireTechnicalVerification: Boolean(metadata.requireTechnicalVerification),
+      requireSaveReceipt: Boolean(metadata.requireSaveReceipt),
       accepted,
       episodeCount: episodes.length,
       runCount: runRows.length,

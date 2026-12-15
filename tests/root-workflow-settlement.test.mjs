@@ -68,6 +68,21 @@ test('Root Workflow settlement stores an immutable package over all Episodes', (
   ).run('failed', settlement.id), /immutable/);
 });
 
+test('workflow-type evidence policy blocks readiness until required receipt evidence exists', (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-policy', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-policy', workflowId: 'workflow-policy' });
+  const settlement = service.settle({
+    workflowId: 'workflow-policy',
+    outcome: 'success',
+    metadata: { requireSaveReceipt: true, requireTechnicalVerification: true },
+  });
+  assert.equal(settlement.learningReady, false);
+  assert.ok(settlement.readiness.reasons.includes('save_receipt_missing'));
+  assert.ok(settlement.readiness.reasons.includes('technical_verification_missing'));
+});
+
 test('unverified settlement is retained but not learning-ready', (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });

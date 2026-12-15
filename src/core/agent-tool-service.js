@@ -90,6 +90,7 @@ export class AgentToolService {
     identity = this.identity,
     deviceId = this.deviceId,
     originRunId = null,
+    workflowType = 'agent_tool',
     proposalId = null,
     transactionId = null,
   } = {}) {
@@ -177,6 +178,7 @@ export class AgentToolService {
     const workflowId = this.services.rootWorkflowService?.resolveForToolRun({
       agentToolRunId: runId,
       originRunId,
+      workflowType,
     }) ?? null;
     if (workflowId) {
       this.db.prepare(
@@ -404,13 +406,20 @@ export class AgentToolService {
         WHERE project_id = ? AND workflow_id = ?
         ORDER BY created_at, id LIMIT 1
       `).get(this.projectId, workflowId);
-      learningJob = this.experienceLearningScheduler({
+      const scheduled = this.experienceLearningScheduler({
         settlementId: settlement.id,
         workflowId,
         task: rootRun?.question ?? '',
         provider,
         model,
       });
+      learningJob = scheduled ? {
+        status: scheduled.status ?? null,
+        reason: scheduled.reason ?? null,
+        jobId: scheduled.jobId ?? null,
+        duplicate: scheduled.duplicate ?? false,
+        deferred: scheduled.deferred ?? false,
+      } : null;
     }
     return { settlement, learningJob };
   }
