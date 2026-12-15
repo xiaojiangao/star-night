@@ -240,3 +240,44 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('denied AgentTool approval records blocked experience outcome without executed usage', async () => {
+  const usageRecords = [];
+  const wait = {
+    id: 'wait-denied-experience',
+    runId: 'agent-run-denied-experience',
+    conversation: {
+      experienceUsageItems: [{ experienceId: 'experience-denied-1', version: 4 }],
+    },
+  };
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    identity: 'local-user',
+    deviceId: 'device-1',
+    processInstanceId: 'process-1',
+    services: {
+      waitService: { get: () => wait },
+      resumeService: { resumeDenied: () => ({ resumed: true, decision: 'denied' }) },
+      experienceService: {
+        recordUsage(event) { usageRecords.push(event); },
+      },
+    },
+    _beginOperation: () => ({ replay: false, inProgress: false }),
+    _assertWaitAccess() {},
+    _updateRun() {},
+    _finishOperation() {},
+  });
+  const result = await service.deny({
+    requestId: 'deny-request-1',
+    waitId: wait.id,
+    runId: 'tool-run-denied-experience',
+    reason: 'user rejected',
+    identity: 'local-user',
+    deviceId: 'device-1',
+  });
+  assert.equal(result.status, 'denied');
+  assert.deepEqual(usageRecords.map((event) => event.stage), ['outcome']);
+  assert.equal(usageRecords[0].outcome, 'blocked');
+  assert.equal(usageRecords[0].detail.verificationStatus, 'approval_denied');
+});
