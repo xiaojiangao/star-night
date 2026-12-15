@@ -124,6 +124,36 @@ test(
   },
 );
 
+test(
+  'U1 元素指认：能定位元素命中的外部 CSS 规则与源文件',
+  { skip: !existsSync(detectChromium()) && '无 Chromium' },
+  async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-'));
+    mkdirSync(path.join(root, 'web'), { recursive: true });
+    writeFileSync(path.join(root, 'web', 'page.html'), `<!doctype html><html><head>
+<link rel="stylesheet" href="style.css">
+</head><body><button id="target">按钮</button></body></html>`);
+    writeFileSync(path.join(root, 'web', 'style.css'), '#target { padding: 4px; color: red; }\n');
+    const inspector = new PageInspector({ headless: true });
+    try {
+      await inspector.launch();
+      await inspector.goto(pathToFileURL(path.join(root, 'web', 'page.html')).href);
+      const matched = await inspector.matchedStyles('#target');
+      assert.equal(matched.found, true);
+      const rule = matched.rules.find((item) => /style\.css$/.test(item.sourceURL || ''));
+      assert.ok(rule, '应返回 style.css 的源地址');
+      assert.match(rule.selector, /#target/);
+      assert.ok(rule.properties.some((item) => item.name === 'padding' && item.value === '4px'));
+
+      const missing = await inspector.matchedStyles('#missing');
+      assert.equal(missing.found, false);
+    } finally {
+      await inspector.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 test('U1 元素指认：外部地址在启动浏览器前就被拒绝', async () => {
   const root = makeRoot();
   try {

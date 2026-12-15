@@ -55,6 +55,7 @@ interface ApplyResult {
   markerId: string;
   backupPath: string;
   durationMs: number;
+  applyTarget?: { kind: 'css' | 'inline'; file: string };
   after: {
     found: boolean;
     selector?: string;
@@ -87,6 +88,15 @@ interface PickedElement {
   style: Record<string, unknown>;
   ancestors: Array<{ label: string; position: string; zIndex: number | null; display: string }>;
   coveredBy: { label: string; tag: string; position: string; zIndex: number | null } | null;
+  matchedStyles?: {
+    found: boolean;
+    error?: string;
+    rules: Array<{
+      selector: string | null;
+      sourceURL: string | null;
+      properties: Array<{ name: string; value: string; important: boolean; disabled: boolean }>;
+    }>;
+  } | null;
   outerHTML: string;
   pageUrl: string;
   pickedAt: number;
@@ -291,6 +301,9 @@ export default function EnvironmentDialog({
     }
   }
 
+  const cssSource = picked?.matchedStyles?.rules
+    .find((rule) => rule.sourceURL && /\.css(\?|$)/i.test(rule.sourceURL))?.sourceURL || null;
+
   return (
     <dialog
       className="sn-dialog wide"
@@ -372,6 +385,21 @@ export default function EnvironmentDialog({
                 {item.label} · {item.position} · z-index {item.zIndex ?? 'auto'}
               </div>
             ))}
+            <h5 className="world-title">命中的 CSS 规则 · {picked.matchedStyles?.rules.length ?? 0}</h5>
+            {(!picked.matchedStyles || picked.matchedStyles.rules.length === 0) && (
+              <div className="empty-small">
+                没有拿到 CSS 规则（可能是页面内联样式，或样式表跨域不可读）。
+              </div>
+            )}
+            {picked.matchedStyles?.rules.map((rule, index) => (
+              <div className="env-item" key={`css-${index}`}>
+                <div><strong>{rule.selector || '(inline)'}</strong> · {rule.sourceURL || '页面内联样式'}</div>
+                <div className="sn-note">
+                  {rule.properties.map((item) => `${item.name}: ${item.value}${item.important ? ' !important' : ''}`).join('; ')}
+                </div>
+              </div>
+            ))}
+
             <h5 className="world-title">outerHTML</h5>
             <pre className="sn-trace-pre">{picked.outerHTML}</pre>
             <p className="sn-note">{picked.source}</p>
@@ -449,6 +477,11 @@ export default function EnvironmentDialog({
                       <span className="sn-trace-chip">判定 {applyResult.verdict}</span>
                       <span className="sn-trace-chip">{applyResult.durationMs}ms</span>
                     </div>
+                    {applyResult.applyTarget && (
+                      <p className="sn-note">
+                        写入：{applyResult.applyTarget.kind === 'css' ? 'CSS 文件' : '页面内联'} · {applyResult.applyTarget.file}
+                      </p>
+                    )}
                     <p className="sn-note">备份：{applyResult.backupPath}</p>
                     {applyResult.after && (
                       <pre className="sn-trace-pre">
@@ -465,7 +498,10 @@ export default function EnvironmentDialog({
                   </div>
                 )}
                 <p className="sn-note">
-                  应用只支持当前项目内的 .html/.htm；写前备份到 .startnight/environment/backups；应用后会用新浏览器重新指认同一元素验证。
+                  {cssSource
+                    ? `应用会优先写回命中的 CSS 文件：${cssSource}`
+                    : '未命中外部 CSS，应用会写入页面内联覆盖样式。'}
+                  写前备份到 .startnight/environment/backups；应用后会用新浏览器重新指认同一元素验证。
                 </p>
               </div>
             </div>

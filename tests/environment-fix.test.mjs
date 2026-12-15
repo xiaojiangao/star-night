@@ -171,6 +171,61 @@ test(
 );
 
 test(
+  '页面修复：命中外部 CSS 时写回 CSS 文件，并保留原有声明',
+  { skip: !existsSync(detectChromium()) && '无 Chromium' },
+  async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-css-fix-'));
+    mkdirSync(path.join(root, 'web'), { recursive: true });
+    const pageFile = path.join(root, 'web', 'page.html');
+    const cssFile = path.join(root, 'web', 'style.css');
+    writeFileSync(pageFile, '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head>'
+      + '<body><div id="menu">菜单栏</div><button id="target">被盖住的按钮</button></body></html>');
+    writeFileSync(cssFile, [
+      'body { margin: 0; }',
+      '#menu { position: fixed; top: 0; left: 0; right: 0; height: 120px; background: #333; z-index: 999; }',
+      '#target { margin-top: 20px; padding: 16px 24px; }',
+      '',
+    ].join('\n'));
+    const cssOriginal = readFileSync(cssFile, 'utf8');
+    const pageOriginal = readFileSync(pageFile, 'utf8');
+    try {
+      const result = await applyAndVerifyFix({
+        root,
+        url: pathToFileURL(pageFile).href,
+        before: {
+          ...PICKED,
+          matchedStyles: {
+            found: true,
+            rules: [{
+              selector: '#target',
+              sourceURL: pathToFileURL(cssFile).href,
+              properties: [{ name: 'padding', value: '16px 24px', important: false, disabled: false }],
+            }],
+          },
+        },
+        proposal: {
+          selector: '#target',
+          declarations: { position: 'relative', 'z-index': '10000' },
+          reason: 'test css target',
+        },
+      });
+      assert.equal(result.applyTarget.kind, 'css');
+      assert.equal(result.verdict, 'fixed');
+      const patched = readFileSync(cssFile, 'utf8');
+      assert.match(patched, /z-index: 10000;/);
+      assert.match(patched, /padding: 16px 24px;/, '原有声明必须保留');
+      assert.equal(readFileSync(pageFile, 'utf8').includes('data-sn-fix='), false);
+
+      rollbackPageFix({ root, file: cssFile, backupPath: result.backupPath });
+      assert.equal(readFileSync(cssFile, 'utf8'), cssOriginal);
+      assert.equal(readFileSync(pageFile, 'utf8'), pageOriginal);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   '修复 API：提案、授权强制、应用验证与撤销',
   { skip: !existsSync(detectChromium()) && '无 Chromium' },
   async () => {

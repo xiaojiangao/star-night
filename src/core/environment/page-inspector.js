@@ -291,6 +291,7 @@ class CDP {
     this.ws = ws;
     this.seq = 0;
     this.pending = new Map();
+    this.listeners = new Map();
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.id && this.pending.has(msg.id)) {
@@ -298,8 +299,35 @@ class CDP {
         this.pending.delete(msg.id);
         if (msg.error) reject(new Error(msg.error.message || 'CDP 调用失败'));
         else resolve(msg.result);
+        return;
+      }
+      if (msg.method) {
+        const handlers = this.listeners.get(msg.method);
+        if (handlers) {
+          for (const handler of handlers) {
+            try {
+              handler(msg.params || {});
+            } catch {
+              // 单个事件监听失败不影响 CDP 主流程
+            }
+          }
+        }
       }
     });
+  }
+
+  /** 订阅 CDP 事件；返回取消订阅函数。 */
+  on(method, handler) {
+    let handlers = this.listeners.get(method);
+    if (!handlers) {
+      handlers = new Set();
+      this.listeners.set(method, handlers);
+    }
+    handlers.add(handler);
+    return () => {
+      handlers.delete(handler);
+      if (handlers.size === 0) this.listeners.delete(method);
+    };
   }
 
   static async connect(wsUrl) {
@@ -335,6 +363,7 @@ export class PageInspector {
     this.proc = null;
     this.cdp = null;
     this.profileDir = null;
+    this.styleSheets = new Map();
   }
 
   /** 启动浏览器并连上页面级 CDP */
@@ -433,6 +462,67 @@ export class PageInspector {
   /** 布局审计：返回结构化遮挡/溢出报告 */
   async auditLayout() {
     return this.evaluate(LAYOUT_AUDIT_SRC);
+  }
+
+  /**
+   * 取某个 selector 命中元素匹配到的真实 CSS 规则与源文件（CDP CSS domain）。
+   * 返回的 sourceURL 可用于定位外部 .css；inline <style> 的 sourceURL 通常是页面自身。
+   */
+  async matchedStyles(selector) {
+    await this.cdp.send('DOM.enable');
+    this.styleSheets = new Map();
+    const off = this.cdp.on('CSS.styleSheetAdded', (params) => {
+      const header = params && params.header;
+      if (header && header.styleSheetId) {
+        this.styleSheets.set(header.styleSheetId, header.sourceURL || null);
+      }
+    });
+    try {
+      await this.cdp.send('CSS.enable');
+      // 给 styleSheetAdded 事件一点时间到达，否则 sourceURL 会缺失。
+      await delay(200);
+      const doc = await this.cdp.send('DOM.getDocument', { depth: 0 });
+      const queried = await this.cdp.send('DOM.querySelector', {
+        nodeId: doc.root.nodeId,
+        selector,
+      });
+      if (!queried || !queried.nodeId) return { found: false, rules: [] };
+      const matched = await this.cdp.send('CSS.getMatchedStylesForNode', {
+        nodeId: queried.nodeId,
+      });
+      const rules = [];
+      for (const entry of (matched && matched.matchedCSSRules) || []) {
+        const rule = entry.rule || {};
+        const origin = rule.origin || entry.origin || 'regular';
+        if (origin !== 'regular') continue;
+        const sourceURL = rule.styleSheetId
+          ? (this.styleSheets.get(rule.styleSheetId) || null)
+          : null;
+        const properties = ((rule.style && rule.style.cssProperties) || [])
+          .map((item) => ({
+            name: item.name,
+            value: item.value,
+            important: Boolean(item.important),
+            disabled: Boolean(item.disabled),
+          }))
+          .filter((item) => item.name);
+        if (!properties.length) continue;
+        rules.push({
+          selector: (rule.selectorList && rule.selectorList.text) || null,
+          sourceURL,
+          properties,
+          origin,
+        });
+      }
+      return { found: true, rules };
+    } finally {
+      off();
+      try {
+        await this.cdp.send('CSS.disable');
+      } catch {
+        // CSS domain 未启用或已断开时忽略
+      }
+    }
   }
 
   /** 截图，返回保存路径 */

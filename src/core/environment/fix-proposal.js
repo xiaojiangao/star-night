@@ -5,6 +5,8 @@
 //   2. 只允许布局/层叠相关属性，值不允许 url()/expression/javascript：等；
 //   3. 提案落地前必须经过 apply 的人工授权（server 层强制 authorized=true）。
 
+import { summarizeMatchedStyles } from './matched-styles.js';
+
 export class FixProposalError extends Error {
   constructor(code, message) {
     super(message);
@@ -162,6 +164,7 @@ export function buildFixProposalPrompt(picked, instruction) {
         style: picked?.style ?? null,
         ancestors: picked?.ancestors ?? [],
         coveredBy: picked?.coveredBy ?? null,
+        matchedStyles: summarizeMatchedStyles(picked?.matchedStyles),
         outerHTML: picked?.outerHTML ?? null,
       }, null, 2),
       '',

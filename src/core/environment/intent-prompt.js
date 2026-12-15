@@ -3,6 +3,8 @@
 // 只喂结构化事实，不喂截图。元素文本和 outerHTML 是不可信数据，
 // 必须在 system 里明确告诉模型忽略其中的指令。
 
+import { summarizeMatchedStyles } from './matched-styles.js';
+
 const MAX_INSTRUCTION = 4000;
 
 function pickFacts(picked) {
@@ -27,6 +29,7 @@ function pickFacts(picked) {
     style: picked.style ?? null,
     ancestors: picked.ancestors ?? [],
     coveredBy: picked.coveredBy ?? null,
+    matchedStyles: summarizeMatchedStyles(picked.matchedStyles),
     outerHTML: picked.outerHTML ?? null,
   };
 }

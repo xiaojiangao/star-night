@@ -9,11 +9,12 @@
 
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { PageInspector, detectChromium } from './environment/page-inspector.js';
 import { PICK_SCRIPT } from './environment/picker-script.js';
 import {
+  applyCssFix,
   applyPageFix,
   decideFixVerdict,
   elementFactsExpression,
@@ -174,8 +175,17 @@ export async function pickElement({ root, url, timeoutMs = 120000 } = {}) {
         if (picked.cancelled) {
           throw new EnvironmentError('PICK_CANCELLED', '已取消元素指认。');
         }
+        let matchedStyles = null;
+        if (picked.selector) {
+          try {
+            matchedStyles = await inspector.matchedStyles(picked.selector);
+          } catch (err) {
+            matchedStyles = { found: false, rules: [], error: err.message };
+          }
+        }
         return {
           ...picked,
+          matchedStyles,
           kind: target.kind,
           source: 'DOM + computedStyle（无视觉模型）',
           durationMs: Date.now() - startedAt,
@@ -197,6 +207,27 @@ export async function pickElement({ root, url, timeoutMs = 120000 } = {}) {
   }
 }
 
+/** 从指认事实里找一条属于当前项目的 .css 源文件；找不到则回退为内联覆盖。 */
+function projectCssTarget(root, before) {
+  const rules = before && before.matchedStyles && before.matchedStyles.rules;
+  if (!Array.isArray(rules)) return null;
+  for (const rule of rules) {
+    if (!rule || !rule.sourceURL || !/^file:/i.test(rule.sourceURL)) continue;
+    let file;
+    try {
+      file = fileURLToPath(rule.sourceURL);
+    } catch {
+      continue;
+    }
+    if (!/\.css$/i.test(file)) continue;
+    const rel = path.relative(path.resolve(root), path.resolve(file));
+    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (!existsSync(file)) continue;
+    return file;
+  }
+  return null;
+}
+
 /**
  * 应用一条元素修复提案，并用新的浏览器重新观察同一 selector。
  * 只允许当前项目内的 file:// 页面；http 页面不能直接改源文件。
@@ -213,13 +244,27 @@ export async function applyAndVerifyFix({ root, url, proposal, before } = {}) {
   const startedAt = Date.now();
   activeObservation = { mode: 'apply', url: target.url, startedAt };
   try {
-    const applied = applyPageFix({ root, file: target.file, proposal: normalized });
+    // 元素匹配到的规则来自项目内 .css → 写回 CSS；否则退回页面内联覆盖。
+    const cssFile = projectCssTarget(root, before);
+    const applied = cssFile
+      ? applyCssFix({ root, cssFile, proposal: normalized })
+      : applyPageFix({ root, file: target.file, proposal: normalized });
+    const applyTarget = cssFile
+      ? { kind: 'css', file: cssFile }
+      : { kind: 'inline', file: target.file };
     let after = null;
     const inspector = new PageInspector({ headless: true });
     try {
       await inspector.launch();
       await inspector.goto(target.url, { waitMs: 600 });
       after = await inspector.evaluate(elementFactsExpression(normalized.selector));
+      if (after && after.found) {
+        try {
+          after.matchedStyles = await inspector.matchedStyles(normalized.selector);
+        } catch (err) {
+          after.matchedStyles = { found: false, rules: [], error: err.message };
+        }
+      }
     } catch (err) {
       after = { found: false, error: `验证失败：${err.message}` };
     } finally {
@@ -233,6 +278,7 @@ export async function applyAndVerifyFix({ root, url, proposal, before } = {}) {
     return {
       applied: true,
       ...applied,
+      applyTarget,
       verdict,
       after,
       durationMs: Date.now() - startedAt,
