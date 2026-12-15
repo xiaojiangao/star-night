@@ -1804,6 +1804,12 @@ const MIGRATIONS = [
           tokenize = 'unicode61'
         );
 
+        CREATE TRIGGER IF NOT EXISTS experience_fts_cleanup
+        AFTER DELETE ON experience_versions
+        BEGIN
+          DELETE FROM experience_fts
+          WHERE experience_version_id = OLD.id;
+        END;
         CREATE TRIGGER IF NOT EXISTS experience_episodes_no_update
         BEFORE UPDATE ON experience_episodes
         BEGIN
