@@ -392,3 +392,42 @@ test('production prepareForTask fails closed when no semantic matcher is availab
     fixture.close();
   }
 });
+
+
+test('warning semantic matches are exposed as risk metadata but never injected as experience guidance', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行',
+      summary: '报表日期格式变化时同步检查汇总公式',
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径并核对合计行',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'warning',
+              relevance: 0.95,
+              applicability: 0.2,
+              risk: 0.8,
+              reason: '当前任务不满足审批和验证前提',
+              differences: ['缺少审批步骤'],
+              requiredChecks: ['确认是否需要审批'],
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.warningMatches.length, 1);
+    assert.equal(context.warningMatches[0].experienceId, verified.id);
+    assert.equal(context.warningMatches[0].risk, 0.8);
+    assert.doesNotMatch(context.modelText, /统一日期口径并核对合计行/);
+  } finally {
+    fixture.close();
+  }
+});
