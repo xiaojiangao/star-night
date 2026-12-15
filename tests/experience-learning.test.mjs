@@ -176,6 +176,168 @@ test('learning never writes verified or accepted directly', async () => {
   }
 });
 
+test('reconcileEpisode adds supporting evidence from a second successful Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      evidenceRefs: ['tool_call:call-2', 'transaction:tx-2'],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.version, 2);
+    const updated = fixture.store.get(learned.experienceId);
+    assert.deepEqual(updated.sourceEpisodeIds, ['ep-1', 'ep-2']);
+    const strategy = updated.claims.find((claim) => claim.claimType === 'strategy');
+    assert.ok(strategy.evidence.some((evidence) => (
+      evidence.sourceRef === 'tool_call:call-2' && evidence.episodeId === 'ep-2'
+    )));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode marks an experience contested when a later Episode contradicts a claim', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'contradicts',
+              evidenceRefs: ['edit_verification:v-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      outcome: 'failed',
+      evidenceRefs: ['edit_verification:v-2'],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'contested');
+    const updated = fixture.store.get(learned.experienceId);
+    assert.equal(updated.status, 'contested');
+    const strategy = updated.claims.find((claim) => claim.claimType === 'strategy');
+    assert.ok(strategy.evidence.some((evidence) => (
+      evidence.relation === 'contradicts' && evidence.episodeId === 'ep-2'
+    )));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode rejects evidence that does not belong to the new Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:not-in-episode'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      evidenceRefs: ['tool_call:call-2'],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'evidence_not_in_episode');
+    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode does not accept support from an unsuccessful Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      outcome: 'failed',
+      evidenceRefs: ['tool_call:call-2'],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'episode_outcome_not_successful');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('validateCandidate promotes an evidence-complete successful episode', async () => {
   const fixture = makeFixture();
   try {
