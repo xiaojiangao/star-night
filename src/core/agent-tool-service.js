@@ -448,6 +448,14 @@ export class AgentToolService {
     });
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
+    if (this.services.episodeRecorder
+      && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
+      try {
+        this.services.episodeRecorder.recordFromRun({ agentRunId: wait.runId });
+      } catch {
+        // Episode reconstruction is best-effort.
+      }
+    }
     try {
       this.services.messageBus?.publish?.('tool.call.finished', {
         projectId: this.projectId,
@@ -542,6 +550,8 @@ export class AgentToolService {
           sessionLifecycle: this.services.sessionLifecycle,
           processInstanceId: this.processInstanceId,
           observationRecorder: this.services.observationRecorder ?? null,
+          episodeRecorder: this.services.episodeRecorder ?? null,
+          experienceService: this.services.experienceService ?? null,
           messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({

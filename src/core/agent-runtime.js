@@ -49,6 +49,8 @@ export class AgentRuntime {
     executionControl = null,
     sessionLifecycle = null,
     observationRecorder = null,
+    episodeRecorder = null,
+    experienceService = null,
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -68,6 +70,8 @@ export class AgentRuntime {
     this.executionControl = executionControl;
     this.sessionLifecycle = sessionLifecycle;
     this.observationRecorder = observationRecorder;
+    this.episodeRecorder = episodeRecorder;
+    this.experienceService = experienceService;
   }
 
   async run({
@@ -139,6 +143,17 @@ export class AgentRuntime {
           role: roleSpec.name,
           toolBudget: toolBudgetValue,
         });
+        let experienceContext = null;
+        if (this.experienceService) {
+          try {
+            experienceContext = this.experienceService.prepare({
+              task: question,
+              stage: 'understand',
+            });
+          } catch {
+            experienceContext = null;
+          }
+        }
         const loop = await runToolLoop({
           question,
           provider,
@@ -177,6 +192,7 @@ export class AgentRuntime {
               // Event delivery is best-effort.
             }
           },
+          experienceContext,
         });
         const used = {
           steps: loop.steps,
@@ -309,12 +325,42 @@ export class AgentRuntime {
         } catch {
           // Event delivery is best-effort.
         }
+        if (this.experienceService && experienceContext?.experienceIds?.length) {
+          try {
+            const answerText = String(loop.text ?? '');
+            const adopted = experienceContext.experienceIds.filter(
+              (_id, index) => answerText.includes(`[经验 E${index + 1}]`),
+            );
+            this.experienceService.recordUsage({
+              agentRunId,
+              experienceIds: experienceContext.experienceIds,
+              usage: {
+                stage: 'understand',
+                retrieved: true,
+                presented: true,
+                adopted,
+                executed: null,
+                outcome: work.outcome,
+                evidenceRefs: [`agent_run:${agentRunId}`],
+              },
+            });
+          } catch {
+            // Usage recording must not fail the completed run.
+          }
+        }
+        let episode = null;
+        try {
+          episode = this.episodeRecorder?.recordFromRun({ agentRunId }) ?? null;
+        } catch {
+          // Episode reconstruction must not fail the completed run.
+        }
         return {
           ...loop,
           answer: loop.text,
           verification: work,
           outcome: work.outcome,
           agentRunId,
+          episodeId: episode?.id ?? null,
           agentStatus: finalStatus,
           role: roleSpec.name,
           budget: toolBudgetValue,
@@ -323,6 +369,17 @@ export class AgentRuntime {
         };
       }
 
+      let askExperienceContext = null;
+      if (this.experienceService) {
+        try {
+          askExperienceContext = this.experienceService.prepare({
+            task: question,
+            stage: 'understand',
+          });
+        } catch {
+          askExperienceContext = null;
+        }
+      }
       const result = await ask({
         db: this.db,
         projectId: this.projectId,
@@ -336,6 +393,7 @@ export class AgentRuntime {
         assumption,
         scopeLabel,
         history,
+        experiences: askExperienceContext?.items ?? [],
         knowledge: this.knowledge,
         fileDiscovery: this.fileDiscovery,
         pendingStore: this.pendingStore,
@@ -347,6 +405,29 @@ export class AgentRuntime {
         onToken,
         signal,
       });
+      if (this.experienceService && askExperienceContext?.experienceIds?.length) {
+        try {
+          const answerText = String(result.answer ?? '');
+          const adopted = askExperienceContext.experienceIds.filter(
+            (_id, index) => answerText.includes(`[经验 E${index + 1}]`),
+          );
+          this.experienceService.recordUsage({
+            agentRunId: result.runId ?? null,
+            experienceIds: askExperienceContext.experienceIds,
+            usage: {
+              stage: 'understand',
+              retrieved: true,
+              presented: true,
+              adopted,
+              executed: null,
+              outcome: result.verification?.status ?? null,
+              evidenceRefs: result.runId ? [`run:${result.runId}`] : [],
+            },
+          });
+        } catch {
+          // Usage recording must not fail the completed run.
+        }
+      }
 
       const used = {
         steps: result.stepCount ?? 0,

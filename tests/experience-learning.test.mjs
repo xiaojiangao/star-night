@@ -1,0 +1,243 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createExperienceStore } from '../src/core/experience-store.js';
+import {
+  ExperienceLearningError,
+  createExperienceLearning,
+} from '../src/core/experience-learning.js';
+
+function makeFixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-learning-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
+  const project = openProject(root);
+  const store = createExperienceStore({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  return {
+    root,
+    project,
+    store,
+    seedEpisode({
+      id = 'ep-1',
+      outcome = 'success',
+      evidenceRefs = [
+        'tool_call:call-1',
+        'transaction:tx-1',
+        'edit_verification:v-1',
+        'task_acceptance:a-1',
+      ],
+      events = [
+        {
+          type: 'tool_call',
+          tool: 'document.save',
+          status: 'succeeded',
+          evidenceRefs: ['tool_call:call-1'],
+        },
+      ],
+    } = {}) {
+      project.db.prepare(`
+        INSERT INTO experience_episodes
+          (id, project_id, agent_run_id, task, outcome_status, events_json,
+           evidence_refs_json, reconstruction_status, created_at)
+        VALUES (?, ?, ?, '统一日期口径', ?, ?, ?, 'reconstructed', ?)
+      `).run(
+        id,
+        project.projectId,
+        `run-${id}`,
+        outcome,
+        JSON.stringify(events),
+        JSON.stringify(evidenceRefs),
+        Date.now(),
+      );
+      return id;
+    },
+    close() {
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    },
+  };
+}
+
+function fakeAdapter(candidate) {
+  return {
+    async extractCandidate() {
+      return candidate;
+    },
+  };
+}
+
+const VALID_CANDIDATE = {
+  title: '统一日期口径后再修正合计行',
+  summary: '修改报表日期格式时同时检查合计行引用',
+  problem: { goal: '统一日期格式' },
+  strategy: { steps: [{ action: 'edit', description: '统一日期格式' }] },
+  applicability: ['存在合计行'],
+  exclusions: ['独立明细表'],
+  claims: [
+    {
+      claimType: 'strategy',
+      statement: '先统一日期格式，再修正合计行',
+      evidenceRefs: ['tool_call:call-1', 'transaction:tx-1'],
+    },
+    {
+      claimType: 'verification',
+      statement: '保存后必须重新验证',
+      evidenceRefs: ['edit_verification:v-1'],
+    },
+    {
+      claimType: 'applicability',
+      statement: '存在合计行时适用',
+      evidenceRefs: ['task_acceptance:a-1'],
+    },
+  ],
+};
+
+test('candidate claims without episode evidence are rejected', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [{
+          claimType: 'strategy',
+          statement: '无证据策略',
+          evidenceRefs: ['missing', 'tool_call:not-in-episode'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.claims.length, 0);
+    assert.equal(result.rejectedClaims.length, 1);
+    const exp = fixture.store.get(result.experienceId);
+    assert.equal(exp.status, 'candidate');
+    assert.equal(exp.claims.length, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learning never writes verified or accepted directly', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'candidate');
+    assert.notEqual(result.status, 'verified');
+    assert.equal(fixture.store.get(result.experienceId).status, 'candidate');
+    assert.equal(result.claims.length, 3);
+    assert.equal(result.rejectedClaims.length, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('validateCandidate promotes an evidence-complete successful episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({ outcome: 'success' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    });
+    const learned = await learning.learn({ episodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'verified');
+    assert.equal(validation.checks.every((check) => check.ok), true);
+    assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('validateCandidate does not promote an unverified episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({ outcome: 'unverified' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    });
+    const learned = await learning.learn({ episodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'candidate');
+    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+    assert.ok(validation.checks.some((check) => !check.ok));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('validateCandidate marks contradiction as contested', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [
+          ...VALID_CANDIDATE.claims,
+          {
+            claimType: 'fact',
+            statement: '存在相反证据',
+            evidenceRefs: [{
+              sourceType: 'edit_verification',
+              sourceRef: 'edit_verification:v-1',
+              relation: 'contradicts',
+            }],
+          },
+        ],
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'contested');
+    assert.equal(fixture.store.get(learned.experienceId).status, 'contested');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learning rejects malformed adapter output with a typed error', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({ title: '', summary: '', claims: 'bad' }),
+    });
+    await assert.rejects(
+      () => learning.learn({ episodeId }),
+      (error) => error instanceof ExperienceLearningError
+        && error.code === 'EXPERIENCE_CANDIDATE_INVALID',
+    );
+  } finally {
+    fixture.close();
+  }
+});

@@ -1,0 +1,292 @@
+const CLAIM_TYPES = new Set([
+  'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification',
+]);
+
+export class ExperienceLearningError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'ExperienceLearningError';
+    this.code = code;
+  }
+}
+
+function parseJson(value, fallback = null) {
+  if (value == null) return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function refSource(item) {
+  if (typeof item === 'string') return item.trim();
+  if (item && typeof item === 'object') {
+    return String(item.sourceRef ?? item.source_ref ?? '').trim();
+  }
+  return '';
+}
+
+function episodeEvidenceSet(row) {
+  const set = new Set();
+  for (const ref of parseJson(row.evidence_refs_json, []) ?? []) {
+    const source = refSource(ref);
+    if (source) set.add(source);
+  }
+  for (const event of parseJson(row.events_json, []) ?? []) {
+    for (const ref of event?.evidenceRefs ?? event?.evidence_refs ?? []) {
+      const source = refSource(ref);
+      if (source) set.add(source);
+    }
+  }
+  return set;
+}
+
+function isExecutedEvidence(evidence) {
+  const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
+  const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
+  if (['tool_call', 'edit_transaction', 'observation'].includes(sourceType)) return true;
+  return /^(tool_call|transaction|observation):/.test(sourceRef);
+}
+
+function isVerificationEvidence(evidence) {
+  const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
+  const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
+  if (['edit_verification', 'work_verification', 'verification'].includes(sourceType)) return true;
+  return /^(edit_verification|work_verification):/.test(sourceRef);
+}
+
+function isContradiction(evidence) {
+  const relation = String(evidence?.relation ?? '').toLowerCase();
+  return relation === 'contradicts' || relation === 'contradicted';
+}
+
+/**
+ * P1: evidence-bound candidate extraction and code-based validation.
+ * Model output may propose claims, but never decides verification status.
+ */
+export class ExperienceLearning {
+  constructor({
+    db,
+    projectId,
+    store,
+    modelAdapter,
+    now = Date.now,
+  } = {}) {
+    if (!db) throw new Error('ExperienceLearning 需要数据库连接。');
+    if (!projectId) throw new Error('ExperienceLearning 需要 projectId。');
+    if (!store) throw new Error('ExperienceLearning 需要 ExperienceStore。');
+    if (!modelAdapter || typeof modelAdapter.extractCandidate !== 'function') {
+      throw new Error('ExperienceLearning 需要 modelAdapter.extractCandidate。');
+    }
+    this.db = db;
+    this.projectId = projectId;
+    this.store = store;
+    this.modelAdapter = modelAdapter;
+    this.now = now;
+  }
+
+  _episodeRow(episodeId) {
+    const row = this.db.prepare(`
+      SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?
+    `).get(episodeId, this.projectId);
+    if (!row) {
+      throw new ExperienceLearningError('EXPERIENCE_EPISODE_NOT_FOUND', '找不到该 Episode。');
+    }
+    return row;
+  }
+
+  async learn({ episodeId } = {}) {
+    if (typeof episodeId !== 'string' || !episodeId) {
+      throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'learn 需要 episodeId。');
+    }
+    const episodeRow = this._episodeRow(episodeId);
+    const allowed = episodeEvidenceSet(episodeRow);
+    const episodeView = {
+      id: episodeRow.id,
+      agentRunId: episodeRow.agent_run_id,
+      task: episodeRow.task,
+      outcomeStatus: episodeRow.outcome_status,
+      events: parseJson(episodeRow.events_json, []),
+      evidenceRefs: [...allowed],
+    };
+
+    let candidate;
+    try {
+      candidate = await this.modelAdapter.extractCandidate({
+        episode: episodeView,
+        evidence: [...allowed],
+      });
+    } catch (error) {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_MODEL_FAILED',
+        `经验候选提炼失败：${error?.message ?? error}`,
+      );
+    }
+
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的经验候选不是对象。');
+    }
+    if (typeof candidate.title !== 'string' || !candidate.title.trim()
+      || typeof candidate.summary !== 'string' || !candidate.summary.trim()) {
+      throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 title 或 summary。');
+    }
+    if (!Array.isArray(candidate.claims)) {
+      throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 claims 数组。');
+    }
+
+    const acceptedClaims = [];
+    const rejectedClaims = [];
+    for (const claim of candidate.claims) {
+      if (!claim || typeof claim !== 'object' || Array.isArray(claim)) {
+        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 必须是对象。');
+      }
+      if (!CLAIM_TYPES.has(claim.claimType)) {
+        throw new ExperienceLearningError(
+          'EXPERIENCE_CLAIM_INVALID',
+          `未知 claimType：${String(claim.claimType)}`,
+        );
+      }
+      if (typeof claim.statement !== 'string' || !claim.statement.trim()) {
+        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 缺少 statement。');
+      }
+      const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
+      const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
+      if (!validRefs.length) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          reason: 'evidence_not_in_episode',
+        });
+        continue;
+      }
+      acceptedClaims.push({
+        claimType: claim.claimType,
+        statement: claim.statement.trim(),
+        scope: claim.scope ?? null,
+        confidence: claim.confidence ?? null,
+        evidenceRefs: validRefs,
+      });
+    }
+
+    const experience = this.store.create({
+      title: candidate.title,
+      summary: candidate.summary,
+      problem: candidate.problem ?? null,
+      causal: candidate.causal ?? null,
+      strategy: candidate.strategy ?? null,
+      applicability: candidate.applicability ?? null,
+      exclusions: candidate.exclusions ?? null,
+      scope: candidate.scope ?? 'project',
+      status: 'candidate',
+      claims: acceptedClaims,
+      evidence: [],
+      sourceEpisodeIds: [episodeId],
+    });
+
+    return {
+      experienceId: experience.id,
+      status: experience.status,
+      claims: acceptedClaims,
+      rejectedClaims,
+    };
+  }
+
+  validateCandidate({ experienceId } = {}) {
+    if (typeof experienceId !== 'string' || !experienceId) {
+      throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'validateCandidate 需要 experienceId。');
+    }
+    const experience = this.store.get(experienceId);
+    if (!experience) {
+      throw new ExperienceLearningError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
+    }
+    const episodes = experience.sourceEpisodeIds
+      .map((id) => this.db.prepare(`
+        SELECT * FROM experience_episodes WHERE id = ? AND project_id = ?
+      `).get(id, this.projectId))
+      .filter(Boolean);
+    const allowed = new Set();
+    for (const episode of episodes) {
+      for (const ref of episodeEvidenceSet(episode)) allowed.add(ref);
+    }
+
+    const evidenceRows = this.db.prepare(`
+      SELECT * FROM experience_evidence WHERE experience_id = ?
+    `).all(experienceId);
+    const claims = experience.claims ?? [];
+    const contradiction = evidenceRows.some(
+      (row) => isContradiction({ relation: row.relation }),
+    ) || claims.some((claim) => (claim.evidence ?? []).some(isContradiction));
+
+    const checks = [];
+    const addCheck = (name, ok, detail) => {
+      checks.push({ name, ok: Boolean(ok), detail });
+    };
+
+    addCheck('has_claims', claims.length > 0, `${claims.length} claims`);
+    addCheck(
+      'claims_have_episode_evidence',
+      claims.length > 0 && claims.every((claim) => (
+        (claim.evidence ?? []).some((evidence) => (
+          allowed.has(evidence.sourceRef) && !isContradiction(evidence)
+        ))
+      )),
+      '每条 claim 至少有一条 Episode 内证据',
+    );
+    const strategyClaims = claims.filter((claim) => claim.claimType === 'strategy');
+    addCheck(
+      'strategy_has_executed_evidence',
+      strategyClaims.every((claim) => (
+        (claim.evidence ?? []).some((evidence) => (
+          isExecutedEvidence(evidence) && !isContradiction(evidence)
+        ))
+      )),
+      `${strategyClaims.length} 条 strategy claims`,
+    );
+    const verificationClaims = claims.filter((claim) => claim.claimType === 'verification');
+    addCheck(
+      'verification_maps_work_verification',
+      verificationClaims.every((claim) => (
+        (claim.evidence ?? []).some((evidence) => (
+          isVerificationEvidence(evidence) && !isContradiction(evidence)
+        ))
+      )),
+      `${verificationClaims.length} 条 verification claims`,
+    );
+    addCheck(
+      'episode_outcome_ok',
+      episodes.length > 0 && episodes.every((episode) => (
+        ['success', 'partial_success'].includes(episode.outcome_status)
+      )),
+      `${episodes.map((episode) => episode.outcome_status).join(', ')}`,
+    );
+    addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
+
+    if (contradiction) {
+      if (experience.status === 'candidate') {
+        this.store.setStatus(experienceId, 'contested', {
+          reason: 'validateCandidate: contradictory evidence',
+        });
+      }
+      return { status: 'contested', checks };
+    }
+    if (checks.every((check) => check.ok)) {
+      if (experience.status === 'candidate') {
+        this.store.setStatus(experienceId, 'verified', {
+          reason: 'validateCandidate: evidence complete',
+          evidenceRefs: [...allowed],
+        });
+      }
+      return { status: 'verified', checks };
+    }
+    return {
+      status: experience.status === 'candidate' ? 'candidate' : experience.status,
+      checks,
+    };
+  }
+}
+
+export function createExperienceLearning(options = {}) {
+  return new ExperienceLearning(options);
+}

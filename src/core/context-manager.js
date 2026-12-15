@@ -1,3 +1,4 @@
+import { formatExperienceBlock } from './experience-context.js';
 import { redactCodeSecrets, redactSecrets } from './secrets.js';
 
 export const DEFAULT_SYSTEM_RULES = `你是 StartNight 的资料问答助手。你只能依据「证据」回答，不能使用证据之外的常识补充，也不能编造。
@@ -86,16 +87,18 @@ export class ContextManager {
     maxRulesChars = 2000,
     maxHistoryChars = 1500,
     maxMemoryChars = 1000,
+    maxExperienceChars = 1500,
   } = {}) {
     this.maxTotalChars = maxTotalChars;
     this.maxCharsPerEvidence = maxCharsPerEvidence;
     this.maxRulesChars = maxRulesChars;
     this.maxHistoryChars = maxHistoryChars;
     this.maxMemoryChars = maxMemoryChars;
+    this.maxExperienceChars = maxExperienceChars;
   }
 
   assemble({
-    question, evidence = [], rules = '', history = [], memories = [], scope = 'project',
+    question, evidence = [], rules = '', history = [], memories = [], experiences = [], scope = 'project',
     impactAnalysis = null,
   } = {}) {
     const blocks = [];
@@ -150,6 +153,13 @@ export class ContextManager {
       memoryChars += line.length;
     }
 
+    const experienceBlock = formatExperienceBlock(
+      Array.isArray(experiences) ? { items: experiences } : experiences,
+    );
+    const experienceText = experienceBlock
+      ? `\n${truncate(experienceBlock, this.maxExperienceChars)}`
+      : '';
+
     const historyText = formatHistory(history, this.maxHistoryChars);
     const impactText = impactAnalysis
       ? `\n影响分析（静态代码关系；不是运行时证明，动态调用不在其中）：\n${redactSecrets(truncate(impactAnalysis, 4500))}\n`
@@ -160,6 +170,7 @@ export class ContextManager {
       memoryLines.length
         ? `\n记忆（用户确认的结论，不是原文；与证据冲突时以证据为准）：\n${memoryLines.join('\n')}`
         : '',
+      experienceText,
       impactText,
       '',
       `检索范围：${scope}`,
@@ -191,6 +202,7 @@ export class ContextManager {
         maxRulesChars: this.maxRulesChars,
         maxHistoryChars: this.maxHistoryChars,
         maxMemoryChars: this.maxMemoryChars,
+        maxExperienceChars: this.maxExperienceChars,
       },
     };
   }

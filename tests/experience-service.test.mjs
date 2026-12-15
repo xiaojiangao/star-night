@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createExperienceStore } from '../src/core/experience-store.js';
+import { createExperienceService } from '../src/core/experience-service.js';
+import { createDefaultContextManager } from '../src/core/context-manager.js';
+
+function makeFixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-service-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'a.md'), '# A\n');
+  const project = openProject(root);
+  const store = createExperienceStore({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const service = createExperienceService({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+  });
+  return {
+    root,
+    project,
+    store,
+    service,
+    close() {
+      closeProject(project);
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    },
+  };
+}
+
+function createCandidate(store, overrides = {}) {
+  return store.create({
+    title: '统一日期口径后再修正合计行',
+    summary: '修改报表日期格式时要同时检查合计行引用',
+    problem: { goal: '统一日期口径' },
+    strategy: {
+      steps: [
+        { action: 'edit', description: '先统一日期格式' },
+        { action: 'verify', description: '再检查合计行' },
+      ],
+      verification: ['重新打开页面核对合计行'],
+    },
+    applicability: ['存在合计行'],
+    exclusions: ['独立明细表'],
+    claims: [
+      {
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: ['tool_call:call-1'],
+      },
+    ],
+    sourceEpisodeIds: ['ep-1'],
+    ...overrides,
+  });
+}
+
+test('only verified/accepted experiences are retrieved, candidates are not', () => {
+  const fixture = makeFixture();
+  try {
+    const candidate = createCandidate(fixture.store, {
+      title: '统一日期口径（候选）',
+      summary: '候选经验不应被检索',
+    });
+    const verified = createCandidate(fixture.store, {
+      title: '统一日期口径（已验证）',
+      summary: '已验证经验可以被检索',
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+
+    const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
+    assert.ok(ctx.experienceIds.includes(verified.id));
+    assert.equal(ctx.experienceIds.includes(candidate.id), false);
+    assert.match(ctx.modelText, /\[经验 E1\]/);
+    assert.ok(ctx.background.length > 0);
+    assert.ok(ctx.guidance.length > 0);
+    assert.ok(ctx.verification.length > 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience context respects budget and project scope', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '统一日期口径（预算）',
+      summary: '很长的说明'.repeat(80),
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+
+    const ctx = fixture.service.prepare({
+      task: '统一日期口径',
+      budget: { maxChars: 100 },
+    });
+    assert.ok(ctx.chars <= 100);
+    assert.ok(ctx.modelText.length <= 100);
+
+    const other = createExperienceService({
+      db: fixture.project.db,
+      projectId: 'other-project',
+      store: createExperienceStore({
+        db: fixture.project.db,
+        projectId: 'other-project',
+      }),
+    });
+    assert.deepEqual(other.prepare({ task: '统一日期口径' }).experienceIds, []);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience service records usage stages without overclaiming adoption', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = createCandidate(fixture.store);
+    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence complete' });
+    const ctx = fixture.service.prepare({ task: '统一日期口径' });
+    assert.ok(ctx.experienceIds.length > 0);
+
+    fixture.service.recordUsage({
+      agentRunId: 'run-1',
+      experienceIds: ctx.experienceIds,
+      usage: {
+        stage: 'understand',
+        retrieved: true,
+        presented: true,
+        adopted: [],
+        executed: null,
+        outcome: 'success',
+        evidenceRefs: ['agent_run:run-1'],
+      },
+    });
+    const row = fixture.project.db.prepare(`
+      SELECT * FROM experience_usage WHERE experience_id = ? ORDER BY created_at DESC LIMIT 1
+    `).get(exp.id);
+    assert.equal(row.stage, 'understand');
+    assert.equal(row.retrieved, 1);
+    assert.equal(row.presented, 1);
+    assert.equal(row.adopted, 0);
+    assert.equal(row.executed, null);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('ContextManager assembles experience context separately from evidence', () => {
+  const manager = createDefaultContextManager();
+  const prompt = manager.assemble({
+    question: '统一日期口径',
+    evidence: [],
+    experiences: [{
+      id: 'e1',
+      label: 'E1',
+      title: '统一日期口径',
+      background: '过去处理过同类报表',
+      guidance: '先统一日期格式，再检查合计行',
+      warnings: '不要遗漏合计行',
+      verification: '重新打开页面核对',
+    }],
+  });
+  assert.match(prompt.user, /过往经验/);
+  assert.match(prompt.user, /\[经验 E1\]/);
+  assert.match(prompt.user, /过时或不适用/);
+});

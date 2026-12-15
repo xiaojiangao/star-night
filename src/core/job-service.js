@@ -53,6 +53,11 @@ const VERIFY_SPECS = {
     checks: ['result-present'],
     requireEvidence: false,
   },
+  'experience.learn': {
+    kind: 'generic',
+    checks: ['result-present'],
+    requireEvidence: false,
+  },
   default: {
     kind: 'generic',
     checks: ['result-present'],
