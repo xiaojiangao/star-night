@@ -126,6 +126,7 @@ function buildItem(row, label) {
 
 function formatItem(item) {
   const lines = [`[经验 ${item.label}] ${item.title}`];
+  if (item.id) lines.push(`经验 ID：${item.id}`);
   if (item.background) lines.push(`背景：${item.background}`);
   if (item.strategyTools?.length) lines.push(`经验中的工具选择：${item.strategyTools.join('、')}`);
   if (item.guidance) {
@@ -152,6 +153,7 @@ export function formatExperienceBlock(context) {
     : Array.isArray(context.items) ? context.items : [];
   if (!items.length) return '';
   const body = items.map((item) => formatItem({
+    id: item.id ?? item.experienceId ?? null,
     label: item.label ?? item.id ?? 'E?',
     title: item.title ?? '',
     background: item.background ?? '',
