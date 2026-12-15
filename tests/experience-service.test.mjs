@@ -88,7 +88,7 @@ function createCandidate(store, overrides = {}) {
   });
 }
 
-test('structured strategy tool bindings survive experience context preparation', () => {
+test('experience context exposes selected tools without capability parameters', () => {
   const fixture = makeFixture();
   try {
     const verified = createCandidate(fixture.store, {
@@ -97,7 +97,9 @@ test('structured strategy tool bindings survive experience context preparation',
     fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
     const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
     const item = ctx.items.find((candidate) => candidate.id === verified.id);
-    assert.deepEqual(item.executionHints, [{ tool: 'file.read', toolArguments: { path: 'README.md' } }]);
+    assert.deepEqual(item.strategyTools, ['file.read']);
+    assert.equal(JSON.stringify(item).includes('toolArguments'), false);
+    assert.match(ctx.modelText, /经验中的工具选择：file.read/);
   } finally {
     fixture.close();
   }
