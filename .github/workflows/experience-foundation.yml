@@ -5,10 +5,14 @@ on:
     branches:
       - main
       - m0a-runtime
+      - fix/experience-runtime-accuracy
+      - feat/experience-multi-episode-learning
   pull_request:
     branches:
       - main
       - m0a-runtime
+      - fix/experience-runtime-accuracy
+      - feat/experience-multi-episode-learning
 
 permissions:
   contents: read
