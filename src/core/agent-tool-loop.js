@@ -400,10 +400,12 @@ export async function runToolLoop({
           const valid = Boolean(item && adoptedStrategies.get(args.experienceId)?.has(strategy)
             && toolName && exposedNames.has(toolName) && !isExperienceUsageTool(toolName)
             && toolArguments && typeof toolArguments === 'object' && !Array.isArray(toolArguments));
-          if (valid) pendingExecutionAttributions.set(
-            callSignature({ name: toolName, arguments: toolArguments }),
-            { experienceId: args.experienceId, strategy, declarationCallId: call.callId },
-          );
+          if (valid) {
+            const signature = callSignature({ name: toolName, arguments: toolArguments });
+            const attributions = pendingExecutionAttributions.get(signature) ?? [];
+            attributions.push({ experienceId: args.experienceId, strategy, declarationCallId: call.callId });
+            pendingExecutionAttributions.set(signature, attributions);
+          }
           result = experienceUsageResult(call, { accepted: valid, stage: 'execution_attribution',
             experienceId: args.experienceId ?? null, toolName: toolName || null,
             reason: valid ? null : 'strategy_not_adopted_or_tool_not_exposed' });
@@ -467,16 +469,19 @@ export async function runToolLoop({
           });
         }
       }
-      const attribution = pendingExecutionAttributions.get(callSignature(call));
-      if (attribution && !result?.duplicate && ['succeeded', 'failed'].includes(result?.status)) {
-        pendingExecutionAttributions.delete(callSignature(call));
-        try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
-          decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
-          idempotencySuffix: result.toolCallId ?? call.callId,
-          detail: { strategy: attribution.strategy, tool: call.name,
-            toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId,
-            status: result.status, argumentsHash: toolArgsHash(call.arguments),
-            executionState: result.execution?.state ?? null } }); } catch {}
+      const attributionKey = callSignature(call);
+      const attributions = pendingExecutionAttributions.get(attributionKey) ?? [];
+      if (attributions.length && !result?.duplicate && ['succeeded', 'failed'].includes(result?.status)) {
+        pendingExecutionAttributions.delete(attributionKey);
+        for (const attribution of attributions) {
+          try { onExperienceUsage?.({ stage: 'executed', experienceId: attribution.experienceId,
+            decision: result.status === 'succeeded' ? 'execution_succeeded' : 'execution_failed',
+            idempotencySuffix: result.toolCallId ?? call.callId,
+            detail: { strategy: attribution.strategy, tool: call.name,
+              toolCallId: result.toolCallId ?? call.callId, declarationCallId: attribution.declarationCallId,
+              status: result.status, argumentsHash: toolArgsHash(call.arguments),
+              executionState: result.execution?.state ?? null } }); } catch {}
+        }
       }
       if (result?.status === 'awaiting_approval') {
         let definition = null;
