@@ -1,0 +1,33 @@
+name: Experience Foundation CI
+
+on:
+  push:
+    branches:
+      - feat/experience-runtime-foundation
+  pull_request:
+    branches:
+      - m0a-runtime
+
+permissions:
+  contents: read
+
+jobs:
+  experience-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test experience foundation
+        run: >-
+          node --no-warnings --test
+          tests/experience-service.test.mjs
+          tests/experience-context.test.mjs
+          tests/tool-loop.test.mjs
+          tests/migrations.test.mjs
