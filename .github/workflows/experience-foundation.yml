@@ -12,6 +12,7 @@ on:
       - feat/experience-quality-hybrid-retrieval
       - fix/round2-real-deepseek-followups
       - feat/experience-usage-attribution
+      - fix/runtime-native-experience-attribution
   pull_request:
     branches:
       - main
