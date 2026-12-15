@@ -76,6 +76,28 @@ function isVerificationEvidence(evidence) {
   return /^(edit_verification|work_verification):/.test(sourceRef);
 }
 
+function groundedDimension(value, explicitRefs, allowedMap, allowedTypes = null) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const refs = Array.isArray(explicitRefs) ? explicitRefs
+    : Array.isArray(value.evidenceRefs) ? value.evidenceRefs : [];
+  const validRefs = [...new Set(refs.map(refSource).filter((ref) => {
+    const evidence = allowedMap.get(ref);
+    return Boolean(evidence)
+      && (!allowedTypes || allowedTypes.has(String(evidence.sourceType ?? '')));
+  }))];
+  if (!validRefs.length) return null;
+  return { ...value, evidenceRefs: validRefs };
+}
+
+function structuredStrategySteps(strategy) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return [];
+  return strategy.steps.filter((step) => (
+    step && typeof step === 'object' && !Array.isArray(step)
+    && (typeof step.action === 'string' || typeof step.tool === 'string')
+    && typeof step.stage === 'string'
+  ));
+}
+
 function isContradiction(evidence) {
   const relation = String(evidence?.relation ?? '').toLowerCase();
   return relation === 'contradicts' || relation === 'contradicted';
@@ -196,9 +218,10 @@ export class ExperienceLearning {
     const experience = this.store.create({
       title: candidate.title,
       summary: candidate.summary,
-      problem: candidate.problem ?? null,
-      causal: candidate.causal ?? null,
-      strategy: candidate.strategy ?? null,
+      problem,
+      causal,
+      strategy,
+      qualityAssessment,
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
@@ -426,6 +449,67 @@ export class ExperienceLearning {
       });
     }
 
+    const problem = groundedDimension(
+      candidate.problem,
+      candidate.problemEvidenceRefs,
+      allowedMap,
+    );
+    const causalEvidenceTypes = new Set([
+      'tool_call', 'observation', 'work_verification', 'edit_verification',
+      'save_receipt', 'edit_transaction',
+    ]);
+    const causal = groundedDimension(
+      candidate.causal,
+      candidate.causalEvidenceRefs,
+      allowedMap,
+      causalEvidenceTypes,
+    );
+    const strategy = candidate.strategy ?? null;
+    const strategySteps = structuredStrategySteps(strategy);
+    const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
+    const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
+    const diagnosticSignal = episodeView.outcomeStatus !== 'success'
+      && acceptedClaims.some((claim) => ['causal', 'risk', 'verification'].includes(claim.claimType));
+    const reusableSignal = (
+      strategySteps.length >= 2 && strategyClaimCount > 0
+    ) || (
+      Boolean(causal) && causalClaimCount > 0
+    ) || diagnosticSignal;
+    const qualityAssessment = {
+      problemEvidenceBacked: Boolean(problem),
+      causalEvidenceBacked: Boolean(causal),
+      structuredStrategyStepCount: strategySteps.length,
+      strategyClaimCount,
+      causalClaimCount,
+      evidenceBackedClaimCount: acceptedClaims.length,
+      applicabilityPresent: Array.isArray(candidate.applicability)
+        ? candidate.applicability.length > 0
+        : Boolean(candidate.applicability),
+      exclusionsPresent: Array.isArray(candidate.exclusions)
+        ? candidate.exclusions.length > 0
+        : Boolean(candidate.exclusions),
+      reusableSignal,
+      limitations: [
+        ...(!problem ? ['problem_not_evidence_backed'] : []),
+        ...(!causal ? ['causal_not_evidence_backed'] : []),
+        ...(strategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+        ...(acceptedClaims.length === 0 ? ['no_evidence_backed_claims'] : []),
+      ],
+    };
+    if (!reusableSignal) {
+      return {
+        experienceId: null,
+        status: 'not_candidate',
+        reason: 'no_reusable_signal',
+        settlementId,
+        workflowId: settlement.workflow_id,
+        sourceEpisodeIds: episodeRows.map((row) => row.id),
+        claims: acceptedClaims,
+        rejectedClaims,
+        qualityAssessment,
+      };
+    }
+
     const sourceEpisodeIds = episodeRows.map((row) => row.id);
     const experience = this.store.create({
       originEpisodeId: sourceEpisodeIds[0],
@@ -450,6 +534,7 @@ export class ExperienceLearning {
       sourceEpisodeIds,
       claims: acceptedClaims,
       rejectedClaims,
+      qualityAssessment,
     };
   }
 
