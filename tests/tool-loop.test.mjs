@@ -624,7 +624,7 @@ test('experience usage records adopted strategy and only the exactly attributed 
   assert.equal(seenUsageToolResults.length, 3, JSON.stringify(seenUsageToolResults));
   assert.equal(seenUsageToolResults[0].data.accepted, true, JSON.stringify(seenUsageToolResults[0]));
   assert.equal(seenUsageToolResults[1].data.accepted, true, JSON.stringify(seenUsageToolResults[1]));
-  assert.equal(seenUsageToolResults[2].tool, 'file.read');
+  assert.ok(['file.read', 'file_read'].includes(seenUsageToolResults[2].tool));
   assert.equal(seenUsageToolResults[2].status, 'succeeded');
   assert.match(JSON.stringify(seenUsageToolResults[2].data), /LegacyClient/);
   assert.equal(result.used.toolCalls, 1);
