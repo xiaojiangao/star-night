@@ -2269,11 +2269,24 @@ async function handleAgentRunAccept(url, req, res, context) {
       deviceId: context.hostIdentity.deviceId,
       idempotencyKey: body.idempotencyKey == null ? null : String(body.idempotencyKey),
     });
+    let settlement = null;
+    if (run.workflowId && services.rootWorkflowService?.latestSettlement(run.workflowId)) {
+      const previous = services.rootWorkflowService.latestSettlement(run.workflowId);
+      settlement = services.agentToolService.settleWorkflow({
+        runId: run.runId,
+        outcome: previous.outcome,
+        trigger: 'user_acceptance',
+        requireAcceptance: true,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+    }
     return sendJson(res, 200, {
       root,
       runId: run.runId,
       agentRunId: run.agentRunId,
       acceptance,
+      settlement,
     });
   } catch (error) {
     throw agentToolErrorToHttp(error);

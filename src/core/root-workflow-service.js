@@ -102,6 +102,10 @@ export class RootWorkflowService {
       WHERE id = ? AND project_id = ?
     `).run(workflowId, agentRunId, this.projectId);
     if (!changed.changes) throw new Error('Agent Run 不存在，无法关联 Root Workflow。');
+    this.db.prepare(`
+      UPDATE root_workflows SET status = 'open', final_outcome = NULL, updated_at = ?
+      WHERE id = ? AND project_id = ?
+    `).run(this.now(), workflowId, this.projectId);
     if (root) {
       this.db.prepare(`
         UPDATE root_workflows SET root_agent_run_id = COALESCE(root_agent_run_id, ?),
@@ -118,6 +122,10 @@ export class RootWorkflowService {
       WHERE id = ? AND project_id = ?
     `).run(workflowId, agentToolRunId, this.projectId);
     if (!changed.changes) throw new Error('Agent Tool Run 不存在，无法关联 Root Workflow。');
+    this.db.prepare(`
+      UPDATE root_workflows SET status = 'open', final_outcome = NULL, updated_at = ?
+      WHERE id = ? AND project_id = ?
+    `).run(this.now(), workflowId, this.projectId);
     if (root) {
       this.db.prepare(`
         UPDATE root_workflows SET root_agent_tool_run_id = COALESCE(root_agent_tool_run_id, ?),
@@ -259,13 +267,19 @@ export class RootWorkflowService {
       nonTerminalAgentToolRunIds: nonTerminalToolRuns,
     };
 
-    const episodeRefs = episodes.map((episode) => ({
-      episodeId: episode.id,
-      agentRunId: episode.agent_run_id,
-      outcome: episode.outcome,
-      runStatus: episode.run_status,
-      snapshotHash: episode.snapshot_hash,
-    }));
+    const episodeRefs = episodes.map((episode) => {
+      const snapshot = parseJson(episode.snapshot_json);
+      const workflow = snapshot.run?.workflow ?? {};
+      return {
+        episodeId: episode.id,
+        agentRunId: episode.agent_run_id,
+        outcome: episode.outcome,
+        runStatus: episode.run_status,
+        stage: workflow.stage ?? 'unknown',
+        learningEligible: workflow.learningEligible !== false,
+        snapshotHash: episode.snapshot_hash,
+      };
+    });
     const evidenceView = {
       episodeRefs,
       evidenceRefs: [...evidenceRefs.values()],
@@ -306,7 +320,13 @@ export class RootWorkflowService {
     const existing = this.db.prepare(
       'SELECT * FROM workflow_settlements WHERE project_id = ? AND workflow_id = ? AND package_hash = ?',
     ).get(this.projectId, workflowId, packageHash);
-    if (existing) return { ...rowToSettlement(existing), duplicate: true };
+    if (existing) {
+      this.db.prepare(`
+        UPDATE root_workflows SET status = 'settled', final_outcome = ?, updated_at = ?
+        WHERE id = ? AND project_id = ?
+      `).run(outcome, this.now(), workflowId, this.projectId);
+      return { ...rowToSettlement(existing), duplicate: true };
+    }
     const latest = this.latestSettlement(workflowId);
 
     const version = (latest?.version ?? 0) + 1;

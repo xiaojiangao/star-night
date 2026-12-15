@@ -7,11 +7,14 @@ on:
       - m0a-runtime
       - feat/experience-learning-provider
       - fix/runtime-workflow-integrity
+      - feat/root-workflow-settlement
   pull_request:
     branches:
       - main
       - m0a-runtime
       - feat/experience-learning-provider
+      - fix/runtime-workflow-integrity
+      - feat/root-workflow-settlement
 
 permissions:
   contents: read
@@ -29,6 +32,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Architecture lint
+        run: npm run arch:lint
       - name: Test experience foundation
         run: >-
           node --no-warnings --test --test-concurrency=1
@@ -43,6 +48,7 @@ jobs:
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
           tests/experience-slice.test.mjs
+          tests/root-workflow-settlement.test.mjs
           tests/tool-loop.test.mjs
           tests/p0-migrations.test.mjs
           tests/p0-observations.test.mjs
