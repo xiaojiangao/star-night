@@ -262,6 +262,45 @@ test('reconcileEpisode marks an experience contested when a later Episode contra
   }
 });
 
+test('reconcileEpisode refuses a duplicate new claim without an explicit claim match', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode() {
+          return {
+            assessments: [{
+              relation: 'new_claim',
+              claimType: 'strategy',
+              statement: '先统一日期格式，再修正合计行',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      evidenceRefs: ['tool_call:call-2'],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'claim_already_exists_use_claim_id');
+    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('reconcileEpisode rejects evidence that does not belong to the new Episode', async () => {
   const fixture = makeFixture();
   try {
