@@ -336,7 +336,6 @@ export async function runToolLoop({
       return finish('succeeded', 'final_answer', text);
     }
 
-    const realCallsThisTurn = turn.toolCalls.filter((call) => !isExperienceUsageTool(call.name)).length;
     if (toolCallCount + experienceUsageCallCount + turn.toolCalls.length > callLimit) {
       return finish(
         'partial',
