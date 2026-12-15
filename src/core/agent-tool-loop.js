@@ -169,6 +169,8 @@ export async function runToolLoop({
   signal = null,
   onStep = null,
   onToolResult = null,
+  onExperiencePresented = null,
+  onExperienceUsage = null,
   experienceContext = null,
 } = {}) {
   if (typeof question !== 'string' || !question.trim()) {
@@ -286,7 +288,10 @@ export async function runToolLoop({
       // A successful adapter response proves the request containing the
       // experience block was sent and answered. Failed/aborted requests do
       // not count as presented.
-      experiencePresented = true;
+      if (!experiencePresented && experienceBlock) {
+        experiencePresented = true;
+        try { onExperiencePresented?.(experienceIds); } catch {}
+      }
     } catch (error) {
       if (isAbort(error, signal)) return finish('cancelled', 'aborted', '已取消。');
       return finish('failed', 'provider_error', '', {
