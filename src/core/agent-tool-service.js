@@ -563,17 +563,6 @@ export class AgentToolService {
         : [];
       for (const attribution of attributions) {
         try {
-          if (attribution.source === 'runtime_inferred') this.services.experienceService.recordUsage({
-            experienceId: attribution.experienceId,
-            version: attribution.version ?? null,
-            agentRunId: wait.runId,
-            stage: 'adopted',
-            decision: 'runtime_inferred_exact_tool_binding',
-            detail: { strategy: attribution.strategy, source: attribution.source, tool: wait.tool,
-              toolCallId: wait.modelCallId, argumentsHash: wait.argsHash,
-              inference: 'exact_structured_tool_and_arguments', resumedAfterApproval: true },
-            idempotencyKey: `${wait.runId}:${attribution.experienceId}:adopted:runtime:${wait.modelCallId}`,
-          });
           this.services.experienceService.recordUsage({
             experienceId: attribution.experienceId,
             version: attribution.version ?? null,
