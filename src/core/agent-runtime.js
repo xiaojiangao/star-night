@@ -590,10 +590,23 @@ export class AgentRuntime {
   }
 
   _recordExperienceRetrieved(context, agentRunId) {
+    const decisions = new Map(
+      (Array.isArray(context?.matchDecisions) ? context.matchDecisions : [])
+        .map((item) => [item.experienceId, item]),
+    );
     for (const item of this._experienceItems(context)) {
+      const match = decisions.get(item.id);
       this._recordExperienceStage(item, agentRunId, {
         stage: 'retrieved',
-        decision: 'matched_by_fts',
+        decision: match ? `semantic_${match.decision}` : 'matched_by_fts',
+        detail: match ? {
+          relevance: match.relevance,
+          applicability: match.applicability,
+          risk: match.risk,
+          reason: match.reason,
+          differences: match.differences,
+          requiredChecks: match.requiredChecks,
+        } : {},
       });
     }
   }
