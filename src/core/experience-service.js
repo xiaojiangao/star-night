@@ -500,7 +500,8 @@ export class ExperienceService {
       ).get(agentRunId, this.projectId);
       if (!run) throw new ExperienceError('RUN_NOT_FOUND', '使用记录关联的 Run 不属于当前项目。');
     }
-    const normalizedKey = idempotencyKey == null ? null : String(idempotencyKey).slice(0, 200);
+    const keyValue = idempotencyKey == null ? '' : String(idempotencyKey).slice(0, 200);
+    const normalizedKey = keyValue || null;
     const normalizedDecision = decision == null ? null : String(decision).slice(0, 100);
     const normalizedOutcome = outcome == null ? null : String(outcome).slice(0, 100);
     const detailJson = boundedJson(detail, '经验使用详情', 16 * 1024);
