@@ -103,6 +103,12 @@ function buildItem(row, label) {
     guidance: guidanceFromStrategy(strategy),
     warnings: warningsFrom(row, strategy, exclusions),
     verification: verificationFrom(row, strategy, claims),
+    retrievalDecision: row.retrievalDecision ?? null,
+    retrievalReason: clip(row.retrievalReason, 300),
+    retrievalDifferences: Array.isArray(row.retrievalDifferences)
+      ? row.retrievalDifferences.map((item) => clip(item, 160)) : [],
+    retrievalChecks: Array.isArray(row.retrievalChecks)
+      ? row.retrievalChecks.map((item) => clip(item, 160)) : [],
     status: row.status,
     scope: row.scope,
   };
@@ -114,6 +120,9 @@ function formatItem(item) {
   if (item.guidance) lines.push(`建议：${item.guidance}`);
   if (item.warnings) lines.push(`注意：${item.warnings}`);
   if (item.verification) lines.push(`验证：${item.verification}`);
+  if (item.retrievalDecision) lines.push(`适用性判断：${item.retrievalDecision}；${item.retrievalReason}`);
+  if (item.retrievalDifferences.length) lines.push(`迁移差异：${item.retrievalDifferences.join('；')}`);
+  if (item.retrievalChecks.length) lines.push(`使用前检查：${item.retrievalChecks.join('；')}`);
   return lines.join('\n');
 }
 
@@ -133,6 +142,10 @@ export function formatExperienceBlock(context) {
     guidance: item.guidance ?? '',
     warnings: item.warnings ?? '',
     verification: item.verification ?? '',
+    retrievalDecision: item.retrievalDecision ?? null,
+    retrievalReason: item.retrievalReason ?? '',
+    retrievalDifferences: item.retrievalDifferences ?? [],
+    retrievalChecks: item.retrievalChecks ?? [],
   })).join('\n\n');
   return redactSecrets(`${HEADER}\n${body}`);
 }
