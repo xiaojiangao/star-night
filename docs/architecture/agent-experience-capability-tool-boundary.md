@@ -49,7 +49,7 @@ For the current tool-loop implementation:
 
 - the model may make one explicit strategy-selection declaration containing the Experience, strategy, rationale, and intended tool identifier;
 - Runtime validates that the strategy is present in the supplied Experience guidance, the tool is exposed, and the tool is among those recorded in that Experience strategy;
-- Runtime associates the declaration only with the next actual call to that same tool identifier;
+- Runtime associates the declaration only with the next actual call to that same tool identifier; adoption is recorded only after that matching call is observed;
 - the execution event is recorded only after ToolRuntime returns a real execution result;
 - argument equality is deliberately not part of attribution: arguments are generated and validated by Capability/tool contracts;
 - if the next real call is to another tool, the pending attribution is discarded;
