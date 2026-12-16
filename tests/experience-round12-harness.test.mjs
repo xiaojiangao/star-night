@@ -312,6 +312,31 @@ test('does not count a correct answer as strict success when execution is partia
   assert.equal(result.summary.T3.accuracy, 1);
 });
 
+test('a succeeded status with any tool failure is not execution-complete', async () => {
+  const result = await runRound12Harness({
+    cases: [{ ...cases[0], verify: async ({ arm }) => ({
+      passed: true, taskCorrect: true,
+      experienceMatch: ['T1', 'T2', 'T3'].includes(arm) ? true : null,
+      evidenceRefs: [`independent:${arm}:correct`],
+      matchMetrics: arm === 'C1' ? { recallAtK: 1, precisionAtK: 1 } : null,
+    }) }],
+    runners: runners({
+      T3: async () => ({
+        status: 'succeeded', terminationReason: 'completed', toolFailures: 1,
+        diagnostics: { toolFailures: 1 }, modelCalls: 1,
+        servedModels: ['deepseek-flash'], experienceIdsUsed: ['exp-repair'],
+      }),
+    }),
+    expectedModel: 'deepseek-flash',
+  });
+  const record = result.records.find((item) => item.arm === 'T3');
+  assert.equal(record.taskCorrect, true);
+  assert.equal(record.executionStatus, 'succeeded');
+  assert.equal(record.toolFailureCount, 1);
+  assert.equal(record.executionComplete, false);
+  assert.equal(record.strictPass, false);
+});
+
 test('does not treat a verifier pass without an explicit task-correct result as strict success', async () => {
   const result = await runRound12Harness({
     cases: [{ ...cases[0], verify: async ({ arm }) => ({
