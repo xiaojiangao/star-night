@@ -276,11 +276,22 @@ export function createRound12AgentRunners({
         provider: instrumentedProvider,
         model,
         useTools: true,
+        ...(arm === 'T3' ? { experienceFingerprint: testCase.taskFingerprint } : {}),
       });
       const usedExperiences = arm === 'T3'
         ? (result.experienceIdsPresented ?? result.experienceIdsUsed ?? [])
         : [];
-      return normalizedAgentResult(result, metrics, usedExperiences);
+      const normalized = normalizedAgentResult(result, metrics, usedExperiences);
+      if (arm === 'T3') {
+        const shadow = result.experienceShadowMatch ?? {};
+        normalized.experienceRetrievalDiagnostics = {
+          lexicalCandidateIds: Array.isArray(shadow.candidateExperienceIds) ? shadow.candidateExperienceIds : [],
+          fingerprintMatchedIds: Array.isArray(shadow.matchedExperienceIds) ? shadow.matchedExperienceIds : [],
+          presentedIds: Array.isArray(result.experienceIdsPresented) ? result.experienceIdsPresented : [],
+          shadowSkippedReason: shadow.reason ?? null,
+        };
+      }
+      return normalized;
     } catch (error) {
       return {
         ...noExactMatchResult(error?.code ?? 'agent_runtime_failed'),
