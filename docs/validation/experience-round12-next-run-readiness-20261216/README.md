@@ -35,9 +35,10 @@
    - 没有候选时保留原有失败关闭行为，不允许模型臆造路径。
 
 2. **任务答案与 Experience 检索指标分离**
-   - verifier 分别返回 `taskCorrect` 与 `experienceMatch`。
-   - 总体 `passed` 仍要求任务正确且 Experience treatment 命中 Gold Experience，质量门槛没有降低。
-   - Harness 汇总新增 `taskAccuracy`、`experienceMatchRate`；C1 的 shadow 记录不参与 taskAccuracy。
+   - verifier 必须显式返回 `taskCorrect` 与 `experienceMatch`，不得再用 verifier `passed` 代替答案正确率。
+   - `executionComplete` 要求 Agent 明确以 `succeeded` 结束，且没有工具失败或 partial / token-limit / max-step 终止。
+   - `strictPass` 要求独立 verifier 通过、任务答案正确、执行完整；T1/T2/T3 还必须有 Gold Experience 的实际成功执行归因。
+   - 汇总分开报告 `taskAccuracy`、`verifierPassRate`、`executionCompleteRate`、`experienceMatchRate`、`strictPassRate`；C1 不参与任务准确率和 Strict Pass。
    - 这使 T3 可以准确区分“答案错误”和“检索/注入错配”，不再把二者混成一个准确率。
 
 3. **package.json 语义校验**
@@ -49,7 +50,9 @@
    - bounded resolver 精确文件名聚焦、候选数量/preview 截断和保守输入估算。
 - 多字段源码证据必须全部满足才允许 Capability 步骤 verified。
 - bounded token 超限必须保留真实 Token 用量和超限方向。
-- T3 必须持久化 lexical candidate / fingerprint match / presented 三阶段检索诊断。
+- T3 必须持久化 lexical candidate / fingerprint match / presented 三阶段检索诊断；`presented` 不再被当作 `used`，只有真实 `adopted` 且工具成功执行的 Experience 才计入使用归因。
+- Gold 标签改为任务级机制标注：`d3-03-agent-lifecycle` 使用 Agent Run / Episode 生命周期经验，`d4-02-work-verification` 使用技术验证 / 用户验收经验；不再按难度桶给同一 Gold。
+- 为同文件名但不同执行机制增加负迁移回归，保持 fingerprint 阈值不变。
    - Shadow-only 匹配指标不能进入 task accuracy。
    - 任务正确但 Experience 不匹配时，分别记录两项，不误报总体成功。
 
@@ -63,21 +66,23 @@
 
 ### Gate B：本机单轮 90 试次
 
-用户拉取此分支最新提交后，先执行：
+用户拉取此分支最新提交并确认工作区干净后，按顺序执行：
 
 ```powershell
+npm run round12:provider-preflight
 $env:STARTNIGHT_ROUND12_REPEATS = "1"
 npm run round12:run
 ```
 
-运行器将执行真实 DeepSeek preflight，要求 requestedModel = servedModel = `deepseek-flash`、fallbackDisabled=true。输出 JSON 应包含 15 cases × 6 arms = 90 records、fixtureVersion=`star-night-repository-v3`，并包含 taskAccuracy / experienceMatchRate 指标及 T3 的 `experienceRetrievalDiagnostics`。T2 失败记录必须包含真实 token 使用量与超限方向。
+运行器将执行真实 DeepSeek preflight，要求 requestedModel = servedModel = `deepseek-flash`、fallbackDisabled=true。输出 JSON 应包含 15 cases × 6 arms = 90 records、fixtureVersion=`star-night-repository-v4`，并包含 `taskAccuracy`、`executionCompleteRate`、`experienceMatchRate`、`strictPassRate` 指标及 T3 的 `experienceRetrievalDiagnostics`。`passed`/`verifierPassRate` 仅保留为独立 verifier 维度，不替代任务准确率。T2 失败记录必须包含真实 token 使用量与超限方向。
 
 ### Gate C：结果审计
 
 - T1 仍需保持零模型调用与独立证据验证。
 - T2 应不再出现候选 preview 膨胀造成的 input budget overflow；若仍触发 token-limit guard，按记录的 `inputTokens/outputTokens/maxInputTokens/maxOutputTokens` 确认具体超限方向，不能直接扩大预算。
 - `d1-01-package-runtime` 的 T1/T2/CAPABILITY_ONLY 均必须在独立证据摘要中包含 module type 与版本号，不能只靠回答文本补齐。
-- T3 分别报告任务答案正确率、Gold Experience presented 命中率和严格联合通过率；逐个对照 lexicalCandidateIds、fingerprintMatchedIds、presentedIds，定位漏命中发生在哪一阶段。
+- T3 分别报告任务答案正确率、Gold Experience 实际成功使用率和严格联合通过率；逐个对照 lexicalCandidateIds、fingerprintMatchedIds、presentedIds、adopted / executed 归因，定位漏命中发生在哪一阶段。
+- 对所有执行臂，`executionStatus=partial`、`terminationReason=max_tokens/tool_failure/max_steps` 或 `toolFailureCount>0` 必须使 Execution Complete 与 Strict Pass 失败，即使答案内容碰巧正确。
 - C1 只报告 Recall@K / Precision@K，不报告任务准确率。
 - C0 与 CAPABILITY_ONLY 保持无 Experience 污染。
 
