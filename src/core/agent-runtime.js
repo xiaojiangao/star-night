@@ -110,6 +110,7 @@ export class AgentRuntime {
     signal = null,
     useTools = false,
     toolBudget = null,
+    workPlanTaskContext = {},
   }) {
     const roleSpec = this.roles.get(role);
     if (this.executionControl) {
@@ -208,7 +209,7 @@ export class AgentRuntime {
             });
             const execution = await this.workPlanRuntime.execute({
               plan: planning.plan,
-              taskContext: { projectId: this.projectId, question, agentRunId },
+              taskContext: { ...workPlanTaskContext, projectId: this.projectId, question, agentRunId },
               signal,
               onStep: (stepResult, step) => {
                 this._recordExperienceStage(experience, agentRunId, {
