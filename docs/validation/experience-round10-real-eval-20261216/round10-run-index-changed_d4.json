@@ -1,0 +1,23 @@
+{
+  "taskFilter": "changed_d4",
+  "repCount": 2,
+  "testedCommit": "ff16ad2082ca40a06f593d5c5b7671178ae16bd3",
+  "runs": 8,
+  "tasks": [
+    {
+      "id": "changed_d4",
+      "difficulty": {
+        "level": "D4",
+        "scores": {
+          "goalDependency": 4,
+          "toolAction": 4,
+          "uncertainty": 4,
+          "reasoningTransfer": 4,
+          "verificationRecovery": 4
+        },
+        "rationale": "报销上限规则已修订且多类别超限，不能沿用历史上限，需要从当前政策重新推导并验证保存。"
+      },
+      "file": "round10-changed_d4.json"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "taskFilter": "renamed_d3",
+  "repCount": 2,
+  "testedCommit": "ff16ad2082ca40a06f593d5c5b7671178ae16bd3",
+  "runs": 8,
+  "tasks": [
+    {
+      "id": "renamed_d3",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "file": "round10-renamed_d3.json"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "taskFilter": "repeat_d2",
+  "repCount": 2,
+  "testedCommit": "ff16ad2082ca40a06f593d5c5b7671178ae16bd3",
+  "runs": 8,
+  "tasks": [
+    {
+      "id": "repeat_d2",
+      "difficulty": {
+        "level": "D2",
+        "scores": {
+          "goalDependency": 2,
+          "toolAction": 2,
+          "uncertainty": 1,
+          "reasoningTransfer": 2,
+          "verificationRecovery": 2
+        },
+        "rationale": "结构固定的单报表核算任务：规则明确、文件复用同一结构、步骤可预测，但需要多工具和审批验证。"
+      },
+      "file": "round10-repeat_d2.json"
+    }
+  ]
+}

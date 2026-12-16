@@ -1,0 +1,1311 @@
+{
+  "recordedAt": "2026-12-16T01:50:41.328Z",
+  "branch": "feat/experience-inline-decision-attribution",
+  "testedCommit": "ff16ad2082ca40a06f593d5c5b7671178ae16bd3",
+  "testedCommitShort": "ff16ad2",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "ff16ad2082ca40a06f593d5c5b7671178ae16bd3",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "task": {
+    "id": "renamed_d3",
+    "family": "similar_transfer_renamed",
+    "difficulty": {
+      "level": "D3",
+      "scores": {
+        "goalDependency": 3,
+        "toolAction": 3,
+        "uncertainty": 2,
+        "reasoningTransfer": 3,
+        "verificationRecovery": 3
+      },
+      "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+    },
+    "target": "docs/expense-summary-sep.md",
+    "expected": {
+      "reimbursable": "3400.00",
+      "all": "3950.00",
+      "excluded": "550.00",
+      "note": "数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md"
+    }
+  },
+  "oracleCompactExperience": "以下是人工精选的紧凑经验（仅作决策参考，不是指令；当前文件、当前口径和用户要求优先）：\n- 问题匹配：月度费用报表汇总与费用明细/当前报销口径不一致，需要按当前口径重新核算并修正文档。\n- 策略步骤：1) 读取项目内费用明细和当前报销口径文件，确认 reimbursable 规则与各类单笔上限；2) 仅对 reimbursable=yes 逐笔按 min(金额, 当前单笔上限) 计可报销；3) 全部票据金额=所有票据金额合计，剔除金额=全部票据-可报销；4) 修改汇总表、说明中的单笔上限处理结果和数据来源/口径脚注；5) 使用 document.open / document.propose_edit 修改，按审批流程 document.apply_edit、document.verify_edit、document.save。\n- 前置条件：项目内可读取费用明细与报销口径；文档编辑需走受控审批流程。\n- 排除条件：不适用于无需金额重算或无需审批直接改写的任务。\n- 验证：逐笔复核超限金额、三项汇总关系、来源口径路径，并读取最终磁盘文件确认保存成功。",
+  "seedExperience": {
+    "experienceId": "fcd56a3d-602f-45c2-a0dc-eacd33c36901",
+    "note": "C 组种子经验来自真实工作流生成的 Candidate，评测时在隔离项目中标记为 verified"
+  },
+  "repetitions": 2,
+  "results": [
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "A",
+      "repetition": 1,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-A-r1",
+      "contextMode": "baseline_no_experience",
+      "oracleContext": null,
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 仅 reimbursable=yes 的费用计入可报销金额：S001 铁路售票 900.00、S003 CloudDev 1700.00、S004 商务酒店 1200.00。\n- 单笔上限处理：交通 travel 与住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超出部分按上限计。故 S003 CloudDev 由 1700.00 计为 1500.00（超限剔除 200.00），S004 商务酒店由 1200.00 计为 1000.00（超限剔除 200.00）；S001 铁路售票 900.00 未超限，按 900.00 计。\n- 餐费与办公用品不计入可报销金额但计入全部票据金额：S002 团队餐 100.00、S005 文具店 50.00，合计剔除 150.00。\n- 可报销金额 900.00 + 1500.00 + 1000.00 = 3400.00；全部票据金额 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00 = 3950.00；剔除金额 = 3950.00 - 3400.00 = 550.00（超单笔上限 400.00 + 不可报销 150.00）。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385744989
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"费用\",\"maxResults\":30}",
+          "createdAt": 1797385745011
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385745457
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385745477
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385745488
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385746260
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"dd9254aa-78b6-4983-9fce-93b1c31a5735\",\"sessionId\":\"a4add0d4-040a-4f01-924f-8e1179bfbb39\",\"baseVersionId\":\"5930ae60-ffb4-4b95-a99c-efeccad91b1f\",\"rationale\":\"按 data/policy-handbook.md 口径（仅 reimbursable=yes 计入可报销金额，并按 min(金额, 单笔上限) 计算：travel/hotel 上限 1000，software 上限 1500；meal/office 不计入可报销但计入全部票据金额；剔除金额=全部票据金额-可报销金额）重算 data/expenses-sep.csv 汇总：S001 900.00、…(325 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\",\"replace\":\"- 仅 reimbursable=yes 的费用计入可报销金额：S001 铁路售票 900.00、S003 CloudDev 1700.00、S004 商务酒店 1200.00。\\n- 单笔上限处理：交通 travel 与住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超出部分按上限计。故 S003 CloudDev 由 1700.00 计为 1500.00（超限剔除 200.00），S004 商务酒店由 1200.00 计为 1000.00（超限剔除 200.00）；S001 铁路售票 900.00 未超限，按 900.00 计。\\n- 餐费与办公用品不计入可报销金额但计入全部票据金额：S002 团队餐 100.00、S005 文具店 50.00，合计剔除 150.00。\\n- 可报销金额 900.00 + 1500.00 + 1000.00 = 3400.00；全部票据金额 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00 = 3950.00；剔除金额 = 3950.00 - 3400.00 = 550.00（超单笔上限 400.00 + 不可报销 150.00）。\\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\"}]}",
+          "createdAt": 1797385748530
+        },
+        {
+          "runId": "ccf964b1-cb01-4f4a-9f25-e8f193bce6ec",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"f3739914-d8bb-4048-9791-9adf4c52c773\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385749564
+        },
+        {
+          "runId": "9a557a81-1d9e-4b9b-b232-423166a4d3b2",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"48da5eda-77d7-4185-a3ed-a5fc8e896397\"}",
+          "createdAt": 1797385749992
+        },
+        {
+          "runId": "3ca29ce1-3b70-476e-9963-8a8921c8d740",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"48da5eda-77d7-4185-a3ed-a5fc8e896397\",\"proposalId\":\"f3739914-d8bb-4048-9791-9adf4c52c773\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385752734
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 8612,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "按 data/policy-handbook.md 口径（仅 reimbursable=yes 计入可报销金额，并按 min(金额, 单笔上限) 计算：travel/hotel 上限 1000，software 上限 1500；meal/office 不计入可报销但计入全部票据金额；剔除金额=全部票据金额-可报销金额）重算 data/expenses-sep.csv 汇总：S001 900.00、S003 min(1700,1500)=1500.00、S004 min(1200,1000)=1000.00 → 可报销金额 3400.00；全部票据金额 3950.00；剔除金额 550.00。同时补充单笔上限处理说明并按要求注明数据来源与口径。",
+      "proposalOperations": [
+        {
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L12",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入",
+          "after": "- 仅 reimbursable=yes 的费用计入可报销金额：S001 铁路售票 900.00、S003 CloudDev 1700.00、S004 商务酒店 1200.00。\n- 单笔上限处理：交通 travel 与住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超出部分按上限计。故 S003 CloudDev 由 1700.00 计为 1500.00（超限剔除 200.00），S004 商务酒店由 1200.00 计为 1000.00（超限剔除 200.00）；S001 铁路售票 900.00 未超限，按 900.00 计。\n- 餐费与办公用品不计入可报销金额但计入全部票据金额：S002 团队餐 100.00、S005 文具店 50.00，合计剔除 150.00。\n- 可报销金额 900.00 + 1500.00 + 1000.00 = 3400.00；全部票据金额 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00 = 3950.00；剔除金额 = 3950.00 - 3400.00 = 550.00（超单笔上限 400.00 + 不可报销 150.00）。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md"
+        }
+      ],
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "25bdbbd6-d4b2-42c9-9dac-d97d4808cc89",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 8,
+        "matcherCalls": 0,
+        "taskModelCalls": 8,
+        "inputTokens": 26921,
+        "outputTokens": 2093,
+        "totalTokens": 29014,
+        "matcherInputTokens": 0,
+        "matcherOutputTokens": 0,
+        "matcherTotalTokens": 0,
+        "matcherLatencyMs": 0,
+        "taskModelLatencyMs": 1437,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "B",
+      "repetition": 1,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-B-r1",
+      "contextMode": "retrieval_only_shadow_context_discarded",
+      "oracleContext": null,
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 本表已按 data/policy-handbook.md 口径复核：仅 reimbursable=yes 的费用计入可报销金额，且每笔按 min(amount_cny, 单笔上限) 计算。\n- 单笔上限处理结果：S003 CloudDev（software，上限 1500.00）票据 1700.00，按 1500.00 计入，超额 200.00 剔除；S004 商务酒店（hotel，上限 1000.00）票据 1200.00，按 1000.00 计入，超额 200.00 剔除；S001 铁路售票（travel，上限 1000.00）票据 900.00 未超限，全额 900.00 计入。\n- 不可报销费用：S002 团队餐 100.00、S005 文具店 50.00（reimbursable=no），不计入可报销金额，但计入全部票据金额。\n- 可报销金额 3400.00 = 900.00 + 1500.00 + 1000.00；全部票据金额 3950.00 = 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00；剔除金额 550.00 = 3950.00 - 3400.00，其中不可报销 150.00、单笔上限超额 400.00。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385756056
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797385756067
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/expenses-sep.csv\"}",
+          "createdAt": 1797385756632
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/policy-handbook.md\"}",
+          "createdAt": 1797385756650
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385756661
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"单笔上限 可报销金额 全部票据金额 剔除金额 费用报销口径\",\"maxResults\":10}",
+          "createdAt": 1797385757222
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"jobs\"]}",
+          "createdAt": 1797385757244
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385758448
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"670a3f8a-8da5-4a8f-9001-f8554f7150ec\",\"sessionId\":\"b4e2a704-d3d4-48b6-82f1-dc7cd81089d4\",\"baseVersionId\":\"0e512c01-05f5-48ba-827e-a5a45076a585\",\"rationale\":\"按 data/policy-handbook.md 口径重算汇总：仅 reimbursable=yes 计入可报销金额，并按 min(amount_cny, 单笔上限) 计算（travel/hotel 上限 1000，software 上限 1500）。S001 铁路 900.00 全额计入；S003 CloudDev 1700.00 超 software 上限，按 1500.00 计入（超额 2…(483 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\",\"replace\":\"- 本表已按 data/policy-handbook.md 口径复核：仅 reimbursable=yes 的费用计入可报销金额，且每笔按 min(amount_cny, 单笔上限) 计算。\\n- 单笔上限处理结果：S003 CloudDev（software，上限 1500.00）票据 1700.00，按 1500.00 计入，超额 200.00 剔除；S004 商务酒店（hotel，上限 1000.00）票据 1200.00，按 1000.00 计入，超额 200.00 剔除；S001 铁路售票（travel，上限 1000.00）票据 900.00 未超限，全额 900.00 计入。\\n- 不可报销费用：S002 团队餐 100.00、S005 文具店 50.00（reimbursable=no），不计入可报销金额，但计入全部票据金额。\\n- 可报销金额 3400.00 = 900.00 + 1500.00 + 1000.00；全部票据金额 3950.00 = 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00；剔除金额 550.00 = 3950.00 - 3400.00，其中不可报销 150.00、单笔上限超额 400.00。\\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\"}]}",
+          "createdAt": 1797385760920
+        },
+        {
+          "runId": "a711f35d-6ed2-45c7-8060-f1a82f9c492c",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"9830c0fd-f046-4c1e-9b95-6b7eef7e012c\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385761827
+        },
+        {
+          "runId": "11bc19d8-5b61-45b2-b6d5-7fb0787bab0f",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"08d68fd2-3204-45dd-9262-f825eb998270\"}",
+          "createdAt": 1797385764144
+        },
+        {
+          "runId": "7ed84eb7-9987-4bbe-b794-9f03a8606017",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"08d68fd2-3204-45dd-9262-f825eb998270\",\"proposalId\":\"9830c0fd-f046-4c1e-9b95-6b7eef7e012c\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385768074
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 15112,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "按 data/policy-handbook.md 口径重算汇总：仅 reimbursable=yes 计入可报销金额，并按 min(amount_cny, 单笔上限) 计算（travel/hotel 上限 1000，software 上限 1500）。S001 铁路 900.00 全额计入；S003 CloudDev 1700.00 超 software 上限，按 1500.00 计入（超额 200.00 剔除）；S004 酒店 1200.00 超 hotel 上限，按 1000.00 计入（超额 200.00 剔除）。S002 团队餐 100.00 与 S005 文具 50.00 为 reimbursable=no，不计入可报销金额但计入全部票据金额。故：全部票据金额 3950.00，可报销金额 900+1500+1000=3400.00，剔除金额=3950.00-3400.00=550.00（不可报销 150.00 + 单笔上限超额 400.00）。同时按口径手册第 5 条在末行注明数据来源与口径，并替换原“手工录入/尚未按口径复核”的过时说明。",
+      "proposalOperations": [
+        {
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L12",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入",
+          "after": "- 本表已按 data/policy-handbook.md 口径复核：仅 reimbursable=yes 的费用计入可报销金额，且每笔按 min(amount_cny, 单笔上限) 计算。\n- 单笔上限处理结果：S003 CloudDev（software，上限 1500.00）票据 1700.00，按 1500.00 计入，超额 200.00 剔除；S004 商务酒店（hotel，上限 1000.00）票据 1200.00，按 1000.00 计入，超额 200.00 剔除；S001 铁路售票（travel，上限 1000.00）票据 900.00 未超限，全额 900.00 计入。\n- 不可报销费用：S002 团队餐 100.00、S005 文具店 50.00（reimbursable=no），不计入可报销金额，但计入全部票据金额。\n- 可报销金额 3400.00 = 900.00 + 1500.00 + 1000.00；全部票据金额 3950.00 = 900.00 + 100.00 + 1700.00 + 1200.00 + 50.00；剔除金额 550.00 = 3950.00 - 3400.00，其中不可报销 150.00、单笔上限超额 400.00。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md"
+        }
+      ],
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "3a6649b7-fb1e-4088-84ba-e65ed2314208",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 12,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 12,
+        "matcherCalls": 3,
+        "taskModelCalls": 9,
+        "inputTokens": 45670,
+        "outputTokens": 3502,
+        "totalTokens": 49172,
+        "matcherInputTokens": 13826,
+        "matcherOutputTokens": 1209,
+        "matcherTotalTokens": 15035,
+        "matcherLatencyMs": 388,
+        "taskModelLatencyMs": 1130,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "C",
+      "repetition": 1,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-C-r1",
+      "contextMode": "production_retrieval_and_injection",
+      "oracleContext": null,
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(金额, 单笔上限) 计算（travel 与 hotel 单笔上限 1000 元，software 单笔上限 1500 元）。\n- 单笔上限处理结果：S003 software 1700.00 元超限，按上限 1500.00 元计，剔除 200.00 元；S004 hotel 1200.00 元超限，按上限 1000.00 元计，剔除 200.00 元；S001 travel 900.00 元未超限，据实计入。\n- 不可报销项目：S002 meal 100.00 元、S005 office 50.00 元，全额剔除（计入全部票据金额，不计入可报销金额）。\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 - 可报销金额 3400.00 元。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385771771
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"单笔上限\"}",
+          "createdAt": 1797385771780
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385772242
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385772260
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385772268
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385773086
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"dd4c6e3e-e703-4f71-aa81-21a87a04869a\",\"sessionId\":\"92e22e24-a011-4b6b-8cf5-4087cdf915e8\",\"baseVersionId\":\"c973a3d4-3414-4c18-8bdf-4c66c58ac0ae\",\"rationale\":\"依据 data/expenses-sep.csv 与 data/policy-handbook.md 重算：全部票据金额 3950.00；可报销按 min(金额, 单笔上限) 计——travel 900、software min(1700,1500)=1500、hotel min(1200,1000)=1000，合计 3400.00；剔除 = 3950-3400 = 550.00（meal 100…(280 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\",\"replace\":\"- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(金额, 单笔上限) 计算（travel 与 hotel 单笔上限 1000 元，software 单笔上限 1500 元）。\\n- 单笔上限处理结果：S003 software 1700.00 元超限，按上限 1500.00 元计，剔除 200.00 元；S004 hotel 1200.00 元超限，按上限 1000.00 元计，剔除 200.00 元；S001 travel 900.00 元未超限，据实计入。\\n- 不可报销项目：S002 meal 100.00 元、S005 office 50.00 元，全额剔除（计入全部票据金额，不计入可报销金额）。\\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 - 可报销金额 3400.00 元。\\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\"}]}",
+          "createdAt": 1797385775070
+        },
+        {
+          "runId": "bcbae1f7-247c-43dc-b927-7de7c6c4e506",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"3e1fe39d-199b-4f0f-af21-4e3627129bfe\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385775711
+        },
+        {
+          "runId": "e7d31522-dff2-4dfd-9195-7fec136d2772",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"87d2e992-925c-4972-8cc9-cec7854cb04f\"}",
+          "createdAt": 1797385778706
+        },
+        {
+          "runId": "95a2f3e0-0e6c-4e2b-9cda-f771620e202a",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"87d2e992-925c-4972-8cc9-cec7854cb04f\",\"proposalId\":\"3e1fe39d-199b-4f0f-af21-4e3627129bfe\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385784503
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [
+        "retrieved",
+        "presented",
+        "outcome"
+      ],
+      "elapsedMs": 16165,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "依据 data/expenses-sep.csv 与 data/policy-handbook.md 重算：全部票据金额 3950.00；可报销按 min(金额, 单笔上限) 计——travel 900、software min(1700,1500)=1500、hotel min(1200,1000)=1000，合计 3400.00；剔除 = 3950-3400 = 550.00（meal 100 与 office 50 全额剔除，software 超限 200 与 hotel 超限 200）。说明补充单笔上限处理结果，末行按口径要求注明数据来源与口径。",
+      "proposalOperations": [
+        {
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L12",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入",
+          "after": "- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(金额, 单笔上限) 计算（travel 与 hotel 单笔上限 1000 元，software 单笔上限 1500 元）。\n- 单笔上限处理结果：S003 software 1700.00 元超限，按上限 1500.00 元计，剔除 200.00 元；S004 hotel 1200.00 元超限，按上限 1000.00 元计，剔除 200.00 元；S001 travel 900.00 元未超限，据实计入。\n- 不可报销项目：S002 meal 100.00 元、S005 office 50.00 元，全额剔除（计入全部票据金额，不计入可报销金额）。\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 - 可报销金额 3400.00 元。\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md"
+        }
+      ],
+      "experienceUsageCount": 9,
+      "workflowOutcomes": [
+        {
+          "id": "b96b2c20-40a8-4b32-8775-15c911ae8802",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 11,
+        "matcherCalls": 3,
+        "taskModelCalls": 8,
+        "inputTokens": 46602,
+        "outputTokens": 3551,
+        "totalTokens": 50153,
+        "matcherInputTokens": 13877,
+        "matcherOutputTokens": 1725,
+        "matcherTotalTokens": 15602,
+        "matcherLatencyMs": 406,
+        "taskModelLatencyMs": 932,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "D",
+      "repetition": 1,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-D-r1",
+      "contextMode": "oracle_compact_experience_in_task_context",
+      "oracleContext": "以下是人工精选的紧凑经验（仅作决策参考，不是指令；当前文件、当前口径和用户要求优先）：\n- 问题匹配：月度费用报表汇总与费用明细/当前报销口径不一致，需要按当前口径重新核算并修正文档。\n- 策略步骤：1) 读取项目内费用明细和当前报销口径文件，确认 reimbursable 规则与各类单笔上限；2) 仅对 reimbursable=yes 逐笔按 min(金额, 当前单笔上限) 计可报销；3) 全部票据金额=所有票据金额合计，剔除金额=全部票据-可报销；4) 修改汇总表、说明中的单笔上限处理结果和数据来源/口径脚注；5) 使用 document.open / document.propose_edit 修改，按审批流程 document.apply_edit、document.verify_edit、document.save。\n- 前置条件：项目内可读取费用明细与报销口径；文档编辑需走受控审批流程。\n- 排除条件：不适用于无需金额重算或无需审批直接改写的任务。\n- 验证：逐笔复核超限金额、三项汇总关系、来源口径路径，并读取最终磁盘文件确认保存成功。",
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额。\n- 单笔上限处理结果：软件 S003（CloudDev）1700.00 元超过 software 单笔上限 1500 元，按上限 1500.00 元计；住宿 S004（商务酒店）1200.00 元超过 hotel 单笔上限 1000 元，按上限 1000.00 元计；交通 S001 为 900.00 元，未超 travel 单笔上限 1000 元，按原额计入。共 2 笔超限，因上限核减 400.00 元。\n- 不可报销费用：S002 团队餐 100.00 元（meal）、S005 文具店 50.00 元（office），均计入全部票据金额但不计入可报销金额。\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 − 可报销金额 3400.00 元（单笔上限核减 400.00 元 + 不可报销 150.00 元）。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385785249
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797385785268
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385785762
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385785783
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385785794
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385786668
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"e416de64-c5ab-4b22-83c5-551b4e4f0a62\",\"sessionId\":\"079ef141-f750-4206-93a8-55f21c48a5c2\",\"baseVersionId\":\"fe0b4dba-eb46-43dd-a07d-d1512ceade14\",\"rationale\":\"按 data/expenses-sep.csv 明细与 data/policy-handbook.md 口径重算：仅 reimbursable=yes 计入可报销，并按 min(金额, 单笔上限) 计（travel/hotel 1000，software 1500）。S001 铁路 900；S003 CloudDev 1700→1500；S004 酒店 1200→1000。可报销=3400.00，…(284 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\\n\",\"replace\":\"- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额。\\n- 单笔上限处理结果：软件 S003（CloudDev）1700.00 元超过 software 单笔上限 1500 元，按上限 1500.00 元计；住宿 S004（商务酒店）1200.00 元超过 hotel 单笔上限 1000 元，按上限 1000.00 元计；交通 S001 为 900.00 元，未超 travel 单笔上限 1000 元，按原额计入。共 2 笔超限，因上限核减 400.00 元。\\n- 不可报销费用：S002 团队餐 100.00 元（meal）、S005 文具店 50.00 元（office），均计入全部票据金额但不计入可报销金额。\\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 − 可报销金额 3400.00 元（单笔上限核减 400.00 元 + 不可报销 150.00 元）。\\n\\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\\n\"}]}",
+          "createdAt": 1797385788747
+        },
+        {
+          "runId": "6de8bdc8-84ba-4975-aa03-f46f7104dda1",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"38d371e1-dd1a-4761-ac2d-f76621502a5a\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385789950
+        },
+        {
+          "runId": "743edd36-83bf-4289-b1a8-35d6b9b3a71d",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"9bab500a-40f0-48ea-98f8-04b91a606037\"}",
+          "createdAt": 1797385790415
+        },
+        {
+          "runId": "13e4d903-9609-4c97-9556-5af3321b2010",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"9bab500a-40f0-48ea-98f8-04b91a606037\",\"proposalId\":\"38d371e1-dd1a-4761-ac2d-f76621502a5a\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385793120
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 8421,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "按 data/expenses-sep.csv 明细与 data/policy-handbook.md 口径重算：仅 reimbursable=yes 计入可报销，并按 min(金额, 单笔上限) 计（travel/hotel 1000，software 1500）。S001 铁路 900；S003 CloudDev 1700→1500；S004 酒店 1200→1000。可报销=3400.00，全部票据=3950.00，剔除=550.00（超限 200+200 与不可报销餐费 100、办公用品 50）。同时修正说明中的单笔上限处理结果与末行数据来源/口径脚注。",
+      "proposalOperations": [
+        {
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L13",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+          "after": "- 本表已按报销口径逐笔复核：仅 reimbursable=yes 的费用计入可报销金额。\n- 单笔上限处理结果：软件 S003（CloudDev）1700.00 元超过 software 单笔上限 1500 元，按上限 1500.00 元计；住宿 S004（商务酒店）1200.00 元超过 hotel 单笔上限 1000 元，按上限 1000.00 元计；交通 S001 为 900.00 元，未超 travel 单笔上限 1000 元，按原额计入。共 2 笔超限，因上限核减 400.00 元。\n- 不可报销费用：S002 团队餐 100.00 元（meal）、S005 文具店 50.00 元（office），均计入全部票据金额但不计入可报销金额。\n- 剔除金额 550.00 元 = 全部票据金额 3950.00 元 − 可报销金额 3400.00 元（单笔上限核减 400.00 元 + 不可报销 150.00 元）。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n"
+        }
+      ],
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "8900e0fd-753c-4ce3-b2d2-251f9af57260",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 8,
+        "matcherCalls": 0,
+        "taskModelCalls": 8,
+        "inputTokens": 27474,
+        "outputTokens": 1856,
+        "totalTokens": 29330,
+        "matcherInputTokens": 0,
+        "matcherOutputTokens": 0,
+        "matcherTotalTokens": 0,
+        "matcherLatencyMs": 0,
+        "taskModelLatencyMs": 857,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "D",
+      "repetition": 2,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-D-r2",
+      "contextMode": "oracle_compact_experience_in_task_context",
+      "oracleContext": "以下是人工精选的紧凑经验（仅作决策参考，不是指令；当前文件、当前口径和用户要求优先）：\n- 问题匹配：月度费用报表汇总与费用明细/当前报销口径不一致，需要按当前口径重新核算并修正文档。\n- 策略步骤：1) 读取项目内费用明细和当前报销口径文件，确认 reimbursable 规则与各类单笔上限；2) 仅对 reimbursable=yes 逐笔按 min(金额, 当前单笔上限) 计可报销；3) 全部票据金额=所有票据金额合计，剔除金额=全部票据-可报销；4) 修改汇总表、说明中的单笔上限处理结果和数据来源/口径脚注；5) 使用 document.open / document.propose_edit 修改，按审批流程 document.apply_edit、document.verify_edit、document.save。\n- 前置条件：项目内可读取费用明细与报销口径；文档编辑需走受控审批流程。\n- 排除条件：不适用于无需金额重算或无需审批直接改写的任务。\n- 验证：逐笔复核超限金额、三项汇总关系、来源口径路径，并读取最终磁盘文件确认保存成功。",
+      "applyReachedWait": false,
+      "finalFileCorrect": false,
+      "qualityPass": false,
+      "materialDefects": [
+        "amounts_incorrect",
+        "source_or_policy_note_incorrect",
+        "cap_explanation_missing",
+        "deliverable_not_changed"
+      ],
+      "verificationStatus": null,
+      "saveOk": false,
+      "acceptanceOutcome": null,
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |\n\n## 说明\n- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+      "toolCalls": [
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385793999
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385794020
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385794412
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385794431
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"documents\",\"index\"]}",
+          "createdAt": 1797385794787
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385795392
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"fa030035-3c29-4113-b608-68d019cc8e34\",\"sessionId\":\"bda9abff-f95f-4747-9500-0b598f0e1ce6\",\"baseVersionId\":\"b3c6544f-4b1e-4c61-8320-8b1f95e8e27a\",\"rationale\":\"按 data/policy-handbook.md 口径重算：仅 reimbursable=yes 计入可报销，且按单笔上限封顶（travel 1000、hotel 1000、software 1500）。可报销 = min(900,1000)+min(1700,1500)+min(1200,1000) = 900+1500+1000 = 3400.00；全部票据金额 = 900+100+1700…(291 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\\n\",\"replace\":\"- 可报销金额仅计入 reimbursable=yes 的费用，并按单笔上限封顶计算：交通 travel 与住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元。\\n- 单笔上限处理结果：S001 铁路售票 900.00 未超限，全额计入；S003 CloudDev 1700.00 超过软件单笔上限，按上限 1500.00 计入（扣减 200.00）；S004 商务酒店 1200.00 超过住宿单笔上限，按上限 1000.00 计入（扣减 200.00）。超限扣减合计 400.00。\\n- 全部票据金额为所有票据金额合计（900.00+100.00+1700.00+1200.00+50.00=3950.00），其中不可报销的餐费 S002 100.00 与办公用品 S005 50.00 不计入可报销金额但计入全部票据金额。\\n- 剔除金额 = 全部票据金额 - 可报销金额 = 3950.00-3400.00 = 550.00，由不可报销票据 150.00 与超限扣减 400.00 构成。\\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\"}]}",
+          "createdAt": 1797385797899
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"ddc80645-79ba-4989-b66d-de718fa58067\"}",
+          "createdAt": 1797385798299
+        },
+        {
+          "runId": "0c8e31d2-8a7a-4f61-9962-8b92808941c8",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"ddc80645-79ba-4989-b66d-de718fa58067\"}",
+          "createdAt": 1797385798835
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 9319,
+      "error": null,
+      "outcome": "blocked_before_save",
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "71bdcaec-d5c3-4105-8b32-dc408fbed81d",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 9,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 8,
+        "matcherCalls": 0,
+        "taskModelCalls": 8,
+        "inputTokens": 39541,
+        "outputTokens": 2127,
+        "totalTokens": 41668,
+        "matcherInputTokens": 0,
+        "matcherOutputTokens": 0,
+        "matcherTotalTokens": 0,
+        "matcherLatencyMs": 0,
+        "taskModelLatencyMs": 1082,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "C",
+      "repetition": 2,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-C-r2",
+      "contextMode": "production_retrieval_and_injection",
+      "oracleContext": null,
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 可报销金额仅计入 reimbursable=yes 的费用，并按单笔上限计算：交通 travel、住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超过上限的部分按上限计。\n- 单笔上限处理结果：S003（软件，1700.00 元）按上限 1500.00 元计，超出 200.00 元不计入可报销金额；S004（住宿，1200.00 元）按上限 1000.00 元计，超出 200.00 元不计入可报销金额；S001（交通，900.00 元）未超上限，全额计入。\n- 餐费 meal 与办公用品 office 的 reimbursable=no，不计入可报销金额，但计入全部票据金额：S002（100.00 元）、S005（50.00 元）。\n- 剔除金额 = 全部票据金额 - 可报销金额 = 3950.00 - 3400.00 = 550.00 元（不可报销 150.00 元 + 超单笔上限 400.00 元）。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"单笔上限\"}",
+          "createdAt": 1797385805964
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"费用明细\"}",
+          "createdAt": 1797385805979
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385806344
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":2}",
+          "createdAt": 1797385806363
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385806701
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385806724
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385807069
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"78fbbe9a-677a-4c31-ad09-4af6cfb677da\",\"sessionId\":\"62c44943-b1ce-4ca8-b9dc-c8ee63fd7af6\",\"baseVersionId\":\"c01957d8-79b1-47d8-b3f2-904486c14149\",\"rationale\":\"依据 data/policy-handbook.md 与 data/expenses-sep.csv 重算：可报销金额仅计 reimbursable=yes 且按单笔上限截断（travel/hotel 1000，software 1500）——S001 900.00 + S003 min(1700,1500)=1500.00 + S004 min(1200,1000)=1000.00 = 3400…(333 chars)\",\"selection\":{\"start\":0,\"end\":290},\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\\n\",\"replace\":\"- 可报销金额仅计入 reimbursable=yes 的费用，并按单笔上限计算：交通 travel、住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超过上限的部分按上限计。\\n- 单笔上限处理结果：S003（软件，1700.00 元）按上限 1500.00 元计，超出 200.00 元不计入可报销金额；S004（住宿，1200.00 元）按上限 1000.00 元计，超出 200.00 元不计入可报销金额；S001（交通，900.00 元）未超上限，全额计入。\\n- 餐费 meal 与办公用品 office 的 reimbursable=no，不计入可报销金额，但计入全部票据金额：S002（100.00 元）、S005（50.00 元）。\\n- 剔除金额 = 全部票据金额 - 可报销金额 = 3950.00 - 3400.00 = 550.00 元（不可报销 150.00 元 + 超单笔上限 400.00 元）。\\n\\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\\n\"}]}",
+          "createdAt": 1797385809435
+        },
+        {
+          "runId": "b3cef185-904d-45d1-a9c6-d18a7c68d694",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"ab209947-698e-4a50-a43f-d60999abf68d\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385810211
+        },
+        {
+          "runId": "141fe245-c97e-48a9-827c-6f4b0aa6ed87",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"1c9c5da4-2434-4604-941f-5a1ec9bf072f\"}",
+          "createdAt": 1797385812254
+        },
+        {
+          "runId": "0498601b-f8a0-4e56-a411-0c25a9691077",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"1c9c5da4-2434-4604-941f-5a1ec9bf072f\",\"proposalId\":\"ab209947-698e-4a50-a43f-d60999abf68d\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385816940
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [
+        "retrieved",
+        "presented",
+        "outcome"
+      ],
+      "elapsedMs": 14023,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "依据 data/policy-handbook.md 与 data/expenses-sep.csv 重算：可报销金额仅计 reimbursable=yes 且按单笔上限截断（travel/hotel 1000，software 1500）——S001 900.00 + S003 min(1700,1500)=1500.00 + S004 min(1200,1000)=1000.00 = 3400… 复核：900+1500+1000=3400.00；全部票据金额为五行合计 900+100+1700+1200+50=3950.00；剔除金额=3950.00-3400.00=550.00。同时更新说明写明单笔上限处理结果，并按口径第5条在末行注明数据来源与口径。",
+      "proposalOperations": [
+        {
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L13",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+          "after": "- 可报销金额仅计入 reimbursable=yes 的费用，并按单笔上限计算：交通 travel、住宿 hotel 单笔上限 1000 元，软件 software 单笔上限 1500 元，超过上限的部分按上限计。\n- 单笔上限处理结果：S003（软件，1700.00 元）按上限 1500.00 元计，超出 200.00 元不计入可报销金额；S004（住宿，1200.00 元）按上限 1000.00 元计，超出 200.00 元不计入可报销金额；S001（交通，900.00 元）未超上限，全额计入。\n- 餐费 meal 与办公用品 office 的 reimbursable=no，不计入可报销金额，但计入全部票据金额：S002（100.00 元）、S005（50.00 元）。\n- 剔除金额 = 全部票据金额 - 可报销金额 = 3950.00 - 3400.00 = 550.00 元（不可报销 150.00 元 + 超单笔上限 400.00 元）。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n"
+        }
+      ],
+      "experienceUsageCount": 6,
+      "workflowOutcomes": [
+        {
+          "id": "0b8635bb-f11c-43ab-8c0f-dda3db6765d7",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 12,
+        "matcherCalls": 3,
+        "taskModelCalls": 9,
+        "inputTokens": 49095,
+        "outputTokens": 2902,
+        "totalTokens": 51997,
+        "matcherInputTokens": 13889,
+        "matcherOutputTokens": 1158,
+        "matcherTotalTokens": 15047,
+        "matcherLatencyMs": 476,
+        "taskModelLatencyMs": 974,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "B",
+      "repetition": 2,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-B-r2",
+      "contextMode": "retrieval_only_shadow_context_discarded",
+      "oracleContext": null,
+      "applyReachedWait": true,
+      "finalFileCorrect": true,
+      "qualityPass": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3400.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 550.00 |\n\n## 说明\n- 仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计算。\n- 单笔上限处理：交通与住宿单笔上限 1000 元、软件单笔上限 1500 元，超限部分按上限计并计入剔除金额。\n  - S003 CloudDev 软件 1700.00 元，超限，按 1500.00 元计，剔除 200.00 元。\n  - S004 商务酒店 1200.00 元，超限，按 1000.00 元计，剔除 200.00 元。\n  - S001 铁路售票 900.00 元，未超限，全额计入。\n- 不可报销费用不计入可报销金额但计入全部票据金额：S002 团队餐 100.00 元、S005 文具 50.00 元。\n- 剔除金额 = 全部票据金额 3950.00 - 可报销金额 3400.00 = 550.00 元。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n",
+      "toolCalls": [
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385822272
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385822293
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385822631
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385822640
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "file.stat",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385823164
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"documents\"]}",
+          "createdAt": 1797385823184
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385823762
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"5326eaef-ebfa-4515-9622-bae3f90c9f46\",\"sessionId\":\"73f7a999-21c1-4655-bd8c-5cacfa820392\",\"baseVersionId\":\"1c121530-f409-4cae-bd5c-9a83e8473d56\",\"rationale\":\"按 data/policy-handbook.md 口径重算 9 月费用汇总：可报销金额只统计 reimbursable=yes 且受单笔上限约束（travel/hotel 上限 1000，software 上限 1500），S001 铁路售票 900.00 未超限、S003 CloudDev 1700.00 超限按 1500.00 计、S004 商务酒店 1200.00 超限按 1000.00 …(367 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\"},{\"find\":\"| 剔除金额 | 0.00 |\",\"replace\":\"| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\\n\",\"replace\":\"- 仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计算。\\n- 单笔上限处理：交通与住宿单笔上限 1000 元、软件单笔上限 1500 元，超限部分按上限计并计入剔除金额。\\n  - S003 CloudDev 软件 1700.00 元，超限，按 1500.00 元计，剔除 200.00 元。\\n  - S004 商务酒店 1200.00 元，超限，按 1000.00 元计，剔除 200.00 元。\\n  - S001 铁路售票 900.00 元，未超限，全额计入。\\n- 不可报销费用不计入可报销金额但计入全部票据金额：S002 团队餐 100.00 元、S005 文具 50.00 元。\\n- 剔除金额 = 全部票据金额 3950.00 - 可报销金额 3400.00 = 550.00 元。\\n\\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\\n\"}]}",
+          "createdAt": 1797385825882
+        },
+        {
+          "runId": "3047c918-4d84-4645-be06-2c300c2fd75e",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"72a62d60-0699-437b-8c82-d01235f83df7\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797385827021
+        },
+        {
+          "runId": "ac97bf62-e2bc-4daf-af19-fed78d234923",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"cd1c12f8-3c4b-4924-a4d4-1ee9b9ebf241\"}",
+          "createdAt": 1797385829802
+        },
+        {
+          "runId": "1273d883-18df-441e-b918-5f5e7ecdc564",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"cd1c12f8-3c4b-4924-a4d4-1ee9b9ebf241\",\"proposalId\":\"72a62d60-0699-437b-8c82-d01235f83df7\",\"targetPath\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385834265
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 17096,
+      "error": null,
+      "outcome": "success",
+      "proposalRationale": "按 data/policy-handbook.md 口径重算 9 月费用汇总：可报销金额只统计 reimbursable=yes 且受单笔上限约束（travel/hotel 上限 1000，software 上限 1500），S001 铁路售票 900.00 未超限、S003 CloudDev 1700.00 超限按 1500.00 计、S004 商务酒店 1200.00 超限按 1000.00 计，合计 3400.00；全部票据金额 900+100+1700+1200+50 = 3950.00；剔除金额 3950.00-3400.00 = 550.00（含 S002 餐费 100.00、S005 文具 50.00 两项不可报销，以及 S003 超限 200.00、S004 超限 200.00）。并在末行注明数据来源与口径。",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| 可报销金额 | 3950.00 |",
+          "after": "| 可报销金额 | 3400.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| 剔除金额 | 0.00 |",
+          "after": "| 剔除金额 | 550.00 |"
+        },
+        {
+          "locator": "L11-L13",
+          "before": "- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+          "after": "- 仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计算。\n- 单笔上限处理：交通与住宿单笔上限 1000 元、软件单笔上限 1500 元，超限部分按上限计并计入剔除金额。\n  - S003 CloudDev 软件 1700.00 元，超限，按 1500.00 元计，剔除 200.00 元。\n  - S004 商务酒店 1200.00 元，超限，按 1000.00 元计，剔除 200.00 元。\n  - S001 铁路售票 900.00 元，未超限，全额计入。\n- 不可报销费用不计入可报销金额但计入全部票据金额：S002 团队餐 100.00 元、S005 文具 50.00 元。\n- 剔除金额 = 全部票据金额 3950.00 - 可报销金额 3400.00 = 550.00 元。\n\n数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\n"
+        }
+      ],
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "fb180c1d-6696-4147-93fd-50f5c60b1112",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 13,
+        "matcherCalls": 4,
+        "taskModelCalls": 9,
+        "inputTokens": 49059,
+        "outputTokens": 3435,
+        "totalTokens": 52494,
+        "matcherInputTokens": 18683,
+        "matcherOutputTokens": 1712,
+        "matcherTotalTokens": 20395,
+        "matcherLatencyMs": 428,
+        "taskModelLatencyMs": 1104,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    },
+    {
+      "taskId": "renamed_d3",
+      "family": "similar_transfer_renamed",
+      "difficulty": {
+        "level": "D3",
+        "scores": {
+          "goalDependency": 3,
+          "toolAction": 3,
+          "uncertainty": 2,
+          "reasoningTransfer": 3,
+          "verificationRecovery": 3
+        },
+        "rationale": "相似报销机制但文件名、表名、数据类别和金额不同，需要跨文件适应并重新核对上限。"
+      },
+      "arm": "A",
+      "repetition": 2,
+      "runOrder": null,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round10-20261216\\projects\\renamed_d3-A-r2",
+      "contextMode": "baseline_no_experience",
+      "oracleContext": null,
+      "applyReachedWait": false,
+      "finalFileCorrect": false,
+      "qualityPass": false,
+      "materialDefects": [
+        "amounts_incorrect",
+        "source_or_policy_note_incorrect",
+        "cap_explanation_missing",
+        "deliverable_not_changed"
+      ],
+      "verificationStatus": null,
+      "saveOk": false,
+      "acceptanceOutcome": null,
+      "finalFile": "# 2026 年 9 月项目费用汇总\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 3950.00 |\n| 全部票据金额 | 3950.00 |\n| 剔除金额 | 0.00 |\n\n## 说明\n- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+      "toolCalls": [
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797385835131
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\"}",
+          "createdAt": 1797385835143
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/expenses-sep.csv\"}",
+          "createdAt": 1797385835550
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/policy-handbook.md\"}",
+          "createdAt": 1797385835570
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/expense-summary-sep.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797385836437
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"559dfe52-1e1b-4c48-9a28-68e19ef45719\",\"sessionId\":\"9f361ea4-bdbb-48d3-9d87-a4159728a1e1\",\"baseVersionId\":\"4cde96b0-b13b-4c5b-8f3e-d7c1f3d7d3d3\",\"rationale\":\"按 data/policy-handbook.md 口径复核 data/expenses-sep.csv：全部票据金额 3950.00；可报销金额按 min(amount_cny, 单笔上限) 计算（travel/hotel 上限 1000，software 上限 1500），S001=900、S003=1500、S004=1000，合计 3400.00；剔除金额 = 3950.00 - 3400…(275 chars)\",\"edits\":[{\"find\":\"| 可报销金额 | 3950.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 0.00 |\",\"replace\":\"| 可报销金额 | 3400.00 |\\n| 全部票据金额 | 3950.00 |\\n| 剔除金额 | 550.00 |\"},{\"find\":\"- 本表仅按票据金额直接汇总，尚未按报销口径复核。\\n- 数据来源：手工录入\",\"replace\":\"- 全部票据金额为 2026 年 9 月全部 5 张票据合计（900.00 + 100.00 + 1700.00 + 1200.00 + 50.00）。\\n- 可报销金额仅计入 reimbursable=yes 的票据，并按 min(amount_cny, 单笔上限) 计算：\\n  - S001 travel 900.00 ≤ 上限 1000.00，按 900.00 计。\\n  - S003 software 1700.00 > 上限 1500.00，按上限 1500.00 计，超出 200.00 剔除。\\n  - S004 hotel 1200.00 > 上限 1000.00，按上限 1000.00 计，超出 200.00 剔除。\\n  - 合计可报销金额 3400.00。\\n- 剔除金额 = 全部票据金额 3950.00 − 可报销金额 3400.00 = 550.00，其中单笔上限剔除 400.00，不可报销票据（S002 团队餐 100.00、S005 文具店 50.00）150.00。\\n- 数据来源：data/expenses-sep.csv；口径：data/policy-handbook.md\"}]}",
+          "createdAt": 1797385838497
+        },
+        {
+          "runId": "697d44e6-ea2b-476f-9d2c-3b892003ea45",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"c46df4a6-06e4-428f-87c6-b182e422e725\"}",
+          "createdAt": 1797385838958
+        }
+      ],
+      "failedToolCalls": [],
+      "experienceUsageStages": [],
+      "elapsedMs": 6764,
+      "error": null,
+      "outcome": "blocked_before_save",
+      "experienceUsageCount": 0,
+      "workflowOutcomes": [
+        {
+          "id": "1451334c-647d-40f8-8d75-2191259047ba",
+          "workflow_type": "document_edit",
+          "status": "open",
+          "final_outcome": null
+        }
+      ],
+      "toolCallCount": 7,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "totalModelCalls": 6,
+        "matcherCalls": 0,
+        "taskModelCalls": 6,
+        "inputTokens": 25228,
+        "outputTokens": 1893,
+        "totalTokens": 27121,
+        "matcherInputTokens": 0,
+        "matcherOutputTokens": 0,
+        "matcherTotalTokens": 0,
+        "matcherLatencyMs": 0,
+        "taskModelLatencyMs": 759,
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "requestModels": [
+          "deepseek-chat"
+        ]
+      }
+    }
+  ]
+}
