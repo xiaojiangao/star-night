@@ -302,8 +302,6 @@ export class ExperienceLearning {
       summary: candidate.summary,
       ...experienceFields,
       fingerprint,
-      applicability: candidate.applicability ?? null,
-      exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
       claims: acceptedClaims,
