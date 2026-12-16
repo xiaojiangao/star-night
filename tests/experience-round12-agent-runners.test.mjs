@@ -232,7 +232,10 @@ test('bounded model resolver may select only a path from verified search results
     task: 'Find the AgentRuntime source',
     taskContext: { query: 'AgentRuntime' },
     completedSteps: {
-      search: {
+      'step-1': {
+        status: 'verified',
+        capabilityId: 'round12.repository.search',
+        toolName: 'file.search',
         toolResult: {
           data: { content: { hits: [
             { path: 'src/core/agent-runtime.js', preview: 'AgentRuntime' },
@@ -264,13 +267,52 @@ test('bounded model resolver may select only a path from verified search results
       task: 'Find a file',
       taskContext: {},
       completedSteps: {
-        search: { toolResult: { data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } } } },
+        'step-1': { status: 'verified', capabilityId: 'round12.repository.search', toolName: 'file.search', toolResult: { data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } } } },
       },
       maxInputTokens: 512,
       maxOutputTokens: 32,
     }),
     /outside the verified search results/,
   );
+});
+
+test('bounded resolver and read Capability follow generated EEP step ids', async () => {
+  const completedSteps = {
+    'step-1': {
+      status: 'verified',
+      capabilityId: 'round12.repository.search',
+      toolName: 'file.search',
+      toolResult: {
+        data: { content: { hits: [{ path: 'src/core/agent-runtime.js', preview: 'AgentRuntime' }] } },
+      },
+    },
+  };
+  const resolver = createRound12BoundedModelResolver({
+    model: 'deepseek-flash',
+    provider: {
+      async generate() {
+        return {
+          text: JSON.stringify({ path: 'src/core/agent-runtime.js' }),
+          usage: { model: 'deepseek-flash', inputTokens: 40, outputTokens: 8 },
+        };
+      },
+    },
+  });
+  const selected = await resolver({
+    task: 'Choose source file',
+    taskContext: { query: 'AgentRuntime' },
+    completedSteps,
+    maxInputTokens: 512,
+    maxOutputTokens: 32,
+  });
+  assert.equal(selected.data.path, 'src/core/agent-runtime.js');
+
+  const [, read] = createRound12RepositoryReadOnlyCapabilities();
+  assert.deepEqual(read.bindArguments({
+    taskContext: {},
+    completedSteps,
+    modelData: selected.data,
+  }), { path: 'src/core/agent-runtime.js' });
 });
 
 test('repository read Capability refuses paths outside prior search results', async () => {
