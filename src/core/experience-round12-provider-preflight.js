@@ -14,6 +14,7 @@ function fail(code, message, details = {}) {
  */
 export async function runDeepSeekProviderPreflight({
   router,
+  providerClient = null,
   model = 'deepseek-flash',
   profileId = null,
   maxTokens = 64,
@@ -41,7 +42,7 @@ export async function runDeepSeekProviderPreflight({
   if (route.provider !== 'deepseek' || route.model !== model) {
     fail('PROVIDER_PREFLIGHT_ROUTE_MISMATCH', 'ModelRouter did not preserve the requested DeepSeek route.');
   }
-  const { client } = router.create(route, { resilient: false });
+  const client = providerClient ?? router.create(route, { resilient: false }).client;
   if (!client || typeof client.generate !== 'function') {
     fail('PROVIDER_PREFLIGHT_CLIENT_INVALID', 'DeepSeek provider does not expose generate().');
   }
