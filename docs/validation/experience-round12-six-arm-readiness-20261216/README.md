@@ -17,13 +17,13 @@
 
 ## Remaining readiness conditions
 
-1. Run the expanded CI suite on this exact head and fix all failures.
-2. Run the in-app DeepSeek preflight once against the configured secure provider profile. It must report the exact requested/served model, input/output tokens and latency with fallback disabled.
-3. Confirm the experiment uses the repository fixture project only, with no write-capable Capability registered.
-4. Freeze the task-pack version and candidate commit before the first matched six-arm run.
+1. **Passed:** GitHub Actions Run #511 passed architecture lint and the expanded Experience Foundation suite on candidate head 44339a9ee8271eaf4208f74951aa826cd5c98647.
+2. Run the in-app DeepSeek preflight once against the configured secure provider profile using `npm run round12:provider-preflight`. It must report the exact requested/served model, input/output tokens and latency with fallback disabled.
+3. The evaluation assembly now creates a ToolRuntime restricted to READ_ONLY_TOOL_NAMES and rejects any non-read-only tool registry; use the repository fixture project only.
+4. After preflight passes, freeze task-pack version `star-night-repository-v1` and the exact candidate commit before the first matched six-arm run.
 
 ## Explicit scope boundary
 
 This first Round 12 run is a controlled, read-only repository experiment. Durable EEP write-approval/resume integration remains a separate blocker for write workflows, but is not exercised by this experiment.
 
-**Decision:** Not ready until the exact-head CI and one real DeepSeek preflight both pass.
+**Decision:** Exact-head CI has passed. The controlled read-only experiment is pending one real DeepSeek preflight from the user's running StarNight instance.
