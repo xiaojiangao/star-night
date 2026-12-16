@@ -22,6 +22,8 @@ if (!response.ok || body.ok !== true) {
     ok: false,
     status: response.status,
     code: body.code ?? null,
+    requestedModel: body.requestedModel ?? model,
+    servedModel: body.servedModel ?? null,
     error: body.error ?? 'Provider preflight failed.',
   }, null, 2) + '\n');
   process.exitCode = 1;
