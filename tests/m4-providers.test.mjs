@@ -275,3 +275,31 @@ test('M4：DeepSeek Anthropic 兼容端点使用 Bearer，模型自动归一', a
   assert.equal(info.configured, true);
   assert.match(info.label, /DeepSeek/);
 });
+
+
+test('DeepSeek provider forwards JSON response mode for deterministic probes', async () => {
+  let requestBody = null;
+  const provider = createProvider({
+    provider: 'deepseek',
+    apiKey: 'ds-key',
+    fetchImpl: async (_url, init) => {
+      requestBody = JSON.parse(init.body);
+      return jsonResponse({
+        model: 'deepseek-flash',
+        choices: [{ message: { content: '{"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 6 },
+      });
+    },
+  });
+  const result = await provider.generate({
+    model: 'deepseek-flash',
+    maxTokens: 64,
+    responseFormat: { type: 'json_object' },
+    prompt: {
+      system: 'Return JSON only.',
+      user: 'Return {"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}.',
+    },
+  });
+  assert.equal(JSON.parse(result.text).probe, 'STARNIGHT_ROUND12_PREFLIGHT_OK');
+  assert.deepEqual(requestBody.response_format, { type: 'json_object' });
+});
