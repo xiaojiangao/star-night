@@ -3,7 +3,7 @@
 **Implementation branch:** `feat/round12-six-arm-validation`  
 **Frozen model:** `deepseek-flash`  
 **Experiment scope:** Controlled, read-only StarNight repository benchmark; six matched arms across D1-D5.  
-**Current decision:** The real provider preflight has passed, the local six-arm runner is implemented, and GitHub Actions Run #552 passed on implementation head `b94b5e8535a9a5644d59ad9d609b4bc35b948024`. The controlled benchmark is ready to start after pulling the final branch head and restarting the local server.
+**Current decision:** The real provider preflight has passed, the local six-arm runner is implemented, and GitHub Actions Run #569 passed on code head `01b52b235e0031dce1101408e83b39ef5530dca5`. The branch tip `6779d68b2f10ea26fd9b45784fa9ddce690816e6` is two documentation-only commits ahead of that green code head. The controlled benchmark is ready to start after pulling the final branch head and restarting the local server.
 
 ## Provider identity migration and real preflight
 
@@ -33,7 +33,7 @@ The runner performs a fresh exact-model, no-fallback preflight at experiment sta
 |---|---|---|
 | A — Architecture and schema | Ready for read-only benchmark | Fingerprint facets, project-scoped deterministic local matcher, EEP contract, Capability binding and tool-argument/schema boundary are implemented. |
 | B — Runtime safety and execution | Ready for read-only benchmark | T1 deterministic and T2 bounded-hybrid paths run through AgentRuntime → CapabilityRuntime → the same ToolRuntime. All six arms are guarded to the same strictly read-only tool allowlist. The runner uses an isolated temporary SQLite project database; the repository is only read. Write approval/resume remains a separate future gate. |
-| C — Deterministic tests and CI | **Passed** | GitHub Actions Run #552 passed architecture lint and the full Experience Foundation suite on implementation head `b94b5e8535a9a5644d59ad9d609b4bc35b948024`, including the runner endpoint, fixture relocation, D5 baseline correction and exact-model harness guard. |
+| C — Deterministic tests and CI | **Passed** | GitHub Actions Run #569 passed architecture lint and the full Experience Foundation suite on code head `01b52b235e0031dce1101408e83b39ef5530dca5`, including the structured JSON preflight, runner endpoint, fixture relocation, D5 baseline correction and exact-model harness guard. Only readiness-document edits follow that tested code head. |
 | D — Harness and fixtures | Ready, with updated D5 baseline | Six arms: C0, C1, T1, T2, T3 and Capability-only. Fifteen source-grounded repository tasks (three each D1-D5), five curated project-scoped Experiences, source evidence hashes and independent gold verifier. D5 now tests the passed provider gate rather than the obsolete pending state. |
 | Gate E — Provider identity | **Passed locally** | User-reported real DeepSeek preflight: requested = served = `deepseek-flash`, fallback disabled, exact probe response, valid usage (63/35 tokens), 478.765 ms. The runner repeats this check immediately before each benchmark. |
 
