@@ -11,8 +11,8 @@ import { createRound12RepositoryEvaluation } from '../src/core/experience-round1
 
 const validReceipt = {
   provider: 'deepseek',
-  requestedModel: 'deepseek-chat',
-  servedModel: 'deepseek-chat',
+  requestedModel: 'deepseek-flash',
+  servedModel: 'deepseek-flash',
   fallbackDisabled: true,
   responseMatchesProbe: true,
   inputTokens: 20,
@@ -24,7 +24,7 @@ const validReceipt = {
 test('evaluation assembly refuses to run without an exact-model preflight receipt', () => {
   assert.throws(
     () => createRound12RepositoryEvaluation({
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       preflightReceipt: null,
     }),
     (error) => error.code === 'ROUND12_PROVIDER_PREFLIGHT_REQUIRED',
@@ -43,13 +43,13 @@ test('evaluation assembly creates six arms on a strictly read-only ToolRuntime',
       async generate() {
         return {
           text: 'STARNIGHT_ROUND12_PREFLIGHT_OK',
-          usage: { model: 'deepseek-chat', inputTokens: 20, outputTokens: 5 },
+          usage: { model: 'deepseek-flash', inputTokens: 20, outputTokens: 5 },
         };
       },
       async generateToolTurn() {
         return {
           text: 'read-only model result',
-          usage: { model: 'deepseek-chat', inputTokens: 20, outputTokens: 5 },
+          usage: { model: 'deepseek-flash', inputTokens: 20, outputTokens: 5 },
         };
       },
     };
@@ -61,7 +61,7 @@ test('evaluation assembly creates six arms on a strictly read-only ToolRuntime',
       experienceService,
       cases: [{ id: 'fixture', family: 'star-night-repository' }],
       provider,
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       preflightReceipt: validReceipt,
     });
     assert.deepEqual(Object.keys(evaluation.runners).sort(), [
@@ -69,7 +69,7 @@ test('evaluation assembly creates six arms on a strictly read-only ToolRuntime',
     ].sort());
     assert.ok(evaluation.toolNames.length > 0);
     assert.ok(evaluation.toolNames.every((name) => READ_ONLY_TOOL_NAMES.includes(name)));
-    assert.equal(evaluation.model, 'deepseek-chat');
+    assert.equal(evaluation.model, 'deepseek-flash');
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -79,7 +79,7 @@ test('evaluation assembly creates six arms on a strictly read-only ToolRuntime',
 test('evaluation assembly rejects a served-model mismatch even if other receipt fields are valid', () => {
   assert.throws(
     () => createRound12RepositoryEvaluation({
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       preflightReceipt: { ...validReceipt, servedModel: 'deepseek-flash' },
     }),
     (error) => error.code === 'ROUND12_PROVIDER_PREFLIGHT_REQUIRED',
