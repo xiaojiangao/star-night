@@ -73,10 +73,18 @@ function summarizeRecords(records) {
         ? durations[(durations.length - 1) / 2]
         : (durations[durations.length / 2 - 1] + durations[durations.length / 2]) / 2)
       : 0;
+    const taskCorrectCount = items.filter((item) => item.taskCorrect === true).length;
+    const experienceMatchItems = items.filter((item) => typeof item.experienceMatch === 'boolean');
+    const experienceMatchCount = experienceMatchItems.filter((item) => item.experienceMatch).length;
     arms[arm] = {
       trials: items.length,
       passed: items.filter((item) => item.passed).length,
       accuracy: items.length ? items.filter((item) => item.passed).length / items.length : null,
+      taskCorrect: taskCorrectCount,
+      taskAccuracy: items.length ? taskCorrectCount / items.length : null,
+      experienceMatches: experienceMatchCount,
+      experienceMatchTrials: experienceMatchItems.length,
+      experienceMatchRate: experienceMatchItems.length ? experienceMatchCount / experienceMatchItems.length : null,
       medianDurationMs: median,
       meanDurationMs: mean(items.map((item) => item.durationMs)),
       meanTokens: mean(tokenCounts),
@@ -216,6 +224,8 @@ export async function runRound12Harness({
           arm,
           repeat,
           passed: assessment.passed,
+          taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : assessment.passed,
+          experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
           verificationEvidenceRefs: assessment.evidenceRefs,
           durationMs: Number(durationMs.toFixed(3)),
           modelCalls,
@@ -235,6 +245,8 @@ export async function runRound12Harness({
           diagnostics: {
             verification: {
               passed: assessment.passed,
+              taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : assessment.passed,
+              experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
               missingPaths: assessment.missingPaths ?? [],
               missingSymbols: assessment.missingSymbols ?? [],
               missingAnswerTerms: assessment.missingAnswerTerms ?? [],
