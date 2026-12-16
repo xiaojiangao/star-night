@@ -78,6 +78,38 @@ test('independent repository verifier computes C1 match metrics and rejects miss
   assert.equal(failed.evidenceRefs.length, 0);
 });
 
+test('package runtime verifier accepts semantically correct prose but still requires the exact version', () => {
+  const item = ROUND12_REPOSITORY_TASK_CASES.find((entry) => entry.id === 'd1-01-package-runtime');
+  const evidence = [{
+    path: 'package.json',
+    content: '{\n  "type": "module",\n  "version": "0.1.0"\n}',
+    evidenceRef: 'tool_call:package-read',
+  }];
+  const correct = item.verify({
+    arm: 'T3',
+    result: {
+      text: 'The module type (type) is module, meaning ESM. The package version is 0.1.0.',
+      toolEvidence: evidence,
+      experienceIdsUsed: [...item.goldExperienceIds],
+    },
+    testCase: item,
+  });
+  assert.equal(correct.passed, true);
+  assert.deepEqual(correct.missingAnswerTerms, []);
+
+  const wrongVersion = item.verify({
+    arm: 'T3',
+    result: {
+      text: 'The module type is module. The package version is 0.2.0.',
+      toolEvidence: evidence,
+      experienceIdsUsed: [...item.goldExperienceIds],
+    },
+    testCase: item,
+  });
+  assert.equal(wrongVersion.passed, false);
+  assert.ok(wrongVersion.missingAnswerTerms.includes('0.1.0'));
+});
+
 test('real ExperienceService shadow path retrieves exact project-scoped repository gold Experiences without a provider', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-repository-pack-'));
   const project = openProject(root);
