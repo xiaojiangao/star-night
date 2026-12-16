@@ -110,6 +110,7 @@ function buildItem(row, label) {
     warnings: warningsFrom(row, strategy, exclusions),
     verification: verificationFrom(row, strategy, claims),
     retrievalDecision: row.retrievalDecision ?? null,
+    retrievalPriority: Number.isFinite(Number(row.retrievalPriority)) ? Number(row.retrievalPriority) : 0.5,
     // Retrieval diagnostics are not all useful prompt content. Keep concise
     // adaptation details, but do not let verbose direct-match explanations
     // consume the entire model-context budget.
@@ -174,56 +175,88 @@ export function assembleExperienceContext(rows = [], { budget = {}, stage = 'und
   const maxChars = Number.isFinite(Number(rawMax))
     ? Math.max(0, Number(rawMax))
     : DEFAULT_MAX_CHARS;
-  const items = [];
+
+  // Reserve a compact, useful representation for as many high-value
+  // experiences as possible before spending the remaining budget on prose.
+  // This avoids the old first-item-wins behavior where one verbose experience
+  // could consume the entire budget and evict every later match.
+  const candidates = rows.map((row, index) => {
+    const item = buildItem(row, `E${index + 1}`);
+    const compact = {
+      ...item,
+      title: clip(item.title, 90),
+      summary: clip(item.summary, 220),
+      background: clip(item.background, 300),
+      guidance: clip(item.guidance, 380),
+      warnings: clip(item.warnings, 180),
+      verification: clip(item.verification, 180),
+      retrievalReason: clip(item.retrievalReason, 80),
+      retrievalDifferences: item.retrievalDifferences.slice(0, 2).map((value) => clip(value, 70)),
+      retrievalChecks: item.retrievalChecks.slice(0, 2).map((value) => clip(value, 70)),
+    };
+    const minimal = {
+      ...compact,
+      title: clip(compact.title, 80),
+      summary: clip(compact.summary, 100),
+      background: clip(compact.background, 120),
+      guidance: clip(compact.guidance, 180),
+      warnings: clip(compact.warnings, 100),
+      verification: clip(compact.verification, 100),
+      retrievalReason: clip(compact.retrievalReason, 60),
+      retrievalDifferences: compact.retrievalDifferences.slice(0, 1).map((value) => clip(value, 60)),
+      retrievalChecks: compact.retrievalChecks.slice(0, 1).map((value) => clip(value, 60)),
+    };
+    return {
+      id: item.id,
+      priority: item.retrievalPriority,
+      index,
+      full: item,
+      compact,
+      minimal,
+      selected: null,
+    };
+  }).sort((a, b) => (b.priority - a.priority) || (a.index - b.index));
+
+  const selected = [];
   const rejected = [];
-  let body = '';
-  for (const row of rows) {
-    const label = `E${items.length + 1}`;
-    const item = buildItem(row, label);
-    const text = formatItem(item);
-    let candidateBody = body ? `${body}\n\n${text}` : text;
-    let candidateText = `${HEADER}\n${candidateBody}`;
-    if (candidateText.length > maxChars) {
-      // Preserve a relevant verified experience by compressing prose before
-      // rejecting it solely because verbose metadata exceeds the prompt budget.
-      const compact = {
-        ...item,
-        title: clip(item.title, 90),
-        summary: clip(item.summary, 220),
-        background: clip(item.background, 300),
-        guidance: clip(item.guidance, 380),
-        warnings: clip(item.warnings, 180),
-        verification: clip(item.verification, 180),
-        retrievalReason: clip(item.retrievalReason, 80),
-        retrievalDifferences: item.retrievalDifferences.slice(0, 2).map((value) => clip(value, 70)),
-        retrievalChecks: item.retrievalChecks.slice(0, 2).map((value) => clip(value, 70)),
-      };
-      let compactText = formatItem(compact);
-      let compactBody = body ? `${body}\n\n${compactText}` : compactText;
-      candidateText = `${HEADER}\n${compactBody}`;
-      if (candidateText.length > maxChars) {
-        const available = Math.max(0, maxChars - HEADER.length - (body ? body.length + 2 : 0) - 100);
-        compact.background = clip(compact.background, Math.min(150, Math.floor(available * 0.25)));
-        compact.summary = clip(compact.summary, Math.min(100, Math.floor(available * 0.15)));
-        compact.warnings = clip(compact.warnings, Math.min(100, Math.floor(available * 0.15)));
-        compact.verification = clip(compact.verification, Math.min(100, Math.floor(available * 0.15)));
-        compact.retrievalReason = clip(compact.retrievalReason, 50);
-        compact.retrievalDifferences = compact.retrievalDifferences.slice(0, 1);
-        compact.retrievalChecks = compact.retrievalChecks.slice(0, 1);
-        compactText = formatItem(compact);
-        compactBody = body ? `${body}\n\n${compactText}` : compactText;
-        candidateText = `${HEADER}\n${compactBody}`;
-      }
-      if (candidateText.length > maxChars) {
-        rejected.push(item.id);
-        continue;
-      }
-      Object.assign(item, compact, { contextCompacted: true });
-      candidateBody = compactBody;
+  const renderBody = () => selected.map(({ item }) => formatItem(item)).join('\n\n');
+  const fits = (body) => HEADER.length + (body ? body.length + 1 : 0) <= maxChars;
+
+  // Pass 1: fit compact cores first, preserving ranking and reserving room
+  // for additional experiences before expanding any single experience.
+  for (const candidate of candidates) {
+    const item = { ...candidate.minimal, label: `E${selected.length + 1}`, contextCompacted: true };
+    const previous = selected.length ? renderBody() : '';
+    const next = previous ? `${previous}\n\n${formatItem(item)}` : formatItem(item);
+    if (fits(next)) {
+      selected.push({ candidate, item, level: 'minimal' });
+    } else {
+      rejected.push(candidate.id);
     }
-    items.push(item);
-    body = candidateBody;
   }
+
+  // Pass 2: spend spare budget on higher-priority experiences first.
+  // Expand minimal -> compact -> full; never evict another selected item.
+  for (const entry of selected) {
+    for (const [level, variant] of [['compact', entry.candidate.compact], ['full', entry.candidate.full]]) {
+      const expanded = {
+        ...variant,
+        label: entry.item.label,
+        contextCompacted: level !== 'full',
+      };
+      const previousItem = entry.item;
+      entry.item = expanded;
+      const body = renderBody();
+      if (fits(body)) {
+        entry.level = level;
+      } else {
+        entry.item = previousItem;
+      }
+    }
+  }
+
+  const items = selected.map(({ item }) => item);
+  const body = renderBody();
   const modelText = items.length ? redactSecrets(`${HEADER}\n${body}`) : '';
   return {
     stage,
