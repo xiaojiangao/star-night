@@ -17,10 +17,10 @@
 
 ## Remaining readiness conditions
 
-1. **Passed:** GitHub Actions Run #511 passed architecture lint and the expanded Experience Foundation suite on candidate head 44339a9ee8271eaf4208f74951aa826cd5c98647.
+1. **Passed:** GitHub Actions Run #520 passed architecture lint and the expanded Experience Foundation suite on exact candidate head 7f4c429e07a7a70136d623c12622bb4f80d3d70b.
 2. Run the in-app DeepSeek preflight once against the configured secure provider profile using `npm run round12:provider-preflight`. It must report the exact requested/served model, input/output tokens and latency with fallback disabled.
 3. The evaluation assembly now creates a ToolRuntime restricted to READ_ONLY_TOOL_NAMES and rejects any non-read-only tool registry; use the repository fixture project only.
-4. After preflight passes, freeze task-pack version `star-night-repository-v1` and the exact candidate commit before the first matched six-arm run.
+4. After preflight passes, freeze task-pack version `star-night-repository-v1` and the exact candidate commit 7f4c429e07a7a70136d623c12622bb4f80d3d70b before the first matched six-arm run.
 
 ## Explicit scope boundary
 
