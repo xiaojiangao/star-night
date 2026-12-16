@@ -113,6 +113,7 @@ import { createExperienceService } from './core/experience-service.js';
 import { createExperienceStore } from './core/experience-store.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
+import { runDeepSeekProviderPreflight } from './core/experience-round12-provider-preflight.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
 import { ProviderConfigError, createProviderConfigStore } from './core/provider-config.js';
 import { createRoleRegistry } from './core/roles.js';
@@ -3884,6 +3885,34 @@ async function handleChangeProposalSandbox(url, req, res, context) {
   }
 }
 
+function assertLocalProviderRequest(req) {
+  const address = String(req.socket?.remoteAddress ?? '');
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address)) {
+    throw new HttpError(403, 'Provider preflight 仅允许本机调用。');
+  }
+}
+
+async function handleProviderPreflight(req, res, context) {
+  assertLocalProviderRequest(req);
+  const body = await readJson(req);
+  try {
+    const result = await runDeepSeekProviderPreflight({
+      router: context.modelRouter,
+      model: body.model || 'deepseek-chat',
+      profileId: body.profileId ?? null,
+      maxTokens: body.maxTokens ?? 64,
+    });
+    return sendJson(res, 200, { ok: true, preflight: result });
+  } catch (err) {
+    if (err instanceof RouterError || String(err?.code ?? '').startsWith('PROVIDER_PREFLIGHT_')) {
+      const responseError = new HttpError(400, err.message);
+      responseError.code = err.code;
+      throw responseError;
+    }
+    throw err;
+  }
+}
+
 async function handleProviderConfig(url, req, res, context) {
   const body = await readJson(req);
   try {
@@ -5586,6 +5615,9 @@ async function route(req, res, context) {
       ...context.modelRouter.listProfiles(),
       providers: context.modelRouter.listProviders(),
     });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/providers/preflight') {
+    return handleProviderPreflight(req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/providers/config') {
     return sendJson(res, 200, context.modelRouter.listProfiles());
