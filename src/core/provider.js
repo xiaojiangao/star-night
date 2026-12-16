@@ -321,9 +321,9 @@ export class AnthropicProvider {
     this.model = this.transport.model;
   }
 
-  async generate({ question, evidence, model, prompt, signal }) {
+  async generate({ question, evidence, model, prompt, signal, responseFormat = null }) {
     const built = prompt ?? buildPrompt({ question, evidence });
-    return this.transport.generate({ prompt: built, model, signal });
+    return this.transport.generate({ prompt: built, model, signal, responseFormat });
   }
 
   async generateToolTurn(options) {
