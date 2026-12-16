@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import path from 'node:path';
 
 import { matchExperienceFingerprints } from '../src/core/experience-fingerprint.js';
 import { ExperienceService } from '../src/core/experience-service.js';
