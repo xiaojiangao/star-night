@@ -3,7 +3,7 @@ import { classifyExperienceFingerprintMatch } from './experience-fingerprint.js'
 import { extractRound12ToolEvidence } from './experience-round12-harness.js';
 import { READ_ONLY_TOOL_NAMES } from './tool-runtime.js';
 
-export function createRound12BoundedModelResolver({ provider, model = 'deepseek-chat' } = {}) {
+export function createRound12BoundedModelResolver({ provider, model = 'deepseek-flash' } = {}) {
   if (!provider || typeof provider.generate !== 'function') {
     throw new Error('Bounded Round12 model resolver requires a configured provider.generate().');
   }
