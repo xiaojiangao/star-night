@@ -238,6 +238,7 @@ export class CapabilityRuntime {
       reason: allVerified ? 'all_steps_independently_verified' : 'some_steps_not_verified',
       steps: results,
       modelCalls,
+      modelInputTokens,
       modelOutputTokens,
     };
   }
