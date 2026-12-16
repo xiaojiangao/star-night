@@ -127,6 +127,7 @@ export function createRound12RepositoryEvaluation({
       baselineCommit,
       fixtureVersion,
       runId,
+      expectedModel: model,
       now,
     }),
   };
