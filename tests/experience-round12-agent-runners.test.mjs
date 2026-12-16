@@ -45,7 +45,7 @@ const experience = {
   },
 };
 
-function fixture() {
+function fixture({ experienceUsageEvents = [{ experienceId: 'exp-repository', stage: 'executed', detail: { status: 'succeeded' } }] } = {}) {
   const toolRuntime = {
     registry: { list: () => [{ name: 'file.search' }, { name: 'file.read' }] },
     createContext: ({ runId }) => ({ projectId: 'project-a', runId }),
@@ -164,7 +164,7 @@ function fixture() {
           matchedExperienceIds: ['exp-repository'],
         },
         experienceIdsPresented: ['exp-repository'],
-        experienceUsageEvents: [{ experienceId: 'exp-repository', stage: 'executed', detail: { status: 'succeeded' } }],
+        experienceUsageEvents,
         experienceRetrievalDiagnostics: {
           candidateIds: ['exp-repository', 'exp-other'],
           matchDecisions: [{ experienceId: 'exp-repository', decision: 'direct', relevance: 0.9, applicability: 0.95, risk: 0.05, reason: 'same mechanism' }],
@@ -241,6 +241,18 @@ test('constructs all six arms with clean controls and correct model policies', a
   assert.equal(cap.modelCalls, 0);
   assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.every((step) => step.modelPolicy === 'none')));
   assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.some((step) => step.modelPolicy === 'bounded')));
+});
+
+test('T3 presentation alone is not recorded as Experience usage', async () => {
+  const { runners } = fixture({ experienceUsageEvents: [] });
+  const result = await runners.T3({
+    testCase: { id: 'runner-presentation-only', task: 'Find AgentRuntime', taskFingerprint },
+    repeat: 1,
+    arm: 'T3',
+  });
+  assert.deepEqual(result.experienceIdsPresented, ['exp-repository']);
+  assert.deepEqual(result.experienceIdsUsed, []);
+  assert.deepEqual(result.experienceIdsAdopted, []);
 });
 
 test('bounded model resolver may select only a path from verified search results', async () => {
