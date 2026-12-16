@@ -95,6 +95,9 @@ test('runs all six arms repeatedly and produces auditable metrics', async () => 
   assert.equal(result.expectedModel, 'deepseek-flash');
   assert.deepEqual(result.arms, [...ROUND12_ARMS]);
   assert.equal(result.summary.T1.accuracy, 1);
+  assert.equal(result.summary.T1.taskAccuracy, 1);
+  assert.equal(result.summary.C1.taskAccuracy, null);
+  assert.equal(result.summary.C1.taskAccuracyTrials, 0);
   assert.equal(result.summary.T3.meanTokens, 120);
   assert.equal(result.records[0].verificationEvidenceRefs.length, 1);
 });
