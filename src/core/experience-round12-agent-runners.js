@@ -331,13 +331,11 @@ export function createRound12AgentRunners({
   async function runCapabilityOnly({ testCase, repeat, arm }) {
     const taskContext = getTaskContext(testCase);
     const plan = capabilityOnlyPlan({ projectId, capabilityRuntime });
+    const runId = runIdFactory({ testCase, repeat, arm });
     const execution = await capabilityRuntime.executePlan({
       plan,
       taskContext,
-      toolContext: toolRuntime.createContext({
-        runId: runIdFactory({ testCase, repeat, arm }),
-        traceId: runIdFactory({ testCase, repeat, arm }),
-      }),
+      toolContext: toolRuntime.createContext({ runId, traceId: runId }),
     });
     const summaries = execution.steps
       .filter((step) => step.status === 'verified')
