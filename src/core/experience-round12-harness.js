@@ -231,6 +231,7 @@ export async function runRound12Harness({
     createdAt: now(),
     baselineCommit: baselineCommit ?? null,
     fixtureVersion: fixtureVersion ?? null,
+    expectedModel: expectedModel ?? null,
     repeats,
     caseIds: [...caseIds],
     arms: [...ROUND12_ARMS],
