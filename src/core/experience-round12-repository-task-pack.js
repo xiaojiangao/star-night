@@ -167,12 +167,18 @@ function verifyRepositoryCase({ arm, result, testCase }) {
   const missingSymbols = testCase.expectedSymbols.filter((symbol) => !evidenceText.includes(symbol));
   const answer = String(result.text ?? result.answer ?? '').toLocaleLowerCase();
   const missingAnswerTerms = testCase.expectedAnswerTerms.filter((term) => !answer.includes(term.toLocaleLowerCase()));
-  const expectedExperienceUsed = ['T1', 'T2', 'T3'].includes(arm)
+  const requiresExperience = ['T1', 'T2', 'T3'].includes(arm);
+  const expectedExperienceUsed = requiresExperience
     ? testCase.goldExperienceIds.every((id) => (result.experienceIdsUsed ?? []).includes(id))
-    : true;
+    : null;
+  const taskCorrect = !missingPaths.length && !missingSymbols.length && !missingAnswerTerms.length;
   const evidenceRefs = evidence.map((item) => item.evidenceRef ?? (item.callId ? `tool_call:${item.callId}` : null)).filter(Boolean);
   return {
-    passed: !missingPaths.length && !missingSymbols.length && !missingAnswerTerms.length && expectedExperienceUsed,
+    // Keep task correctness separate from Experience retrieval/attribution.
+    // Overall pass remains strict for Experience treatment arms.
+    passed: taskCorrect && (!requiresExperience || expectedExperienceUsed),
+    taskCorrect,
+    experienceMatch: expectedExperienceUsed,
     evidenceRefs,
     missingPaths,
     missingSymbols,
