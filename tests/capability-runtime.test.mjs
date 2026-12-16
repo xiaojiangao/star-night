@@ -163,3 +163,70 @@ test('missing Capability and invalid plans fail closed', async () => {
     (error) => error.code === 'CAPABILITY_PLAN_INVALID',
   );
 });
+
+test('hybrid EEP makes only its declared bounded model subtask call', async () => {
+  let modelCalls = 0;
+  const { runtime, calls } = setup({
+    modelResolver: async ({ task, maxTokens }) => {
+      modelCalls += 1;
+      assert.equal(task, 'Resolve the ambiguous source path');
+      assert.equal(maxTokens, 32);
+      return { data: { path: 'reports/current.xlsx' }, usage: { outputTokens: 7 } };
+    },
+    capabilities: [
+      {
+        id: 'spreadsheet.read',
+        toolName: 'file.read',
+        bindArguments: ({ modelData }) => ({ path: modelData.path }),
+        verify: async ({ toolResult }) => ({ ok: Boolean(toolResult.data) }),
+      },
+      {
+        id: 'spreadsheet.edit',
+        toolName: 'document.propose_edit',
+        bindArguments: ({ taskContext }) => ({ documentId: taskContext.documentId }),
+        verify: async ({ toolResult }) => ({ ok: toolResult.data.changed === true }),
+      },
+    ],
+  });
+  const hybridPlan = {
+    ...plan,
+    steps: plan.steps.map((step, index) => index === 0 ? {
+      ...step,
+      modelPolicy: 'bounded',
+      modelSubtask: 'Resolve the ambiguous source path',
+      maxModelTokens: 32,
+    } : step),
+  };
+  const result = await runtime.executePlan({
+    plan: hybridPlan,
+    taskContext: { documentId: 'doc-1' },
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.modelCalls, 1);
+  assert.equal(result.modelOutputTokens, 7);
+  assert.equal(modelCalls, 1);
+  assert.deepEqual(calls[0].args, { path: 'reports/current.xlsx' });
+});
+
+test('hybrid EEP fails closed when bounded model output exceeds its token budget', async () => {
+  const { runtime, calls } = setup({
+    modelResolver: async () => ({
+      data: { path: 'reports/current.xlsx' },
+      usage: { outputTokens: 33 },
+    }),
+  });
+  const hybridPlan = {
+    ...plan,
+    steps: plan.steps.map((step, index) => index === 0 ? {
+      ...step,
+      modelPolicy: 'bounded',
+      modelSubtask: 'Resolve path',
+      maxModelTokens: 32,
+    } : step),
+  };
+  const result = await runtime.executePlan({ plan: hybridPlan, taskContext: {} });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'bounded_model_token_limit_violation');
+  assert.equal(result.modelCalls, 1);
+  assert.equal(calls.length, 0);
+});
