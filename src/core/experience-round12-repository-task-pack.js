@@ -80,6 +80,21 @@ const gold = [
     summary: 'Inspect pending approval, run verification, Episode reconstruction and Experience learning boundaries.',
   },
   {
+    id: 'exp-work-verification',
+    difficulty: 'D4',
+    title: 'Verify work before acceptance',
+    summary: 'Separate independent technical verification from user acceptance and combine them without allowing acceptance to override failed evidence.',
+    fingerprint: {
+      target: ['verify completed work before acceptance'],
+      object: ['agent run and work evidence'],
+      relations: ['technical verification precedes user acceptance', 'acceptance references verification result'],
+      mechanism: ['independent evidence verification and outcome combination'],
+      constraints: ['user acceptance cannot override failed technical verification'],
+      capabilities: ['tool:file.search', 'tool:file.read'],
+      outcomes: ['verified technical outcome and acceptance recorded'],
+    },
+  },
+  {
     id: 'exp-round12-evaluation',
     difficulty: 'D5',
     title: 'Evaluate Round 12 evidence',
@@ -120,8 +135,8 @@ export const ROUND12_REPOSITORY_EXPERIENCES = Object.freeze(gold.map((item) => (
   projectId: ROUND12_REPOSITORY_PROJECT_ID,
   status: 'verified',
   updatedAt: 1_800_000_000_000,
-  fingerprint: normalizeFingerprint(fingerprints[item.difficulty]),
-  strategy: {
+  fingerprint: normalizeFingerprint(item.fingerprint ?? fingerprints[item.difficulty]),
+  strategy: item.strategy ?? {
     failureModes: ['A source path may be stale or a symbol may have moved; stop and verify the current repository state.'],
     steps: [
       {
@@ -186,17 +201,43 @@ function verifyRepositoryCase({ arm, result, testCase }) {
   };
 }
 
+const taskGoldOverrides = Object.freeze({
+  'd3-03-agent-lifecycle': 'exp-approval-learning-lifecycle',
+  'd4-02-work-verification': 'exp-work-verification',
+});
+
+const taskFingerprintOverrides = Object.freeze({
+  'd3-03-agent-lifecycle': {
+    target: ['trace Episode reconstruction and Experience learning scheduling'],
+    object: ['Agent Run and Episode state'],
+    relations: ['settled run feeds Episode reconstruction and learning scheduling'],
+    mechanism: ['immutable Episode snapshot and asynchronous learning job'],
+    constraints: ['learning uses settled evidence and preserves project scope'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['Episode attribution and learning scheduling boundary cited'],
+  },
+  'd4-02-work-verification': {
+    target: ['verify work outcome and user acceptance'],
+    object: ['agent run and technical evidence'],
+    relations: ['technical verification precedes user acceptance'],
+    mechanism: ['independent evidence verification and outcome combination'],
+    constraints: ['acceptance cannot override failed technical verification'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['verified work outcome and acceptance semantics cited'],
+  },
+});
+
 export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, difficulty, task, fixtureRefs, expectedSymbols, expectedAnswerTerms, taskContext]) => ({
   id,
   difficulty,
   family: 'star-night-repository',
   task,
   taskContext,
-  taskFingerprint: normalizeFingerprint(fingerprints[difficulty]),
+  taskFingerprint: normalizeFingerprint(taskFingerprintOverrides[id] ?? fingerprints[difficulty]),
   fixtureRefs,
   expectedSymbols,
   expectedAnswerTerms,
-  goldExperienceIds: [gold.find((item) => item.difficulty === difficulty).id],
+  goldExperienceIds: [taskGoldOverrides[id] ?? gold.find((item) => item.difficulty === difficulty).id],
   maxHybridModelCalls: difficulty === 'D1' || difficulty === 'D2' ? 0 : 1,
   verify: verifyRepositoryCase,
 })));
@@ -279,12 +320,16 @@ export function seedRound12RepositoryExperiences({ db, projectId, repositoryRoot
       sourceEpisodeIds: [episodeId],
     });
   });
+  const experienceIdsById = Object.fromEntries(
+    seeded.map((item, index) => [ROUND12_REPOSITORY_EXPERIENCES[index].id, item.id]),
+  );
   const experienceIdsByDifficulty = Object.fromEntries(
-    seeded.map((item, index) => [ROUND12_REPOSITORY_EXPERIENCES[index].difficulty, item.id]),
+    ROUND12_REPOSITORY_EXPERIENCES.map((fixture) => [fixture.difficulty, experienceIdsById[fixture.id]])
+      .filter(([difficulty], index, all) => all.findIndex(([key]) => key === difficulty) === index),
   );
   const taskCases = ROUND12_REPOSITORY_TASK_CASES.map((item) => ({
     ...item,
-    goldExperienceIds: [experienceIdsByDifficulty[item.difficulty]],
+    goldExperienceIds: item.goldExperienceIds.map((id) => experienceIdsById[id]),
   }));
-  return { store, experiences: seeded, experienceIdsByDifficulty, taskCases, episodeId, agentRunId };
+  return { store, experiences: seeded, experienceIdsByDifficulty, experienceIdsById, taskCases, episodeId, agentRunId };
 }
