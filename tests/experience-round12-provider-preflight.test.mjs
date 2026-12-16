@@ -50,7 +50,7 @@ test('DeepSeek preflight rejects silent served-model substitution', async () => 
     }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_MODEL_MISMATCH'
       && error.requestedModel === 'deepseek-flash'
-      && error.servedModel === 'deepseek-flash',
+      && error.servedModel === 'deepseek-chat',
   );
 });
 
