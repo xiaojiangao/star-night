@@ -1,0 +1,83 @@
+import { performance } from 'node:perf_hooks';
+
+function fail(code, message, details = {}) {
+  const error = new Error(message);
+  error.code = code;
+  Object.assign(error, details);
+  throw error;
+}
+
+/**
+ * One-shot DeepSeek preflight using the application's configured ModelRouter.
+ * Resilience/fallback is disabled so the served model can never be silently
+ * substituted during the experiment readiness check.
+ */
+export async function runDeepSeekProviderPreflight({
+  router,
+  model = 'deepseek-chat',
+  maxTokens = 64,
+  signal = null,
+} = {}) {
+  if (!router || typeof router.route !== 'function' || typeof router.create !== 'function') {
+    fail('PROVIDER_PREFLIGHT_ROUTER_REQUIRED', 'A configured ModelRouter is required.');
+  }
+  if (typeof model !== 'string' || !model.trim()) {
+    fail('PROVIDER_PREFLIGHT_MODEL_REQUIRED', 'An exact requested model name is required.');
+  }
+  const route = router.route({
+    task: 'chat',
+    provider: 'deepseek',
+    model,
+    sensitivity: 'L1',
+    confirmed: true,
+    localOnly: false,
+  });
+  if (route.provider !== 'deepseek' || route.model !== model) {
+    fail('PROVIDER_PREFLIGHT_ROUTE_MISMATCH', 'ModelRouter did not preserve the requested DeepSeek route.');
+  }
+  const { client } = router.create(route, { resilient: false });
+  if (!client || typeof client.generate !== 'function') {
+    fail('PROVIDER_PREFLIGHT_CLIENT_INVALID', 'DeepSeek provider does not expose generate().');
+  }
+  const started = performance.now();
+  const response = await client.generate({
+    model,
+    maxTokens,
+    signal,
+    prompt: {
+      system: 'You are a provider connectivity probe. Follow the user instruction exactly.',
+      user: 'Reply with exactly this text and nothing else: STARNIGHT_ROUND12_PREFLIGHT_OK',
+    },
+  });
+  const latencyMs = Number((performance.now() - started).toFixed(3));
+  const servedModel = response?.usage?.model;
+  if (!servedModel) {
+    fail('PROVIDER_PREFLIGHT_SERVED_MODEL_MISSING', 'Provider response did not identify the served model.');
+  }
+  if (servedModel !== model) {
+    fail('PROVIDER_PREFLIGHT_MODEL_MISMATCH', 'Served model differs from the requested model.', {
+      requestedModel: model,
+      servedModel,
+    });
+  }
+  const inputTokens = Number(response.usage.inputTokens);
+  const outputTokens = Number(response.usage.outputTokens);
+  if (!Number.isInteger(inputTokens) || inputTokens < 0
+    || !Number.isInteger(outputTokens) || outputTokens < 0) {
+    fail('PROVIDER_PREFLIGHT_USAGE_MISSING', 'Provider response did not return valid input/output token usage.');
+  }
+  if (typeof response.text !== 'string' || !response.text.trim()) {
+    fail('PROVIDER_PREFLIGHT_EMPTY_RESPONSE', 'Provider returned an empty response.');
+  }
+  return {
+    provider: 'deepseek',
+    requestedModel: model,
+    servedModel,
+    fallbackDisabled: true,
+    latencyMs,
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    responseMatchesProbe: response.text.trim() === 'STARNIGHT_ROUND12_PREFLIGHT_OK',
+  };
+}
