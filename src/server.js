@@ -3905,7 +3905,7 @@ async function handleProviderPreflight(req, res, context) {
   try {
     const result = await runDeepSeekProviderPreflight({
       router: context.modelRouter,
-      model: body.model || 'deepseek-chat',
+      model: body.model || 'deepseek-flash',
       profileId: body.profileId ?? null,
       maxTokens: body.maxTokens ?? 64,
     });
