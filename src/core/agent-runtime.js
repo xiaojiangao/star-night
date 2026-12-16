@@ -657,6 +657,7 @@ export class AgentRuntime {
           budget: toolBudgetValue,
           used,
           experienceShadowMatch,
+          experienceRetrievalDiagnostics: experienceContext?.retrievalDiagnostics ?? null,
           sessionCleanup: this._cleanupRunSessions(agentRunId),
         };
       }
