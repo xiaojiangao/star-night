@@ -88,7 +88,7 @@ export class CapabilityRuntime {
         const missing = { stepId: step.id, status: 'failed', reason: 'capability_unavailable' };
         completed.set(step.id, missing);
         results.push(missing);
-        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls: 0 };
+        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls, modelOutputTokens };
       }
       let stepAuthorization = null;
       if (step.approval?.required) {
@@ -102,7 +102,7 @@ export class CapabilityRuntime {
           };
           completed.set(step.id, blocked);
           results.push(blocked);
-          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls: 0 };
+          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls, modelOutputTokens };
         }
       }
       let modelData = null;
@@ -150,7 +150,7 @@ export class CapabilityRuntime {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_invalid' };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls: 0 };
+        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelOutputTokens };
       }
       const toolResult = await this.toolRuntime.execute(capability.toolName, args, {
         context: {
@@ -169,7 +169,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls: 0 };
+        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls, modelOutputTokens };
       }
       let verification;
       try {
@@ -191,7 +191,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls: 0 };
+        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls, modelOutputTokens };
       }
       const verified = {
         stepId: step.id,
