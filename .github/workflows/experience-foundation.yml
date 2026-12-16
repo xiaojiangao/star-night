@@ -68,6 +68,7 @@ jobs:
           tests/experience-fingerprint-builder.test.mjs
           tests/experience-execution-plan.test.mjs
           tests/experience-execution-router.test.mjs
+          tests/experience-round12-harness.test.mjs
           tests/capability-runtime.test.mjs
           tests/document-tool-catalog.test.mjs
           tests/document-propose.test.mjs
