@@ -1,0 +1,344 @@
+import { buildExperienceExecutionPlan } from './experience-eep-builder.js';
+import { classifyExperienceFingerprintMatch } from './experience-fingerprint.js';
+import { extractRound12ToolEvidence } from './experience-round12-harness.js';
+
+function telemetry() {
+  return { modelCalls: 0, inputTokens: 0, outputTokens: 0, servedModels: new Set() };
+}
+
+function instrumentProvider(provider, metrics) {
+  if (!provider) throw new Error('Round12 model arms require a configured provider.');
+  const wrappedMethods = new Set([
+    'generate', 'generateToolTurn', 'complete', 'chat', 'createMessage',
+  ]);
+  return new Proxy(provider, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      if (!wrappedMethods.has(String(property))) return value.bind(target);
+      return async (...args) => {
+        metrics.modelCalls += 1;
+        const response = await value.apply(target, args);
+        const usage = response?.usage ?? response?.response?.usage ?? {};
+        const inputTokens = Number(usage.inputTokens ?? usage.prompt_tokens ?? 0);
+        const outputTokens = Number(usage.outputTokens ?? usage.completion_tokens ?? 0);
+        if (Number.isInteger(inputTokens) && inputTokens >= 0) metrics.inputTokens += inputTokens;
+        if (Number.isInteger(outputTokens) && outputTokens >= 0) metrics.outputTokens += outputTokens;
+        if (typeof usage.model === 'string' && usage.model.trim()) metrics.servedModels.add(usage.model);
+        return response;
+      };
+    },
+  });
+}
+
+function normalizedAgentResult(result, metrics, experienceIdsUsed = []) {
+  const used = result?.used ?? {};
+  return {
+    status: result?.status ?? 'failed',
+    text: result?.answer ?? result?.text ?? '',
+    toolEvidence: extractRound12ToolEvidence(result),
+    modelCalls: metrics.modelCalls,
+    toolCalls: Number(used.toolCalls ?? result?.toolResults?.length ?? 0),
+    usage: {
+      inputTokens: metrics.inputTokens,
+      outputTokens: metrics.outputTokens,
+      totalTokens: metrics.inputTokens + metrics.outputTokens,
+    },
+    servedModels: [...metrics.servedModels],
+    experienceIdsUsed,
+    terminationReason: result?.reason ?? result?.terminationReason ?? result?.status ?? 'unknown',
+  };
+}
+
+function noExactMatchResult(reason = 'no_exact_local_match') {
+  return {
+    status: 'not_executed',
+    text: 'No exact local Experience match; the Experience-led arm did not execute.',
+    toolEvidence: [],
+    modelCalls: 0,
+    toolCalls: 0,
+    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+    servedModels: [],
+    experienceIdsUsed: [],
+    terminationReason: reason,
+  };
+}
+
+function capabilityOnlyPlan({ projectId, capabilityRuntime }) {
+  const search = capabilityRuntime.resolveCapabilityForTool('file.search');
+  const read = capabilityRuntime.resolveCapabilityForTool('file.read');
+  if (!search || !read) {
+    const error = new Error('Capability-only arm requires file.search and file.read Capabilities.');
+    error.code = 'ROUND12_READONLY_CAPABILITY_MISSING';
+    throw error;
+  }
+  return {
+    schemaVersion: 1,
+    planId: 'round12:capability-only',
+    projectId,
+    executionAuthorized: false,
+    steps: [
+      {
+        id: 'search',
+        intent: 'Search the authorized repository for the requested source file',
+        capabilityId: search.id,
+        toolName: 'file.search',
+        dependsOn: [],
+        preconditions: ['The repository project scope is authorized'],
+        expectedOutcome: 'The relevant source file path is identified',
+        verification: ['Search returns at least one source path'],
+        risk: 'Search may return an irrelevant path',
+        approval: { required: false },
+        fallback: 'Stop if no source path is found',
+        modelPolicy: 'none',
+      },
+      {
+        id: 'read',
+        intent: 'Read the selected source file and verify the requested evidence',
+        capabilityId: read.id,
+        toolName: 'file.read',
+        dependsOn: ['search'],
+        preconditions: ['The search step was independently verified'],
+        expectedOutcome: 'The requested source evidence is read',
+        verification: ['The source file contains the requested evidence term'],
+        risk: 'The source may change after search',
+        approval: { required: false },
+        fallback: 'Stop and repeat the search against the current project state',
+        modelPolicy: 'none',
+      },
+    ],
+  };
+}
+
+/**
+ * Build the six Round 12 arms from the production AgentRuntime, ExperienceService,
+ * CapabilityRuntime and ToolRuntime instances. All repository tasks are read-only.
+ */
+export function createRound12AgentRunners({
+  baselineAgentRuntime,
+  experienceAgentRuntime,
+  fullModelAgentRuntime,
+  experienceService,
+  capabilityRuntime,
+  projectId,
+  provider,
+  model,
+  getExperience = async (id, task) => (
+    (await experienceService.searchExperiences(task, { limit: 20 }))
+      .find((item) => item.id === id) ?? null
+  ),
+  getTaskContext = (testCase) => testCase.taskContext ?? {},
+  runIdFactory = ({ testCase, repeat, arm }) => `round12:${testCase.id}:${repeat}:${arm}`,
+} = {}) {
+  if (!baselineAgentRuntime || !experienceAgentRuntime || !fullModelAgentRuntime
+    || !experienceService || !capabilityRuntime || !projectId || !provider) {
+    throw new Error('Round12 Agent runners require baseline/full-model/Experience runtimes, services, projectId and provider.');
+  }
+  const toolRuntime = capabilityRuntime.toolRuntime;
+  if (experienceAgentRuntime.capabilityRuntime !== capabilityRuntime
+    || experienceAgentRuntime.toolRuntime !== toolRuntime) {
+    throw new Error('Experience AgentRuntime must use the supplied CapabilityRuntime and its exact ToolRuntime instance.');
+  }
+
+  async function runModelArm(agentRuntime, { testCase, repeat, arm }) {
+    const metrics = telemetry();
+    const instrumentedProvider = instrumentProvider(provider, metrics);
+    try {
+      const result = await agentRuntime.run({
+        question: testCase.task,
+        provider: instrumentedProvider,
+        model,
+        useTools: true,
+      });
+      const usedExperiences = arm === 'T3'
+        ? (result.experienceIdsPresented ?? result.experienceIdsUsed ?? [])
+        : [];
+      return normalizedAgentResult(result, metrics, usedExperiences);
+    } catch (error) {
+      return {
+        ...noExactMatchResult(error?.code ?? 'agent_runtime_failed'),
+        status: 'failed',
+        text: error?.message ?? String(error),
+        modelCalls: metrics.modelCalls,
+        toolCalls: 0,
+        usage: {
+          inputTokens: metrics.inputTokens,
+          outputTokens: metrics.outputTokens,
+          totalTokens: metrics.inputTokens + metrics.outputTokens,
+        },
+        servedModels: [...metrics.servedModels],
+      };
+    }
+  }
+
+  async function runExperienceArm({ testCase, repeat, arm }) {
+    const taskContext = getTaskContext(testCase);
+    const match = await experienceService.prepareShadowMatch({
+      task: testCase.task,
+      taskFingerprint: testCase.taskFingerprint,
+    });
+    const candidate = (match.decisions ?? []).find((item) => item.decision === 'shadow_candidate');
+    const applicability = candidate
+      ? classifyExperienceFingerprintMatch(testCase.taskFingerprint, candidate)
+      : null;
+    if (!candidate || applicability?.decision !== 'direct') return noExactMatchResult();
+    const storedExperience = await getExperience(candidate.experienceId, testCase.task);
+    if (!storedExperience) return noExactMatchResult('matched_experience_not_found');
+    const experience = arm === 'T1'
+      ? {
+        ...storedExperience,
+        strategy: {
+          ...storedExperience.strategy,
+          steps: (storedExperience.strategy?.steps ?? []).map((step) => ({
+            ...step,
+            modelPolicy: 'none',
+            modelSubtask: undefined,
+            maxInputTokens: undefined,
+            maxOutputTokens: undefined,
+          })),
+        },
+      }
+      : storedExperience;
+    const plan = buildExperienceExecutionPlan({
+      experience,
+      taskProjectId: projectId,
+      matchDecision: applicability.decision,
+      matchScore: applicability.score,
+      capabilityRuntime,
+    });
+    const result = await experienceAgentRuntime.run({
+      question: testCase.task,
+      provider: null,
+      model,
+      useTools: true,
+      experienceFingerprint: testCase.taskFingerprint,
+      experienceExecutionPlan: plan,
+      experienceTaskContext: taskContext,
+    });
+    const execution = result.experienceExecution ?? {};
+    return {
+      ...normalizedAgentResult(result, {
+        modelCalls: execution.modelCalls ?? 0,
+        inputTokens: execution.modelInputTokens ?? 0,
+        outputTokens: execution.modelOutputTokens ?? 0,
+        servedModels: new Set(execution.servedModels ?? []),
+      }, result.experienceIdsUsed ?? [storedExperience.id]),
+      toolCalls: result.used?.toolCalls ?? execution.steps?.filter((step) => step.toolResult).length ?? 0,
+    };
+  }
+
+  async function runShadowArm({ testCase }) {
+    const match = await experienceService.prepareShadowMatch({
+      task: testCase.task,
+      taskFingerprint: testCase.taskFingerprint,
+    });
+    return {
+      status: 'shadow_only',
+      text: '',
+      matchedExperienceIds: match.matchedExperienceIds ?? [],
+      candidateExperienceIds: match.candidateExperienceIds ?? [],
+      experienceIdsUsed: [],
+      modelCalls: match.providerCalls ?? 0,
+      toolCalls: 0,
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      servedModels: [],
+      sideEffects: false,
+      terminationReason: 'shadow_only',
+    };
+  }
+
+  async function runCapabilityOnly({ testCase, repeat, arm }) {
+    const taskContext = getTaskContext(testCase);
+    const plan = capabilityOnlyPlan({ projectId, capabilityRuntime });
+    const execution = await capabilityRuntime.executePlan({
+      plan,
+      taskContext,
+      toolContext: toolRuntime.createContext({
+        runId: runIdFactory({ testCase, repeat, arm }),
+        traceId: runIdFactory({ testCase, repeat, arm }),
+      }),
+    });
+    const summaries = execution.steps
+      .filter((step) => step.status === 'verified')
+      .map((step) => step.verificationSummary)
+      .filter(Boolean);
+    return {
+      status: execution.status,
+      text: summaries.join('\n'),
+      toolEvidence: extractRound12ToolEvidence({ experienceExecution: execution }),
+      modelCalls: execution.modelCalls ?? 0,
+      toolCalls: execution.steps.filter((step) => step.toolResult).length,
+      usage: {
+        inputTokens: execution.modelInputTokens ?? 0,
+        outputTokens: execution.modelOutputTokens ?? 0,
+        totalTokens: (execution.modelInputTokens ?? 0) + (execution.modelOutputTokens ?? 0),
+      },
+      servedModels: execution.servedModels ?? [],
+      experienceIdsUsed: [],
+      terminationReason: execution.reason,
+    };
+  }
+
+  return {
+    C0: (args) => runModelArm(baselineAgentRuntime, { ...args, arm: 'C0' }),
+    C1: runShadowArm,
+    T1: (args) => runExperienceArm({ ...args, arm: 'T1' }),
+    T2: (args) => runExperienceArm({ ...args, arm: 'T2' }),
+    T3: (args) => runModelArm(fullModelAgentRuntime, { ...args, arm: 'T3' }),
+    CAPABILITY_ONLY: runCapabilityOnly,
+  };
+}
+
+export function createRound12RepositoryReadOnlyCapabilities() {
+  return [
+    {
+      id: 'round12.repository.search',
+      toolName: 'file.search',
+      bindArguments: ({ taskContext }) => ({
+        query: taskContext.query,
+        kind: taskContext.kind ?? 'content',
+        maxResults: 20,
+      }),
+      verify: async ({ toolResult, taskContext }) => {
+        const hits = toolResult?.data?.content?.hits ?? [];
+        return {
+          ok: hits.length > 0,
+          evidence: { hitPaths: hits.map((item) => item.path) },
+          summary: `Search for ${taskContext.query} returned ${hits.length} source hit(s).`,
+        };
+      },
+    },
+    {
+      id: 'round12.repository.read',
+      toolName: 'file.read',
+      bindArguments: ({ taskContext, completedSteps, modelData }) => {
+        const hits = completedSteps.search?.toolResult?.data?.content?.hits ?? [];
+        const requestedPath = modelData?.path ?? hits[0]?.path;
+        if (!requestedPath || !hits.some((item) => item.path === requestedPath)) {
+          throw new Error('Capability refused a file path that was not returned by the verified search step.');
+        }
+        return { path: requestedPath };
+      },
+      verify: async ({ toolResult, taskContext }) => {
+        const content = toolResult?.data?.content;
+        const text = String(content?.text ?? '');
+        const query = String(taskContext.evidenceQuery ?? taskContext.query ?? '');
+        const ok = Boolean(content?.path && text.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+        const excerpt = text.split('\n')
+          .filter((line) => line.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+          .slice(0, 5)
+          .join('\n');
+        return {
+          ok,
+          evidence: {
+            path: content?.path ?? null,
+            contentHash: content?.contentHash ?? null,
+          },
+          summary: ok
+            ? `Read ${content.path}; matching source evidence:\n${excerpt}`
+            : `Read ${content?.path ?? 'unknown path'}, but the requested evidence term was not present.`,
+        };
+      },
+    },
+  ];
+}
