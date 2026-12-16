@@ -154,3 +154,27 @@ test('does not execute or authorize any operation', () => {
   assert.equal(Object.isFrozen(plan), true);
   assert.equal(Object.isFrozen(plan.steps[0]), true);
 });
+
+test('rejects non-finite match scores and malformed approval metadata', () => {
+  assert.throws(
+    () => compileExperienceExecutionPlan({ ...options, matchScore: Number.NaN }),
+    (error) => error.code === 'EEP_MATCH_NOT_EXECUTABLE',
+  );
+  const steps = base.strategy.executionPlan.steps.map((step) => ({ ...step }));
+  steps[1].approval = 'yes';
+  assert.throws(
+    () => compileExperienceExecutionPlan({
+      ...options,
+      experience: { ...base, strategy: { executionPlan: { steps } } },
+    }),
+    /approval must be an object/,
+  );
+  steps[1].approval = { required: true };
+  assert.throws(
+    () => compileExperienceExecutionPlan({
+      ...options,
+      experience: { ...base, strategy: { executionPlan: { steps } } },
+    }),
+    /approval.reason must be a non-empty string/,
+  );
+});
