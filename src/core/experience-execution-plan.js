@@ -116,6 +116,20 @@ export function compileExperienceExecutionPlan({
       required: approvalRequired,
       reason: text(step.approval.reason, `steps[${index}].approval.reason`, { optional: !approvalRequired }),
     };
+    const modelPolicy = step.modelPolicy ?? 'none';
+    if (!['none', 'bounded'].includes(modelPolicy)) {
+      throw new TypeError(`EEP steps[${index}].modelPolicy is invalid.`);
+    }
+    const modelSubtask = modelPolicy === 'bounded'
+      ? text(step.modelSubtask, `steps[${index}].modelSubtask`)
+      : null;
+    const maxModelTokens = modelPolicy === 'bounded'
+      ? Number(step.maxModelTokens)
+      : 0;
+    if (modelPolicy === 'bounded'
+      && (!Number.isInteger(maxModelTokens) || maxModelTokens < 1 || maxModelTokens > 2048)) {
+      throw new TypeError(`EEP steps[${index}].maxModelTokens must be 1..2048.`);
+    }
     return {
       id,
       intent: text(step.intent, `steps[${index}].intent`),
@@ -127,6 +141,9 @@ export function compileExperienceExecutionPlan({
       risk: text(step.risk, `steps[${index}].risk`),
       approval,
       fallback: text(step.fallback, `steps[${index}].fallback`),
+      modelPolicy,
+      modelSubtask,
+      maxModelTokens,
     };
   });
   const stepsById = new Map();
