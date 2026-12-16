@@ -7,6 +7,7 @@ export function routeExperienceExecution({
   matchScore = 0,
   plan = null,
   availableCapabilityIds = [],
+  taskProjectId = null,
 } = {}) {
   if (!plan) return { mode: 'model_exploration', reason: 'no_execution_plan' };
   if (!['direct', 'adaptable'].includes(matchDecision)
@@ -16,6 +17,9 @@ export function routeExperienceExecution({
   if (plan.schemaVersion !== 1 || plan.executionAuthorized !== false
     || !Array.isArray(plan.steps) || !plan.steps.length) {
     return { mode: 'model_exploration', reason: 'execution_plan_invalid' };
+  }
+  if (!taskProjectId || plan.projectId !== taskProjectId) {
+    return { mode: 'model_exploration', reason: 'project_scope_mismatch' };
   }
   const available = new Set(availableCapabilityIds);
   const missing = [...new Set(plan.steps
