@@ -389,7 +389,7 @@ export function createProvider({
       providerName: 'deepseek',
       baseUrl: baseUrl || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
       apiKey: apiKey || process.env.DEEPSEEK_API_KEY || '',
-      model: model || process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+      model: model || process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
       timeoutMs,
       fetchImpl,
       maxTokens,
