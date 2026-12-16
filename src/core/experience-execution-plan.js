@@ -107,9 +107,10 @@ export function compileExperienceExecutionPlan({
       error.code = 'EEP_CAPABILITY_UNAVAILABLE';
       throw error;
     }
+    const approvalRequired = step.approval?.required === true;
     const approval = step.approval == null ? { required: false, reason: null } : {
-      required: step.approval.required === true,
-      reason: text(step.approval.reason, `steps[${index}].approval.reason`, { optional: true }),
+      required: approvalRequired,
+      reason: text(step.approval.reason, `steps[${index}].approval.reason`, { optional: !approvalRequired }),
     };
     return {
       id,
