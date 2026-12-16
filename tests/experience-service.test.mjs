@@ -583,7 +583,7 @@ test('local shadow matching fails closed for incomplete task fingerprints', () =
       () => fixture.service.prepareShadowMatch({
         task: '统一日期口径',
       }),
-      /Experience fingerprint must be an object/,
+      /requires a structured task fingerprint/,
     );
   } finally {
     fixture.close();
