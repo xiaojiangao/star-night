@@ -63,6 +63,7 @@ jobs:
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
           tests/experience-fingerprint.test.mjs
+          tests/experience-execution-plan.test.mjs
           tests/document-tool-catalog.test.mjs
           tests/document-propose.test.mjs
           tests/document-b1-integration.test.mjs
