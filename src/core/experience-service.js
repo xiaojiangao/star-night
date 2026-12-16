@@ -1,6 +1,8 @@
 import { assembleExperienceContext } from './experience-context.js';
 import { buildFtsQuery } from './text.js';
 import { createExperienceModelAdapter } from './experience-model-adapter.js';
+import { matchExperienceFingerprints } from './experience-fingerprint.js';
+import { deriveExperienceFingerprint } from './experience-fingerprint-builder.js';
 
 const RETRIEVABLE_STATUSES = ['verified', 'accepted'];
 
@@ -93,6 +95,55 @@ export class ExperienceService {
   prepare({ task = '', stage = 'understand', budget = {} } = {}) {
     const matches = this.searchExperiences(task, { limit: 20 });
     return assembleExperienceContext(matches, { budget, stage });
+  }
+
+  /**
+   * Local-only Round 12 shadow path. Candidate generation remains project-
+   * scoped FTS; applicability ranking is deterministic and has no provider,
+   * usage, tool, or lifecycle side effects. The caller must supply a structured
+   * Task Fingerprint; missing dimensions intentionally contribute no evidence.
+   */
+  prepareShadowMatch({
+    task = '',
+    taskFingerprint,
+    limit = 20,
+    now = this.now(),
+    maxAgeMs = 180 * 24 * 60 * 60 * 1000,
+    threshold = 0.9,
+  } = {}) {
+    const candidates = this.searchExperiences(task, {
+      limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
+    });
+    const fingerprinted = candidates.map((experience) => ({
+      id: experience.id,
+      projectId: experience.projectId,
+      status: experience.status,
+      updatedAt: experience.updatedAt,
+      fingerprint: experience.fingerprint ?? deriveExperienceFingerprint(experience),
+      requiredConstraints: Array.isArray(experience.applicability)
+        ? experience.applicability : [],
+      excludedConstraints: Array.isArray(experience.exclusions)
+        ? experience.exclusions : [],
+    }));
+    const decisions = matchExperienceFingerprints({
+      taskFingerprint,
+      experiences: fingerprinted,
+      projectId: this.projectId,
+      now,
+      maxAgeMs,
+      threshold,
+      limit,
+    });
+    return {
+      mode: 'shadow',
+      providerCalls: 0,
+      sideEffects: false,
+      candidateExperienceIds: candidates.map((item) => item.id),
+      decisions,
+      matchedExperienceIds: decisions
+        .filter((item) => item.decision === 'shadow_candidate')
+        .map((item) => item.experienceId),
+    };
   }
 
   /**
