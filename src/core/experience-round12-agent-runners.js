@@ -36,18 +36,19 @@ export function createRound12BoundedModelResolver({ provider, model = 'deepseek-
     const focusedHits = exactFilenameMatches.length
       ? exactFilenameMatches
       : (directoryMatches.length ? directoryMatches : hits);
-    const shortlist = focusedHits.slice(0, 3);
+    const shortlist = focusedHits.slice(0, 2);
     const request = {
       task,
       query,
-      evidenceQuery: String(taskContext?.evidenceQuery ?? '').slice(0, 120),
+      evidenceQuery: String(taskContext?.evidenceQuery ?? '').slice(0, 80),
       candidates: shortlist.map((hit) => ({
         path: hit.path,
-        preview: String(hit.preview ?? '').slice(0, 160),
+        preview: String(hit.preview ?? '').slice(0, 96),
       })),
     };
     const serialized = JSON.stringify(request);
-    const estimatedInputTokens = Math.ceil(serialized.length / 4) + 256;
+    // Conservative local estimate includes the fixed system prompt and tokenizer variance.
+    const estimatedInputTokens = Math.ceil(serialized.length / 3) + 320;
     if (estimatedInputTokens > maxInputTokens) {
       throw Object.assign(new Error('Bounded model input estimate exceeds the EEP input-token budget.'), {
         code: 'ROUND12_BOUNDED_MODEL_INPUT_BUDGET_EXCEEDED',
@@ -470,21 +471,30 @@ export function createRound12RepositoryReadOnlyCapabilities() {
       verify: async ({ toolResult, taskContext }) => {
         const content = toolResult?.data?.content;
         const text = String(content?.text ?? '');
-        const query = String(taskContext.evidenceQuery ?? taskContext.query ?? '');
-        const ok = Boolean(content?.path && text.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-        const excerpt = text.split('\n')
-          .filter((line) => line.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-          .slice(0, 5)
-          .join('\n');
+        const queries = (Array.isArray(taskContext.evidenceQueries)
+          ? taskContext.evidenceQueries
+          : [taskContext.evidenceQuery ?? taskContext.query])
+          .map((value) => String(value ?? '').trim())
+          .filter(Boolean);
+        const lines = text.split('\n');
+        const matches = queries.map((query) => ({
+          query,
+          lines: lines.filter((line) => line.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0, 3),
+        }));
+        const missingQueries = matches.filter((item) => item.lines.length === 0).map((item) => item.query);
+        const excerpts = [...new Set(matches.flatMap((item) => item.lines))].slice(0, 9).join('\n');
+        const ok = Boolean(content?.path && queries.length > 0 && missingQueries.length === 0);
         return {
           ok,
           evidence: {
             path: content?.path ?? null,
             contentHash: content?.contentHash ?? null,
+            verifiedQueries: matches.filter((item) => item.lines.length).map((item) => item.query),
+            missingQueries,
           },
           summary: ok
-            ? `Read ${content.path}; matching source evidence:\n${excerpt}`
-            : `Read ${content?.path ?? 'unknown path'}, but the requested evidence term was not present.`,
+            ? `Read ${content.path}; matching source evidence:\n${excerpts}`
+            : `Read ${content?.path ?? 'unknown path'}, but required evidence terms were missing: ${missingQueries.join(', ')}.`,
         };
       },
     },
