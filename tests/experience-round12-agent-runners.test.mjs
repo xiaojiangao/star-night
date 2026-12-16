@@ -104,6 +104,7 @@ function fixture() {
   };
   const experienceAgentRuntime = {
     capabilityRuntime,
+    experienceService,
     toolRuntime,
     async run(args) {
       calls.push(args);
@@ -132,6 +133,7 @@ function fixture() {
     },
   };
   const baselineAgentRuntime = {
+    toolRuntime,
     async run({ provider: wrapped }) {
       const result = await wrapped.generateToolTurn();
       return {
@@ -146,6 +148,8 @@ function fixture() {
     },
   };
   const fullModelAgentRuntime = {
+    toolRuntime,
+    experienceService,
     async run({ provider: wrapped }) {
       const result = await wrapped.generateToolTurn();
       return {
