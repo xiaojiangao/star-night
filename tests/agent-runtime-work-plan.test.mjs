@@ -33,6 +33,7 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
       evaluateApplicability: () => ({ decision: 'direct', score: 0.99, risk: 0.01 }),
     });
     const workPlanRuntime = new WorkPlanRuntime({
+      authorizePlan: async () => ({ allowed: true }),
       executeStep: async ({ step, taskContext }) => ({
         result: { objective: step.objective, path: taskContext.path },
       }),
