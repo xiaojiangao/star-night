@@ -338,3 +338,72 @@ test('rejects Experience-selected Tool when it does not match the Capability bin
   assert.equal(result.reason, 'capability_tool_mismatch');
   assert.equal(calls.length, 0);
 });
+
+test('Capability argument binding can consume verified prior-step results', async () => {
+  const calls = [];
+  const toolRuntime = {
+    async execute(toolName, args) {
+      calls.push({ toolName, args });
+      if (toolName === 'file.search') {
+        return {
+          status: 'succeeded',
+          data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } },
+        };
+      }
+      return {
+        status: 'succeeded',
+        data: { content: { text: 'export class AgentRuntime {}' } },
+      };
+    },
+  };
+  const runtime = createCapabilityRuntime({
+    toolRuntime,
+    capabilities: [
+      {
+        id: 'workspace.search',
+        toolName: 'file.search',
+        bindArguments: ({ taskContext }) => ({ query: taskContext.query, kind: 'name' }),
+        verify: async ({ toolResult }) => ({ ok: toolResult.data.content.hits.length === 1 }),
+      },
+      {
+        id: 'workspace.read',
+        toolName: 'file.read',
+        bindArguments: ({ completedSteps }) => ({
+          path: completedSteps.search.toolResult.data.content.hits[0].path,
+        }),
+        verify: async ({ toolResult }) => ({ ok: toolResult.data.content.text.includes('AgentRuntime') }),
+      },
+    ],
+    authorizePlan: async () => ({ allowed: true }),
+  });
+  const result = await runtime.executePlan({
+    plan: {
+      schemaVersion: 1,
+      executionAuthorized: false,
+      projectId: 'project-a',
+      steps: [
+        {
+          id: 'search',
+          capabilityId: 'workspace.search',
+          toolName: 'file.search',
+          dependsOn: [],
+          approval: { required: false },
+          modelPolicy: 'none',
+        },
+        {
+          id: 'read',
+          capabilityId: 'workspace.read',
+          toolName: 'file.read',
+          dependsOn: ['search'],
+          approval: { required: false },
+          modelPolicy: 'none',
+        },
+      ],
+    },
+    taskContext: { query: 'AgentRuntime' },
+    toolContext: { projectId: 'project-a' },
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(calls[1].args, { path: 'src/core/agent-runtime.js' });
+  assert.equal(result.steps[1].status, 'verified');
+});
