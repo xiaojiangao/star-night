@@ -65,6 +65,7 @@ test('executes an authorized EEP through Capability bindings and ToolRuntime onl
   const { runtime, calls } = setup();
   const result = await runtime.executePlan({
     plan,
+    toolContext: { projectId: 'project-a' },
     taskContext: { sourcePath: 'reports/a.xlsx', documentId: 'doc-1' },
     toolContext: { projectId: 'project-a' },
   });
@@ -80,7 +81,7 @@ test('plan authorization denial prevents every tool call', async () => {
   const { runtime, calls } = setup({
     authorizePlan: async () => ({ allowed: false }),
   });
-  const result = await runtime.executePlan({ plan, taskContext: {} });
+  const result = await runtime.executePlan({ plan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'blocked');
   assert.equal(calls.length, 0);
 });
@@ -91,6 +92,7 @@ test('step approval denial blocks before binding or tool execution', async () =>
   });
   const result = await runtime.executePlan({
     plan,
+    toolContext: { projectId: 'project-a' },
     taskContext: { sourcePath: 'a.xlsx', documentId: 'doc-1' },
   });
   assert.equal(result.status, 'waiting_approval');
@@ -115,7 +117,7 @@ test('independent verification failure stops dependent execution', async () => {
       },
     ],
   });
-  const result = await runtime.executePlan({ plan, taskContext: {} });
+  const result = await runtime.executePlan({ plan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'failed');
   assert.equal(result.reason, 'verification_failed');
   assert.equal(calls.length, 1);
@@ -130,7 +132,7 @@ test('tool failure stops plan and does not claim success', async () => {
       },
     },
   });
-  const result = await runtime.executePlan({ plan, taskContext: {} });
+  const result = await runtime.executePlan({ plan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'failed');
   assert.equal(calls.length, 1);
 });
@@ -152,19 +154,19 @@ test('dependency failure prevents dependent Capability execution', async () => {
       },
     ],
   });
-  const result = await runtime.executePlan({ plan, taskContext: {} });
+  const result = await runtime.executePlan({ plan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'failed');
   assert.equal(calls.length, 1);
 });
 
 test('missing Capability and invalid plans fail closed', async () => {
   const { runtime, calls } = setup({ capabilities: [] });
-  const result = await runtime.executePlan({ plan, taskContext: {} });
+  const result = await runtime.executePlan({ plan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'failed');
   assert.equal(result.reason, 'capability_unavailable');
   assert.equal(calls.length, 0);
   await assert.rejects(
-    () => runtime.executePlan({ plan: { ...plan, executionAuthorized: true } }),
+    () => runtime.executePlan({ plan: { ...plan, executionAuthorized: true }, toolContext: { projectId: 'project-a' } }),
     (error) => error.code === 'CAPABILITY_PLAN_INVALID',
   );
 });
@@ -229,7 +231,7 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
       maxModelTokens: 32,
     } : step),
   };
-  const result = await runtime.executePlan({ plan: hybridPlan, taskContext: {} });
+  const result = await runtime.executePlan({ plan: hybridPlan, taskContext: {}, toolContext: { projectId: 'project-a' } });
   assert.equal(result.status, 'failed');
   assert.equal(result.reason, 'bounded_model_token_limit_violation');
   assert.equal(result.modelCalls, 1);
