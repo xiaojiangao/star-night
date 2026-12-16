@@ -246,11 +246,11 @@ export function seedRound12RepositoryExperiences({ db, projectId, repositoryRoot
   if (!db || !projectId) throw new Error('Round12 fixture seeding requires db and projectId.');
   const episodeId = 'round12-repository-fixture-episode';
   const agentRunId = 'round12-repository-fixture-run';
-  const evidenceByDifficulty = Object.fromEntries(['D1', 'D2', 'D3', 'D4', 'D5'].map((difficulty) => {
+  const evidenceByExperienceId = Object.fromEntries(ROUND12_REPOSITORY_EXPERIENCES.map((experience) => {
     const refs = [...new Set(ROUND12_REPOSITORY_TASK_CASES
-      .filter((item) => item.difficulty === difficulty)
+      .filter((item) => item.goldExperienceIds.includes(experience.id))
       .flatMap((item) => item.fixtureRefs))];
-    return [difficulty, refs.map((filePath) => {
+    return [experience.id, refs.map((filePath) => {
       const content = readFileSync(path.resolve(repositoryRoot, filePath), 'utf8');
       const contentHash = createHash('sha256').update(content, 'utf8').digest('hex');
       return {
@@ -261,7 +261,7 @@ export function seedRound12RepositoryExperiences({ db, projectId, repositoryRoot
       };
     })];
   }));
-  const allEvidenceRefs = Object.values(evidenceByDifficulty).flat().map((item) => item.sourceRef);
+  const allEvidenceRefs = Object.values(evidenceByExperienceId).flat().map((item) => item.sourceRef);
   const snapshot = JSON.stringify({
     schemaVersion: 1,
     run: { id: agentRunId, status: 'done', outcome: 'fixture_verified' },
@@ -292,7 +292,7 @@ export function seedRound12RepositoryExperiences({ db, projectId, repositoryRoot
 
   const store = createExperienceStore({ db, projectId, now });
   const seeded = ROUND12_REPOSITORY_EXPERIENCES.map((fixture) => {
-    const evidence = evidenceByDifficulty[fixture.difficulty];
+    const evidence = evidenceByExperienceId[fixture.id];
     return store.create({
       originEpisodeId: episodeId,
       type: 'atom',
