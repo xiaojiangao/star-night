@@ -33,6 +33,53 @@ function runners(overrides = {}) {
   return { ...defaults, ...overrides };
 }
 
+test('persists independent verifier failure dimensions and agent tool failure diagnostics', async () => {
+  const result = await runRound12Harness({
+    cases: [{
+      ...cases[0],
+      verify: async () => ({
+        passed: false,
+        evidenceRefs: ['independent:failed'],
+        missingPaths: ['src/core/target.js'],
+        missingSymbols: ['targetSymbol'],
+        missingAnswerTerms: ['targetSymbol'],
+      }),
+    }],
+    runners: runners({
+      T3: async () => ({
+        status: 'partial',
+        modelCalls: 1,
+        servedModels: ['deepseek-flash'],
+        experienceIdsUsed: ['exp-repair'],
+        toolCalls: 2,
+        toolFailures: 1,
+        terminationReason: 'tool_failure',
+        diagnostics: {
+          agentStatus: 'partial',
+          terminationReason: 'tool_failure',
+          toolFailures: 1,
+          failedToolResults: [{
+            tool: 'file.read',
+            status: 'failed',
+            error: { code: 'READ_FAILED', message: 'fixture failure' },
+          }],
+        },
+        text: 'partial answer for diagnosis',
+        usage: { inputTokens: 10, outputTokens: 5 },
+      }),
+    }),
+    expectedModel: 'deepseek-flash',
+  });
+  const record = result.records.find((item) => item.arm === 'T3');
+  assert.equal(record.passed, false);
+  assert.deepEqual(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
+  assert.deepEqual(record.diagnostics.verification.missingSymbols, ['targetSymbol']);
+  assert.deepEqual(record.diagnostics.verification.missingAnswerTerms, ['targetSymbol']);
+  assert.equal(record.diagnostics.agent.terminationReason, 'tool_failure');
+  assert.equal(record.diagnostics.agent.failedToolResults[0].error.code, 'READ_FAILED');
+  assert.equal(record.diagnostics.failedAnswerExcerpt, 'partial answer for diagnosis');
+});
+
 test('runs all six arms repeatedly and produces auditable metrics', async () => {
   const result = await runRound12Harness({
     cases,
