@@ -59,6 +59,9 @@ export class CapabilityRuntime {
       || !Array.isArray(plan.steps) || !plan.steps.length) {
       fail('CAPABILITY_PLAN_INVALID', 'A valid, non-authorizing EEP is required.');
     }
+    if (!plan.projectId || !toolContext?.projectId || plan.projectId !== toolContext.projectId) {
+      fail('CAPABILITY_PROJECT_SCOPE_MISMATCH', 'EEP and ToolRuntime context must belong to the same project.');
+    }
     let modelCalls = 0;
     let modelOutputTokens = 0;
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
