@@ -37,12 +37,13 @@ test('persists independent verifier failure dimensions and agent tool failure di
   const result = await runRound12Harness({
     cases: [{
       ...cases[0],
-      verify: async () => ({
+      verify: async ({ arm }) => ({
         passed: false,
         evidenceRefs: ['independent:failed'],
         missingPaths: ['src/core/target.js'],
         missingSymbols: ['targetSymbol'],
         missingAnswerTerms: ['targetSymbol'],
+        matchMetrics: arm === 'C1' ? { recallAtK: 0, precisionAtK: 0 } : null,
       }),
     }],
     runners: runners({
