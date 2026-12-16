@@ -163,6 +163,7 @@ function fixture() {
           matchedExperienceIds: ['exp-repository'],
         },
         experienceIdsPresented: ['exp-repository'],
+        experienceUsageEvents: [{ experienceId: 'exp-repository', stage: 'executed', detail: { status: 'succeeded' } }],
         experienceRetrievalDiagnostics: {
           candidateIds: ['exp-repository', 'exp-other'],
           matchDecisions: [{ experienceId: 'exp-repository', decision: 'direct', relevance: 0.9, applicability: 0.95, risk: 0.05, reason: 'same mechanism' }],
