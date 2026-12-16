@@ -295,9 +295,14 @@ export class AgentRuntime {
                 loopStatus,
                 toolResults,
               });
-            const finalStatus = execution.status === 'waiting_approval'
-              ? 'partial'
-              : ({ verified: 'done', partial: 'partial', blocked: 'partial', failed: 'failed' })[work.status] ?? 'failed';
+            const finalStatus = ({
+              succeeded: 'done',
+              partial: 'partial',
+              failed: 'failed',
+              cancelled: 'canceled',
+              waiting_approval: 'partial',
+              blocked: 'partial',
+            })[execution.status] ?? 'failed';
             const answer = execution.status === 'succeeded'
               ? `Experience plan completed and independently verified (${execution.steps.length} steps).`
               : `Experience plan stopped: ${execution.reason ?? execution.status}.`;
