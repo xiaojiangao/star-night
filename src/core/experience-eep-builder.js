@@ -44,6 +44,9 @@ export function buildExperienceExecutionPlan({
     throw error;
   }
   const failureModes = list(experience.strategy?.failureModes).filter((item) => typeof item === 'string' && item.trim());
+  const sourceStepIds = sourceSteps.map((source, index) => (
+    typeof source?.id === 'string' && source.id.trim() ? source.id.trim() : `step-${index + 1}`
+  ));
   const steps = sourceSteps.map((source, index) => {
     const toolName = requiredText(source?.tool, `strategy.steps[${index}].tool`);
     const capability = capabilityRuntime.resolveCapabilityForTool(toolName);
@@ -52,9 +55,7 @@ export function buildExperienceExecutionPlan({
       error.code = 'EEP_CAPABILITY_UNAVAILABLE';
       throw error;
     }
-    const id = typeof source.id === 'string' && source.id.trim()
-      ? source.id.trim()
-      : `step-${index + 1}`;
+    const id = sourceStepIds[index];
     const verification = list(source.verification).filter((item) => typeof item === 'string' && item.trim());
     if (!verification.length) {
       const error = new Error(`Experience step ${id} has no verification condition.`);
@@ -80,7 +81,7 @@ export function buildExperienceExecutionPlan({
       toolName,
       dependsOn: Array.isArray(source.dependsOn)
         ? source.dependsOn
-        : (index > 0 ? [`step-${index}`] : []),
+        : (index > 0 ? [sourceStepIds[index - 1]] : []),
       preconditions: list(source.preconditions).filter((item) => typeof item === 'string' && item.trim()),
       expectedOutcome: requiredText(source.expectedOutcome, `strategy.steps[${index}].expectedOutcome`),
       verification,
