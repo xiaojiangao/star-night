@@ -25,7 +25,7 @@ The first local preflight requested the retired `deepseek-chat` name and correct
 
 No credential or API key is included in the evidence. The local temporary service was stopped and the user's worktree was reported clean after the preflight.
 
-The runner performs a fresh exact-model, no-fallback preflight at experiment start against the same selected secure Provider profile, then creates the experiment client from that exact route. The harness also rejects any model identity drift observed in any arm.
+The runner performs a fresh exact-model, no-fallback preflight at experiment start against the same selected secure Provider profile, then creates the experiment client from that exact route. The harness also rejects any model identity drift observed in any arm. The preflight uses DeepSeek JSON Output (`response_format: {type: json_object}`) and validates the `probe` field, avoiding fragile natural-language exact-output matching while retaining provider/model/usage checks.
 
 ## Gate status
 
