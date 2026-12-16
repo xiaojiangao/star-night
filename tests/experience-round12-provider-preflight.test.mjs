@@ -7,6 +7,7 @@ function fakeRouter({ servedModel = 'deepseek-chat', responseText = 'STARNIGHT_R
   const calls = [];
   return {
     calls,
+    listProfiles() { return { defaultProfileId: 'deepseek-profile' }; },
     route(options) {
       calls.push({ type: 'route', options });
       return { provider: 'deepseek', model: options.model };
@@ -38,6 +39,7 @@ test('DeepSeek preflight records exact served model, latency and token usage wit
   assert.equal(result.responseMatchesProbe, true);
   assert.equal(router.calls.find((call) => call.type === 'create').options.resilient, false);
   assert.equal(router.calls.find((call) => call.type === 'route').options.localOnly, false);
+  assert.equal(router.calls.find((call) => call.type === 'route').options.profileId, 'deepseek-profile');
 });
 
 test('DeepSeek preflight rejects silent served-model substitution', async () => {
