@@ -26,4 +26,4 @@
 
 This first Round 12 run is a controlled, read-only repository experiment. Durable EEP write-approval/resume integration remains a separate blocker for write workflows, but is not exercised by this experiment.
 
-**Decision:** Exact-head CI has passed. The controlled read-only experiment is pending one real DeepSeek preflight from the user's running StarNight instance. The previous `deepseek-chat` request failed correctly because DeepSeek retired that model name; the preflight and all six-arm defaults now use the official `deepseek-flash` model name.
+**Decision:** Exact-head CI has passed. The controlled read-only experiment is pending one real DeepSeek preflight from the user's running StarNight instance. The previous `deepseek-chat` request failed correctly because DeepSeek retired that model name; both the OpenAI-compatible and Anthropic-compatible DeepSeek defaults, preflight and all six-arm defaults now use the official `deepseek-flash` model name.
