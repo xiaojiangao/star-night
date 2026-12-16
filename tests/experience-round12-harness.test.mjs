@@ -25,7 +25,7 @@ function runners(overrides = {}) {
     modelCalls: arm === 'T3' ? 1 : 0,
     toolCalls: arm === 'T1' || arm === 'T2' || arm === 'CAPABILITY_ONLY' ? 1 : 0,
     sideEffects: arm === 'C1' ? false : undefined,
-    experienceIdsUsed: ['T1', 'T2'].includes(arm) ? ['exp-repair'] : [],
+    experienceIdsUsed: ['T1', 'T2', 'T3'].includes(arm) ? ['exp-repair'] : [],
     modelId: arm === 'T3' ? 'deepseek-flash' : null,
     usage: { inputTokens: arm === 'T3' ? 100 : 0, outputTokens: arm === 'T3' ? 20 : 0 },
   })]));
