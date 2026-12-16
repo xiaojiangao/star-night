@@ -505,7 +505,7 @@ test('context budget reserves compact representations for multiple ranked experi
   const fixture = makeFixture();
   try {
     const verbose = createCandidate(fixture.store, {
-      title: '高相关的复杂工作流经验',
+      title: '检查文件内容并验证结果：高相关的复杂工作流经验',
       summary: '长背景说明。'.repeat(100),
       strategy: {
         objective: '先分析，再执行，最后验证。'.repeat(30),
@@ -515,7 +515,7 @@ test('context budget reserves compact representations for multiple ranked experi
     });
     fixture.store.setStatus(verbose.id, 'verified', { reason: 'evidence complete' });
     const concise = createCandidate(fixture.store, {
-      title: '具体验证经验',
+      title: '检查文件内容并验证结果：具体验证经验',
       summary: '核对目标文件中的实际变更。',
       strategy: {
         objective: '读取目标文件并核对目标内容。',
