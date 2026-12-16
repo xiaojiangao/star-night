@@ -88,11 +88,11 @@ export class CapabilityRuntime {
         continue;
       }
       const capability = this.capabilities.get(step.capabilityId);
-      if (!capability) {
-        const missing = { stepId: step.id, status: 'failed', reason: 'capability_unavailable' };
+      if (!capability || capability.toolName !== step.toolName) {
+        const missing = { stepId: step.id, status: 'failed', reason: capability ? 'capability_tool_mismatch' : 'capability_unavailable' };
         completed.set(step.id, missing);
         results.push(missing);
-        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: capability ? 'capability_tool_mismatch' : 'capability_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       let stepAuthorization = null;
       if (step.approval?.required) {
