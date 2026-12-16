@@ -322,3 +322,19 @@ test('rejects a cross-project EEP before plan authorization or ToolRuntime calls
   assert.equal(authorized, false);
   assert.equal(calls.length, 0);
 });
+
+test('rejects Experience-selected Tool when it does not match the Capability binding', async () => {
+  const { runtime, calls } = setup();
+  const mismatchPlan = {
+    ...plan,
+    steps: [{ ...plan.steps[0], toolName: 'file.search' }],
+  };
+  const result = await runtime.executePlan({
+    plan: mismatchPlan,
+    taskContext: { sourcePath: 'a.xlsx' },
+    toolContext: { projectId: 'project-a' },
+  });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'capability_tool_mismatch');
+  assert.equal(calls.length, 0);
+});
