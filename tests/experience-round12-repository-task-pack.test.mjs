@@ -19,7 +19,7 @@ import {
 const now = 1_800_000_000_000;
 
 test('repository task pack contains three reviewed tasks at each D1-D5 level', () => {
-  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v3');
+  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v4');
   assert.equal(ROUND12_REPOSITORY_TASK_CASES.length, 15);
   for (const difficulty of ['D1', 'D2', 'D3', 'D4', 'D5']) {
     assert.equal(
@@ -40,6 +40,16 @@ test('repository task fixture references and required symbols exist at the pinne
       assert.ok(combined.includes(symbol), `${item.id} missing source symbol: ${symbol}`);
     }
   }
+});
+
+test('Gold labels follow task mechanisms rather than difficulty buckets or shared filenames', () => {
+  const lifecycle = ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd3-03-agent-lifecycle');
+  const verification = ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd4-02-work-verification');
+  assert.deepEqual(lifecycle.goldExperienceIds, ['exp-approval-learning-lifecycle']);
+  assert.deepEqual(verification.goldExperienceIds, ['exp-work-verification']);
+  assert.ok(lifecycle.taskFingerprint.mechanism.includes('immutable episode snapshot and asynchronous learning job'));
+  assert.ok(verification.taskFingerprint.mechanism.includes('independent evidence verification and outcome combination'));
+  assert.notDeepEqual(lifecycle.taskFingerprint, ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd3-01-eep-compilation').taskFingerprint);
 });
 
 test('curated repository Experiences achieve exact labelled local matches', () => {
