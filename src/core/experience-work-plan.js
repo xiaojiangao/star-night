@@ -36,10 +36,11 @@ function requiredText(value, field) {
 
 function textList(value, field) {
   if (value == null) return [];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || !item.trim())) {
+  const items = typeof value === 'string' ? [value] : value;
+  if (!Array.isArray(items) || items.some((item) => typeof item !== 'string' || !item.trim())) {
     throw new TypeError(`WorkPlan ${field} must be an array of non-empty strings.`);
   }
-  return [...new Set(value.map((item) => item.trim()))];
+  return [...new Set(items.map((item) => item.trim()))];
 }
 
 function assertAcyclic(stepsById) {
