@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
+
+const cases = [{
+  id: 'd1-search',
+  difficulty: 'D1',
+  family: 'search',
+  verify: async ({ result }) => ({
+    passed: result.answer === 'verified answer',
+    evidenceRefs: ['fixture:d1-search:verification'],
+  }),
+}];
+
+test('benchmark compares matched baseline and Experience Runtime with independent verification', async () => {
+  const result = await runWorkPlanBenchmark({
+    cases,
+    repeats: 2,
+    baselineCommit: 'abc123',
+    fixtureVersion: 'fixture-v1',
+    now: () => '2026-12-17T00:00:00.000Z',
+    runners: {
+      C0_FULL_AGENT: async () => ({
+        answer: 'verified answer', modelCalls: 4, toolCalls: 3,
+        usage: { inputTokens: 100, outputTokens: 50 },
+        retries: 1, experienceIdsUsed: [], servedModels: ['deepseek-flash'],
+      }),
+      E1_EXPERIENCE_RUNTIME: async () => ({
+        answer: 'verified answer', modelCalls: 0, toolCalls: 2,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        planUsed: true, planSteps: 2, experienceIdsUsed: ['exp-1'], retries: 0,
+      }),
+    },
+  });
+  assert.equal(result.records.length, 4);
+  assert.equal(result.summaries.C0_FULL_AGENT.strictPassRate, 1);
+  assert.equal(result.summaries.E1_EXPERIENCE_RUNTIME.meanModelCalls, 0);
+  assert.equal(result.acceptance.qualityGatePassed, true);
+  assert.equal(result.acceptance.efficiencyImproved, true);
+  assert.equal(result.byDifficulty.D1.E1_EXPERIENCE_RUNTIME.trials, 2);
+});
+
+test('benchmark rejects control contamination, ungrounded verification and missing model identity', async () => {
+  const base = {
+    C0_FULL_AGENT: async () => ({ answer: 'verified answer', experienceIdsUsed: ['wrong'] }),
+    E1_EXPERIENCE_RUNTIME: async () => ({ answer: 'verified answer' }),
+  };
+  await assert.rejects(runWorkPlanBenchmark({ cases, runners: base }), /WORK_PLAN_CONTROL_CONTAMINATED/);
+  await assert.rejects(runWorkPlanBenchmark({
+    cases,
+    runners: {
+      C0_FULL_AGENT: async () => ({ answer: 'verified answer' }),
+      E1_EXPERIENCE_RUNTIME: async () => ({ answer: 'verified answer', modelCalls: 1 }),
+    },
+  }), /WORK_PLAN_SERVED_MODEL_MISSING/);
+  await assert.rejects(runWorkPlanBenchmark({
+    cases: [{ ...cases[0], verify: async () => ({ passed: true, evidenceRefs: [] }) }],
+    runners: {
+      C0_FULL_AGENT: async () => ({ answer: 'verified answer' }),
+      E1_EXPERIENCE_RUNTIME: async () => ({ answer: 'verified answer' }),
+    },
+  }), /WORK_PLAN_INDEPENDENT_VERIFIER_INVALID/);
+});
