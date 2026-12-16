@@ -228,8 +228,11 @@ export class CapabilityRuntime {
         status: 'verified',
         capabilityId: capability.id,
         toolName: capability.toolName,
+        expectedOutcome: step.expectedOutcome ?? null,
         toolResult,
         verificationEvidence: verification.evidence ?? null,
+        verificationSummary: typeof verification.summary === 'string' && verification.summary.trim()
+          ? verification.summary.trim() : null,
       };
       completed.set(step.id, verified);
       results.push(verified);
