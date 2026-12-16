@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -114,6 +116,11 @@ import { createExperienceStore } from './core/experience-store.js';
 import { runMultiAgent } from './core/multi-agent.js';
 import { createDefaultRouter, RouterError } from './core/model-router.js';
 import { runDeepSeekProviderPreflight } from './core/experience-round12-provider-preflight.js';
+import { createRound12RepositoryEvaluation } from './core/experience-round12-evaluation.js';
+import {
+  ROUND12_REPOSITORY_FIXTURE_VERSION,
+  seedRound12RepositoryExperiences,
+} from './core/experience-round12-repository-task-pack.js';
 import { OwnershipError, OwnershipService } from './core/ownership-service.js';
 import { ProviderConfigError, createProviderConfigStore } from './core/provider-config.js';
 import { createRoleRegistry } from './core/roles.js';
@@ -167,7 +174,7 @@ import {
   createToolGateway,
   executionState,
 } from './core/tool-gateway.js';
-import { SCHEMA_VERSION } from './core/db.js';
+import { closeProject, openProject, SCHEMA_VERSION } from './core/db.js';
 import {
   exportProject,
   importProject,
@@ -3915,6 +3922,99 @@ async function handleProviderPreflight(req, res, context) {
   }
 }
 
+async function handleRound12Evaluation(req, res, context) {
+  assertLocalProviderRequest(req);
+  const body = await readJson(req);
+  const model = String(body.model || 'deepseek-flash');
+  if (model !== 'deepseek-flash') {
+    throw new HttpError(400, 'Round12 currently freezes the DeepSeek model to deepseek-flash.');
+  }
+  const repeats = Number(body.repeats ?? 3);
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 20) {
+    throw new HttpError(400, 'repeats must be an integer from 1 to 20.');
+  }
+  const repositoryRoot = path.resolve(String(body.repositoryRoot || process.cwd()));
+  if (!existsSync(path.join(repositoryRoot, 'package.json'))
+    || !existsSync(path.join(repositoryRoot, 'src', 'core', 'agent-runtime.js'))
+    || !existsSync(path.join(repositoryRoot, 'src', 'core', 'experience-round12-evaluation.js'))) {
+    throw new HttpError(400, 'Round12 repository root does not contain the expected StarNight source tree.');
+  }
+  const profileId = body.profileId
+    ?? context.modelRouter.listProfiles?.().defaultProfileId
+    ?? null;
+  const route = context.modelRouter.route({
+    task: 'chat',
+    provider: 'deepseek',
+    profileId,
+    model,
+    sensitivity: 'L1',
+    confirmed: true,
+    localOnly: false,
+  });
+  if (route.provider !== 'deepseek' || route.model !== model) {
+    throw new HttpError(400, 'Round12 refused a Provider route that does not preserve the exact DeepSeek model.');
+  }
+  const preflightReceipt = await runDeepSeekProviderPreflight({
+    router: context.modelRouter,
+    model,
+    profileId,
+    maxTokens: 64,
+  });
+  const { client } = context.modelRouter.create(route, { resilient: false });
+  if (!client || typeof client.generate !== 'function') {
+    throw new HttpError(400, 'Round12 requires a no-fallback DeepSeek provider client.');
+  }
+
+  const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-eval-'));
+  let project = null;
+  try {
+    project = openProject(temporaryRoot);
+    const seeded = seedRound12RepositoryExperiences({
+      db: project.db,
+      projectId: project.projectId,
+      repositoryRoot,
+    });
+    const experienceService = createExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+      store: seeded.store,
+    });
+    const fileDiscovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root: repositoryRoot,
+    });
+    const evaluation = createRound12RepositoryEvaluation({
+      db: project.db,
+      projectId: project.projectId,
+      root: repositoryRoot,
+      fileDiscovery,
+      experienceService,
+      cases: seeded.taskCases,
+      provider: client,
+      model,
+      preflightReceipt,
+    });
+    const run = await evaluation.run({
+      repeats,
+      baselineCommit: String(body.baselineCommit || 'unrecorded'),
+      fixtureVersion: ROUND12_REPOSITORY_FIXTURE_VERSION,
+      runId: 'round12:' + randomUUID(),
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      preflight: preflightReceipt,
+      repositoryRoot,
+      projectScope: 'isolated-temporary-database',
+      readOnlyToolNames: evaluation.toolNames,
+      run,
+    });
+  } finally {
+    if (project) closeProject(project);
+    rmSync(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
+
 async function handleProviderConfig(url, req, res, context) {
   const body = await readJson(req);
   try {
@@ -5620,6 +5720,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/providers/preflight') {
     return handleProviderPreflight(req, res, context);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/experience/round12/run') {
+    return handleRound12Evaluation(req, res, context);
   }
   if (req.method === 'GET' && url.pathname === '/api/providers/config') {
     return sendJson(res, 200, context.modelRouter.listProfiles());
