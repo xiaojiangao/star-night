@@ -15,6 +15,7 @@ function fail(code, message, details = {}) {
 export async function runDeepSeekProviderPreflight({
   router,
   model = 'deepseek-chat',
+  profileId = null,
   maxTokens = 64,
   signal = null,
 } = {}) {
@@ -27,9 +28,11 @@ export async function runDeepSeekProviderPreflight({
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 2048) {
     fail('PROVIDER_PREFLIGHT_TOKEN_LIMIT_INVALID', 'maxTokens must be 1..2048.');
   }
+  const selectedProfileId = profileId ?? router.listProfiles?.().defaultProfileId ?? null;
   const route = router.route({
     task: 'chat',
     provider: 'deepseek',
+    profileId: selectedProfileId,
     model,
     sensitivity: 'L1',
     confirmed: true,
