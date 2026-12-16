@@ -3,7 +3,7 @@
 const baseUrl = String(
   process.env.STARTNIGHT_SERVER_URL || 'http://127.0.0.1:43117',
 ).replace(/\/+$/, '');
-const model = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat';
+const model = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const profileId = process.env.STARTNIGHT_DEEPSEEK_PROFILE_ID || undefined;
 
 const response = await fetch(`${baseUrl}/api/providers/preflight`, {
