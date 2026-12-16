@@ -3968,6 +3968,10 @@ async function handleRound12Evaluation(req, res, context) {
 
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-eval-'));
   let project = null;
+  let run;
+  let readOnlyToolNames = [];
+  let evaluationError = null;
+  let cleanupWarning = null;
   try {
     project = projects.acquire(temporaryRoot);
     const seeded = seedRound12RepositoryExperiences({
@@ -3996,24 +4000,58 @@ async function handleRound12Evaluation(req, res, context) {
       model,
       preflightReceipt,
     });
-    const run = await evaluation.run({
+    readOnlyToolNames = evaluation.toolNames;
+    run = await evaluation.run({
       repeats,
       baselineCommit: String(body.baselineCommit || 'unrecorded'),
       fixtureVersion: ROUND12_REPOSITORY_FIXTURE_VERSION,
       runId: 'round12:' + randomUUID(),
     });
-    return sendJson(res, 200, {
-      ok: true,
-      preflight: preflightReceipt,
-      repositoryRoot,
-      projectScope: 'isolated-temporary-database',
-      readOnlyToolNames: evaluation.toolNames,
-      run,
-    });
+  } catch (error) {
+    evaluationError = error;
   } finally {
     if (project) projects.release(project);
-    rmSync(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // release() only decrements the reference count. Close the idle project
+    // store entry before deleting its SQLite files, otherwise Windows keeps
+    // startnight.db / WAL / SHM handles open and rmSync fails with EPERM.
+    try {
+      projects.closeIdle();
+    } catch (error) {
+      cleanupWarning = {
+        code: String(error?.code || 'PROJECT_CLOSE_FAILED'),
+        message: String(error?.message || error),
+      };
+    }
+    try {
+      rmSync(temporaryRoot, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
+    } catch (error) {
+      cleanupWarning = {
+        code: String(error?.code || 'TEMPORARY_DIRECTORY_CLEANUP_FAILED'),
+        message: String(error?.message || error),
+      };
+    }
   }
+
+  if (evaluationError) {
+    if (cleanupWarning) evaluationError.cleanupWarning = cleanupWarning;
+    throw evaluationError;
+  }
+  return sendJson(res, 200, {
+    ok: true,
+    preflight: preflightReceipt,
+    repositoryRoot,
+    projectScope: 'isolated-temporary-database',
+    readOnlyToolNames,
+    run,
+    cleanup: cleanupWarning
+      ? { status: 'warning', ...cleanupWarning }
+      : { status: 'complete' },
+  });
 }
 
 async function handleProviderConfig(url, req, res, context) {
