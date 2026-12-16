@@ -631,12 +631,20 @@ export class ExperienceLearning {
     }
 
     const sourceEpisodeIds = episodeRows.map((row) => row.id);
+    const fingerprint = deriveExperienceFingerprint({
+      problem,
+      causal,
+      strategy,
+      applicability: candidate.applicability ?? null,
+      exclusions: candidate.exclusions ?? null,
+    });
     const experience = this.store.create({
       originEpisodeId: sourceEpisodeIds[0],
       title: candidate.title,
       summary: candidate.summary,
       problem,
       causal,
+      fingerprint,
       strategy,
       qualityAssessment,
       applicability: candidate.applicability ?? null,
