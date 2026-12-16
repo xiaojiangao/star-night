@@ -3954,16 +3954,17 @@ async function handleRound12Evaluation(req, res, context) {
   if (route.provider !== 'deepseek' || route.model !== model) {
     throw new HttpError(400, 'Round12 refused a Provider route that does not preserve the exact DeepSeek model.');
   }
-  const preflightReceipt = await runDeepSeekProviderPreflight({
-    router: context.modelRouter,
-    model,
-    profileId,
-    maxTokens: 64,
-  });
   const { client } = context.modelRouter.create(route, { resilient: false });
   if (!client || typeof client.generate !== 'function') {
     throw new HttpError(400, 'Round12 requires a no-fallback DeepSeek provider client.');
   }
+  const preflightReceipt = await runDeepSeekProviderPreflight({
+    router: context.modelRouter,
+    providerClient: client,
+    model,
+    profileId,
+    maxTokens: 64,
+  });
 
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-eval-'));
   let project = null;
