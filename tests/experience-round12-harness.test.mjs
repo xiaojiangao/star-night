@@ -62,7 +62,7 @@ test('rejects model calls in C1 and T1 and contaminated controls', async () => {
     () => runRound12Harness({
       cases,
       runners: runners({
-        T1: async () => ({ modelCalls: 1 }),
+        T1: async () => ({ modelCalls: 1, modelId: 'unexpected-model' }),
       }),
     }),
     (error) => error.code === 'ROUND12_DETERMINISTIC_MODEL_CALL',
