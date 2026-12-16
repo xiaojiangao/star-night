@@ -33,7 +33,7 @@ export function createRound12RepositoryEvaluation({
   experienceService,
   cases,
   provider,
-  model = 'deepseek-chat',
+  model = 'deepseek-flash',
   preflightReceipt,
   episodeRecorder = null,
   experienceLearningScheduler = null,
