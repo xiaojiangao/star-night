@@ -165,7 +165,7 @@ test('AgentRuntime routes an exact Experience match to bounded hybrid execution 
         assert.equal(maxOutputTokens, 32);
         return {
           data: { path: 'docs/report.txt' },
-          usage: { inputTokens: 32, outputTokens: 5 },
+          usage: { model: 'deepseek-chat', inputTokens: 32, outputTokens: 5 },
         };
       },
       capabilities: [{
