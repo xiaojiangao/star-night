@@ -29,6 +29,7 @@ test('routes only explicitly bounded model subtasks to hybrid execution', () => 
       steps: [{ ...plan.steps[0], modelPolicy: 'bounded' }],
     },
     availableCapabilityIds: ['spreadsheet.read'],
+    taskProjectId: 'project-a',
   }), {
     mode: 'hybrid',
     reason: 'bounded_model_subtask_required',
