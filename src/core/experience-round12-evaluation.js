@@ -114,6 +114,8 @@ export function createRound12RepositoryEvaluation({
     projectId,
     model,
     taskPackVersion: cases[0]?.family ?? 'unknown',
+    cases,
+    experienceService,
     toolNames: registeredToolNames,
     capabilityRuntime,
     toolRuntime,
