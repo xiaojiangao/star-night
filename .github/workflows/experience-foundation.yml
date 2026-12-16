@@ -31,6 +31,7 @@ on:
       - feat/experience-inline-decision-attribution
       - feat/round12-experience-driven-execution
       - feat/round12-local-experience-fingerprint
+      - feat/round12-runtime-shadow-integration
 
 permissions:
   contents: read
