@@ -17,12 +17,14 @@ const plan = {
     {
       id: 'inspect',
       capabilityId: 'spreadsheet.read',
+      toolName: 'file.read',
       dependsOn: [],
       approval: { required: false },
     },
     {
       id: 'repair',
       capabilityId: 'spreadsheet.edit',
+      toolName: 'document.propose_edit',
       dependsOn: ['inspect'],
       approval: { required: true, reason: 'Approve workbook change' },
     },
@@ -274,6 +276,7 @@ test('CapabilityRuntime executes through the real read-only ToolRuntime and veri
         steps: [{
           id: 'read-report',
           capabilityId: 'workspace.file.read',
+          toolName: 'file.read',
           dependsOn: [],
           approval: { required: false },
           modelPolicy: 'none',
