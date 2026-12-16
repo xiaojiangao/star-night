@@ -151,11 +151,16 @@ function fixture() {
   const fullModelAgentRuntime = {
     toolRuntime,
     experienceService,
-    async run({ provider: wrapped }) {
+    async run({ provider: wrapped, experienceFingerprint }) {
       const result = await wrapped.generateToolTurn();
       return {
         status: 'succeeded',
         answer: result.text,
+        experienceFingerprintSeen: experienceFingerprint,
+        experienceShadowMatch: {
+          candidateExperienceIds: ['exp-repository'],
+          matchedExperienceIds: ['exp-repository'],
+        },
         experienceIdsPresented: ['exp-repository'],
         used: { toolCalls: 1 },
         toolResults: [{
@@ -206,6 +211,13 @@ test('constructs all six arms with clean controls and correct model policies', a
   assert.deepEqual(t2.servedModels, ['deepseek-flash']);
   assert.equal(t3.modelCalls, 1);
   assert.deepEqual(t3.experienceIdsUsed, ['exp-repository']);
+  assert.deepEqual(t3.experienceRetrievalDiagnostics, {
+    lexicalCandidateIds: ['exp-repository'],
+    fingerprintMatchedIds: ['exp-repository'],
+    presentedIds: ['exp-repository'],
+    shadowSkippedReason: null,
+  });
+  assert.deepEqual(calls.find((item) => item?.question === testCase.task)?.experienceFingerprint, taskFingerprint);
   assert.deepEqual(cap.experienceIdsUsed, []);
   assert.equal(cap.modelCalls, 0);
   assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.every((step) => step.modelPolicy === 'none')));
