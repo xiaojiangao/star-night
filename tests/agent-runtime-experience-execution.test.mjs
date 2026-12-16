@@ -115,7 +115,9 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
     assert.equal(result.agentStatus, 'done');
     assert.equal(result.episodeId, `episode:${result.agentRunId}`);
     assert.equal(stored.status, 'done');
-    assert.equal(stored.outcome, 'unverified');
+    assert.equal(stored.outcome, 'partial_success');
+    assert.equal(result.verification.status, 'verified');
+    assert.ok(result.verification.checks.some((check) => check.name === 'experience_capability_independent_verification'));
     assert.match(stored.answer, /independently verified/);
     assert.equal(observations.length, 1);
     assert.ok(experienceUsage.some((event) => event.stage === 'retrieved'));
