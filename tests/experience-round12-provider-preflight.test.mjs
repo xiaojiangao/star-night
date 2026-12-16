@@ -45,7 +45,7 @@ test('DeepSeek preflight records exact served model, latency and token usage wit
 test('DeepSeek preflight rejects silent served-model substitution', async () => {
   await assert.rejects(
     () => runDeepSeekProviderPreflight({
-      router: fakeRouter({ servedModel: 'deepseek-flash' }),
+      router: fakeRouter({ servedModel: 'deepseek-chat' }),
       model: 'deepseek-flash',
     }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_MODEL_MISMATCH'
