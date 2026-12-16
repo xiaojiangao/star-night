@@ -153,7 +153,13 @@ export class CapabilityRuntime {
       }
       let args;
       try {
-        args = await capability.bindArguments({ step, taskContext, modelData, signal });
+        args = await capability.bindArguments({
+          step,
+          taskContext,
+          modelData,
+          completedSteps: Object.fromEntries(completed),
+          signal,
+        });
       } catch (error) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
         completed.set(step.id, failed);
