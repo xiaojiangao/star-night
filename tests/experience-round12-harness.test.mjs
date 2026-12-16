@@ -308,4 +308,28 @@ test('does not count a correct answer as strict success when execution is partia
   assert.equal(record.strictPass, false);
   assert.equal(result.summary.T3.strictPass, 0);
   assert.equal(result.summary.T3.executionComplete, 0);
+  assert.equal(result.summary.C1.strictPass, null);
+  assert.equal(result.summary.T3.accuracy, 1);
+});
+
+test('does not treat a verifier pass without an explicit task-correct result as strict success', async () => {
+  const result = await runRound12Harness({
+    cases: [{ ...cases[0], verify: async ({ arm }) => ({
+      passed: true,
+      evidenceRefs: [`independent:${arm}:verifier-pass`],
+      experienceMatch: ['T1', 'T2', 'T3'].includes(arm) ? true : null,
+      matchMetrics: arm === 'C1' ? { recallAtK: 1, precisionAtK: 1 } : null,
+    }) }],
+    runners: runners(Object.fromEntries(ROUND12_ARMS.map((arm) => [arm, async () => ({
+      status: 'succeeded', correct: true, modelCalls: arm === 'T3' ? 1 : 0,
+      servedModels: arm === 'T3' ? ['deepseek-flash'] : [],
+      experienceIdsUsed: ['T1', 'T2', 'T3'].includes(arm) ? ['exp-repair'] : [],
+      sideEffects: arm === 'C1' ? false : undefined,
+      toolFailures: 0,
+    })]))),
+    expectedModel: 'deepseek-flash',
+  });
+  assert.equal(result.summary.T3.verifierPassRate, 1);
+  assert.equal(result.summary.T3.accuracy, null);
+  assert.equal(result.summary.T3.strictPass, 0);
 });
