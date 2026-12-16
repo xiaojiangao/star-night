@@ -146,3 +146,17 @@ test('matcher never calls a model or executes a tool and is deterministic', () =
   };
   assert.deepEqual(matchExperienceFingerprints(input), matchExperienceFingerprints(input));
 });
+
+test('missing fingerprint facets contribute no positive evidence', () => {
+  const [match] = matchExperienceFingerprints({
+    taskFingerprint: { target: ['same target'] },
+    experiences: [experience({
+      fingerprint: { target: ['same target'] },
+    })],
+    projectId,
+    now: 1_800_000_000_100,
+  });
+  assert.equal(match.decision, 'reference_only');
+  assert.ok(match.score < 0.9);
+  assert.equal(match.details.facetScores.mechanism.score, 0);
+});
