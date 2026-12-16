@@ -163,6 +163,14 @@ function fixture() {
           matchedExperienceIds: ['exp-repository'],
         },
         experienceIdsPresented: ['exp-repository'],
+        experienceRetrievalDiagnostics: {
+          candidateIds: ['exp-repository', 'exp-other'],
+          matchDecisions: [{ experienceId: 'exp-repository', decision: 'direct', relevance: 0.9, applicability: 0.95, risk: 0.05, reason: 'same mechanism' }],
+          selectedIds: ['exp-repository'],
+          contextItemIds: ['exp-repository'],
+          contextRejectedIds: [],
+          skippedReason: null,
+        },
         used: { toolCalls: 1 },
         toolResults: [{
           callId: 'full-model-call',
@@ -216,6 +224,14 @@ test('constructs all six arms with clean controls and correct model policies', a
     lexicalCandidateIds: ['exp-repository'],
     fingerprintMatchedIds: ['exp-repository'],
     presentedIds: ['exp-repository'],
+    production: {
+      candidateIds: ['exp-repository', 'exp-other'],
+      matchDecisions: [{ experienceId: 'exp-repository', decision: 'direct', relevance: 0.9, applicability: 0.95, risk: 0.05, reason: 'same mechanism' }],
+      selectedIds: ['exp-repository'],
+      contextItemIds: ['exp-repository'],
+      contextRejectedIds: [],
+      skippedReason: null,
+    },
     shadowSkippedReason: null,
   });
   assert.deepEqual(calls.find((item) => item?.question === testCase.task)?.experienceFingerprint, taskFingerprint);
