@@ -26,7 +26,7 @@ test('derives semantic facets only from explicit structured Experience fields', 
     applicability: ['preserve formulas'],
     exclusions: ['legacy macro workbook'],
   });
-  assert.deepEqual(fingerprint.target, ['repair report totals', 'the date column feeds the total row', 'repair totals safely']);
+  assert.deepEqual(fingerprint.target, ['repair report totals', 'repair totals safely', 'the date column feeds the total row']);
   assert.deepEqual(fingerprint.object, ['xlsx report']);
   assert.deepEqual(fingerprint.relations, ['date column feeds total row']);
   assert.deepEqual(fingerprint.mechanism, ['formula reference']);
