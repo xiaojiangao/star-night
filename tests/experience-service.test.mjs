@@ -658,3 +658,58 @@ test('local shadow matching fails closed for incomplete task fingerprints', () =
     fixture.close();
   }
 });
+
+
+test('production semantic matcher receives structured Experience fingerprints as supplemental evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '跨项目 Agent 生命周期验证经验',
+      summary: '通过状态迁移、证据归档和回滚验证生命周期。',
+      problem: {
+        goal: '验证 Agent 生命周期状态迁移',
+        object: ['Agent runtime'],
+        relations: ['state transition requires evidence'],
+        constraints: ['preserve project scope'],
+      },
+      causal: {
+        mechanism: '状态机迁移由可验证证据驱动',
+        relations: ['evidence gates transition'],
+      },
+      strategy: {
+        objective: '按状态迁移顺序验证',
+        steps: [{ action: '核对状态与证据', expectedOutcome: '状态迁移可追溯' }],
+        verification: ['重新读取状态与证据记录'],
+      },
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    let userPayload = null;
+    const context = await fixture.service.prepareForTask({
+      task: '验证 Agent 生命周期状态迁移及证据归档',
+      provider: {
+        async generate({ prompt }) {
+          userPayload = JSON.parse(prompt.user);
+          return { text: JSON.stringify({ matches: [{
+            experienceId: verified.id,
+            decision: 'adaptable',
+            relevance: 0.92,
+            applicability: 0.86,
+            risk: 0.1,
+            reason: '状态迁移机制一致，需核对当前运行时的状态定义',
+            differences: ['当前 Agent 生命周期状态名称可能不同'],
+            requiredChecks: ['核对当前状态枚举和迁移约束'],
+          }] }) };
+        },
+      },
+    });
+    const supplied = userPayload.candidates.find((item) => item.experienceId === verified.id);
+    assert.ok(supplied.fingerprint);
+    assert.ok(Array.isArray(supplied.fingerprint.target));
+    assert.ok(Array.isArray(supplied.fingerprint.mechanism));
+    assert.ok(Array.isArray(supplied.fingerprint.constraints));
+    assert.deepEqual(context.experienceIds, [verified.id]);
+    assert.equal(context.items[0].retrievalDecision, 'adaptable');
+  } finally {
+    fixture.close();
+  }
+});
