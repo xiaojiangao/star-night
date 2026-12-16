@@ -425,6 +425,7 @@ export class AgentRuntime {
           }
         }
         let experienceContext = null;
+        const experienceUsageEvents = [];
         if (this.experienceService) {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
@@ -482,6 +483,12 @@ export class AgentRuntime {
           onExperienceUsage: (event) => {
             const item = this._experienceItems(experienceContext).find((candidate) => candidate.id === event?.experienceId);
             if (!item || !['adopted', 'executed'].includes(event?.stage)) return;
+            experienceUsageEvents.push({
+              experienceId: item.id,
+              stage: event.stage,
+              decision: event.decision ?? null,
+              detail: { ...(event.detail ?? {}) },
+            });
             const detail = { ...(event.detail ?? {}) };
             for (const key of ['strategy', 'rationale']) {
               if (typeof detail[key] === 'string') detail[key] = redactSecrets(detail[key]);
@@ -657,6 +664,7 @@ export class AgentRuntime {
           budget: toolBudgetValue,
           used,
           experienceShadowMatch,
+          experienceUsageEvents,
           experienceRetrievalDiagnostics: experienceContext?.retrievalDiagnostics ?? null,
           sessionCleanup: this._cleanupRunSessions(agentRunId),
         };
