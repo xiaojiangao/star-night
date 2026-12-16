@@ -6,6 +6,7 @@ import { routeExperienceExecution } from '../src/core/experience-execution-route
 const plan = {
   schemaVersion: 1,
   executionAuthorized: false,
+  projectId: 'project-a',
   steps: [{ id: 'read', capabilityId: 'spreadsheet.read', modelPolicy: 'none' }],
 };
 
@@ -15,6 +16,7 @@ test('routes a mature strong match with available Capabilities to deterministic 
     matchScore: 0.96,
     plan,
     availableCapabilityIds: ['spreadsheet.read'],
+    taskProjectId: 'project-a',
   }), { mode: 'deterministic', reason: 'verified_experience_plan' });
 });
 
@@ -41,12 +43,14 @@ test('falls back to model exploration when experience is absent, weak, or Capabi
     matchScore: 0.99,
     plan,
     availableCapabilityIds: ['spreadsheet.read'],
+    taskProjectId: 'project-a',
   }).reason, 'experience_not_applicable');
   assert.deepEqual(routeExperienceExecution({
     matchDecision: 'direct',
     matchScore: 0.99,
     plan,
     availableCapabilityIds: [],
+    taskProjectId: 'project-a',
   }), {
     mode: 'model_exploration',
     reason: 'capability_unavailable',
@@ -60,5 +64,16 @@ test('never routes an already-authorized or malformed plan to execution', () => 
     matchScore: 1,
     plan: { ...plan, executionAuthorized: true },
     availableCapabilityIds: ['spreadsheet.read'],
+    taskProjectId: 'project-a',
   }).mode, 'model_exploration');
+});
+
+test('routes a cross-project plan away from Experience execution', () => {
+  assert.deepEqual(routeExperienceExecution({
+    matchDecision: 'direct',
+    matchScore: 1,
+    plan,
+    availableCapabilityIds: ['spreadsheet.read'],
+    taskProjectId: 'project-b',
+  }), { mode: 'model_exploration', reason: 'project_scope_mismatch' });
 });
