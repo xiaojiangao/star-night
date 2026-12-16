@@ -26,6 +26,8 @@
 
 ## 本次代码修正
 
+- 评测夹具版本提升为 `star-night-repository-v2`，用于区分此前的 `v1` 结果与本轮答案校验/指标定义变化。
+
 1. **T2 bounded path selection 输入收敛**
    - 只消费已验证的 `file.search` 步骤结果。
    - 当任务给出文件名时优先精确匹配 basename；给出目录标识时优先匹配路径片段。
