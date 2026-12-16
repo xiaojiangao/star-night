@@ -71,20 +71,21 @@ export class CapabilityRuntime {
     let modelCalls = 0;
     let modelInputTokens = 0;
     let modelOutputTokens = 0;
+    const servedModels = new Set();
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
     if (!authorization || authorization.allowed !== true) {
       return {
         status: 'blocked',
         reason: 'plan_authorization_denied',
         steps: [],
-        modelCalls, modelInputTokens, modelOutputTokens,
+        modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels],
       };
     }
     const completed = new Map();
     const results = [];
     for (const step of plan.steps) {
       if (signal?.aborted) {
-        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       const failedDependency = (Array.isArray(step.dependsOn) ? step.dependsOn : []).find((id) => completed.get(id)?.status !== 'verified');
       if (failedDependency) {
@@ -98,7 +99,7 @@ export class CapabilityRuntime {
         const missing = { stepId: step.id, status: 'failed', reason: capability ? 'capability_tool_mismatch' : 'capability_unavailable' };
         completed.set(step.id, missing);
         results.push(missing);
-        return { status: 'failed', reason: capability ? 'capability_tool_mismatch' : 'capability_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: capability ? 'capability_tool_mismatch' : 'capability_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       let stepAuthorization = null;
       if (step.approval?.required) {
@@ -112,7 +113,7 @@ export class CapabilityRuntime {
           };
           completed.set(step.id, blocked);
           results.push(blocked);
-          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
         }
       }
       let modelData = null;
@@ -121,7 +122,7 @@ export class CapabilityRuntime {
           const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_unavailable' };
           completed.set(step.id, failed);
           results.push(failed);
-          return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+          return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
         }
         try {
           modelCalls += 1;
@@ -132,6 +133,14 @@ export class CapabilityRuntime {
             maxOutputTokens: step.maxOutputTokens,
             signal,
           });
+          const servedModel = generated?.usage?.model;
+          if (typeof servedModel !== 'string' || !servedModel.trim()) {
+            const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_served_model_missing' };
+            completed.set(step.id, failed);
+            results.push(failed);
+            return { status: 'failed', reason: 'bounded_model_served_model_missing', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
+          }
+          servedModels.add(servedModel);
           const inputTokens = Number(generated?.usage?.inputTokens);
           const outputTokens = Number(generated?.usage?.outputTokens);
           if (!Number.isInteger(inputTokens) || inputTokens < 0 || inputTokens > step.maxInputTokens
@@ -139,7 +148,7 @@ export class CapabilityRuntime {
             const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_token_limit_violation' };
             completed.set(step.id, failed);
             results.push(failed);
-            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
           }
           modelInputTokens += inputTokens;
           modelOutputTokens += outputTokens;
@@ -148,7 +157,7 @@ export class CapabilityRuntime {
           const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_failed', error: error?.message ?? String(error) };
           completed.set(step.id, failed);
           results.push(failed);
-          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
         }
       }
       let args;
@@ -164,13 +173,13 @@ export class CapabilityRuntime {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       if (!isObject(args)) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_invalid' };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       let toolResult;
       try {
@@ -190,7 +199,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'tool_execution_exception', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: 'tool_execution_exception', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       if (typeof onToolResult === 'function') {
         try { onToolResult(toolResult, step); } catch { /* telemetry must not affect execution */ }
@@ -205,7 +214,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       let verification;
       try {
@@ -227,7 +236,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
       }
       const verified = {
         stepId: step.id,
@@ -252,6 +261,7 @@ export class CapabilityRuntime {
       modelCalls,
       modelInputTokens,
       modelOutputTokens,
+      servedModels: [...servedModels],
     };
   }
 }
