@@ -175,3 +175,21 @@ test('extracts source evidence from both model tool loops and Capability EEP res
   assert.equal(capability.length, 1);
   assert.equal(capability[0].path, 'src/core/capability-runtime.js');
 });
+
+
+test('rejects any arm that serves a model outside the frozen experiment identity', async () => {
+  await assert.rejects(
+    () => runRound12Harness({
+      cases,
+      runners: runners({
+        T3: async () => ({
+          modelCalls: 1,
+          modelId: 'deepseek-v4-pro',
+          experienceIdsUsed: ['exp-repair'],
+        }),
+      }),
+      expectedModel: 'deepseek-flash',
+    }),
+    (error) => error.code === 'ROUND12_MODEL_IDENTITY_MISMATCH',
+  );
+});
