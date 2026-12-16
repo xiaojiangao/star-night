@@ -53,7 +53,7 @@ test('rejects model calls in C1 and T1 and contaminated controls', async () => {
     () => runRound12Harness({
       cases,
       runners: runners({
-        C1: async () => ({ modelCalls: 1, sideEffects: false }),
+        C1: async () => ({ modelCalls: 1, modelId: 'unexpected-model', sideEffects: false }),
       }),
     }),
     (error) => error.code === 'ROUND12_SHADOW_SIDE_EFFECT',
