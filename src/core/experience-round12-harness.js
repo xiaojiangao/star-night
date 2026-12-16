@@ -234,7 +234,8 @@ export async function runRound12Harness({
             || !Number.isFinite(Number(assessment.matchMetrics.precisionAtK)))) {
           fail('ROUND12_MATCH_METRICS_MISSING', 'C1 requires independently computed Recall@K and Precision@K.');
         }
-        const taskCorrect = typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : null;
+        const taskCorrect = arm === 'C1' ? null
+          : (typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : null);
         const experienceMatch = typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null;
         const experienceMatchRequired = ['T1', 'T2', 'T3'].includes(arm);
         const strictPass = arm !== 'C1'
