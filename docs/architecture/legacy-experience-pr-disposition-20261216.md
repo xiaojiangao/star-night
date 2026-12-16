@@ -4,7 +4,7 @@
 **New architecture:** `feat/experience-driven-runtime-v1`
 **Integration candidate:** PR #30, `integration/experience-foundation-v1`
 
-This is an initial source/metadata audit, not a claim that every legacy change has passed line-by-line review. No legacy PR has been merged by this audit. PR #28 has been closed as superseded; its branch and evidence remain intact.
+This is an initial source/metadata audit, not a claim that every legacy change has passed line-by-line review. No legacy PR has been merged by this audit. PRs #10, #11, #13, #14, #19 and #28 have been closed with explicit supersession/history dispositions. Their branches and commits remain intact.
 
 | PR | Scope | Disposition |
 |---|---|---|
@@ -15,21 +15,21 @@ This is an initial source/metadata audit, not a claim that every legacy change h
 | #7 | Root settlement hardening and learning follow-ups | Preserve; integration candidate in #30. |
 | #8 | Evidence-gated quality and hybrid retrieval | Preserve selectively; provider-backed matching must not be mandatory for ordinary lookup. |
 | #9 | DeepSeek acceptance follow-ups | Preserve selectively; integration candidate in #30. |
-| #10 | Model-declared Experience adoption/execution | Supersede as primary usage mechanism; retain event semantics and historical evaluation. |
-| #11 | Runtime inference from tool execution evidence | Supersede as proof of Experience causality; retain observable execution evidence. |
+| #10 | Model-declared Experience adoption/execution | Closed as superseded; retain event semantics and historical evaluation. |
+| #11 | Runtime inference from tool execution evidence | Closed as superseded as proof of Experience causality; retain observable execution evidence. |
 | #12 | Experience / Capability parameter boundary | Preserve boundary; supersede the assumption that the model is the default strategy/tool chooser. |
-| #13 | Inline model-declared decision attribution | Historical experiment; not primary architecture. |
-| #14 | Round 12 execution/readiness docs | Historical evidence. |
+| #13 | Inline model-declared decision attribution | Closed as historical experiment; not primary architecture. |
+| #14 | Round 12 execution/readiness docs | Closed as historical evidence. |
 | #15 | Local fingerprint matching | Preserve/adapt as candidate retrieval, not execution authorization. |
 | #16 | Shadow matching and fingerprint persistence | Preserve/adapt diagnostics; shadow match is not a production plan decision. |
 | #17 | Six-arm experiment harness | Preserve fixtures/measurement ideas; redesign treatment around Runtime-owned plans. |
 | #18 | Experience-to-EEP and CapabilityRuntime | Preserve/adapt; key implementation source, but current EEP is tool/Capability-centric and not a general task plan. |
-| #19 | Readiness report | Historical evidence. |
+| #19 | Readiness report | Closed as historical evidence. |
 | #20-#24 | Validation follow-ups | Already closed; preserve history. |
 | #25 | Exact-match routing, provider preflight, repository task pack | Preserve selectively; reconcile routing with applicability/transfer checks. |
 | #26-#27 | Six-arm readiness and runners/task pack | Preserve evidence and reusable test fixtures; do not merge wholesale. |
 | #28 | Context allocation / semantic matching and 90-trial results | Closed as superseded; code/results remain on branch and in history. |
-| #29 | Experience-driven Runtime v1 architecture | New architecture PR. |
+| #29 | Experience-driven Runtime v1 architecture | New architecture PR, based on the consolidated foundation candidate. |
 | #30 | Consolidated Experience foundation | Draft integration candidate from #4-#9; exact-head CI and code review still required. |
 
 ## Findings
@@ -44,7 +44,11 @@ A consolidated review candidate was created as PR #30 against `m0a-runtime`, usi
 
 The Experience / Capability / Tool separation remains valid: Experience can preserve evidence-backed strategy/tool choice but must not own concrete arguments, schemas or protocols. However, model-declared selection and model-led strategy choice are not the governing design for Runtime v1. The Runtime should consume Experience internally and decide model participation.
 
+PRs #10 and #11 have been closed as superseded. PR #12 remains an open source candidate because its deterministic boundary enforcement is reusable; only its model-led orchestration assumption is rejected.
+
 ### PRs #13-#18
+
+PRs #13 and #14 have been closed as historical experiments/docs. PRs #15-#18 remain open as source candidates, not approved integration changes.
 
 These form the Round 12 implementation stack. Keep useful work, but do not merge wholesale:
 - local fingerprints/FTS can provide provider-free candidate retrieval;
@@ -57,7 +61,7 @@ The inspected AgentRuntime accepts an externally supplied EEP and routes through
 
 ### PRs #25-#28
 
-Provider preflight, exact served-model identity, repository task fixtures, independent verifiers and reproducibility controls are reusable. The Round 12 context-allocation work is not the new architecture. PR #28 was closed with a disposition note; its commits and result artifacts were not deleted.
+Provider preflight, exact served-model identity, repository task fixtures, independent verifiers and reproducibility controls are reusable. PR #28 was closed as superseded. Its commits and result artifacts were not deleted. PRs #25-#27 remain open for selective source/fixture review; they are not approved for wholesale merge.
 
 ## Integration policy
 
