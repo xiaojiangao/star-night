@@ -19,6 +19,7 @@ export class CapabilityRuntime {
     capabilities = [],
     authorizePlan,
     authorizeStep = async () => null,
+    modelResolver = null,
   } = {}) {
     if (!toolRuntime || typeof toolRuntime.execute !== 'function') {
       throw new Error('CapabilityRuntime requires ToolRuntime.execute.');
@@ -31,6 +32,10 @@ export class CapabilityRuntime {
     this.toolRuntime = toolRuntime;
     this.authorizePlan = authorizePlan;
     this.authorizeStep = authorizeStep;
+    if (modelResolver != null && typeof modelResolver !== 'function') {
+      throw new TypeError('modelResolver must be a function.');
+    }
+    this.modelResolver = modelResolver;
     this.capabilities = new Map();
     for (const capability of capabilities) {
       if (!isObject(capability)
@@ -60,11 +65,13 @@ export class CapabilityRuntime {
         status: 'blocked',
         reason: 'plan_authorization_denied',
         steps: [],
-        modelCalls: 0,
+        modelCalls, modelOutputTokens,
       };
     }
     const completed = new Map();
     const results = [];
+    let modelCalls = 0;
+    let modelOutputTokens = 0;
     for (const step of plan.steps) {
       if (signal?.aborted) {
         return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls: 0 };
@@ -98,14 +105,46 @@ export class CapabilityRuntime {
           return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls: 0 };
         }
       }
+      let modelData = null;
+      if (step.modelPolicy === 'bounded') {
+        if (!this.modelResolver) {
+          const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_unavailable' };
+          completed.set(step.id, failed);
+          results.push(failed);
+          return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelOutputTokens };
+        }
+        try {
+          const generated = await this.modelResolver({
+            task: step.modelSubtask,
+            taskContext,
+            maxTokens: step.maxModelTokens,
+            signal,
+          });
+          modelCalls += 1;
+          const outputTokens = Number(generated?.usage?.outputTokens);
+          if (!Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > step.maxModelTokens) {
+            const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_token_limit_violation' };
+            completed.set(step.id, failed);
+            results.push(failed);
+            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelOutputTokens };
+          }
+          modelOutputTokens += outputTokens;
+          modelData = generated.data ?? null;
+        } catch (error) {
+          const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_failed', error: error?.message ?? String(error) };
+          completed.set(step.id, failed);
+          results.push(failed);
+          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelOutputTokens };
+        }
+      }
       let args;
       try {
-        args = await capability.bindArguments({ step, taskContext, signal });
+        args = await capability.bindArguments({ step, taskContext, modelData, signal });
       } catch (error) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls: 0 };
+        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls, modelOutputTokens };
       }
       if (!isObject(args)) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_invalid' };
@@ -171,7 +210,8 @@ export class CapabilityRuntime {
       status: allVerified ? 'succeeded' : 'partial',
       reason: allVerified ? 'all_steps_independently_verified' : 'some_steps_not_verified',
       steps: results,
-      modelCalls: 0,
+      modelCalls,
+      modelOutputTokens,
     };
   }
 }
