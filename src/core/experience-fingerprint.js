@@ -91,7 +91,7 @@ export function matchExperienceFingerprints({
   projectId,
   now = Date.now(),
   maxAgeMs = 180 * 24 * 60 * 60 * 1000,
-  threshold = 0.58,
+  threshold = 0.9,
   limit = 10,
 } = {}) {
   const task = normalizeFingerprint(taskFingerprint);
@@ -110,12 +110,12 @@ export function matchExperienceFingerprints({
     if (projectId == null || experience.projectId !== projectId) {
       return reject('project_scope_mismatch', { expectedProjectId: projectId ?? null });
     }
-    if (!['verified', 'accepted'].includes(experience.status)) {
-      return reject('experience_not_mature', { status: experience.status ?? null });
-    }
     if (experience.conflicted === true || experience.overturned === true
       || experience.status === 'contested' || experience.status === 'overturned') {
       return reject('experience_conflicted');
+    }
+    if (!['verified', 'accepted'].includes(experience.status)) {
+      return reject('experience_not_mature', { status: experience.status ?? null });
     }
     const updatedAt = Number(experience.updatedAt ?? experience.updated_at ?? 0);
     if (maxAgeMs > 0 && updatedAt > 0 && Number(now) - updatedAt > maxAgeMs) {
