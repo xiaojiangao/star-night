@@ -220,6 +220,7 @@ test('hybrid EEP makes only its declared bounded model subtask call', async () =
   assert.equal(result.modelCalls, 1);
   assert.equal(result.modelInputTokens, 128);
   assert.equal(result.modelOutputTokens, 7);
+  assert.deepEqual(result.servedModels, ['deepseek-chat']);
   assert.equal(modelCalls, 1);
   assert.deepEqual(calls[0].args, { path: 'reports/current.xlsx' });
 });
