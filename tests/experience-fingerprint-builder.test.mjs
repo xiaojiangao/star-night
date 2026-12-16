@@ -31,7 +31,7 @@ test('derives semantic facets only from explicit structured Experience fields', 
   assert.deepEqual(fingerprint.relations, ['date column feeds total row']);
   assert.deepEqual(fingerprint.mechanism, ['formula reference']);
   assert.deepEqual(fingerprint.constraints, ['legacy macro workbook', 'preserve formulas']);
-  assert.deepEqual(fingerprint.capabilities, ['spreadsheet.read']);
+  assert.deepEqual(fingerprint.capabilities, ['capability:spreadsheet.read', 'tool:file.read']);
   assert.deepEqual(fingerprint.outcomes, ['formula identified', 'reopen workbook and recalculate']);
   assert.equal(JSON.stringify(fingerprint).includes('secret.xlsx'), false);
   assert.equal(JSON.stringify(fingerprint).includes('toolArguments'), false);
