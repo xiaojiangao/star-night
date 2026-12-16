@@ -1,24 +1,41 @@
 # Round 12 Readiness Audit — 2026-12-16
 
 **Implementation branch:** `feat/round12-six-arm-validation`  
+**Frozen model:** `deepseek-flash`  
 **Experiment scope:** Controlled, read-only StarNight repository benchmark; six matched arms across D1-D5.  
-**Current decision:** Implementation and deterministic test suite are prepared. Live run remains blocked only on a successful real DeepSeek preflight using the current official model name.
+**Current decision:** The real provider preflight has passed. A local six-arm runner is now available; final exact-head CI must pass before the first benchmark run.
 
-## What changed after the first preflight
+## Provider identity migration and real preflight
 
-The local preflight requested `deepseek-chat` and correctly rejected the response identity `deepseek-flash`. This is not evidence of a hidden StarNight fallback: DeepSeek's official API changelog records retirement of the legacy `deepseek-chat` / `deepseek-reasoner` names and identifies `deepseek-flash` as the current Flash API name. The official API documentation now lists `deepseek-flash` and `deepseek-v4-pro`.
+The first local preflight requested the retired `deepseek-chat` name and correctly rejected the response identity `deepseek-flash`. The exact served-model equality check was retained; the CLI, ModelRouter, Provider defaults, preflight service, six-arm runner and evaluation assembly now use `deepseek-flash`.
 
-Round12 defaults have therefore been updated to `deepseek-flash` in the CLI preflight, ModelRouter, Provider default, preflight service, six-arm runner and evaluation assembly. The exact served-model equality check remains strict. The preflight HTTP error now returns safe `requestedModel` and `servedModel` fields (never credentials), and the CLI prints them.
+**Real local preflight evidence — reported by the user on 2026-12-16:**
+
+| Field | Result |
+|---|---:|
+| Provider | `deepseek` |
+| Requested model | `deepseek-flash` |
+| Served model | `deepseek-flash` |
+| Fallback disabled | `true` |
+| Probe response exact match | `true` |
+| Input tokens | 63 |
+| Output tokens | 35 |
+| Total tokens | 98 |
+| Latency | 478.765 ms |
+
+No credential or API key is included in the evidence. The local temporary service was stopped and the user's worktree was reported clean after the preflight.
+
+The runner performs a fresh exact-model, no-fallback preflight at experiment start against the same selected secure Provider profile, then creates the experiment client from that exact route. The harness also rejects any model identity drift observed in any arm.
 
 ## Gate status
 
 | Gate | Status | Evidence / remaining condition |
 |---|---|---|
 | A — Architecture and schema | Ready for read-only benchmark | Fingerprint facets, project-scoped deterministic local matcher, EEP contract, Capability binding and tool-argument/schema boundary are implemented. |
-| B — Runtime safety and execution | Ready for read-only benchmark | T1 deterministic and T2 bounded-hybrid paths run through AgentRuntime → CapabilityRuntime → the same ToolRuntime. All six arms are guarded to the same strictly read-only tool allowlist. Write approval/resume remains a separate future gate and is not exercised here. |
-| C — Deterministic tests and CI | Passed on exact head after model-name update | GitHub Actions Run #531 passed architecture lint and the full expanded Experience Foundation suite on exact head 8e7235bb5930c8495882c625bbc4900e8a667ac1 after the model-name and diagnostics update. |
-| D — Harness and fixtures | Ready | Six arms: C0, C1, T1, T2, T3 and Capability-only. Fifteen source-grounded repository tasks (three each D1-D5), five curated project-scoped Experiences, pinned source-file evidence hashes, independent verifier and gold labels withheld from runners. This validates the runtime mechanism on a controlled repository task pack; it is not a substitute for later user-workflow validation. |
-| E — Provider identity | Pending local preflight | Run `npm run round12:provider-preflight` with the current default `deepseek-flash`. Require requested model = served model, exact probe response, valid input/output tokens and fallback disabled. |
+| B — Runtime safety and execution | Ready for read-only benchmark | T1 deterministic and T2 bounded-hybrid paths run through AgentRuntime → CapabilityRuntime → the same ToolRuntime. All six arms are guarded to the same strictly read-only tool allowlist. The runner uses an isolated temporary SQLite project database; the repository is only read. Write approval/resume remains a separate future gate. |
+| C — Deterministic tests and CI | Previously passed; final head pending | Run #532 passed on `e299505399918f7e612ac9c1107feea22233724e`. The runner endpoint, exact-model harness guard and fixture relocation are newer changes and require a fresh exact-head CI pass. |
+| D — Harness and fixtures | Ready, with updated D5 baseline | Six arms: C0, C1, T1, T2, T3 and Capability-only. Fifteen source-grounded repository tasks (three each D1-D5), five curated project-scoped Experiences, source evidence hashes and independent gold verifier. D5 now tests the passed provider gate rather than the obsolete pending state. |
+| E — Provider identity | **Passed locally** | User-reported real DeepSeek preflight: requested = served = `deepseek-flash`, fallback disabled, exact probe response, valid usage (63/35 tokens), 478.765 ms. The runner repeats this check immediately before each benchmark. |
 
 ## Experiment arms
 
@@ -29,13 +46,23 @@ Round12 defaults have therefore been updated to `deepseek-flash` in the CLI pref
 - **T3:** Full-model AgentRuntime with compact Experience context.
 - **CAPABILITY_ONLY:** Deterministic Capability plan without Experience.
 
-All arms use the same project-scoped read-only ToolRuntime. The harness records correctness, independent evidence verification, wall time, model calls, input/output/total tokens, served model IDs and tool calls. It must not treat speed or token reduction as a benefit if correctness falls.
+All arms use the same project-scoped read-only ToolRuntime. The harness records correctness, independent evidence verification, wall time, model calls, input/output/total tokens, served model IDs and tool calls. A model identity different from the frozen model aborts the harness. Speed or token reduction is not a benefit if correctness falls.
 
-## Freeze rule
+## Running the frozen benchmark
 
-Do not start matched six-arm repetitions until:
-1. Exact implementation head `8e7235bb5930c8495882c625bbc4900e8a667ac1` has passed GitHub Actions Run #531.
-2. The local real DeepSeek preflight passes on `deepseek-flash`.
-3. The task pack and candidate commit are frozen and recorded in the run manifest.
+After the final implementation head has a green Experience Foundation CI run:
 
-The first experiment remains read-only. Durable WaitService approval/resume and write-capable Experience execution require their own integration tests before any write experiment.
+1. Pull the exact branch head and ensure the worktree is clean.
+2. Start the normal local StarNight server with the secure DeepSeek profile configured.
+3. From the repository root, run `npm run round12:run`.
+4. The command requires branch `feat/round12-six-arm-validation` and a clean worktree, captures the exact Git HEAD as `baselineCommit`, runs 15 tasks × 6 arms × 3 repeats by default (270 trials), and saves the full JSON result under `docs/validation/experience-round12-results/`.
+5. To change repetitions, set `STARTNIGHT_ROUND12_REPEATS`; the default is 3. The runner performs a new real provider preflight and uses a no-fallback client.
+
+The HTTP runner endpoint is loopback-only. It creates an isolated temporary SQLite project database, seeds only the curated repository Experiences, exposes only the read-only tool allowlist, and removes the temporary database after the run. It does not write to the user's normal project database or modify repository source files.
+
+## Freeze and merge rules
+
+- Freeze fixture version `star-night-repository-v1`, the exact source commit captured by the runner, model `deepseek-flash`, repeats, and the complete arm/task set in the result JSON.
+- Do not alter fixtures, arm code, verifier, model, or task pack during a matched run. Any change requires a new run ID and baseline commit.
+- Keep PR #26 and PR #27 Draft and do not merge until the experiment results are reviewed.
+- This first experiment is a controlled, read-only repository benchmark. Durable WaitService approval/resume and write-capable Experience execution require separate integration tests before any write experiment.
