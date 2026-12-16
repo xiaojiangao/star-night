@@ -15,6 +15,7 @@ on:
       - fix/runtime-native-experience-attribution
       - fix/experience-learning-tool-evidence-input
       - feat/experience-inline-decision-attribution
+      - feat/round12-experience-driven-execution
   pull_request:
     branches:
       - main
@@ -26,6 +27,8 @@ on:
       - feat/root-workflow-settlement
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
+      - feat/experience-inline-decision-attribution
+      - feat/round12-experience-driven-execution
 
 permissions:
   contents: read
