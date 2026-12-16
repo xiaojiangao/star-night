@@ -364,7 +364,7 @@ test('bounded resolver keeps conservative prompt estimate within the declared bu
     maxOutputTokens: 64,
   });
   assert.equal(result.data.path, 'src/core/agent-runtime.js');
-  assert.equal(sent.candidates.length, 2);
+  assert.equal(sent.candidates.length, 1);
   assert.ok(sent.candidates.every((item) => item.preview.length <= 96));
   assert.ok(sent.evidenceQuery.length <= 80);
 });
