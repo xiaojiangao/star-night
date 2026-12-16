@@ -13,7 +13,7 @@ import {
   ROUND12_REPOSITORY_PROJECT_ID,
   ROUND12_REPOSITORY_TASK_CASES,
   seedRound12RepositoryExperiences,
-} from './fixtures/experience-round12-repository-task-pack.mjs';
+} from '../src/core/experience-round12-repository-task-pack.js';
 
 const now = 1_800_000_000_000;
 
