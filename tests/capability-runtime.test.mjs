@@ -408,3 +408,36 @@ test('Capability argument binding can consume verified prior-step results', asyn
   assert.deepEqual(calls[1].args, { path: 'src/core/agent-runtime.js' });
   assert.equal(result.steps[1].status, 'verified');
 });
+
+
+test('bounded model failure preserves its cause and is accounted separately from served-model identity', async () => {
+  const { runtime } = setup({
+    modelResolver: async () => {
+      const error = new Error('Bounded model returned invalid JSON path selection.');
+      error.code = 'ROUND12_BOUNDED_MODEL_INVALID_JSON';
+      throw error;
+    },
+  });
+  const hybridPlan = {
+    ...plan,
+    steps: plan.steps.map((step, index) => index === 0 ? {
+      ...step,
+      modelPolicy: 'bounded',
+      modelSubtask: 'Resolve path',
+      maxInputTokens: 512,
+      maxOutputTokens: 32,
+    } : step),
+  };
+  const result = await runtime.executePlan({
+    plan: hybridPlan,
+    taskContext: {},
+    toolContext: { projectId: 'project-a' },
+  });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'bounded_model_failed');
+  assert.equal(result.modelCalls, 1);
+  assert.equal(result.modelCallFailures, 1);
+  assert.equal(result.modelCallErrors[0].code, 'ROUND12_BOUNDED_MODEL_INVALID_JSON');
+  assert.match(result.modelCallErrors[0].message, /invalid JSON/);
+  assert.deepEqual(result.servedModels, []);
+});
