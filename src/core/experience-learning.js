@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { episodeEvidenceMap } from './experience-evidence.js';
+import { deriveExperienceFingerprint } from './experience-fingerprint-builder.js';
 
 const CLAIM_TYPES = new Set([
   'fact', 'causal', 'strategy', 'applicability', 'risk', 'verification',
@@ -284,15 +285,23 @@ export class ExperienceLearning {
       });
     }
 
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      episodeView.toolCalls,
+    );
+    const experienceFields = {
+      problem: candidate.problem ?? null,
+      causal: candidate.causal ?? null,
+      strategy,
+      applicability: candidate.applicability ?? null,
+      exclusions: candidate.exclusions ?? null,
+    };
+    const fingerprint = deriveExperienceFingerprint(experienceFields);
     const experience = this.store.create({
       title: candidate.title,
       summary: candidate.summary,
-      problem: candidate.problem ?? null,
-      causal: candidate.causal ?? null,
-      strategy: groundStrategyToolChoices(
-        normalizeExperienceStrategy(candidate.strategy ?? null),
-        episodeView.toolCalls,
-      ),
+      ...experienceFields,
+      fingerprint,
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
