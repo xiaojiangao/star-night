@@ -14,7 +14,7 @@ function fail(code, message, details = {}) {
  */
 export async function runDeepSeekProviderPreflight({
   router,
-  model = 'deepseek-chat',
+  model = 'deepseek-flash',
   profileId = null,
   maxTokens = 64,
   signal = null,
