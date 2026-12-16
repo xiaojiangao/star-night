@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { createExperienceStore } from '../../src/core/experience-store.js';
 
 export const ROUND12_REPOSITORY_FIXTURE_VERSION = 'star-night-repository-v1';
@@ -193,15 +195,31 @@ export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, d
   verify: verifyRepositoryCase,
 })));
 
-export function seedRound12RepositoryExperiences({ db, projectId, now = Date.now } = {}) {
+export function seedRound12RepositoryExperiences({ db, projectId, repositoryRoot = process.cwd(), now = Date.now } = {}) {
   if (!db || !projectId) throw new Error('Round12 fixture seeding requires db and projectId.');
   const episodeId = 'round12-repository-fixture-episode';
   const agentRunId = 'round12-repository-fixture-run';
+  const evidenceByDifficulty = Object.fromEntries(['D1', 'D2', 'D3', 'D4', 'D5'].map((difficulty) => {
+    const refs = [...new Set(ROUND12_REPOSITORY_TASK_CASES
+      .filter((item) => item.difficulty === difficulty)
+      .flatMap((item) => item.fixtureRefs))];
+    return [difficulty, refs.map((filePath) => {
+      const content = readFileSync(path.resolve(repositoryRoot, filePath), 'utf8');
+      const contentHash = createHash('sha256').update(content, 'utf8').digest('hex');
+      return {
+        sourceType: 'evidence',
+        sourceRef: `evidence:repository-fixture:${filePath}:${contentHash}`,
+        relation: 'supports',
+        limitations: 'Pinned repository source snapshot; curated evaluation fixture, not a production-learned Episode.',
+      };
+    })];
+  }));
+  const allEvidenceRefs = Object.values(evidenceByDifficulty).flat().map((item) => item.sourceRef);
   const snapshot = JSON.stringify({
     schemaVersion: 1,
     run: { id: agentRunId, status: 'done', outcome: 'fixture_verified' },
     events: [],
-    evidenceRefs: [`agent_run:${agentRunId}`],
+    evidenceRefs: allEvidenceRefs,
     toolCalls: [],
     observations: [],
     acceptances: [],
@@ -227,12 +245,7 @@ export function seedRound12RepositoryExperiences({ db, projectId, now = Date.now
 
   const store = createExperienceStore({ db, projectId, now });
   const seeded = ROUND12_REPOSITORY_EXPERIENCES.map((fixture) => {
-    const evidence = [{
-      sourceType: 'agent_run',
-      sourceRef: `agent_run:${agentRunId}`,
-      relation: 'supports',
-      limitations: 'Curated repository evaluation fixture; not a production-learned Experience.',
-    }];
+    const evidence = evidenceByDifficulty[fixture.difficulty];
     return store.create({
       originEpisodeId: episodeId,
       type: 'atom',
@@ -246,6 +259,7 @@ export function seedRound12RepositoryExperiences({ db, projectId, now = Date.now
       qualityAssessment: {
         source: 'round12-curated-repository-fixture',
         verifiedBy: 'deterministic-source-symbol-tests',
+        evidenceRefs: evidence.map((item) => item.sourceRef),
         productionLearned: false,
       },
       scope: 'project',
