@@ -60,7 +60,7 @@ export class CapabilityRuntime {
     return matches.length === 1 ? matches[0] : null;
   }
 
-  async executePlan({ plan, taskContext, toolContext = {}, signal = null } = {}) {
+  async executePlan({ plan, taskContext, toolContext = {}, signal = null, onToolResult = null } = {}) {
     if (!isObject(plan) || plan.schemaVersion !== 1 || plan.executionAuthorized !== false
       || !Array.isArray(plan.steps) || !plan.steps.length) {
       fail('CAPABILITY_PLAN_INVALID', 'A valid, non-authorizing EEP is required.');
@@ -185,6 +185,9 @@ export class CapabilityRuntime {
         completed.set(step.id, failed);
         results.push(failed);
         return { status: 'failed', reason: 'tool_execution_exception', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+      }
+      if (typeof onToolResult === 'function') {
+        try { onToolResult(toolResult, step); } catch { /* telemetry must not affect execution */ }
       }
       if (!toolResult || !['succeeded', 'success'].includes(String(toolResult.status))) {
         const failed = {
