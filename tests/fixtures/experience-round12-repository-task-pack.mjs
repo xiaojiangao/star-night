@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { createExperienceStore } from '../../src/core/experience-store.js';
+
 export const ROUND12_REPOSITORY_FIXTURE_VERSION = 'star-night-repository-v1';
 export const ROUND12_REPOSITORY_PROJECT_ID = 'star-night-repository-fixture';
 
@@ -189,3 +192,79 @@ export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, d
   maxHybridModelCalls: difficulty === 'D1' || difficulty === 'D2' ? 0 : 1,
   verify: verifyRepositoryCase,
 })));
+
+export function seedRound12RepositoryExperiences({ db, projectId, now = Date.now } = {}) {
+  if (!db || !projectId) throw new Error('Round12 fixture seeding requires db and projectId.');
+  const episodeId = 'round12-repository-fixture-episode';
+  const agentRunId = 'round12-repository-fixture-run';
+  const snapshot = JSON.stringify({
+    schemaVersion: 1,
+    run: { id: agentRunId, status: 'done', outcome: 'fixture_verified' },
+    events: [],
+    evidenceRefs: [`agent_run:${agentRunId}`],
+    toolCalls: [],
+    observations: [],
+    acceptances: [],
+    experienceUsages: [],
+    agentToolRuns: [],
+    editTransactions: [],
+    editVerifications: [],
+    reviewAcceptances: [],
+    saveReceipts: [],
+  });
+  const snapshotHash = createHash('sha256').update(snapshot, 'utf8').digest('hex');
+  const at = now();
+  db.prepare(`
+    INSERT OR IGNORE INTO agent_runs (id, project_id, root_agent, status, created_at)
+    VALUES (?, ?, 'query', 'done', ?)
+  `).run(agentRunId, projectId, at);
+  db.prepare(`
+    INSERT OR IGNORE INTO experience_episodes
+      (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+       snapshot_hash, started_at, finished_at, created_at)
+    VALUES (?, ?, ?, 'done', 'fixture_verified', ?, ?, ?, ?, ?)
+  `).run(episodeId, projectId, agentRunId, snapshot, snapshotHash, at, at, at);
+
+  const store = createExperienceStore({ db, projectId, now });
+  const seeded = ROUND12_REPOSITORY_EXPERIENCES.map((fixture) => {
+    const evidence = [{
+      sourceType: 'agent_run',
+      sourceRef: `agent_run:${agentRunId}`,
+      relation: 'supports',
+      limitations: 'Curated repository evaluation fixture; not a production-learned Experience.',
+    }];
+    return store.create({
+      originEpisodeId: episodeId,
+      type: 'atom',
+      title: fixture.title,
+      summary: `${fixture.summary} This curated repository source-file procedure is read-only.`,
+      problem: { goal: fixture.summary },
+      fingerprint: fixture.fingerprint,
+      strategy: fixture.strategy,
+      applicability: fixture.fingerprint.constraints,
+      exclusions: ['Any write, delete, external network or out-of-project action.'],
+      qualityAssessment: {
+        source: 'round12-curated-repository-fixture',
+        verifiedBy: 'deterministic-source-symbol-tests',
+        productionLearned: false,
+      },
+      scope: 'project',
+      status: 'verified',
+      claims: [{
+        claimType: 'strategy',
+        statement: fixture.summary,
+        evidenceRefs: evidence,
+      }],
+      evidence,
+      sourceEpisodeIds: [episodeId],
+    });
+  });
+  const experienceIdsByDifficulty = Object.fromEntries(
+    seeded.map((item, index) => [ROUND12_REPOSITORY_EXPERIENCES[index].difficulty, item.id]),
+  );
+  const taskCases = ROUND12_REPOSITORY_TASK_CASES.map((item) => ({
+    ...item,
+    goldExperienceIds: [experienceIdsByDifficulty[item.difficulty]],
+  }));
+  return { store, experiences: seeded, experienceIdsByDifficulty, taskCases, episodeId, agentRunId };
+}
