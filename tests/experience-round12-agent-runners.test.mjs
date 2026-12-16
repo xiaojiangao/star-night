@@ -151,12 +151,13 @@ function fixture() {
   const fullModelAgentRuntime = {
     toolRuntime,
     experienceService,
-    async run({ provider: wrapped, experienceFingerprint }) {
-      const result = await wrapped.generateToolTurn();
+    async run(args) {
+      calls.push(args);
+      const result = await args.provider.generateToolTurn();
       return {
         status: 'succeeded',
         answer: result.text,
-        experienceFingerprintSeen: experienceFingerprint,
+        experienceFingerprintSeen: args.experienceFingerprint,
         experienceShadowMatch: {
           candidateExperienceIds: ['exp-repository'],
           matchedExperienceIds: ['exp-repository'],
