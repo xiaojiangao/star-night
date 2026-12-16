@@ -119,3 +119,24 @@ test('requires unique labelled D1-D5 cases and all control arms', async () => {
     (error) => error.code === 'ROUND12_ARM_MISSING',
   );
 });
+
+test('arm runners cannot access gold labels or independent verifier functions', async () => {
+  let checked = false;
+  await runRound12Harness({
+    cases,
+    runners: runners({
+      C0: async ({ testCase }) => {
+        checked = true;
+        assert.equal(Object.hasOwn(testCase, 'goldExperienceIds'), false);
+        assert.equal(Object.hasOwn(testCase, 'verify'), false);
+        return {
+          correct: true,
+          modelCalls: 0,
+          toolCalls: 0,
+          experienceIdsUsed: [],
+        };
+      },
+    }),
+  });
+  assert.equal(checked, true);
+});
