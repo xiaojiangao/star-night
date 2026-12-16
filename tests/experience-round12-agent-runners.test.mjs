@@ -47,6 +47,7 @@ const experience = {
 
 function fixture() {
   const toolRuntime = {
+    registry: { list: () => [{ name: 'file.search' }, { name: 'file.read' }] },
     createContext: ({ runId }) => ({ projectId: 'project-a', runId }),
   };
   const capabilityRuntime = {
