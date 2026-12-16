@@ -18,7 +18,7 @@ import {
 const now = 1_800_000_000_000;
 
 test('repository task pack contains three reviewed tasks at each D1-D5 level', () => {
-  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v1');
+  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v2');
   assert.equal(ROUND12_REPOSITORY_TASK_CASES.length, 15);
   for (const difficulty of ['D1', 'D2', 'D3', 'D4', 'D5']) {
     assert.equal(
