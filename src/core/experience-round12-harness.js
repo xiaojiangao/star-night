@@ -98,6 +98,7 @@ export async function runRound12Harness({
   baselineCommit,
   fixtureVersion,
   runId,
+  expectedModel = null,
   now = () => new Date().toISOString(),
 } = {}) {
   if (!Array.isArray(cases) || !cases.length) fail('ROUND12_CASES_REQUIRED', 'Round12 requires cases.');
@@ -159,6 +160,9 @@ export async function runRound12Harness({
           : (typeof result.modelId === 'string' && result.modelId.trim() ? [result.modelId] : []);
         if (modelCalls > 0 && servedModels.length === 0) {
           fail('ROUND12_MODEL_ID_MISSING', `${arm}/${item.id} made model calls without served-model identity.`);
+        }
+        if (expectedModel && modelCalls > 0 && servedModels.some((served) => served !== expectedModel)) {
+          fail('ROUND12_MODEL_IDENTITY_MISMATCH', `${arm}/${item.id} served a model other than the frozen ${expectedModel}.`);
         }
         if (arm === 'C1' && (modelCalls !== 0 || result.sideEffects !== false)) {
           fail('ROUND12_SHADOW_SIDE_EFFECT', 'C1 must be local-only and side-effect free.');
