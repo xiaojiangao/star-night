@@ -120,11 +120,13 @@ export function createRound12RepositoryEvaluation({
     capabilityRuntime,
     toolRuntime,
     runners,
-    run: ({ repeats = 3, seed = 'round12-repository-v1' } = {}) => runRound12Harness({
+    run: ({ repeats = 3, baselineCommit = null, fixtureVersion = 'star-night-repository-v1', runId = null } = {}) => runRound12Harness({
       cases,
       runners,
       repeats,
-      seed,
+      baselineCommit,
+      fixtureVersion,
+      runId,
       now,
     }),
   };
