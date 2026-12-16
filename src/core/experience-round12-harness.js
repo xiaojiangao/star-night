@@ -179,9 +179,8 @@ export async function runRound12Harness({
           && (!experienceIdsUsed || experienceIdsUsed.length)) {
           fail('ROUND12_CONTROL_CONTAMINATED', `${arm} must explicitly prove zero Experience usage.`);
         }
-        if (['T1', 'T2', 'T3'].includes(arm)
-          && (!experienceIdsUsed || !experienceIdsUsed.length)) {
-          fail('ROUND12_TREATMENT_NOT_EXPOSED', `${arm} must report the Experience IDs it used.`);
+        if (['T1', 'T2', 'T3'].includes(arm) && !experienceIdsUsed) {
+          fail('ROUND12_TREATMENT_ATTRIBUTION_MISSING', `${arm} must report an Experience ID array, including an empty array when none was used.`);
         }
         const assessment = await item.verify({
           arm,
@@ -216,6 +215,7 @@ export async function runRound12Harness({
           servedModels,
           matchMetrics: assessment.matchMetrics ?? null,
           experienceIdsUsed,
+          treatmentApplied: ['T1', 'T2', 'T3'].includes(arm) ? experienceIdsUsed.length > 0 : false,
           terminationReason: result.terminationReason ?? null,
         });
       }
