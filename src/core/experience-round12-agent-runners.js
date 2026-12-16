@@ -238,19 +238,20 @@ export function createRound12AgentRunners({
   }
 
   async function runExperienceArm({ testCase, repeat, arm }) {
-    const taskContext = getTaskContext(testCase);
-    const match = await experienceService.prepareShadowMatch({
+    try {
+      const taskContext = getTaskContext(testCase);
+      const match = await experienceService.prepareShadowMatch({
       task: testCase.task,
       taskFingerprint: testCase.taskFingerprint,
     });
-    const candidate = (match.decisions ?? []).find((item) => item.decision === 'shadow_candidate');
-    const applicability = candidate
-      ? classifyExperienceFingerprintMatch(testCase.taskFingerprint, candidate)
-      : null;
-    if (!candidate || applicability?.decision !== 'direct') return noExactMatchResult();
-    const storedExperience = await getExperience(candidate.experienceId, testCase.task);
-    if (!storedExperience) return noExactMatchResult('matched_experience_not_found');
-    const experience = arm === 'T1'
+      const candidate = (match.decisions ?? []).find((item) => item.decision === 'shadow_candidate');
+      const applicability = candidate
+        ? classifyExperienceFingerprintMatch(testCase.taskFingerprint, candidate)
+        : null;
+      if (!candidate || applicability?.decision !== 'direct') return noExactMatchResult();
+      const storedExperience = await getExperience(candidate.experienceId, testCase.task);
+      if (!storedExperience) return noExactMatchResult('matched_experience_not_found');
+      const experience = arm === 'T1'
       ? {
         ...storedExperience,
         strategy: {
@@ -265,14 +266,14 @@ export function createRound12AgentRunners({
         },
       }
       : storedExperience;
-    const plan = buildExperienceExecutionPlan({
+      const plan = buildExperienceExecutionPlan({
       experience,
       taskProjectId: projectId,
       matchDecision: applicability.decision,
       matchScore: applicability.score,
       capabilityRuntime,
     });
-    const result = await experienceAgentRuntime.run({
+      const result = await experienceAgentRuntime.run({
       question: testCase.task,
       provider: null,
       model,
@@ -281,16 +282,23 @@ export function createRound12AgentRunners({
       experienceExecutionPlan: plan,
       experienceTaskContext: taskContext,
     });
-    const execution = result.experienceExecution ?? {};
-    return {
-      ...normalizedAgentResult(result, {
+      const execution = result.experienceExecution ?? {};
+      return {
+        ...normalizedAgentResult(result, {
         modelCalls: execution.modelCalls ?? 0,
         inputTokens: execution.modelInputTokens ?? 0,
         outputTokens: execution.modelOutputTokens ?? 0,
         servedModels: new Set(execution.servedModels ?? []),
       }, result.experienceIdsUsed ?? [storedExperience.id]),
-      toolCalls: result.used?.toolCalls ?? execution.steps?.filter((step) => step.toolResult).length ?? 0,
-    };
+        toolCalls: result.used?.toolCalls ?? execution.steps?.filter((step) => step.toolResult).length ?? 0,
+      };
+    } catch (error) {
+      return {
+        ...noExactMatchResult(error?.code ?? 'experience_arm_failed'),
+        status: 'failed',
+        text: error?.message ?? String(error),
+      };
+    }
   }
 
   async function runShadowArm({ testCase }) {
