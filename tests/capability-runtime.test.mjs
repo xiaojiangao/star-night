@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createCapabilityRuntime } from '../src/core/capability-runtime.js';
+
+const plan = {
+  schemaVersion: 1,
+  planId: 'eep:exp-1:v1',
+  projectId: 'project-a',
+  executionAuthorized: false,
+  steps: [
+    {
+      id: 'inspect',
+      capabilityId: 'spreadsheet.read',
+      dependsOn: [],
+      approval: { required: false },
+    },
+    {
+      id: 'repair',
+      capabilityId: 'spreadsheet.edit',
+      dependsOn: ['inspect'],
+      approval: { required: true, reason: 'Approve workbook change' },
+    },
+  ],
+};
+
+function setup(overrides = {}) {
+  const calls = [];
+  const toolRuntime = {
+    async execute(toolName, args, options) {
+      calls.push({ toolName, args, options });
+      return { status: 'succeeded', data: { changed: toolName.endsWith('edit') } };
+    },
+  };
+  const capabilities = [
+    {
+      id: 'spreadsheet.read',
+      toolName: 'file.read',
+      bindArguments: ({ taskContext }) => ({ path: taskContext.sourcePath }),
+      verify: async ({ toolResult }) => ({ ok: Boolean(toolResult.data), evidence: { read: true } }),
+    },
+    {
+      id: 'spreadsheet.edit',
+      toolName: 'document.propose_edit',
+      bindArguments: ({ taskContext }) => ({ documentId: taskContext.documentId }),
+      verify: async ({ toolResult }) => ({ ok: toolResult.data.changed === true, evidence: { changed: true } }),
+    },
+  ];
+  const runtime = createCapabilityRuntime({
+    toolRuntime,
+    capabilities,
+    authorizePlan: async () => ({ allowed: true }),
+    authorizeStep: async () => ({ allowed: true, approvalGrant: { approvalId: 'approval-1' } }),
+    ...overrides,
+  });
+  return { runtime, calls };
+}
+
+test('executes an authorized EEP through Capability bindings and ToolRuntime only', async () => {
+  const { runtime, calls } = setup();
+  const result = await runtime.executePlan({
+    plan,
+    taskContext: { sourcePath: 'reports/a.xlsx', documentId: 'doc-1' },
+    toolContext: { projectId: 'project-a' },
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.modelCalls, 0);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].args, { path: 'reports/a.xlsx' });
+  assert.deepEqual(calls[1].args, { documentId: 'doc-1' });
+  assert.equal(calls[1].options.context.approvalGrant.approvalId, 'approval-1');
+});
+
+test('plan authorization denial prevents every tool call', async () => {
+  const { runtime, calls } = setup({
+    authorizePlan: async () => ({ allowed: false }),
+  });
+  const result = await runtime.executePlan({ plan, taskContext: {} });
+  assert.equal(result.status, 'blocked');
+  assert.equal(calls.length, 0);
+});
+
+test('step approval denial blocks before binding or tool execution', async () => {
+  const { runtime, calls } = setup({
+    authorizeStep: async () => ({ allowed: false }),
+  });
+  const result = await runtime.executePlan({
+    plan,
+    taskContext: { sourcePath: 'a.xlsx', documentId: 'doc-1' },
+  });
+  assert.equal(result.status, 'waiting_approval');
+  assert.equal(calls.length, 1);
+  assert.equal(result.steps[0].status, 'verified');
+});
+
+test('independent verification failure stops dependent execution', async () => {
+  const { runtime, calls } = setup({
+    capabilities: [
+      {
+        id: 'spreadsheet.read',
+        toolName: 'file.read',
+        bindArguments: () => ({ path: 'a.xlsx' }),
+        verify: async () => ({ ok: false, reason: 'read evidence incomplete' }),
+      },
+      {
+        id: 'spreadsheet.edit',
+        toolName: 'document.propose_edit',
+        bindArguments: () => ({ documentId: 'doc-1' }),
+        verify: async () => ({ ok: true }),
+      },
+    ],
+  });
+  const result = await runtime.executePlan({ plan, taskContext: {} });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'verification_failed');
+  assert.equal(calls.length, 1);
+});
+
+test('tool failure stops plan and does not claim success', async () => {
+  const { runtime, calls } = setup({
+    toolRuntime: {
+      async execute(toolName, args) {
+        calls.push({ toolName, args });
+        return { status: 'failed', error: { code: 'NO_FILE' } };
+      },
+    },
+  });
+  const result = await runtime.executePlan({ plan, taskContext: {} });
+  assert.equal(result.status, 'failed');
+  assert.equal(calls.length, 1);
+});
+
+test('dependency failure prevents dependent Capability execution', async () => {
+  const { runtime, calls } = setup({
+    capabilities: [
+      {
+        id: 'spreadsheet.read',
+        toolName: 'file.read',
+        bindArguments: () => ({ path: 'a.xlsx' }),
+        verify: async () => ({ ok: false }),
+      },
+      {
+        id: 'spreadsheet.edit',
+        toolName: 'document.propose_edit',
+        bindArguments: () => ({ documentId: 'doc-1' }),
+        verify: async () => ({ ok: true }),
+      },
+    ],
+  });
+  const result = await runtime.executePlan({ plan, taskContext: {} });
+  assert.equal(result.status, 'failed');
+  assert.equal(calls.length, 1);
+});
+
+test('missing Capability and invalid plans fail closed', async () => {
+  const { runtime, calls } = setup({ capabilities: [] });
+  const result = await runtime.executePlan({ plan, taskContext: {} });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'capability_unavailable');
+  assert.equal(calls.length, 0);
+  await assert.rejects(
+    () => runtime.executePlan({ plan: { ...plan, executionAuthorized: true } }),
+    (error) => error.code === 'CAPABILITY_PLAN_INVALID',
+  );
+});
