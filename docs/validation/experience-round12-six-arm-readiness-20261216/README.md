@@ -15,7 +15,7 @@
 - The task pack is read-only. It does not use the verifier's gold file paths as runner input.
 - AgentRuntime's deterministic path uses actual file.search → file.read ToolRuntime calls, verified prior-step output for parameter binding, independent Capability verification, and deterministic result summaries.
 - The task pack now lives in runtime core so the local server can assemble the benchmark without importing test-only code. D5 now evaluates the passed provider gate rather than the obsolete pending-preflight state.
-- `npm run round12:run` is the local entrypoint. It requires the designated branch and a clean worktree, records the exact Git HEAD, invokes a loopback-only server endpoint, and writes the full JSON result under `docs/validation/experience-round12-results/`.
+- `npm run round12:run` is the local entrypoint. It requires the designated branch and a clean worktree, records the exact Git HEAD, invokes a loopback-only server endpoint, and writes the full JSON result under `.startnight/round12-results/`.
 - The server endpoint performs a fresh exact-model DeepSeek preflight, uses the same selected secure Provider profile with resilience disabled, creates an isolated temporary SQLite database, and runs all six arms against a read-only ToolRuntime. The temporary database is removed afterward.
 
 ## Gate status
