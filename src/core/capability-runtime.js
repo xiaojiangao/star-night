@@ -1,0 +1,181 @@
+function fail(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  throw error;
+}
+
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * CapabilityRuntime is the only bridge from Experience EEP steps to Tools.
+ * Argument binding and result verification are code-owned Capability logic;
+ * all actual operations still pass through the existing ToolRuntime.
+ */
+export class CapabilityRuntime {
+  constructor({
+    toolRuntime,
+    capabilities = [],
+    authorizePlan,
+    authorizeStep = async () => null,
+  } = {}) {
+    if (!toolRuntime || typeof toolRuntime.execute !== 'function') {
+      throw new Error('CapabilityRuntime requires ToolRuntime.execute.');
+    }
+    if (!Array.isArray(capabilities)) throw new TypeError('capabilities must be an array.');
+    if (typeof authorizePlan !== 'function') {
+      throw new Error('CapabilityRuntime requires a host authorizePlan function.');
+    }
+    if (typeof authorizeStep !== 'function') throw new TypeError('authorizeStep must be a function.');
+    this.toolRuntime = toolRuntime;
+    this.authorizePlan = authorizePlan;
+    this.authorizeStep = authorizeStep;
+    this.capabilities = new Map();
+    for (const capability of capabilities) {
+      if (!isObject(capability)
+        || typeof capability.id !== 'string' || !capability.id.trim()
+        || typeof capability.toolName !== 'string' || !capability.toolName.trim()
+        || typeof capability.bindArguments !== 'function'
+        || typeof capability.verify !== 'function') {
+        throw new TypeError('Capability requires id, toolName, bindArguments and verify.');
+      }
+      if (this.capabilities.has(capability.id)) fail('CAPABILITY_DUPLICATE', capability.id);
+      this.capabilities.set(capability.id, Object.freeze({ ...capability }));
+    }
+  }
+
+  listCapabilityIds() {
+    return [...this.capabilities.keys()].sort();
+  }
+
+  async executePlan({ plan, taskContext, toolContext = {}, signal = null } = {}) {
+    if (!isObject(plan) || plan.schemaVersion !== 1 || plan.executionAuthorized !== false
+      || !Array.isArray(plan.steps) || !plan.steps.length) {
+      fail('CAPABILITY_PLAN_INVALID', 'A valid, non-authorizing EEP is required.');
+    }
+    const authorization = await this.authorizePlan({ plan, taskContext, signal });
+    if (!authorization || authorization.allowed !== true) {
+      return {
+        status: 'blocked',
+        reason: 'plan_authorization_denied',
+        steps: [],
+        modelCalls: 0,
+      };
+    }
+    const completed = new Map();
+    const results = [];
+    for (const step of plan.steps) {
+      if (signal?.aborted) {
+        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls: 0 };
+      }
+      const failedDependency = step.dependsOn.find((id) => completed.get(id)?.status !== 'verified');
+      if (failedDependency) {
+        const blocked = { stepId: step.id, status: 'blocked', reason: 'dependency_not_verified', dependency: failedDependency };
+        completed.set(step.id, blocked);
+        results.push(blocked);
+        continue;
+      }
+      const capability = this.capabilities.get(step.capabilityId);
+      if (!capability) {
+        const missing = { stepId: step.id, status: 'failed', reason: 'capability_unavailable' };
+        completed.set(step.id, missing);
+        results.push(missing);
+        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls: 0 };
+      }
+      let stepAuthorization = null;
+      if (step.approval?.required) {
+        stepAuthorization = await this.authorizeStep({ plan, step, taskContext, signal });
+        if (!stepAuthorization || stepAuthorization.allowed !== true) {
+          const blocked = {
+            stepId: step.id,
+            status: 'waiting_approval',
+            reason: 'step_approval_required',
+            approvalReason: step.approval.reason,
+          };
+          completed.set(step.id, blocked);
+          results.push(blocked);
+          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls: 0 };
+        }
+      }
+      let args;
+      try {
+        args = await capability.bindArguments({ step, taskContext, signal });
+      } catch (error) {
+        const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
+        completed.set(step.id, failed);
+        results.push(failed);
+        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls: 0 };
+      }
+      if (!isObject(args)) {
+        const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_invalid' };
+        completed.set(step.id, failed);
+        results.push(failed);
+        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls: 0 };
+      }
+      const toolResult = await this.toolRuntime.execute(capability.toolName, args, {
+        context: {
+          ...toolContext,
+          ...(stepAuthorization?.approvalGrant ? { approvalGrant: stepAuthorization.approvalGrant } : {}),
+          signal,
+        },
+      });
+      if (!toolResult || !['succeeded', 'success'].includes(String(toolResult.status))) {
+        const failed = {
+          stepId: step.id,
+          status: 'failed',
+          reason: 'tool_execution_failed',
+          toolStatus: toolResult?.status ?? 'unknown',
+          toolError: toolResult?.error ?? null,
+        };
+        completed.set(step.id, failed);
+        results.push(failed);
+        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls: 0 };
+      }
+      let verification;
+      try {
+        verification = await capability.verify({
+          step,
+          toolResult,
+          taskContext,
+          signal,
+        });
+      } catch (error) {
+        verification = { ok: false, reason: error?.message ?? 'verification_failed' };
+      }
+      if (!verification || verification.ok !== true) {
+        const failed = {
+          stepId: step.id,
+          status: 'verification_failed',
+          reason: verification?.reason ?? 'independent_verification_failed',
+          toolResult,
+        };
+        completed.set(step.id, failed);
+        results.push(failed);
+        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls: 0 };
+      }
+      const verified = {
+        stepId: step.id,
+        status: 'verified',
+        capabilityId: capability.id,
+        toolName: capability.toolName,
+        toolResult,
+        verificationEvidence: verification.evidence ?? null,
+      };
+      completed.set(step.id, verified);
+      results.push(verified);
+    }
+    const allVerified = results.length === plan.steps.length
+      && results.every((item) => item.status === 'verified');
+    return {
+      status: allVerified ? 'succeeded' : 'partial',
+      reason: allVerified ? 'all_steps_independently_verified' : 'some_steps_not_verified',
+      steps: results,
+      modelCalls: 0,
+    };
+  }
+}
+
+export function createCapabilityRuntime(options = {}) {
+  return new CapabilityRuntime(options);
+}
