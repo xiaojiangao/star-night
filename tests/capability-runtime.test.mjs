@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
+import { closeProject, openProject } from '../src/core/db.js';
+import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
 import { createCapabilityRuntime } from '../src/core/capability-runtime.js';
 
 const plan = {
@@ -229,4 +234,57 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
   assert.equal(result.reason, 'bounded_model_token_limit_violation');
   assert.equal(result.modelCalls, 1);
   assert.equal(calls.length, 0);
+});
+
+test('CapabilityRuntime executes through the real read-only ToolRuntime and verifies its result', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'star-night-capability-runtime-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'report.txt'), 'total=42\\n');
+  const project = openProject(root);
+  try {
+    const { runtime: toolRuntime } = createReadOnlyToolRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const runtime = createCapabilityRuntime({
+      toolRuntime,
+      capabilities: [{
+        id: 'workspace.file.read',
+        toolName: 'file.read',
+        bindArguments: ({ taskContext }) => ({ path: taskContext.path }),
+        verify: async ({ toolResult }) => ({
+          ok: toolResult.data?.content?.text?.includes('total=42') === true,
+          evidence: { independentlyRead: true },
+        }),
+      }],
+      authorizePlan: async () => ({ allowed: true }),
+    });
+    const result = await runtime.executePlan({
+      plan: {
+        schemaVersion: 1,
+        executionAuthorized: false,
+        steps: [{
+          id: 'read-report',
+          capabilityId: 'workspace.file.read',
+          dependsOn: [],
+          approval: { required: false },
+          modelPolicy: 'none',
+        }],
+      },
+      taskContext: { path: 'docs/report.txt' },
+      toolContext: toolRuntime.createContext({
+        projectId: project.projectId,
+        runId: 'round12-capability-test',
+      }),
+    });
+    assert.equal(result.status, 'succeeded');
+    assert.equal(result.modelCalls, 0);
+    assert.equal(result.steps[0].status, 'verified');
+    assert.equal(result.steps[0].toolName, 'file.read');
+    assert.deepEqual(result.steps[0].verificationEvidence, { independentlyRead: true });
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 });
