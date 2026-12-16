@@ -7,7 +7,7 @@ import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
 import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
-import { verifyWork } from './work-verification.js';
+import { combineOutcome, verifyWork } from './work-verification.js';
 import { routeExperienceExecution } from './experience-execution-router.js';
 
 const STATUS_MAP = {
@@ -272,7 +272,7 @@ export class AgentRuntime {
               waiting_approval: 'failed',
               blocked: 'failed',
             })[execution.status] ?? 'failed';
-            const work = execution.status === 'waiting_approval'
+            let work = execution.status === 'waiting_approval'
               ? {
                 technical: {
                   status: 'blocked',
@@ -295,6 +295,39 @@ export class AgentRuntime {
                 loopStatus,
                 toolResults,
               });
+            const eepIndependentlyVerified = execution.status === 'succeeded'
+              && execution.steps.length > 0
+              && execution.steps.every((step) => step.status === 'verified');
+            if (eepIndependentlyVerified && work.technical?.status === 'unverified') {
+              const verificationCheck = {
+                name: 'experience_capability_independent_verification',
+                ok: true,
+                detail: 'Every EEP step passed its Capability-owned independent verifier.',
+                evidenceRefs: toolResults.map((item) => item?.callId).filter(Boolean).map((id) => `tool_call:${id}`),
+              };
+              const technical = {
+                ...work.technical,
+                status: 'verified',
+                checks: [...work.technical.checks, verificationCheck],
+                evidenceRefs: [...new Set([
+                  ...work.technical.evidenceRefs,
+                  ...verificationCheck.evidenceRefs,
+                ])],
+                verifiedAt: Date.now(),
+              };
+              work = {
+                ...work,
+                technical,
+                status: 'verified',
+                checks: technical.checks,
+                evidenceRefs: technical.evidenceRefs,
+                outcome: combineOutcome({
+                  loopStatus: 'succeeded',
+                  technical,
+                  acceptance: work.acceptance,
+                }),
+              };
+            }
             const finalStatus = ({
               succeeded: 'done',
               partial: 'partial',
