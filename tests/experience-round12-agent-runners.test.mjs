@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createRound12AgentRunners } from '../src/core/experience-round12-agent-runners.js';
+
+const taskFingerprint = {
+  target: ['locate code symbol'],
+  object: ['javascript source files'],
+  relations: ['symbol definition is tied to file path'],
+  mechanism: ['repository search and bounded read'],
+  constraints: ['read only'],
+  capabilities: ['tool:file.search', 'tool:file.read'],
+  outcomes: ['source symbols and paths cited'],
+};
+
+const experience = {
+  id: 'exp-repository',
+  version: 1,
+  projectId: 'project-a',
+  status: 'verified',
+  strategy: {
+    failureModes: ['The path may be stale; stop and verify.'],
+    steps: [
+      {
+        action: 'Search the repository',
+        tool: 'file.search',
+        expectedOutcome: 'A source path is identified',
+        verification: ['Search returns a path'],
+      },
+      {
+        action: 'Read the source',
+        tool: 'file.read',
+        expectedOutcome: 'The source evidence is read',
+        verification: ['The requested symbol is present'],
+        modelPolicy: 'bounded',
+        modelSubtask: 'Choose the best search result path',
+        maxInputTokens: 512,
+        maxOutputTokens: 64,
+      },
+    ],
+  },
+};
+
+function fixture() {
+  const toolRuntime = {
+    createContext: ({ runId }) => ({ projectId: 'project-a', runId }),
+  };
+  const capabilityRuntime = {
+    toolRuntime,
+    listCapabilityIds: () => ['repository.search', 'repository.read'],
+    resolveCapabilityForTool: (toolName) => ({
+      'file.search': { id: 'repository.search', toolName },
+      'file.read': { id: 'repository.read', toolName },
+    })[toolName] ?? null,
+    async executePlan() {
+      return {
+        status: 'succeeded',
+        reason: 'all_steps_independently_verified',
+        modelCalls: 0,
+        modelInputTokens: 0,
+        modelOutputTokens: 0,
+        servedModels: [],
+        steps: [{
+          status: 'verified',
+          toolResult: {
+            callId: 'cap-call',
+            data: { content: { path: 'source.js', text: 'symbol evidence' } },
+          },
+          verificationSummary: 'Capability-only source read.',
+        }],
+      };
+    },
+  };
+  const match = {
+    candidateExperienceIds: ['exp-repository'],
+    matchedExperienceIds: ['exp-repository'],
+    providerCalls: 0,
+    decisions: [{
+      experienceId: 'exp-repository',
+      decision: 'shadow_candidate',
+      score: 1,
+      details: { facetScores: Object.fromEntries(Object.keys(taskFingerprint).map((facet) => [
+        facet,
+        { score: 1, shared: ['exact'], missing: [] },
+      ])) },
+    }],
+  };
+  const experienceService = {
+    prepareShadowMatch: async () => match,
+  };
+  const calls = [];
+  const provider = {
+    async generateToolTurn() {
+      calls.push('model');
+      return {
+        text: 'model answer',
+        usage: { model: 'deepseek-chat', inputTokens: 40, outputTokens: 10 },
+      };
+    },
+  };
+  const experienceAgentRuntime = {
+    capabilityRuntime,
+    toolRuntime,
+    async run(args) {
+      calls.push(args);
+      const bounded = args.experienceExecutionPlan.steps.some((step) => step.modelPolicy === 'bounded');
+      return {
+        status: 'succeeded',
+        answer: 'experience answer',
+        used: { toolCalls: 1 },
+        experienceIdsUsed: ['exp-repository'],
+        experienceExecution: {
+          status: 'succeeded',
+          modelCalls: bounded ? 1 : 0,
+          modelInputTokens: bounded ? 50 : 0,
+          modelOutputTokens: bounded ? 5 : 0,
+          servedModels: bounded ? ['deepseek-chat'] : [],
+          steps: [{
+            status: 'verified',
+            toolResult: {
+              callId: 'experience-call',
+              data: { content: { path: 'source.js', text: 'symbol evidence' } },
+            },
+            verificationSummary: 'Verified source symbol.',
+          }],
+        },
+      };
+    },
+  };
+  const baselineAgentRuntime = {
+    async run({ provider: wrapped }) {
+      const result = await wrapped.generateToolTurn();
+      return {
+        status: 'succeeded',
+        answer: result.text,
+        used: { toolCalls: 1 },
+        toolResults: [{
+          callId: 'baseline-call',
+          data: { content: { path: 'source.js', text: 'symbol evidence' } },
+        }],
+      };
+    },
+  };
+  const fullModelAgentRuntime = {
+    async run({ provider: wrapped }) {
+      const result = await wrapped.generateToolTurn();
+      return {
+        status: 'succeeded',
+        answer: result.text,
+        experienceIdsPresented: ['exp-repository'],
+        used: { toolCalls: 1 },
+        toolResults: [{
+          callId: 'full-model-call',
+          data: { content: { path: 'source.js', text: 'symbol evidence' } },
+        }],
+      };
+    },
+  };
+  const runners = createRound12AgentRunners({
+    baselineAgentRuntime,
+    experienceAgentRuntime,
+    fullModelAgentRuntime,
+    experienceService,
+    capabilityRuntime,
+    projectId: 'project-a',
+    provider,
+    model: 'deepseek-chat',
+    getExperience: async () => experience,
+    getTaskContext: () => ({ query: 'AgentRuntime', kind: 'content', evidenceQuery: 'symbol' }),
+  });
+  return { runners, calls };
+}
+
+test('constructs all six arms with clean controls and correct model policies', async () => {
+  const { runners, calls } = fixture();
+  const testCase = {
+    id: 'runner-fixture',
+    task: 'Find AgentRuntime',
+    taskFingerprint,
+    taskContext: { query: 'AgentRuntime', kind: 'content', evidenceQuery: 'symbol' },
+  };
+  const c0 = await runners.C0({ testCase, repeat: 1, arm: 'C0' });
+  const c1 = await runners.C1({ testCase, repeat: 1, arm: 'C1' });
+  const t1 = await runners.T1({ testCase, repeat: 1, arm: 'T1' });
+  const t2 = await runners.T2({ testCase, repeat: 1, arm: 'T2' });
+  const t3 = await runners.T3({ testCase, repeat: 1, arm: 'T3' });
+  const cap = await runners.CAPABILITY_ONLY({ testCase, repeat: 1, arm: 'CAPABILITY_ONLY' });
+
+  assert.equal(c0.modelCalls, 1);
+  assert.deepEqual(c0.experienceIdsUsed, []);
+  assert.equal(c1.sideEffects, false);
+  assert.equal(c1.modelCalls, 0);
+  assert.deepEqual(c1.matchedExperienceIds, ['exp-repository']);
+  assert.equal(t1.modelCalls, 0);
+  assert.deepEqual(t1.experienceIdsUsed, ['exp-repository']);
+  assert.equal(t2.modelCalls, 1);
+  assert.deepEqual(t2.servedModels, ['deepseek-chat']);
+  assert.equal(t3.modelCalls, 1);
+  assert.deepEqual(t3.experienceIdsUsed, ['exp-repository']);
+  assert.deepEqual(cap.experienceIdsUsed, []);
+  assert.equal(cap.modelCalls, 0);
+  assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.every((step) => step.modelPolicy === 'none')));
+  assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.some((step) => step.modelPolicy === 'bounded')));
+});
