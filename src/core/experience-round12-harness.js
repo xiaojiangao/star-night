@@ -82,11 +82,12 @@ function summarizeRecords(records) {
     arms[arm] = {
       trials: items.length,
       passed: items.filter((item) => item.passed).length,
-      accuracy: items.length ? items.filter((item) => item.passed).length / items.length : null,
+      verifierPassRate: items.length ? items.filter((item) => item.passed).length / items.length : null,
+      accuracy: taskAccuracyItems.length ? taskCorrectCount / taskAccuracyItems.length : null,
       executionComplete: executionCompleteCount,
       executionCompleteRate: items.length ? executionCompleteCount / items.length : null,
-      strictPass: strictPassCount,
-      strictPassRate: items.length ? strictPassCount / items.length : null,
+      strictPass: arm === 'C1' ? null : strictPassCount,
+      strictPassRate: arm === 'C1' || !items.length ? null : strictPassCount / items.length,
       taskCorrect: taskCorrectCount,
       taskAccuracy: taskAccuracyItems.length ? taskCorrectCount / taskAccuracyItems.length : null,
       taskAccuracyTrials: taskAccuracyItems.length,
@@ -211,10 +212,12 @@ export async function runRound12Harness({
         }
         const executionStatus = result.status ?? null;
         const terminationReason = result.terminationReason ?? null;
+        const toolFailureCount = integer(result.toolFailures ?? result.diagnostics?.toolFailures ?? result.diagnostics?.agent?.toolFailures);
         // A correct answer is not a completed Agent workflow. Only an explicit
-        // succeeded status with no failure/partial termination counts complete.
+        // succeeded status with no tool failures or partial/failure termination counts complete.
         const executionComplete = executionStatus === 'succeeded'
-          && !['max_tokens', 'tool_failure', 'bounded_model_failed', 'agent_runtime_failed'].includes(terminationReason);
+          && toolFailureCount === 0
+          && !['max_tokens', 'tool_failure', 'bounded_model_failed', 'agent_runtime_failed', 'max_steps', 'aborted'].includes(terminationReason);
         const assessment = await item.verify({
           arm,
           result,
@@ -236,9 +239,10 @@ export async function runRound12Harness({
           : (arm === 'C1' ? null : assessment.passed);
         const experienceMatch = typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null;
         const experienceMatchRequired = ['T1', 'T2', 'T3'].includes(arm);
-        const strictPass = assessment.passed === true
+        const strictPass = arm !== 'C1'
+          && assessment.passed === true
           && executionComplete
-          && taskCorrect !== false
+          && taskCorrect === true
           && (!experienceMatchRequired || experienceMatch === true);
         records.push({
           caseId: item.id,
@@ -251,6 +255,7 @@ export async function runRound12Harness({
           taskCorrect,
           experienceMatch,
           executionComplete,
+          toolFailureCount,
           strictPass,
           verificationEvidenceRefs: assessment.evidenceRefs,
           durationMs: Number(durationMs.toFixed(3)),
@@ -269,6 +274,7 @@ export async function runRound12Harness({
           terminationReason,
           executionStatus,
           executionComplete,
+          toolFailureCount,
           strictPass,
           executionError: typeof result.text === 'string' && result.status === 'failed' ? result.text : null,
           diagnostics: {
@@ -278,6 +284,7 @@ export async function runRound12Harness({
               taskCorrect,
               experienceMatch,
               executionComplete,
+              toolFailureCount,
               strictPass,
               missingPaths: assessment.missingPaths ?? [],
               missingSymbols: assessment.missingSymbols ?? [],
