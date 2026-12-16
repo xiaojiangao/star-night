@@ -520,6 +520,9 @@ export class ExperienceStore {
       ...currentContent,
       ...snapshot,
     };
+    if (nextContent.fingerprint != null) {
+      nextContent.fingerprint = normalizeFingerprint(nextContent.fingerprint);
+    }
     const sourceEpisodeIds = [...new Set([
       ...(Array.isArray(currentContent.sourceEpisodeIds)
         ? currentContent.sourceEpisodeIds
