@@ -82,7 +82,7 @@ export class AnthropicTransport {
     this.authToken = authToken;
     this.baseUrl = String(baseUrl).replace(/\/+$/, '');
     this.model = model || (this.baseUrl.includes('deepseek')
-      ? 'deepseek-chat'
+      ? 'deepseek-flash'
       : DEFAULT_ANTHROPIC_MODEL);
     this.timeoutMs = timeoutMs;
     this.maxTokens = maxTokens;
