@@ -92,7 +92,7 @@ test('requires served-model identity, bounded hybrid calls and independent evide
     () => runRound12Harness({
       cases: [{ ...cases[0], maxHybridModelCalls: 0 }],
       runners: runners({
-        T2: async () => ({ modelCalls: 1, modelId: 'deepseek-flash' }),
+        T2: async () => ({ modelCalls: 1, modelId: 'deepseek-flash', experienceIdsUsed: ['exp-repair'] }),
       }),
     }),
     (error) => error.code === 'ROUND12_HYBRID_BUDGET_EXCEEDED',
