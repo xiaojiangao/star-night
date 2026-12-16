@@ -16,6 +16,7 @@ on:
       - fix/experience-learning-tool-evidence-input
       - feat/experience-inline-decision-attribution
       - feat/round12-experience-driven-execution
+      - feat/round12-local-experience-fingerprint
   pull_request:
     branches:
       - main
