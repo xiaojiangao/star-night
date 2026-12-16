@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const baseUrl = String(
-  process.env.STARTNIGHT_SERVER_URL || 'http://127.0.0.1:4173',
+  process.env.STARTNIGHT_SERVER_URL || 'http://127.0.0.1:43117',
 ).replace(/\/+$/, '');
 const model = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat';
 const profileId = process.env.STARTNIGHT_DEEPSEEK_PROFILE_ID || undefined;
