@@ -170,13 +170,33 @@ export class ExperienceService {
       limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
       includeUnverified: includeUnverified === true,
     });
-    if (!candidates.length) return this.prepare({ task, stage, budget });
+    if (!candidates.length) {
+      return {
+        ...this.prepare({ task, stage, budget }),
+        retrievalDiagnostics: {
+          candidateIds: [],
+          matchDecisions: [],
+          selectedIds: [],
+          contextItemIds: [],
+          contextRejectedIds: [],
+          skippedReason: 'no_lexical_candidates',
+        },
+      };
+    }
     if (!provider || typeof provider.generate !== 'function') {
       return {
         ...assembleExperienceContext([], { budget, stage }),
         matchDecisions: [],
         rejectedByApplicability: [],
         skippedReason: 'semantic_matcher_unavailable',
+        retrievalDiagnostics: {
+          candidateIds: candidates.map((item) => item.id),
+          matchDecisions: [],
+          selectedIds: [],
+          contextItemIds: [],
+          contextRejectedIds: [],
+          skippedReason: 'semantic_matcher_unavailable',
+        },
       };
     }
     const adapter = createExperienceModelAdapter({ provider, model });
@@ -250,6 +270,21 @@ export class ExperienceService {
           differences: item.differences,
           requiredChecks: item.requiredChecks,
         })),
+      retrievalDiagnostics: {
+        candidateIds: candidates.map((item) => item.id),
+        matchDecisions: decisions.map((item) => ({
+          experienceId: item.experienceId,
+          decision: item.decision,
+          relevance: item.relevance,
+          applicability: item.applicability,
+          risk: item.risk,
+          reason: item.reason,
+        })),
+        selectedIds: selected.map((item) => item.experienceId),
+        contextItemIds: context.experienceIds,
+        contextRejectedIds: context.rejected,
+        skippedReason: null,
+      },
     };
   }
 
