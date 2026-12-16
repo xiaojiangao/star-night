@@ -35,13 +35,13 @@ const fingerprints = {
     outcomes: ['tool and capability boundary verified'],
   },
   D4: {
-    target: ['trace approval and learning lifecycle', 'trace Episode reconstruction and Experience learning scheduling'],
+    target: ['trace approval and learning lifecycle'],
     object: ['agent run and episode state'],
-    relations: ['approval wait and episode records connect', 'settled run feeds Episode reconstruction and learning scheduling'],
-    mechanism: ['state transition and evidence audit', 'immutable Episode snapshot and asynchronous learning job'],
-    constraints: ['read only', 'learning uses settled evidence and preserves project scope'],
+    relations: ['approval wait and episode records connect'],
+    mechanism: ['state transition and evidence audit'],
+    constraints: ['read only'],
     capabilities: ['tool:file.search', 'tool:file.read'],
-    outcomes: ['approval and learning lifecycle cited', 'Episode attribution and learning scheduling boundary cited'],
+    outcomes: ['approval and learning lifecycle cited'],
   },
   D5: {
     target: ['evaluate round12 experiment readiness'],
@@ -78,6 +78,21 @@ const gold = [
     difficulty: 'D4',
     title: 'Trace approval and learning lifecycle',
     summary: 'Inspect pending approval, run verification, Episode reconstruction and Experience learning boundaries.',
+  },
+  {
+    id: 'exp-agent-lifecycle',
+    difficulty: 'D3',
+    title: 'Trace Agent Run and Episode lifecycle',
+    summary: 'Trace how a settled Agent Run is reconstructed into an immutable Episode snapshot and passed to Experience learning scheduling.',
+    fingerprint: {
+      target: ['trace Episode reconstruction and Experience learning scheduling'],
+      object: ['Agent Run and Episode state'],
+      relations: ['settled run feeds Episode reconstruction and learning scheduling'],
+      mechanism: ['immutable Episode snapshot and asynchronous learning job'],
+      constraints: ['learning uses settled evidence and preserves project scope'],
+      capabilities: ['tool:file.search', 'tool:file.read'],
+      outcomes: ['Episode attribution and learning scheduling boundary cited'],
+    },
   },
   {
     id: 'exp-work-verification',
@@ -202,7 +217,7 @@ function verifyRepositoryCase({ arm, result, testCase }) {
 }
 
 const taskGoldOverrides = Object.freeze({
-  'd3-03-agent-lifecycle': 'exp-approval-learning-lifecycle',
+  'd3-03-agent-lifecycle': 'exp-agent-lifecycle',
   'd4-02-work-verification': 'exp-work-verification',
 });
 
