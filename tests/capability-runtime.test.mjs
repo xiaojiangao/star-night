@@ -264,6 +264,7 @@ test('CapabilityRuntime executes through the real read-only ToolRuntime and veri
       plan: {
         schemaVersion: 1,
         executionAuthorized: false,
+        projectId: project.projectId,
         steps: [{
           id: 'read-report',
           capabilityId: 'workspace.file.read',
@@ -287,4 +288,24 @@ test('CapabilityRuntime executes through the real read-only ToolRuntime and veri
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+test('rejects a cross-project EEP before plan authorization or ToolRuntime calls', async () => {
+  let authorized = false;
+  const { runtime, calls } = setup({
+    authorizePlan: async () => {
+      authorized = true;
+      return { allowed: true };
+    },
+  });
+  await assert.rejects(
+    () => runtime.executePlan({
+      plan: { ...plan, projectId: 'project-b' },
+      taskContext: {},
+      toolContext: { projectId: 'project-a' },
+    }),
+    (error) => error.code === 'CAPABILITY_PROJECT_SCOPE_MISMATCH',
+  );
+  assert.equal(authorized, false);
+  assert.equal(calls.length, 0);
 });
