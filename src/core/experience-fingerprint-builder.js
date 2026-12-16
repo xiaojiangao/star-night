@@ -33,7 +33,10 @@ export function deriveExperienceFingerprint(experience = {}) {
     relations: collect(problem.relations, causal.relations, causal.relationships),
     mechanism: collect(causal.mechanism, causal.hypothesis),
     constraints: collect(problem.constraints, experience.applicability, experience.exclusions),
-    capabilities: collect(steps.map((step) => step.capabilityId)),
+    capabilities: collect(
+      steps.map((step) => (step.capabilityId ? `capability:${step.capabilityId}` : null)),
+      steps.map((step) => (step.tool ? `tool:${step.tool}` : null)),
+    ),
     outcomes: collect(steps.map((step) => step.expectedOutcome), strategy.verification),
   });
 }
