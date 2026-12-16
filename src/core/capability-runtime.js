@@ -148,15 +148,34 @@ export class CapabilityRuntime {
           servedModels.add(servedModel);
           const inputTokens = Number(generated?.usage?.inputTokens);
           const outputTokens = Number(generated?.usage?.outputTokens);
-          if (!Number.isInteger(inputTokens) || inputTokens < 0 || inputTokens > step.maxInputTokens
-            || !Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > step.maxOutputTokens) {
-            const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_token_limit_violation' };
+          const validInputUsage = Number.isInteger(inputTokens) && inputTokens >= 0;
+          const validOutputUsage = Number.isInteger(outputTokens) && outputTokens >= 0;
+          if (validInputUsage) modelInputTokens += inputTokens;
+          if (validOutputUsage) modelOutputTokens += outputTokens;
+          const inputExceeded = !validInputUsage || inputTokens > step.maxInputTokens;
+          const outputExceeded = !validOutputUsage || outputTokens > step.maxOutputTokens;
+          if (inputExceeded || outputExceeded) {
+            const error = {
+              code: 'ROUND12_BOUNDED_MODEL_TOKEN_LIMIT_VIOLATION',
+              inputTokens: validInputUsage ? inputTokens : null,
+              outputTokens: validOutputUsage ? outputTokens : null,
+              maxInputTokens: step.maxInputTokens,
+              maxOutputTokens: step.maxOutputTokens,
+              inputExceeded,
+              outputExceeded,
+            };
+            modelCallFailures += 1;
+            modelCallErrors.push({ stepId: step.id, ...error, message: 'Bounded model response exceeded its declared token budget.' });
+            const failed = {
+              stepId: step.id,
+              status: 'failed',
+              reason: 'bounded_model_token_limit_violation',
+              error,
+            };
             completed.set(step.id, failed);
             results.push(failed);
-            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
+            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelCallFailures, modelCallErrors, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
           }
-          modelInputTokens += inputTokens;
-          modelOutputTokens += outputTokens;
           modelData = generated.data ?? null;
         } catch (error) {
           modelCallFailures += 1;
