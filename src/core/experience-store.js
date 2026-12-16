@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { assertNoSecret } from './secrets.js';
 import { ftsTokens } from './text.js';
 import { runInTransaction } from './transaction.js';
+import { normalizeFingerprint } from './experience-fingerprint.js';
 
 const STATUSES = new Set([
   'candidate', 'verified', 'accepted', 'contested', 'overturned', 'deprecated', 'rejected',
@@ -235,6 +236,7 @@ export class ExperienceStore {
       summary: row.summary,
       problem: content.problem ?? null,
       causal: content.causal ?? null,
+      fingerprint: content.fingerprint == null ? null : normalizeFingerprint(content.fingerprint),
       strategy: content.strategy ?? null,
       applicability: content.applicability ?? null,
       exclusions: content.exclusions ?? null,
@@ -385,6 +387,7 @@ export class ExperienceStore {
     summary,
     problem = null,
     causal = null,
+    fingerprint = null,
     strategy = null,
     applicability = null,
     exclusions = null,
@@ -413,6 +416,7 @@ export class ExperienceStore {
       summary: cleanSummary,
       problem,
       causal,
+      fingerprint: fingerprint == null ? null : normalizeFingerprint(fingerprint),
       strategy,
       applicability,
       exclusions,
