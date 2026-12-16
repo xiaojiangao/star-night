@@ -158,10 +158,17 @@ export async function runRound12Harness({
         const servedModels = Array.isArray(result.servedModels)
           ? [...new Set(result.servedModels.filter((value) => typeof value === 'string' && value.trim()))]
           : (typeof result.modelId === 'string' && result.modelId.trim() ? [result.modelId] : []);
-        if (modelCalls > 0 && servedModels.length === 0) {
-          fail('ROUND12_MODEL_ID_MISSING', `${arm}/${item.id} made model calls without served-model identity.`);
+        const modelCallFailures = integer(result.modelCallFailures);
+        const modelCallErrors = Array.isArray(result.modelCallErrors)
+          ? result.modelCallErrors.filter((entry) => entry && typeof entry.message === 'string')
+          : [];
+        if (modelCallFailures > modelCalls) {
+          fail('ROUND12_MODEL_CALL_ACCOUNTING_INVALID', `${arm}/${item.id} reported more failed model calls than attempted calls.`);
         }
-        if (expectedModel && modelCalls > 0 && servedModels.some((served) => served !== expectedModel)) {
+        if (modelCalls > modelCallFailures && servedModels.length === 0) {
+          fail('ROUND12_MODEL_ID_MISSING', `${arm}/${item.id} had successful model calls without served-model identity.`);
+        }
+        if (expectedModel && modelCalls > modelCallFailures && servedModels.some((served) => served !== expectedModel)) {
           fail('ROUND12_MODEL_IDENTITY_MISMATCH', `${arm}/${item.id} served a model other than the frozen ${expectedModel}.`);
         }
         if (arm === 'C1' && (modelCalls !== 0 || result.sideEffects !== false)) {
@@ -212,6 +219,8 @@ export async function runRound12Harness({
           verificationEvidenceRefs: assessment.evidenceRefs,
           durationMs: Number(durationMs.toFixed(3)),
           modelCalls,
+          modelCallFailures,
+          modelCallErrors,
           toolCalls,
           inputTokens,
           outputTokens,
@@ -221,6 +230,8 @@ export async function runRound12Harness({
           experienceIdsUsed,
           treatmentApplied: ['T1', 'T2', 'T3'].includes(arm) ? experienceIdsUsed.length > 0 : false,
           terminationReason: result.terminationReason ?? null,
+          executionStatus: result.status ?? null,
+          executionError: typeof result.text === 'string' && result.status === 'failed' ? result.text : null,
         });
       }
     }
