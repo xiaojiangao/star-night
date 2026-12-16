@@ -200,9 +200,15 @@ export class ExperienceService {
       };
     }
     const adapter = createExperienceModelAdapter({ provider, model });
+    // Supply the structured, capability-safe Experience fingerprint to the
+    // semantic judge. It is evidence for facet-by-facet reasoning, not an
+    // independent selector and never bypasses the model or applicability floor.
     const ranked = await adapter.matchExperiences({
       task,
-      candidates,
+      candidates: candidates.map((experience) => ({
+        ...experience,
+        fingerprint: experience.fingerprint ?? deriveExperienceFingerprint(experience),
+      })),
       signal,
     });
     const allowed = new Map(candidates.map((item) => [item.id, item]));
