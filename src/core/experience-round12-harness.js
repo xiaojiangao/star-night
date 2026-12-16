@@ -88,11 +88,21 @@ export async function runRound12Harness({
 
   const records = [];
   for (const item of cases) {
+    const runnerCase = Object.freeze({
+      id: item.id,
+      difficulty: item.difficulty,
+      family: item.family ?? 'unspecified',
+      task: item.task ?? null,
+      taskFingerprint: item.taskFingerprint,
+      taskContext: item.taskContext ?? null,
+      fixtureRefs: Array.isArray(item.fixtureRefs) ? [...item.fixtureRefs] : [],
+      maxHybridModelCalls: integer(item.maxHybridModelCalls, 1),
+    });
     for (let repeat = 1; repeat <= repeats; repeat += 1) {
       for (const arm of ROUND12_ARMS) {
         const started = performance.now();
         const result = await runners[arm]({
-          testCase: item,
+          testCase: runnerCase,
           repeat,
           arm,
         });
