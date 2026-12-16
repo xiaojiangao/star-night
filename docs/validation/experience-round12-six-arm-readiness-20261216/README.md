@@ -9,7 +9,7 @@
   - T2: exact-match EEP with bounded model subtask where declared;
   - T3: full-model AgentRuntime with compact Experience context;
   - CAPABILITY_ONLY: deterministic Capability plan without Experience.
-- Provider telemetry records model calls, input/output tokens and served model identity. The bounded DeepSeek resolver rejects model substitution, malformed path selection, out-of-budget inputs and paths not returned by the verified search step. The harness now rejects served-model drift across every model-using arm.
+- Provider telemetry records model calls, input/output tokens and served model identity. The DeepSeek preflight now requests JSON Output (`response_format: {type: json_object}`) and validates a structured `probe` field instead of exact natural-language text; this prevents harmless explanatory text from causing flaky preflight failures. The bounded DeepSeek resolver rejects model substitution, malformed path selection, out-of-budget inputs and paths not returned by the verified search step. The harness now rejects served-model drift across every model-using arm.
 - All arms use the same ToolRuntime instance; C0 is explicitly Experience-free, while T1/T2/T3 share one ExperienceService.
 - The repository task pack contains 15 source-grounded tasks (three per D1-D5), five curated control Experiences, project-scoped seeding, exact gold labels and independent evidence verification.
 - The task pack is read-only. It does not use the verifier's gold file paths as runner input.
