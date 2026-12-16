@@ -250,6 +250,7 @@ export class ExperienceService {
     const rows = selected.map((item) => ({
       ...allowed.get(item.experienceId),
       retrievalDecision: item.decision,
+      retrievalPriority: item.relevance * item.applicability - item.risk * 0.5,
       retrievalReason: item.reason,
       retrievalDifferences: item.differences,
       retrievalChecks: item.requiredChecks,
