@@ -12,7 +12,7 @@ StarNight separates three responsibilities:
 2. **Agent Capability — methods of execution.** Owns how to perform an action: tool contracts, parameter schemas, argument construction, parameter validation, call protocols, multi-tool procedures, error handling, and result interpretation. The current Runtime may rely on the model's general capability for this work; a first-class Capability subsystem can be added later.
 3. **Tool — executable interface.** Exposes the actual operation and its machine-readable contract to the Runtime/model.
 
-**Runtime coordinates them:** retrieve relevant Experience, let the model reason about strategy and choose a tool, use available Capability/tool contracts to construct and validate arguments, execute through ToolRuntime, verify the result, and preserve the trace.
+**Runtime coordinates them:** structure the task, retrieve and assess Experience locally, select an execution mode, translate an eligible Experience strategy into a Runtime-controlled Experience Execution Plan, ask Capability to bind and validate parameters, execute through ToolRuntime, independently verify the result, and preserve the trace. The model participates only when interpretation, dynamic parameter generation, adaptation, or novel reasoning is actually required.
 
 The governing rule is:
 
@@ -91,3 +91,31 @@ The value proposition of Agent Experience is measured by three separate outcomes
 A further research hypothesis asks whether these benefits grow as task difficulty increases. This is measured as a Treatment × Difficulty interaction across preassigned D1–D5 task strata; it is not assumed to be positive and is not a substitute for the three primary outcomes.
 
 Accuracy and delivery quality are the guardrail: lower time or token consumption does not count as a benefit if task quality materially degrades. Retrieval/presentation events and model self-reports are not evidence of task benefit. The measurement protocol is specified in [Agent Experience Value Model and Evaluation Framework](agent-experience-value-and-evaluation.md) and applied to Round 10 in the context-ablation plan.
+
+
+## Experience facets, execution plan, and local fingerprint
+
+Experience remains one unified ontology. A record may express multiple facets:
+
+- **Principle:** why a method works and which invariant it relies on.
+- **Strategy:** what approach to choose, when, and why.
+- **Operational:** the reusable sequence, decision points, and recovery logic.
+- **Capability-linked:** which Capability is relevant and under what conditions.
+
+These are overlapping facets, not mutually exclusive Experience types or separate stores. They do not move Capability-owned parameter schemas or argument construction into Experience.
+
+A verified Experience may inform an **Experience Execution Plan (EEP)**. The EEP expresses strategic steps, preconditions, dependencies, selected Capability identifiers, expected postconditions, verification, risk/approval requirements, and fallback conditions. It must not contain concrete tool arguments, argument templates, input schemas, or tool protocol details. Runtime validates and executes the plan; a retrieved Experience is never executable solely because it matched.
+
+A task and an Experience may share a multi-dimensional **Experience Fingerprint** across goal, objects, relations, mechanism, constraints, Capability requirements, and outcome/verification. Local indexes may combine discrete labels, structured features, numeric fingerprints, exclusion constraints, Capability indexes, and optional local embeddings. Similarity is candidate recall only; applicability, evidence, freshness, scope, conflicts, and risk must be checked separately. Hosted-model calls are not part of local matching.
+
+## Runtime execution modes and on-demand model use
+
+Runtime selects the least expensive safe mode supported by evidence:
+
+1. **Experience-only deterministic execution:** verified directly applicable Experience, complete EEP, deterministic Capability, resolvable parameters, and machine-verifiable postconditions. Runtime executes without a model call.
+2. **Experience strategy + deterministic binding:** Experience fixes the strategy; Capability/Runtime bind known parameters; invoke a model only for a bounded unresolved field or interpretation if needed.
+3. **Experience-guided reasoning:** use a model for changed conditions, analogy, strategy adaptation, conflicting evidence, or novel composition, while Runtime retains validation and execution authority.
+4. **Exploration:** when no Experience is applicable or trustworthy, use the normal Agent path and learn from the resulting Episode.
+
+The model is an on-demand reasoning/parameter-generation resource, not the mandatory owner of every task. Runtime must preserve permission, project scope, approval, risk, precondition, and independent verification gates in every mode. If a precondition fails, a required Capability is missing, or verification is uncertain, Runtime stops or takes an explicitly authorized fallback rather than blindly following Experience.
+
