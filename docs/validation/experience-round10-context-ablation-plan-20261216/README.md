@@ -81,3 +81,59 @@ If B is expensive, optimize or cache retrieval before further product-level test
 - No Capability parameter templates in Experience.
 - No claim that retrieval/presentation means adoption.
 - No PR merge based solely on passing deterministic tests.
+
+
+## 8. Difficulty and three-value instrumentation
+
+Round 10 remains a context-ablation experiment, not the full D1–D5 growth study. Preserve its A/B/C/D arms and matched-task design. Add a pre-run difficulty annotation to every task item so that results can be interpreted by task complexity without changing the ablation's primary purpose.
+
+Assign difficulty before running any arm. Record five 1–5 scores and a short rationale:
+
+- Goal/dependency complexity.
+- Tool/action selection and coordination complexity.
+- Uncertainty and condition changes.
+- Reasoning, cross-file relationships, and transfer.
+- Verification and recovery complexity.
+
+Also assign D1–D5:
+- D1 simple, single clear operation.
+- D2 routine, bounded multi-step task.
+- D3 complex, multiple tools/files and non-trivial verification.
+- D4 highly complex, multi-stage work with changing constraints, uncertainty, or recovery.
+- D5 open-ended/novel, requiring exploration, transfer or strategy construction.
+
+Do not infer difficulty from prompt length, file count, elapsed time, or whether the model failed. The same task has the same preassigned difficulty in every arm.
+
+For each matched run, report the three value outcomes separately:
+
+1. **Accuracy/quality:** independently inspected task success, verification pass, delivery rubric, material defects, rework, and acceptance where available.
+2. **Time:** end-to-end wall-clock time from task start to independently verified deliverable, including retrieval/matching, retries, and Experience overhead; also report task-loop-only time.
+3. **Tokens:** provider-reported input, output, and total tokens across all attributable calls, including semantic matcher/retrieval and task execution; report model-call count separately.
+
+Use these per-difficulty comparisons:
+- AccuracyGain(d) = Treatment success rate - Control success rate (percentage points).
+- TimeReduction(d) = 1 - Treatment median end-to-end time / Control median end-to-end time.
+- TokenReduction(d) = 1 - Treatment total tokens / Control total tokens.
+
+Accuracy and delivery quality are the guardrail: time/token savings are not wins if quality is materially worse. Keep the three metrics separate; do not create a weighted composite score.
+
+Round 10 has a limited number of task families and repetitions, so difficulty-stratified results are exploratory only. Do not claim a difficulty-growth effect from sparse data. The subsequent formal D1–D5 study should use multiple task items per level, repeated matched runs, and test the Treatment × Difficulty interaction. A positive interaction is a hypothesis, not a required result.
+
+## 9. Required Round 10 result table
+
+For every task item and arm, include:
+
+| Field | Required value |
+|---|---|
+| Task ID / family | Stable identifier and task family |
+| Difficulty | D1–D5 plus five-dimension score vector and rationale |
+| Arm | A, B, C, or D |
+| Correctness | Independent file/state inspection result |
+| Quality | Acceptance rubric and material defects |
+| Time | End-to-end and task-loop-only wall time |
+| Tokens | Input, output, total; provider-reported or estimated |
+| Calls | Semantic matcher calls, task-model calls, tool calls |
+| Rework | Retries, corrections, repeated exploration |
+| Outcome | Success, partial, failed, blocked, timeout |
+
+Summarize B vs A, C vs A, D vs A, and C vs D as already specified, then show accuracy, time, and token outcomes by difficulty where sample size permits. Clearly mark any cell with insufficient repetitions as descriptive/inconclusive.
