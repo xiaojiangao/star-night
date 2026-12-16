@@ -75,7 +75,7 @@ test('same repository file does not make a different execution mechanism transfe
     taskFingerprint: lifecycle.taskFingerprint,
     experiences: ROUND12_REPOSITORY_EXPERIENCES.filter((item) => [
       'exp-deterministic-execution',
-      'exp-approval-learning-lifecycle',
+      'exp-agent-lifecycle',
     ].includes(item.id)),
     projectId: ROUND12_REPOSITORY_PROJECT_ID,
     now,
