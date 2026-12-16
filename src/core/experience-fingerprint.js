@@ -60,7 +60,7 @@ function normalizeFingerprint(input = {}) {
 }
 
 function overlap(left, right) {
-  if (!left.length && !right.length) return { score: 1, shared: [], missing: [] };
+  if (!left.length && !right.length) return { score: 0, shared: [], missing: [], unobserved: true };
   if (!left.length || !right.length) return { score: 0, shared: [], missing: left };
   const rightSet = new Set(right);
   const shared = left.filter((item) => rightSet.has(item));
