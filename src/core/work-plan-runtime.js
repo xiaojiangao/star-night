@@ -1,18 +1,44 @@
 import { WorkPlanController } from './work-plan-controller.js';
 
 /**
- * Executes a WorkPlan through host-owned operation handlers. The controller
- * owns sequencing and state; the host owns authorization, actual operations,
- * and independent verification. No model call is implicit.
+ * Executes a WorkPlan through host-owned policy and operation handlers.
+ * Every condition that can change whether work is safe to run is fail-closed.
+ * No model call or authorization is implicit.
  */
 export class WorkPlanRuntime {
-  constructor({ executeStep, verifyStep, authorizePlan = async () => ({ allowed: true }), now = Date.now } = {}) {
+  constructor({
+    executeStep,
+    verifyStep,
+    authorizePlan,
+    checkPreconditions = null,
+    evaluateBranchConditions = null,
+    authorizeStep = null,
+    executeCapabilityStep = null,
+    resolveModelStep = null,
+    now = Date.now,
+  } = {}) {
     if (typeof executeStep !== 'function') throw new TypeError('WorkPlanRuntime requires executeStep.');
     if (typeof verifyStep !== 'function') throw new TypeError('WorkPlanRuntime requires verifyStep.');
-    if (typeof authorizePlan !== 'function') throw new TypeError('authorizePlan must be a function.');
+    if (typeof authorizePlan !== 'function') throw new TypeError('WorkPlanRuntime requires an explicit authorizePlan handler.');
+    for (const [name, handler] of Object.entries({
+      checkPreconditions,
+      evaluateBranchConditions,
+      authorizeStep,
+      executeCapabilityStep,
+      resolveModelStep,
+    })) {
+      if (handler != null && typeof handler !== 'function') {
+        throw new TypeError(`${name} must be a function when provided.`);
+      }
+    }
     this.executeStep = executeStep;
     this.verifyStep = verifyStep;
     this.authorizePlan = authorizePlan;
+    this.checkPreconditions = checkPreconditions;
+    this.evaluateBranchConditions = evaluateBranchConditions;
+    this.authorizeStep = authorizeStep;
+    this.executeCapabilityStep = executeCapabilityStep;
+    this.resolveModelStep = resolveModelStep;
     this.now = now;
   }
 
@@ -20,7 +46,7 @@ export class WorkPlanRuntime {
     const controller = new WorkPlanController({ plan, now: this.now });
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
     if (!authorization || authorization.allowed !== true) {
-      return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_denied' };
+      return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_denied', results: [] };
     }
     const results = [];
     while (true) {
@@ -29,10 +55,55 @@ export class WorkPlanRuntime {
       if (!ready.length) break;
       for (const stepId of ready) {
         const step = plan.steps.find((item) => item.id === stepId);
+        const block = (reason) => {
+          controller.block(stepId, reason);
+          return { ...controller.snapshot(), status: 'blocked', reason, results };
+        };
+
+        if (step.preconditions.length) {
+          if (!this.checkPreconditions) return block('precondition_evaluator_unavailable');
+          const checked = await this.checkPreconditions({ plan, step, taskContext, signal });
+          if (!checked || checked.passed !== true) {
+            return block(checked?.reason ?? 'precondition_not_satisfied');
+          }
+        }
+        if (step.branchConditions.length) {
+          if (!this.evaluateBranchConditions) return block('branch_evaluator_unavailable');
+          const branch = await this.evaluateBranchConditions({ plan, step, taskContext, signal });
+          if (!branch || branch.proceed !== true) {
+            return block(branch?.reason ?? 'branch_condition_not_satisfied');
+          }
+        }
+        let stepAuthorization = null;
+        if (step.approvalRequired) {
+          if (!this.authorizeStep) return block('step_authorization_unavailable');
+          stepAuthorization = await this.authorizeStep({ plan, step, taskContext, signal });
+          if (!stepAuthorization || stepAuthorization.allowed !== true) {
+            return block(stepAuthorization?.reason ?? 'step_authorization_denied');
+          }
+        }
+        if (step.modelPolicy !== 'none' && !this.resolveModelStep) {
+          return block('model_step_resolver_unavailable');
+        }
+        if (step.operationRef && !this.executeCapabilityStep) {
+          return block('capability_step_handler_unavailable');
+        }
+
         controller.start(stepId);
         let operation;
         try {
-          operation = await this.executeStep({ plan, step, taskContext, signal });
+          const modelResult = step.modelPolicy === 'none'
+            ? null
+            : await this.resolveModelStep({ plan, step, taskContext, signal });
+          const execute = step.operationRef ? this.executeCapabilityStep : this.executeStep;
+          operation = await execute({
+            plan,
+            step,
+            taskContext,
+            signal,
+            authorization: stepAuthorization,
+            modelResult,
+          });
           const verification = await this.verifyStep({
             plan, step, operation, taskContext, signal,
           });
