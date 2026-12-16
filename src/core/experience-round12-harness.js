@@ -95,7 +95,6 @@ export async function runRound12Harness({
       task: item.task ?? null,
       taskFingerprint: item.taskFingerprint,
       taskContext: item.taskContext ?? null,
-      fixtureRefs: Array.isArray(item.fixtureRefs) ? [...item.fixtureRefs] : [],
       maxHybridModelCalls: integer(item.maxHybridModelCalls, 1),
     });
     for (let repeat = 1; repeat <= repeats; repeat += 1) {
