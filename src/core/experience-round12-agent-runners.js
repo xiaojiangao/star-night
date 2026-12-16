@@ -278,10 +278,16 @@ export function createRound12AgentRunners({
         useTools: true,
         ...(arm === 'T3' ? { experienceFingerprint: testCase.taskFingerprint } : {}),
       });
-      const usedExperiences = arm === 'T3'
-        ? (result.experienceIdsPresented ?? result.experienceIdsUsed ?? [])
+      const usageEvents = Array.isArray(result.experienceUsageEvents) ? result.experienceUsageEvents : [];
+      const successfullyExecutedExperiences = arm === 'T3'
+        ? [...new Set(usageEvents
+          .filter((event) => event.stage === 'executed' && event.detail?.status === 'succeeded')
+          .map((event) => event.experienceId))]
         : [];
-      const normalized = normalizedAgentResult(result, metrics, usedExperiences);
+      const normalized = normalizedAgentResult(result, metrics, successfullyExecutedExperiences);
+      normalized.experienceIdsPresented = Array.isArray(result.experienceIdsPresented) ? result.experienceIdsPresented : [];
+      normalized.experienceIdsAdopted = [...new Set(usageEvents.filter((event) => event.stage === 'adopted').map((event) => event.experienceId))];
+      normalized.experienceUsageEvents = usageEvents;
       if (arm === 'T3') {
         const shadow = result.experienceShadowMatch ?? {};
         normalized.experienceRetrievalDiagnostics = {
@@ -367,7 +373,10 @@ export function createRound12AgentRunners({
           inputTokens: execution.modelInputTokens ?? 0,
           outputTokens: execution.modelOutputTokens ?? 0,
           servedModels: new Set(execution.servedModels ?? []),
-        }, result.experienceIdsUsed ?? [storedExperience.id]),
+        }, execution.status === 'succeeded' && (execution.steps ?? []).length > 0
+          && execution.steps.every((step) => step.status === 'verified' && step.toolResult?.status === 'succeeded')
+          ? [storedExperience.id] : []),
+        experienceIdsSelected: [storedExperience.id],
         status: execution.status === 'failed' ? 'failed' : (result?.status ?? 'failed'),
         text: boundedError
           ? `Bounded model subtask failed: ${boundedError}`
