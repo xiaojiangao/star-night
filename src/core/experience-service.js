@@ -111,6 +111,9 @@ export class ExperienceService {
     maxAgeMs = 180 * 24 * 60 * 60 * 1000,
     threshold = 0.9,
   } = {}) {
+    if (!taskFingerprint || typeof taskFingerprint !== 'object' || Array.isArray(taskFingerprint)) {
+      throw new TypeError('Experience shadow matching requires a structured task fingerprint.');
+    }
     const candidates = this.searchExperiences(task, {
       limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
     });
