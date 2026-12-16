@@ -80,7 +80,7 @@ test('evaluation assembly rejects a served-model mismatch even if other receipt 
   assert.throws(
     () => createRound12RepositoryEvaluation({
       model: 'deepseek-flash',
-      preflightReceipt: { ...validReceipt, servedModel: 'deepseek-flash' },
+      preflightReceipt: { ...validReceipt, servedModel: 'deepseek-v4-pro' },
     }),
     (error) => error.code === 'ROUND12_PROVIDER_PREFLIGHT_REQUIRED',
   );
