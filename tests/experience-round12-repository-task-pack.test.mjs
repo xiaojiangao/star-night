@@ -69,6 +69,22 @@ test('curated repository Experiences achieve exact labelled local matches', () =
   }
 });
 
+test('same repository file does not make a different execution mechanism transferable', () => {
+  const lifecycle = ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd3-03-agent-lifecycle');
+  const matches = matchExperienceFingerprints({
+    taskFingerprint: lifecycle.taskFingerprint,
+    experiences: ROUND12_REPOSITORY_EXPERIENCES.filter((item) => [
+      'exp-deterministic-execution',
+      'exp-approval-learning-lifecycle',
+    ].includes(item.id)),
+    projectId: ROUND12_REPOSITORY_PROJECT_ID,
+    now,
+  });
+  const byId = new Map(matches.map((item) => [item.experienceId, item]));
+  assert.equal(byId.get('exp-approval-learning-lifecycle').decision, 'shadow_candidate');
+  assert.notEqual(byId.get('exp-deterministic-execution').decision, 'shadow_candidate');
+});
+
 test('independent repository verifier computes C1 match metrics and rejects missing execution evidence', () => {
   const item = ROUND12_REPOSITORY_TASK_CASES[0];
   const shadow = item.verify({
