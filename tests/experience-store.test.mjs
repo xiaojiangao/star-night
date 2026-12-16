@@ -425,3 +425,35 @@ test('experience versions reject source Episodes outside the project', () => {
     fixture.close();
   }
 });
+
+test('Experience fingerprint is persisted in immutable versions and rejects Capability fields', () => {
+  const fixture = makeFixture();
+  try {
+    const fingerprint = {
+      target: ['统一日期口径'],
+      object: ['xlsx report'],
+      relations: ['date field feeds total'],
+      mechanism: ['formula reference'],
+      constraints: ['preserve formulas'],
+      capabilities: ['spreadsheet.read'],
+      outcomes: ['reopened workbook validates'],
+    };
+    const exp = fixture.store.create(makeCandidate({ fingerprint }));
+    assert.deepEqual(exp.fingerprint, {
+      schemaVersion: 1,
+      ...fingerprint,
+    });
+    const next = fixture.store.addVersion(exp.id, {
+      summary: 'new summary, preserve the fingerprint',
+    });
+    assert.deepEqual(next.fingerprint, exp.fingerprint);
+    assert.throws(
+      () => fixture.store.create(makeCandidate({
+        fingerprint: { target: ['x'], toolArguments: { path: 'secret' } },
+      })),
+      (error) => error.code === 'EXPERIENCE_FINGERPRINT_CAPABILITY_FIELD',
+    );
+  } finally {
+    fixture.close();
+  }
+});
