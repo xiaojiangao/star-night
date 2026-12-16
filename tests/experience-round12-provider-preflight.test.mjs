@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { runDeepSeekProviderPreflight } from '../src/core/experience-round12-provider-preflight.js';
 
-function fakeRouter({ servedModel = 'deepseek-flash', responseText = 'STARNIGHT_ROUND12_PREFLIGHT_OK', provider = 'deepseek', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
+function fakeRouter({ servedModel = 'deepseek-flash', responseText = '{"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}', provider = 'deepseek', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
   const calls = [];
   return {
     calls,
@@ -38,6 +38,7 @@ test('DeepSeek preflight records exact served model, latency and token usage wit
   assert.equal(result.totalTokens, 17);
   assert.equal(result.responseMatchesProbe, true);
   assert.equal(router.calls.find((call) => call.type === 'create').options.resilient, false);
+  assert.deepEqual(router.calls.find((call) => call.type === 'generate').args.responseFormat, { type: 'json_object' });
   assert.equal(router.calls.find((call) => call.type === 'route').options.localOnly, false);
   assert.equal(router.calls.find((call) => call.type === 'route').options.profileId, 'deepseek-profile');
 });
@@ -69,13 +70,13 @@ test('DeepSeek preflight rejects missing model identity and token usage', async 
   );
 });
 
-test('DeepSeek preflight rejects a wrong provider identity or probe response', async () => {
+test('DeepSeek preflight rejects a wrong provider identity or malformed/non-matching structured probe', async () => {
   await assert.rejects(
     () => runDeepSeekProviderPreflight({ router: fakeRouter({ provider: 'openai' }) }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_PROVIDER_MISMATCH',
   );
   await assert.rejects(
-    () => runDeepSeekProviderPreflight({ router: fakeRouter({ responseText: 'wrong answer' }) }),
+    () => runDeepSeekProviderPreflight({ router: fakeRouter({ responseText: 'STARNIGHT_ROUND12_PREFLIGHT_OK — and here is an explanation.' }) }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_RESPONSE_MISMATCH',
   );
 });
