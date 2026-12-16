@@ -240,6 +240,7 @@ export async function runRound12Harness({
           servedModels,
           matchMetrics: assessment.matchMetrics ?? null,
           experienceIdsUsed,
+          experienceRetrievalDiagnostics: result.experienceRetrievalDiagnostics ?? null,
           treatmentApplied: ['T1', 'T2', 'T3'].includes(arm) ? experienceIdsUsed.length > 0 : false,
           terminationReason: result.terminationReason ?? null,
           executionStatus: result.status ?? null,
