@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  ROUND12_ARMS,
+  runRound12Harness,
+} from '../src/core/experience-round12-harness.js';
+
+const cases = [{
+  id: 'spreadsheet-repair-D2',
+  difficulty: 'D2',
+  family: 'spreadsheet',
+  taskFingerprint: { target: ['repair total formula'] },
+  goldExperienceIds: ['exp-repair'],
+  verify: async ({ arm, result }) => ({
+    passed: result.correct === true,
+    evidenceRefs: [`independent:${arm}:spreadsheet-repair-D2`],
+    matchMetrics: arm === 'C1' ? { recallAtK: 1, precisionAtK: 1 } : null,
+  }),
+}];
+
+function runners(overrides = {}) {
+  const defaults = Object.fromEntries(ROUND12_ARMS.map((arm) => [arm, async () => ({
+    correct: true,
+    modelCalls: arm === 'T3' ? 1 : 0,
+    toolCalls: arm === 'T1' || arm === 'T2' || arm === 'CAPABILITY_ONLY' ? 1 : 0,
+    sideEffects: arm === 'C1' ? false : undefined,
+    experienceIdsUsed: ['T1', 'T2'].includes(arm) ? ['exp-repair'] : [],
+    modelId: arm === 'T3' ? 'deepseek-flash' : null,
+    usage: { inputTokens: arm === 'T3' ? 100 : 0, outputTokens: arm === 'T3' ? 20 : 0 },
+  })]));
+  return { ...defaults, ...overrides };
+}
+
+test('runs all six arms repeatedly and produces auditable metrics', async () => {
+  const result = await runRound12Harness({
+    cases,
+    runners: runners(),
+    repeats: 2,
+    baselineCommit: 'abc123',
+    fixtureVersion: 'fixture-v1',
+    runId: 'round12-test-1',
+  });
+  assert.equal(result.records.length, 12);
+  assert.deepEqual(result.arms, [...ROUND12_ARMS]);
+  assert.equal(result.summary.T1.accuracy, 1);
+  assert.equal(result.summary.T3.meanTokens, 120);
+  assert.equal(result.records[0].verificationEvidenceRefs.length, 1);
+});
+
+test('rejects model calls in C1 and T1 and contaminated controls', async () => {
+  await assert.rejects(
+    () => runRound12Harness({
+      cases,
+      runners: runners({
+        C1: async () => ({ modelCalls: 1, sideEffects: false }),
+      }),
+    }),
+    (error) => error.code === 'ROUND12_SHADOW_SIDE_EFFECT',
+  );
+  await assert.rejects(
+    () => runRound12Harness({
+      cases,
+      runners: runners({
+        T1: async () => ({ modelCalls: 1 }),
+      }),
+    }),
+    (error) => error.code === 'ROUND12_DETERMINISTIC_MODEL_CALL',
+  );
+  await assert.rejects(
+    () => runRound12Harness({
+      cases,
+      runners: runners({
+        C0: async () => ({ modelCalls: 0, experienceIdsUsed: ['exp-repair'] }),
+      }),
+    }),
+    (error) => error.code === 'ROUND12_CONTROL_CONTAMINATED',
+  );
+});
+
+test('requires served-model identity, bounded hybrid calls and independent evidence', async () => {
+  await assert.rejects(
+    () => runRound12Harness({
+      cases,
+      runners: runners({
+        T3: async () => ({ modelCalls: 1, usage: { inputTokens: 10, outputTokens: 5 } }),
+      }),
+    }),
+    (error) => error.code === 'ROUND12_MODEL_ID_MISSING',
+  );
+  await assert.rejects(
+    () => runRound12Harness({
+      cases: [{ ...cases[0], maxHybridModelCalls: 0 }],
+      runners: runners({
+        T2: async () => ({ modelCalls: 1, modelId: 'deepseek-flash' }),
+      }),
+    }),
+    (error) => error.code === 'ROUND12_HYBRID_BUDGET_EXCEEDED',
+  );
+  await assert.rejects(
+    () => runRound12Harness({
+      cases: [{ ...cases[0], verify: async () => ({ passed: true, evidenceRefs: [] }) }],
+      runners: runners(),
+    }),
+    (error) => error.code === 'ROUND12_VERIFIER_INVALID',
+  );
+});
+
+test('requires unique labelled D1-D5 cases and all control arms', async () => {
+  await assert.rejects(
+    () => runRound12Harness({
+      cases: [{ ...cases[0], difficulty: 'easy' }],
+      runners: runners(),
+    }),
+    (error) => error.code === 'ROUND12_DIFFICULTY_INVALID',
+  );
+  await assert.rejects(
+    () => runRound12Harness({ cases, runners: { C0: async () => ({}) } }),
+    (error) => error.code === 'ROUND12_ARM_MISSING',
+  );
+});
