@@ -78,7 +78,8 @@ export function compileExperienceExecutionPlan({
     error.code = 'EEP_EXPERIENCE_NOT_MATURE';
     throw error;
   }
-  if (!['direct', 'adaptable'].includes(matchDecision) || Number(matchScore) < 0.9) {
+  if (!['direct', 'adaptable'].includes(matchDecision)
+    || !Number.isFinite(Number(matchScore)) || Number(matchScore) < 0.9) {
     const error = new Error('Experience match is not strong enough to produce an executable plan.');
     error.code = 'EEP_MATCH_NOT_EXECUTABLE';
     throw error;
@@ -106,6 +107,9 @@ export function compileExperienceExecutionPlan({
       const error = new Error(`EEP references unavailable Capability: ${capabilityId}`);
       error.code = 'EEP_CAPABILITY_UNAVAILABLE';
       throw error;
+    }
+    if (step.approval != null && (typeof step.approval !== 'object' || Array.isArray(step.approval))) {
+      throw new TypeError(`EEP steps[${index}].approval must be an object.`);
     }
     const approvalRequired = step.approval?.required === true;
     const approval = step.approval == null ? { required: false, reason: null } : {
