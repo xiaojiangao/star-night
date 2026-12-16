@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { runDeepSeekProviderPreflight } from '../src/core/experience-round12-provider-preflight.js';
 
-function fakeRouter({ servedModel = 'deepseek-chat', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
+function fakeRouter({ servedModel = 'deepseek-chat', responseText = 'STARNIGHT_ROUND12_PREFLIGHT_OK', provider = 'deepseek', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
   const calls = [];
   return {
     calls,
@@ -18,8 +18,8 @@ function fakeRouter({ servedModel = 'deepseek-chat', usage = { inputTokens: 12, 
           async generate(args) {
             calls.push({ type: 'generate', args });
             return {
-              text: 'STARNIGHT_ROUND12_PREFLIGHT_OK',
-              usage: { provider: 'deepseek', model: servedModel, ...usage },
+              text: responseText,
+              usage: { provider, model: servedModel, ...usage },
             };
           },
         },
@@ -64,5 +64,16 @@ test('DeepSeek preflight rejects missing model identity and token usage', async 
       router: fakeRouter({ usage: { inputTokens: undefined, outputTokens: 5 } }),
     }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_USAGE_MISSING',
+  );
+});
+
+test('DeepSeek preflight rejects a wrong provider identity or probe response', async () => {
+  await assert.rejects(
+    () => runDeepSeekProviderPreflight({ router: fakeRouter({ provider: 'openai' }) }),
+    (error) => error.code === 'PROVIDER_PREFLIGHT_PROVIDER_MISMATCH',
+  );
+  await assert.rejects(
+    () => runDeepSeekProviderPreflight({ router: fakeRouter({ responseText: 'wrong answer' }) }),
+    (error) => error.code === 'PROVIDER_PREFLIGHT_RESPONSE_MISMATCH',
   );
 });
