@@ -208,6 +208,7 @@ test('hybrid EEP makes only its declared bounded model subtask call', async () =
   const result = await runtime.executePlan({
     plan: hybridPlan,
     taskContext: { documentId: 'doc-1' },
+    toolContext: { projectId: 'project-a' },
   });
   assert.equal(result.status, 'succeeded');
   assert.equal(result.modelCalls, 1);
@@ -230,7 +231,8 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
       ...step,
       modelPolicy: 'bounded',
       modelSubtask: 'Resolve path',
-      maxModelTokens: 32,
+      maxInputTokens: 512,
+      maxOutputTokens: 32,
     } : step),
   };
   const result = await runtime.executePlan({ plan: hybridPlan, taskContext: {}, toolContext: { projectId: 'project-a' } });
