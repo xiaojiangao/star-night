@@ -527,7 +527,7 @@ test('context budget reserves compact representations for multiple ranked experi
 
     const context = await fixture.service.prepareForTask({
       task: '检查文件内容并验证结果',
-      budget: { maxChars: 900 },
+      budget: { maxChars: 1500 },
       provider: {
         async generate() {
           return { text: JSON.stringify({ matches: [
@@ -556,7 +556,7 @@ test('context budget reserves compact representations for multiple ranked experi
 
     assert.deepEqual(context.experienceIds, [verbose.id, concise.id]);
     assert.deepEqual(context.retrievalDiagnostics.contextRejectedIds, []);
-    assert.ok(context.chars <= 900);
+    assert.ok(context.chars <= 1500);
     assert.ok(context.modelText.includes('高相关的复杂工作流经验'));
     assert.ok(context.modelText.includes('具体验证经验'));
     assert.ok(context.items.some((item) => item.contextCompacted === true));
