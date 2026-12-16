@@ -12,6 +12,7 @@ on:
       - feat/experience-quality-hybrid-retrieval
       - fix/round2-real-deepseek-followups
       - feat/experience-driven-runtime-v1
+      - fix/work-plan-runtime-safety-gates
   pull_request:
     branches:
       - main
