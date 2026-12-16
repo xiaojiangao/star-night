@@ -74,6 +74,7 @@ jobs:
           tests/experience-round12-harness.test.mjs
           tests/experience-round12-gold-fixtures.test.mjs
           tests/experience-round12-provider-preflight.test.mjs
+          tests/provider-preflight-api.test.mjs
           tests/capability-runtime.test.mjs
           tests/agent-runtime-experience-execution.test.mjs
           tests/document-tool-catalog.test.mjs
