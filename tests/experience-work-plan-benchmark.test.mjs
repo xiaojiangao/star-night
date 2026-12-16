@@ -21,11 +21,14 @@ test('benchmark compares matched baseline and Experience Runtime with independen
     fixtureVersion: 'fixture-v1',
     now: () => '2026-12-17T00:00:00.000Z',
     runners: {
-      C0_FULL_AGENT: async () => ({
+      C0_FULL_AGENT: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 8));
+        return {
         answer: 'verified answer', modelCalls: 4, toolCalls: 3,
         usage: { inputTokens: 100, outputTokens: 50 },
         retries: 1, experienceIdsUsed: [], servedModels: ['deepseek-flash'],
-      }),
+        };
+      },
       E1_EXPERIENCE_RUNTIME: async () => ({
         answer: 'verified answer', modelCalls: 0, toolCalls: 2,
         usage: { inputTokens: 0, outputTokens: 0 },
