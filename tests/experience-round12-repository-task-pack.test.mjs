@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import path from 'node:path';
 
 import { matchExperienceFingerprints } from '../src/core/experience-fingerprint.js';
+import { ExperienceService } from '../src/core/experience-service.js';
+import { closeProject, openProject } from '../src/core/db.js';
 import {
   ROUND12_REPOSITORY_EXPERIENCES,
   ROUND12_REPOSITORY_FIXTURE_VERSION,
   ROUND12_REPOSITORY_PROJECT_ID,
   ROUND12_REPOSITORY_TASK_CASES,
+  seedRound12RepositoryExperiences,
 } from './fixtures/experience-round12-repository-task-pack.mjs';
 
 const now = 1_800_000_000_000;
@@ -72,4 +77,32 @@ test('independent repository verifier computes C1 match metrics and rejects miss
   });
   assert.equal(failed.passed, false);
   assert.equal(failed.evidenceRefs.length, 0);
+});
+
+test('real ExperienceService shadow path retrieves exact project-scoped repository gold Experiences without a provider', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-repository-pack-'));
+  const project = openProject(root);
+  try {
+    const seeded = seedRound12RepositoryExperiences({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const service = new ExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+      store: seeded.store,
+    });
+    for (const item of seeded.taskCases) {
+      const match = service.prepareShadowMatch({
+        task: item.task,
+        taskFingerprint: item.taskFingerprint,
+      });
+      assert.deepEqual(match.matchedExperienceIds, item.goldExperienceIds, item.id);
+      assert.equal(match.providerCalls, 0);
+      assert.equal(match.sideEffects, false);
+    }
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 });
