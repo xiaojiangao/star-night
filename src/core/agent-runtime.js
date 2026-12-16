@@ -412,6 +412,7 @@ export class AgentRuntime {
               verification: work,
               outcome: work.outcome,
               experienceExecution: { route, ...execution },
+              experienceIdsUsed: [experienceExecutionPlan.experienceId],
               experienceShadowMatch,
               agentRunId,
               episodeId: episode?.id ?? null,
