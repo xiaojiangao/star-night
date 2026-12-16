@@ -85,17 +85,29 @@ export class WorkPlanController {
     state.evidence = [...evidence];
     state.reason = reason == null ? null : String(reason);
     state.finishedAt = this.now();
-    if (!verified) {
+    if (!verified) this._blockUnreachableDependents();
+    return this.snapshot();
+  }
+
+  _blockUnreachableDependents() {
+    let changed = true;
+    while (changed) {
+      changed = false;
       for (const step of this.plan.steps) {
-        const dependent = this.steps.get(step.id);
-        if (dependent.status === 'pending' && step.dependsOn.includes(stepId)) {
-          dependent.status = 'blocked';
-          dependent.reason = 'dependency_failed';
-          dependent.finishedAt = this.now();
+        const state = this.steps.get(step.id);
+        if (state.status !== 'pending') continue;
+        const failedDependency = step.dependsOn.find((id) => {
+          const dependency = this.steps.get(id);
+          return dependency && ['failed', 'blocked', 'skipped'].includes(dependency.status);
+        });
+        if (failedDependency) {
+          state.status = 'blocked';
+          state.reason = `dependency_unavailable:${failedDependency}`;
+          state.finishedAt = this.now();
+          changed = true;
         }
       }
     }
-    return this.snapshot();
   }
 
   block(stepId, reason) {
@@ -104,6 +116,7 @@ export class WorkPlanController {
     state.status = 'blocked';
     state.reason = String(reason ?? 'blocked');
     state.finishedAt = this.now();
+    this._blockUnreachableDependents();
     return this.snapshot();
   }
 }
