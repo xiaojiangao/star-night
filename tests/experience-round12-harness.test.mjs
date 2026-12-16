@@ -195,3 +195,37 @@ test('rejects any arm that serves a model outside the frozen experiment identity
     (error) => error.code === 'ROUND12_MODEL_IDENTITY_MISMATCH',
   );
 });
+
+
+test('records failed bounded model calls without requiring a served-model identity', async () => {
+  const result = await runRound12Harness({
+    cases,
+    runners: runners({
+      T2: async () => ({
+        status: 'failed',
+        correct: false,
+        modelCalls: 1,
+        modelCallFailures: 1,
+        modelCallErrors: [{
+          stepId: 'read',
+          code: 'ROUND12_BOUNDED_MODEL_INVALID_JSON',
+          message: 'Bounded model returned invalid JSON path selection.',
+        }],
+        servedModels: [],
+        experienceIdsUsed: ['exp-repair'],
+        text: 'Bounded model subtask failed: Bounded model returned invalid JSON path selection.',
+        terminationReason: 'bounded_model_failed',
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      }),
+    }),
+    expectedModel: 'deepseek-flash',
+  });
+  const record = result.records.find((item) => item.arm === 'T2');
+  assert.equal(record.modelCalls, 1);
+  assert.equal(record.modelCallFailures, 1);
+  assert.deepEqual(record.servedModels, []);
+  assert.equal(record.modelCallErrors[0].code, 'ROUND12_BOUNDED_MODEL_INVALID_JSON');
+  assert.equal(record.executionStatus, 'failed');
+  assert.match(record.executionError, /invalid JSON/);
+  assert.equal(record.passed, false);
+});
