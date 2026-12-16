@@ -2,28 +2,31 @@
 
 ## Implemented
 
-- Six arm adapters now bind the harness to the production AgentRuntime, ExperienceService, CapabilityRuntime and ToolRuntime:
+- Six arm adapters bind the harness to the production AgentRuntime, ExperienceService, CapabilityRuntime and ToolRuntime:
   - C0: no-Experience AgentRuntime baseline;
   - C1: local-only shadow matching;
   - T1: exact-match deterministic Experience EEP;
   - T2: exact-match EEP with bounded model subtask where declared;
   - T3: full-model AgentRuntime with compact Experience context;
   - CAPABILITY_ONLY: deterministic Capability plan without Experience.
-- Provider telemetry records model calls, input/output tokens and served model identity. The DeepSeek hybrid resolver rejects model substitution, malformed path selection, out-of-budget inputs and paths not returned by the verified search step.
+- Provider telemetry records model calls, input/output tokens and served model identity. The bounded DeepSeek resolver rejects model substitution, malformed path selection, out-of-budget inputs and paths not returned by the verified search step. The harness now rejects served-model drift across every model-using arm.
 - All arms use the same ToolRuntime instance; C0 is explicitly Experience-free, while T1/T2/T3 share one ExperienceService.
 - The repository task pack contains 15 source-grounded tasks (three per D1-D5), five curated control Experiences, project-scoped seeding, exact gold labels and independent evidence verification.
 - The task pack is read-only. It does not use the verifier's gold file paths as runner input.
 - AgentRuntime's deterministic path uses actual file.search → file.read ToolRuntime calls, verified prior-step output for parameter binding, independent Capability verification, and deterministic result summaries.
+- The task pack now lives in runtime core so the local server can assemble the benchmark without importing test-only code. D5 now evaluates the passed provider gate rather than the obsolete pending-preflight state.
+- `npm run round12:run` is the local entrypoint. It requires the designated branch and a clean worktree, records the exact Git HEAD, invokes a loopback-only server endpoint, and writes the full JSON result under `docs/validation/experience-round12-results/`.
+- The server endpoint performs a fresh exact-model DeepSeek preflight, uses the same selected secure Provider profile with resilience disabled, creates an isolated temporary SQLite database, and runs all six arms against a read-only ToolRuntime. The temporary database is removed afterward.
 
-## Remaining readiness conditions
+## Gate status
 
-1. **Passed:** GitHub Actions Run #520 passed architecture lint and the expanded Experience Foundation suite on exact candidate head 7f4c429e07a7a70136d623c12622bb4f80d3d70b.
-2. Run the in-app DeepSeek preflight once against the configured secure provider profile using `npm run round12:provider-preflight`. It must report the exact requested/served model (`deepseek-flash`), input/output tokens and latency with fallback disabled.
-3. The evaluation assembly now creates a ToolRuntime restricted to READ_ONLY_TOOL_NAMES and rejects any non-read-only tool registry; use the repository fixture project only.
-4. After preflight passes, freeze task-pack version `star-night-repository-v1` and the exact candidate commit 7f4c429e07a7a70136d623c12622bb4f80d3d70b before the first matched six-arm run.
+1. **Passed:** GitHub Actions Run #532 passed architecture lint and the expanded Experience Foundation suite on exact head `e299505399918f7e612ac9c1107feea22233724e`. The runner, fixture relocation and served-model guard are newer changes; the final exact-head CI run remains required.
+2. **Passed locally:** User-reported real DeepSeek preflight returned provider `deepseek`, requested/served model `deepseek-flash`, fallback disabled, exact probe response, 63 input tokens, 35 output tokens and 478.765 ms latency.
+3. **Ready:** The runner repeats the provider preflight before starting, freezes the model identity to `deepseek-flash`, seeds the isolated project-scoped Experience pack and verifies all tools are read-only.
+4. **Freeze:** The runner captures the exact current Git HEAD and fixture version `star-night-repository-v1` in the result manifest. Default run size is 15 tasks × 6 arms × 3 repeats = 270 trials.
 
 ## Explicit scope boundary
 
-This first Round 12 run is a controlled, read-only repository experiment. Durable EEP write-approval/resume integration remains a separate blocker for write workflows, but is not exercised by this experiment.
+This first Round 12 run is a controlled, read-only repository experiment. It does not validate real user Office workflows. Durable EEP write-approval/resume integration remains a separate gate for future write workflows.
 
-**Decision:** Exact-head CI has passed. The controlled read-only experiment is pending one real DeepSeek preflight from the user's running StarNight instance. The previous `deepseek-chat` request failed correctly because DeepSeek retired that model name; both the OpenAI-compatible and Anthropic-compatible DeepSeek defaults, preflight and all six-arm defaults now use the official `deepseek-flash` model name.
+**Decision:** The local provider gate is passed and a reproducible runner entrypoint now exists. Do not start the matched benchmark until the latest implementation head passes GitHub Actions CI. Keep PR #26 and PR #27 Draft and unmerged until the results have been reviewed.
