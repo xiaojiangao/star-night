@@ -199,7 +199,7 @@ test('M4：Provider 工厂与三 Provider 路由', async () => {
   assert.equal(client.name, 'anthropic');
 });
 
-test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-chat', async () => {
+test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-flash', async () => {
   let captured = null;
   const provider = createProvider({
     provider: 'deepseek',
@@ -207,7 +207,7 @@ test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-chat', async ()
     fetchImpl: async (url, init) => {
       captured = { url, init };
       return jsonResponse({
-        model: 'deepseek-chat',
+        model: 'deepseek-flash',
         choices: [{ message: { content: 'DeepSeek 回答。' } }],
         usage: { prompt_tokens: 4, completion_tokens: 2 },
       });
@@ -222,12 +222,12 @@ test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-chat', async ()
   assert.equal(result.usage.provider, 'deepseek');
   assert.equal(captured.url, 'https://api.deepseek.com/chat/completions');
   assert.equal(captured.init.headers.authorization, 'Bearer ds-key');
-  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-chat');
+  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-flash');
 
   const router = new ModelRouter({ deepseekApiKey: 'ds-key', localOnly: false });
   const route = router.route({ provider: 'deepseek', confirmed: true });
   assert.equal(route.provider, 'deepseek');
-  assert.equal(route.model, 'deepseek-chat');
+  assert.equal(route.model, 'deepseek-flash');
   assert.equal(route.locality, 'cloud');
   assert.throws(
     () => router.route({ provider: 'deepseek', sensitivity: 'L2' }),
@@ -247,18 +247,18 @@ test('M4：DeepSeek Anthropic 兼容端点使用 Bearer，模型自动归一', a
     fetchImpl: async (url, init) => {
       captured = { url, init };
       return jsonResponse({
-        model: 'deepseek-chat',
+        model: 'deepseek-flash',
         stop_reason: 'end_turn',
         content: [{ type: 'text', text: 'ok' }],
       });
     },
   });
-  assert.equal(transport.model, 'deepseek-chat');
+  assert.equal(transport.model, 'deepseek-flash');
   await transport.generate({ prompt });
   assert.equal(captured.url, 'https://api.deepseek.com/anthropic/v1/messages');
   assert.equal(captured.init.headers.authorization, 'Bearer deepseek-token');
   assert.equal(captured.init.headers['x-api-key'], undefined);
-  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-chat');
+  assert.equal(JSON.parse(captured.init.body).model, 'deepseek-flash');
 
   const router = new ModelRouter({
     anthropicBaseUrl: 'https://api.deepseek.com/anthropic',
@@ -270,7 +270,7 @@ test('M4：DeepSeek Anthropic 兼容端点使用 Bearer，模型自动归一', a
     model: 'claude-opus-5-5',
     confirmed: true,
   });
-  assert.equal(route.model, 'deepseek-chat');
+  assert.equal(route.model, 'deepseek-flash');
   const info = router.listProviders().find((item) => item.name === 'anthropic');
   assert.equal(info.configured, true);
   assert.match(info.label, /DeepSeek/);
