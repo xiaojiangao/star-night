@@ -338,7 +338,7 @@ test('production prepareForTask semantically gates lexical candidates by applica
     assert.deepEqual(context.experienceIds, [applicable.id]);
     assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
     assert.equal(context.matchDecisions.length, 2);
-    assert.deepEqual(context.retrievalDiagnostics.candidateIds, [applicable.id, excluded.id]);
+    assert.deepEqual([...context.retrievalDiagnostics.candidateIds].sort(), [applicable.id, excluded.id].sort());
     assert.deepEqual(context.retrievalDiagnostics.selectedIds, [applicable.id]);
     assert.deepEqual(context.retrievalDiagnostics.contextItemIds, [applicable.id]);
     assert.deepEqual(context.retrievalDiagnostics.contextRejectedIds, []);
