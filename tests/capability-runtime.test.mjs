@@ -64,7 +64,10 @@ function setup(overrides = {}) {
 }
 
 test('executes an authorized EEP through Capability bindings and ToolRuntime only', async () => {
-  const { runtime, calls } = setup();
+  let modelResolverCalls = 0;
+  const { runtime, calls } = setup({
+    modelResolver: async () => { modelResolverCalls += 1; return { data: {}, usage: { inputTokens: 1, outputTokens: 1 } }; },
+  });
   const result = await runtime.executePlan({
     plan,
     taskContext: { sourcePath: 'reports/a.xlsx', documentId: 'doc-1' },
@@ -72,6 +75,7 @@ test('executes an authorized EEP through Capability bindings and ToolRuntime onl
   });
   assert.equal(result.status, 'succeeded');
   assert.equal(result.modelCalls, 0);
+  assert.equal(modelResolverCalls, 0);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].args, { path: 'reports/a.xlsx' });
   assert.deepEqual(calls[1].args, { documentId: 'doc-1' });
