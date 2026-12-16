@@ -501,6 +501,70 @@ test('a verified direct match is compacted into the default context budget inste
   }
 });
 
+test('context budget reserves compact representations for multiple ranked experiences before expansion', async () => {
+  const fixture = makeFixture();
+  try {
+    const verbose = createCandidate(fixture.store, {
+      title: '高相关的复杂工作流经验',
+      summary: '长背景说明。'.repeat(100),
+      strategy: {
+        objective: '先分析，再执行，最后验证。'.repeat(30),
+        steps: [{ action: '执行复杂检查并保留证据。'.repeat(30), tool: 'file.read' }],
+        verification: ['独立核对结果。'.repeat(30)],
+      },
+    });
+    fixture.store.setStatus(verbose.id, 'verified', { reason: 'evidence complete' });
+    const concise = createCandidate(fixture.store, {
+      title: '具体验证经验',
+      summary: '核对目标文件中的实际变更。',
+      strategy: {
+        objective: '读取目标文件并核对目标内容。',
+        steps: [{ action: '读取并验证目标内容。', tool: 'file.read' }],
+        verification: ['确认目标内容存在。'],
+      },
+    });
+    fixture.store.setStatus(concise.id, 'verified', { reason: 'evidence complete' });
+
+    const context = await fixture.service.prepareForTask({
+      task: '检查文件内容并验证结果',
+      budget: { maxChars: 900 },
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({ matches: [
+            {
+              experienceId: verbose.id,
+              decision: 'direct',
+              relevance: 0.99,
+              applicability: 0.98,
+              risk: 0.02,
+              reason: '目标结构高度一致',
+            },
+            {
+              experienceId: concise.id,
+              decision: 'adaptable',
+              relevance: 0.91,
+              applicability: 0.90,
+              risk: 0.05,
+              reason: '验证机制可迁移',
+              differences: ['对象名称不同'],
+              requiredChecks: ['确认目标文件路径'],
+            },
+          ] }) };
+        },
+      },
+    });
+
+    assert.deepEqual(context.experienceIds, [verbose.id, concise.id]);
+    assert.deepEqual(context.retrievalDiagnostics.contextRejectedIds, []);
+    assert.ok(context.chars <= 900);
+    assert.ok(context.modelText.includes('高相关的复杂工作流经验'));
+    assert.ok(context.modelText.includes('具体验证经验'));
+    assert.ok(context.items.some((item) => item.contextCompacted === true));
+  } finally {
+    fixture.close();
+  }
+});
+
 test('warning semantic matches are exposed as risk metadata but never injected as experience guidance', async () => {
   const fixture = makeFixture();
   try {
