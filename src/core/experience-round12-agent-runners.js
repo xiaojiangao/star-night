@@ -15,7 +15,11 @@ export function createRound12BoundedModelResolver({ provider, model = 'deepseek-
     maxOutputTokens,
     signal,
   }) => {
-    const hits = completedSteps?.search?.toolResult?.data?.content?.hits ?? [];
+    const verifiedSearchStep = Object.values(completedSteps ?? {}).find((step) => (
+      step?.status === 'verified'
+      && (step.toolName === 'file.search' || step.capabilityId === 'round12.repository.search')
+    ));
+    const hits = verifiedSearchStep?.toolResult?.data?.content?.hits ?? [];
     const allowedPaths = [...new Set(hits.map((hit) => hit.path).filter(Boolean))];
     if (!allowedPaths.length) throw new Error('No verified search results are available for bounded path selection.');
     const request = {
@@ -415,7 +419,11 @@ export function createRound12RepositoryReadOnlyCapabilities() {
       id: 'round12.repository.read',
       toolName: 'file.read',
       bindArguments: ({ taskContext, completedSteps, modelData }) => {
-        const hits = completedSteps.search?.toolResult?.data?.content?.hits ?? [];
+        const verifiedSearchStep = Object.values(completedSteps ?? {}).find((step) => (
+          step?.status === 'verified'
+          && (step.toolName === 'file.search' || step.capabilityId === 'round12.repository.search')
+        ));
+        const hits = verifiedSearchStep?.toolResult?.data?.content?.hits ?? [];
         const requestedPath = modelData?.path ?? hits[0]?.path;
         if (!requestedPath || !hits.some((item) => item.path === requestedPath)) {
           throw new Error('Capability refused a file path that was not returned by the verified search step.');
