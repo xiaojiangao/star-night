@@ -344,8 +344,15 @@ export class AgentRuntime {
               waiting_approval: 'partial',
               blocked: 'partial',
             })[execution.status] ?? 'failed';
+            const verifiedSummaries = execution.steps
+              .filter((step) => step.status === 'verified')
+              .map((step) => step.verificationSummary || step.expectedOutcome)
+              .filter((summary) => typeof summary === 'string' && summary.trim());
             const answer = execution.status === 'succeeded'
-              ? `Experience plan completed and independently verified (${execution.steps.length} steps).`
+              ? [
+                `Experience plan completed and independently verified (${execution.steps.length} steps).`,
+                ...verifiedSummaries.map((summary) => `- ${summary}`),
+              ].join('\\n')
               : `Experience plan stopped: ${execution.reason ?? execution.status}.`;
             assertTransition('agent_run', 'running', finalStatus);
             this.db.prepare(`
