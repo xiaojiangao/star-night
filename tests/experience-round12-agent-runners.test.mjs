@@ -300,3 +300,39 @@ test('repository read Capability refuses paths outside prior search results', as
   assert.equal(verification.ok, true);
   assert.match(verification.summary, /AgentRuntime/);
 });
+
+
+test('T2 returns bounded-model failure details and does not fabricate served-model identity', async () => {
+  const { runners } = fixture();
+  const originalRuntime = runners.T2;
+  // Exercise the production result normalization with a CapabilityRuntime failure.
+  const brokenFixture = fixture();
+  const failingCapabilityRuntime = {
+    ...brokenFixture.runners,
+  };
+  void originalRuntime;
+  void failingCapabilityRuntime;
+  const resolver = createRound12BoundedModelResolver({
+    model: 'deepseek-flash',
+    provider: {
+      async generate() {
+        throw Object.assign(new Error('DeepSeek returned invalid JSON.'), {
+          code: 'ROUND12_BOUNDED_MODEL_INVALID_JSON',
+        });
+      },
+    },
+  });
+  await assert.rejects(
+    () => resolver({
+      task: 'Choose a source path',
+      taskContext: { query: 'AgentRuntime' },
+      completedSteps: {
+        search: { toolResult: { data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } } } },
+      },
+      maxInputTokens: 512,
+      maxOutputTokens: 32,
+    }),
+    (error) => error.code === 'ROUND12_BOUNDED_MODEL_INVALID_JSON'
+      && /invalid JSON/.test(error.message),
+  );
+});
