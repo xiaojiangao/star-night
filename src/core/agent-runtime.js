@@ -8,6 +8,7 @@ import { createRoleRegistry } from './roles.js';
 import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { verifyWork } from './work-verification.js';
+import { routeExperienceExecution } from './experience-execution-router.js';
 
 const STATUS_MAP = {
   verified: 'done',
@@ -45,6 +46,7 @@ export class AgentRuntime {
     defaultRole = 'query',
     budget = null,
     toolRuntime = null,
+    capabilityRuntime = null,
     waitService = null,
     processInstanceId = null,
     executionControl = null,
@@ -72,6 +74,7 @@ export class AgentRuntime {
     this.defaultRole = defaultRole;
     this.budgetOverride = budget;
     this.toolRuntime = toolRuntime;
+    this.capabilityRuntime = capabilityRuntime;
     this.waitService = waitService;
     this.processInstanceId = processInstanceId;
     this.executionControl = executionControl;
@@ -107,6 +110,10 @@ export class AgentRuntime {
     useTools = false,
     toolBudget = null,
     experienceFingerprint = null,
+    experienceExecutionPlan = null,
+    experienceMatchDecision = null,
+    experienceMatchScore = 0,
+    experienceTaskContext = null,
   }) {
     const roleSpec = this.roles.get(role);
     if (this.executionControl) {
@@ -188,6 +195,181 @@ export class AgentRuntime {
           role: roleSpec.name,
           toolBudget: toolBudgetValue,
         });
+
+        if (experienceExecutionPlan && this.capabilityRuntime
+          && this.capabilityRuntime.toolRuntime === this.toolRuntime) {
+          const shadowDecision = experienceShadowMatch?.decisions?.find(
+            (item) => item.experienceId === experienceExecutionPlan.experienceId
+              && item.decision === 'shadow_candidate',
+          );
+          const route = routeExperienceExecution({
+            matchDecision: shadowDecision ? experienceMatchDecision : null,
+            matchScore: shadowDecision ? Math.min(Number(experienceMatchScore) || shadowDecision.score, shadowDecision.score) : 0,
+            plan: experienceExecutionPlan,
+            availableCapabilityIds: this.capabilityRuntime.listCapabilityIds(),
+            taskProjectId: this.projectId,
+          });
+          if (route.mode === 'deterministic' || route.mode === 'hybrid') {
+            const experienceItem = {
+              id: experienceExecutionPlan.experienceId,
+              version: experienceExecutionPlan.experienceVersion,
+            };
+            const planExperienceContext = {
+              items: [experienceItem],
+              experienceIds: [experienceItem.id],
+            };
+            this._recordExperienceRetrieved(planExperienceContext, agentRunId);
+            this._recordExperiencePresented(planExperienceContext, [experienceItem.id], agentRunId);
+            const execution = await this.capabilityRuntime.executePlan({
+              plan: experienceExecutionPlan,
+              taskContext: experienceTaskContext,
+              toolContext: this.toolRuntime.createContext({
+                runId: agentRunId,
+                traceId: agentRunId,
+                agentRole: roleSpec.name,
+                signal,
+              }),
+              signal,
+              onToolResult: (toolResult) => {
+                try {
+                  this.observationRecorder?.record({
+                    agentRunId,
+                    toolCallId: toolResult?.callId ?? null,
+                    tool: toolResult?.tool ?? null,
+                    status: toolResult?.status ?? 'unknown',
+                    result: toolResult,
+                  });
+                } catch {
+                  // Observation persistence is best-effort.
+                }
+                try {
+                  this.messageBus?.publish?.('tool.call.finished', {
+                    projectId: this.projectId,
+                    agentRunId,
+                    toolCallId: toolResult?.callId ?? null,
+                    tool: toolResult?.tool ?? null,
+                    status: toolResult?.status ?? 'unknown',
+                    durationMs: toolResult?.execution?.durationMs ?? null,
+                  });
+                } catch {
+                  // Event delivery is best-effort.
+                }
+              },
+            });
+            const toolResults = execution.steps
+              .map((step) => step.toolResult)
+              .filter(Boolean);
+            const used = {
+              steps: execution.steps.length,
+              memories: 0,
+              toolCalls: toolResults.length,
+            };
+            const loopStatus = ({
+              succeeded: 'succeeded',
+              partial: 'partial',
+              failed: 'failed',
+              cancelled: 'cancelled',
+              waiting_approval: 'failed',
+              blocked: 'failed',
+            })[execution.status] ?? 'failed';
+            const work = execution.status === 'waiting_approval'
+              ? {
+                technical: {
+                  status: 'blocked',
+                  checks: [{ name: 'experience_step_approval', ok: false }],
+                  evidenceRefs: [`agent_run:${agentRunId}`],
+                  verifiedAt: Date.now(),
+                  transactions: [],
+                },
+                acceptance: null,
+                outcome: 'blocked',
+                status: 'blocked',
+                checks: [{ name: 'experience_step_approval', ok: false }],
+                evidenceRefs: [`agent_run:${agentRunId}`],
+                verifiedAt: Date.now(),
+              }
+              : verifyWork({
+                db: this.db,
+                projectId: this.projectId,
+                agentRunId,
+                loopStatus,
+                toolResults,
+              });
+            const finalStatus = execution.status === 'waiting_approval'
+              ? 'partial'
+              : ({ verified: 'done', partial: 'partial', blocked: 'partial', failed: 'failed' })[work.status] ?? 'failed';
+            const answer = execution.status === 'succeeded'
+              ? `Experience plan completed and independently verified (${execution.steps.length} steps).`
+              : `Experience plan stopped: ${execution.reason ?? execution.status}.`;
+            assertTransition('agent_run', 'running', finalStatus);
+            this.db.prepare(`
+              UPDATE agent_runs
+              SET status = ?, used = ?, outcome = ?, technical_verification = ?,
+                  verification = ?, trace_id = ?, answer = ?, finished_at = ?
+              WHERE id = ? AND status = 'running'
+            `).run(
+              finalStatus,
+              JSON.stringify(used),
+              work.outcome,
+              JSON.stringify(work.technical),
+              JSON.stringify(work),
+              agentRunId,
+              redactSecrets(answer),
+              Date.now(),
+              agentRunId,
+            );
+            try {
+              this.messageBus?.publish?.('agent.run.finished', {
+                projectId: this.projectId,
+                agentRunId,
+                status: finalStatus,
+                outcome: work.outcome,
+                verificationStatus: work.status,
+              });
+            } catch {
+              // Event delivery is best-effort.
+            }
+            this._recordExperienceOutcomes(planExperienceContext, [experienceItem.id], agentRunId, {
+              outcome: work.outcome,
+              verificationStatus: work.status,
+            });
+            let episode = null;
+            try {
+              episode = this.episodeRecorder?.recordFromRun({
+                agentRunId,
+                agentToolRunId: this.agentToolRunId,
+                workflowParentRunId: this.workflowParentRunId,
+                workflowId: this.workflowId,
+              }) ?? null;
+            } catch {
+              // Episode reconstruction must not fail the completed run.
+            }
+            this._scheduleExperienceLearning({
+              episode,
+              agentRunId,
+              provider,
+              model,
+              task: question,
+              outcome: work.outcome,
+            });
+            return {
+              status: execution.status,
+              text: answer,
+              answer,
+              verification: work,
+              outcome: work.outcome,
+              experienceExecution: { route, ...execution },
+              experienceShadowMatch,
+              agentRunId,
+              episodeId: episode?.id ?? null,
+              agentStatus: finalStatus,
+              role: roleSpec.name,
+              budget: toolBudgetValue,
+              used,
+              sessionCleanup: this._cleanupRunSessions(agentRunId),
+            };
+          }
+        }
         let experienceContext = null;
         if (this.experienceService) {
           try {
