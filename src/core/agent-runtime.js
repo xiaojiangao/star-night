@@ -106,6 +106,7 @@ export class AgentRuntime {
     signal = null,
     useTools = false,
     toolBudget = null,
+    experienceFingerprint = null,
   }) {
     const roleSpec = this.roles.get(role);
     if (this.executionControl) {
@@ -161,7 +162,19 @@ export class AgentRuntime {
       });
     }
 
+    let experienceShadowMatch = null;
     try {
+      if (experienceFingerprint && typeof this.experienceService?.prepareShadowMatch === 'function') {
+        try {
+          experienceShadowMatch = this.experienceService.prepareShadowMatch({
+            task: question,
+            taskFingerprint: experienceFingerprint,
+          });
+        } catch {
+          // Shadow matching is observational only and must never block work.
+          experienceShadowMatch = { mode: 'shadow', skipped: true, reason: 'shadow_match_failed' };
+        }
+      }
       if (useTools) {
         if (!this.toolRuntime) {
           throw new Error('AgentRuntime 启用工具循环时需要注入 toolRuntime。');
@@ -332,6 +345,7 @@ export class AgentRuntime {
             role: roleSpec.name,
             budget: toolBudgetValue,
             used,
+            experienceShadowMatch,
           };
         }
         const statuses = {
@@ -406,6 +420,7 @@ export class AgentRuntime {
           role: roleSpec.name,
           budget: toolBudgetValue,
           used,
+          experienceShadowMatch,
           sessionCleanup: this._cleanupRunSessions(agentRunId),
         };
       }
@@ -496,6 +511,7 @@ export class AgentRuntime {
         role: roleSpec.name,
         budget,
         used,
+        experienceShadowMatch,
         sessionCleanup: this._cleanupRunSessions(agentRunId),
       };
     } catch (err) {
