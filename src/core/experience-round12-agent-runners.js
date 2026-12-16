@@ -22,13 +22,28 @@ export function createRound12BoundedModelResolver({ provider, model = 'deepseek-
     const hits = verifiedSearchStep?.toolResult?.data?.content?.hits ?? [];
     const allowedPaths = [...new Set(hits.map((hit) => hit.path).filter(Boolean))];
     if (!allowedPaths.length) throw new Error('No verified search results are available for bounded path selection.');
+    // Keep the bounded model's choice local and small: exact filename/directory
+    // matches are preferred, and only a tiny shortlist with short previews is
+    // sent. The model still chooses among verified paths; it cannot invent one.
+    const query = String(taskContext?.query ?? '').trim().replaceAll('\\', '/');
+    const queryLeaf = query.split('/').filter(Boolean).at(-1) ?? '';
+    const exactFilenameMatches = /\.[a-z0-9]{1,8}$/i.test(queryLeaf)
+      ? hits.filter((hit) => String(hit.path ?? '').split('/').at(-1)?.toLocaleLowerCase() === queryLeaf.toLocaleLowerCase())
+      : [];
+    const directoryMatches = !exactFilenameMatches.length && query
+      ? hits.filter((hit) => String(hit.path ?? '').toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+      : [];
+    const focusedHits = exactFilenameMatches.length
+      ? exactFilenameMatches
+      : (directoryMatches.length ? directoryMatches : hits);
+    const shortlist = focusedHits.slice(0, 3);
     const request = {
       task,
-      query: taskContext?.query ?? '',
-      evidenceQuery: taskContext?.evidenceQuery ?? '',
-      candidates: hits.map((hit) => ({
+      query,
+      evidenceQuery: String(taskContext?.evidenceQuery ?? '').slice(0, 120),
+      candidates: shortlist.map((hit) => ({
         path: hit.path,
-        preview: String(hit.preview ?? '').slice(0, 500),
+        preview: String(hit.preview ?? '').slice(0, 160),
       })),
     };
     const serialized = JSON.stringify(request);
