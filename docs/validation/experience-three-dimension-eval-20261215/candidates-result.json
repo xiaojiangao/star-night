@@ -1,0 +1,1536 @@
+{
+  "recordedAt": "2026-12-15T09:54:09.472Z",
+  "branch": "fix/root-workflow-settlement-followups",
+  "testedCommit": "422f7027fc01c4633e3fb278a2de4f2b2b7d3898",
+  "testedCommitShort": "422f702",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "422f7027fc01c4633e3fb278a2de4f2b2b7d3898",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-three-20261215\\candidate-project",
+  "evidenceDir": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-three-20261215\\evidence",
+  "candidates": [
+    {
+      "label": "A",
+      "topic": "expense_report_edit",
+      "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+      "jobId": "c22e1f2d-caba-4737-b4fd-63eedee6fc37",
+      "experienceId": "3a385754-ad1f-4320-b099-2134724f385a",
+      "learned": {
+        "experienceId": "3a385754-ad1f-4320-b099-2134724f385a",
+        "status": "candidate",
+        "settlementId": "fa4b3cc7-9f07-4112-8e0f-cb4a3ff7c7c8",
+        "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+        "sourceEpisodeIds": [
+          "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+          "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2",
+          "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+        ],
+        "claims": [
+          {
+            "claimType": "strategy",
+            "statement": "apply 阶段先调用 file.search 搜索“单笔上限”定位口径文件，成功后再读取相关文件，符合任务要求的检索顺序。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:6c83cae2-b4b1-43bb-858d-27d9a99d10f7",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:8b891fbd-bb10-4987-843a-a1cc14d4d400",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              }
+            ]
+          },
+          {
+            "claimType": "fact",
+            "statement": "apply 阶段通过多次 file.read 读取源数据与目标文档，并用 document.open 打开目标文档，为后续提案准备原文依据。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:89265cee-2b44-4b56-ac9f-2343f00d13f6",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:eb5c46a4-9ce5-4ac8-b30e-4cd5672f332b",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:19c69134-265c-47c1-a777-71fa5b4e1f00",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:d555a523-6ddc-4aec-bf02-571b4842e25a",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:c25831c4-30f7-4524-806a-88d885ea2d64",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              }
+            ]
+          },
+          {
+            "claimType": "strategy",
+            "statement": "apply 阶段仅通过 document.propose_edit 创建编辑提案，并在宿主审批（review_acceptance）通过后才调用 document.apply_edit 应用，未在 apply 阶段调用 document.save。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:5c50659c-70cb-43ee-b1d3-61e325d40232",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:2008e3bb-f738-41bc-9cd6-eced30a80acf",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "review_acceptance",
+                "sourceRef": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:c72e1028-7867-4724-9c75-8c1b02a4d278",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              }
+            ]
+          },
+          {
+            "claimType": "fact",
+            "statement": "document.apply_edit 执行成功后生成编辑事务 e0bf4235-bfc9-488a-9e54-93635675ef62，状态为 applied。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "edit_transaction",
+                "sourceRef": "transaction:e0bf4235-bfc9-488a-9e54-93635675ef62",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:35df53d9-269e-403a-8236-848dacf397af",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              }
+            ]
+          },
+          {
+            "claimType": "verification",
+            "statement": "verify 阶段调用 document.verify_edit 校验编辑事务，返回 verified 状态记录 efcd4dc5-bd32-4f97-b1dc-b25481d46481。",
+            "scope": {
+              "value": "verify",
+              "stage": "verify"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:fcebb69f-9977-4aba-9439-3d364b56c540",
+                "episodeId": "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:9ad40532-1921-4d9d-85d9-b179c2da200c",
+                "episodeId": "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2"
+              }
+            ]
+          },
+          {
+            "claimType": "strategy",
+            "statement": "save 阶段在审批接受与验证之后调用 document.save，事务状态由 applied 变为 saved，属于该阶段的正常保存操作而非对 apply 约束的违反。",
+            "scope": {
+              "value": "save",
+              "stage": "save"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "review_acceptance",
+                "sourceRef": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "edit_verification",
+                "sourceRef": "edit_verification:efcd4dc5-bd32-4f97-b1dc-b25481d46481",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:3d541510-c45f-4a53-be8b-f514f2d66ea0",
+                "episodeId": "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:94480d81-8943-45e1-87da-de282a4b5742",
+                "episodeId": "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+              }
+            ]
+          },
+          {
+            "claimType": "verification",
+            "statement": "跨阶段顺序为：apply 阶段提交提案并获审批后应用生成 applied 事务，verify 阶段完成验证，save 阶段再保存使事务变为 saved；各阶段证据分别支持各自职责且顺序衔接。",
+            "scope": {
+              "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+              "stage": "workflow"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "review_acceptance",
+                "sourceRef": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "edit_transaction",
+                "sourceRef": "transaction:e0bf4235-bfc9-488a-9e54-93635675ef62",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "edit_verification",
+                "sourceRef": "edit_verification:efcd4dc5-bd32-4f97-b1dc-b25481d46481",
+                "episodeId": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:3d541510-c45f-4a53-be8b-f514f2d66ea0",
+                "episodeId": "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+              }
+            ]
+          }
+        ],
+        "rejectedClaims": []
+      },
+      "experience": {
+        "id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "origin_episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "status": "candidate",
+        "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+        "summary": "在 apply 阶段按任务要求先用 file.search 定位口径文件，读取源数据与目标文档，document.open 打开文档，document.propose_edit 创建修订提案，并在宿主审批通过后由 document.apply_edit 应用，生成了 applied 的编辑事务。verify 阶段调用 document.verify_edit 得到 verified 记录。save 阶段在审批与验证之后调用 document.save，事务状态变为 saved。整个工作流在规定的受控工具范围内完成，未在 apply 阶段调用 document.save。",
+        "current_version": 1,
+        "created_at": 1797328440442
+      },
+      "content": {
+        "type": "atom",
+        "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+        "summary": "在 apply 阶段按任务要求先用 file.search 定位口径文件，读取源数据与目标文档，document.open 打开文档，document.propose_edit 创建修订提案，并在宿主审批通过后由 document.apply_edit 应用，生成了 applied 的编辑事务。verify 阶段调用 document.verify_edit 得到 verified 记录。save 阶段在审批与验证之后调用 document.save，事务状态变为 saved。整个工作流在规定的受控工具范围内完成，未在 apply 阶段调用 document.save。",
+        "problem": null,
+        "causal": null,
+        "strategy": {
+          "name": "先搜口径再读取，提案审批后应用，再验证保存",
+          "steps": [
+            "apply：file.search 搜索“单笔上限”定位口径文件",
+            "apply：file.read 读取源数据、口径文件与目标月报，document.open 打开文档",
+            "apply：document.propose_edit 仅传 schema 必需字段创建提案，等待宿主审批",
+            "apply：审批通过后 document.apply_edit 应用，产生 applied 事务",
+            "verify：document.verify_edit 校验编辑结果",
+            "save：验证后由 document.save 保存，事务状态变为 saved"
+          ]
+        },
+        "applicability": [
+          "需要修订文档且必须经过宿主审批的受控编辑工作流",
+          "文档修订需依据外部源数据与口径文件重新核算的场景"
+        ],
+        "exclusions": [
+          "该配方不适用于允许直接改写、无需提案审批的文档编辑场景"
+        ],
+        "scope": "project",
+        "sourceEpisodeIds": [
+          "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+          "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2",
+          "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+        ]
+      },
+      "claims": [
+        {
+          "id": "7579a29f-ecf8-47b0-821d-6ef13ea0e30d",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "strategy",
+          "content_json": {
+            "statement": "apply 阶段先调用 file.search 搜索“单笔上限”定位口径文件，成功后再读取相关文件，符合任务要求的检索顺序。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "apply 阶段通过多次 file.read 读取源数据与目标文档，并用 document.open 打开目标文档，为后续提案准备原文依据。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "strategy",
+          "content_json": {
+            "statement": "apply 阶段仅通过 document.propose_edit 创建编辑提案，并在宿主审批（review_acceptance）通过后才调用 document.apply_edit 应用，未在 apply 阶段调用 document.save。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "b07bfb6b-805b-4fbb-87fa-49a20b397128",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "document.apply_edit 执行成功后生成编辑事务 e0bf4235-bfc9-488a-9e54-93635675ef62，状态为 applied。",
+            "scope": {
+              "value": "apply",
+              "stage": "apply"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "80f7e447-5eb6-4abc-aa04-dd801adb7382",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "verification",
+          "content_json": {
+            "statement": "verify 阶段调用 document.verify_edit 校验编辑事务，返回 verified 状态记录 efcd4dc5-bd32-4f97-b1dc-b25481d46481。",
+            "scope": {
+              "value": "verify",
+              "stage": "verify"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "strategy",
+          "content_json": {
+            "statement": "save 阶段在审批接受与验证之后调用 document.save，事务状态由 applied 变为 saved，属于该阶段的正常保存操作而非对 apply 约束的违反。",
+            "scope": {
+              "value": "save",
+              "stage": "save"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        },
+        {
+          "id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+          "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+          "claim_type": "verification",
+          "content_json": {
+            "statement": "跨阶段顺序为：apply 阶段提交提案并获审批后应用生成 applied 事务，verify 阶段完成验证，save 阶段再保存使事务变为 saved；各阶段证据分别支持各自职责且顺序衔接。",
+            "scope": {
+              "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+              "stage": "workflow"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328440442
+        }
+      ],
+      "evidenceCount": 23,
+      "usability": {
+        "hasTitle": true,
+        "hasSummary": true,
+        "problemPresent": false,
+        "causalPresent": false,
+        "strategyPresent": true,
+        "strategyStepCount": 6,
+        "strategyToolMentions": [
+          "file.search",
+          "file.read",
+          "document.open",
+          "document.propose_edit",
+          "document.apply_edit",
+          "document.verify_edit",
+          "document.save"
+        ],
+        "strategyMentionsMultipleTools": true,
+        "domainSpecificTerms": [
+          "单笔上限"
+        ],
+        "applicabilityPresent": true,
+        "exclusionsPresent": true,
+        "claimCount": 7,
+        "rejectedClaimCount": 0,
+        "allClaimsHaveStage": true,
+        "allClaimsHaveEvidence": true,
+        "stepTextLength": 261
+      }
+    },
+    {
+      "label": "B",
+      "topic": "release_checklist_readonly",
+      "workflowId": "c603c44e-15e2-49c6-8e66-5664dc531deb",
+      "jobId": "f44f3fa3-b8af-4ad0-8d93-8feb08e8d4f2",
+      "experienceId": "de7be172-7ed1-445d-b8e3-17479503468b",
+      "learned": {
+        "experienceId": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "status": "candidate",
+        "settlementId": "87cc9f90-0cd9-41d1-aa5f-1942e2d9a7b5",
+        "workflowId": "c603c44e-15e2-49c6-8e66-5664dc531deb",
+        "sourceEpisodeIds": [
+          "5f468345-794a-438f-b4f8-4d0267886983"
+        ],
+        "claims": [
+          {
+            "claimType": "strategy",
+            "statement": "在只读总结任务中，使用 file.read 读取目标文档符合任务对只读工具的约束。",
+            "scope": {
+              "value": "仅使用只读工具完成文档读取",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "agent_run",
+                "sourceRef": "agent_run:3db40e86-6800-4da1-a64d-5936bf629c18",
+                "episodeId": "5f468345-794a-438f-b4f8-4d0267886983"
+              },
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:f1e28703-7ed8-4c44-a820-ab06c2370ed5",
+                "episodeId": "5f468345-794a-438f-b4f8-4d0267886983"
+              }
+            ]
+          },
+          {
+            "claimType": "fact",
+            "statement": "file.read 调用成功执行并得到未截断的观察结果。",
+            "scope": {
+              "value": "读取 docs/release-checklist.md 的本次调用",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:f1e28703-7ed8-4c44-a820-ab06c2370ed5",
+                "episodeId": "5f468345-794a-438f-b4f8-4d0267886983"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:8dabbcad-8e11-441c-8d85-7e8707e4bdfc",
+                "episodeId": "5f468345-794a-438f-b4f8-4d0267886983"
+              }
+            ]
+          }
+        ],
+        "rejectedClaims": []
+      },
+      "experience": {
+        "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "origin_episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "status": "candidate",
+        "title": "按只读流程读取发布检查清单并总结",
+        "summary": "在单一任务阶段先使用 file.read 读取 docs/release-checklist.md 并成功观察到返回结果；该只读调用与任务“不要修改任何文件，只使用只读工具”的约束一致。",
+        "current_version": 1,
+        "created_at": 1797328444640
+      },
+      "content": {
+        "type": "atom",
+        "title": "按只读流程读取发布检查清单并总结",
+        "summary": "在单一任务阶段先使用 file.read 读取 docs/release-checklist.md 并成功观察到返回结果；该只读调用与任务“不要修改任何文件，只使用只读工具”的约束一致。",
+        "problem": null,
+        "causal": null,
+        "strategy": {
+          "name": "只读读取并总结单个文档",
+          "description": "面对只读总结类任务，先调用 file.read 获取目标文档，再在不修改文件的前提下按文档内容进行总结。",
+          "stage": "task"
+        },
+        "applicability": [
+          "需要读取指定文档并按顺序总结内容的只读任务",
+          "任务明确禁止写入或修改文件时"
+        ],
+        "exclusions": [
+          "需要写入、保存或修改文件的场景",
+          "目标文档未能通过只读工具访问时"
+        ],
+        "scope": "project",
+        "sourceEpisodeIds": [
+          "5f468345-794a-438f-b4f8-4d0267886983"
+        ]
+      },
+      "claims": [
+        {
+          "id": "366c3017-3f89-4451-8752-6a74c913f091",
+          "experience_version_id": "0cd269bc-64a7-4977-8715-445349482e40",
+          "claim_type": "strategy",
+          "content_json": {
+            "statement": "在只读总结任务中，使用 file.read 读取目标文档符合任务对只读工具的约束。",
+            "scope": {
+              "value": "仅使用只读工具完成文档读取",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328444640
+        },
+        {
+          "id": "a78f9591-76b9-46c2-b565-a3ec45ee7934",
+          "experience_version_id": "0cd269bc-64a7-4977-8715-445349482e40",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "file.read 调用成功执行并得到未截断的观察结果。",
+            "scope": {
+              "value": "读取 docs/release-checklist.md 的本次调用",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328444640
+        }
+      ],
+      "evidenceCount": 4,
+      "usability": {
+        "hasTitle": true,
+        "hasSummary": true,
+        "problemPresent": false,
+        "causalPresent": false,
+        "strategyPresent": true,
+        "strategyStepCount": 0,
+        "strategyToolMentions": [
+          "file.read"
+        ],
+        "strategyMentionsMultipleTools": false,
+        "domainSpecificTerms": [],
+        "applicabilityPresent": true,
+        "exclusionsPresent": true,
+        "claimCount": 2,
+        "rejectedClaimCount": 0,
+        "allClaimsHaveStage": true,
+        "allClaimsHaveEvidence": true,
+        "stepTextLength": 0
+      }
+    },
+    {
+      "label": "C",
+      "topic": "incident_postmortem_readonly",
+      "workflowId": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+      "jobId": "4d62566f-ec28-4f73-95cb-5b14ab18d45f",
+      "experienceId": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+      "learned": {
+        "experienceId": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "status": "candidate",
+        "settlementId": "644077c5-6dd2-4ecc-826b-824871386122",
+        "workflowId": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+        "sourceEpisodeIds": [
+          "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+        ],
+        "claims": [
+          {
+            "claimType": "fact",
+            "statement": "任务要求读取 docs/incident-postmortem.md，并总结故障现象、根因、处置和后续行动项，同时要求不修改任何文件且只使用只读工具。",
+            "scope": {
+              "task": "只读文档摘要",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "agent_run",
+                "sourceRef": "agent_run:b3833f6c-adf0-491b-bc6c-12261079867b",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              }
+            ]
+          },
+          {
+            "claimType": "fact",
+            "statement": "执行过程调用 file.read，且该调用成功完成，返回观察结果未被截断。",
+            "scope": {
+              "tool": "file.read",
+              "path": "docs/incident-postmortem.md",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:d2661bd5-db54-4d9a-a7fa-828b83923ac5",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              }
+            ]
+          },
+          {
+            "claimType": "strategy",
+            "statement": "在只读摘要任务中，使用 file.read 获取目标文档内容，并依据读取到的观察结果提取故障现象、根因、处置和后续行动项。",
+            "scope": {
+              "task": "只读文档摘要",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              },
+              {
+                "sourceType": "observation",
+                "sourceRef": "observation:d2661bd5-db54-4d9a-a7fa-828b83923ac5",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              }
+            ]
+          },
+          {
+            "claimType": "fact",
+            "statement": "本回合仅出现一次成功的 file.read 工具调用；未观察到任何文件修改操作。",
+            "scope": {
+              "scope": "episode 事件记录",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "tool_call",
+                "sourceRef": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              },
+              {
+                "sourceType": "agent_tool_run",
+                "sourceRef": "agent_tool_run:749881fe-8083-4ecb-9347-57a419bc4ead",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              }
+            ]
+          },
+          {
+            "claimType": "verification",
+            "statement": "工作验证记录存在，且与本次 agent 运行关联，表明该只读读取任务经过验证。",
+            "scope": {
+              "episode": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+              "stage": "task"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              {
+                "sourceType": "work_verification",
+                "sourceRef": "work_verification:b3833f6c-adf0-491b-bc6c-12261079867b",
+                "episodeId": "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+              }
+            ]
+          }
+        ],
+        "rejectedClaims": []
+      },
+      "experience": {
+        "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "origin_episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "status": "candidate",
+        "title": "只读读取故障复盘文档并完成摘要",
+        "summary": "任务要求仅使用只读工具读取 docs/incident-postmortem.md 并总结故障现象、根因、处置与行动项；执行中通过一次成功的 file.read 获取文档内容，未观察到文件修改操作。",
+        "current_version": 1,
+        "created_at": 1797328448766
+      },
+      "content": {
+        "type": "atom",
+        "title": "只读读取故障复盘文档并完成摘要",
+        "summary": "任务要求仅使用只读工具读取 docs/incident-postmortem.md 并总结故障现象、根因、处置与行动项；执行中通过一次成功的 file.read 获取文档内容，未观察到文件修改操作。",
+        "problem": null,
+        "causal": null,
+        "strategy": {
+          "description": "针对只读摘要任务，先调用 file.read 读取目标文档，再基于观察结果整理故障现象、根因、处置和后续行动项；保持仅使用只读工具且不修改文件。"
+        },
+        "applicability": [
+          "需要从单个 Markdown 文档提取事故复盘四要素的只读任务",
+          "明确禁止修改文件的文档阅读与总结场景"
+        ],
+        "exclusions": [
+          "需要写入、保存或编辑文档的任务",
+          "需要跨多个文件检索或调用非只读工具的场景"
+        ],
+        "scope": "project",
+        "sourceEpisodeIds": [
+          "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+        ]
+      },
+      "claims": [
+        {
+          "id": "359e3139-26ae-42ef-86cd-706640c5781b",
+          "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "任务要求读取 docs/incident-postmortem.md，并总结故障现象、根因、处置和后续行动项，同时要求不修改任何文件且只使用只读工具。",
+            "scope": {
+              "task": "只读文档摘要",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328448766
+        },
+        {
+          "id": "969c43ba-8198-4651-a91d-9d83bcddacaa",
+          "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "执行过程调用 file.read，且该调用成功完成，返回观察结果未被截断。",
+            "scope": {
+              "tool": "file.read",
+              "path": "docs/incident-postmortem.md",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328448766
+        },
+        {
+          "id": "f8f37a79-e855-43d9-9174-9dfa8be5d589",
+          "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+          "claim_type": "strategy",
+          "content_json": {
+            "statement": "在只读摘要任务中，使用 file.read 获取目标文档内容，并依据读取到的观察结果提取故障现象、根因、处置和后续行动项。",
+            "scope": {
+              "task": "只读文档摘要",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328448766
+        },
+        {
+          "id": "d91f68db-245f-4173-9207-def0db66ed3e",
+          "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+          "claim_type": "fact",
+          "content_json": {
+            "statement": "本回合仅出现一次成功的 file.read 工具调用；未观察到任何文件修改操作。",
+            "scope": {
+              "scope": "episode 事件记录",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328448766
+        },
+        {
+          "id": "de49d49c-c994-44c4-b2ae-841d0e78400e",
+          "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+          "claim_type": "verification",
+          "content_json": {
+            "statement": "工作验证记录存在，且与本次 agent 运行关联，表明该只读读取任务经过验证。",
+            "scope": {
+              "episode": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+              "stage": "task"
+            },
+            "status": "proposed",
+            "confidence": 0
+          },
+          "created_at": 1797328448766
+        }
+      ],
+      "evidenceCount": 8,
+      "usability": {
+        "hasTitle": true,
+        "hasSummary": true,
+        "problemPresent": false,
+        "causalPresent": false,
+        "strategyPresent": true,
+        "strategyStepCount": 0,
+        "strategyToolMentions": [
+          "file.read"
+        ],
+        "strategyMentionsMultipleTools": false,
+        "domainSpecificTerms": [
+          "根因"
+        ],
+        "applicabilityPresent": true,
+        "exclusionsPresent": true,
+        "claimCount": 5,
+        "rejectedClaimCount": 0,
+        "allClaimsHaveStage": true,
+        "allClaimsHaveEvidence": true,
+        "stepTextLength": 0
+      }
+    }
+  ],
+  "db": {
+    "experiences": [
+      {
+        "id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "origin_episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "status": "candidate",
+        "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+        "summary": "在 apply 阶段按任务要求先用 file.search 定位口径文件，读取源数据与目标文档，document.open 打开文档，document.propose_edit 创建修订提案，并在宿主审批通过后由 document.apply_edit 应用，生成了 applied 的编辑事务。verify 阶段调用 document.verify_edit 得到 verified 记录。save 阶段在审批与验证之后调用 document.save，事务状态变为 saved。整个工作流在规定的受控工具范围内完成，未在 apply 阶段调用 document.save。",
+        "current_version": 1,
+        "created_at": 1797328440442
+      },
+      {
+        "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "origin_episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "status": "candidate",
+        "title": "按只读流程读取发布检查清单并总结",
+        "summary": "在单一任务阶段先使用 file.read 读取 docs/release-checklist.md 并成功观察到返回结果；该只读调用与任务“不要修改任何文件，只使用只读工具”的约束一致。",
+        "current_version": 1,
+        "created_at": 1797328444640
+      },
+      {
+        "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "origin_episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "status": "candidate",
+        "title": "只读读取故障复盘文档并完成摘要",
+        "summary": "任务要求仅使用只读工具读取 docs/incident-postmortem.md 并总结故障现象、根因、处置与行动项；执行中通过一次成功的 file.read 获取文档内容，未观察到文件修改操作。",
+        "current_version": 1,
+        "created_at": 1797328448766
+      }
+    ],
+    "versions": [
+      {
+        "id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "version": 1,
+        "lifecycle_status": "candidate",
+        "content_json": {
+          "type": "atom",
+          "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+          "summary": "在 apply 阶段按任务要求先用 file.search 定位口径文件，读取源数据与目标文档，document.open 打开文档，document.propose_edit 创建修订提案，并在宿主审批通过后由 document.apply_edit 应用，生成了 applied 的编辑事务。verify 阶段调用 document.verify_edit 得到 verified 记录。save 阶段在审批与验证之后调用 document.save，事务状态变为 saved。整个工作流在规定的受控工具范围内完成，未在 apply 阶段调用 document.save。",
+          "problem": null,
+          "causal": null,
+          "strategy": {
+            "name": "先搜口径再读取，提案审批后应用，再验证保存",
+            "steps": [
+              "apply：file.search 搜索“单笔上限”定位口径文件",
+              "apply：file.read 读取源数据、口径文件与目标月报，document.open 打开文档",
+              "apply：document.propose_edit 仅传 schema 必需字段创建提案，等待宿主审批",
+              "apply：审批通过后 document.apply_edit 应用，产生 applied 事务",
+              "verify：document.verify_edit 校验编辑结果",
+              "save：验证后由 document.save 保存，事务状态变为 saved"
+            ]
+          },
+          "applicability": [
+            "需要修订文档且必须经过宿主审批的受控编辑工作流",
+            "文档修订需依据外部源数据与口径文件重新核算的场景"
+          ],
+          "exclusions": [
+            "该配方不适用于允许直接改写、无需提案审批的文档编辑场景"
+          ],
+          "scope": "project",
+          "sourceEpisodeIds": [
+            "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+            "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2",
+            "2f4458c9-434a-4d98-b137-1b4e8cefc084"
+          ]
+        },
+        "content_hash": "b35b27c0dbcc5c9877738be0b13d1830c20a02dcca1af3b2d7fa35bfd8702586",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "0cd269bc-64a7-4977-8715-445349482e40",
+        "experience_id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "version": 1,
+        "lifecycle_status": "candidate",
+        "content_json": {
+          "type": "atom",
+          "title": "按只读流程读取发布检查清单并总结",
+          "summary": "在单一任务阶段先使用 file.read 读取 docs/release-checklist.md 并成功观察到返回结果；该只读调用与任务“不要修改任何文件，只使用只读工具”的约束一致。",
+          "problem": null,
+          "causal": null,
+          "strategy": {
+            "name": "只读读取并总结单个文档",
+            "description": "面对只读总结类任务，先调用 file.read 获取目标文档，再在不修改文件的前提下按文档内容进行总结。",
+            "stage": "task"
+          },
+          "applicability": [
+            "需要读取指定文档并按顺序总结内容的只读任务",
+            "任务明确禁止写入或修改文件时"
+          ],
+          "exclusions": [
+            "需要写入、保存或修改文件的场景",
+            "目标文档未能通过只读工具访问时"
+          ],
+          "scope": "project",
+          "sourceEpisodeIds": [
+            "5f468345-794a-438f-b4f8-4d0267886983"
+          ]
+        },
+        "content_hash": "e5373e98ebed7eeccfc30b8cbd153d0f4a7cf5067cd5d408a513d428b785ff64",
+        "created_at": 1797328444640
+      },
+      {
+        "id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "version": 1,
+        "lifecycle_status": "candidate",
+        "content_json": {
+          "type": "atom",
+          "title": "只读读取故障复盘文档并完成摘要",
+          "summary": "任务要求仅使用只读工具读取 docs/incident-postmortem.md 并总结故障现象、根因、处置与行动项；执行中通过一次成功的 file.read 获取文档内容，未观察到文件修改操作。",
+          "problem": null,
+          "causal": null,
+          "strategy": {
+            "description": "针对只读摘要任务，先调用 file.read 读取目标文档，再基于观察结果整理故障现象、根因、处置和后续行动项；保持仅使用只读工具且不修改文件。"
+          },
+          "applicability": [
+            "需要从单个 Markdown 文档提取事故复盘四要素的只读任务",
+            "明确禁止修改文件的文档阅读与总结场景"
+          ],
+          "exclusions": [
+            "需要写入、保存或编辑文档的任务",
+            "需要跨多个文件检索或调用非只读工具的场景"
+          ],
+          "scope": "project",
+          "sourceEpisodeIds": [
+            "fa83c7f6-c2de-4fac-a0ec-5db64195de40"
+          ]
+        },
+        "content_hash": "076c1ac594afff8e955f8d41d6ea3d54e64fa57720a1af8a54696ef24cc9bab2",
+        "created_at": 1797328448766
+      }
+    ],
+    "claims": [
+      {
+        "id": "7579a29f-ecf8-47b0-821d-6ef13ea0e30d",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "apply 阶段先调用 file.search 搜索“单笔上限”定位口径文件，成功后再读取相关文件，符合任务要求的检索顺序。",
+          "scope": {
+            "value": "apply",
+            "stage": "apply"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "apply 阶段通过多次 file.read 读取源数据与目标文档，并用 document.open 打开目标文档，为后续提案准备原文依据。",
+          "scope": {
+            "value": "apply",
+            "stage": "apply"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "apply 阶段仅通过 document.propose_edit 创建编辑提案，并在宿主审批（review_acceptance）通过后才调用 document.apply_edit 应用，未在 apply 阶段调用 document.save。",
+          "scope": {
+            "value": "apply",
+            "stage": "apply"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "b07bfb6b-805b-4fbb-87fa-49a20b397128",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "document.apply_edit 执行成功后生成编辑事务 e0bf4235-bfc9-488a-9e54-93635675ef62，状态为 applied。",
+          "scope": {
+            "value": "apply",
+            "stage": "apply"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "80f7e447-5eb6-4abc-aa04-dd801adb7382",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "verification",
+        "content_json": {
+          "statement": "verify 阶段调用 document.verify_edit 校验编辑事务，返回 verified 状态记录 efcd4dc5-bd32-4f97-b1dc-b25481d46481。",
+          "scope": {
+            "value": "verify",
+            "stage": "verify"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "save 阶段在审批接受与验证之后调用 document.save，事务状态由 applied 变为 saved，属于该阶段的正常保存操作而非对 apply 约束的违反。",
+          "scope": {
+            "value": "save",
+            "stage": "save"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+        "experience_version_id": "4fa3228a-42b1-4060-a2b5-a2341816af84",
+        "claim_type": "verification",
+        "content_json": {
+          "statement": "跨阶段顺序为：apply 阶段提交提案并获审批后应用生成 applied 事务，verify 阶段完成验证，save 阶段再保存使事务变为 saved；各阶段证据分别支持各自职责且顺序衔接。",
+          "scope": {
+            "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+            "stage": "workflow"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328440442
+      },
+      {
+        "id": "366c3017-3f89-4451-8752-6a74c913f091",
+        "experience_version_id": "0cd269bc-64a7-4977-8715-445349482e40",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "在只读总结任务中，使用 file.read 读取目标文档符合任务对只读工具的约束。",
+          "scope": {
+            "value": "仅使用只读工具完成文档读取",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328444640
+      },
+      {
+        "id": "a78f9591-76b9-46c2-b565-a3ec45ee7934",
+        "experience_version_id": "0cd269bc-64a7-4977-8715-445349482e40",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "file.read 调用成功执行并得到未截断的观察结果。",
+          "scope": {
+            "value": "读取 docs/release-checklist.md 的本次调用",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328444640
+      },
+      {
+        "id": "359e3139-26ae-42ef-86cd-706640c5781b",
+        "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "任务要求读取 docs/incident-postmortem.md，并总结故障现象、根因、处置和后续行动项，同时要求不修改任何文件且只使用只读工具。",
+          "scope": {
+            "task": "只读文档摘要",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328448766
+      },
+      {
+        "id": "969c43ba-8198-4651-a91d-9d83bcddacaa",
+        "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "执行过程调用 file.read，且该调用成功完成，返回观察结果未被截断。",
+          "scope": {
+            "tool": "file.read",
+            "path": "docs/incident-postmortem.md",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328448766
+      },
+      {
+        "id": "f8f37a79-e855-43d9-9174-9dfa8be5d589",
+        "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "在只读摘要任务中，使用 file.read 获取目标文档内容，并依据读取到的观察结果提取故障现象、根因、处置和后续行动项。",
+          "scope": {
+            "task": "只读文档摘要",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328448766
+      },
+      {
+        "id": "d91f68db-245f-4173-9207-def0db66ed3e",
+        "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "本回合仅出现一次成功的 file.read 工具调用；未观察到任何文件修改操作。",
+          "scope": {
+            "scope": "episode 事件记录",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328448766
+      },
+      {
+        "id": "de49d49c-c994-44c4-b2ae-841d0e78400e",
+        "experience_version_id": "75224f64-30b6-4f64-84bc-863cf9f7e5bb",
+        "claim_type": "verification",
+        "content_json": {
+          "statement": "工作验证记录存在，且与本次 agent 运行关联，表明该只读读取任务经过验证。",
+          "scope": {
+            "episode": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+            "stage": "task"
+          },
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797328448766
+      }
+    ],
+    "evidence": [
+      {
+        "id": "4b1daee2-0665-4bec-add4-6dea256d80ac",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7579a29f-ecf8-47b0-821d-6ef13ea0e30d",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:6c83cae2-b4b1-43bb-858d-27d9a99d10f7",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "4922e772-8b3e-42f6-b04e-578e406f5533",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7579a29f-ecf8-47b0-821d-6ef13ea0e30d",
+        "source_type": "observation",
+        "source_ref": "observation:8b891fbd-bb10-4987-843a-a1cc14d4d400",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "4075a442-2e96-4c12-8587-32f7dba097fb",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:89265cee-2b44-4b56-ac9f-2343f00d13f6",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "25eec20b-dcd2-4990-8b5a-a38626634043",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:eb5c46a4-9ce5-4ac8-b30e-4cd5672f332b",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "c9cae39e-2427-4aea-a9ea-8312adeda827",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:19c69134-265c-47c1-a777-71fa5b4e1f00",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "e458ffc6-5d04-4b40-8ecb-e5e4e5beeb1c",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:d555a523-6ddc-4aec-bf02-571b4842e25a",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "ec69ab07-5c9f-49c5-a7ea-5b14bb94aafd",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "7e5a01cb-0edd-4b09-a9d8-71fcad865559",
+        "source_type": "observation",
+        "source_ref": "observation:c25831c4-30f7-4524-806a-88d885ea2d64",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "c5e254b8-0e54-4da7-ac6a-d4e447ba6755",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:5c50659c-70cb-43ee-b1d3-61e325d40232",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "e93f5b63-c601-4fe1-9814-ea9769edd69c",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+        "source_type": "observation",
+        "source_ref": "observation:2008e3bb-f738-41bc-9cd6-eced30a80acf",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "761d0ad3-71b6-4d7c-95c6-66605a84d719",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+        "source_type": "review_acceptance",
+        "source_ref": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "60f172ce-81f6-460b-99bd-a27ef6425d9a",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "3f2f0388-3869-4146-af23-90cf4d38936e",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:c72e1028-7867-4724-9c75-8c1b02a4d278",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "4b2513fa-6000-4b54-bd61-04dd436cbbb7",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "b07bfb6b-805b-4fbb-87fa-49a20b397128",
+        "source_type": "edit_transaction",
+        "source_ref": "transaction:e0bf4235-bfc9-488a-9e54-93635675ef62",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "b8ee3d8a-51ab-4d11-872a-96e6b307cd23",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "b07bfb6b-805b-4fbb-87fa-49a20b397128",
+        "source_type": "observation",
+        "source_ref": "observation:35df53d9-269e-403a-8236-848dacf397af",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "acc530c9-2b05-4e51-bdd1-8d02e21f8008",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2",
+        "claim_id": "80f7e447-5eb6-4abc-aa04-dd801adb7382",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:fcebb69f-9977-4aba-9439-3d364b56c540",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "c5e680e2-3111-4583-b672-ec01842ead06",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "9e6e9f21-940e-40a9-b4fe-7342d7dfa0d2",
+        "claim_id": "80f7e447-5eb6-4abc-aa04-dd801adb7382",
+        "source_type": "observation",
+        "source_ref": "observation:9ad40532-1921-4d9d-85d9-b179c2da200c",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "e0ac9e3a-61fd-4703-af84-969831a2531d",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+        "source_type": "review_acceptance",
+        "source_ref": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "b1284344-b7fb-47b2-b366-634b2151ddbf",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+        "source_type": "edit_verification",
+        "source_ref": "edit_verification:efcd4dc5-bd32-4f97-b1dc-b25481d46481",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "55e6144a-df7c-4e26-8499-73970ffcf979",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "2f4458c9-434a-4d98-b137-1b4e8cefc084",
+        "claim_id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:3d541510-c45f-4a53-be8b-f514f2d66ea0",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "2e3d18e5-42ac-4bce-a71c-ba8a95c026b8",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "2f4458c9-434a-4d98-b137-1b4e8cefc084",
+        "claim_id": "a9bbdf39-ea1b-4f19-95c9-a59467d77d26",
+        "source_type": "observation",
+        "source_ref": "observation:94480d81-8943-45e1-87da-de282a4b5742",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "82232b95-91e6-4cbb-a1db-3ffcfce012e1",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+        "source_type": "review_acceptance",
+        "source_ref": "review_acceptance:476b2e70-a569-4251-a739-95c8acfbd969",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "717582e6-b5e8-432c-a9d0-bca7ac38f9f0",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+        "source_type": "edit_transaction",
+        "source_ref": "transaction:e0bf4235-bfc9-488a-9e54-93635675ef62",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "6045ff67-6ad9-4f2a-ab30-2636ca3c0a3a",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "26435ee7-ea7b-491c-85ad-96fcc04b8cc4",
+        "claim_id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+        "source_type": "edit_verification",
+        "source_ref": "edit_verification:efcd4dc5-bd32-4f97-b1dc-b25481d46481",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "39e4d6d3-6e4e-4bd4-90ca-09471715a0ab",
+        "experience_id": "3a385754-ad1f-4320-b099-2134724f385a",
+        "episode_id": "2f4458c9-434a-4d98-b137-1b4e8cefc084",
+        "claim_id": "222fc8e2-deb7-491e-a961-e4f68469a934",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:3d541510-c45f-4a53-be8b-f514f2d66ea0",
+        "created_at": 1797328440442
+      },
+      {
+        "id": "f00a22ff-571a-4c33-8c4d-d903d34cab38",
+        "experience_id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "claim_id": "366c3017-3f89-4451-8752-6a74c913f091",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:3db40e86-6800-4da1-a64d-5936bf629c18",
+        "created_at": 1797328444640
+      },
+      {
+        "id": "cf4311db-64fd-4bde-aa70-e891037af4f1",
+        "experience_id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "claim_id": "366c3017-3f89-4451-8752-6a74c913f091",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:f1e28703-7ed8-4c44-a820-ab06c2370ed5",
+        "created_at": 1797328444640
+      },
+      {
+        "id": "f529f3f8-3bbd-4b64-8db7-17e8ff9b723e",
+        "experience_id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "claim_id": "a78f9591-76b9-46c2-b565-a3ec45ee7934",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:f1e28703-7ed8-4c44-a820-ab06c2370ed5",
+        "created_at": 1797328444640
+      },
+      {
+        "id": "505f99b7-3562-40b4-ac37-55727d566f43",
+        "experience_id": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "episode_id": "5f468345-794a-438f-b4f8-4d0267886983",
+        "claim_id": "a78f9591-76b9-46c2-b565-a3ec45ee7934",
+        "source_type": "observation",
+        "source_ref": "observation:8dabbcad-8e11-441c-8d85-7e8707e4bdfc",
+        "created_at": 1797328444640
+      },
+      {
+        "id": "86161f26-2d74-4a9c-afd7-495c19311ead",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "359e3139-26ae-42ef-86cd-706640c5781b",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:b3833f6c-adf0-491b-bc6c-12261079867b",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "be35ffbe-380c-47cb-8b70-c11abc042e2f",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "969c43ba-8198-4651-a91d-9d83bcddacaa",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "c8efed40-fff4-4acc-94ec-297b98683637",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "969c43ba-8198-4651-a91d-9d83bcddacaa",
+        "source_type": "observation",
+        "source_ref": "observation:d2661bd5-db54-4d9a-a7fa-828b83923ac5",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "f978139a-508d-4e3a-aa2a-69b37ace92ca",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "f8f37a79-e855-43d9-9174-9dfa8be5d589",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "64d5b4ae-b2ad-42cb-a63a-7f60f0e26af5",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "f8f37a79-e855-43d9-9174-9dfa8be5d589",
+        "source_type": "observation",
+        "source_ref": "observation:d2661bd5-db54-4d9a-a7fa-828b83923ac5",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "b2f11c13-eea6-4ef8-8969-a9d7728e2426",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "d91f68db-245f-4173-9207-def0db66ed3e",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:64c01b9a-8c69-4af0-a5c8-4da362725086",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "5c6ab4e3-588e-4606-802b-621a79ccc65f",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "d91f68db-245f-4173-9207-def0db66ed3e",
+        "source_type": "agent_tool_run",
+        "source_ref": "agent_tool_run:749881fe-8083-4ecb-9347-57a419bc4ead",
+        "created_at": 1797328448766
+      },
+      {
+        "id": "f2142db4-8eb5-49c2-9208-b1cb5fb914d1",
+        "experience_id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "episode_id": "fa83c7f6-c2de-4fac-a0ec-5db64195de40",
+        "claim_id": "de49d49c-c994-44c4-b2ae-841d0e78400e",
+        "source_type": "work_verification",
+        "source_ref": "work_verification:b3833f6c-adf0-491b-bc6c-12261079867b",
+        "created_at": 1797328448766
+      }
+    ],
+    "workflowRows": [
+      {
+        "id": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+        "workflow_type": "document_edit",
+        "status": "settled",
+        "final_outcome": "success"
+      },
+      {
+        "id": "c603c44e-15e2-49c6-8e66-5664dc531deb",
+        "workflow_type": "read_only",
+        "status": "settled",
+        "final_outcome": "success"
+      },
+      {
+        "id": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+        "workflow_type": "read_only",
+        "status": "settled",
+        "final_outcome": "success"
+      }
+    ],
+    "settleRows": [
+      {
+        "id": "fa4b3cc7-9f07-4112-8e0f-cb4a3ff7c7c8",
+        "workflow_id": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+        "version": 1,
+        "outcome": "success",
+        "learning_ready": 1,
+        "positive_learning_ready": 1,
+        "package_hash": "275d05a667cf7329bb940b5218f330c95331165268bbb6ba231305a2eb7df564"
+      },
+      {
+        "id": "87cc9f90-0cd9-41d1-aa5f-1942e2d9a7b5",
+        "workflow_id": "c603c44e-15e2-49c6-8e66-5664dc531deb",
+        "version": 1,
+        "outcome": "success",
+        "learning_ready": 1,
+        "positive_learning_ready": 1,
+        "package_hash": "6ed5a35ca312bf1b00277a0d1885eb2799a19fcd9ab07460c90aa9263a2aba72"
+      },
+      {
+        "id": "644077c5-6dd2-4ecc-826b-824871386122",
+        "workflow_id": "17c57437-b6be-4d4d-a5f1-657e68b2dd8f",
+        "version": 1,
+        "outcome": "success",
+        "learning_ready": 1,
+        "positive_learning_ready": 1,
+        "package_hash": "989fa5c6f670d3dddbf29c859c2d844f8e7a6e86e2dde507450e2980288f826e"
+      }
+    ]
+  },
+  "transcript": [
+    {
+      "at": "2026-12-15T09:53:46.941Z",
+      "event": "server.started",
+      "port": 62802,
+      "actualCommit": "422f7027fc01c4633e3fb278a2de4f2b2b7d3898",
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-three-20261215\\candidate-project"
+    },
+    {
+      "at": "2026-12-15T09:53:56.019Z",
+      "event": "candidateA.settled",
+      "workflowId": "2ce6f66c-cb1d-43ae-bb74-0c5b345651c1",
+      "settlementId": "fa4b3cc7-9f07-4112-8e0f-cb4a3ff7c7c8",
+      "version": 1,
+      "learningReady": true,
+      "learningJob": {
+        "status": "queued",
+        "reason": null,
+        "jobId": "c22e1f2d-caba-4737-b4fd-63eedee6fc37",
+        "duplicate": false,
+        "deferred": false
+      }
+    }
+  ]
+}

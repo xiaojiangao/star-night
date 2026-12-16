@@ -5,14 +5,22 @@ on:
     branches:
       - main
       - m0a-runtime
-      - fix/experience-runtime-accuracy
-      - feat/experience-multi-episode-learning
+      - feat/experience-learning-provider
+      - fix/runtime-workflow-integrity
+      - feat/root-workflow-settlement
+      - fix/root-workflow-settlement-followups
+      - feat/experience-quality-hybrid-retrieval
+      - fix/round2-real-deepseek-followups
   pull_request:
     branches:
       - main
       - m0a-runtime
-      - fix/experience-runtime-accuracy
-      - feat/experience-multi-episode-learning
+      - feat/experience-learning-provider
+      - fix/runtime-workflow-integrity
+      - feat/root-workflow-settlement
+      - fix/root-workflow-settlement-followups
+      - feat/experience-quality-hybrid-retrieval
+      - integration/experience-foundation-v1
 
 permissions:
   contents: read
@@ -30,6 +38,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Architecture lint
+        run: npm run arch:lint
       - name: Test experience foundation
         run: >-
           node --no-warnings --test --test-concurrency=1
@@ -37,15 +47,38 @@ jobs:
           tests/experience-store.test.mjs
           tests/experience-episode.test.mjs
           tests/experience-learning.test.mjs
+          tests/experience-model-adapter.test.mjs
+          tests/experience-learning-runner.test.mjs
+          tests/provider-limiter-tool-turn.test.mjs
+          tests/project-execution-services.test.mjs
+          tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
+          tests/document-tool-catalog.test.mjs
+          tests/document-propose.test.mjs
+          tests/document-b1-integration.test.mjs
+          tests/edit-service.test.mjs
           tests/experience-slice.test.mjs
+          tests/root-workflow-settlement.test.mjs
           tests/tool-loop.test.mjs
           tests/p0-migrations.test.mjs
           tests/p0-observations.test.mjs
           tests/p0-work-verification.test.mjs
           tests/p0-acceptance.test.mjs
           tests/p0-events.test.mjs
+          tests/m4-providers.test.mjs
+          tests/agent-loop-resume.test.mjs
+          tests/agent-run-approval.test.mjs
+          tests/agent-tool-approval-learning.test.mjs
           tests/outbox.test.mjs
           tests/migrations.test.mjs
           tests/security.test.mjs
           tests/architecture.test.mjs
+
+      - name: Test Experience-driven WorkPlan
+        if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/experience-work-plan.test.mjs
+          tests/experience-work-plan-runtime.test.mjs
+          tests/agent-runtime-work-plan.test.mjs
+          tests/experience-work-plan-benchmark.test.mjs

@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-15T07:25:00.000Z",
+  "branch": "feat/experience-learning-provider",
+  "testedCommit": "22dbeca",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "baseUrl": "https://api.deepseek.com",
+  "liveIntegrationTest": {
+    "file": "tests/experience-deepseek.integration.test.mjs",
+    "result": "pass",
+    "tests": 1,
+    "durationMs": 2617
+  },
+  "detailRun": {
+    "elapsedMs": 1273,
+    "outcome": "candidate_created",
+    "episodeOutcome": "success",
+    "jobVerification": {
+      "kind": "generic",
+      "passed": true,
+      "checks": [
+        {
+          "name": "result-present",
+          "ok": true,
+          "detail": "学习结果已持久化；此检查不代表经验已验证或成熟。"
+        }
+      ]
+    }
+  },
+  "keyHandling": "Resolved the configured DeepSeek profile through Electron safeStorage in-process and passed the key only to the child test process environment; the key is not included in this artifact.",
+  "evidenceDatabase": {
+    "sha256": "7f878550ea8f0beabd3051ea82f08cffdbd82f99bd6f19d3ebc161db5bad87ea",
+    "retainedOutsideGit": true,
+    "note": "Raw local SQLite evidence was kept outside Git; this JSON is the committed sanitized summary."
+  },
+  "run": {
+    "id": "e4fd63ac-0bb0-4dd3-a9f0-e05364585e81",
+    "project_id": "0e4252bf-ec6d-4d50-8993-23ed29c22a1e",
+    "root_agent": "query",
+    "status": "done",
+    "outcome": "success",
+    "model": null,
+    "provider": null,
+    "question": "整理项目报表：先确认数据来源、统计口径和时间范围，再生成报表。",
+    "answer": "已根据记录整理报表。",
+    "created_at": 1797319468930,
+    "finished_at": 1797319468940
+  },
+  "episode": {
+    "id": "9803ec07-3816-4c00-9780-94ce93200964",
+    "agent_run_id": "e4fd63ac-0bb0-4dd3-a9f0-e05364585e81",
+    "run_status": "done",
+    "outcome": "success",
+    "snapshot_hash": "90cc4bc10e0a0a84159ca9b985612c09efec7450f33f8bfab4899cb043499af1",
+    "created_at": 1797319468933
+  },
+  "experience": {
+    "id": "c63277b7-88a9-4ba1-90bd-a5883e90b3d7",
+    "origin_episode_id": "9803ec07-3816-4c00-9780-94ce93200964",
+    "status": "candidate",
+    "title": "整理项目报表前的数据来源与口径确认",
+    "summary": "任务要求先确认数据来源、统计口径和时间范围，再生成项目报表；执行过程中通过文档读取工具获取资料，任务最终成功完成。",
+    "current_version": 1,
+    "created_at": 1797319470199,
+    "updated_at": 1797319470199
+  },
+  "version": {
+    "id": "e882dfe1-916d-4c0e-b8ce-2d0084a27fa8",
+    "version": 1,
+    "contentHash": "6aa628b126a3fcae2b67f1181efc278d15bd4a1bce761081cfd32405da1f5661",
+    "lifecycleStatus": "candidate",
+    "content": {
+      "type": "atom",
+      "title": "整理项目报表前的数据来源与口径确认",
+      "summary": "任务要求先确认数据来源、统计口径和时间范围，再生成项目报表；执行过程中通过文档读取工具获取资料，任务最终成功完成。",
+      "problem": null,
+      "causal": null,
+      "strategy": null,
+      "applicability": null,
+      "exclusions": null,
+      "scope": "project",
+      "sourceEpisodeIds": [
+        "9803ec07-3816-4c00-9780-94ce93200964"
+      ]
+    }
+  },
+  "claims": [
+    {
+      "id": "44e70041-f503-4f34-b49b-dab86c0f3494",
+      "claimType": "fact",
+      "content": {
+        "statement": "该任务最终状态为成功，并经过工作验证。",
+        "scope": null,
+        "status": "proposed",
+        "confidence": 0
+      }
+    },
+    {
+      "id": "87e4062b-fade-4d26-a09b-6c4dc564101d",
+      "claimType": "fact",
+      "content": {
+        "statement": "执行过程中调用 document.read 读取文档，工具调用状态为成功且无错误。",
+        "scope": null,
+        "status": "proposed",
+        "confidence": 0
+      }
+    },
+    {
+      "id": "d6972815-8cf5-4162-80a2-f63c2e28284f",
+      "claimType": "fact",
+      "content": {
+        "statement": "任务目标为整理项目报表，要求在生成报表前先确认数据来源、统计口径和时间范围。",
+        "scope": null,
+        "status": "proposed",
+        "confidence": 0
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "id": "1b581864-c574-4551-9c63-8d46d38424f0",
+      "claimId": "d6972815-8cf5-4162-80a2-f63c2e28284f",
+      "episodeId": "9803ec07-3816-4c00-9780-94ce93200964",
+      "sourceType": "agent_run",
+      "sourceRef": "agent_run:e4fd63ac-0bb0-4dd3-a9f0-e05364585e81",
+      "metadata": {
+        "relation": "supports",
+        "observedAt": null,
+        "limitations": null
+      }
+    },
+    {
+      "id": "f4d4c0f1-7361-4456-aad5-01735759ec44",
+      "claimId": "44e70041-f503-4f34-b49b-dab86c0f3494",
+      "episodeId": "9803ec07-3816-4c00-9780-94ce93200964",
+      "sourceType": "work_verification",
+      "sourceRef": "work_verification:e4fd63ac-0bb0-4dd3-a9f0-e05364585e81",
+      "metadata": {
+        "relation": "supports",
+        "observedAt": null,
+        "limitations": null
+      }
+    },
+    {
+      "id": "fdee1c3d-aa40-46cf-8310-b29cdb6c3887",
+      "claimId": "87e4062b-fade-4d26-a09b-6c4dc564101d",
+      "episodeId": "9803ec07-3816-4c00-9780-94ce93200964",
+      "sourceType": "tool_call",
+      "sourceRef": "tool_call:a04bc345-eea2-4414-ba41-14c126131afa",
+      "metadata": {
+        "relation": "supports",
+        "observedAt": null,
+        "limitations": null
+      }
+    }
+  ],
+  "jobs": [
+    {
+      "id": "170768e1-19e2-44b1-ab97-48ea1fee7d5c",
+      "kind": "experience.learn",
+      "lane": "batch",
+      "status": "done",
+      "payload": {
+        "episodeId": "9803ec07-3816-4c00-9780-94ce93200964",
+        "agentRunId": "e4fd63ac-0bb0-4dd3-a9f0-e05364585e81"
+      },
+      "result": {
+        "episodeId": "9803ec07-3816-4c00-9780-94ce93200964",
+        "agentRunId": "e4fd63ac-0bb0-4dd3-a9f0-e05364585e81",
+        "operation": "candidate_created",
+        "learned": {
+          "experienceId": "c63277b7-88a9-4ba1-90bd-a5883e90b3d7",
+          "status": "candidate",
+          "claims": [
+            {
+              "claimType": "fact",
+              "statement": "任务目标为整理项目报表，要求在生成报表前先确认数据来源、统计口径和时间范围。",
+              "scope": null,
+              "confidence": null,
+              "evidenceRefs": [
+                "agent_run:e4fd63ac-0bb0-4dd3-a9f0-e05364585e81"
+              ]
+            },
+            {
+              "claimType": "fact",
+              "statement": "执行过程中调用 document.read 读取文档，工具调用状态为成功且无错误。",
+              "scope": null,
+              "confidence": null,
+              "evidenceRefs": [
+                "tool_call:a04bc345-eea2-4414-ba41-14c126131afa"
+              ]
+            },
+            {
+              "claimType": "fact",
+              "statement": "该任务最终状态为成功，并经过工作验证。",
+              "scope": null,
+              "confidence": null,
+              "evidenceRefs": [
+                "work_verification:e4fd63ac-0bb0-4dd3-a9f0-e05364585e81"
+              ]
+            }
+          ],
+          "rejectedClaims": []
+        },
+        "reconciliations": []
+      },
+      "verification": {
+        "kind": "generic",
+        "passed": true,
+        "checks": [
+          {
+            "name": "result-present",
+            "ok": true,
+            "detail": "学习结果已持久化；此检查不代表经验已验证或成熟。"
+          }
+        ]
+      },
+      "attempts": 1,
+      "createdAt": 1797319468935,
+      "startedAt": 1797319468937,
+      "finishedAt": 1797319470207
+    }
+  ]
+}

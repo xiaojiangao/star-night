@@ -11,8 +11,11 @@ import { createDocumentToolRuntime } from './document-tool-runtime.js';
 import { createEditService } from './edit-service.js';
 import { createExecutionControlService } from './execution-control-service.js';
 import { createEpisodeRecorder } from './experience-episode.js';
+import { createRootWorkflowService } from './root-workflow-service.js';
 import { createExperienceService } from './experience-service.js';
 import { createExperienceStore } from './experience-store.js';
+import { FileDiscoveryService } from './file-discovery.js';
+import { createKnowledgeService } from './knowledge-service.js';
 import { createMessageBus } from './message-bus.js';
 import { createReviewAcceptanceService } from './review-acceptance-service.js';
 import { createSessionLifecycleService } from './session-lifecycle-service.js';
@@ -28,11 +31,13 @@ export class ProjectExecutionServicesRegistry {
     identity = 'local-user',
     deviceId = null,
     agentToolHooksFactory = null,
+    experienceLearningSchedulerFactory = null,
   } = {}) {
     this.processInstanceId = processInstanceId;
     this.identity = identity;
     this.deviceId = deviceId;
     this.agentToolHooksFactory = agentToolHooksFactory;
+    this.experienceLearningSchedulerFactory = experienceLearningSchedulerFactory;
     this.cache = new Map();
   }
 
@@ -65,6 +70,7 @@ export class ProjectExecutionServicesRegistry {
     const messageBus = createMessageBus({ db, projectId });
     const observationRecorder = createObservationRecorder({ db, projectId, root });
     const episodeRecorder = createEpisodeRecorder({ db, projectId });
+    const rootWorkflowService = createRootWorkflowService({ db, projectId });
     const experienceStore = createExperienceStore({ db, projectId });
     const experienceService = createExperienceService({
       db,
@@ -96,6 +102,11 @@ export class ProjectExecutionServicesRegistry {
       identity: this.identity,
       deviceId: this.deviceId,
     });
+    // The document Agent runtime exposes the shared workspace search tools.
+    // Build their dependencies here rather than registering handlers that
+    // inevitably fail at execution time.
+    const knowledge = createKnowledgeService({ db, projectId, root, gateway });
+    const fileDiscovery = new FileDiscoveryService({ db, projectId, root });
     const sessionLifecycle = createSessionLifecycleService({
       db,
       projectId,
@@ -151,6 +162,8 @@ export class ProjectExecutionServicesRegistry {
       documentService: docs,
       editService: edit,
       reviewAcceptanceService: reviews,
+      knowledge,
+      fileDiscovery,
       approvalService: issuer.service,
       toolGateway: gateway,
       executionControl,
@@ -180,6 +193,7 @@ export class ProjectExecutionServicesRegistry {
       messageBus,
       observationRecorder,
       episodeRecorder,
+      rootWorkflowService,
       experienceStore,
       experienceService,
       acceptanceService,
@@ -195,6 +209,9 @@ export class ProjectExecutionServicesRegistry {
         deviceId: this.deviceId,
         services,
         hooksFactory: this.agentToolHooksFactory,
+        experienceLearningScheduler: this.experienceLearningSchedulerFactory
+          ? this.experienceLearningSchedulerFactory({ root, project })
+          : null,
       });
     }
     return services;

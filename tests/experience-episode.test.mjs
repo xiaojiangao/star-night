@@ -290,3 +290,68 @@ test('episode preserves unverified outcome', () => {
     fixture.close();
   }
 });
+
+
+test('episode marks child workflow stages and does not treat them as independent learning tasks', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, {
+      agentRunId: 'verify-child-run',
+      outcome: 'unverified',
+      status: 'done',
+      question: '验证编辑结果',
+    });
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_runs
+        (id, project_id, agent_run_id, identity, status, result_json,
+         created_at, updated_at, origin_run_id, proposal_id, transaction_id)
+      VALUES ('tool-projection-verify', ?, ?, 'local-user', 'done', '{}',
+              1000, 1500, 'parent-workflow-run', 'proposal-1', 'transaction-1')
+    `).run(fixture.project.projectId, agentRunId);
+    seedToolCall(fixture, agentRunId, 'verify-call', 'document.verify_edit', 'succeeded', 1200);
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    assert.equal(episode.workflow.parentRunId, 'parent-workflow-run');
+    assert.equal(episode.workflow.stage, 'verify');
+    assert.equal(episode.workflow.learningEligible, false);
+    // Preserve the observed stage outcome; classification prevents it from
+    // being mistaken for the outcome of the parent user task.
+    assert.equal(episode.outcome_status, 'unverified');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('episode captures workflow parent from an unlinked AgentToolRun before projection settlement', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId, toolRunId } = seedRun(fixture, {
+      agentRunId: 'verify-run-before-projection-link',
+      outcome: 'unverified',
+      status: 'done',
+    });
+    const db = fixture.project.db;
+    db.prepare(`
+      UPDATE agent_tool_runs
+      SET agent_run_id = NULL, origin_run_id = 'parent-apply-tool-run'
+      WHERE id = ? AND project_id = ?
+    `).run(toolRunId, fixture.project.projectId);
+    seedToolCall(fixture, agentRunId, 'verify-stage-call', 'document.verify_edit', 'succeeded', 1200);
+
+    const episode = fixture.recorder.recordFromRun({
+      agentRunId,
+      agentToolRunId: toolRunId,
+      workflowParentRunId: 'parent-apply-tool-run',
+    });
+
+    assert.equal(episode.snapshot.run.workflow.stage, 'verify');
+    assert.equal(episode.snapshot.run.workflow.parentRunId, 'parent-apply-tool-run');
+    assert.equal(episode.snapshot.run.workflow.learningEligible, false);
+    assert.ok(episode.snapshot.agentToolRuns.some((item) => item.id === toolRunId));
+    assert.equal(db.prepare(
+      'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
+    ).get(toolRunId).agent_run_id, null);
+  } finally {
+    fixture.close();
+  }
+});

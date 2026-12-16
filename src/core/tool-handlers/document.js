@@ -71,6 +71,9 @@ export function createDocumentHandlers({
       if (read.session.documentId !== args.documentId) {
         throw handlerError('DECLARATION_MISMATCH', 'documentId 与会话不一致。');
       }
+      if (read.session.mode !== 'edit') {
+        throw handlerError('DOCUMENT_READ_ONLY', '只读会话不能创建编辑提案，请以 edit 模式重新打开文档。');
+      }
       if (read.baseVersion.id !== args.baseVersionId) {
         throw handlerError('DECLARATION_MISMATCH', 'baseVersionId 与当前会话不一致。');
       }
@@ -114,6 +117,10 @@ export function createDocumentHandlers({
         throw handlerError('APPROVAL_REQUIRED', 'Apply 需要宿主注入 Apply Approval。');
       }
       const proposal = editService.getProposal(args.proposalId);
+      const proposalSession = documentService.read(proposal.sessionId);
+      if (proposalSession.session.mode !== 'edit') {
+        throw handlerError('DOCUMENT_READ_ONLY', '只读会话创建的提案不能应用，请以 edit 模式重新打开并创建提案。');
+      }
       if (proposal.proposalHash !== args.proposalHash) {
         throw handlerError('PROPOSAL_HASH_MISMATCH', 'proposalHash 与当前提案不一致。');
       }
@@ -121,11 +128,16 @@ export function createDocumentHandlers({
       if (!acceptance) {
         throw handlerError('ACCEPTANCE_REQUIRED', 'Apply 需要当前 Review Acceptance。');
       }
-      const requested = [...new Set((args.acceptedOperationIds ?? []).map(String))].sort();
       const accepted = [...acceptance.acceptedOperationIds].sort();
-      if (requested.length !== accepted.length
-        || requested.some((id, index) => id !== accepted[index])) {
-        throw handlerError('ACCEPTANCE_MISMATCH', 'acceptedOperationIds 与当前审阅不一致。');
+      // The host-owned Review Acceptance is the source of truth. The model
+      // should not have to copy opaque operation UUIDs into a second request.
+      // If a caller explicitly supplies IDs, retain strict mismatch rejection.
+      if (args.acceptedOperationIds != null) {
+        const requested = [...new Set(args.acceptedOperationIds.map(String))].sort();
+        if (requested.length !== accepted.length
+          || requested.some((id, index) => id !== accepted[index])) {
+          throw handlerError('ACCEPTANCE_MISMATCH', 'acceptedOperationIds 与当前审阅不一致。');
+        }
       }
       const result = editService.applyWithApproval(args.proposalId, {
         approvalId: grant.approvalId,
@@ -180,6 +192,8 @@ export function createDocumentHandlers({
         identity: context.identity,
         deviceId: context.deviceId,
         idempotencyKey: args.idempotencyKey ?? null,
+        runId: context?.runId ?? null,
+        traceId: context?.traceId ?? null,
         onIntentCommitted: toolHooks?.onIntentCommitted ?? null,
         hooks: toolHooks?.save ?? null,
       });

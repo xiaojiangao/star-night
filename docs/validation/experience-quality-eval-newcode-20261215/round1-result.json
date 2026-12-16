@@ -1,0 +1,1909 @@
+{
+  "recordedAt": "2026-12-15T08:20:25.552Z",
+  "branch": "fix/runtime-workflow-integrity",
+  "testedCommit": "249eefe",
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "productionProviderPath": true,
+  "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-newcode-20261215\\round1-project",
+  "evidenceDir": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-newcode-20261215\\evidence",
+  "finalFile": "# 2026 年 7 月项目费用月报\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 2900.00 |\n| 全部票据金额 | 3475.00 |\n| 剔除金额 | 575.00 |\n\n## 说明\n- 已按报销口径复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计取。\n- 单笔上限处理结果：E003 软件（CloudDev）票据金额 1800.00 元，超过 software 单笔上限 1500 元，按上限 1500.00 元计入可报销金额，超额 300.00 元被剔除。\n- 其余可报销票据 E001 交通 540.00 元、E004 住宿 860.00 元均未超过 1000 元单笔上限，按票面金额全额计入。\n- 不可报销票据 E002 餐费 180.00 元、E005 办公用品 95.00 元计入全部票据金额，但不计入可报销金额。\n- 剔除金额 575.00 元 = 全部票据金额 3475.00 元 − 可报销金额 2900.00 元（其中单笔上限超额 300.00 元，不可报销 275.00 元）。\n- 数据来源：data/expenses.csv；口径：data/reimbursement-policy.md\n",
+  "expected": {
+    "reimbursable": "2900.00",
+    "allReceipts": "3475.00",
+    "excluded": "575.00"
+  },
+  "stages": {
+    "applyRunId": "1d6856be-12b2-48f6-b982-79e1561c61a1",
+    "applyAgentRunId": "290955ec-d116-4816-8d96-b20281f9cf16",
+    "verifyRunId": "629bd20f-8421-47e0-be38-2e4307e6da1c",
+    "verifyAgentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+    "saveRunId": "30f00f5b-1ebb-41e6-bfbd-13bb10eb4d04",
+    "saveAgentRunId": "4606674d-dffe-47e7-9542-04452147c777",
+    "transactionId": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+    "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+    "applyWaitId": "3a166cdd-e626-405d-853c-1ecb9ee34179",
+    "saveWaitId": "87bc7d04-3932-40b1-a837-f38e283e8377"
+  },
+  "checks": {
+    "finalFileMatches": true,
+    "fileSearchSucceeded": true,
+    "noFailedToolCalls": true,
+    "saveToolCallHasRunId": true,
+    "applyToolCallHasRunId": true,
+    "saveWorkVerificationHasTransaction": true,
+    "saveOutcomeAfterAcceptance": true,
+    "acceptedProjectionOutcome": true,
+    "episodesCount": 3,
+    "workflowStages": [
+      {
+        "runId": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "stage": "apply",
+        "parentRunId": null,
+        "learningEligible": true
+      },
+      {
+        "runId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "stage": "verify",
+        "parentRunId": null,
+        "learningEligible": true
+      },
+      {
+        "runId": "4606674d-dffe-47e7-9542-04452147c777",
+        "stage": "save",
+        "parentRunId": "629bd20f-8421-47e0-be38-2e4307e6da1c",
+        "learningEligible": false
+      }
+    ],
+    "childEpisodesNotLearningEligible": false,
+    "rootEpisodeLearningEligible": true,
+    "learningJobsOnlyRoot": false,
+    "finalExperienceStatus": [
+      "candidate",
+      "candidate"
+    ],
+    "finalExperiencesAreCandidate": true,
+    "candidateNotRetrieved": true,
+    "retrievalIds": []
+  },
+  "db": {
+    "projectId": "098b4791-74bc-43de-bff3-24a6d349a6e6",
+    "runs": [
+      {
+        "id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "status": "done",
+        "outcome": "partial_success",
+        "verification": {
+          "technical": {
+            "status": "partial",
+            "checks": [
+              {
+                "name": "loop_status",
+                "ok": true,
+                "detail": "succeeded",
+                "evidenceRefs": [
+                  "agent_run:290955ec-d116-4816-8d96-b20281f9cf16"
+                ]
+              },
+              {
+                "name": "tool_business_verification",
+                "ok": true,
+                "detail": "没有业务验证失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "tool_execution_failures",
+                "ok": true,
+                "detail": "没有工具执行失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "edit_transactions",
+                "ok": false,
+                "detail": "交付事务：0/1 通过，1 未完成",
+                "evidenceRefs": [
+                  "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39"
+                ]
+              },
+              {
+                "name": "review_acceptance",
+                "ok": true,
+                "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+                "evidenceRefs": [
+                  "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+                ]
+              }
+            ],
+            "evidenceRefs": [
+              "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+              "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+              "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+              "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+              "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+              "tool_call:426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+              "tool_call:eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+              "tool_call:bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+              "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+              "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+            ],
+            "verifiedAt": 1797322818302,
+            "transactions": [
+              {
+                "id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+                "documentId": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+                "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+                "status": "applied",
+                "verificationStatus": null,
+                "receiptStatus": null,
+                "ok": false,
+                "outcome": "incomplete",
+                "reason": "transaction_applied",
+                "evidenceRefs": [
+                  "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39"
+                ]
+              }
+            ]
+          },
+          "acceptance": null,
+          "outcome": "partial_success",
+          "status": "partial",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:290955ec-d116-4816-8d96-b20281f9cf16"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": false,
+              "detail": "交付事务：0/1 通过，1 未完成",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39"
+              ]
+            },
+            {
+              "name": "review_acceptance",
+              "ok": true,
+              "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+              "evidenceRefs": [
+                "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+            "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+            "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+            "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+            "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+            "tool_call:426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+            "tool_call:eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+            "tool_call:bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+            "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+            "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+          ],
+          "verifiedAt": 1797322818302
+        },
+        "technical_verification": {
+          "status": "partial",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:290955ec-d116-4816-8d96-b20281f9cf16"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": false,
+              "detail": "交付事务：0/1 通过，1 未完成",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39"
+              ]
+            },
+            {
+              "name": "review_acceptance",
+              "ok": true,
+              "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+              "evidenceRefs": [
+                "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+            "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+            "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+            "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+            "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+            "tool_call:426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+            "tool_call:eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+            "tool_call:bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+            "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+            "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+          ],
+          "verifiedAt": 1797322818302,
+          "transactions": [
+            {
+              "id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+              "documentId": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+              "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+              "status": "applied",
+              "verificationStatus": null,
+              "receiptStatus": null,
+              "ok": false,
+              "outcome": "incomplete",
+              "reason": "transaction_applied",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39"
+              ]
+            }
+          ]
+        },
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "question": "请修改文件 docs/monthly-expense-report.md。\n任务：审阅该月度费用报表，依据 data/expenses.csv 中的真实票据和 data/reimbursement-policy.md 中的报销口径重新核算并修正报表。\n要求：\n1. 先用 file.search 搜索关键词“单笔上限”，确认报销口径来自哪个文件；\n2. 汇总表中的可报销金额、全部票据金额、剔除金额必须符合报销口径（注意单笔上限）；\n3. 更新说明部分，写明单笔上限的处理结果；\n4. 报表末行必须注明：数据来源：data/expenses.csv；口径：data/reimbursement-policy.md。\n必须使用受控工具完成：读取 data/expenses.csv、data/reimbursement-policy.md 与 docs/monthly-expense-report.md，\n用 document.open 打开 docs/monthly-expense-report.md，document.propose_edit 基于当前版本创建提案，\n最后调用 document.apply_edit 等待宿主审批。不要调用 document.save。",
+        "answer": null,
+        "created_at": 1797322813057,
+        "finished_at": 1797322818303
+      },
+      {
+        "id": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "status": "done",
+        "outcome": "unverified",
+        "verification": {
+          "technical": {
+            "status": "unverified",
+            "checks": [
+              {
+                "name": "loop_status",
+                "ok": true,
+                "detail": "succeeded",
+                "evidenceRefs": [
+                  "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+                ]
+              },
+              {
+                "name": "tool_business_verification",
+                "ok": true,
+                "detail": "没有业务验证失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "tool_execution_failures",
+                "ok": true,
+                "detail": "没有工具执行失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "edit_transactions",
+                "ok": false,
+                "detail": "没有编辑事务。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "review_acceptance",
+                "ok": false,
+                "detail": "没有 Apply 前的逐项接受记录。",
+                "evidenceRefs": []
+              }
+            ],
+            "evidenceRefs": [
+              "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+              "tool_call:b7c1cdc1-1b62-4aa8-a600-469daa1feaaa"
+            ],
+            "verifiedAt": 1797322821145,
+            "transactions": []
+          },
+          "acceptance": null,
+          "outcome": "unverified",
+          "status": "unverified",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": false,
+              "detail": "没有编辑事务。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "review_acceptance",
+              "ok": false,
+              "detail": "没有 Apply 前的逐项接受记录。",
+              "evidenceRefs": []
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+            "tool_call:b7c1cdc1-1b62-4aa8-a600-469daa1feaaa"
+          ],
+          "verifiedAt": 1797322821145
+        },
+        "technical_verification": {
+          "status": "unverified",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": false,
+              "detail": "没有编辑事务。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "review_acceptance",
+              "ok": false,
+              "detail": "没有 Apply 前的逐项接受记录。",
+              "evidenceRefs": []
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+            "tool_call:b7c1cdc1-1b62-4aa8-a600-469daa1feaaa"
+          ],
+          "verifiedAt": 1797322821145,
+          "transactions": []
+        },
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.verify_edit 对编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39 进行独立验证。不要修改文件，不要保存，不要调用其他工具。",
+        "answer": "独立验证已完成 ✅\n\n**事务：** `ed2215df-8299-4d0c-b850-e59a7d218b39`，状态为 **verified**（`ok: true`）\n**验证记录 ID：** `f105c9f6-3188-47fc-8395-c9748135d1b7`\n\n检查项全部通过：\n\n| 检查项 | 结果 |\n|---|---|\n| working_hash | ✅ 通过 |\n| content_matches_operations | ✅ 通过 |\n| format_preserved | ✅ 通过 |\n| non_empty | ✅ 通过 |\n| evidence_current | ✅ 通过 |\n\n**关联证据：**\n- 提案：`b7d5589b-1aff-408c-ad75-e7697eaae876`\n- 文档：`591bb770-932f-47ef-9ae0-db6a2a1e6c8d`\n- 基准版本：`71d2b965-1ff1-43f4-845c-193ae27b30ce`\n- 基准内容哈希：`d9093ce1…a21857c`\n- 工作副本哈希：`50c31f3c…8aaa6c5`\n- 应用回执：`bbe7f292-0061-4857-8bfe-335b5ff8b85c`（succeeded）\n- 备份：`not_applicable_until_save`（保存前不适用）\n\n说明：本轮只调用了 `document.verify_edit`，未修改文件、未保存，也未调用任何其他工具。验证通过仅代表编辑事务的工作副本校验合格，写入用户文件仍需单独授权的保存步骤。",
+        "created_at": 1797322818336,
+        "finished_at": 1797322821145
+      },
+      {
+        "id": "4606674d-dffe-47e7-9542-04452147c777",
+        "status": "done",
+        "outcome": "success",
+        "verification": {
+          "technical": {
+            "status": "verified",
+            "checks": [
+              {
+                "name": "loop_status",
+                "ok": true,
+                "detail": "succeeded",
+                "evidenceRefs": [
+                  "agent_run:4606674d-dffe-47e7-9542-04452147c777"
+                ]
+              },
+              {
+                "name": "tool_business_verification",
+                "ok": true,
+                "detail": "没有业务验证失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "tool_execution_failures",
+                "ok": true,
+                "detail": "没有工具执行失败。",
+                "evidenceRefs": []
+              },
+              {
+                "name": "edit_transactions",
+                "ok": true,
+                "detail": "交付事务：1/1 通过",
+                "evidenceRefs": [
+                  "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                  "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+                  "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+                ]
+              },
+              {
+                "name": "review_acceptance",
+                "ok": true,
+                "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+                "evidenceRefs": [
+                  "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+                ]
+              }
+            ],
+            "evidenceRefs": [
+              "agent_run:4606674d-dffe-47e7-9542-04452147c777",
+              "tool_call:7a133b3d-19ea-42d8-b51f-51b644a09728",
+              "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+              "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+              "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0",
+              "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+            ],
+            "verifiedAt": 1797322822504,
+            "transactions": [
+              {
+                "id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+                "documentId": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+                "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+                "status": "saved",
+                "verificationStatus": "verified",
+                "receiptStatus": "saved",
+                "ok": true,
+                "outcome": "ok",
+                "reason": "saved + verified + receipt",
+                "evidenceRefs": [
+                  "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                  "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+                  "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+                ]
+              }
+            ]
+          },
+          "acceptance": {
+            "id": "c784b689-3651-452e-be60-becafb067fec",
+            "agentRunId": "4606674d-dffe-47e7-9542-04452147c777",
+            "agentToolRunId": "30f00f5b-1ebb-41e6-bfbd-13bb10eb4d04",
+            "decision": "accepted",
+            "reviewerIdentity": "local-user",
+            "deviceId": null,
+            "note": "真实测试验收：报表已按口径修正并保存",
+            "evidenceRefs": [],
+            "createdAt": 1797322822522
+          },
+          "outcome": "success",
+          "status": "verified",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:4606674d-dffe-47e7-9542-04452147c777"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": true,
+              "detail": "交付事务：1/1 通过",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+                "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+              ]
+            },
+            {
+              "name": "review_acceptance",
+              "ok": true,
+              "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+              "evidenceRefs": [
+                "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:4606674d-dffe-47e7-9542-04452147c777",
+            "tool_call:7a133b3d-19ea-42d8-b51f-51b644a09728",
+            "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+            "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+            "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0",
+            "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+          ],
+          "verifiedAt": 1797322822504
+        },
+        "technical_verification": {
+          "status": "verified",
+          "checks": [
+            {
+              "name": "loop_status",
+              "ok": true,
+              "detail": "succeeded",
+              "evidenceRefs": [
+                "agent_run:4606674d-dffe-47e7-9542-04452147c777"
+              ]
+            },
+            {
+              "name": "tool_business_verification",
+              "ok": true,
+              "detail": "没有业务验证失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "tool_execution_failures",
+              "ok": true,
+              "detail": "没有工具执行失败。",
+              "evidenceRefs": []
+            },
+            {
+              "name": "edit_transactions",
+              "ok": true,
+              "detail": "交付事务：1/1 通过",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+                "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+              ]
+            },
+            {
+              "name": "review_acceptance",
+              "ok": true,
+              "detail": "Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。",
+              "evidenceRefs": [
+                "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+              ]
+            }
+          ],
+          "evidenceRefs": [
+            "agent_run:4606674d-dffe-47e7-9542-04452147c777",
+            "tool_call:7a133b3d-19ea-42d8-b51f-51b644a09728",
+            "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+            "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+            "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0",
+            "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+          ],
+          "verifiedAt": 1797322822504,
+          "transactions": [
+            {
+              "id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+              "documentId": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+              "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+              "status": "saved",
+              "verificationStatus": "verified",
+              "receiptStatus": "saved",
+              "ok": true,
+              "outcome": "ok",
+              "reason": "saved + verified + receipt",
+              "evidenceRefs": [
+                "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                "edit_verification:f105c9f6-3188-47fc-8395-c9748135d1b7",
+                "save_receipt:a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+              ]
+            }
+          ]
+        },
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.save 保存已独立验证的编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39。\n参数：transactionId=ed2215df-8299-4d0c-b850-e59a7d218b39\nexpectedVersionId=71d2b965-1ff1-43f4-845c-193ae27b30ce\ncontentHash=50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5\n调用后等待宿主审批，不要自行批准，不要调用其他工具。",
+        "answer": null,
+        "created_at": 1797322821419,
+        "finished_at": 1797322822505
+      }
+    ],
+    "toolCalls": [
+      {
+        "id": "9b2c24a5-f837-4924-8d6e-93e900ed218c",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "file.search",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 7,
+        "created_at": 1797322813742,
+        "finished_at": 1797322813761
+      },
+      {
+        "id": "c09ee48a-54c7-4db4-b184-1d144d2c3597",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "file.read",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 2,
+        "created_at": 1797322813767,
+        "finished_at": 1797322813771
+      },
+      {
+        "id": "c3f1f66d-130f-46d3-8062-c1990a56fd67",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "file.read",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 2,
+        "created_at": 1797322814279,
+        "finished_at": 1797322814283
+      },
+      {
+        "id": "248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "file.read",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 1,
+        "created_at": 1797322814287,
+        "finished_at": 1797322814291
+      },
+      {
+        "id": "426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "document.open",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 10,
+        "created_at": 1797322815306,
+        "finished_at": 1797322815327
+      },
+      {
+        "id": "eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "document.propose_edit",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 9,
+        "created_at": 1797322817039,
+        "finished_at": 1797322817060
+      },
+      {
+        "id": "bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+        "run_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "trace_id": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "tool": "document.apply_edit",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 0,
+        "created_at": 1797322818285,
+        "finished_at": 1797322818294
+      },
+      {
+        "id": "b7c1cdc1-1b62-4aa8-a600-469daa1feaaa",
+        "run_id": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "trace_id": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "tool": "document.verify_edit",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 5,
+        "created_at": 1797322818810,
+        "finished_at": 1797322818817
+      },
+      {
+        "id": "7a133b3d-19ea-42d8-b51f-51b644a09728",
+        "run_id": "4606674d-dffe-47e7-9542-04452147c777",
+        "trace_id": "4606674d-dffe-47e7-9542-04452147c777",
+        "tool": "document.save",
+        "status": "succeeded",
+        "error": null,
+        "duration_ms": 0,
+        "created_at": 1797322822475,
+        "finished_at": 1797322822499
+      }
+    ],
+    "transactions": [
+      {
+        "id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "proposal_id": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+        "document_id": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+        "status": "saved",
+        "base_version_id": "71d2b965-1ff1-43f4-845c-193ae27b30ce",
+        "working_content_hash": "50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5",
+        "apply_tool_call_id": "bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+        "save_tool_call_id": "7a133b3d-19ea-42d8-b51f-51b644a09728",
+        "saved_version_id": "008008a6-bded-4fc7-95b4-bfbf6583f98c",
+        "created_at": 1797322818288,
+        "applied_at": 1797322818293,
+        "verified_at": 1797322818816,
+        "saved_at": 1797322822494
+      }
+    ],
+    "verifications": [
+      {
+        "id": "f105c9f6-3188-47fc-8395-c9748135d1b7",
+        "transaction_id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "status": "verified",
+        "evidence": {
+          "status": "verified",
+          "checks": [
+            {
+              "check": "working_hash",
+              "ok": true
+            },
+            {
+              "check": "content_matches_operations",
+              "ok": true
+            },
+            {
+              "check": "format_preserved",
+              "ok": true
+            },
+            {
+              "check": "non_empty",
+              "ok": true
+            },
+            {
+              "check": "evidence_current",
+              "ok": true
+            }
+          ],
+          "evidence": {
+            "ok": true,
+            "total": 0,
+            "stale": []
+          },
+          "verifiedBy": "local-user",
+          "at": 1797322818815
+        },
+        "verified_by": "local-user",
+        "created_at": 1797322818816
+      }
+    ],
+    "receipts": [
+      {
+        "id": "a8cd3a9b-9f48-4eac-947a-f24c54675cb0",
+        "transaction_id": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "status": "saved",
+        "content_hash": "50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5",
+        "version_id": "008008a6-bded-4fc7-95b4-bfbf6583f98c",
+        "bytes": 1021,
+        "created_at": 1797322822492
+      }
+    ],
+    "acceptances": [
+      {
+        "id": "c784b689-3651-452e-be60-becafb067fec",
+        "agent_run_id": "4606674d-dffe-47e7-9542-04452147c777",
+        "agent_tool_run_id": "30f00f5b-1ebb-41e6-bfbd-13bb10eb4d04",
+        "decision": "accepted",
+        "note": "真实测试验收：报表已按口径修正并保存",
+        "reviewer_identity": "local-user",
+        "created_at": 1797322822522
+      }
+    ],
+    "episodes": [
+      {
+        "id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "agentRunId": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "runStatus": "done",
+        "outcome": "partial_success",
+        "snapshotHash": "80547d477263e304564e93b4f21d6234faad9a0b4a7a876b8464b8d488493234",
+        "question": "请修改文件 docs/monthly-expense-report.md。\n任务：审阅该月度费用报表，依据 data/expenses.csv 中的真实票据和 data/reimbursement-policy.md 中的报销口径重新核算并修正报表。\n要求：\n1. 先用 file.search 搜索关键词“单笔上限”，确认报销口径来自哪个文件；\n2. 汇总表中的可报销金额、全部票据金额、剔除金额必须符合报销口径（注意单笔上限）；\n3. 更新说明部分，写明单笔上限的处理结果；\n4. 报表末行必须注明：数据来源：data/expenses.csv；口径：data/reimbursement-policy.md。\n必须使用受控工具完成：读取 data/expenses.csv、data/reimbursement-policy.md 与 docs/monthly-expense-report.md，\n用 document.open 打开 docs/monthly-expense-report.md，document.propose_edit 基于当前版本创建提案，\n最后调用 document.apply_edit 等待宿主审批。不要调用 document.save。",
+        "eventTypes": [
+          "tool_call",
+          "observation",
+          "tool_call",
+          "observation",
+          "tool_call",
+          "observation",
+          "tool_call",
+          "observation",
+          "tool_call",
+          "observation",
+          "tool_call",
+          "observation",
+          "review_acceptance",
+          "tool_call",
+          "edit_transaction",
+          "observation"
+        ],
+        "toolCallIds": [
+          "9b2c24a5-f837-4924-8d6e-93e900ed218c",
+          "c09ee48a-54c7-4db4-b184-1d144d2c3597",
+          "c3f1f66d-130f-46d3-8062-c1990a56fd67",
+          "248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+          "426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+          "eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+          "bbe7f292-0061-4857-8bfe-335b5ff8b85c"
+        ],
+        "editTransactionIds": [
+          "ed2215df-8299-4d0c-b850-e59a7d218b39"
+        ],
+        "editVerificationIds": [],
+        "saveReceiptIds": [],
+        "createdAt": 1797322818316,
+        "workflow": {
+          "parentRunId": null,
+          "stage": "apply",
+          "learningEligible": true
+        }
+      },
+      {
+        "id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "agentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "runStatus": "done",
+        "outcome": "unverified",
+        "snapshotHash": "bfa878f966b2bdd90de8e8a7ceadcd15b222e61ad4e57d1f64572ce3a06cdbb7",
+        "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.verify_edit 对编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39 进行独立验证。不要修改文件，不要保存，不要调用其他工具。",
+        "eventTypes": [
+          "tool_call",
+          "observation"
+        ],
+        "toolCallIds": [
+          "b7c1cdc1-1b62-4aa8-a600-469daa1feaaa"
+        ],
+        "editTransactionIds": [],
+        "editVerificationIds": [],
+        "saveReceiptIds": [],
+        "createdAt": 1797322821160,
+        "workflow": {
+          "parentRunId": null,
+          "stage": "verify",
+          "learningEligible": true
+        }
+      },
+      {
+        "id": "47c2d66a-a5e5-4134-aa1a-5c20161aeddb",
+        "agentRunId": "4606674d-dffe-47e7-9542-04452147c777",
+        "runStatus": "done",
+        "outcome": "partial_success",
+        "snapshotHash": "ef847edba22d508c2657ac1cc745584024a6dbbe2c68b7e71b06589662352a6b",
+        "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.save 保存已独立验证的编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39。\n参数：transactionId=ed2215df-8299-4d0c-b850-e59a7d218b39\nexpectedVersionId=71d2b965-1ff1-43f4-845c-193ae27b30ce\ncontentHash=50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5\n调用后等待宿主审批，不要自行批准，不要调用其他工具。",
+        "eventTypes": [
+          "review_acceptance",
+          "edit_transaction",
+          "verification",
+          "tool_call",
+          "observation"
+        ],
+        "toolCallIds": [
+          "7a133b3d-19ea-42d8-b51f-51b644a09728"
+        ],
+        "editTransactionIds": [
+          "ed2215df-8299-4d0c-b850-e59a7d218b39"
+        ],
+        "editVerificationIds": [
+          "f105c9f6-3188-47fc-8395-c9748135d1b7"
+        ],
+        "saveReceiptIds": [
+          "a8cd3a9b-9f48-4eac-947a-f24c54675cb0"
+        ],
+        "createdAt": 1797322822516,
+        "workflow": {
+          "parentRunId": "629bd20f-8421-47e0-be38-2e4307e6da1c",
+          "stage": "save",
+          "learningEligible": false
+        }
+      }
+    ],
+    "experiences": [
+      {
+        "id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "origin_episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "status": "candidate",
+        "title": "依据报销口径重算月度费用报表并提交受控文档修订",
+        "summary": "助手先按要求用 file.search 检索“单笔上限”以定位报销口径文件，随后读取 expenses.csv、reimbursement-policy.md 与月报，逐项重算可报销金额、全部票据金额与剔除金额；再用 document.open 打开报表，基于当前版本 propose_edit 更新汇总与说明，经提案获批后 apply_edit 落盘，全程未调用 document.save。流程走完但最终结果标记为部分成功。",
+        "current_version": 1,
+        "created_at": 1797322823184
+      },
+      {
+        "id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "origin_episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "status": "candidate",
+        "title": "仅调用 document.verify_edit 独立验证编辑事务",
+        "summary": "任务要求只调用 document.verify_edit 对指定编辑事务进行独立验证，不修改文件、不保存、不调用其他工具。执行记录显示仅发起一次 document.verify_edit 调用且调用成功，随后产生一条执行完成的观察记录；结果状态为未验证。",
+        "current_version": 1,
+        "created_at": 1797322823243
+      }
+    ],
+    "versions": [
+      {
+        "id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "version": 1,
+        "lifecycle_status": "candidate",
+        "content_json": {
+          "type": "atom",
+          "title": "依据报销口径重算月度费用报表并提交受控文档修订",
+          "summary": "助手先按要求用 file.search 检索“单笔上限”以定位报销口径文件，随后读取 expenses.csv、reimbursement-policy.md 与月报，逐项重算可报销金额、全部票据金额与剔除金额；再用 document.open 打开报表，基于当前版本 propose_edit 更新汇总与说明，经提案获批后 apply_edit 落盘，全程未调用 document.save。流程走完但最终结果标记为部分成功。",
+          "problem": {
+            "description": "docs/monthly-expense-report.md 中的月度费用汇总需按 data/expenses.csv 的真实票据与 data/reimbursement-policy.md 的报销口径（含单笔上限）重新核算修正，并补充单笔上限处理结果与数据来源、口径脚注。",
+            "goal": "产出符合报销口径的汇总数字与说明，并通过受控文档流程提交审批生效。",
+            "constraints": [
+              "先搜索“单笔上限”确认口径来源文件",
+              "可报销金额、全部票据金额、剔除金额需符合口径",
+              "说明部分需写明单笔上限处理结果",
+              "末行注明数据来源与口径路径",
+              "必须使用受控工具：read、file.search、document.open、document.propose_edit、document.apply_edit",
+              "禁止调用 document.save"
+            ]
+          },
+          "causal": {
+            "description": "单笔费用受报销上限约束，超出部分须从可报销金额中剔除，因此可报销金额不能直接等于票据总额；同时报表需以真实票据数据为准，故必须先按口径读取票据与规则再重算，再经提案与宿主审批落盘。",
+            "mechanism": "单笔上限导致逐笔可报销额取 min(票据金额, 上限) 或按规则扣减，汇总差额体现为剔除金额；受控文档流程确保修改不直接覆写原文件。",
+            "evidenceBasis": [
+              "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+              "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+              "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+              "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+              "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4"
+            ]
+          },
+          "strategy": {
+            "description": "先检索定位口径文件，再并行读取三份材料；在 document.open 建立当前版本上下文后一次性 propose_edit 覆盖汇总、说明与脚注，等待审批后再 apply_edit 提交，避免直接保存。",
+            "steps": [
+              "file.search 关键词“单笔上限”定位 reimbursement-policy.md",
+              "file.read 读取 data/expenses.csv、data/reimbursement-policy.md、docs/monthly-expense-report.md",
+              "按单笔上限逐笔重算可报销金额、票据总额与剔除金额",
+              "document.open 打开目标报表获取当前版本",
+              "document.propose_edit 基于当前版本提交修订提案",
+              "等待审批后 document.apply_edit，不调用 document.save"
+            ]
+          },
+          "applicability": [
+            "需要按外部口径重算已有报表并受控提交修改的文档修订任务",
+            "存在单笔上限等分项约束的报销汇总核对",
+            "使用提案-审批机制的文档编辑流程"
+          ],
+          "exclusions": [
+            "禁止直接调用 document.save 保存",
+            "不适用于无需核对数据来源与口径的自由编辑场景"
+          ],
+          "scope": "project",
+          "sourceEpisodeIds": [
+            "cf1ae8d4-362f-4a94-98c7-9711f26a5a35"
+          ]
+        },
+        "content_hash": "1a4452e0e4c0d655d4d30b8401d428e37d57344a8e712b7792e5e90423dd9c87",
+        "parent_version_id": null,
+        "created_at": 1797322823184
+      },
+      {
+        "id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "version": 1,
+        "lifecycle_status": "candidate",
+        "content_json": {
+          "type": "atom",
+          "title": "仅调用 document.verify_edit 独立验证编辑事务",
+          "summary": "任务要求只调用 document.verify_edit 对指定编辑事务进行独立验证，不修改文件、不保存、不调用其他工具。执行记录显示仅发起一次 document.verify_edit 调用且调用成功，随后产生一条执行完成的观察记录；结果状态为未验证。",
+          "problem": null,
+          "causal": null,
+          "strategy": {
+            "name": "最小工具集单次独立验证",
+            "steps": [
+              "仅调用 document.verify_edit，传入待验证的编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39",
+              "不修改文件、不保存、不调用其他工具",
+              "读取并记录验证工具返回的观察结果"
+            ]
+          },
+          "applicability": [
+            "需要独立核验编辑事务而不产生副作用的场景",
+            "明确限定单一工具与单次调用的审计型任务"
+          ],
+          "exclusions": [
+            "需要修复文件内容的编辑任务",
+            "需要多工具协同核对的场景"
+          ],
+          "scope": "project",
+          "sourceEpisodeIds": [
+            "47727bbf-3f19-47c9-926e-d14ebadd52c8"
+          ]
+        },
+        "content_hash": "e8ce9800dbf4bd80330defcdf10f593d43458c377ac3e4348d68d7b6e161106b",
+        "parent_version_id": null,
+        "created_at": 1797322823243
+      }
+    ],
+    "claims": [
+      {
+        "id": "41097d05-76e3-4303-a607-92f02e31db0d",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "任务第一步通过 file.search 检索“单笔上限”以确认报销口径所在文件。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "随后通过三次 file.read 读取了票据、报销口径与月报文件。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "5cf3abf8-bfbc-4a2c-9d06-60b0c59d939c",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "strategy",
+        "content_json": {
+          "statement": "先用 document.open 打开目标报表，再基于当前版本调用 document.propose_edit 创建修订提案。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "54fb0c76-d44f-4bc2-af8d-cf2abe11abcd",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "verification",
+        "content_json": {
+          "statement": "提案经 review_acceptance 批准后才调用 document.apply_edit 提交修改。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "0ac49c6a-c786-4823-841a-6c7f7cf19700",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "apply_edit 后产生状态为 applied 的编辑事务，说明修改已落盘到目标文档。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "f6c37a7d-b76c-4134-9917-93f138c6d62a",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "risk",
+        "content_json": {
+          "statement": "任务明确禁止调用 document.save，若绕过提案审批直接保存将偏离受控编辑流程。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "03cf1f9d-1f94-4fb1-80fe-aeea04b72b47",
+        "experience_version_id": "6668207f-41d4-40d0-8fe5-3a7557de6d06",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "整体结果为 partial_success，说明流程虽走通但结果未完全达标。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "0368e590-b9b7-40b6-a88d-8e92848c40e3",
+        "experience_version_id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "任务只要求调用 document.verify_edit 对编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39 进行独立验证，并禁止修改文件、保存和调用其他工具。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "96daa281-7ac2-4188-aa30-72656f85db04",
+        "experience_version_id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "执行过程中仅有一次 document.verify_edit 工具调用，且该调用状态为 succeeded。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "1a111733-7ff4-44e1-a4bf-d4e8356b23f4",
+        "experience_version_id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "claim_type": "fact",
+        "content_json": {
+          "statement": "工具调用之后产生一条观察记录，summary 为 document.verify_edit 执行完成，且该观察未被截断。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "a5e91fa0-ecd2-4a51-baeb-c1242f5fbd6b",
+        "experience_version_id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "claim_type": "verification",
+        "content_json": {
+          "statement": "验证动作的执行结果被记录为 work_verification，但整体结果状态为 unverified，说明验证结论尚待确认。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "e1042107-1191-4143-93dc-77da31c8ea9e",
+        "experience_version_id": "05de061d-df11-4773-877a-e10fad1804c2",
+        "claim_type": "risk",
+        "content_json": {
+          "statement": "仅依据工具执行成功与观察摘要无法判断编辑事务是否通过验证，需要读取验证工具的具体返回内容才能得出结论。",
+          "scope": null,
+          "status": "proposed",
+          "confidence": 0
+        },
+        "created_at": 1797322823243
+      }
+    ],
+    "evidence": [
+      {
+        "id": "89db3f41-b676-4af2-86e1-0af2c914c3c8",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "41097d05-76e3-4303-a607-92f02e31db0d",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "5854a614-aa49-4cf8-97e6-a733ee645001",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "41097d05-76e3-4303-a607-92f02e31db0d",
+        "source_type": "observation",
+        "source_ref": "observation:b76a2032-5c7a-4112-af13-873066f57765",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "0a50610f-1dd7-45f7-a3c7-a7897d083b81",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "01dd1109-c518-42a1-a489-a8d069f92aca",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "dae62ca3-3f57-4a42-a396-53ecb38d122c",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "5c482038-1c23-45fe-a74d-5cfdf07dd469",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "observation",
+        "source_ref": "observation:941d35d6-7231-43d0-bde9-d3feeedb74bf",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "3f309673-3635-4ef5-ad37-f1e9c2bc9262",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "observation",
+        "source_ref": "observation:685185c8-2936-4c6e-96ae-dc70a7efa916",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "e15ee35f-c823-449e-81e7-c04f579b47c4",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "1ad815de-c891-48e1-89bd-c288ab5bb472",
+        "source_type": "observation",
+        "source_ref": "observation:65db7f7d-aacc-4f60-a8c2-bf5b46ce5bd4",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "ea34cbda-901a-454f-ae6a-f0e9f2c99793",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "5cf3abf8-bfbc-4a2c-9d06-60b0c59d939c",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "b11775cf-d310-4c2f-b36e-57c5fbedf67b",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "5cf3abf8-bfbc-4a2c-9d06-60b0c59d939c",
+        "source_type": "observation",
+        "source_ref": "observation:b09e5e28-e69d-4638-90da-172a451ba292",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "2721ffd4-e192-46f0-8ef7-6fd634e2628e",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "5cf3abf8-bfbc-4a2c-9d06-60b0c59d939c",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "25d96f2a-12a1-4d08-8697-97a58a96026d",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "5cf3abf8-bfbc-4a2c-9d06-60b0c59d939c",
+        "source_type": "observation",
+        "source_ref": "observation:4f8ec608-41ed-4ccf-94cc-98b25f922794",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "bc4c8c40-d5dc-409e-9f15-78f623139f71",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "54fb0c76-d44f-4bc2-af8d-cf2abe11abcd",
+        "source_type": "review_acceptance",
+        "source_ref": "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "d955a763-d4c7-4bc2-99ac-711ef63a9ae0",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "54fb0c76-d44f-4bc2-af8d-cf2abe11abcd",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:bbe7f292-0061-4857-8bfe-335b5ff8b85c",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "98e0ee5b-9566-494b-b7b9-88c58dc79fe7",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "0ac49c6a-c786-4823-841a-6c7f7cf19700",
+        "source_type": "edit_transaction",
+        "source_ref": "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "fc311dfa-115f-42c3-8eae-b6a6e85acf0b",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "0ac49c6a-c786-4823-841a-6c7f7cf19700",
+        "source_type": "observation",
+        "source_ref": "observation:f875debb-6e37-4bc5-9407-d07c24c35597",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "aa3704dc-4ec2-4ef2-bc8f-cbbb11d68a4d",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "f6c37a7d-b76c-4134-9917-93f138c6d62a",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "954c0e90-9bc0-4eaf-a585-ddb92d3f6c2c",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "03cf1f9d-1f94-4fb1-80fe-aeea04b72b47",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "cdff7201-02f5-4f79-b941-e3f172633625",
+        "experience_id": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+        "episode_id": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+        "claim_id": "03cf1f9d-1f94-4fb1-80fe-aeea04b72b47",
+        "source_type": "work_verification",
+        "source_ref": "work_verification:290955ec-d116-4816-8d96-b20281f9cf16",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823184
+      },
+      {
+        "id": "4b6f96e7-f3b4-494a-902c-71c6ad95a86d",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "0368e590-b9b7-40b6-a88d-8e92848c40e3",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "b529dacf-72cb-4e99-861a-da32aa998453",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "96daa281-7ac2-4188-aa30-72656f85db04",
+        "source_type": "tool_call",
+        "source_ref": "tool_call:b7c1cdc1-1b62-4aa8-a600-469daa1feaaa",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "6ad5bb9c-f001-4bad-823e-0cbab1b467a0",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "96daa281-7ac2-4188-aa30-72656f85db04",
+        "source_type": "agent_run",
+        "source_ref": "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "3b680a2f-d01c-4c9b-9d5a-0061ba7399d6",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "1a111733-7ff4-44e1-a4bf-d4e8356b23f4",
+        "source_type": "observation",
+        "source_ref": "observation:74374065-f8c2-4883-a9c0-8bcd76f407fc",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "f0fd2500-c30f-4e57-81c6-67c93e8c8d3c",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "a5e91fa0-ecd2-4a51-baeb-c1242f5fbd6b",
+        "source_type": "work_verification",
+        "source_ref": "work_verification:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "5f22f70a-63ff-495e-a4aa-0659398b7530",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "e1042107-1191-4143-93dc-77da31c8ea9e",
+        "source_type": "observation",
+        "source_ref": "observation:74374065-f8c2-4883-a9c0-8bcd76f407fc",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      },
+      {
+        "id": "1d5498ba-3ca4-4191-842a-28b4691bdbad",
+        "experience_id": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+        "episode_id": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+        "claim_id": "e1042107-1191-4143-93dc-77da31c8ea9e",
+        "source_type": "work_verification",
+        "source_ref": "work_verification:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+        "metadata_json": {
+          "relation": "supports",
+          "observedAt": null,
+          "limitations": null
+        },
+        "created_at": 1797322823243
+      }
+    ],
+    "events": [],
+    "jobs": [
+      {
+        "id": "3099fe60-3d95-4bc4-bbb8-cd5ec3ac6ebd",
+        "status": "done",
+        "attempts": 1,
+        "error": null,
+        "payload": {
+          "episodeId": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+          "agentRunId": "290955ec-d116-4816-8d96-b20281f9cf16"
+        },
+        "result": {
+          "episodeId": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+          "agentRunId": "290955ec-d116-4816-8d96-b20281f9cf16",
+          "operation": "candidate_created",
+          "learned": {
+            "experienceId": "42c3b5e6-be2d-4034-969d-2895f6cc13d0",
+            "status": "candidate",
+            "claims": [
+              {
+                "claimType": "fact",
+                "statement": "任务第一步通过 file.search 检索“单笔上限”以确认报销口径所在文件。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "tool_call:9b2c24a5-f837-4924-8d6e-93e900ed218c",
+                  "observation:b76a2032-5c7a-4112-af13-873066f57765"
+                ]
+              },
+              {
+                "claimType": "fact",
+                "statement": "随后通过三次 file.read 读取了票据、报销口径与月报文件。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "tool_call:c09ee48a-54c7-4db4-b184-1d144d2c3597",
+                  "tool_call:c3f1f66d-130f-46d3-8062-c1990a56fd67",
+                  "tool_call:248d7ebe-73b3-4544-9980-d0791b9bc0ab",
+                  "observation:941d35d6-7231-43d0-bde9-d3feeedb74bf",
+                  "observation:685185c8-2936-4c6e-96ae-dc70a7efa916",
+                  "observation:65db7f7d-aacc-4f60-a8c2-bf5b46ce5bd4"
+                ]
+              },
+              {
+                "claimType": "strategy",
+                "statement": "先用 document.open 打开目标报表，再基于当前版本调用 document.propose_edit 创建修订提案。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "tool_call:426d1d2d-74f0-4915-a7b8-6a7defa2ea9a",
+                  "observation:b09e5e28-e69d-4638-90da-172a451ba292",
+                  "tool_call:eb21c30c-21e7-4105-bb95-9de62cfa8f34",
+                  "observation:4f8ec608-41ed-4ccf-94cc-98b25f922794"
+                ]
+              },
+              {
+                "claimType": "verification",
+                "statement": "提案经 review_acceptance 批准后才调用 document.apply_edit 提交修改。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "review_acceptance:bdbb8a3a-e8d0-4144-9f62-1d2d005869e4",
+                  "tool_call:bbe7f292-0061-4857-8bfe-335b5ff8b85c"
+                ]
+              },
+              {
+                "claimType": "fact",
+                "statement": "apply_edit 后产生状态为 applied 的编辑事务，说明修改已落盘到目标文档。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "transaction:ed2215df-8299-4d0c-b850-e59a7d218b39",
+                  "observation:f875debb-6e37-4bc5-9407-d07c24c35597"
+                ]
+              },
+              {
+                "claimType": "risk",
+                "statement": "任务明确禁止调用 document.save，若绕过提案审批直接保存将偏离受控编辑流程。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "agent_run:290955ec-d116-4816-8d96-b20281f9cf16"
+                ]
+              },
+              {
+                "claimType": "fact",
+                "statement": "整体结果为 partial_success，说明流程虽走通但结果未完全达标。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "agent_run:290955ec-d116-4816-8d96-b20281f9cf16",
+                  "work_verification:290955ec-d116-4816-8d96-b20281f9cf16"
+                ]
+              }
+            ],
+            "rejectedClaims": []
+          },
+          "reconciliations": []
+        },
+        "verification": {
+          "kind": "generic",
+          "passed": true,
+          "checks": [
+            {
+              "name": "result-present",
+              "ok": true,
+              "detail": "学习结果已持久化；此检查不代表经验已验证或成熟。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "b8c073e3-dec8-42d0-baf4-fa42259e49bb",
+        "status": "done",
+        "attempts": 1,
+        "error": null,
+        "payload": {
+          "episodeId": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+          "agentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+        },
+        "result": {
+          "episodeId": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+          "agentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2",
+          "operation": "candidate_created",
+          "learned": {
+            "experienceId": "b0dd92f3-fe54-4855-8097-e0561892c2fe",
+            "status": "candidate",
+            "claims": [
+              {
+                "claimType": "fact",
+                "statement": "任务只要求调用 document.verify_edit 对编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39 进行独立验证，并禁止修改文件、保存和调用其他工具。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+                ]
+              },
+              {
+                "claimType": "fact",
+                "statement": "执行过程中仅有一次 document.verify_edit 工具调用，且该调用状态为 succeeded。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "tool_call:b7c1cdc1-1b62-4aa8-a600-469daa1feaaa",
+                  "agent_run:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+                ]
+              },
+              {
+                "claimType": "fact",
+                "statement": "工具调用之后产生一条观察记录，summary 为 document.verify_edit 执行完成，且该观察未被截断。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "observation:74374065-f8c2-4883-a9c0-8bcd76f407fc"
+                ]
+              },
+              {
+                "claimType": "verification",
+                "statement": "验证动作的执行结果被记录为 work_verification，但整体结果状态为 unverified，说明验证结论尚待确认。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "work_verification:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+                ]
+              },
+              {
+                "claimType": "risk",
+                "statement": "仅依据工具执行成功与观察摘要无法判断编辑事务是否通过验证，需要读取验证工具的具体返回内容才能得出结论。",
+                "scope": null,
+                "confidence": null,
+                "evidenceRefs": [
+                  "observation:74374065-f8c2-4883-a9c0-8bcd76f407fc",
+                  "work_verification:57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+                ]
+              }
+            ],
+            "rejectedClaims": []
+          },
+          "reconciliations": []
+        },
+        "verification": {
+          "kind": "generic",
+          "passed": true,
+          "checks": [
+            {
+              "name": "result-present",
+              "ok": true,
+              "detail": "学习结果已持久化；此检查不代表经验已验证或成熟。"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "transcript": [
+    {
+      "at": "2026-12-15T08:20:13.022Z",
+      "event": "server.started",
+      "port": 56179,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-experience-eval-newcode-20261215\\round1-project",
+      "model": "deepseek-chat",
+      "provider": "deepseek"
+    },
+    {
+      "at": "2026-12-15T08:20:13.130Z",
+      "event": "run.started",
+      "runId": "1d6856be-12b2-48f6-b982-79e1561c61a1",
+      "question": "请修改文件 docs/monthly-expense-report.md。\n任务：审阅该月度费用报表，依据 data/expenses.csv 中的真实票据和 data/reimbursement-policy.md 中的报销口径重新核算并修正报表。\n要求：\n1. 先用 file.search 搜索关键词“单笔上限”，确认报销口径来自哪个文件；\n2. 汇总表中的可报销金额、全部票据金额、剔除金额必须符合报销口径（注意单笔上限）；\n3. 更新说明部分，写明单笔上限的处理结果；\n4. 报表末行必须注明：数据来源：data/expenses.csv；口径：data/reimbursement-policy.md。\n必须使用受控工具完成：读取 data/expenses.csv、data/reimbursement-policy.md 与 docs/monthly-expense-report.md，\n用 document.open 打开 docs/monthly-expense-report.md，document.propose_edit 基于当前版本创建提案，\n最后调用 document.apply_edit 等待宿主审批。不要调用 document.save。"
+    },
+    {
+      "at": "2026-12-15T08:20:18.249Z",
+      "event": "apply.waiting_or_done",
+      "status": "waiting_approval",
+      "wait": {
+        "waitId": "3a166cdd-e626-405d-853c-1ecb9ee34179",
+        "runId": "290955ec-d116-4816-8d96-b20281f9cf16",
+        "status": "pending",
+        "tool": "document.apply_edit",
+        "modelCallId": "call_00_Uo0akXfBzVJR2vOIKZkH0019",
+        "approvalKind": "apply",
+        "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+        "transactionId": null,
+        "expiresAt": 1797323417854,
+        "identity": "local-user",
+        "deviceId": null
+      }
+    },
+    {
+      "at": "2026-12-15T08:20:18.253Z",
+      "event": "apply.proposal",
+      "proposalId": "b7d5589b-1aff-408c-ad75-e7697eaae876",
+      "rationale": "依据 data/expenses.csv 真实票据与 data/reimbursement-policy.md 口径重新核算：全部票据金额 3475.00；E003 软件 1800.00 超 software 单笔上限 1500，按 1500 计；E002(meal)、E005(office) 不可报销；可报销金额 540+1500+860=2900.00，剔除金额 3475-2900=575.00。",
+      "operations": [
+        {
+          "id": "b448b705-1ee5-4238-8808-9e7fe6e611a1",
+          "locator": "L6-L8",
+          "before": "| 可报销金额 | 3475.00 |\n| 全部票据金额 | 3475.00 |\n| 剔除金额 | 0.00 |",
+          "after": "| 可报销金额 | 2900.00 |\n| 全部票据金额 | 3475.00 |\n| 剔除金额 | 575.00 |"
+        },
+        {
+          "id": "3469d8cb-b383-4baf-ab7a-c71b692258ad",
+          "locator": "L10-L13",
+          "before": "## 说明\n- 本表仅按票据金额直接汇总，尚未按报销口径复核。\n- 数据来源：手工录入\n",
+          "after": "## 说明\n- 已按报销口径复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计取。\n- 单笔上限处理结果：E003 软件（CloudDev）票据金额 1800.00 元，超过 software 单笔上限 1500 元，按上限 1500.00 元计入可报销金额，超额 300.00 元被剔除。\n- 其余可报销票据 E001 交通 540.00 元、E004 住宿 860.00 元均未超过 1000 元单笔上限，按票面金额全额计入。\n- 不可报销票据 E002 餐费 180.00 元、E005 办公用品 95.00 元计入全部票据金额，但不计入可报销金额。\n- 剔除金额 575.00 元 = 全部票据金额 3475.00 元 − 可报销金额 2900.00 元（其中单笔上限超额 300.00 元，不可报销 275.00 元）。\n- 数据来源：data/expenses.csv；口径：data/reimbursement-policy.md\n"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-15T08:20:18.329Z",
+      "event": "apply.approved",
+      "status": "done",
+      "toolResult": {
+        "transactionId": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "status": "applied",
+        "workingHash": "50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5",
+        "documentId": "591bb770-932f-47ef-9ae0-db6a2a1e6c8d",
+        "reviewAcceptanceId": "bdbb8a3a-e8d0-4144-9f62-1d2d005869e4",
+        "approvalId": "f1d6a94e-4dbf-4ed8-b99b-97745bc3edb7"
+      },
+      "outcome": "partial_success",
+      "verificationStatus": "partial"
+    },
+    {
+      "at": "2026-12-15T08:20:18.344Z",
+      "event": "run.started",
+      "runId": "629bd20f-8421-47e0-be38-2e4307e6da1c",
+      "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.verify_edit 对编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39 进行独立验证。不要修改文件，不要保存，不要调用其他工具。"
+    },
+    {
+      "at": "2026-12-15T08:20:21.410Z",
+      "event": "verify.done",
+      "status": "done",
+      "outcome": "unverified",
+      "verificationStatus": "unverified",
+      "agentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+    },
+    {
+      "at": "2026-12-15T08:20:21.425Z",
+      "event": "run.started",
+      "runId": "30f00f5b-1ebb-41e6-bfbd-13bb10eb4d04",
+      "question": "任务背景：审阅 docs/monthly-expense-report.md 并依据 data/expenses.csv 与 data/reimbursement-policy.md 修正 2026 年 7 月项目费用月报。\n请只调用 document.save 保存已独立验证的编辑事务 ed2215df-8299-4d0c-b850-e59a7d218b39。\n参数：transactionId=ed2215df-8299-4d0c-b850-e59a7d218b39\nexpectedVersionId=71d2b965-1ff1-43f4-845c-193ae27b30ce\ncontentHash=50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5\n调用后等待宿主审批，不要自行批准，不要调用其他工具。"
+    },
+    {
+      "at": "2026-12-15T08:20:22.456Z",
+      "event": "save.waiting_or_done",
+      "status": "waiting_approval",
+      "wait": {
+        "waitId": "87bc7d04-3932-40b1-a837-f38e283e8377",
+        "runId": "4606674d-dffe-47e7-9542-04452147c777",
+        "status": "pending",
+        "tool": "document.save",
+        "modelCallId": "call_00_EanQhPe7P2OMekAHbPXT8695",
+        "approvalKind": "save",
+        "proposalId": null,
+        "transactionId": "ed2215df-8299-4d0c-b850-e59a7d218b39",
+        "expiresAt": 1797323422405,
+        "identity": "local-user",
+        "deviceId": null
+      }
+    },
+    {
+      "at": "2026-12-15T08:20:22.520Z",
+      "event": "save.approved",
+      "status": "done",
+      "toolResult": {
+        "versionId": "008008a6-bded-4fc7-95b4-bfbf6583f98c",
+        "versionNumber": 2,
+        "contentHash": "50c31f3ccb25aba8be70a5c3888f0c5eb57f38a8015f56fd67f6c0ea78aaa6c5",
+        "savedAt": 1797322822494,
+        "saveReceiptId": "a8cd3a9b-9f48-4eac-947a-f24c54675cb0",
+        "approvalId": "da7cc552-d967-46f5-970c-9ef522dd5c2a"
+      },
+      "outcome": "partial_success",
+      "verificationStatus": "verified",
+      "agentRunId": "4606674d-dffe-47e7-9542-04452147c777"
+    },
+    {
+      "at": "2026-12-15T08:20:22.520Z",
+      "event": "save.file",
+      "finalFile": "# 2026 年 7 月项目费用月报\n\n## 汇总\n| 项目 | 金额（元） |\n| --- | ---: |\n| 可报销金额 | 2900.00 |\n| 全部票据金额 | 3475.00 |\n| 剔除金额 | 575.00 |\n\n## 说明\n- 已按报销口径复核：仅 reimbursable=yes 的费用计入可报销金额，并按 min(amount_cny, 单笔上限) 计取。\n- 单笔上限处理结果：E003 软件（CloudDev）票据金额 1800.00 元，超过 software 单笔上限 1500 元，按上限 1500.00 元计入可报销金额，超额 300.00 元被剔除。\n- 其余可报销票据 E001 交通 540.00 元、E004 住宿 860.00 元均未超过 1000 元单笔上限，按票面金额全额计入。\n- 不可报销票据 E002 餐费 180.00 元、E005 办公用品 95.00 元计入全部票据金额，但不计入可报销金额。\n- 剔除金额 575.00 元 = 全部票据金额 3475.00 元 − 可报销金额 2900.00 元（其中单笔上限超额 300.00 元，不可报销 275.00 元）。\n- 数据来源：data/expenses.csv；口径：data/reimbursement-policy.md\n"
+    },
+    {
+      "at": "2026-12-15T08:20:22.528Z",
+      "event": "accept",
+      "status": 200,
+      "outcome": "success",
+      "technicalStatus": "verified"
+    },
+    {
+      "at": "2026-12-15T08:20:25.546Z",
+      "event": "learning.jobs",
+      "count": 2,
+      "jobs": [
+        {
+          "id": "3099fe60-3d95-4bc4-bbb8-cd5ec3ac6ebd",
+          "status": "done",
+          "payload": {
+            "episodeId": "cf1ae8d4-362f-4a94-98c7-9711f26a5a35",
+            "agentRunId": "290955ec-d116-4816-8d96-b20281f9cf16"
+          },
+          "operation": "candidate_created",
+          "learned": "42c3b5e6-be2d-4034-969d-2895f6cc13d0"
+        },
+        {
+          "id": "b8c073e3-dec8-42d0-baf4-fa42259e49bb",
+          "status": "done",
+          "payload": {
+            "episodeId": "47727bbf-3f19-47c9-926e-d14ebadd52c8",
+            "agentRunId": "57b039d1-459b-4bdf-ad3f-0c6c99efa1e2"
+          },
+          "operation": "candidate_created",
+          "learned": "b0dd92f3-fe54-4855-8097-e0561892c2fe"
+        }
+      ]
+    }
+  ]
+}

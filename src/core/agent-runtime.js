@@ -52,6 +52,12 @@ export class AgentRuntime {
     observationRecorder = null,
     episodeRecorder = null,
     experienceService = null,
+    experienceLearningScheduler = null,
+    agentToolRunId = null,
+    workflowParentRunId = null,
+    workflowId = null,
+    rootWorkflowService = null,
+    settlementMode = 'automatic',
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
     this.db = db;
@@ -73,6 +79,13 @@ export class AgentRuntime {
     this.observationRecorder = observationRecorder;
     this.episodeRecorder = episodeRecorder;
     this.experienceService = experienceService;
+    this.experienceLearningScheduler = experienceLearningScheduler;
+    // Capture enclosing workflow context before the AgentToolRun projection is settled.
+    this.agentToolRunId = agentToolRunId;
+    this.workflowParentRunId = workflowParentRunId;
+    this.workflowId = workflowId;
+    this.rootWorkflowService = rootWorkflowService;
+    this.settlementMode = settlementMode;
   }
 
   async run({
@@ -110,11 +123,19 @@ export class AgentRuntime {
 
     const agentRunId = randomUUID();
     const startedAt = Date.now();
+    const workflowId = this.workflowId ?? (this.rootWorkflowService ? randomUUID() : null);
+    if (this.rootWorkflowService && workflowId && !this.rootWorkflowService.get(workflowId)) {
+      this.rootWorkflowService.create({
+        workflowId,
+        workflowType: useTools ? 'agent_tool' : 'agent_run',
+      });
+    }
+    this.workflowId = workflowId;
     this.db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, verify_spec, budget,
-         question, model, provider, created_at)
-      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
+         question, model, provider, workflow_id, created_at)
+      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)
     `).run(
       agentRunId,
       this.projectId,
@@ -131,8 +152,14 @@ export class AgentRuntime {
       redactSecrets(question),
       model == null ? null : String(model),
       provider?.name == null ? null : String(provider.name),
+      workflowId,
       startedAt,
     );
+    if (this.rootWorkflowService && workflowId) {
+      this.rootWorkflowService.attachAgentRun(workflowId, agentRunId, {
+        root: !this.workflowParentRunId,
+      });
+    }
 
     try {
       if (useTools) {
@@ -151,10 +178,11 @@ export class AgentRuntime {
         let experienceContext = null;
         if (this.experienceService) {
           try {
-            experienceContext = this.experienceService.prepare({
-              task: question,
-              stage: 'understand',
-            });
+            experienceContext = typeof this.experienceService.prepareForTask === 'function'
+              ? await this.experienceService.prepareForTask({
+                task: question, stage: 'understand', provider, model, signal,
+              })
+              : this.experienceService.prepare({ task: question, stage: 'understand' });
             this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
             experienceContext = null;
@@ -345,10 +373,16 @@ export class AgentRuntime {
         );
         let episode = null;
         try {
-          episode = this.episodeRecorder?.recordFromRun({ agentRunId }) ?? null;
+          episode = this.episodeRecorder?.recordFromRun({
+            agentRunId,
+            agentToolRunId: this.agentToolRunId,
+            workflowParentRunId: this.workflowParentRunId,
+            workflowId: this.workflowId,
+          }) ?? null;
         } catch {
           // Episode reconstruction must not fail the completed run.
         }
+        this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question, outcome: work.outcome });
         return {
           ...loop,
           answer: loop.text,
@@ -367,10 +401,11 @@ export class AgentRuntime {
       let askExperienceContext = null;
       if (this.experienceService) {
         try {
-          askExperienceContext = this.experienceService.prepare({
-            task: question,
-            stage: 'understand',
-          });
+          askExperienceContext = typeof this.experienceService.prepareForTask === 'function'
+            ? await this.experienceService.prepareForTask({
+              task: question, stage: 'understand', provider, model, signal,
+            })
+            : this.experienceService.prepare({ task: question, stage: 'understand' });
           this._recordExperienceRetrieved(askExperienceContext, agentRunId);
         } catch {
           askExperienceContext = null;
@@ -436,6 +471,10 @@ export class AgentRuntime {
       } catch {
         // Episode reconstruction must not fail the completed run.
       }
+      this._scheduleExperienceLearning({
+        episode: askEpisode, agentRunId, provider, model, task: question,
+        outcome: finalStatus === 'done' ? 'success' : finalStatus === 'partial' ? 'partial_success' : 'unverified',
+      });
 
       return {
         ...result,
@@ -458,8 +497,68 @@ export class AgentRuntime {
       } catch {
         // The run may already have reached a terminal state.
       }
+      let failureEpisode = null;
+      try {
+        failureEpisode = this.episodeRecorder?.recordFromRun({
+          agentRunId,
+          agentToolRunId: this.agentToolRunId,
+          workflowParentRunId: this.workflowParentRunId,
+          workflowId: this.workflowId,
+        }) ?? null;
+      } catch {
+        // Preserve failure evidence when the immutable Episode can be reconstructed.
+      }
+      this._scheduleExperienceLearning({
+        episode: failureEpisode,
+        agentRunId,
+        provider,
+        model,
+        task: question,
+        outcome: aborted ? 'blocked' : 'failed',
+      });
       this._cleanupRunSessions(agentRunId);
       throw err;
+    }
+  }
+
+  _scheduleExperienceLearning({ episode, agentRunId, provider, model, task, outcome = 'unverified' }) {
+    if (!episode?.id) return;
+    if (this.rootWorkflowService) {
+      if (this.settlementMode === 'automatic' && !this.agentToolRunId && this.workflowId) {
+        try {
+          const settlement = this.rootWorkflowService.settle({
+            workflowId: this.workflowId,
+            outcome,
+            trigger: 'runtime_terminal',
+          });
+          if (settlement.learningReady
+            && typeof this.experienceLearningScheduler === 'function') {
+            this.experienceLearningScheduler({
+              settlementId: settlement.id,
+              workflowId: this.workflowId,
+              agentRunId,
+              task,
+              provider,
+              model,
+            });
+          }
+        } catch {
+          // Settlement failure is diagnostic state and must not fail delivered work.
+        }
+      }
+      return;
+    }
+    if (typeof this.experienceLearningScheduler !== 'function') return;
+    try {
+      this.experienceLearningScheduler({
+        episodeId: episode.id,
+        agentRunId,
+        provider,
+        model,
+        task,
+      });
+    } catch {
+      // Learning admission must never affect the completed user task.
     }
   }
 
@@ -491,10 +590,23 @@ export class AgentRuntime {
   }
 
   _recordExperienceRetrieved(context, agentRunId) {
+    const decisions = new Map(
+      (Array.isArray(context?.matchDecisions) ? context.matchDecisions : [])
+        .map((item) => [item.experienceId, item]),
+    );
     for (const item of this._experienceItems(context)) {
+      const match = decisions.get(item.id);
       this._recordExperienceStage(item, agentRunId, {
         stage: 'retrieved',
-        decision: 'matched_by_fts',
+        decision: match ? `semantic_${match.decision}` : 'matched_by_fts',
+        detail: match ? {
+          relevance: match.relevance,
+          applicability: match.applicability,
+          risk: match.risk,
+          reason: match.reason,
+          differences: match.differences,
+          requiredChecks: match.requiredChecks,
+        } : {},
       });
     }
   }

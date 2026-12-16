@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { episodeEvidenceMap } from './experience-evidence.js';
 
 const CLAIM_TYPES = new Set([
@@ -10,6 +12,10 @@ export class ExperienceLearningError extends Error {
     this.name = 'ExperienceLearningError';
     this.code = code;
   }
+}
+
+function hash(value) {
+  return createHash('sha256').update(String(value ?? ''), 'utf8').digest('hex');
 }
 
 function parseJson(value, fallback = null) {
@@ -70,6 +76,27 @@ function isVerificationEvidence(evidence) {
   return /^(edit_verification|work_verification):/.test(sourceRef);
 }
 
+function groundedDimension(value, explicitRefs, allowedMap, allowedTypes = null) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const refs = Array.isArray(explicitRefs) ? explicitRefs
+    : Array.isArray(value.evidenceRefs) ? value.evidenceRefs : [];
+  const validRefs = [...new Set(refs.map(refSource).filter((ref) => {
+    const evidence = allowedMap.get(ref);
+    return Boolean(evidence)
+      && (!allowedTypes || allowedTypes.has(String(evidence.sourceType ?? '')));
+  }))];
+  if (!validRefs.length) return null;
+  return { ...value, evidenceRefs: validRefs };
+}
+
+function structuredStrategySteps(strategy) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return [];
+  return strategy.steps.filter((step) => (
+    step && typeof step === 'object' && !Array.isArray(step)
+    && (typeof step.action === 'string' || typeof step.tool === 'string')
+  ));
+}
+
 function isContradiction(evidence) {
   const relation = String(evidence?.relation ?? '').toLowerCase();
   return relation === 'contradicts' || relation === 'contradicted';
@@ -110,7 +137,7 @@ export class ExperienceLearning {
     return row;
   }
 
-  async learn({ episodeId } = {}) {
+  async learn({ episodeId, signal = null } = {}) {
     if (typeof episodeId !== 'string' || !episodeId) {
       throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'learn 需要 episodeId。');
     }
@@ -132,6 +159,7 @@ export class ExperienceLearning {
       candidate = await this.modelAdapter.extractCandidate({
         episode: episodeView,
         evidence: [...allowed],
+        signal,
       });
     } catch (error) {
       throw new ExperienceLearningError(
@@ -209,6 +237,337 @@ export class ExperienceLearning {
     };
   }
 
+
+  /**
+   * Extract a candidate from one immutable, settled Root Workflow package.
+   * The package is the model input boundary; every accepted Claim is rebound
+   * to the concrete Episode that owns its source evidence.
+   */
+  async learnWorkflow({ settlementId, signal = null } = {}) {
+    if (typeof settlementId !== 'string' || !settlementId) {
+      throw new ExperienceLearningError('EXPERIENCE_SETTLEMENT_REQUIRED', 'learnWorkflow 需要 settlementId。');
+    }
+    const settlement = this.db.prepare(`
+      SELECT * FROM workflow_settlements
+      WHERE id = ? AND project_id = ?
+    `).get(settlementId, this.projectId);
+    if (!settlement) {
+      throw new ExperienceLearningError('EXPERIENCE_SETTLEMENT_NOT_FOUND', '找不到 Workflow Settlement。');
+    }
+    const workflowRecord = this.db.prepare(`
+      SELECT workflow_type FROM root_workflows
+      WHERE id = ? AND project_id = ?
+    `).get(settlement.workflow_id, this.projectId);
+    const workflowType = workflowRecord?.workflow_type ?? 'unknown';
+    if (settlement.learning_ready !== 1) {
+      throw new ExperienceLearningError('EXPERIENCE_WORKFLOW_NOT_READY', 'Workflow Settlement 尚未达到学习就绪条件。');
+    }
+    const workflowPackage = parseJson(settlement.package_json, null);
+    if (!workflowPackage || workflowPackage.packageHash !== settlement.package_hash) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_INVALID', 'Workflow Learning Package 缺失或 Hash 不匹配。');
+    }
+    const {
+      settlementId: packageSettlementId,
+      settlementVersion,
+      packageHash,
+      ...packageCore
+    } = workflowPackage;
+    if (packageSettlementId !== settlement.id
+      || settlementVersion !== settlement.version
+      || hash(JSON.stringify(packageCore)) !== packageHash) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_INVALID', 'Workflow Learning Package 完整性校验失败。');
+    }
+
+    const episodeRefs = Array.isArray(workflowPackage.episodeRefs)
+      ? workflowPackage.episodeRefs
+      : [];
+    if (!episodeRefs.length) {
+      throw new ExperienceLearningError('EXPERIENCE_PACKAGE_EPISODES_MISSING', 'Workflow Learning Package 没有 Episode。');
+    }
+    const episodeRows = [];
+    const episodeStageById = new Map();
+    const allowedMap = new Map();
+    const packageEvidence = new Set(
+      (Array.isArray(workflowPackage.evidenceRefs) ? workflowPackage.evidenceRefs : [])
+        .map((item) => String(item?.sourceRef ?? ''))
+        .filter(Boolean),
+    );
+    for (const reference of episodeRefs) {
+      const row = this._episodeRow(reference.episodeId);
+      if (row.snapshot_hash !== reference.snapshotHash) {
+        throw new ExperienceLearningError('EXPERIENCE_PACKAGE_EPISODE_HASH_MISMATCH', 'Package 引用的 Episode Hash 已变化。');
+      }
+      const run = this.db.prepare(`
+        SELECT workflow_id FROM agent_runs
+        WHERE id = ? AND project_id = ?
+      `).get(row.agent_run_id, this.projectId);
+      if (run?.workflow_id !== settlement.workflow_id) {
+        throw new ExperienceLearningError('EXPERIENCE_PACKAGE_WORKFLOW_MISMATCH', 'Episode 不属于该 Root Workflow。');
+      }
+      episodeRows.push(row);
+      episodeStageById.set(row.id, reference.stage ?? 'unknown');
+      const episodeMap = episodeEvidenceMap(this.db, this.projectId, row);
+      for (const [ref, evidence] of episodeMap.entries()) {
+        if (!packageEvidence.has(ref) || allowedMap.has(ref)) continue;
+        allowedMap.set(ref, { ...evidence, episodeId: row.id });
+      }
+    }
+    for (const ref of packageEvidence) {
+      if (!allowedMap.has(ref)) {
+        throw new ExperienceLearningError(
+          'EXPERIENCE_PACKAGE_EVIDENCE_INVALID',
+          `Package 中的证据不属于其 Episode：${ref}`,
+        );
+      }
+    }
+
+    const events = [];
+    for (const row of episodeRows) {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      const workflow = snapshot.run?.workflow ?? {};
+      for (const event of Array.isArray(snapshot.events) ? snapshot.events : []) {
+        events.push({
+          ...event,
+          episodeId: row.id,
+          stage: workflow.stage ?? 'unknown',
+        });
+      }
+    }
+    events.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
+    const task = workflowPackage.runs?.find((run) => run.question)?.question
+      ?? episodeRows.map((row) => episodeTask(row)).find(Boolean)
+      ?? null;
+    const stages = episodeRefs.map((reference) => ({
+      episodeId: reference.episodeId,
+      stage: reference.stage ?? 'unknown',
+      learningEligible: reference.learningEligible !== false,
+    }));
+    const episodeView = {
+      id: settlement.workflow_id,
+      workflowId: settlement.workflow_id,
+      task,
+      outcomeStatus: workflowPackage.outcome,
+      learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
+      stages,
+      events,
+      evidenceRefs: [...packageEvidence],
+    };
+
+    let candidate;
+    try {
+      candidate = await this.modelAdapter.extractCandidate({
+        episode: episodeView,
+        evidence: [...packageEvidence],
+        signal,
+      });
+    } catch (error) {
+      throw new ExperienceLearningError(
+        'EXPERIENCE_MODEL_FAILED',
+        `工作流经验候选提炼失败：${error?.message ?? error}`,
+      );
+    }
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)
+      || typeof candidate.title !== 'string' || !candidate.title.trim()
+      || typeof candidate.summary !== 'string' || !candidate.summary.trim()
+      || !Array.isArray(candidate.claims)) {
+      throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
+    }
+
+    const acceptedClaims = [];
+    const rejectedClaims = [];
+    for (const [claimIndex, claim] of candidate.claims.entries()) {
+      if (!claim || typeof claim !== 'object' || Array.isArray(claim)
+        || !CLAIM_TYPES.has(claim.claimType)
+        || typeof claim.statement !== 'string' || !claim.statement.trim()) {
+        rejectedClaims.push({
+          claimIndex,
+          claimType: claim?.claimType ?? null,
+          statement: typeof claim?.statement === 'string' ? claim.statement : null,
+          reason: 'claim_structure_invalid',
+        });
+        continue;
+      }
+      const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
+      const validRefs = rawRefs
+        .map(refSource)
+        .filter((ref) => packageEvidence.has(ref) && allowedMap.has(ref))
+        .map((ref) => {
+          const evidence = allowedMap.get(ref);
+          return {
+            sourceType: evidence.sourceType,
+            sourceRef: ref,
+            episodeId: evidence.episodeId,
+            stage: episodeStageById.get(evidence.episodeId) ?? 'unknown',
+          };
+        });
+      // A verification Claim must be backed by an actual verification record.
+      // Apply execution receipts prove that an edit was applied, not that the
+      // resulting work was independently verified. Drop misclassified Claims
+      // rather than allowing them to block (or falsely satisfy) validation.
+      const claimEvidenceRefs = claim.claimType === 'verification'
+        ? validRefs.filter((item) => isVerificationEvidence(item))
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          reason: claim.claimType === 'verification'
+            ? 'verification_claim_requires_verification_evidence'
+            : 'evidence_not_in_workflow_package',
+        });
+        continue;
+      }
+      const evidenceStages = [...new Set(validRefs.map((item) => item.stage))];
+      const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
+        ? claim.stage.trim()
+        : null;
+      if (!declaredStage) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          evidenceStages,
+          reason: 'claim_stage_missing',
+        });
+        continue;
+      }
+      if (declaredStage !== 'workflow' && !evidenceStages.includes(declaredStage)) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'stage_evidence_mismatch',
+        });
+        continue;
+      }
+      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          stage: declaredStage,
+          evidenceStages,
+          reason: 'workflow_claim_requires_multiple_stages',
+        });
+        continue;
+      }
+      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
+      const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+        ? { ...claim.scope, stage: resolvedStage }
+        : { value: claim.scope ?? null, stage: resolvedStage };
+      acceptedClaims.push({
+        claimType: claim.claimType,
+        statement: claim.statement.trim(),
+        scope,
+        confidence: claim.confidence ?? null,
+        evidenceRefs: claimEvidenceRefs.map(({ stage, ...item }) => item),
+      });
+    }
+
+    const problem = groundedDimension(
+      candidate.problem,
+      candidate.problemEvidenceRefs,
+      allowedMap,
+    );
+    const causalEvidenceTypes = new Set([
+      'tool_call', 'observation', 'work_verification', 'edit_verification',
+      'save_receipt', 'edit_transaction',
+    ]);
+    const causal = groundedDimension(
+      candidate.causal,
+      candidate.causalEvidenceRefs,
+      allowedMap,
+      causalEvidenceTypes,
+    );
+    const strategy = candidate.strategy ?? null;
+    const strategySteps = structuredStrategySteps(strategy);
+    const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
+    const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
+    const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
+      (Boolean(causal) && causalClaimCount > 0)
+      || (
+        strategySteps.length >= 1
+        && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
+      )
+    );
+    // Routine read-only work is an Episode, not a reusable execution method.
+    // Do not let model-invented file.read steps promote ordinary browsing.
+    // Failed/blocked investigations may still yield diagnostic experience
+    // when causal or recovery evidence supports it.
+    const readOnlyWithoutDiagnostic = workflowType === 'read_only' && !diagnosticSignal;
+    const reusableSignal = !readOnlyWithoutDiagnostic && ((
+      strategySteps.length >= 2 && strategyClaimCount > 0
+    ) || (
+      Boolean(causal) && causalClaimCount > 0
+    ) || diagnosticSignal);
+    const qualityAssessment = {
+      problemEvidenceBacked: Boolean(problem),
+      causalEvidenceBacked: Boolean(causal),
+      structuredStrategyStepCount: strategySteps.length,
+      strategyClaimCount,
+      causalClaimCount,
+      evidenceBackedClaimCount: acceptedClaims.length,
+      applicabilityPresent: Array.isArray(candidate.applicability)
+        ? candidate.applicability.length > 0
+        : Boolean(candidate.applicability),
+      exclusionsPresent: Array.isArray(candidate.exclusions)
+        ? candidate.exclusions.length > 0
+        : Boolean(candidate.exclusions),
+      reusableSignal,
+      limitations: [
+        ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),
+        ...(!problem ? ['problem_not_evidence_backed'] : []),
+        ...(!causal ? ['causal_not_evidence_backed'] : []),
+        ...(strategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+        ...(acceptedClaims.length === 0 ? ['no_evidence_backed_claims'] : []),
+      ],
+    };
+    if (!reusableSignal) {
+      return {
+        experienceId: null,
+        status: 'not_candidate',
+        reason: 'no_reusable_signal',
+        settlementId,
+        workflowId: settlement.workflow_id,
+        sourceEpisodeIds: episodeRows.map((row) => row.id),
+        claims: acceptedClaims,
+        rejectedClaims,
+        qualityAssessment,
+      };
+    }
+
+    const sourceEpisodeIds = episodeRows.map((row) => row.id);
+    const experience = this.store.create({
+      originEpisodeId: sourceEpisodeIds[0],
+      title: candidate.title,
+      summary: candidate.summary,
+      problem,
+      causal,
+      strategy,
+      qualityAssessment,
+      applicability: candidate.applicability ?? null,
+      exclusions: candidate.exclusions ?? null,
+      scope: candidate.scope ?? 'project',
+      status: 'candidate',
+      claims: acceptedClaims,
+      evidence: [],
+      sourceEpisodeIds,
+    });
+    return {
+      experienceId: experience.id,
+      status: experience.status,
+      settlementId,
+      workflowId: settlement.workflow_id,
+      sourceEpisodeIds,
+      claims: acceptedClaims,
+      rejectedClaims,
+      qualityAssessment,
+    };
+  }
+
   /**
    * Compare one new Episode with an existing Experience. The model proposes
    * claim-level relations; this class validates Episode ownership, outcome
@@ -220,7 +579,7 @@ export class ExperienceLearning {
    * contradicts, extends, new_claim or not_relevant. New/extended claims are
    * additive; changing an existing Claim requires an explicit claimId.
    */
-  async reconcileEpisode({ experienceId, episodeId } = {}) {
+  async reconcileEpisode({ experienceId, episodeId, signal = null } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
       throw new ExperienceLearningError('EXPERIENCE_ID_REQUIRED', 'reconcileEpisode 需要 experienceId。');
     }
@@ -283,6 +642,7 @@ export class ExperienceLearning {
             evidence: claim.evidence,
           })),
         },
+        signal,
       });
     } catch (error) {
       throw new ExperienceLearningError(
@@ -533,14 +893,41 @@ export class ExperienceLearning {
       )),
       `${verificationClaims.length} 条 verification claims`,
     );
+    const workflowIds = [...new Set(episodes.map((episode) => (
+      this.db.prepare('SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?')
+        .get(episode.agent_run_id, this.projectId)?.workflow_id ?? null
+    )))];
+    const singleRootWorkflow = workflowIds.length === 1 && Boolean(workflowIds[0]);
+    const rootSettlement = singleRootWorkflow
+      ? this.db.prepare(`
+        SELECT learning_ready, positive_learning_ready, outcome
+        FROM workflow_settlements
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY version DESC LIMIT 1
+      `).get(this.projectId, workflowIds[0])
+      : null;
+    const rootOutcomeAccepted = Boolean(
+      rootSettlement?.learning_ready === 1
+      && rootSettlement?.positive_learning_ready === 1
+      && rootSettlement?.outcome === 'success'
+    );
+    const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
+      ['success', 'partial_success'].includes(
+        episodeOutcomeStatus(episode, this.db, this.projectId),
+      )
+    ));
+    // A Verify child can be unverified because it has no edit transaction.
+    // For multi-stage experiences, the evidence-gated root settlement is the
+    // authoritative outcome; per-Episode rules remain for standalone work.
+    const outcomeAccepted = singleRootWorkflow && episodes.length > 1
+      ? rootOutcomeAccepted
+      : episodeOutcomesAccepted;
     addCheck(
       'episode_outcome_ok',
-      episodes.length > 0 && episodes.every((episode) => (
-        ['success', 'partial_success'].includes(
-          episodeOutcomeStatus(episode, this.db, this.projectId),
-        )
-      )),
-      `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
+      outcomeAccepted,
+      singleRootWorkflow && episodes.length > 1
+        ? `root settlement: ${rootSettlement?.outcome ?? 'missing'}, learningReady=${rootSettlement?.learning_ready === 1}, positiveLearningReady=${rootSettlement?.positive_learning_ready === 1}`
+        : `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 

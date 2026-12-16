@@ -403,3 +403,24 @@ test('edit proposal API completes create/review/apply/verify/save', async () => 
     cleanup(root);
   }
 });
+
+
+test('Save replay is keyed by persisted edit transaction, not a model-generated external key', () => {
+  const edit = Object.create(EditService.prototype);
+  const savedRow = { id: 'tx-saved', proposal_id: 'proposal-1', status: 'saved' };
+  edit.approvalService = {};
+  edit.toolGateway = {};
+  edit.db = {
+    prepare() {
+      return { get() { return savedRow; } };
+    },
+  };
+  edit._notifyProposalTerminal = () => {};
+  edit._transactionView = (row) => row;
+
+  const result = edit.saveWithApproval('tx-saved', {
+    idempotencyKey: 'model-generated-key-does-not-match-transaction',
+  });
+  assert.equal(result.idempotent, true);
+  assert.equal(result.transaction.id, 'tx-saved');
+});
