@@ -168,7 +168,9 @@ export function createExperienceModelAdapter({
         '你是 StarNight 的经验适用性判断器。只返回 JSON，不要输出解释。',
         'JSON 形状：{"matches":[{"experienceId":string,"decision":"direct|adaptable|reference|warning|rejected","relevance":number,"applicability":number,"risk":number,"reason":string,"differences":[string],"requiredChecks":[string]}]}',
         '逐条评估候选经验。判断当前任务目标、问题结构、解决机制、对象关系和约束是否匹配；不能只根据关键词相似。',
-        '必须读取每条经验的 problem、causal、strategy、applicability、exclusions、claims、status 与 version。',
+        '必须读取每条经验的 problem、causal、strategy、applicability、exclusions、claims、status、version 与 fingerprint。',
+        'fingerprint 是结构化辅助证据，包含 target、object、relations、mechanism、constraints、capabilities、outcomes。逐个 facet 对照当前任务，说明共享机制、关键关系、约束差异和缺失证据；不得把对象名称不同本身视为机制不匹配。',
+        'fingerprint 不是独立裁决器：不得仅凭词面重合判 direct/adaptable，不得忽略 exclusions、因果机制、项目边界或验证条件；遇到冲突时以明确证据和硬约束为准。',
         '只允许返回输入 candidates 中出现的 experienceId，每个 ID 最多一次。没有适用经验时返回空 matches。',
         '排除条件是强约束：若当前任务触发 exclusions，decision 必须为 rejected；不得因为关键词相似而覆盖排除条件。',
         'Candidate、contested、overturned、deprecated、rejected 状态不得作为可执行经验；对 candidate 只能 decision=reference 或 warning，不得 direct/adaptable。',
@@ -195,6 +197,7 @@ export function createExperienceModelAdapter({
           applicability: item.applicability ?? null,
           exclusions: item.exclusions ?? null,
           claims: Array.isArray(item.claims) ? item.claims : [],
+          fingerprint: item.fingerprint ?? null,
         })),
       }, compareMaxChars);
       const parsed = await generateJsonWithSingleFormatRetry(provider, {
