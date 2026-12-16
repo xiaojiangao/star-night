@@ -18,6 +18,7 @@ export function buildOpenAIBody({
   user = '',
   maxTokens = 8000,
   stream = false,
+  responseFormat = null,
 } = {}) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: String(system) });
@@ -27,6 +28,7 @@ export function buildOpenAIBody({
     messages,
     max_tokens: maxTokens,
     stream: Boolean(stream),
+    ...(responseFormat ? { response_format: responseFormat } : {}),
   };
 }
 
@@ -78,7 +80,7 @@ export class OpenAICompatibleTransport {
     return this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {};
   }
 
-  async generate({ prompt, model, maxTokens = this.maxTokens, signal = null } = {}) {
+  async generate({ prompt, model, maxTokens = this.maxTokens, signal = null, responseFormat = null } = {}) {
     const data = await requestJson({
       url: `${this.baseUrl}/chat/completions`,
       headers: this.headers(),
@@ -87,6 +89,7 @@ export class OpenAICompatibleTransport {
         system: prompt?.system ?? '',
         user: prompt?.user ?? '',
         maxTokens,
+        responseFormat,
       }),
       fetchImpl: this.fetchImpl,
       timeoutMs: this.timeoutMs,
