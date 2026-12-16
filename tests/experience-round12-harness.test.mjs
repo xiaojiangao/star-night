@@ -15,6 +15,7 @@ const cases = [{
   goldExperienceIds: ['exp-repair'],
   verify: async ({ arm, result }) => ({
     passed: result.correct === true,
+    taskCorrect: result.correct === true,
     evidenceRefs: [`independent:${arm}:spreadsheet-repair-D2`],
     matchMetrics: arm === 'C1' ? { recallAtK: 1, precisionAtK: 1 } : null,
   }),
