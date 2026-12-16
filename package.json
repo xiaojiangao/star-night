@@ -18,6 +18,7 @@
     "runs": "node --no-warnings src/cli.js runs",
     "doctor": "node --no-warnings src/cli.js doctor",
     "start": "node --no-warnings src/server.js",
+    "round12:provider-preflight": "node scripts/round12-provider-preflight.mjs",
     "memory": "node --no-warnings src/cli.js memory",
     "test:desktop": "node --no-warnings --test tests/desktop.test.mjs",
     "desktop": "electron desktop/main.js",
