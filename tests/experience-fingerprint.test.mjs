@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   matchExperienceFingerprints,
   normalizeFingerprint,
+  classifyExperienceFingerprintMatch,
 } from '../src/core/experience-fingerprint.js';
 
 const projectId = 'project-a';
@@ -159,4 +160,37 @@ test('missing fingerprint facets contribute no positive evidence', () => {
   assert.equal(match.decision, 'reference_only');
   assert.ok(match.score < 0.9);
   assert.equal(match.details.facetScores.mechanism.score, 0);
+});
+
+test('classifies only exact, structurally complete local matches as direct', () => {
+  const task = {
+    target: ['target'],
+    object: ['object'],
+    mechanism: ['mechanism'],
+    constraints: ['constraint'],
+    relations: ['relation'],
+    capabilities: ['capability'],
+    outcomes: ['outcome'],
+  };
+  const match = {
+    decision: 'shadow_candidate',
+    score: 1,
+    details: {
+      facetScores: Object.fromEntries(Object.keys(task).map((facet) => [
+        facet,
+        { score: 1, shared: ['exact'], missing: [] },
+      ])),
+    },
+  };
+  assert.equal(classifyExperienceFingerprintMatch(task, match).decision, 'direct');
+  assert.equal(classifyExperienceFingerprintMatch({ target: ['target'] }, match), null);
+  assert.equal(classifyExperienceFingerprintMatch(task, {
+    ...match,
+    details: {
+      facetScores: {
+        ...match.details.facetScores,
+        mechanism: { score: 0.5, shared: [], missing: ['mechanism'] },
+      },
+    },
+  }), null);
 });
