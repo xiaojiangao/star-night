@@ -123,12 +123,12 @@ export function compileExperienceExecutionPlan({
     const modelSubtask = modelPolicy === 'bounded'
       ? text(step.modelSubtask, `steps[${index}].modelSubtask`)
       : null;
-    const maxModelTokens = modelPolicy === 'bounded'
-      ? Number(step.maxModelTokens)
-      : 0;
+    const maxInputTokens = modelPolicy === 'bounded' ? Number(step.maxInputTokens) : 0;
+    const maxOutputTokens = modelPolicy === 'bounded' ? Number(step.maxOutputTokens) : 0;
     if (modelPolicy === 'bounded'
-      && (!Number.isInteger(maxModelTokens) || maxModelTokens < 1 || maxModelTokens > 2048)) {
-      throw new TypeError(`EEP steps[${index}].maxModelTokens must be 1..2048.`);
+      && (!Number.isInteger(maxInputTokens) || maxInputTokens < 1 || maxInputTokens > 8192
+        || !Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 2048)) {
+      throw new TypeError(`EEP steps[${index}] must set maxInputTokens 1..8192 and maxOutputTokens 1..2048.`);
     }
     return {
       id,
@@ -143,7 +143,8 @@ export function compileExperienceExecutionPlan({
       fallback: text(step.fallback, `steps[${index}].fallback`),
       modelPolicy,
       modelSubtask,
-      maxModelTokens,
+      maxInputTokens,
+      maxOutputTokens,
     };
   });
   const stepsById = new Map();
