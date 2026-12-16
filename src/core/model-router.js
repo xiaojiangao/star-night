@@ -39,7 +39,7 @@ export class ModelRouter {
     openaiBaseUrl = process.env.OPENAI_BASE_URL || '',
     deepseekApiKey = process.env.DEEPSEEK_API_KEY || '',
     deepseekBaseUrl = process.env.DEEPSEEK_BASE_URL || '',
-    deepseekModel = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+    deepseekModel = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
     localOnly = true,
     resilience = {},
     fetchImpl = undefined,
