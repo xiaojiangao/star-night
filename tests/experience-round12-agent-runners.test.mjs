@@ -99,7 +99,7 @@ function fixture() {
       calls.push('model');
       return {
         text: 'model answer',
-        usage: { model: 'deepseek-chat', inputTokens: 40, outputTokens: 10 },
+        usage: { model: 'deepseek-flash', inputTokens: 40, outputTokens: 10 },
       };
     },
   };
@@ -120,7 +120,7 @@ function fixture() {
           modelCalls: bounded ? 1 : 0,
           modelInputTokens: bounded ? 50 : 0,
           modelOutputTokens: bounded ? 5 : 0,
-          servedModels: bounded ? ['deepseek-chat'] : [],
+          servedModels: bounded ? ['deepseek-flash'] : [],
           steps: [{
             status: 'verified',
             toolResult: {
@@ -173,7 +173,7 @@ function fixture() {
     capabilityRuntime,
     projectId: 'project-a',
     provider,
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     getExperience: async () => experience,
     getTaskContext: () => ({ query: 'AgentRuntime', kind: 'content', evidenceQuery: 'symbol' }),
   });
@@ -203,7 +203,7 @@ test('constructs all six arms with clean controls and correct model policies', a
   assert.equal(t1.modelCalls, 0);
   assert.deepEqual(t1.experienceIdsUsed, ['exp-repository']);
   assert.equal(t2.modelCalls, 1);
-  assert.deepEqual(t2.servedModels, ['deepseek-chat']);
+  assert.deepEqual(t2.servedModels, ['deepseek-flash']);
   assert.equal(t3.modelCalls, 1);
   assert.deepEqual(t3.experienceIdsUsed, ['exp-repository']);
   assert.deepEqual(cap.experienceIdsUsed, []);
@@ -215,15 +215,15 @@ test('constructs all six arms with clean controls and correct model policies', a
 test('bounded model resolver may select only a path from verified search results', async () => {
   let called = 0;
   const resolver = createRound12BoundedModelResolver({
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     provider: {
       async generate(args) {
         called += 1;
-        assert.equal(args.model, 'deepseek-chat');
+        assert.equal(args.model, 'deepseek-flash');
         assert.equal(args.maxTokens, 32);
         return {
           text: JSON.stringify({ path: 'src/core/agent-runtime.js' }),
-          usage: { model: 'deepseek-chat', inputTokens: 80, outputTokens: 8 },
+          usage: { model: 'deepseek-flash', inputTokens: 80, outputTokens: 8 },
         };
       },
     },
@@ -246,15 +246,15 @@ test('bounded model resolver may select only a path from verified search results
   });
   assert.equal(called, 1);
   assert.equal(result.data.path, 'src/core/agent-runtime.js');
-  assert.equal(result.usage.model, 'deepseek-chat');
+  assert.equal(result.usage.model, 'deepseek-flash');
 
   const malicious = createRound12BoundedModelResolver({
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     provider: {
       async generate() {
         return {
           text: JSON.stringify({ path: '../outside.txt' }),
-          usage: { model: 'deepseek-chat', inputTokens: 80, outputTokens: 8 },
+          usage: { model: 'deepseek-flash', inputTokens: 80, outputTokens: 8 },
         };
       },
     },
