@@ -533,3 +533,59 @@ test('warning semantic matches are exposed as risk metadata but never injected a
     fixture.close();
   }
 });
+
+test('local shadow matching uses project-scoped Experience data without provider or usage side effects', () => {
+  const fixture = makeFixture();
+  try {
+    const fingerprint = {
+      target: ['统一日期口径'],
+      object: ['xlsx report'],
+      relations: ['date column feeds total row'],
+      mechanism: ['formula reference'],
+      constraints: ['preserve formulas'],
+      capabilities: [],
+      outcomes: ['reopened workbook validates'],
+    };
+    const exp = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行',
+      summary: '统一日期口径后检查公式引用',
+      fingerprint,
+      applicability: ['preserve formulas'],
+      exclusions: [],
+    });
+    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence complete' });
+    const before = fixture.project.db.prepare(
+      'SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = ?',
+    ).get(exp.id).n;
+    const shadow = fixture.service.prepareShadowMatch({
+      task: '统一日期口径',
+      taskFingerprint: fingerprint,
+      now: Date.now(),
+    });
+    const after = fixture.project.db.prepare(
+      'SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = ?',
+    ).get(exp.id).n;
+    assert.equal(shadow.mode, 'shadow');
+    assert.equal(shadow.providerCalls, 0);
+    assert.equal(shadow.sideEffects, false);
+    assert.deepEqual(shadow.candidateExperienceIds, [exp.id]);
+    assert.deepEqual(shadow.matchedExperienceIds, [exp.id]);
+    assert.equal(before, after);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('local shadow matching fails closed for incomplete task fingerprints', () => {
+  const fixture = makeFixture();
+  try {
+    assert.throws(
+      () => fixture.service.prepareShadowMatch({
+        task: '统一日期口径',
+      }),
+      /Experience fingerprint must be an object/,
+    );
+  } finally {
+    fixture.close();
+  }
+});
