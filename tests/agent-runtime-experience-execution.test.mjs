@@ -141,3 +141,125 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
   }
 });
 
+
+test('AgentRuntime routes an exact Experience match to bounded hybrid execution only when EEP declares it', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'star-night-agent-eep-hybrid-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'report.txt'), 'revenue=42\\n');
+  const project = openProject(root);
+  let modelCalls = 0;
+  try {
+    const { runtime: toolRuntime } = createReadOnlyToolRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const capabilityRuntime = createCapabilityRuntime({
+      toolRuntime,
+      modelResolver: async ({ task, maxInputTokens, maxOutputTokens }) => {
+        modelCalls += 1;
+        assert.equal(task, 'Resolve the report path');
+        assert.equal(maxInputTokens, 128);
+        assert.equal(maxOutputTokens, 32);
+        return {
+          data: { path: 'docs/report.txt' },
+          usage: { inputTokens: 32, outputTokens: 5 },
+        };
+      },
+      capabilities: [{
+        id: 'workspace.file.read',
+        toolName: 'file.read',
+        bindArguments: ({ modelData }) => ({ path: modelData.path }),
+        verify: async ({ toolResult }) => ({
+          ok: toolResult.data?.content?.text?.includes('revenue=42') === true,
+          evidence: { contentVerified: true },
+        }),
+      }],
+      authorizePlan: async () => ({ allowed: true }),
+    });
+    const experienceService = {
+      prepareShadowMatch: () => ({
+        decisions: [{
+          experienceId: 'exp-report-read-hybrid',
+          decision: 'shadow_candidate',
+          score: 1,
+          details: { facetScores: Object.fromEntries([
+            'target', 'object', 'relations', 'mechanism', 'constraints', 'capabilities', 'outcomes',
+          ].map((facet) => [facet, { score: 1, shared: ['exact'], missing: [] }])) },
+        }],
+        matchedExperienceIds: ['exp-report-read-hybrid'],
+        providerCalls: 0,
+        sideEffects: false,
+      }),
+      recordUsage: () => true,
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime,
+      capabilityRuntime,
+      experienceService,
+    });
+    const taskFingerprint = {
+      target: ['read the report'],
+      object: ['text file'],
+      relations: ['path identifies file content'],
+      mechanism: ['bounded read'],
+      constraints: ['project scope'],
+      capabilities: ['tool:file.read'],
+      outcomes: ['content hash present'],
+    };
+    const experience = {
+      id: 'exp-report-read-hybrid',
+      version: 1,
+      projectId: project.projectId,
+      status: 'verified',
+      strategy: {
+        executionPlan: {
+          steps: [{
+            id: 'resolve-and-read',
+            intent: 'Resolve the report path and read the report',
+            capabilityId: 'workspace.file.read',
+            toolName: 'file.read',
+            dependsOn: [],
+            preconditions: ['The report is within the authorized project'],
+            expectedOutcome: 'The report content is read',
+            verification: ['The revenue value is present'],
+            risk: 'An incorrect path may identify the wrong file',
+            approval: { required: false },
+            fallback: 'Stop and request a valid report path',
+            modelPolicy: 'bounded',
+            modelSubtask: 'Resolve the report path',
+            maxInputTokens: 128,
+            maxOutputTokens: 32,
+          }],
+        },
+      },
+    };
+    const plan = compileExperienceExecutionPlan({
+      experience,
+      taskProjectId: project.projectId,
+      matchDecision: 'direct',
+      matchScore: 1,
+      availableCapabilityIds: ['workspace.file.read'],
+    });
+    const result = await agent.run({
+      question: 'Read the report and verify revenue',
+      provider: null,
+      useTools: true,
+      experienceFingerprint: taskFingerprint,
+      experienceExecutionPlan: plan,
+      experienceTaskContext: {},
+    });
+    assert.equal(result.experienceExecution.route.mode, 'hybrid');
+    assert.equal(result.experienceExecution.status, 'succeeded');
+    assert.equal(result.experienceExecution.modelCalls, 1);
+    assert.equal(result.experienceExecution.modelInputTokens, 32);
+    assert.equal(result.experienceExecution.modelOutputTokens, 5);
+    assert.equal(modelCalls, 1);
+    assert.equal(result.verification.status, 'verified');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
