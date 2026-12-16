@@ -54,6 +54,12 @@ export class CapabilityRuntime {
     return [...this.capabilities.keys()].sort();
   }
 
+  resolveCapabilityForTool(toolName) {
+    const matches = [...this.capabilities.values()]
+      .filter((capability) => capability.toolName === toolName);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   async executePlan({ plan, taskContext, toolContext = {}, signal = null } = {}) {
     if (!isObject(plan) || plan.schemaVersion !== 1 || plan.executionAuthorized !== false
       || !Array.isArray(plan.steps) || !plan.steps.length) {
