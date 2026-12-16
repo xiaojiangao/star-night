@@ -51,9 +51,10 @@ export async function runDeepSeekProviderPreflight({
     model,
     maxTokens,
     signal,
+    responseFormat: { type: 'json_object' },
     prompt: {
-      system: 'You are a provider connectivity probe. Follow the user instruction exactly.',
-      user: 'Reply with exactly this text and nothing else: STARNIGHT_ROUND12_PREFLIGHT_OK',
+      system: 'You are a provider connectivity probe. Return a JSON object only. Do not include markdown or prose.',
+      user: 'Return this JSON object with the exact string value: {"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}',
     },
   });
   const latencyMs = Number((performance.now() - started).toFixed(3));
