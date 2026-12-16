@@ -79,3 +79,33 @@ test('provider preflight API rejects invalid token budgets without contacting pr
     await server.shutdown();
   }
 });
+
+
+test('Round12 runner endpoint refuses a model outside the frozen identity before Provider access', async () => {
+  let contacted = false;
+  const router = fakeRouter();
+  router.route = () => {
+    contacted = true;
+    throw new Error('Provider routing must not be reached for a rejected model.');
+  };
+  const server = createServer({
+    providerServices: {
+      providerConfig: {},
+      modelRouter: router,
+    },
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/experience/round12/run`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'deepseek-v4-pro', repeats: 1 }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(body.error, /freezes the DeepSeek model/);
+    assert.equal(contacted, false);
+  } finally {
+    await server.shutdown();
+  }
+});
