@@ -78,3 +78,16 @@ Round 10 isolates retrieval/matcher overhead, context placement/format, and the 
 5. A matching tool call without explicit Experience adoption/attribution is not counted as Experience use.
 6. An approval-pending call is not counted as executed until approval and actual execution complete.
 7. Episode evidence and execution audit retain their original argument records independently of Experience.
+
+
+## Product value and evaluation
+
+The value proposition of Agent Experience is measured by three separate outcomes:
+
+1. **Accuracy / delivery quality:** improve independently verified task correctness.
+2. **Time:** reduce end-to-end time to an accepted, verified deliverable.
+3. **Tokens:** reduce total model-token consumption, including Experience-specific retrieval and matching overhead.
+
+A further research hypothesis asks whether these benefits grow as task difficulty increases. This is measured as a Treatment × Difficulty interaction across preassigned D1–D5 task strata; it is not assumed to be positive and is not a substitute for the three primary outcomes.
+
+Accuracy and delivery quality are the guardrail: lower time or token consumption does not count as a benefit if task quality materially degrades. Retrieval/presentation events and model self-reports are not evidence of task benefit. The measurement protocol is specified in [Agent Experience Value Model and Evaluation Framework](agent-experience-value-and-evaluation.md) and applied to Round 10 in the context-ablation plan.
