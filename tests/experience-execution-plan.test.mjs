@@ -199,7 +199,7 @@ test('EEP accepts bounded model subtasks only with explicit input and output bud
   for (const invalid of [
     { maxInputTokens: 0, maxOutputTokens: 64 },
     { maxInputTokens: 512, maxOutputTokens: 4096 },
-    { maxInputTokens: 512 },
+    { maxOutputTokens: undefined },
   ]) {
     const invalidSteps = steps.map((step, index) => index === 0 ? {
       ...step,
