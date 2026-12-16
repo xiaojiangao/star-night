@@ -314,7 +314,46 @@ test('bounded resolver focuses exact filename hits and caps preview context', as
   assert.equal(result.data.path, 'src/core/agent-runtime.js');
   assert.equal(sent.candidates.length, 1);
   assert.equal(sent.candidates[0].path, 'src/core/agent-runtime.js');
-  assert.equal(sent.candidates[0].preview.length, 160);
+  assert.equal(sent.candidates[0].preview.length, 96);
+});
+
+test('bounded resolver keeps conservative prompt estimate within the declared budget', async () => {
+  let sent;
+  const resolver = createRound12BoundedModelResolver({
+    model: 'deepseek-flash',
+    provider: {
+      async generate(args) {
+        sent = JSON.parse(args.prompt.user);
+        return {
+          text: JSON.stringify({ path: 'src/core/agent-runtime.js' }),
+          usage: { model: 'deepseek-flash', inputTokens: 320, outputTokens: 8 },
+        };
+      },
+    },
+  });
+  const hits = [
+    { path: 'src/core/agent-runtime.js', preview: 'a'.repeat(400) },
+    { path: 'src/core/agent-runtime-copy.js', preview: 'b'.repeat(400) },
+    { path: 'src/core/agent-runtime-old.js', preview: 'c'.repeat(400) },
+  ];
+  const result = await resolver({
+    task: 'Choose the source path',
+    taskContext: { query: 'agent-runtime.js', evidenceQuery: 'recordFromRun'.repeat(20) },
+    completedSteps: {
+      'step-1': {
+        status: 'verified',
+        capabilityId: 'round12.repository.search',
+        toolName: 'file.search',
+        toolResult: { data: { content: { hits } } },
+      },
+    },
+    maxInputTokens: 512,
+    maxOutputTokens: 64,
+  });
+  assert.equal(result.data.path, 'src/core/agent-runtime.js');
+  assert.equal(sent.candidates.length, 2);
+  assert.ok(sent.candidates.every((item) => item.preview.length <= 96));
+  assert.ok(sent.evidenceQuery.length <= 80);
 });
 
 test('bounded resolver and read Capability follow generated EEP step ids', async () => {
