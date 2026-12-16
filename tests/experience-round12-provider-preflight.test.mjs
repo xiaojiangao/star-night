@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { runDeepSeekProviderPreflight } from '../src/core/experience-round12-provider-preflight.js';
 
-function fakeRouter({ servedModel = 'deepseek-chat', responseText = 'STARNIGHT_ROUND12_PREFLIGHT_OK', provider = 'deepseek', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
+function fakeRouter({ servedModel = 'deepseek-flash', responseText = 'STARNIGHT_ROUND12_PREFLIGHT_OK', provider = 'deepseek', usage = { inputTokens: 12, outputTokens: 5 } } = {}) {
   const calls = [];
   return {
     calls,
@@ -31,9 +31,9 @@ function fakeRouter({ servedModel = 'deepseek-chat', responseText = 'STARNIGHT_R
 
 test('DeepSeek preflight records exact served model, latency and token usage with fallback disabled', async () => {
   const router = fakeRouter();
-  const result = await runDeepSeekProviderPreflight({ router, model: 'deepseek-chat' });
-  assert.equal(result.requestedModel, 'deepseek-chat');
-  assert.equal(result.servedModel, 'deepseek-chat');
+  const result = await runDeepSeekProviderPreflight({ router, model: 'deepseek-flash' });
+  assert.equal(result.requestedModel, 'deepseek-flash');
+  assert.equal(result.servedModel, 'deepseek-flash');
   assert.equal(result.fallbackDisabled, true);
   assert.equal(result.totalTokens, 17);
   assert.equal(result.responseMatchesProbe, true);
@@ -46,10 +46,10 @@ test('DeepSeek preflight rejects silent served-model substitution', async () => 
   await assert.rejects(
     () => runDeepSeekProviderPreflight({
       router: fakeRouter({ servedModel: 'deepseek-flash' }),
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
     }),
     (error) => error.code === 'PROVIDER_PREFLIGHT_MODEL_MISMATCH'
-      && error.requestedModel === 'deepseek-chat'
+      && error.requestedModel === 'deepseek-flash'
       && error.servedModel === 'deepseek-flash',
   );
 });
