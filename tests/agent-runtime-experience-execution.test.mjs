@@ -17,6 +17,7 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
   const project = openProject(root);
   const experienceUsage = [];
   const observations = [];
+  let providerMatchingCalls = 0;
   const learning = [];
   try {
     const { runtime: toolRuntime } = createReadOnlyToolRuntime({
@@ -48,10 +49,14 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
           experienceId: 'exp-report-read',
           decision: 'shadow_candidate',
           score: 1,
+          details: { facetScores: Object.fromEntries([
+            'target', 'object', 'relations', 'mechanism', 'constraints', 'capabilities', 'outcomes',
+          ].map((facet) => [facet, { score: 1, shared: ['exact'], missing: [] }])) },
           trace: [{ check: 'fingerprint_similarity', passed: true }],
         }],
       }),
       recordUsage: (event) => { experienceUsage.push(event); },
+      prepareForTask: async () => { providerMatchingCalls += 1; throw new Error('provider matcher must not run'); },
     };
     const episodeRecorder = {
       recordFromRun: ({ agentRunId }) => ({ id: `episode:${agentRunId}` }),
@@ -100,16 +105,23 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
       question: 'Read the report and verify revenue',
       provider: null,
       useTools: true,
-      experienceFingerprint: { target: ['read the report'] },
+      experienceFingerprint: {
+        target: ['read the report'],
+        object: ['text file'],
+        relations: ['path identifies file content'],
+        mechanism: ['bounded read'],
+        constraints: ['project scope'],
+        capabilities: ['tool:file.read'],
+        outcomes: ['content hash present'],
+      },
       experienceExecutionPlan: plan,
-      experienceMatchDecision: 'direct',
-      experienceMatchScore: 1,
       experienceTaskContext: { path: 'docs/report.txt' },
     });
     const stored = project.db.prepare(
       'SELECT status, outcome, answer FROM agent_runs WHERE id = ?',
     ).get(result.agentRunId);
     assert.equal(result.experienceExecution.route.mode, 'deterministic');
+    assert.equal(providerMatchingCalls, 0);
     assert.equal(result.experienceExecution.status, 'succeeded');
     assert.equal(result.experienceExecution.modelCalls, 0);
     assert.equal(result.agentStatus, 'done');
