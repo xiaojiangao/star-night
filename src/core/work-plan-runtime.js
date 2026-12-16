@@ -20,11 +20,11 @@ export class WorkPlanRuntime {
     const controller = new WorkPlanController({ plan, now: this.now });
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
     if (!authorization || authorization.allowed !== true) {
-      return { status: 'blocked', reason: 'plan_authorization_denied', ...controller.snapshot() };
+      return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_denied' };
     }
     const results = [];
     while (true) {
-      if (signal?.aborted) return { status: 'cancelled', reason: 'aborted', ...controller.snapshot(), results };
+      if (signal?.aborted) return { ...controller.snapshot(), status: 'cancelled', reason: 'aborted', results };
       const ready = controller.readySteps();
       if (!ready.length) break;
       for (const stepId of ready) {
