@@ -45,7 +45,7 @@ test('repository task fixture references and required symbols exist at the pinne
 test('Gold labels follow task mechanisms rather than difficulty buckets or shared filenames', () => {
   const lifecycle = ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd3-03-agent-lifecycle');
   const verification = ROUND12_REPOSITORY_TASK_CASES.find((item) => item.id === 'd4-02-work-verification');
-  assert.deepEqual(lifecycle.goldExperienceIds, ['exp-approval-learning-lifecycle']);
+  assert.deepEqual(lifecycle.goldExperienceIds, ['exp-agent-lifecycle']);
   assert.deepEqual(verification.goldExperienceIds, ['exp-work-verification']);
   assert.ok(lifecycle.taskFingerprint.mechanism.includes('immutable episode snapshot and asynchronous learning job'));
   assert.ok(verification.taskFingerprint.mechanism.includes('independent evidence verification and outcome combination'));
@@ -81,7 +81,7 @@ test('same repository file does not make a different execution mechanism transfe
     now,
   });
   const byId = new Map(matches.map((item) => [item.experienceId, item]));
-  assert.equal(byId.get('exp-approval-learning-lifecycle').decision, 'shadow_candidate');
+  assert.equal(byId.get('exp-agent-lifecycle').decision, 'shadow_candidate');
   assert.notEqual(byId.get('exp-deterministic-execution').decision, 'shadow_candidate');
 });
 
