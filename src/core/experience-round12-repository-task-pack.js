@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createExperienceStore } from './experience-store.js';
 
-export const ROUND12_REPOSITORY_FIXTURE_VERSION = 'star-night-repository-v3';
+export const ROUND12_REPOSITORY_FIXTURE_VERSION = 'star-night-repository-v4';
 export const ROUND12_REPOSITORY_PROJECT_ID = 'star-night-repository-fixture';
 
 const fingerprints = {
