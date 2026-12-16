@@ -11,6 +11,7 @@ on:
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
       - fix/round2-real-deepseek-followups
+      - feat/experience-driven-runtime-v1
   pull_request:
     branches:
       - main
@@ -20,6 +21,7 @@ on:
       - feat/root-workflow-settlement
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
+      - integration/experience-foundation-v1
 
 permissions:
   contents: read
@@ -52,6 +54,7 @@ jobs:
           tests/project-execution-services.test.mjs
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
+          tests/experience-work-plan.test.mjs
           tests/document-tool-catalog.test.mjs
           tests/document-propose.test.mjs
           tests/document-b1-integration.test.mjs
