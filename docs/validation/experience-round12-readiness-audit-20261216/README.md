@@ -55,7 +55,7 @@ The implementation head has a green Experience Foundation CI run. After pulling 
 1. Pull the exact branch head and ensure the worktree is clean.
 2. Start the normal local StarNight server with the secure DeepSeek profile configured.
 3. From the repository root, run `npm run round12:run`.
-4. The command requires branch `feat/round12-six-arm-validation` and a clean worktree, captures the exact Git HEAD as `baselineCommit`, runs 15 tasks × 6 arms × 3 repeats by default (270 trials), and saves the full JSON result under `docs/validation/experience-round12-results/`.
+4. The command requires branch `feat/round12-six-arm-validation` and a clean worktree, captures the exact Git HEAD as `baselineCommit`, runs 15 tasks × 6 arms × 3 repeats by default (270 trials), and saves the full JSON result under `.startnight/round12-results/`.
 5. To change repetitions, set `STARTNIGHT_ROUND12_REPEATS`; the default is 3. The runner performs a new real provider preflight and uses a no-fallback client.
 
 The HTTP runner endpoint is loopback-only. It creates an isolated temporary SQLite project database, seeds only the curated repository Experiences, exposes only the read-only tool allowlist, and removes the temporary database after the run. It does not write to the user's normal project database or modify repository source files.
