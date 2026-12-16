@@ -54,10 +54,6 @@ jobs:
           tests/project-execution-services.test.mjs
           tests/experience-deepseek.integration.test.mjs
           tests/experience-service.test.mjs
-          tests/experience-work-plan.test.mjs
-          tests/experience-work-plan-runtime.test.mjs
-          tests/agent-runtime-work-plan.test.mjs
-          tests/experience-work-plan-benchmark.test.mjs
           tests/document-tool-catalog.test.mjs
           tests/document-propose.test.mjs
           tests/document-b1-integration.test.mjs
@@ -78,3 +74,12 @@ jobs:
           tests/migrations.test.mjs
           tests/security.test.mjs
           tests/architecture.test.mjs
+
+      - name: Test Experience-driven WorkPlan
+        if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/experience-work-plan.test.mjs
+          tests/experience-work-plan-runtime.test.mjs
+          tests/agent-runtime-work-plan.test.mjs
+          tests/experience-work-plan-benchmark.test.mjs
