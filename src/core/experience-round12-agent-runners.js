@@ -295,14 +295,26 @@ export function createRound12AgentRunners({
       experienceTaskContext: taskContext,
     });
       const execution = result.experienceExecution ?? {};
+      const boundedFailure = (execution.steps ?? []).find((step) => (
+        step.reason === 'bounded_model_failed'
+        || step.reason === 'bounded_model_served_model_missing'
+      ));
+      const boundedError = boundedFailure?.error ?? null;
       return {
         ...normalizedAgentResult(result, {
-        modelCalls: execution.modelCalls ?? 0,
-        inputTokens: execution.modelInputTokens ?? 0,
-        outputTokens: execution.modelOutputTokens ?? 0,
-        servedModels: new Set(execution.servedModels ?? []),
-      }, result.experienceIdsUsed ?? [storedExperience.id]),
+          modelCalls: execution.modelCalls ?? 0,
+          inputTokens: execution.modelInputTokens ?? 0,
+          outputTokens: execution.modelOutputTokens ?? 0,
+          servedModels: new Set(execution.servedModels ?? []),
+        }, result.experienceIdsUsed ?? [storedExperience.id]),
+        status: execution.status === 'failed' ? 'failed' : (result?.status ?? 'failed'),
+        text: boundedError
+          ? `Bounded model subtask failed: ${boundedError}`
+          : (result?.answer ?? result?.text ?? ''),
+        modelCallFailures: execution.modelCallFailures ?? 0,
+        modelCallErrors: execution.modelCallErrors ?? [],
         toolCalls: result.used?.toolCalls ?? execution.steps?.filter((step) => step.toolResult).length ?? 0,
+        terminationReason: execution.reason ?? result?.reason ?? result?.status ?? 'unknown',
       };
     } catch (error) {
       return {
