@@ -232,6 +232,19 @@ export async function runRound12Harness({
           terminationReason: result.terminationReason ?? null,
           executionStatus: result.status ?? null,
           executionError: typeof result.text === 'string' && result.status === 'failed' ? result.text : null,
+          diagnostics: {
+            verification: {
+              passed: assessment.passed,
+              missingPaths: assessment.missingPaths ?? [],
+              missingSymbols: assessment.missingSymbols ?? [],
+              missingAnswerTerms: assessment.missingAnswerTerms ?? [],
+              reason: assessment.reason ?? null,
+            },
+            agent: result.diagnostics ?? null,
+            failedAnswerExcerpt: assessment.passed
+              ? null
+              : String(result.text ?? result.answer ?? '').slice(0, 1600),
+          },
         });
       }
     }
