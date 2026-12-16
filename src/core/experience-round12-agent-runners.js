@@ -111,9 +111,31 @@ function instrumentProvider(provider, metrics) {
 
 function normalizedAgentResult(result, metrics, experienceIdsUsed = []) {
   const used = result?.used ?? {};
+  const failedToolResults = (Array.isArray(result?.toolResults) ? result.toolResults : [])
+    .filter((item) => item?.status !== 'succeeded')
+    .map((item) => ({
+      tool: item?.tool ?? null,
+      status: item?.status ?? null,
+      error: item?.error ? {
+        code: item.error.code ?? null,
+        message: item.error.message ?? null,
+      } : null,
+      summary: item?.summary ?? null,
+    }));
   return {
     status: result?.status ?? 'failed',
     text: result?.answer ?? result?.text ?? '',
+    diagnostics: {
+      agentStatus: result?.status ?? null,
+      terminationReason: result?.terminationReason ?? result?.reason ?? null,
+      steps: result?.steps ?? null,
+      toolFailures: Number(used.toolFailures ?? result?.toolFailures ?? 0),
+      error: result?.error ? {
+        code: result.error.code ?? null,
+        message: result.error.message ?? null,
+      } : null,
+      failedToolResults,
+    },
     toolEvidence: extractRound12ToolEvidence(result),
     modelCalls: metrics.modelCalls,
     toolCalls: Number(used.toolCalls ?? result?.toolResults?.length ?? 0),
