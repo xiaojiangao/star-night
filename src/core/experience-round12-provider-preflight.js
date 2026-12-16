@@ -24,6 +24,9 @@ export async function runDeepSeekProviderPreflight({
   if (typeof model !== 'string' || !model.trim()) {
     fail('PROVIDER_PREFLIGHT_MODEL_REQUIRED', 'An exact requested model name is required.');
   }
+  if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 2048) {
+    fail('PROVIDER_PREFLIGHT_TOKEN_LIMIT_INVALID', 'maxTokens must be 1..2048.');
+  }
   const route = router.route({
     task: 'chat',
     provider: 'deepseek',
@@ -50,6 +53,9 @@ export async function runDeepSeekProviderPreflight({
     },
   });
   const latencyMs = Number((performance.now() - started).toFixed(3));
+  if (response?.usage?.provider !== 'deepseek') {
+    fail('PROVIDER_PREFLIGHT_PROVIDER_MISMATCH', 'Response provider identity is not DeepSeek.');
+  }
   const servedModel = response?.usage?.model;
   if (!servedModel) {
     fail('PROVIDER_PREFLIGHT_SERVED_MODEL_MISSING', 'Provider response did not identify the served model.');
@@ -69,6 +75,10 @@ export async function runDeepSeekProviderPreflight({
   if (typeof response.text !== 'string' || !response.text.trim()) {
     fail('PROVIDER_PREFLIGHT_EMPTY_RESPONSE', 'Provider returned an empty response.');
   }
+  const responseMatchesProbe = response.text.trim() === 'STARNIGHT_ROUND12_PREFLIGHT_OK';
+  if (!responseMatchesProbe) {
+    fail('PROVIDER_PREFLIGHT_RESPONSE_MISMATCH', 'DeepSeek did not return the exact preflight response.');
+  }
   return {
     provider: 'deepseek',
     requestedModel: model,
@@ -78,6 +88,6 @@ export async function runDeepSeekProviderPreflight({
     inputTokens,
     outputTokens,
     totalTokens: inputTokens + outputTokens,
-    responseMatchesProbe: response.text.trim() === 'STARNIGHT_ROUND12_PREFLIGHT_OK',
+    responseMatchesProbe,
   };
 }
