@@ -288,6 +288,7 @@ export function createRound12AgentRunners({
           lexicalCandidateIds: Array.isArray(shadow.candidateExperienceIds) ? shadow.candidateExperienceIds : [],
           fingerprintMatchedIds: Array.isArray(shadow.matchedExperienceIds) ? shadow.matchedExperienceIds : [],
           presentedIds: Array.isArray(result.experienceIdsPresented) ? result.experienceIdsPresented : [],
+          production: result.experienceRetrievalDiagnostics ?? null,
           shadowSkippedReason: shadow.reason ?? null,
         };
       }
