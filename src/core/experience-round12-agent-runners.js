@@ -202,8 +202,15 @@ export function createRound12AgentRunners({
   }
   const toolRuntime = capabilityRuntime.toolRuntime;
   if (experienceAgentRuntime.capabilityRuntime !== capabilityRuntime
-    || experienceAgentRuntime.toolRuntime !== toolRuntime) {
-    throw new Error('Experience AgentRuntime must use the supplied CapabilityRuntime and its exact ToolRuntime instance.');
+    || experienceAgentRuntime.toolRuntime !== toolRuntime
+    || baselineAgentRuntime.toolRuntime !== toolRuntime
+    || fullModelAgentRuntime.toolRuntime !== toolRuntime) {
+    throw new Error('All task arms must share the exact ToolRuntime; Experience arms must also share the supplied CapabilityRuntime.');
+  }
+  if (baselineAgentRuntime.experienceService
+    || experienceAgentRuntime.experienceService !== experienceService
+    || fullModelAgentRuntime.experienceService !== experienceService) {
+    throw new Error('C0 must be Experience-free; T1/T2/T3 must use the same configured ExperienceService.');
   }
 
   async function runModelArm(agentRuntime, { testCase, repeat, arm }) {
