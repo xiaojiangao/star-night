@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ROUND12_ARMS,
+  extractRound12ToolEvidence,
   runRound12Harness,
 } from '../src/core/experience-round12-harness.js';
 
@@ -140,4 +141,37 @@ test('arm runners cannot access gold labels or independent verifier functions', 
     }),
   });
   assert.equal(checked, true);
+});
+
+test('extracts source evidence from both model tool loops and Capability EEP results', () => {
+  const result = extractRound12ToolEvidence({
+    toolResults: [
+      {
+        callId: 'call-search',
+        sourceRef: 'workspace:search',
+        data: { content: { hits: [{ path: 'src/core/agent-runtime.js', preview: 'class AgentRuntime {}' }] } },
+      },
+      {
+        callId: 'call-read',
+        data: { content: { path: 'src/core/agent-runtime.js', text: 'export class AgentRuntime {}', contentHash: 'sha256:abc' } },
+      },
+    ],
+  });
+  assert.equal(result.length, 2);
+  assert.equal(result[0].path, 'src/core/agent-runtime.js');
+  assert.match(result[0].content, /AgentRuntime/);
+  assert.equal(result[1].contentHash, 'sha256:abc');
+
+  const capability = extractRound12ToolEvidence({
+    experienceExecution: {
+      steps: [{
+        toolResult: {
+          callId: 'call-eep',
+          data: { content: { path: 'src/core/capability-runtime.js', text: 'bindArguments()' } },
+        },
+      }],
+    },
+  });
+  assert.equal(capability.length, 1);
+  assert.equal(capability[0].path, 'src/core/capability-runtime.js');
 });
