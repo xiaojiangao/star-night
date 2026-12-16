@@ -79,7 +79,13 @@ export async function runDeepSeekProviderPreflight({
   if (typeof response.text !== 'string' || !response.text.trim()) {
     fail('PROVIDER_PREFLIGHT_EMPTY_RESPONSE', 'Provider returned an empty response.');
   }
-  const responseMatchesProbe = response.text.trim() === 'STARNIGHT_ROUND12_PREFLIGHT_OK';
+  let probePayload = null;
+  try {
+    probePayload = JSON.parse(response.text);
+  } catch {
+    // Structured response mode should produce JSON; reject malformed output.
+  }
+  const responseMatchesProbe = probePayload?.probe === 'STARNIGHT_ROUND12_PREFLIGHT_OK';
   if (!responseMatchesProbe) {
     fail('PROVIDER_PREFLIGHT_RESPONSE_MISMATCH', 'DeepSeek did not return the exact preflight response.');
   }
