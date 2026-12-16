@@ -246,6 +246,13 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
   assert.equal(result.status, 'failed');
   assert.equal(result.reason, 'bounded_model_token_limit_violation');
   assert.equal(result.modelCalls, 1);
+  assert.equal(result.modelCallFailures, 1);
+  assert.equal(result.modelInputTokens, 128);
+  assert.equal(result.modelOutputTokens, 33);
+  assert.equal(result.modelCallErrors[0].code, 'ROUND12_BOUNDED_MODEL_TOKEN_LIMIT_VIOLATION');
+  assert.equal(result.modelCallErrors[0].outputExceeded, true);
+  assert.equal(result.modelCallErrors[0].maxOutputTokens, 32);
+  assert.equal(result.steps[0].error.outputTokens, 33);
   assert.equal(calls.length, 0);
 });
 
