@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createRound12AgentRunners } from '../src/core/experience-round12-agent-runners.js';
+import {
+  createRound12AgentRunners,
+  createRound12BoundedModelResolver,
+  createRound12RepositoryReadOnlyCapabilities,
+} from '../src/core/experience-round12-agent-runners.js';
 
 const taskFingerprint = {
   target: ['locate code symbol'],
@@ -201,4 +205,93 @@ test('constructs all six arms with clean controls and correct model policies', a
   assert.equal(cap.modelCalls, 0);
   assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.every((step) => step.modelPolicy === 'none')));
   assert.ok(calls.some((item) => item?.experienceExecutionPlan?.steps?.some((step) => step.modelPolicy === 'bounded')));
+});
+
+test('bounded model resolver may select only a path from verified search results', async () => {
+  let called = 0;
+  const resolver = createRound12BoundedModelResolver({
+    model: 'deepseek-chat',
+    provider: {
+      async generate(args) {
+        called += 1;
+        assert.equal(args.model, 'deepseek-chat');
+        assert.equal(args.maxTokens, 32);
+        return {
+          text: JSON.stringify({ path: 'src/core/agent-runtime.js' }),
+          usage: { model: 'deepseek-chat', inputTokens: 80, outputTokens: 8 },
+        };
+      },
+    },
+  });
+  const result = await resolver({
+    task: 'Find the AgentRuntime source',
+    taskContext: { query: 'AgentRuntime' },
+    completedSteps: {
+      search: {
+        toolResult: {
+          data: { content: { hits: [
+            { path: 'src/core/agent-runtime.js', preview: 'AgentRuntime' },
+            { path: 'src/core/agent-tool-loop.js', preview: 'runToolLoop' },
+          ] } },
+        },
+      },
+    },
+    maxInputTokens: 512,
+    maxOutputTokens: 32,
+  });
+  assert.equal(called, 1);
+  assert.equal(result.data.path, 'src/core/agent-runtime.js');
+  assert.equal(result.usage.model, 'deepseek-chat');
+
+  const malicious = createRound12BoundedModelResolver({
+    model: 'deepseek-chat',
+    provider: {
+      async generate() {
+        return {
+          text: JSON.stringify({ path: '../outside.txt' }),
+          usage: { model: 'deepseek-chat', inputTokens: 80, outputTokens: 8 },
+        };
+      },
+    },
+  });
+  await assert.rejects(
+    () => malicious({
+      task: 'Find a file',
+      taskContext: {},
+      completedSteps: {
+        search: { toolResult: { data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } } } },
+      },
+      maxInputTokens: 512,
+      maxOutputTokens: 32,
+    }),
+    /outside the verified search results/,
+  );
+});
+
+test('repository read Capability refuses paths outside prior search results', async () => {
+  const [, read] = createRound12RepositoryReadOnlyCapabilities();
+  assert.throws(
+    () => read.bindArguments({
+      taskContext: {},
+      completedSteps: {
+        search: { toolResult: { data: { content: { hits: [{ path: 'src/core/agent-runtime.js' }] } } } },
+      },
+      modelData: { path: '../outside.txt' },
+    }),
+    /not returned by the verified search step/,
+  );
+  const verification = await read.verify({
+    taskContext: { evidenceQuery: 'AgentRuntime' },
+    toolResult: {
+      data: {
+        content: {
+          path: 'src/core/agent-runtime.js',
+          text: 'export class AgentRuntime {}',
+          contentHash: 'sha256:test',
+        },
+      },
+    },
+  });
+  assert.equal(verification.ok, true);
+  assert.match(verification.summary, /AgentRuntime/);
 });
