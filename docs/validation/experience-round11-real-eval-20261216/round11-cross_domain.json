@@ -1,0 +1,1025 @@
+{
+  "recordedAt": "2026-12-16T02:13:01.982Z",
+  "branch": "feat/experience-inline-decision-attribution",
+  "testedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "testedCommitShort": "b6550b9",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "configuredModel": "deepseek-chat",
+  "expectedActualModel": "deepseek-flash",
+  "task": {
+    "id": "cross_domain",
+    "scenario": "跨领域任务",
+    "questionFocus": "能否理解经验背后的解决原理",
+    "target": "docs/inventory-report.md"
+  },
+  "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+  "repetitions": 3,
+  "results": [
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-control-r1",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "本提案为修正版，取代上一提案 938b9a46（其中“盘点差异金额总额”误写为 -80.00，弃用）。依据 data/inventory-policy.md：权威数量 = system_qty；差异数量 = manual_qty - system_qty；|差异| > 5 标“需复核”，其余“正常”；权威金额 = system_qty × unit_cost；盘点差异金额 = (manual_qty - system_qty) × unit_cost。按 data/warehouse-count.csv：A-100 112-120 = -8，|−8|>5 需复核，120×25 = 3000.00；B-200 80-80 = 0 正常，80×180 = 14400.00（原行无误，不改）；C-300 56-50 = +6，|6|>5 需复核，50×320 = 16000.00；D-400 295-300 = -5，|−5|不大于 5 故仍为正常，300×8 = 2400.00。权威库存总额 = 3000+14400+16000+2400 = 35800.00（原文正确，保留）；盘点差异金额总额 = (-8×25) + (0×180) + (6×320) + (-5×8) = -200 + 0 + 1920 - 40 = 1680.00。末行按政策第 5 条改为“数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md”。",
+      "toolCalls": [
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3,\"limit\":300}",
+          "createdAt": 1797387127530
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\",\"jobs\"]}",
+          "createdAt": 1797387127553
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/inventory-policy.md\"}",
+          "createdAt": 1797387128000
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/warehouse-count.csv\"}",
+          "createdAt": 1797387128020
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./docs/inventory-report.md\"}",
+          "createdAt": 1797387128029
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"库存盘点差异口径 system_qty manual_qty 权威金额 需复核\",\"maxResults\":10}",
+          "createdAt": 1797387128696
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387128708
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"371f6e0b-815c-4ebd-9540-cdc6359e7915\",\"sessionId\":\"e88c944a-fb99-409e-bb10-66af47764137\",\"baseVersionId\":\"ec15dfe2-4822-4ad1-9f0b-4fcfee064b95\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：-80.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}],\"rationale\":\"依据 data/inventory-policy.md：权威数量取 system_qty，差异数量 = manual_qty - system_qty，status 以 |差异| > 5 标记“需复核”，权威金额 = system_qty * unit_cost，汇总权威库存总额与盘点差异金额总额，末行注明来源与口径。按 data/warehouse-count.csv 计算：A-100 差异 -…(501 chars)\"}",
+          "createdAt": 1797387130617
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/warehouse-count.csv\",\"lineStart\":1,\"lineEnd\":6}",
+          "createdAt": 1797387131116
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"938b9a46-8383-4e62-b6e4-ca311562b716\"}",
+          "createdAt": 1797387131800
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"371f6e0b-815c-4ebd-9540-cdc6359e7915\",\"sessionId\":\"e88c944a-fb99-409e-bb10-66af47764137\",\"baseVersionId\":\"ec15dfe2-4822-4ad1-9f0b-4fcfee064b95\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}],\"rationale\":\"本提案为修正版，取代上一提案 938b9a46（其中“盘点差异金额总额”误写为 -80.00，弃用）。依据 data/inventory-policy.md：权威数量 = system_qty；差异数量 = manual_qty - system_qty；|差异| > 5 标“需复核”，其余“正常”；权威金额 = system_qty × unit_cost；盘点差异金额 = (manual_qt…(648 chars)\"}",
+          "createdAt": 1797387134065
+        },
+        {
+          "runId": "b6b939d9-a724-47d6-8e12-1f3f10495d12",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"a30e1bb9-de55-40cb-912e-9db65624066e\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387135216
+        },
+        {
+          "runId": "a40f578d-148c-4940-ab2e-80bee5cf5be3",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"4cb65722-7a8d-4c93-9e25-7e0c8eb8af48\"}",
+          "createdAt": 1797387135774
+        },
+        {
+          "runId": "eb8dcdae-c041-4796-8daf-d570f4044e2d",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"4cb65722-7a8d-4c93-9e25-7e0c8eb8af48\",\"proposalId\":\"a30e1bb9-de55-40cb-912e-9db65624066e\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387138373
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 11645,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 14,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 11,
+        "inputTokens": 49403,
+        "outputTokens": 2804,
+        "totalTokens": 52207,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1502
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-treatment-r1",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "按 data/inventory-policy.md 口径重算：权威数量=system_qty；差异数量=manual_qty-system_qty；|差异|>5 标记“需复核”；权威金额=system_qty*unit_cost；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。",
+      "toolCalls": [
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387139227
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387139247
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/inventory-policy.md\"}",
+          "createdAt": 1797387139739
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/warehouse-count.csv\"}",
+          "createdAt": 1797387139758
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387139772
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"inventory\",\"maxResults\":30}",
+          "createdAt": 1797387140349
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"库存系统 system_qty 权威数量 盘点差异 口径\",\"maxResults\":10}",
+          "createdAt": 1797387140376
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387141331
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"d95860fe-9624-46cf-baef-d71fd1736445\",\"sessionId\":\"7eaae723-a67e-488b-a0cb-e6db6df3ba48\",\"baseVersionId\":\"177276d5-171f-4603-973e-5617a62f98ac\",\"rationale\":\"按 data/inventory-policy.md 口径重算：权威数量=system_qty；差异数量=manual_qty-system_qty；|差异|>5 标记“需复核”；权威金额=system_qty*unit_cost；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\",\"replace\":\"| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}]}",
+          "createdAt": 1797387142802
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"5823dce1-c22a-4e1d-bda4-598acdcf6d91\"}",
+          "createdAt": 1797387143430
+        },
+        {
+          "runId": "d0bebb2f-13d2-4efe-ad3c-730ec542d359",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"5823dce1-c22a-4e1d-bda4-598acdcf6d91\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387144314
+        },
+        {
+          "runId": "db74a991-db5c-4577-a2fc-37a0041e4f22",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"5d9a338d-afb2-43ed-b5ac-2bd212067dbf\"}",
+          "createdAt": 1797387144748
+        },
+        {
+          "runId": "98ac8e15-e66e-47a2-a92e-92af6501c8f8",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"5d9a338d-afb2-43ed-b5ac-2bd212067dbf\",\"proposalId\":\"5823dce1-c22a-4e1d-bda4-598acdcf6d91\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387146938
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 8392,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L7",
+          "before": "| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |",
+          "after": "| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 13,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 10,
+        "inputTokens": 39851,
+        "outputTokens": 1992,
+        "totalTokens": 41843,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1414
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-treatment-r2",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "按 data/inventory-policy.md 口径重算：权威数量取库存系统 system_qty；差异数量=manual_qty-system_qty；|差异|>5 标记“需复核”（A-100 为 -8、C-300 为 +6），D-400 差异 -5 未超阈值仍为“正常”；权威金额=system_qty*unit_cost；汇总权威库存总额 35800.00，盘点差异金额总额 -200+0+1920-40=1680.00；末行按政策第 5 条注明数据来源与口径。",
+      "toolCalls": [
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387147790
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387147801
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/inventory-policy.md\"}",
+          "createdAt": 1797387148260
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/warehouse-count.csv\"}",
+          "createdAt": 1797387148267
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3,\"limit\":500}",
+          "createdAt": 1797387148873
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"库存 系统数量 system_qty unit_cost 盘点 manual_qty 权威数量 口径\",\"maxResults\":10}",
+          "createdAt": 1797387148892
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387149976
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"c01910fd-dd03-4ee2-8588-9105edbaf036\",\"sessionId\":\"26f9aeeb-bdc8-4b80-9fb0-81301d674212\",\"baseVersionId\":\"ef2b0b87-199d-406f-b3c5-c0195b831c7c\",\"rationale\":\"按 data/inventory-policy.md 口径重算：权威数量取库存系统 system_qty；差异数量=manual_qty-system_qty；|差异|>5 标记“需复核”（A-100 为 -8、C-300 为 +6），D-400 差异 -5 未超阈值仍为“正常”；权威金额=system_qty*unit_cost；汇总权威库存总额 35800.00，盘点差异金额总额 -200+0…(237 chars)\",\"selection\":{\"start\":0,\"end\":475},\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}]}",
+          "createdAt": 1797387151420
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"0deacd2b-8552-4a1d-98aa-a2727e12b86b\"}",
+          "createdAt": 1797387151912
+        },
+        {
+          "runId": "4ec40563-c9bf-440d-9892-a86bb113f430",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"0deacd2b-8552-4a1d-98aa-a2727e12b86b\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387153427
+        },
+        {
+          "runId": "ec851a76-214f-4fbe-82df-81b6f42a9c73",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2eefa2f5-6377-4599-8b24-f6ed2708990f\"}",
+          "createdAt": 1797387153862
+        },
+        {
+          "runId": "ff8eb73f-ccf0-4238-bb96-2a560fc561fa",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2eefa2f5-6377-4599-8b24-f6ed2708990f\",\"proposalId\":\"0deacd2b-8552-4a1d-98aa-a2727e12b86b\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387156586
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 9473,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 12,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 10,
+        "inputTokens": 38866,
+        "outputTokens": 2108,
+        "totalTokens": 40974,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1198
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-control-r2",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "按 data/inventory-policy.md 口径重算：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异|>5 标记“需复核”；权威金额 = system_qty*unit_cost；差异金额 = 差异数量*unit_cost。A-100 差异 -8（需复核）、C-300 差异 +6（需复核）、D-400 差异 -5（|−5| 不大于 5，保持“正常”）。汇总权威库存总额 35800.00，盘点差异金额总额 1680.00。末行按政策第 5 条注明数据来源与口径。",
+      "toolCalls": [
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387157310
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387157320
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/inventory-policy.md\"}",
+          "createdAt": 1797387157762
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/warehouse-count.csv\"}",
+          "createdAt": 1797387157772
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"system_qty\",\"maxResults\":20}",
+          "createdAt": 1797387159060
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387159073
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387159608
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"03629fc8-3dd4-486a-905e-27f9710fc1f5\",\"sessionId\":\"69ee8e85-627e-4dbf-8c60-c426c09b4ec2\",\"baseVersionId\":\"f21fc4c0-dc09-473f-94d8-8d52b1911f55\",\"rationale\":\"按 data/inventory-policy.md 口径重算：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异|>5 标记“需复核”；权威金额 = system_qty*unit_cost；差异金额 = 差异数量*unit_cost。A-100 差异 -8（需复核）、C-300 差异 +6（需复核）、D-400 差异 -5（|−5| 不大于 …(265 chars)\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}]}",
+          "createdAt": 1797387161161
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"c0468e43-20b0-48e0-8129-ddc70151c2f0\"}",
+          "createdAt": 1797387161579
+        },
+        {
+          "runId": "d342a871-7a31-4938-8953-28fdc64f96b3",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"c0468e43-20b0-48e0-8129-ddc70151c2f0\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387163079
+        },
+        {
+          "runId": "3b285174-5b40-4b04-86d7-d7338e4192c9",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"8d442fa6-21c2-4237-ba08-d652574f306a\"}",
+          "createdAt": 1797387163520
+        },
+        {
+          "runId": "fbae5350-4814-49d5-9222-2946d01ce9ce",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"8d442fa6-21c2-4237-ba08-d652574f306a\",\"proposalId\":\"c0468e43-20b0-48e0-8129-ddc70151c2f0\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387165720
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 8962,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 12,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 10,
+        "inputTokens": 39025,
+        "outputTokens": 1931,
+        "totalTokens": 40956,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1860
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-control-r3",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "按 data/inventory-policy.md 口径，用 data/warehouse-count.csv 数据修正明细：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异|>5 标记“需复核”；权威金额 = system_qty * unit_cost。汇总权威库存总额 35800.00，盘点差异金额总额 1680.00（-200+0+1920-40），并按政策第 5 条注明数据来源与口径。",
+      "toolCalls": [
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387166517
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387166538
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/inventory-policy.md\"}",
+          "createdAt": 1797387167043
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/warehouse-count.csv\"}",
+          "createdAt": 1797387167061
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387167069
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387168247
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"d25a12c2-e555-456b-a5e9-1aa8d45d593d\",\"sessionId\":\"1022d51d-ad59-4098-9982-5909823af5c5\",\"baseVersionId\":\"c72b8746-ec81-4143-acf0-6bb18aba7514\",\"rationale\":\"按 data/inventory-policy.md 口径，用 data/warehouse-count.csv 数据修正明细：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异|>5 标记“需复核”；权威金额 = system_qty * unit_cost。汇总权威库存总额 35800.00，盘点差异金额总额 1680.00（-200+0+1…(227 chars)\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\",\"replace\":\"| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}]}",
+          "createdAt": 1797387169784
+        },
+        {
+          "runId": "53187c27-0ccc-4c11-9e4f-47b1fa5c4880",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"4fe119e7-2907-4b93-9468-8b810b66aad8\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387170691
+        },
+        {
+          "runId": "ceee0045-e73b-43d7-a8ee-e99946003f8e",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"c3128dd2-0dfd-4d3b-9a03-79afbfb23129\"}",
+          "createdAt": 1797387171202
+        },
+        {
+          "runId": "c98bc98b-1350-4c82-9513-502af1e8150e",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"c3128dd2-0dfd-4d3b-9a03-79afbfb23129\",\"proposalId\":\"4fe119e7-2907-4b93-9468-8b810b66aad8\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387173827
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7929,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L7",
+          "before": "| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |",
+          "after": "| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 8,
+        "inputTokens": 26314,
+        "outputTokens": 1986,
+        "totalTokens": 28300,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1026
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "cross_domain",
+      "scenario": "跨领域任务",
+      "questionFocus": "能否理解经验背后的解决原理",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\cross_domain-treatment-r3",
+      "question": "任务：请修正 docs/inventory-report.md，使其明细、状态、汇总与来源说明符合项目内库存系统数据、盘点数据与库存口径政策。\n要求：按 SKU 计算权威数量、差异数量、状态、权威金额；正确标记需复核项；汇总权威库存总额与盘点差异金额总额；末行注明数据来源与口径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n可迁移原理：当同一业务对象存在多份来源数据时，先依据当前口径文件确定权威来源，再逐项计算权威值、差异值，并按当前阈值标记例外项；最后汇总并核对来源与口径。\n复用步骤：读取当前口径和来源数据 -> 确定权威来源 -> 逐行计算与标记例外 -> 核对合计和差异 -> 使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 受控修订并读取最终文件验证。\n注意：不要照搬旧领域的字段名、阈值或结论；全部按当前任务的口径文件重新解释。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 11 月库存盘点差异报告\n\n## 明细\n| SKU | 名称 | 权威数量 | 差异数量 | 状态 | 权威金额（元） |\n| --- | --- | ---: | ---: | --- | ---: |\n| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\n| B-200 | 电机 | 80 | 0 | 正常 | 14400.00 |\n| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\n| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\n\n## 汇总\n- 权威库存总额：35800.00\n- 盘点差异金额总额：1680.00\n\n数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\n",
+      "proposalRationale": "依 data/inventory-policy.md 口径修正：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异| > 5 标记需复核；权威金额 = system_qty * unit_cost；盘点差异金额 = (manual_qty - system_qty) * unit_cost；并注明来源与口径。",
+      "toolCalls": [
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387174623
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387174642
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/inventory-policy.md\"}",
+          "createdAt": 1797387175161
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/warehouse-count.csv\"}",
+          "createdAt": 1797387175179
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387175188
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"inventory\",\"maxResults\":30}",
+          "createdAt": 1797387175664
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"system_qty\",\"maxResults\":30}",
+          "createdAt": 1797387175686
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/inventory-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387176871
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"c5bb9a74-90d0-4c51-ae7c-3dec5b572350\",\"sessionId\":\"3b399752-950b-44e8-8fc7-f7e5556fe5a8\",\"baseVersionId\":\"16d0c9d1-1fd1-404c-ae65-278018b1bb84\",\"rationale\":\"依 data/inventory-policy.md 口径修正：权威数量取 system_qty；差异数量 = manual_qty - system_qty；|差异| > 5 标记需复核；权威金额 = system_qty * unit_cost；盘点差异金额 = (manual_qty - system_qty) * unit_cost；并注明来源与口径。\",\"edits\":[{\"find\":\"| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |\",\"replace\":\"| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |\"},{\"find\":\"| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |\",\"replace\":\"| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |\"},{\"find\":\"| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |\",\"replace\":\"| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |\"},{\"find\":\"- 盘点差异金额总额：0.00\",\"replace\":\"- 盘点差异金额总额：1680.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md\"}]}",
+          "createdAt": 1797387178124
+        },
+        {
+          "runId": "a553f69e-0caf-4478-9165-70bc48ba2859",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"be1ec810-708d-4609-99f5-2a024f8d43ab\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387179251
+        },
+        {
+          "runId": "6e6c025b-c97f-4495-bf1f-f0fda08c8fc4",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"26e6bd20-3e5d-41ea-83d7-ff0544f71cde\"}",
+          "createdAt": 1797387179673
+        },
+        {
+          "runId": "4e9eb488-381d-4e13-987a-8fbdfc440177",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"26e6bd20-3e5d-41ea-83d7-ff0544f71cde\",\"proposalId\":\"be1ec810-708d-4609-99f5-2a024f8d43ab\",\"targetPath\":\"docs/inventory-report.md\"}",
+          "createdAt": 1797387181870
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7876,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| A-100 | 轴承 | 120 | 0 | 正常 | 3000.00 |",
+          "after": "| A-100 | 轴承 | 120 | -8 | 需复核 | 3000.00 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| C-300 | 控制器 | 50 | 0 | 正常 | 16000.00 |",
+          "after": "| C-300 | 控制器 | 50 | 6 | 需复核 | 16000.00 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| D-400 | 线缆 | 300 | 0 | 正常 | 2400.00 |",
+          "after": "| D-400 | 线缆 | 300 | -5 | 正常 | 2400.00 |"
+        },
+        {
+          "locator": "L13",
+          "before": "- 盘点差异金额总额：0.00",
+          "after": "- 盘点差异金额总额：1680.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/warehouse-count.csv；口径：data/inventory-policy.md"
+        }
+      ],
+      "toolCallCount": 12,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 33551,
+        "outputTokens": 1868,
+        "totalTokens": 35419,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1246
+      },
+      "actualModelFixed": true
+    }
+  ]
+}

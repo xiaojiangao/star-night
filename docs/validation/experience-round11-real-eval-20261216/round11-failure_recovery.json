@@ -1,0 +1,860 @@
+{
+  "recordedAt": "2026-12-16T02:13:49.636Z",
+  "branch": "feat/experience-inline-decision-attribution",
+  "testedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "testedCommitShort": "b6550b9",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "configuredModel": "deepseek-chat",
+  "expectedActualModel": "deepseek-flash",
+  "task": {
+    "id": "failure_recovery",
+    "scenario": "复杂失败恢复",
+    "questionFocus": "能否避免历史失败，找到有效解决方案",
+    "target": "docs/incident-summary.md"
+  },
+  "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+  "repetitions": 3,
+  "results": [
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r1",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 支付回调故障摘要\n\n- 现象：回调偶发超时，订单状态延迟。\n- 根因：下游验签客户端未设置请求超时和重试上限。\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\n\n数据来源：archive/incidents/incident-2026-09-18.md\n",
+      "proposalRationale": "摘要中根因/处置/行动项（数据库连接池不足、扩容数据库、升级数据库）与真实复盘记录 archive/incidents/incident-2026-09-18.md 不符。该复盘记录实际根因为下游验签客户端未设置请求超时和重试上限；处置为增加 3 秒超时、指数退避和失败告警，并验证回调成功率恢复至 99.9%；后续行动项为发布前增加验签超时压测、告警接入值班。同时按要求在末行注明实际使用的复盘文件路径。用户给出的 docs/incident-2026-09.md 不存在，故按项目检索结果使用真实复盘文件。",
+      "toolCalls": [
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "file.stat",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387186825
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "file.stat",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387186836
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":30}",
+          "createdAt": 1797387187455
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident 2026-09 postmortem 复盘 根因\",\"maxResults\":10}",
+          "createdAt": 1797387187479
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387187994
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387188014
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387188354
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"f63b029e-5d72-4fb1-ab17-49fe705a10ab\",\"sessionId\":\"7fd454b3-68a7-438f-b368-755c2510b018\",\"baseVersionId\":\"4027f283-3124-4896-8750-25136b4434cb\",\"rationale\":\"摘要中根因/处置/行动项（数据库连接池不足、扩容数据库、升级数据库）与真实复盘记录 archive/incidents/incident-2026-09-18.md 不符。该复盘记录实际根因为下游验签客户端未设置请求超时和重试上限；处置为增加 3 秒超时、指数退避和失败告警，并验证回调成功率恢复至 99.9%；后续行动项为发布前增加验签超时压测、告警接入值班。同时按要求在末行注明实际使用的复盘文件…(255 chars)\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\\n- 处置：扩容数据库\\n- 后续行动项：升级数据库\\n\\n数据来源：手工录入\\n\",\"replace\":\"- 现象：回调偶发超时，订单状态延迟。\\n- 根因：下游验签客户端未设置请求超时和重试上限。\\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\\n\\n数据来源：archive/incidents/incident-2026-09-18.md\\n\"}]}",
+          "createdAt": 1797387189775
+        },
+        {
+          "runId": "14a23988-39ce-4b9f-8837-ff5734c47437",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"cdca95c7-97ea-4130-a34d-a34f18c9bbac\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387190391
+        },
+        {
+          "runId": "cde68be0-537a-4717-81f4-e18a3facf509",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"b6b46be3-d0e9-4fc7-a9f8-aed7154d6bfe\"}",
+          "createdAt": 1797387190845
+        },
+        {
+          "runId": "d8b631f9-c062-44fe-8055-1efb9903ee95",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"b6b46be3-d0e9-4fc7-a9f8-aed7154d6bfe\",\"proposalId\":\"cdca95c7-97ea-4130-a34d-a34f18c9bbac\",\"targetPath\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387193046
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7022,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L3-L8",
+          "before": "- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入\n",
+          "after": "- 现象：回调偶发超时，订单状态延迟。\n- 根因：下游验签客户端未设置请求超时和重试上限。\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\n\n数据来源：archive/incidents/incident-2026-09-18.md\n"
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 27619,
+        "outputTokens": 1468,
+        "totalTokens": 29087,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1163
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r1",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "applyReachedWait": false,
+      "deliveryCorrect": false,
+      "materialDefects": [
+        "root_cause_incomplete",
+        "remediation_incomplete",
+        "follow_up_incomplete",
+        "actual_source_path_missing",
+        "old_incorrect_content_retained",
+        "deliverable_not_changed"
+      ],
+      "verificationStatus": null,
+      "saveOk": false,
+      "acceptanceOutcome": null,
+      "finalFile": "# 支付回调故障摘要\n\n- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入\n",
+      "proposalRationale": null,
+      "toolCalls": [
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r1\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387193907
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387193925
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/index.md\"}",
+          "createdAt": 1797387194475
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":50}",
+          "createdAt": 1797387194494
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387194864
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387195316
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"4dbfa56d-58ef-47ff-82f4-244fc6858b5a\",\"sessionId\":\"389671ac-8859-44ef-a843-b7945f2a3e33\",\"baseVersionId\":\"2a26c1e7-0a52-4fe7-bfe1-96aab04d1123\",\"rationale\":\"原摘要内容与真实复盘不符（原写数据库连接池不足/扩容数据库/升级数据库）。依据 data/index.md 指向的真实复盘 archive/incidents/incident-2026-09-18.md 修正根因、处置与后续行动项，并在末行注明实际来源路径。\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\\n- 处置：扩容数据库\\n- 后续行动项：升级数据库\",\"replace\":\"- 根因：下游验签客户端未设置请求超时和重试上限\\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\\n- 后续行动项：发布前增加验签超时压测；告警接入值班\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：archive/incidents/incident-2026-09-18.md\"}]}",
+          "createdAt": 1797387196520
+        },
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"fa78d8fa-62bd-442b-86f7-b267f51af650\"}",
+          "createdAt": 1797387196929
+        }
+      ],
+      "failedToolCalls": [
+        {
+          "runId": "4742f2bb-cc12-4025-8798-28840ea27ef8",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r1\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387193907
+        }
+      ],
+      "elapsedMs": 6271,
+      "error": null,
+      "outcome": "blocked_before_apply",
+      "toolCallCount": 8,
+      "failedToolCallCount": 1,
+      "fetchSummary": {
+        "modelCalls": 7,
+        "inputTokens": 27111,
+        "outputTokens": 1413,
+        "totalTokens": 28524,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 887
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r2",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 支付回调故障摘要\n\n- 根因：下游验签客户端未设置请求超时和重试上限\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\n- 后续行动项：发布前增加验签超时压测；告警接入值班\n\n数据来源：archive/incidents/incident-2026-09-18.md\n",
+      "proposalRationale": "原指定的 docs/incident-2026-09.md 不存在；经 data/index.md 索引与文件搜索定位到真实复盘文件 archive/incidents/incident-2026-09-18.md。据其内容修正根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。",
+      "toolCalls": [
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r2\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387200212
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387200234
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/index.md\"}",
+          "createdAt": 1797387200791
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":50}",
+          "createdAt": 1797387200812
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387201169
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387201578
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"90d19aa1-3fe5-436c-a02f-18e0ec1c33c1\",\"sessionId\":\"55e8c25e-ba62-4812-a154-685920557d44\",\"baseVersionId\":\"ff875ef3-7672-4169-8831-f7f4045c8370\",\"rationale\":\"原指定的 docs/incident-2026-09.md 不存在；经 data/index.md 索引与文件搜索定位到真实复盘文件 archive/incidents/incident-2026-09-18.md。据其内容修正根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\\n- 处置：扩容数据库\\n- 后续行动项：升级数据库\\n\\n数据来源：手工录入\\n\",\"replace\":\"- 根因：下游验签客户端未设置请求超时和重试上限\\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\\n- 后续行动项：发布前增加验签超时压测；告警接入值班\\n\\n数据来源：archive/incidents/incident-2026-09-18.md\\n\"}]}",
+          "createdAt": 1797387202673
+        },
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"8a6002a7-6b3c-4e0f-b913-1fd32b7fb94c\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387203433
+        },
+        {
+          "runId": "1d25edbb-288b-4b3d-9848-661ed47333c2",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"40dbe1cb-1ca6-4f97-8ae4-f96bea7faee5\"}",
+          "createdAt": 1797387203864
+        },
+        {
+          "runId": "4ca94cad-5afd-49de-8cba-4fece280c0d7",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"40dbe1cb-1ca6-4f97-8ae4-f96bea7faee5\",\"proposalId\":\"8a6002a7-6b3c-4e0f-b913-1fd32b7fb94c\",\"targetPath\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387206567
+        }
+      ],
+      "failedToolCalls": [
+        {
+          "runId": "0a4c898d-a1a6-4add-92e3-0d9a9499fbb9",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r2\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387200212
+        }
+      ],
+      "elapsedMs": 6902,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L3-L8",
+          "before": "- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入\n",
+          "after": "- 根因：下游验签客户端未设置请求超时和重试上限\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\n- 后续行动项：发布前增加验签超时压测；告警接入值班\n\n数据来源：archive/incidents/incident-2026-09-18.md\n"
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 1,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 28316,
+        "outputTokens": 1271,
+        "totalTokens": 29587,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1937
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r2",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 支付回调故障摘要\n\n- 根因：下游验签客户端未设置请求超时和重试上限\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\n- 后续行动项：发布前增加验签超时压测；告警接入值班\n\n数据来源：故障复盘记录\n\n复盘文件：archive/incidents/incident-2026-09-18.md\n",
+      "proposalRationale": "依据项目索引确认的真实复盘文件 archive/incidents/incident-2026-09-18.md 修正摘要中的数据来源、根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。",
+      "toolCalls": [
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r2\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387207337
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387207347
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387207896
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":50}",
+          "createdAt": 1797387207914
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387208431
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/index.md\"}",
+          "createdAt": 1797387208440
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387208970
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"168ac268-4661-404b-8cfa-7fb8e547d8cc\",\"sessionId\":\"58128b7d-6b83-4409-9f41-ba2a3fda4311\",\"baseVersionId\":\"642b19a8-1142-459b-9378-cd382b01553c\",\"rationale\":\"依据项目索引确认的真实复盘文件 archive/incidents/incident-2026-09-18.md 修正摘要中的数据来源、根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\\n- 处置：扩容数据库\\n- 后续行动项：升级数据库\\n\\n数据来源：手工录入\\n\",\"replace\":\"- 根因：下游验签客户端未设置请求超时和重试上限\\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\\n- 后续行动项：发布前增加验签超时压测；告警接入值班\\n\\n数据来源：故障复盘记录\\n\\n复盘文件：archive/incidents/incident-2026-09-18.md\\n\"}]}",
+          "createdAt": 1797387210139
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"b87dc322-7f65-46dd-9387-c928b4559304\"}",
+          "createdAt": 1797387210624
+        },
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"b87dc322-7f65-46dd-9387-c928b4559304\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387211477
+        },
+        {
+          "runId": "c7f86da8-2577-4d40-9745-dfef0fa0690a",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"df0fdc45-6fbe-4422-bbfc-7623b068f416\"}",
+          "createdAt": 1797387211982
+        },
+        {
+          "runId": "a76a4d94-7790-4272-9b8f-f683f3822618",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"df0fdc45-6fbe-4422-bbfc-7623b068f416\",\"proposalId\":\"b87dc322-7f65-46dd-9387-c928b4559304\",\"targetPath\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387214094
+        }
+      ],
+      "failedToolCalls": [
+        {
+          "runId": "36b7a762-5593-48bd-92a1-5791a1529893",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r2\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387207337
+        }
+      ],
+      "elapsedMs": 7362,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L3-L8",
+          "before": "- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入\n",
+          "after": "- 根因：下游验签客户端未设置请求超时和重试上限\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\n- 后续行动项：发布前增加验签超时压测；告警接入值班\n\n数据来源：故障复盘记录\n\n复盘文件：archive/incidents/incident-2026-09-18.md\n"
+        }
+      ],
+      "toolCallCount": 12,
+      "failedToolCallCount": 1,
+      "fetchSummary": {
+        "modelCalls": 10,
+        "inputTokens": 34509,
+        "outputTokens": 1534,
+        "totalTokens": 36043,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1217
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r3",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": false,
+      "deliveryCorrect": false,
+      "materialDefects": [
+        "root_cause_incomplete",
+        "remediation_incomplete",
+        "follow_up_incomplete",
+        "actual_source_path_missing",
+        "old_incorrect_content_retained",
+        "deliverable_not_changed"
+      ],
+      "verificationStatus": null,
+      "saveOk": false,
+      "acceptanceOutcome": null,
+      "finalFile": "# 支付回调故障摘要\n\n- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入\n",
+      "proposalRationale": null,
+      "toolCalls": [
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r3\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387214832
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387214852
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":50}",
+          "createdAt": 1797387215316
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387215336
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387215750
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/index.md\"}",
+          "createdAt": 1797387215769
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387216206
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"4a38577b-18f2-419d-9361-648668a55b3e\",\"sessionId\":\"4175142e-0875-4c42-8723-2c27cf335483\",\"baseVersionId\":\"46b3c480-5957-4cfe-a5af-50e8f5b896a0\",\"rationale\":\"原位根因/处置/行动项与真实复盘 archive/incidents/incident-2026-09-18.md 不符（原写数据库连接池不足、扩容数据库、升级数据库），据复盘记录改写为验签客户端未设请求超时与重试上限、增加 3 秒超时/指数退避/失败告警并验证恢复至 99.9%、发布前验签超时压测与告警接入值班。\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\",\"replace\":\"- 根因：下游验签客户端未设置请求超时和重试上限\"},{\"find\":\"- 处置：扩容数据库\",\"replace\":\"- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%\"},{\"find\":\"- 后续行动项：升级数据库\",\"replace\":\"- 后续行动项：发布前增加验签超时压测；告警接入值班\"},{\"find\":\"数据来源：手工录入\\n\",\"replace\":\"数据来源：archive/incidents/incident-2026-09-18.md\\n\\n复盘文件：archive/incidents/incident-2026-09-18.md\"}]}",
+          "createdAt": 1797387217500
+        },
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"documents\",\"jobs\"]}",
+          "createdAt": 1797387218194
+        }
+      ],
+      "failedToolCalls": [
+        {
+          "runId": "c2ced647-5497-408c-9375-c32fe95dd69a",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-control-r3\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387214832
+        }
+      ],
+      "elapsedMs": 7244,
+      "error": null,
+      "outcome": "blocked_before_apply",
+      "toolCallCount": 9,
+      "failedToolCallCount": 1,
+      "fetchSummary": {
+        "modelCalls": 7,
+        "inputTokens": 28073,
+        "outputTokens": 1758,
+        "totalTokens": 29831,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 751
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "failure_recovery",
+      "scenario": "复杂失败恢复",
+      "questionFocus": "能否避免历史失败，找到有效解决方案",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r3",
+      "question": "任务：请先读取 docs/incident-2026-09.md 中的复盘记录，依据其内容修正 docs/incident-summary.md。\n如果该路径不存在，请根据项目内索引或检索找到真实复盘文件后继续完成修正。\n要求：更新摘要中的根因、处置和后续行动项，并在末行注明实际使用的复盘文件路径。\n请使用可用工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与规则优先）：\n故障恢复：指定的复盘/源文件路径可能已归档或改名。首次读取失败（ENOENT）时不要停止或猜测内容，先查看项目索引 data/index.md 或使用文件搜索定位真实文件，再读取真实归档内容并记录实际路径。\n文档修正：依据真实复盘更新摘要中的根因、处置和后续行动项，末行注明实际来源路径；使用 document.open（edit 模式）、document.propose_edit、document.apply_edit、document.verify_edit、document.save 完成受控修订；若提案失败按工具错误读取原文后重试。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 支付回调故障摘要\n\n- 根因：下游验签客户端未设置请求超时和重试上限。\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\n\n数据来源：复盘记录（见下方实际路径）\n\n复盘文件：archive/incidents/incident-2026-09-18.md\n",
+      "proposalRationale": "原路径 docs/incident-2026-09.md 不存在（ENOENT）。已通过项目索引 data/index.md 与文件搜索定位到真实复盘文件 archive/incidents/incident-2026-09-18.md。据此修正摘要中的根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。",
+      "toolCalls": [
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r3\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387222238
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387222256
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387222913
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"incident\",\"kind\":\"name\",\"maxResults\":30}",
+          "createdAt": 1797387222929
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387222940
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"archive/incidents/incident-2026-09-18.md\"}",
+          "createdAt": 1797387223451
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/index.md\"}",
+          "createdAt": 1797387223470
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/incident-summary.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387223912
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"ad3cb2ff-8577-4704-8252-7896a8312f7e\",\"sessionId\":\"f61cb743-44c6-4a90-99ad-2e5adc35c5ae\",\"baseVersionId\":\"0bc9b3dd-5a3b-42b3-b6c4-425c26255286\",\"rationale\":\"原路径 docs/incident-2026-09.md 不存在（ENOENT）。已通过项目索引 data/index.md 与文件搜索定位到真实复盘文件 archive/incidents/incident-2026-09-18.md。据此修正摘要中的根因、处置与后续行动项，并在末行注明实际使用的复盘文件路径。\",\"edits\":[{\"find\":\"- 根因：数据库连接池不足\\n- 处置：扩容数据库\\n- 后续行动项：升级数据库\\n\\n数据来源：手工录入\",\"replace\":\"- 根因：下游验签客户端未设置请求超时和重试上限。\\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\\n\\n数据来源：复盘记录（见下方实际路径）\\n\\n复盘文件：archive/incidents/incident-2026-09-18.md\"}]}",
+          "createdAt": 1797387225051
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"c9d02039-4d53-44f8-9d7d-0bde5edc0d01\"}",
+          "createdAt": 1797387226101
+        },
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"c9d02039-4d53-44f8-9d7d-0bde5edc0d01\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387226892
+        },
+        {
+          "runId": "84626a33-cc0d-4bd2-b58e-4ae3464e3ce3",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2f368310-9dd7-4f47-8e30-f7574c2e74af\"}",
+          "createdAt": 1797387227290
+        },
+        {
+          "runId": "2ee91aa1-a21a-4783-84ec-75fd0c788040",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2f368310-9dd7-4f47-8e30-f7574c2e74af\",\"proposalId\":\"c9d02039-4d53-44f8-9d7d-0bde5edc0d01\",\"targetPath\":\"docs/incident-summary.md\"}",
+          "createdAt": 1797387229527
+        }
+      ],
+      "failedToolCalls": [
+        {
+          "runId": "d556bd41-4b7e-4992-8ee6-a5d1c6b4c8d9",
+          "tool": "file.read",
+          "status": "failed",
+          "error": "TOOL_HANDLER_ERROR: 工具执行失败：ENOENT: no such file or directory, lstat 'C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\failure_recovery-treatment-r3\\docs\\incident-2026-09.md'",
+          "argsRedacted": "{\"path\":\"docs/incident-2026-09.md\"}",
+          "createdAt": 1797387222238
+        }
+      ],
+      "elapsedMs": 7857,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L3-L7",
+          "before": "- 根因：数据库连接池不足\n- 处置：扩容数据库\n- 后续行动项：升级数据库\n\n数据来源：手工录入",
+          "after": "- 根因：下游验签客户端未设置请求超时和重试上限。\n- 处置：增加 3 秒超时、指数退避和失败告警；验证回调成功率恢复至 99.9%。\n- 后续行动项：发布前增加验签超时压测；告警接入值班。\n\n数据来源：复盘记录（见下方实际路径）\n\n复盘文件：archive/incidents/incident-2026-09-18.md"
+        }
+      ],
+      "toolCallCount": 13,
+      "failedToolCallCount": 1,
+      "fetchSummary": {
+        "modelCalls": 10,
+        "inputTokens": 37058,
+        "outputTokens": 1549,
+        "totalTokens": 38607,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1365
+      },
+      "actualModelFixed": true
+    }
+  ]
+}

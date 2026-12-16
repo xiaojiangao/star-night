@@ -1,0 +1,250 @@
+{
+  "meta": {
+    "branch": "feat/experience-inline-decision-attribution",
+    "testedCommit": "b6550b97451000721096caee6205b87324d3a897",
+    "testedCommitShort": "b6550b9",
+    "sourceTreeClean": true,
+    "expectedCommit": "b6550b97451000721096caee6205b87324d3a897",
+    "commitMatchesExpected": true,
+    "provider": "deepseek",
+    "configuredModel": "deepseek-chat",
+    "expectedActualModel": "deepseek-flash"
+  },
+  "runs": 24,
+  "byArm": {
+    "control": {
+      "runs": 12,
+      "correct": 10,
+      "accuracy": 0.8333333333333334,
+      "outcomes": {
+        "blocked_before_apply": 2,
+        "success": 10
+      },
+      "medianTimeMs": 8164,
+      "meanTimeMs": 8655.583333333334,
+      "meanTotalTokens": 37552.166666666664,
+      "medianTotalTokens": 35270,
+      "meanInputTokens": 35633,
+      "meanOutputTokens": 1919.1666666666667,
+      "meanModelCalls": 9.25,
+      "meanToolCalls": 12,
+      "totalFailedTools": 2,
+      "actualModels": [
+        "deepseek-flash"
+      ],
+      "actualModelFixedAll": true
+    },
+    "treatment": {
+      "runs": 12,
+      "correct": 10,
+      "accuracy": 0.8333333333333334,
+      "outcomes": {
+        "incorrect_delivery": 1,
+        "success": 10,
+        "blocked_before_apply": 1
+      },
+      "medianTimeMs": 8430.5,
+      "meanTimeMs": 8209.833333333334,
+      "meanTotalTokens": 36125,
+      "medianTotalTokens": 35796,
+      "meanInputTokens": 34325.25,
+      "meanOutputTokens": 1799.75,
+      "meanModelCalls": 9.166666666666666,
+      "meanToolCalls": 11.666666666666666,
+      "totalFailedTools": 3,
+      "actualModels": [
+        "deepseek-flash"
+      ],
+      "actualModelFixedAll": true
+    }
+  },
+  "byTask": {
+    "similar_transfer": {
+      "control": {
+        "runs": 3,
+        "correct": 2,
+        "accuracy": 0.6666666666666666,
+        "outcomes": {
+          "blocked_before_apply": 1,
+          "success": 2
+        },
+        "medianTimeMs": 7913,
+        "meanTimeMs": 7890.333333333333,
+        "meanTotalTokens": 38434.666666666664,
+        "medianTotalTokens": 34497,
+        "meanInputTokens": 36618,
+        "meanOutputTokens": 1816.6666666666667,
+        "meanModelCalls": 9,
+        "meanToolCalls": 11.666666666666666,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      },
+      "treatment": {
+        "runs": 3,
+        "correct": 2,
+        "accuracy": 0.6666666666666666,
+        "outcomes": {
+          "incorrect_delivery": 1,
+          "success": 2
+        },
+        "medianTimeMs": 8903,
+        "meanTimeMs": 8607,
+        "meanTotalTokens": 34525.666666666664,
+        "medianTotalTokens": 34396,
+        "meanInputTokens": 32692,
+        "meanOutputTokens": 1833.6666666666667,
+        "meanModelCalls": 9,
+        "meanToolCalls": 10.666666666666666,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      }
+    },
+    "changed_condition": {
+      "control": {
+        "runs": 3,
+        "correct": 3,
+        "accuracy": 1,
+        "outcomes": {
+          "success": 3
+        },
+        "medianTimeMs": 9432,
+        "meanTimeMs": 10010.666666666666,
+        "meanTotalTokens": 39632.666666666664,
+        "medianTotalTokens": 39073,
+        "meanInputTokens": 37599.666666666664,
+        "meanOutputTokens": 2033,
+        "meanModelCalls": 9.666666666666666,
+        "meanToolCalls": 13.666666666666666,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      },
+      "treatment": {
+        "runs": 3,
+        "correct": 3,
+        "accuracy": 1,
+        "outcomes": {
+          "success": 3
+        },
+        "medianTimeMs": 8502,
+        "meanTimeMs": 8642,
+        "meanTotalTokens": 38323,
+        "medianTotalTokens": 36594,
+        "meanInputTokens": 36358,
+        "meanOutputTokens": 1965,
+        "meanModelCalls": 9.333333333333334,
+        "meanToolCalls": 13.333333333333334,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      }
+    },
+    "cross_domain": {
+      "control": {
+        "runs": 3,
+        "correct": 3,
+        "accuracy": 1,
+        "outcomes": {
+          "success": 3
+        },
+        "medianTimeMs": 8962,
+        "meanTimeMs": 9512,
+        "meanTotalTokens": 40487.666666666664,
+        "medianTotalTokens": 40956,
+        "meanInputTokens": 38247.333333333336,
+        "meanOutputTokens": 2240.3333333333335,
+        "meanModelCalls": 9.666666666666666,
+        "meanToolCalls": 12,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      },
+      "treatment": {
+        "runs": 3,
+        "correct": 3,
+        "accuracy": 1,
+        "outcomes": {
+          "success": 3
+        },
+        "medianTimeMs": 8392,
+        "meanTimeMs": 8580.333333333334,
+        "meanTotalTokens": 39412,
+        "medianTotalTokens": 40974,
+        "meanInputTokens": 37422.666666666664,
+        "meanOutputTokens": 1989.3333333333333,
+        "meanModelCalls": 9.666666666666666,
+        "meanToolCalls": 12.333333333333334,
+        "totalFailedTools": 0,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      }
+    },
+    "failure_recovery": {
+      "control": {
+        "runs": 3,
+        "correct": 2,
+        "accuracy": 0.6666666666666666,
+        "outcomes": {
+          "success": 2,
+          "blocked_before_apply": 1
+        },
+        "medianTimeMs": 7244,
+        "meanTimeMs": 7209.333333333333,
+        "meanTotalTokens": 31653.666666666668,
+        "medianTotalTokens": 29831,
+        "meanInputTokens": 30067,
+        "meanOutputTokens": 1586.6666666666667,
+        "meanModelCalls": 8.666666666666666,
+        "meanToolCalls": 10.666666666666666,
+        "totalFailedTools": 2,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      },
+      "treatment": {
+        "runs": 3,
+        "correct": 2,
+        "accuracy": 0.6666666666666666,
+        "outcomes": {
+          "blocked_before_apply": 1,
+          "success": 2
+        },
+        "medianTimeMs": 6902,
+        "meanTimeMs": 7010,
+        "meanTotalTokens": 32239.333333333332,
+        "medianTotalTokens": 29587,
+        "meanInputTokens": 30828.333333333332,
+        "meanOutputTokens": 1411,
+        "meanModelCalls": 8.666666666666666,
+        "meanToolCalls": 10.333333333333334,
+        "totalFailedTools": 3,
+        "actualModels": [
+          "deepseek-flash"
+        ],
+        "actualModelFixedAll": true
+      }
+    }
+  },
+  "gains": {
+    "treatment_vs_control": {
+      "accuracyGainPP": 0,
+      "timeReduction": -0.03264331210191074,
+      "tokenReduction": 0.03800490872697082
+    }
+  }
+}

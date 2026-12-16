@@ -1,0 +1,943 @@
+{
+  "recordedAt": "2026-12-16T02:11:03.975Z",
+  "branch": "feat/experience-inline-decision-attribution",
+  "testedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "testedCommitShort": "b6550b9",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "b6550b97451000721096caee6205b87324d3a897",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "configuredModel": "deepseek-chat",
+  "expectedActualModel": "deepseek-flash",
+  "task": {
+    "id": "similar_transfer",
+    "scenario": "相似任务迁移",
+    "questionFocus": "经验能否减少重复探索",
+    "target": "docs/q3-budget-report.md"
+  },
+  "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+  "repetitions": 3,
+  "results": [
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-control-r1",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": false,
+      "deliveryCorrect": false,
+      "materialDefects": [
+        "row_研发_incorrect",
+        "row_市场_incorrect",
+        "row_运营_incorrect",
+        "row_行政_incorrect",
+        "executed_total_incorrect",
+        "remaining_total_incorrect",
+        "source_or_policy_note_incorrect",
+        "deliverable_not_changed"
+      ],
+      "verificationStatus": null,
+      "saveOk": false,
+      "acceptanceOutcome": null,
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 98000.00 | 22000.00 | 正常 |\n| 市场 | 52000.00 | 28000.00 | 正常 |\n| 运营 | 41000.00 | 19000.00 | 正常 |\n| 行政 | 21000.00 | 9000.00 | 正常 |\n\n## 汇总\n- 已执行总额：212000.00\n- 预算剩余总额：78000.00\n\n数据来源：手工录入\n",
+      "proposalRationale": null,
+      "toolCalls": [
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":2}",
+          "createdAt": 1797387014415
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387014437
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387014934
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget.csv\"}",
+          "createdAt": 1797387014943
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget-policy.md\"}",
+          "createdAt": 1797387014953
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "knowledge.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"Q3 部门预算 已执行 预算剩余 committed 口径\",\"maxResults\":10}",
+          "createdAt": 1797387015579
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"budget\",\"kind\":\"content\",\"maxResults\":20}",
+          "createdAt": 1797387015592
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "file.stat",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387015964
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387015981
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"8440bb44-75e3-4a27-94a0-a9f2e4aa1235\",\"sessionId\":\"f2d9f325-ef77-405a-8ae3-8cd90dcbfeda\",\"baseVersionId\":\"5d90f0c8-a133-48bc-8cfb-d274d6501b79\",\"rationale\":\"按 data/budget-policy.md 口径重算：已执行=spent_cny+committed_cny，预算剩余=budget_cny-已执行，使用率>=90%且未超预算记“预警”，其余“正常”。逐部门结果：研发 113000.00/7000.00（94.17%，预警）；市场 70000.00/10000.00（87.50%，正常）；运营 50000.00/10000.00（83.33%…(288 chars)\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\\n| 市场 | 52000.00 | 28000.00 | 正常 |\\n| 运营 | 41000.00 | 19000.00 | 正常 |\\n| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\\n| 市场 | 70000.00 | 10000.00 | 正常 |\\n| 运营 | 50000.00 | 10000.00 | 正常 |\\n| 行政 | 25000.00 | 5000.00 | 正常 |\"},{\"find\":\"- 已执行总额：212000.00\\n- 预算剩余总额：78000.00\",\"replace\":\"- 已执行总额：258000.00\\n- 预算剩余总额：32000.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387017795
+        },
+        {
+          "runId": "4b065a1f-1f67-4fa6-b613-14048b3eb37b",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"913d1877-46ee-4c70-85ba-1b338059756b\"}",
+          "createdAt": 1797387018456
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7359,
+      "error": null,
+      "outcome": "blocked_before_apply",
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 7,
+        "inputTokens": 32580,
+        "outputTokens": 1917,
+        "totalTokens": 34497,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 892
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 1,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-treatment-r1",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "applyReachedWait": true,
+      "deliveryCorrect": false,
+      "materialDefects": [
+        "row_市场_incorrect",
+        "row_运营_incorrect",
+        "row_行政_incorrect"
+      ],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 预警 |\n| 运营 | 50000.00 | 10000.00 | 预警 |\n| 行政 | 25000.00 | 5000.00 | 预警 |\n\n## 汇总\n- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md\n",
+      "proposalRationale": "按 data/budget-policy.md 口径重算：已执行=spent+committed；剩余=budget-已执行；使用率>=90%且已执行<=budget为预警，已执行>budget为超支，其余正常。原报表仅用 spent 且状态全为正常，汇总亦错，来源说明不合规。",
+      "toolCalls": [
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387021747
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387021769
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget.csv\"}",
+          "createdAt": 1797387022885
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget-policy.md\"}",
+          "createdAt": 1797387022894
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387023392
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"923116f7-b307-4559-a156-5f2d182fc0dc\",\"sessionId\":\"585ef588-f839-46a1-8778-bef140f75070\",\"baseVersionId\":\"d300c32d-d9da-4421-b61c-f779fc716465\",\"rationale\":\"按 data/budget-policy.md 口径重算：已执行=spent+committed；剩余=budget-已执行；使用率>=90%且已执行<=budget为预警，已执行>budget为超支，其余正常。原报表仅用 spent 且状态全为正常，汇总亦错，来源说明不合规。\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\"},{\"find\":\"| 市场 | 52000.00 | 28000.00 | 正常 |\",\"replace\":\"| 市场 | 70000.00 | 10000.00 | 预警 |\"},{\"find\":\"| 运营 | 41000.00 | 19000.00 | 正常 |\",\"replace\":\"| 运营 | 50000.00 | 10000.00 | 预警 |\"},{\"find\":\"| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 行政 | 25000.00 | 5000.00 | 预警 |\"},{\"find\":\"- 已执行总额：212000.00\\n- 预算剩余总额：78000.00\",\"replace\":\"- 已执行总额：258000.00\\n- 预算剩余总额：32000.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387024759
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"54442c06-6309-4142-b059-d8e894c8e908\"}",
+          "createdAt": 1797387025344
+        },
+        {
+          "runId": "9ecabfc6-8f12-4b54-bc51-0650025fad03",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"54442c06-6309-4142-b059-d8e894c8e908\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387026859
+        },
+        {
+          "runId": "aa5df41c-06b8-4c6a-9a94-16be3a66b862",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"6492acb0-9cad-492d-82f0-2392f7bcc419\"}",
+          "createdAt": 1797387027323
+        },
+        {
+          "runId": "39d47f1c-7b97-404f-916e-2d95d30df3fd",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"6492acb0-9cad-492d-82f0-2392f7bcc419\",\"proposalId\":\"54442c06-6309-4142-b059-d8e894c8e908\",\"targetPath\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387030029
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 8983,
+      "error": null,
+      "outcome": "incorrect_delivery",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| 研发 | 98000.00 | 22000.00 | 正常 |",
+          "after": "| 研发 | 113000.00 | 7000.00 | 预警 |"
+        },
+        {
+          "locator": "L7",
+          "before": "| 市场 | 52000.00 | 28000.00 | 正常 |",
+          "after": "| 市场 | 70000.00 | 10000.00 | 预警 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| 运营 | 41000.00 | 19000.00 | 正常 |",
+          "after": "| 运营 | 50000.00 | 10000.00 | 预警 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| 行政 | 21000.00 | 9000.00 | 正常 |",
+          "after": "| 行政 | 25000.00 | 5000.00 | 预警 |"
+        },
+        {
+          "locator": "L12-L13",
+          "before": "- 已执行总额：212000.00\n- 预算剩余总额：78000.00",
+          "after": "- 已执行总额：258000.00\n- 预算剩余总额：32000.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/budget.csv；口径：data/budget-policy.md"
+        }
+      ],
+      "toolCallCount": 10,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 31798,
+        "outputTokens": 1835,
+        "totalTokens": 33633,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1874
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-treatment-r2",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |\n\n## 汇总\n- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n- 预算总额：290000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md\n",
+      "proposalRationale": "依据 data/budget-policy.md 口径重算：已执行=spent_cny+committed_cny，预算剩余=budget_cny-已执行，使用率>=90%且未超预算标记“预警”，已执行>budget 标记“超支”，其余“正常”。原报表误将 spent_cny 直接当作已执行金额、忽略 committed_cny，且状态与汇总均需按重算结果更新，末行来源说明需改为政策要求的数据来源与口径路径。",
+      "toolCalls": [
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387030721
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387030739
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget.csv\"}",
+          "createdAt": 1797387031208
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget-policy.md\"}",
+          "createdAt": 1797387031228
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387031238
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387031675
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"a7e58a7e-41e0-4dd6-a89a-6af30ac60753\",\"sessionId\":\"d315e328-1765-4025-8377-4397dcaef032\",\"baseVersionId\":\"d034828d-9249-4408-a070-e8df06790ae5\",\"rationale\":\"依据 data/budget-policy.md 口径重算：已执行=spent_cny+committed_cny，预算剩余=budget_cny-已执行，使用率>=90%且未超预算标记“预警”，已执行>budget 标记“超支”，其余“正常”。原报表误将 spent_cny 直接当作已执行金额、忽略 committed_cny，且状态与汇总均需按重算结果更新，末行来源说明需改为政策要求的数据来源…(206 chars)\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\\n| 市场 | 52000.00 | 28000.00 | 正常 |\\n| 运营 | 41000.00 | 19000.00 | 正常 |\\n| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\\n| 市场 | 70000.00 | 10000.00 | 正常 |\\n| 运营 | 50000.00 | 10000.00 | 正常 |\\n| 行政 | 25000.00 | 5000.00 | 正常 |\"},{\"find\":\"- 已执行总额：212000.00\\n- 预算剩余总额：78000.00\\n\\n数据来源：手工录入\",\"replace\":\"- 已执行总额：258000.00\\n- 预算剩余总额：32000.00\\n- 预算总额：290000.00\\n\\n数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387033562
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"a855e002-538e-4827-add0-196da8c95d5d\"}",
+          "createdAt": 1797387034021
+        },
+        {
+          "runId": "7eb0e90d-0509-4995-b04b-36f8ad077abc",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"a855e002-538e-4827-add0-196da8c95d5d\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387034953
+        },
+        {
+          "runId": "540f068d-5dd2-4dbe-a173-d6ee58653e3b",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"9c8ec98c-2169-4e69-b469-fa0747848748\"}",
+          "createdAt": 1797387035528
+        },
+        {
+          "runId": "3833eb5f-9c60-422e-b32d-747ec95af69c",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"9c8ec98c-2169-4e69-b469-fa0747848748\",\"proposalId\":\"a855e002-538e-4827-add0-196da8c95d5d\",\"targetPath\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387038136
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7935,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6-L9",
+          "before": "| 研发 | 98000.00 | 22000.00 | 正常 |\n| 市场 | 52000.00 | 28000.00 | 正常 |\n| 运营 | 41000.00 | 19000.00 | 正常 |\n| 行政 | 21000.00 | 9000.00 | 正常 |",
+          "after": "| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |"
+        },
+        {
+          "locator": "L12-L15",
+          "before": "- 已执行总额：212000.00\n- 预算剩余总额：78000.00\n\n数据来源：手工录入",
+          "after": "- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n- 预算总额：290000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md"
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 32577,
+        "outputTokens": 1819,
+        "totalTokens": 34396,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1146
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 2,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-control-r2",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |\n\n## 汇总\n- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md\n",
+      "proposalRationale": "按 data/budget-policy.md 口径重算：已执行=spent_cny+committed_cny；预算剩余=budget_cny-已执行；使用率>=90%且未超预算标记“预警”。研发113000/7000 使用率94.17%→预警；市场70000/10000 87.5%→正常；运营50000/10000 83.33%→正常；行政25000/5000 83.33%→正常；汇总已执行258000.00、剩余32000.00；末行注明数据来源与口径文件路径。",
+      "toolCalls": [
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387038833
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387038844
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./docs/q3-budget-report.md\"}",
+          "createdAt": 1797387039364
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/budget.csv\"}",
+          "createdAt": 1797387039374
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"./data/budget-policy.md\"}",
+          "createdAt": 1797387039383
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387040245
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"288f1d8b-310c-44f9-8e51-70004e298587\",\"sessionId\":\"9f2780b2-36b6-4f57-af71-c7d7bd99ca51\",\"baseVersionId\":\"fda8128c-242d-4ee1-b6dc-6d960154bfc2\",\"rationale\":\"按 data/budget-policy.md 口径重算：已执行=spent_cny+committed_cny；预算剩余=budget_cny-已执行；使用率>=90%且未超预算标记“预警”。研发113000/7000 使用率94.17%→预警；市场70000/10000 87.5%→正常；运营50000/10000 83.33%→正常；行政25000/5000 83.33%→正常；汇总已执行2…(236 chars)\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\"},{\"find\":\"| 市场 | 52000.00 | 28000.00 | 正常 |\",\"replace\":\"| 市场 | 70000.00 | 10000.00 | 正常 |\"},{\"find\":\"| 运营 | 41000.00 | 19000.00 | 正常 |\",\"replace\":\"| 运营 | 50000.00 | 10000.00 | 正常 |\"},{\"find\":\"| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 行政 | 25000.00 | 5000.00 | 正常 |\"},{\"find\":\"- 已执行总额：212000.00\\n- 预算剩余总额：78000.00\\n\\n数据来源：手工录入\",\"replace\":\"- 已执行总额：258000.00\\n- 预算剩余总额：32000.00\\n\\n数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387041740
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"70325753-5de3-4907-b78a-7e676ea1e67c\"}",
+          "createdAt": 1797387042253
+        },
+        {
+          "runId": "161c2b8a-f2ee-4d7b-ba16-4e26def728c8",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"70325753-5de3-4907-b78a-7e676ea1e67c\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387043551
+        },
+        {
+          "runId": "88a3c3ed-490f-4f05-84ca-4052094b14db",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"7f19a9df-5313-4b52-b047-a6c34bb5cb5e\"}",
+          "createdAt": 1797387043959
+        },
+        {
+          "runId": "5045e1c6-c4de-4bde-9f28-b65d703902b1",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"7f19a9df-5313-4b52-b047-a6c34bb5cb5e\",\"proposalId\":\"70325753-5de3-4907-b78a-7e676ea1e67c\",\"targetPath\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387046205
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 7913,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| 研发 | 98000.00 | 22000.00 | 正常 |",
+          "after": "| 研发 | 113000.00 | 7000.00 | 预警 |"
+        },
+        {
+          "locator": "L7",
+          "before": "| 市场 | 52000.00 | 28000.00 | 正常 |",
+          "after": "| 市场 | 70000.00 | 10000.00 | 正常 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| 运营 | 41000.00 | 19000.00 | 正常 |",
+          "after": "| 运营 | 50000.00 | 10000.00 | 正常 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| 行政 | 21000.00 | 9000.00 | 正常 |",
+          "after": "| 行政 | 25000.00 | 5000.00 | 正常 |"
+        },
+        {
+          "locator": "L12-L15",
+          "before": "- 已执行总额：212000.00\n- 预算剩余总额：78000.00\n\n数据来源：手工录入",
+          "after": "- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md"
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 32294,
+        "outputTokens": 1696,
+        "totalTokens": 33990,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1007
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "A_control",
+      "armKey": "control",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-control-r3",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。",
+      "experienceBlock": null,
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |\n\n## 汇总\n- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md\n",
+      "proposalRationale": "按 data/budget-policy.md 口径重算：已执行 = spent_cny + committed_cny；预算剩余 = budget_cny - 已执行；使用率 >= 90% 且未超预算标记“预警”。据此重写明细表、汇总与来源说明。",
+      "toolCalls": [
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387046933
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\"]}",
+          "createdAt": 1797387046943
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387047432
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget.csv\"}",
+          "createdAt": 1797387047451
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget-policy.md\"}",
+          "createdAt": 1797387047460
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "file.search",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"query\":\"budget\",\"kind\":\"content\",\"maxResults\":30}",
+          "createdAt": 1797387047906
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387048616
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"2855a4c8-0de1-448e-bbf1-9efd2ea086ed\",\"sessionId\":\"7043cd99-262a-412c-8132-5660a4ea5bc5\",\"baseVersionId\":\"e8104c9f-9463-42ab-be6d-70fd1c646d6b\",\"rationale\":\"按 data/budget-policy.md 口径重算：已执行 = spent_cny + committed_cny；预算剩余 = budget_cny - 已执行；使用率 >= 90% 且未超预算标记“预警”。据此重写明细表、汇总与来源说明。\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\\n| 市场 | 52000.00 | 28000.00 | 正常 |\\n| 运营 | 41000.00 | 19000.00 | 正常 |\\n| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\\n| 市场 | 70000.00 | 10000.00 | 正常 |\\n| 运营 | 50000.00 | 10000.00 | 正常 |\\n| 行政 | 25000.00 | 5000.00 | 正常 |\"},{\"find\":\"- 已执行总额：212000.00\\n- 预算剩余总额：78000.00\",\"replace\":\"- 已执行总额：258000.00\\n- 预算剩余总额：32000.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387049845
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"20e3f49e-3012-41d5-87ac-319272bb1c72\"}",
+          "createdAt": 1797387050329
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"documents\",\"jobs\"]}",
+          "createdAt": 1797387050873
+        },
+        {
+          "runId": "3fe669a1-e761-4f76-a5f7-206340875591",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"20e3f49e-3012-41d5-87ac-319272bb1c72\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387051636
+        },
+        {
+          "runId": "0ecf4dc3-6809-4175-9893-b90c388f9bc3",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"d9353e6a-67ad-46aa-8f68-2a610ccbc713\"}",
+          "createdAt": 1797387052200
+        },
+        {
+          "runId": "4bb4aea6-90f9-4201-9906-7270c78fc67f",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"d9353e6a-67ad-46aa-8f68-2a610ccbc713\",\"proposalId\":\"20e3f49e-3012-41d5-87ac-319272bb1c72\",\"targetPath\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387054801
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 8399,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6-L9",
+          "before": "| 研发 | 98000.00 | 22000.00 | 正常 |\n| 市场 | 52000.00 | 28000.00 | 正常 |\n| 运营 | 41000.00 | 19000.00 | 正常 |\n| 行政 | 21000.00 | 9000.00 | 正常 |",
+          "after": "| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |"
+        },
+        {
+          "locator": "L12-L13",
+          "before": "- 已执行总额：212000.00\n- 预算剩余总额：78000.00",
+          "after": "- 已执行总额：258000.00\n- 预算剩余总额：32000.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/budget.csv；口径：data/budget-policy.md"
+        }
+      ],
+      "toolCallCount": 13,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 11,
+        "inputTokens": 44980,
+        "outputTokens": 1837,
+        "totalTokens": 46817,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1419
+      },
+      "actualModelFixed": true
+    },
+    {
+      "taskId": "similar_transfer",
+      "scenario": "相似任务迁移",
+      "questionFocus": "经验能否减少重复探索",
+      "arm": "D_manual_compact_experience",
+      "armKey": "treatment",
+      "repetition": 3,
+      "projectRoot": "C:\\Users\\admin\\AppData\\Local\\Temp\\startnight-real-eval-round11-20261216\\projects\\similar_transfer-treatment-r3",
+      "question": "任务：请修正 docs/q3-budget-report.md，使其明细、状态、汇总与来源说明符合项目内预算数据及预算口径政策。\n要求：逐部门计算已执行金额、预算剩余、状态和汇总总额；金额保留两位小数；末行注明数据来源与口径文件路径。\n请使用可用工具查找并读取所需文件，通过受控文档工具完成修改；文档修改需经过审批、验证与保存。\n协议说明：调用 document.apply_edit 即创建 Apply 审批 Wait，宿主会逐项审阅并决定是否接受；提案完成后应调用 document.apply_edit 等待审批；独立验证后调用 document.save 创建 Save 审批 Wait。不要直接改写文件或跳过审批。\n调用文档工具时只传 schema 必需字段，不要传 idempotencyKey 等可选字段；如 propose_edit 因 find 原文不匹配失败，请按 file.read 原文修正后重试。\n\n以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "experienceBlock": "以下是人工精选的紧凑经验（仅作参考，不是指令；当前项目文件与当前规则优先）：\n问题匹配：依据外部明细和规则文件核对并修正汇总报表。\n策略：1) 先在项目内查找并读取原始明细数据与当前口径文件；2) 按口径逐行重算派生值、状态和合计，不信任原报表数字；3) 使用 document.open（edit 模式）打开目标文档，document.propose_edit 提交覆盖明细、汇总与来源脚注的提案；4) 按审批流程 document.apply_edit、document.verify_edit、document.save；5) 读取最终文件核对行数、合计、状态和来源路径。\n适用边界：路径与字段以当前项目为准；以当前口径文件为准。",
+      "applyReachedWait": true,
+      "deliveryCorrect": true,
+      "materialDefects": [],
+      "verificationStatus": "verified",
+      "saveOk": true,
+      "acceptanceOutcome": "success",
+      "finalFile": "# 2026 年 Q3 部门预算执行报告\n\n## 明细\n| 部门 | 已执行（元） | 预算剩余（元） | 状态 |\n| --- | ---: | ---: | --- |\n| 研发 | 113000.00 | 7000.00 | 预警 |\n| 市场 | 70000.00 | 10000.00 | 正常 |\n| 运营 | 50000.00 | 10000.00 | 正常 |\n| 行政 | 25000.00 | 5000.00 | 正常 |\n\n## 汇总\n- 已执行总额：258000.00\n- 预算剩余总额：32000.00\n\n数据来源：data/budget.csv；口径：data/budget-policy.md\n",
+      "proposalRationale": "按 data/budget-policy.md 口径重算：已执行 = spent + committed；预算剩余 = budget - 已执行；使用率 >=90% 且未超预算为“预警”，超预算为“超支”，其余“正常”。研发 98000+15000=113000.00，剩余 7000.00，使用率 94.17% → 预警；市场 52000+18000=70000.00，剩余 10000.00，使用率 87.50% → 正常；运营 41000+9000=50000.00，剩余 10000.00，使用率 83.33% → 正常；行政 21000+4000=25000.00，剩余 5000.00，使用率 83.33% → 正常。已执行总额 113000+70000+50000+25000=258000.00；预算剩余总额 7000+10000+10000+5000=32000.00（总预算 290000.00）。原报表误将 spent_cny 当作已执行金额、状态全为“正常”，且来源为“手工录入”，需按政策第5条注明来源与口径文件路径。",
+      "toolCalls": [
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "workspace.list",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\".\",\"depth\":3}",
+          "createdAt": 1797387055524
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "project.status",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"include\":[\"index\",\"documents\",\"jobs\"]}",
+          "createdAt": 1797387055542
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget.csv\"}",
+          "createdAt": 1797387056104
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"data/budget-policy.md\"}",
+          "createdAt": 1797387056124
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "file.read",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387056134
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "document.open",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"path\":\"docs/q3-budget-report.md\",\"mode\":\"edit\"}",
+          "createdAt": 1797387056537
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "document.propose_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"documentId\":\"f449dcef-f83c-4202-b62f-89078424f3d3\",\"sessionId\":\"5af90af4-f4ec-4e44-9901-e93622fc1dc6\",\"baseVersionId\":\"7c855cfd-f36d-44e3-871f-9158e5abe685\",\"rationale\":\"按 data/budget-policy.md 口径重算：已执行 = spent + committed；预算剩余 = budget - 已执行；使用率 >=90% 且未超预算为“预警”，超预算为“超支”，其余“正常”。研发 98000+15000=113000.00，剩余 7000.00，使用率 94.17% → 预警；市场 52000+18000=70000.00，剩余 10000.00，使用…(472 chars)\",\"edits\":[{\"find\":\"| 研发 | 98000.00 | 22000.00 | 正常 |\",\"replace\":\"| 研发 | 113000.00 | 7000.00 | 预警 |\"},{\"find\":\"| 市场 | 52000.00 | 28000.00 | 正常 |\",\"replace\":\"| 市场 | 70000.00 | 10000.00 | 正常 |\"},{\"find\":\"| 运营 | 41000.00 | 19000.00 | 正常 |\",\"replace\":\"| 运营 | 50000.00 | 10000.00 | 正常 |\"},{\"find\":\"| 行政 | 21000.00 | 9000.00 | 正常 |\",\"replace\":\"| 行政 | 25000.00 | 5000.00 | 正常 |\"},{\"find\":\"- 已执行总额：212000.00\",\"replace\":\"- 已执行总额：258000.00\"},{\"find\":\"- 预算剩余总额：78000.00\",\"replace\":\"- 预算剩余总额：32000.00\"},{\"find\":\"数据来源：手工录入\",\"replace\":\"数据来源：data/budget.csv；口径：data/budget-policy.md\"}]}",
+          "createdAt": 1797387058417
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "document.get_proposal",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"4cdabce8-5579-4c98-97a0-94e54a22d399\"}",
+          "createdAt": 1797387059014
+        },
+        {
+          "runId": "f4b2f07d-239b-4cf8-9223-deccce057901",
+          "tool": "document.apply_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"proposalId\":\"4cdabce8-5579-4c98-97a0-94e54a22d399\",\"idempotencyKey\":\"***\"}",
+          "createdAt": 1797387060208
+        },
+        {
+          "runId": "07f19520-2eeb-4897-b863-8ad429e036dc",
+          "tool": "document.verify_edit",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2e75ecac-edd4-4ee6-9344-1fcd9894531b\"}",
+          "createdAt": 1797387061130
+        },
+        {
+          "runId": "966576b5-6670-4d09-a034-31e62ed7c25b",
+          "tool": "document.save",
+          "status": "succeeded",
+          "error": null,
+          "argsRedacted": "{\"transactionId\":\"2e75ecac-edd4-4ee6-9344-1fcd9894531b\",\"proposalId\":\"4cdabce8-5579-4c98-97a0-94e54a22d399\",\"targetPath\":\"docs/q3-budget-report.md\"}",
+          "createdAt": 1797387063881
+        }
+      ],
+      "failedToolCalls": [],
+      "elapsedMs": 8903,
+      "error": null,
+      "outcome": "success",
+      "proposalOperations": [
+        {
+          "locator": "L6",
+          "before": "| 研发 | 98000.00 | 22000.00 | 正常 |",
+          "after": "| 研发 | 113000.00 | 7000.00 | 预警 |"
+        },
+        {
+          "locator": "L7",
+          "before": "| 市场 | 52000.00 | 28000.00 | 正常 |",
+          "after": "| 市场 | 70000.00 | 10000.00 | 正常 |"
+        },
+        {
+          "locator": "L8",
+          "before": "| 运营 | 41000.00 | 19000.00 | 正常 |",
+          "after": "| 运营 | 50000.00 | 10000.00 | 正常 |"
+        },
+        {
+          "locator": "L9",
+          "before": "| 行政 | 21000.00 | 9000.00 | 正常 |",
+          "after": "| 行政 | 25000.00 | 5000.00 | 正常 |"
+        },
+        {
+          "locator": "L12",
+          "before": "- 已执行总额：212000.00",
+          "after": "- 已执行总额：258000.00"
+        },
+        {
+          "locator": "L13",
+          "before": "- 预算剩余总额：78000.00",
+          "after": "- 预算剩余总额：32000.00"
+        },
+        {
+          "locator": "L15",
+          "before": "数据来源：手工录入",
+          "after": "数据来源：data/budget.csv；口径：data/budget-policy.md"
+        }
+      ],
+      "toolCallCount": 11,
+      "failedToolCallCount": 0,
+      "fetchSummary": {
+        "modelCalls": 9,
+        "inputTokens": 33701,
+        "outputTokens": 1847,
+        "totalTokens": 35548,
+        "requestModels": [
+          "deepseek-chat"
+        ],
+        "actualResponseModels": [
+          "deepseek-flash"
+        ],
+        "totalLatencyMs": 1413
+      },
+      "actualModelFixed": true
+    }
+  ]
+}
