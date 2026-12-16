@@ -33,6 +33,7 @@ on:
       - feat/round12-local-experience-fingerprint
       - feat/round12-runtime-shadow-integration
       - feat/round12-experiment-harness
+      - feat/round12-readiness-evidence
 
 permissions:
   contents: read
