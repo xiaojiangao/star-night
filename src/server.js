@@ -174,7 +174,7 @@ import {
   createToolGateway,
   executionState,
 } from './core/tool-gateway.js';
-import { closeProject, openProject, SCHEMA_VERSION } from './core/db.js';
+import { SCHEMA_VERSION } from './core/db.js';
 import {
   exportProject,
   importProject,
@@ -3969,7 +3969,7 @@ async function handleRound12Evaluation(req, res, context) {
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), 'star-night-round12-eval-'));
   let project = null;
   try {
-    project = openProject(temporaryRoot);
+    project = projects.acquire(temporaryRoot);
     const seeded = seedRound12RepositoryExperiences({
       db: project.db,
       projectId: project.projectId,
@@ -4011,7 +4011,7 @@ async function handleRound12Evaluation(req, res, context) {
       run,
     });
   } finally {
-    if (project) closeProject(project);
+    if (project) projects.release(project);
     rmSync(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
