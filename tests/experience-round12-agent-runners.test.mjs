@@ -125,6 +125,7 @@ function fixture() {
             status: 'verified',
             toolResult: {
               callId: 'experience-call',
+              status: 'succeeded',
               data: { content: { path: 'source.js', text: 'symbol evidence' } },
             },
             verificationSummary: 'Verified source symbol.',
