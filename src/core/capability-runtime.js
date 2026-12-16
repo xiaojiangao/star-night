@@ -129,6 +129,7 @@ export class CapabilityRuntime {
           const generated = await this.modelResolver({
             task: step.modelSubtask,
             taskContext,
+            completedSteps: Object.fromEntries(completed),
             maxInputTokens: step.maxInputTokens,
             maxOutputTokens: step.maxOutputTokens,
             signal,
