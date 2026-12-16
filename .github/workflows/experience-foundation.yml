@@ -74,6 +74,7 @@ jobs:
           tests/experience-round12-harness.test.mjs
           tests/experience-round12-gold-fixtures.test.mjs
           tests/capability-runtime.test.mjs
+          tests/agent-runtime-experience-execution.test.mjs
           tests/document-tool-catalog.test.mjs
           tests/document-propose.test.mjs
           tests/document-b1-integration.test.mjs
