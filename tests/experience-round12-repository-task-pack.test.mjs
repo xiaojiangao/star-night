@@ -95,7 +95,22 @@ test('package runtime verifier accepts semantically correct prose but still requ
     testCase: item,
   });
   assert.equal(correct.passed, true);
+  assert.equal(correct.taskCorrect, true);
+  assert.equal(correct.experienceMatch, true);
   assert.deepEqual(correct.missingAnswerTerms, []);
+
+  const correctAnswerWrongExperience = item.verify({
+    arm: 'T3',
+    result: {
+      text: 'The module type is module. The package version is 0.1.0.',
+      toolEvidence: evidence,
+      experienceIdsUsed: ['unrelated-experience'],
+    },
+    testCase: item,
+  });
+  assert.equal(correctAnswerWrongExperience.passed, false);
+  assert.equal(correctAnswerWrongExperience.taskCorrect, true);
+  assert.equal(correctAnswerWrongExperience.experienceMatch, false);
 
   const wrongVersion = item.verify({
     arm: 'T3',
