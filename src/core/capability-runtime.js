@@ -63,6 +63,7 @@ export class CapabilityRuntime {
       fail('CAPABILITY_PROJECT_SCOPE_MISMATCH', 'EEP and ToolRuntime context must belong to the same project.');
     }
     let modelCalls = 0;
+    let modelInputTokens = 0;
     let modelOutputTokens = 0;
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
     if (!authorization || authorization.allowed !== true) {
@@ -70,14 +71,14 @@ export class CapabilityRuntime {
         status: 'blocked',
         reason: 'plan_authorization_denied',
         steps: [],
-        modelCalls, modelOutputTokens,
+        modelCalls, modelInputTokens, modelOutputTokens,
       };
     }
     const completed = new Map();
     const results = [];
     for (const step of plan.steps) {
       if (signal?.aborted) {
-        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       const failedDependency = (Array.isArray(step.dependsOn) ? step.dependsOn : []).find((id) => completed.get(id)?.status !== 'verified');
       if (failedDependency) {
@@ -91,7 +92,7 @@ export class CapabilityRuntime {
         const missing = { stepId: step.id, status: 'failed', reason: 'capability_unavailable' };
         completed.set(step.id, missing);
         results.push(missing);
-        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'failed', reason: 'capability_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       let stepAuthorization = null;
       if (step.approval?.required) {
@@ -105,7 +106,7 @@ export class CapabilityRuntime {
           };
           completed.set(step.id, blocked);
           results.push(blocked);
-          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls, modelOutputTokens };
+          return { status: 'waiting_approval', reason: 'step_approval_required', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
         }
       }
       let modelData = null;
@@ -114,30 +115,34 @@ export class CapabilityRuntime {
           const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_unavailable' };
           completed.set(step.id, failed);
           results.push(failed);
-          return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelOutputTokens };
+          return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
         }
         try {
           modelCalls += 1;
           const generated = await this.modelResolver({
             task: step.modelSubtask,
             taskContext,
-            maxTokens: step.maxModelTokens,
+            maxInputTokens: step.maxInputTokens,
+            maxOutputTokens: step.maxOutputTokens,
             signal,
           });
+          const inputTokens = Number(generated?.usage?.inputTokens);
           const outputTokens = Number(generated?.usage?.outputTokens);
-          if (!Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > step.maxModelTokens) {
+          if (!Number.isInteger(inputTokens) || inputTokens < 0 || inputTokens > step.maxInputTokens
+            || !Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > step.maxOutputTokens) {
             const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_token_limit_violation' };
             completed.set(step.id, failed);
             results.push(failed);
-            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelOutputTokens };
+            return { status: 'failed', reason: 'bounded_model_token_limit_violation', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
           }
+          modelInputTokens += inputTokens;
           modelOutputTokens += outputTokens;
           modelData = generated.data ?? null;
         } catch (error) {
           const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_failed', error: error?.message ?? String(error) };
           completed.set(step.id, failed);
           results.push(failed);
-          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelOutputTokens };
+          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
         }
       }
       let args;
@@ -147,13 +152,13 @@ export class CapabilityRuntime {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'failed', reason: 'argument_binding_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       if (!isObject(args)) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_invalid' };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       const toolResult = await this.toolRuntime.execute(capability.toolName, args, {
         context: {
@@ -172,7 +177,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'failed', reason: 'tool_execution_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       let verification;
       try {
@@ -194,7 +199,7 @@ export class CapabilityRuntime {
         };
         completed.set(step.id, failed);
         results.push(failed);
-        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls, modelOutputTokens };
+        return { status: 'failed', reason: 'verification_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
       const verified = {
         stepId: step.id,
