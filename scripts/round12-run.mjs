@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+function git(args) {
+  return execFileSync('git', args, { encoding: 'utf8' }).trim();
+}
+
+const branch = git(['branch', '--show-current']);
+if (branch !== 'feat/round12-six-arm-validation') {
+  throw new Error(`Round12 must run from feat/round12-six-arm-validation; current branch is ${branch || '(detached)'}.`);
+}
+const dirty = git(['status', '--porcelain']);
+if (dirty) {
+  throw new Error('Round12 requires a clean worktree. Commit or stash local changes before running.');
+}
+
+const baselineCommit = git(['rev-parse', 'HEAD']);
+const repositoryRoot = process.cwd();
+const repeats = Number(process.env.STARTNIGHT_ROUND12_REPEATS || 3);
+if (!Number.isInteger(repeats) || repeats < 1 || repeats > 20) {
+  throw new Error('STARTNIGHT_ROUND12_REPEATS must be an integer from 1 to 20.');
+}
+
+const baseUrl = String(
+  process.env.STARTNIGHT_SERVER_URL || 'http://127.0.0.1:43117',
+).replace(/\/+$/, '');
+const profileId = process.env.STARTNIGHT_DEEPSEEK_PROFILE_ID || undefined;
+const response = await fetch(`${baseUrl}/api/experience/round12/run`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    model: 'deepseek-flash',
+    ...(profileId ? { profileId } : {}),
+    repositoryRoot,
+    baselineCommit,
+    repeats,
+  }),
+  signal: AbortSignal.timeout(60 * 60 * 1000),
+});
+const body = await response.json().catch(() => ({}));
+if (!response.ok || body.ok !== true || !body.run) {
+  process.stderr.write(JSON.stringify({
+    ok: false,
+    status: response.status,
+    code: body.code ?? null,
+    error: body.error ?? 'Round12 evaluation failed.',
+  }, null, 2) + '\\n');
+  process.exitCode = 1;
+} else {
+  const outputDir = path.join(repositoryRoot, 'docs', 'validation', 'experience-round12-results');
+  mkdirSync(outputDir, { recursive: true });
+  const runId = String(body.run.runId || `round12-${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const outputPath = path.join(outputDir, `${runId}.json`);
+  writeFileSync(outputPath, JSON.stringify(body, null, 2) + '\\n', 'utf8');
+  process.stdout.write(JSON.stringify({
+    ok: true,
+    baselineCommit,
+    fixtureVersion: body.run.fixtureVersion,
+    repeats: body.run.repeats,
+    cases: body.run.caseIds?.length ?? 0,
+    arms: body.run.arms,
+    totalTrials: body.run.records?.length ?? 0,
+    summary: body.run.summary,
+    resultFile: path.relative(repositoryRoot, outputPath),
+  }, null, 2) + '\\n');
+}
