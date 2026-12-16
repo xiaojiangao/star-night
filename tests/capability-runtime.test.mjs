@@ -65,7 +65,6 @@ test('executes an authorized EEP through Capability bindings and ToolRuntime onl
   const { runtime, calls } = setup();
   const result = await runtime.executePlan({
     plan,
-    toolContext: { projectId: 'project-a' },
     taskContext: { sourcePath: 'reports/a.xlsx', documentId: 'doc-1' },
     toolContext: { projectId: 'project-a' },
   });
