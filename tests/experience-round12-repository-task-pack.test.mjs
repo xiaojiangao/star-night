@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { matchExperienceFingerprints } from '../src/core/experience-fingerprint.js';
+import { createRound12RepositoryReadOnlyCapabilities } from '../src/core/experience-round12-agent-runners.js';
 import { ExperienceService } from '../src/core/experience-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import {
@@ -18,7 +19,7 @@ import {
 const now = 1_800_000_000_000;
 
 test('repository task pack contains three reviewed tasks at each D1-D5 level', () => {
-  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v2');
+  assert.equal(ROUND12_REPOSITORY_FIXTURE_VERSION, 'star-night-repository-v3');
   assert.equal(ROUND12_REPOSITORY_TASK_CASES.length, 15);
   for (const difficulty of ['D1', 'D2', 'D3', 'D4', 'D5']) {
     assert.equal(
@@ -123,6 +124,43 @@ test('package runtime verifier accepts semantically correct prose but still requ
   });
   assert.equal(wrongVersion.passed, false);
   assert.ok(wrongVersion.missingAnswerTerms.includes('0.1.0'));
+});
+
+test('package metadata task requires every source evidence term before declaring the read verified', async () => {
+  const [, read] = createRound12RepositoryReadOnlyCapabilities();
+  const taskContext = {
+    evidenceQueries: ['"type": "module"', '"version"', '"0.1.0"'],
+  };
+  const incomplete = await read.verify({
+    taskContext,
+    toolResult: {
+      data: {
+        content: {
+          path: 'package.json',
+          text: '{\n  "type": "module"\n}',
+          contentHash: 'sha256:incomplete',
+        },
+      },
+    },
+  });
+  assert.equal(incomplete.ok, false);
+  assert.deepEqual(incomplete.evidence.missingQueries, ['"version"', '"0.1.0"']);
+
+  const complete = await read.verify({
+    taskContext,
+    toolResult: {
+      data: {
+        content: {
+          path: 'package.json',
+          text: '{\n  "type": "module",\n  "version": "0.1.0"\n}',
+          contentHash: 'sha256:complete',
+        },
+      },
+    },
+  });
+  assert.equal(complete.ok, true);
+  assert.deepEqual(complete.evidence.missingQueries, []);
+  assert.match(complete.summary, /0.1.0/);
 });
 
 test('real ExperienceService shadow path retrieves exact project-scoped repository gold Experiences without a provider', () => {
