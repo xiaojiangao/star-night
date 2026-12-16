@@ -160,4 +160,20 @@ export function matchExperienceFingerprints({
     .slice(0, Math.max(1, Math.min(Number(limit) || 10, 50)));
 }
 
+export function classifyExperienceFingerprintMatch(taskFingerprint, match) {
+  if (!match || match.decision !== 'shadow_candidate' || !match.details?.facetScores) return null;
+  const task = normalizeFingerprint(taskFingerprint);
+  const requiredFacets = ['target', 'object', 'mechanism', 'constraints'];
+  if (requiredFacets.some((facet) => task[facet].length === 0)) return null;
+  const observedFacets = FACETS.filter((facet) => task[facet].length > 0);
+  const exact = observedFacets.every((facet) => match.details.facetScores[facet]?.score === 1);
+  if (!exact) return null;
+  return {
+    decision: 'direct',
+    reason: 'exact_local_fingerprint_match',
+    score: match.score,
+    exactFacets: observedFacets,
+  };
+}
+
 export { FACETS as EXPERIENCE_FINGERPRINT_FACETS, normalizeFingerprint };
