@@ -109,7 +109,7 @@ test('stale, conflicted and immature experiences fail closed', () => {
     'experience_stale',
     'experience_conflicted',
     'experience_not_mature',
-    'experience_not_mature',
+    'experience_conflicted',
   ]);
 });
 
