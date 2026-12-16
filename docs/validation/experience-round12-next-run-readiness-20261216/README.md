@@ -2,7 +2,7 @@
 
 ## 目的
 
-在正式三轮 270 试次之后，先完成一轮新的 90 试次回归。此轮不改变六臂定义，不改变只读工具边界、DeepSeek 模型身份门禁或任务夹具范围；只修正已证实的预算输入膨胀与评测指标混淆。
+在正式三轮 270 试次之后，先完成一轮新的 90 试次回归。此轮不改变六臂定义，不改变只读工具边界、DeepSeek 模型身份门禁或任务夹具范围；修正已证实的证据不完整、bounded token 预算观测缺失，并补充 T3 分阶段检索归因；不改变六臂定义、只读边界或模型身份门禁。
 
 ## 正式三轮原始数据的复核结论
 
@@ -26,12 +26,12 @@
 
 ## 本次代码修正
 
-- 评测夹具版本提升为 `star-night-repository-v2`，用于区分此前的 `v1` 结果与本轮答案校验/指标定义变化。
+- 评测夹具版本提升为 `star-night-repository-v3`。v2 的单轮结果保持不可变；v3 包含多字段源码证据校验、bounded prompt 收敛、真实 token 超限遥测，以及 T3 分阶段检索诊断。
 
 1. **T2 bounded path selection 输入收敛**
    - 只消费已验证的 `file.search` 步骤结果。
    - 当任务给出文件名时优先精确匹配 basename；给出目录标识时优先匹配路径片段。
-   - 仅向模型发送最多 3 个候选，每个 preview 最多 160 字符；仍由模型在 verified path 范围内选择，输出仍需经过 allowlist 校验。
+   - 仅向模型发送最多 2 个候选，每个 preview 最多 96 字符，evidenceQuery 最多 80 字符；按更保守的字符/Token 估算（`ceil(serialized.length / 3) + 320`）执行原有 512 输入 Token 门禁。模型仍只能在 verified path 范围内选择，输出仍需经过 allowlist 校验。
    - 没有候选时保留原有失败关闭行为，不允许模型臆造路径。
 
 2. **任务答案与 Experience 检索指标分离**
@@ -46,7 +46,10 @@
    - 测试覆盖语义正确答案、错误版本和错误 Experience 命中。
 
 4. **回归测试**
-   - bounded resolver 精确文件名聚焦与 preview 截断。
+   - bounded resolver 精确文件名聚焦、候选数量/preview 截断和保守输入估算。
+- 多字段源码证据必须全部满足才允许 Capability 步骤 verified。
+- bounded token 超限必须保留真实 Token 用量和超限方向。
+- T3 必须持久化 lexical candidate / fingerprint match / presented 三阶段检索诊断。
    - Shadow-only 匹配指标不能进入 task accuracy。
    - 任务正确但 Experience 不匹配时，分别记录两项，不误报总体成功。
 
@@ -67,13 +70,14 @@ $env:STARTNIGHT_ROUND12_REPEATS = "1"
 npm run round12:run
 ```
 
-运行器将执行真实 DeepSeek preflight，要求 requestedModel = servedModel = `deepseek-flash`、fallbackDisabled=true。输出 JSON 应包含 15 cases × 6 arms = 90 records，并包含 taskAccuracy / experienceMatchRate 指标。
+运行器将执行真实 DeepSeek preflight，要求 requestedModel = servedModel = `deepseek-flash`、fallbackDisabled=true。输出 JSON 应包含 15 cases × 6 arms = 90 records、fixtureVersion=`star-night-repository-v3`，并包含 taskAccuracy / experienceMatchRate 指标及 T3 的 `experienceRetrievalDiagnostics`。T2 失败记录必须包含真实 token 使用量与超限方向。
 
 ### Gate C：结果审计
 
 - T1 仍需保持零模型调用与独立证据验证。
-- T2 应不再出现因候选 preview 膨胀造成的 input budget overflow；若仍有 token-limit guard，必须按具体 step 和估算输入定位，不能直接扩大预算。
-- T3 分别报告任务答案正确率、Gold Experience 命中率和严格联合通过率。
+- T2 应不再出现候选 preview 膨胀造成的 input budget overflow；若仍触发 token-limit guard，按记录的 `inputTokens/outputTokens/maxInputTokens/maxOutputTokens` 确认具体超限方向，不能直接扩大预算。
+- `d1-01-package-runtime` 的 T1/T2/CAPABILITY_ONLY 均必须在独立证据摘要中包含 module type 与版本号，不能只靠回答文本补齐。
+- T3 分别报告任务答案正确率、Gold Experience presented 命中率和严格联合通过率；逐个对照 lexicalCandidateIds、fingerprintMatchedIds、presentedIds，定位漏命中发生在哪一阶段。
 - C1 只报告 Recall@K / Precision@K，不报告任务准确率。
 - C0 与 CAPABILITY_ONLY 保持无 Experience 污染。
 
