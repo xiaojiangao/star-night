@@ -11,8 +11,13 @@ function git(args) {
 }
 
 const branch = git(['branch', '--show-current']);
-if (branch !== 'feat/round12-six-arm-validation') {
-  throw new Error(`Round12 must run from feat/round12-six-arm-validation; current branch is ${branch || '(detached)'}.`);
+const allowedBranches = new Set([
+  'feat/round12-six-arm-validation',
+  // Dedicated fix branch for the production retrieval/context regression.
+  'fix/round12-experience-context-allocation',
+]);
+if (!allowedBranches.has(branch)) {
+  throw new Error(`Round12 must run from one of: ${[...allowedBranches].join(', ')}; current branch is ${branch || '(detached)'}.`);
 }
 const dirty = git(['status', '--porcelain']);
 if (dirty) {
