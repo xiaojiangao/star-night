@@ -35,7 +35,7 @@ The runner performs a fresh exact-model, no-fallback preflight at experiment sta
 | B — Runtime safety and execution | Ready for read-only benchmark | T1 deterministic and T2 bounded-hybrid paths run through AgentRuntime → CapabilityRuntime → the same ToolRuntime. All six arms are guarded to the same strictly read-only tool allowlist. The runner uses an isolated temporary SQLite project database; the repository is only read. Write approval/resume remains a separate future gate. |
 | C — Deterministic tests and CI | Previously passed; final head pending | Run #532 passed on `e299505399918f7e612ac9c1107feea22233724e`. The runner endpoint, exact-model harness guard and fixture relocation are newer changes and require a fresh exact-head CI pass. |
 | D — Harness and fixtures | Ready, with updated D5 baseline | Six arms: C0, C1, T1, T2, T3 and Capability-only. Fifteen source-grounded repository tasks (three each D1-D5), five curated project-scoped Experiences, source evidence hashes and independent gold verifier. D5 now tests the passed provider gate rather than the obsolete pending state. |
-| E — Provider identity | **Passed locally** | User-reported real DeepSeek preflight: requested = served = `deepseek-flash`, fallback disabled, exact probe response, valid usage (63/35 tokens), 478.765 ms. The runner repeats this check immediately before each benchmark. |
+| Gate E — Provider identity | **Passed locally** | User-reported real DeepSeek preflight: requested = served = `deepseek-flash`, fallback disabled, exact probe response, valid usage (63/35 tokens), 478.765 ms. The runner repeats this check immediately before each benchmark. |
 
 ## Experiment arms
 
