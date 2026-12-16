@@ -73,7 +73,8 @@ function summarizeRecords(records) {
         ? durations[(durations.length - 1) / 2]
         : (durations[durations.length / 2 - 1] + durations[durations.length / 2]) / 2)
       : 0;
-    const taskCorrectCount = items.filter((item) => item.taskCorrect === true).length;
+    const taskAccuracyItems = items.filter((item) => typeof item.taskCorrect === 'boolean');
+    const taskCorrectCount = taskAccuracyItems.filter((item) => item.taskCorrect).length;
     const experienceMatchItems = items.filter((item) => typeof item.experienceMatch === 'boolean');
     const experienceMatchCount = experienceMatchItems.filter((item) => item.experienceMatch).length;
     arms[arm] = {
@@ -81,7 +82,8 @@ function summarizeRecords(records) {
       passed: items.filter((item) => item.passed).length,
       accuracy: items.length ? items.filter((item) => item.passed).length / items.length : null,
       taskCorrect: taskCorrectCount,
-      taskAccuracy: items.length ? taskCorrectCount / items.length : null,
+      taskAccuracy: taskAccuracyItems.length ? taskCorrectCount / taskAccuracyItems.length : null,
+      taskAccuracyTrials: taskAccuracyItems.length,
       experienceMatches: experienceMatchCount,
       experienceMatchTrials: experienceMatchItems.length,
       experienceMatchRate: experienceMatchItems.length ? experienceMatchCount / experienceMatchItems.length : null,
@@ -224,7 +226,7 @@ export async function runRound12Harness({
           arm,
           repeat,
           passed: assessment.passed,
-          taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : assessment.passed,
+          taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : (arm === 'C1' ? null : assessment.passed),
           experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
           verificationEvidenceRefs: assessment.evidenceRefs,
           durationMs: Number(durationMs.toFixed(3)),
@@ -245,7 +247,7 @@ export async function runRound12Harness({
           diagnostics: {
             verification: {
               passed: assessment.passed,
-              taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : assessment.passed,
+              taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : (arm === 'C1' ? null : assessment.passed),
               experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
               missingPaths: assessment.missingPaths ?? [],
               missingSymbols: assessment.missingSymbols ?? [],
