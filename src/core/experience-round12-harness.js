@@ -1,5 +1,44 @@
 import { performance } from 'node:perf_hooks';
 
+export function extractRound12ToolEvidence(runResult = {}) {
+  const capabilityResults = Array.isArray(runResult.experienceExecution?.steps)
+    ? runResult.experienceExecution.steps.map((step) => step.toolResult).filter(Boolean)
+    : [];
+  const toolResults = capabilityResults.length
+    ? capabilityResults
+    : (Array.isArray(runResult.toolResults) ? runResult.toolResults : []);
+  const evidence = [];
+  for (const toolResult of toolResults) {
+    const content = toolResult?.data?.content ?? toolResult?.content ?? null;
+    const callId = toolResult?.callId ?? null;
+    const evidenceRef = toolResult?.sourceRef
+      ? String(toolResult.sourceRef)
+      : (callId ? `tool_call:${callId}` : null);
+    if (content && typeof content.path === 'string' && typeof content.text === 'string') {
+      evidence.push({
+        path: content.path,
+        content: content.text,
+        contentHash: content.contentHash ?? null,
+        callId,
+        evidenceRef,
+      });
+    }
+    if (Array.isArray(content?.hits)) {
+      for (const hit of content.hits) {
+        if (typeof hit?.path !== 'string') continue;
+        evidence.push({
+          path: hit.path,
+          content: hit.preview ?? '',
+          contentHash: hit.contentHash ?? null,
+          callId,
+          evidenceRef,
+        });
+      }
+    }
+  }
+  return evidence;
+}
+
 export const ROUND12_ARMS = Object.freeze([
   'C0',
   'C1',
