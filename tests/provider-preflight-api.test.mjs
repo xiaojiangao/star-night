@@ -16,7 +16,7 @@ function fakeRouter() {
               text: '{"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}',
               usage: {
                 provider: 'deepseek',
-                model: 'deepseek-chat',
+                model: 'deepseek-flash',
                 inputTokens: 20,
                 outputTokens: 8,
               },
@@ -40,12 +40,12 @@ test('local provider preflight API uses the configured router and returns safe m
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/providers/preflight`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'deepseek-chat' }),
+      body: JSON.stringify({ model: 'deepseek-flash' }),
     });
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.ok, true);
-    assert.equal(body.preflight.servedModel, 'deepseek-chat');
+    assert.equal(body.preflight.servedModel, 'deepseek-flash');
     assert.equal(body.preflight.totalTokens, 28);
     assert.equal(body.preflight.responseMatchesProbe, true);
     assert.equal(JSON.stringify(body).includes('apiKey'), false);
@@ -72,7 +72,7 @@ test('provider preflight API rejects invalid token budgets without contacting pr
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/providers/preflight`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'deepseek-chat', maxTokens: 9000 }),
+      body: JSON.stringify({ model: 'deepseek-flash', maxTokens: 9000 }),
     });
     assert.equal(response.status, 400);
     assert.equal(contacted, false);
