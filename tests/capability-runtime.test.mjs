@@ -184,7 +184,7 @@ test('hybrid EEP makes only its declared bounded model subtask call', async () =
       assert.equal(task, 'Resolve the ambiguous source path');
       assert.equal(maxInputTokens, 512);
       assert.equal(maxOutputTokens, 32);
-      return { data: { path: 'reports/current.xlsx' }, usage: { inputTokens: 128, outputTokens: 7 } };
+      return { data: { path: 'reports/current.xlsx' }, usage: { model: 'deepseek-chat', inputTokens: 128, outputTokens: 7 } };
     },
     capabilities: [
       {
@@ -228,7 +228,7 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
   const { runtime, calls } = setup({
     modelResolver: async () => ({
       data: { path: 'reports/current.xlsx' },
-      usage: { inputTokens: 128, outputTokens: 33 },
+      usage: { model: 'deepseek-chat', inputTokens: 128, outputTokens: 33 },
     }),
   });
   const hybridPlan = {
