@@ -20,7 +20,7 @@
 
 ## Gate status
 
-1. **Passed:** GitHub Actions Run #532 passed architecture lint and the expanded Experience Foundation suite on exact head `e299505399918f7e612ac9c1107feea22233724e`. The runner, fixture relocation and served-model guard are newer changes; the final exact-head CI run remains required.
+1. **Passed:** GitHub Actions Run #532 passed architecture lint and the expanded Experience Foundation suite on exact head `e299505399918f7e612ac9c1107feea22233724e`. The runner, fixture relocation and served-model guard are newer changes; GitHub Actions Run #552 also passed on implementation head `b94b5e8535a9a5644d59ad9d609b4bc35b948024`, including the runner endpoint and harness identity guard.
 2. **Passed locally:** User-reported real DeepSeek preflight returned provider `deepseek`, requested/served model `deepseek-flash`, fallback disabled, exact probe response, 63 input tokens, 35 output tokens and 478.765 ms latency.
 3. **Ready:** The runner repeats the provider preflight before starting, freezes the model identity to `deepseek-flash`, seeds the isolated project-scoped Experience pack and verifies all tools are read-only.
 4. **Freeze:** The runner captures the exact current Git HEAD and fixture version `star-night-repository-v1` in the result manifest. Default run size is 15 tasks × 6 arms × 3 repeats = 270 trials.
@@ -29,4 +29,4 @@
 
 This first Round 12 run is a controlled, read-only repository experiment. It does not validate real user Office workflows. Durable EEP write-approval/resume integration remains a separate gate for future write workflows.
 
-**Decision:** The local provider gate is passed and a reproducible runner entrypoint now exists. Do not start the matched benchmark until the latest implementation head passes GitHub Actions CI. Keep PR #26 and PR #27 Draft and unmerged until the results have been reviewed.
+**Decision:** The local provider gate is passed, the reproducible runner entrypoint exists, and the complete Experience Foundation CI passed on the implementation head. The controlled read-only benchmark is ready to start. Keep PR #26 and PR #27 Draft and unmerged until the results have been reviewed.
