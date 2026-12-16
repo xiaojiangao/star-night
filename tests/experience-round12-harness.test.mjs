@@ -52,6 +52,7 @@ test('persists independent verifier failure dimensions and agent tool failure di
         modelCalls: 1,
         servedModels: ['deepseek-flash'],
         experienceIdsUsed: ['exp-repair'],
+        experienceRetrievalDiagnostics: { lexicalCandidateIds: ['exp-repair'], fingerprintMatchedIds: ['exp-repair'], presentedIds: ['exp-repair'] },
         toolCalls: 2,
         toolFailures: 1,
         terminationReason: 'tool_failure',
@@ -76,6 +77,7 @@ test('persists independent verifier failure dimensions and agent tool failure di
   assert.deepEqual(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
   assert.deepEqual(record.diagnostics.verification.missingSymbols, ['targetSymbol']);
   assert.deepEqual(record.diagnostics.verification.missingAnswerTerms, ['targetSymbol']);
+  assert.deepEqual(record.experienceRetrievalDiagnostics, { lexicalCandidateIds: ['exp-repair'], fingerprintMatchedIds: ['exp-repair'], presentedIds: ['exp-repair'] });
   assert.equal(record.diagnostics.agent.terminationReason, 'tool_failure');
   assert.equal(record.diagnostics.agent.failedToolResults[0].error.code, 'READ_FAILED');
   assert.equal(record.diagnostics.failedAnswerExcerpt, 'partial answer for diagnosis');
