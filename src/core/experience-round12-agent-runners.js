@@ -2,6 +2,72 @@ import { buildExperienceExecutionPlan } from './experience-eep-builder.js';
 import { classifyExperienceFingerprintMatch } from './experience-fingerprint.js';
 import { extractRound12ToolEvidence } from './experience-round12-harness.js';
 
+export function createRound12BoundedModelResolver({ provider, model = 'deepseek-chat' } = {}) {
+  if (!provider || typeof provider.generate !== 'function') {
+    throw new Error('Bounded Round12 model resolver requires a configured provider.generate().');
+  }
+  return async ({
+    task,
+    taskContext,
+    completedSteps,
+    maxInputTokens,
+    maxOutputTokens,
+    signal,
+  }) => {
+    const hits = completedSteps?.search?.toolResult?.data?.content?.hits ?? [];
+    const allowedPaths = [...new Set(hits.map((hit) => hit.path).filter(Boolean))];
+    if (!allowedPaths.length) throw new Error('No verified search results are available for bounded path selection.');
+    const request = {
+      task,
+      query: taskContext?.query ?? '',
+      evidenceQuery: taskContext?.evidenceQuery ?? '',
+      candidates: hits.map((hit) => ({
+        path: hit.path,
+        preview: String(hit.preview ?? '').slice(0, 500),
+      })),
+    };
+    const serialized = JSON.stringify(request);
+    const estimatedInputTokens = Math.ceil(serialized.length / 4) + 256;
+    if (estimatedInputTokens > maxInputTokens) {
+      throw new Error('Bounded model input estimate exceeds the EEP input-token budget.');
+    }
+    const response = await provider.generate({
+      model,
+      maxTokens: maxOutputTokens,
+      signal,
+      prompt: {
+        system: 'Select exactly one path from candidates. Return only JSON: {"path":"<candidate path>"}. Never invent a path.',
+        user: serialized,
+      },
+    });
+    const servedModel = response?.usage?.model;
+    if (servedModel !== model) {
+      const error = new Error('Bounded model served a different model than requested.');
+      error.code = 'ROUND12_BOUNDED_MODEL_MISMATCH';
+      error.requestedModel = model;
+      error.servedModel = servedModel ?? null;
+      throw error;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(String(response.text ?? '').trim());
+    } catch {
+      throw new Error('Bounded model returned invalid JSON path selection.');
+    }
+    if (!allowedPaths.includes(parsed.path)) {
+      throw new Error('Bounded model selected a path outside the verified search results.');
+    }
+    return {
+      data: { path: parsed.path },
+      usage: {
+        model: servedModel,
+        inputTokens: Number(response.usage.inputTokens),
+        outputTokens: Number(response.usage.outputTokens),
+      },
+    };
+  };
+}
+
 function telemetry() {
   return { modelCalls: 0, inputTokens: 0, outputTokens: 0, servedModels: new Set() };
 }
