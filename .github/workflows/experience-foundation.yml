@@ -30,6 +30,7 @@ on:
       - feat/experience-quality-hybrid-retrieval
       - feat/experience-inline-decision-attribution
       - feat/round12-experience-driven-execution
+      - feat/round12-local-experience-fingerprint
 
 permissions:
   contents: read
