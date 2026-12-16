@@ -30,7 +30,9 @@ export function createRound12BoundedModelResolver({ provider, model = 'deepseek-
     const serialized = JSON.stringify(request);
     const estimatedInputTokens = Math.ceil(serialized.length / 4) + 256;
     if (estimatedInputTokens > maxInputTokens) {
-      throw new Error('Bounded model input estimate exceeds the EEP input-token budget.');
+      throw Object.assign(new Error('Bounded model input estimate exceeds the EEP input-token budget.'), {
+        code: 'ROUND12_BOUNDED_MODEL_INPUT_BUDGET_EXCEEDED',
+      });
     }
     const response = await provider.generate({
       model,
@@ -52,11 +54,16 @@ export function createRound12BoundedModelResolver({ provider, model = 'deepseek-
     let parsed;
     try {
       parsed = JSON.parse(String(response.text ?? '').trim());
-    } catch {
-      throw new Error('Bounded model returned invalid JSON path selection.');
+    } catch (cause) {
+      throw Object.assign(new Error('Bounded model returned invalid JSON path selection.'), {
+        code: 'ROUND12_BOUNDED_MODEL_INVALID_JSON',
+        cause,
+      });
     }
     if (!allowedPaths.includes(parsed.path)) {
-      throw new Error('Bounded model selected a path outside the verified search results.');
+      throw Object.assign(new Error('Bounded model selected a path outside the verified search results.'), {
+        code: 'ROUND12_BOUNDED_MODEL_PATH_OUT_OF_SCOPE',
+      });
     }
     return {
       data: { path: parsed.path },
