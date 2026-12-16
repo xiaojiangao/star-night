@@ -129,6 +129,7 @@ test('arm runners cannot access gold labels or independent verifier functions', 
         checked = true;
         assert.equal(Object.hasOwn(testCase, 'goldExperienceIds'), false);
         assert.equal(Object.hasOwn(testCase, 'verify'), false);
+        assert.equal(Object.hasOwn(testCase, 'fixtureRefs'), false);
         return {
           correct: true,
           modelCalls: 0,
