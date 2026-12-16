@@ -1,6 +1,7 @@
 import { buildExperienceExecutionPlan } from './experience-eep-builder.js';
 import { classifyExperienceFingerprintMatch } from './experience-fingerprint.js';
 import { extractRound12ToolEvidence } from './experience-round12-harness.js';
+import { READ_ONLY_TOOL_NAMES } from './tool-runtime.js';
 
 export function createRound12BoundedModelResolver({ provider, model = 'deepseek-chat' } = {}) {
   if (!provider || typeof provider.generate !== 'function') {
@@ -201,6 +202,10 @@ export function createRound12AgentRunners({
     throw new Error('Round12 Agent runners require baseline/full-model/Experience runtimes, services, projectId and provider.');
   }
   const toolRuntime = capabilityRuntime.toolRuntime;
+  const registeredTools = toolRuntime?.registry?.list?.({ enabledOnly: true }) ?? [];
+  if (!registeredTools.length || registeredTools.some((item) => !READ_ONLY_TOOL_NAMES.includes(item.name))) {
+    throw new Error('Round12 repository evaluation requires a ToolRuntime restricted to READ_ONLY_TOOL_NAMES.');
+  }
   if (experienceAgentRuntime.capabilityRuntime !== capabilityRuntime
     || experienceAgentRuntime.toolRuntime !== toolRuntime
     || baselineAgentRuntime.toolRuntime !== toolRuntime
