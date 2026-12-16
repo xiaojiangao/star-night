@@ -34,6 +34,7 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
         verify: async ({ toolResult }) => ({
           ok: toolResult.data?.content?.text?.includes('revenue=42') === true,
           evidence: { contentVerified: true },
+          summary: 'Revenue total is 42.',
         }),
       }],
       authorizePlan: async () => ({ allowed: true }),
@@ -131,6 +132,7 @@ test('AgentRuntime executes a locally matched deterministic EEP and preserves ru
     assert.equal(result.verification.status, 'verified');
     assert.ok(result.verification.checks.some((check) => check.name === 'experience_capability_independent_verification'));
     assert.match(stored.answer, /independently verified/);
+    assert.match(stored.answer, /Revenue total is 42/);
     assert.equal(observations.length, 1);
     assert.ok(experienceUsage.some((event) => event.stage === 'retrieved'));
     assert.ok(experienceUsage.some((event) => event.stage === 'presented'));
