@@ -13,7 +13,7 @@ function fakeRouter() {
         client: {
           async generate() {
             return {
-              text: 'STARNIGHT_ROUND12_PREFLIGHT_OK',
+              text: '{"probe":"STARNIGHT_ROUND12_PREFLIGHT_OK"}',
               usage: {
                 provider: 'deepseek',
                 model: 'deepseek-chat',
@@ -47,6 +47,7 @@ test('local provider preflight API uses the configured router and returns safe m
     assert.equal(body.ok, true);
     assert.equal(body.preflight.servedModel, 'deepseek-chat');
     assert.equal(body.preflight.totalTokens, 28);
+    assert.equal(body.preflight.responseMatchesProbe, true);
     assert.equal(JSON.stringify(body).includes('apiKey'), false);
   } finally {
     await server.shutdown();
