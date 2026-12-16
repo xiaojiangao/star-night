@@ -48,14 +48,14 @@ if (!response.ok || body.ok !== true || !body.run) {
     status: response.status,
     code: body.code ?? null,
     error: body.error ?? 'Round12 evaluation failed.',
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
   process.exitCode = 1;
 } else {
   const outputDir = path.join(repositoryRoot, 'docs', 'validation', 'experience-round12-results');
   mkdirSync(outputDir, { recursive: true });
   const runId = String(body.run.runId || `round12-${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
   const outputPath = path.join(outputDir, `${runId}.json`);
-  writeFileSync(outputPath, JSON.stringify(body, null, 2) + '\\n', 'utf8');
+  writeFileSync(outputPath, JSON.stringify(body, null, 2) + '\n', 'utf8');
   process.stdout.write(JSON.stringify({
     ok: true,
     baselineCommit,
@@ -66,5 +66,5 @@ if (!response.ok || body.ok !== true || !body.run) {
     totalTrials: body.run.records?.length ?? 0,
     summary: body.run.summary,
     resultFile: path.relative(repositoryRoot, outputPath),
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
 }
