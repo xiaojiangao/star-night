@@ -178,3 +178,37 @@ test('rejects non-finite match scores and malformed approval metadata', () => {
     /approval.reason must be a non-empty string/,
   );
 });
+
+test('EEP accepts bounded model subtasks only with explicit input and output budgets', () => {
+  const steps = base.strategy.executionPlan.steps.map((step, index) => index === 0 ? {
+    ...step,
+    modelPolicy: 'bounded',
+    modelSubtask: 'Resolve a dynamic field',
+    maxInputTokens: 512,
+    maxOutputTokens: 64,
+  } : step);
+  const plan = compileExperienceExecutionPlan({
+    ...options,
+    experience: { ...base, strategy: { executionPlan: { steps } } },
+  });
+  assert.equal(plan.steps[0].modelPolicy, 'bounded');
+  assert.equal(plan.steps[0].maxInputTokens, 512);
+  assert.equal(plan.steps[0].maxOutputTokens, 64);
+  for (const invalid of [
+    { maxInputTokens: 0, maxOutputTokens: 64 },
+    { maxInputTokens: 512, maxOutputTokens: 4096 },
+    { maxInputTokens: 512 },
+  ]) {
+    const invalidSteps = steps.map((step, index) => index === 0 ? {
+      ...step,
+      ...invalid,
+    } : step);
+    assert.throws(
+      () => compileExperienceExecutionPlan({
+        ...options,
+        experience: { ...base, strategy: { executionPlan: { steps: invalidSteps } } },
+      }),
+      /maxInputTokens/,
+    );
+  }
+});
