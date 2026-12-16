@@ -59,6 +59,8 @@ export class CapabilityRuntime {
       || !Array.isArray(plan.steps) || !plan.steps.length) {
       fail('CAPABILITY_PLAN_INVALID', 'A valid, non-authorizing EEP is required.');
     }
+    let modelCalls = 0;
+    let modelOutputTokens = 0;
     const authorization = await this.authorizePlan({ plan, taskContext, signal });
     if (!authorization || authorization.allowed !== true) {
       return {
@@ -70,13 +72,11 @@ export class CapabilityRuntime {
     }
     const completed = new Map();
     const results = [];
-    let modelCalls = 0;
-    let modelOutputTokens = 0;
     for (const step of plan.steps) {
       if (signal?.aborted) {
-        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls: 0 };
+        return { status: 'cancelled', reason: 'aborted', steps: results, modelCalls, modelOutputTokens };
       }
-      const failedDependency = step.dependsOn.find((id) => completed.get(id)?.status !== 'verified');
+      const failedDependency = (Array.isArray(step.dependsOn) ? step.dependsOn : []).find((id) => completed.get(id)?.status !== 'verified');
       if (failedDependency) {
         const blocked = { stepId: step.id, status: 'blocked', reason: 'dependency_not_verified', dependency: failedDependency };
         completed.set(step.id, blocked);
@@ -114,13 +114,13 @@ export class CapabilityRuntime {
           return { status: 'failed', reason: 'bounded_model_unavailable', steps: results, modelCalls, modelOutputTokens };
         }
         try {
+          modelCalls += 1;
           const generated = await this.modelResolver({
             task: step.modelSubtask,
             taskContext,
             maxTokens: step.maxModelTokens,
             signal,
           });
-          modelCalls += 1;
           const outputTokens = Number(generated?.usage?.outputTokens);
           if (!Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > step.maxModelTokens) {
             const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_token_limit_violation' };
