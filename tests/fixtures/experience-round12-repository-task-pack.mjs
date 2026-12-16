@@ -83,21 +83,21 @@ const gold = [
 ];
 
 const taskSpecs = [
-  ['d1-01-package-runtime', 'D1', 'Find the package runtime module type and version and cite the exact file.', ['package.json'], ['"type": "module"', '"version"'], ['module', 'version']],
-  ['d1-02-fingerprint-contract', 'D1', 'Locate the Experience Fingerprint facets and explain which facets are required for direct execution.', ['src/core/experience-fingerprint.js'], ['target', 'object', 'mechanism', 'constraints'], ['fingerprint', 'facets']],
-  ['d1-03-execution-router', 'D1', 'Find the execution-mode router and identify the fallback mode when no Experience plan exists.', ['src/core/experience-execution-router.js'], ['routeExperienceExecution', 'model_exploration'], ['router', 'model_exploration']],
-  ['d2-01-shadow-service', 'D2', 'Trace how ExperienceService performs provider-free local shadow matching.', ['src/core/experience-service.js', 'src/core/experience-fingerprint.js'], ['prepareShadowMatch', 'matchExperienceFingerprints'], ['shadow', 'local']],
-  ['d2-02-fingerprint-learning', 'D2', 'Trace how a learned Experience gets a deterministic fingerprint and how Capability-owned fields are stripped.', ['src/core/experience-fingerprint-builder.js', 'src/core/experience-learning.js'], ['deriveExperienceFingerprint', 'stripCapabilityFields'], ['fingerprint', 'Capability']],
-  ['d2-03-agent-shadow-hook', 'D2', 'Trace where AgentRuntime invokes local shadow matching and stores its result.', ['src/core/agent-runtime.js', 'src/core/experience-service.js'], ['prepareShadowMatch', 'experienceShadowMatch'], ['AgentRuntime', 'shadow']],
-  ['d3-01-eep-compilation', 'D3', 'Explain how an Experience strategy Tool choice is compiled into an EEP Capability step.', ['src/core/experience-eep-builder.js', 'src/core/experience-execution-plan.js'], ['buildExperienceExecutionPlan', 'compileExperienceExecutionPlan'], ['EEP', 'Capability']],
-  ['d3-02-capability-binding', 'D3', 'Trace how CapabilityRuntime binds arguments and delegates the actual call to ToolRuntime.', ['src/core/capability-runtime.js', 'src/core/tool-runtime.js'], ['bindArguments', 'toolRuntime.execute'], ['Capability', 'ToolRuntime']],
-  ['d3-03-agent-lifecycle', 'D3', 'Trace how AgentRuntime records observations, Episodes and learning after deterministic EEP execution.', ['src/core/agent-runtime.js', 'src/core/capability-runtime.js'], ['recordFromRun', 'experienceLearningScheduler'], ['Episode', 'learning']],
-  ['d4-01-approval-wait', 'D4', 'Trace the durable pending approval and resume state machine and identify the EEP approval-wait integration boundary.', ['src/core/agent-run-wait-service.js', 'src/core/agent-runtime.js'], ['createPending', 'waiting_approval'], ['approval', 'resume']],
-  ['d4-02-work-verification', 'D4', 'Explain how work verification distinguishes technical verification from user acceptance.', ['src/core/work-verification.js', 'src/core/agent-runtime.js'], ['verifyWork', 'combineOutcome'], ['technical', 'acceptance']],
-  ['d4-03-learning-attribution', 'D4', 'Trace how completed Agent Runs are reconstructed into Episodes and then passed to Experience learning.', ['src/core/experience-learning.js', 'src/core/agent-runtime.js'], ['recordFromRun', '_scheduleExperienceLearning'], ['Episode', 'learning']],
-  ['d5-01-round11-evidence', 'D5', 'Summarize the Round 11 experiment result and explain why manual Experience prose did not prove product value.', ['docs/validation/experience-round11-real-eval-20261216/README.md', 'docs/validation/experience-round12-experience-driven-execution-plan-20261216/README.md'], ['Control', 'Treatment', 'Round 12'], ['Round 11', 'manual']],
-  ['d5-02-provider-identity', 'D5', 'Explain how the DeepSeek preflight disables fallback and verifies requested versus served model identity.', ['src/core/experience-round12-provider-preflight.js', 'src/core/model-router.js'], ['fallbackDisabled', 'servedModel', 'resilient: false'], ['DeepSeek', 'served model']],
-  ['d5-03-readiness-gates', 'D5', 'Evaluate current Round 12 readiness gates and list the remaining blockers.', ['docs/validation/experience-round12-readiness-audit-20261216/README.md', 'src/core/experience-round12-harness.js'], ['NOT READY', 'ROUND12_ARMS', 'Recall@K'], ['readiness', 'harness']],
+  ['d1-01-package-runtime', 'D1', 'In the repository source file package.json, identify the module type and package version.', ['package.json'], ['"type": "module"', '"version"'], ['"type": "module"'], { query: 'package.json', kind: 'name', evidenceQuery: '"type": "module"' }],
+  ['d1-02-fingerprint-contract', 'D1', 'Locate normalizeFingerprint in the repository source file experience-fingerprint.js and explain its role.', ['src/core/experience-fingerprint.js'], ['normalizeFingerprint', 'FACETS'], ['normalizeFingerprint'], { query: 'experience-fingerprint.js', kind: 'name', evidenceQuery: 'normalizeFingerprint' }],
+  ['d1-03-execution-router', 'D1', 'Locate routeExperienceExecution in the repository source file experience-execution-router.js and identify the no-plan fallback.', ['src/core/experience-execution-router.js'], ['routeExperienceExecution', 'model_exploration'], ['routeExperienceExecution'], { query: 'experience-execution-router.js', kind: 'name', evidenceQuery: 'routeExperienceExecution' }],
+  ['d2-01-shadow-service', 'D2', 'Trace provider-free shadow matching in the repository source file experience-service.js.', ['src/core/experience-service.js'], ['prepareShadowMatch', 'matchExperienceFingerprints'], ['prepareShadowMatch'], { query: 'experience-service.js', kind: 'name', evidenceQuery: 'prepareShadowMatch' }],
+  ['d2-02-fingerprint-learning', 'D2', 'Trace Capability-field stripping and fingerprint derivation in the repository source file experience-learning.js.', ['src/core/experience-learning.js'], ['stripCapabilityFields', 'deriveExperienceFingerprint'], ['stripCapabilityFields'], { query: 'experience-learning.js', kind: 'name', evidenceQuery: 'stripCapabilityFields' }],
+  ['d2-03-agent-shadow-hook', 'D2', 'Trace the local shadow result in the repository source file agent-runtime.js.', ['src/core/agent-runtime.js'], ['prepareShadowMatch', 'experienceShadowMatch'], ['experienceShadowMatch'], { query: 'agent-runtime.js', kind: 'name', evidenceQuery: 'experienceShadowMatch' }],
+  ['d3-01-eep-compilation', 'D3', 'Explain how buildExperienceExecutionPlan maps an Experience-selected Tool to a Capability in the repository source file experience-eep-builder.js.', ['src/core/experience-eep-builder.js'], ['buildExperienceExecutionPlan', 'compileExperienceExecutionPlan'], ['buildExperienceExecutionPlan'], { query: 'experience-eep-builder.js', kind: 'name', evidenceQuery: 'buildExperienceExecutionPlan' }],
+  ['d3-02-capability-binding', 'D3', 'Trace bindArguments and ToolRuntime execution in the repository source file capability-runtime.js.', ['src/core/capability-runtime.js'], ['bindArguments', 'toolRuntime.execute'], ['bindArguments'], { query: 'capability-runtime.js', kind: 'name', evidenceQuery: 'bindArguments' }],
+  ['d3-03-agent-lifecycle', 'D3', 'Trace Episode reconstruction and Experience learning scheduling in the repository source file agent-runtime.js.', ['src/core/agent-runtime.js'], ['recordFromRun', '_scheduleExperienceLearning'], ['recordFromRun'], { query: 'agent-runtime.js', kind: 'name', evidenceQuery: 'recordFromRun' }],
+  ['d4-01-approval-wait', 'D4', 'Trace the EEP approval-wait boundary and createPending call in the repository source file agent-runtime.js.', ['src/core/agent-runtime.js'], ['createPending', 'waiting_approval'], ['createPending'], { query: 'agent-runtime.js', kind: 'name', evidenceQuery: 'createPending' }],
+  ['d4-02-work-verification', 'D4', 'Explain technical verification and user acceptance in the repository source file work-verification.js.', ['src/core/work-verification.js'], ['verifyWork', 'combineOutcome'], ['combineOutcome'], { query: 'work-verification.js', kind: 'name', evidenceQuery: 'combineOutcome' }],
+  ['d4-03-learning-attribution', 'D4', 'Trace _scheduleExperienceLearning and Episode attribution in the repository source file agent-runtime.js.', ['src/core/agent-runtime.js'], ['recordFromRun', '_scheduleExperienceLearning'], ['_scheduleExperienceLearning'], { query: 'agent-runtime.js', kind: 'name', evidenceQuery: '_scheduleExperienceLearning' }],
+  ['d5-01-round11-evidence', 'D5', 'Summarize the Round 11 Control and Treatment results from the repository validation file README.md.', ['docs/validation/experience-round11-real-eval-20261216/README.md'], ['Control', 'Treatment', '10/12'], ['Treatment'], { query: 'experience-round11-real-eval-20261216', kind: 'name', evidenceQuery: 'Treatment' }],
+  ['d5-02-provider-identity', 'D5', 'Explain fallbackDisabled and servedModel identity in the repository source file experience-round12-provider-preflight.js.', ['src/core/experience-round12-provider-preflight.js'], ['fallbackDisabled', 'servedModel', 'resilient: false'], ['servedModel'], { query: 'experience-round12-provider-preflight.js', kind: 'name', evidenceQuery: 'servedModel' }],
+  ['d5-03-readiness-gates', 'D5', 'Evaluate the NOT READY decision and blockers in the repository validation file README.md.', ['docs/validation/experience-round12-readiness-audit-20261216/README.md'], ['NOT READY', 'CapabilityRuntime', 'DeepSeek'], ['NOT READY'], { query: 'experience-round12-readiness-audit-20261216', kind: 'name', evidenceQuery: 'NOT READY' }],
 ];
 
 function normalizeFingerprint(value) {
@@ -169,11 +169,12 @@ function verifyRepositoryCase({ arm, result, testCase }) {
   };
 }
 
-export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, difficulty, task, fixtureRefs, expectedSymbols, expectedAnswerTerms]) => ({
+export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, difficulty, task, fixtureRefs, expectedSymbols, expectedAnswerTerms, taskContext]) => ({
   id,
   difficulty,
   family: 'star-night-repository',
   task,
+  taskContext,
   taskFingerprint: normalizeFingerprint(fingerprints[difficulty]),
   fixtureRefs,
   expectedSymbols,
