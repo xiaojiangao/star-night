@@ -69,6 +69,8 @@ export class CapabilityRuntime {
       fail('CAPABILITY_PROJECT_SCOPE_MISMATCH', 'EEP and ToolRuntime context must belong to the same project.');
     }
     let modelCalls = 0;
+    let modelCallFailures = 0;
+    const modelCallErrors = [];
     let modelInputTokens = 0;
     let modelOutputTokens = 0;
     const servedModels = new Set();
@@ -136,10 +138,12 @@ export class CapabilityRuntime {
           });
           const servedModel = generated?.usage?.model;
           if (typeof servedModel !== 'string' || !servedModel.trim()) {
-            const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_served_model_missing' };
+            modelCallFailures += 1;
+            modelCallErrors.push({ stepId: step.id, code: 'ROUND12_MODEL_ID_MISSING', message: 'Bounded model response did not include served-model identity.' });
+            const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_served_model_missing', error: 'Bounded model response did not include served-model identity.' };
             completed.set(step.id, failed);
             results.push(failed);
-            return { status: 'failed', reason: 'bounded_model_served_model_missing', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
+            return { status: 'failed', reason: 'bounded_model_served_model_missing', steps: results, modelCalls, modelCallFailures, modelCallErrors, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
           }
           servedModels.add(servedModel);
           const inputTokens = Number(generated?.usage?.inputTokens);
@@ -155,10 +159,18 @@ export class CapabilityRuntime {
           modelOutputTokens += outputTokens;
           modelData = generated.data ?? null;
         } catch (error) {
-          const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_failed', error: error?.message ?? String(error) };
+          modelCallFailures += 1;
+          modelCallErrors.push({
+            stepId: step.id,
+            code: String(error?.code || 'ROUND12_BOUNDED_MODEL_FAILED'),
+            message: String(error?.message ?? error),
+            requestedModel: error?.requestedModel ?? null,
+            servedModel: error?.servedModel ?? null,
+          });
+          const failed = { stepId: step.id, status: 'failed', reason: 'bounded_model_failed', error: error?.message ?? String(error), errorCode: error?.code ?? null };
           completed.set(step.id, failed);
           results.push(failed);
-          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
+          return { status: 'failed', reason: 'bounded_model_failed', steps: results, modelCalls, modelCallFailures, modelCallErrors, modelInputTokens, modelOutputTokens, servedModels: [...servedModels] };
         }
       }
       let args;
