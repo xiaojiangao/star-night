@@ -232,13 +232,13 @@ const taskFingerprintOverrides = Object.freeze({
     outcomes: ['Episode attribution and learning scheduling boundary cited'],
   },
   'd4-02-work-verification': {
-    target: ['verify work outcome and user acceptance'],
-    object: ['agent run and technical evidence'],
-    relations: ['technical verification precedes user acceptance'],
+    target: ['verify completed work before acceptance'],
+    object: ['agent run and work evidence'],
+    relations: ['technical verification precedes user acceptance', 'acceptance references verification result'],
     mechanism: ['independent evidence verification and outcome combination'],
-    constraints: ['acceptance cannot override failed technical verification'],
+    constraints: ['user acceptance cannot override failed technical verification'],
     capabilities: ['tool:file.search', 'tool:file.read'],
-    outcomes: ['verified work outcome and acceptance semantics cited'],
+    outcomes: ['verified technical outcome and acceptance recorded'],
   },
 });
 
