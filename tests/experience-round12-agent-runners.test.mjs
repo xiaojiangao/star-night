@@ -276,6 +276,47 @@ test('bounded model resolver may select only a path from verified search results
   );
 });
 
+test('bounded resolver focuses exact filename hits and caps preview context', async () => {
+  let sent;
+  const resolver = createRound12BoundedModelResolver({
+    model: 'deepseek-flash',
+    provider: {
+      async generate(args) {
+        sent = JSON.parse(args.prompt.user);
+        return {
+          text: JSON.stringify({ path: 'src/core/agent-runtime.js' }),
+          usage: { model: 'deepseek-flash', inputTokens: 90, outputTokens: 8 },
+        };
+      },
+    },
+  });
+  const hits = [
+    ...Array.from({ length: 8 }, (_, index) => ({
+      path: `docs/other-${index}.md`,
+      preview: 'x'.repeat(500),
+    })),
+    { path: 'src/core/agent-runtime.js', preview: 'y'.repeat(500) },
+  ];
+  const result = await resolver({
+    task: 'Trace AgentRuntime lifecycle',
+    taskContext: { query: 'agent-runtime.js', evidenceQuery: 'recordFromRun' },
+    completedSteps: {
+      'step-1': {
+        status: 'verified',
+        capabilityId: 'round12.repository.search',
+        toolName: 'file.search',
+        toolResult: { data: { content: { hits } } },
+      },
+    },
+    maxInputTokens: 512,
+    maxOutputTokens: 64,
+  });
+  assert.equal(result.data.path, 'src/core/agent-runtime.js');
+  assert.equal(sent.candidates.length, 1);
+  assert.equal(sent.candidates[0].path, 'src/core/agent-runtime.js');
+  assert.equal(sent.candidates[0].preview.length, 160);
+});
+
 test('bounded resolver and read Capability follow generated EEP step ids', async () => {
   const completedSteps = {
     'step-1': {
