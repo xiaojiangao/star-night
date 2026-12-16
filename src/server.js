@@ -3907,6 +3907,8 @@ async function handleProviderPreflight(req, res, context) {
     if (err instanceof RouterError || String(err?.code ?? '').startsWith('PROVIDER_PREFLIGHT_')) {
       const responseError = new HttpError(400, err.message);
       responseError.code = err.code;
+      if (typeof err.requestedModel === 'string') responseError.requestedModel = err.requestedModel;
+      if (typeof err.servedModel === 'string') responseError.servedModel = err.servedModel;
       throw responseError;
     }
     throw err;
@@ -5702,6 +5704,8 @@ export function createServer({
       sendJson(res, status, {
         error: err.message,
         ...(err?.code ? { code: err.code } : {}),
+        ...(err?.requestedModel ? { requestedModel: err.requestedModel } : {}),
+        ...(err?.servedModel ? { servedModel: err.servedModel } : {}),
       });
     });
   };
