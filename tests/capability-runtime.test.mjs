@@ -173,11 +173,12 @@ test('missing Capability and invalid plans fail closed', async () => {
 test('hybrid EEP makes only its declared bounded model subtask call', async () => {
   let modelCalls = 0;
   const { runtime, calls } = setup({
-    modelResolver: async ({ task, maxTokens }) => {
+    modelResolver: async ({ task, maxInputTokens, maxOutputTokens }) => {
       modelCalls += 1;
       assert.equal(task, 'Resolve the ambiguous source path');
-      assert.equal(maxTokens, 32);
-      return { data: { path: 'reports/current.xlsx' }, usage: { outputTokens: 7 } };
+      assert.equal(maxInputTokens, 512);
+      assert.equal(maxOutputTokens, 32);
+      return { data: { path: 'reports/current.xlsx' }, usage: { inputTokens: 128, outputTokens: 7 } };
     },
     capabilities: [
       {
@@ -200,7 +201,8 @@ test('hybrid EEP makes only its declared bounded model subtask call', async () =
       ...step,
       modelPolicy: 'bounded',
       modelSubtask: 'Resolve the ambiguous source path',
-      maxModelTokens: 32,
+      maxInputTokens: 512,
+      maxOutputTokens: 32,
     } : step),
   };
   const result = await runtime.executePlan({
@@ -209,6 +211,7 @@ test('hybrid EEP makes only its declared bounded model subtask call', async () =
   });
   assert.equal(result.status, 'succeeded');
   assert.equal(result.modelCalls, 1);
+  assert.equal(result.modelInputTokens, 128);
   assert.equal(result.modelOutputTokens, 7);
   assert.equal(modelCalls, 1);
   assert.deepEqual(calls[0].args, { path: 'reports/current.xlsx' });
@@ -218,7 +221,7 @@ test('hybrid EEP fails closed when bounded model output exceeds its token budget
   const { runtime, calls } = setup({
     modelResolver: async () => ({
       data: { path: 'reports/current.xlsx' },
-      usage: { outputTokens: 33 },
+      usage: { inputTokens: 128, outputTokens: 33 },
     }),
   });
   const hybridPlan = {
