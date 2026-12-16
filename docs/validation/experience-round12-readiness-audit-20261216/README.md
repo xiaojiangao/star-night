@@ -25,7 +25,7 @@ These are implementation slices, not proof that the product can yet run a valid 
 |---|---|---|---|
 | A — Architecture and schema | **Partial** | Fingerprint schema, immutable persistence, recursive Capability-field rejection, EEP contract, Experience Tool → Capability mapping, project isolation. | Need end-to-end production Experience→Fingerprint→EEP flow on real learned Episodes, including complete evidence/version provenance and schema migration/compatibility review. |
 | B — Runtime safety and execution | **Partial** | Local shadow matching has zero provider calls/usage writes. CapabilityRuntime requires host plan authorization, step approval, project match, Tool binding match, existing ToolRuntime execution, and independent Capability verification. Deterministic mode has zero model calls; hybrid mode has separate input/output token caps. | AgentRuntime now routes an explicitly matched EEP into CapabilityRuntime and preserves tool observations, run status, Experience retrieval/presentation/outcome usage, Episode reconstruction and learning scheduling. A real read-only ToolRuntime integration test covers this path. The approval-wait path still does not create the existing WaitService pending-call record, and real write/approval/recovery integration remains unproven. |
-| C — Deterministic tests and CI | **Partial / pending latest run** | New tests cover fingerprints, builder, EEP, CapabilityRuntime, mode routing, shadow no-side-effects, harness controls and D1-D5 gold fixtures. PR #22 validation run #455 passed architecture lint and the expanded Experience Foundation suite, including AgentRuntime→CapabilityRuntime→real read-only ToolRuntime lifecycle integration. | A later change now promotes successful independent Capability verification into technical verification; that exact latest commit still needs a fresh CI run. No local test execution was possible. |
+| C — Deterministic tests and CI | **Partial / pending latest run** | New tests cover fingerprints, builder, EEP, CapabilityRuntime, mode routing, shadow no-side-effects, harness controls and D1-D5 gold fixtures. PR #24 validation run #482 passed architecture lint and the expanded Experience Foundation suite through the repository task-pack and provider-preflight API tests. | Six-arm adapters, real ExperienceService fixture seeding and the search→read multi-step integration tests have since been added; the exact latest head still needs a fresh CI run. No local test execution was possible. |
 | D — Experiment harness and fixtures | **Partial** | Six arms are defined: C0, C1, T1, T2, T3 and Capability-only. Harness enforces zero-model T1, local-only C1, bounded T2, served-model identity for T3, independent evidence, control contamination checks and token/time/tool-call metrics. Synthetic gold fixtures cover D1-D5 plus negative transfer, stale, contested and cross-project cases. | Synthetic fixtures are not representative real tasks. Need a reviewed, resettable real-task pack, gold Experience labels, independent file/state verifiers, matched repetitions and replay manifests. |
 | E — Provider credentials and model identity | **Fail / not run** | Round 11 evidence showed configured deepseek-chat but served responses were deepseek-flash. The harness now requires served-model identity whenever a model call occurs. | No Round 12 DeepSeek credential preflight has been run. Need exact endpoint/model confirmation, no silent fallback, token accounting and one bounded hybrid request test. |
 
@@ -58,18 +58,16 @@ The remaining issue is lifecycle integration: this path must be connected to Age
 
 ### 4. Round 12 harness
 
-The harness requires all six arms and repeated labelled D1-D5 cases. Arm runners do not receive gold Experience IDs or the independent verifier function. The verifier returns pass/fail plus evidence references. The harness records latency, input/output/total tokens, model calls, tool calls, served models and match metrics.
+The harness now has six concrete arm adapters bound to AgentRuntime, ExperienceService, CapabilityRuntime and ToolRuntime: C0, C1, T1, T2, T3 and Capability-only. Provider telemetry records calls, input/output tokens and served model identity. T1 forces deterministic execution; T2 retains only explicitly bounded model subtasks; T3 uses the full-model Experience-context path.
 
-Synthetic fixtures currently prove the deterministic matcher and fail-closed negative cases. They are scaffolding, not the live evaluation dataset.
+The repository-grounded task pack contains 15 tasks (three per D1-D5), five curated control Experiences, a project-scoped seed helper and independent source-evidence verification. Gold Experience IDs, verifier functions, expected symbols and gold file paths are withheld from arm runners. The initial pack is read-only and uses StarNight repository source files. It is a controlled evaluation dataset, not a claim that these Experiences were learned organically or that this substitutes for later user-workflow validation.
 
 ## Remaining work before calling the user
 
-1. Finish the approval-wait path so an EEP step requiring approval creates a durable pending state through the existing WaitService and resumes safely; add real write/approval/recovery integration tests.
-2. Run the full expanded CI suite on the exact latest candidate commit and fix every failure.
-3. Add real, resettable D1-D5 task fixtures from representative StarNight workflows; label gold Experience applicability and negative-transfer cases before running arms.
-4. Connect each arm to real implementations: no-Experience baseline, local shadow, Capability-only, Experience deterministic, Experience hybrid and full-model reference.
-5. Run a DeepSeek preflight against the exact configured endpoint. Record requested model, served model per response, input/output tokens, latency and fallback behavior. Reject silent model substitution.
-6. Re-run readiness gates against the exact candidate commit. Only then ask the user to participate in the live experiment.
+1. Run the expanded CI suite on the exact latest candidate commit and fix every failure.
+2. Run the in-app DeepSeek preflight against the configured secure provider profile. Record requested model, served model, input/output tokens, latency and fallback-disabled status; reject silent substitution.
+3. Freeze the repository task-pack version and exact candidate commit, confirm no write-capable Capability is registered, then execute matched six-arm repetitions.
+4. After the read-only experiment, separately finish durable WaitService approval/resume integration and add write/approval/recovery tests before any write-capable Experience experiment.
 
 ## Decision rule
 
