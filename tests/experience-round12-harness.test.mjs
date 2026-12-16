@@ -76,7 +76,7 @@ test('persists independent verifier failure dimensions and agent tool failure di
   assert.equal(record.passed, false);
   assert.equal(record.executionComplete, false);
   assert.equal(record.strictPass, false);
-  assert.equal(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
+  assert.deepEqual(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
   assert.deepEqual(record.diagnostics.verification.missingSymbols, ['targetSymbol']);
   assert.deepEqual(record.diagnostics.verification.missingAnswerTerms, ['targetSymbol']);
   assert.deepEqual(record.experienceRetrievalDiagnostics, { lexicalCandidateIds: ['exp-repair'], fingerprintMatchedIds: ['exp-repair'], presentedIds: ['exp-repair'] });
