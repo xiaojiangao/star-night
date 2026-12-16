@@ -1,0 +1,184 @@
+export const ROUND12_REPOSITORY_FIXTURE_VERSION = 'star-night-repository-v1';
+export const ROUND12_REPOSITORY_PROJECT_ID = 'star-night-repository-fixture';
+
+const fingerprints = {
+  D1: {
+    target: ['locate code symbol'],
+    object: ['javascript source files'],
+    relations: ['symbol definition is tied to file path'],
+    mechanism: ['repository search and bounded read'],
+    constraints: ['read only'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['source symbols and paths cited'],
+  },
+  D2: {
+    target: ['trace local experience flow'],
+    object: ['experience runtime modules'],
+    relations: ['service matching feeds agent runtime'],
+    mechanism: ['cross module static trace'],
+    constraints: ['read only'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['complete local matching path cited'],
+  },
+  D3: {
+    target: ['trace deterministic execution'],
+    object: ['eep and capability runtime'],
+    relations: ['experience selected tool maps to capability'],
+    mechanism: ['structured plan compilation and runtime binding'],
+    constraints: ['no tool arguments in experience'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['tool and capability boundary verified'],
+  },
+  D4: {
+    target: ['trace approval and learning lifecycle'],
+    object: ['agent run and episode state'],
+    relations: ['approval wait and episode records connect'],
+    mechanism: ['state transition and evidence audit'],
+    constraints: ['read only'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['approval and learning lifecycle cited'],
+  },
+  D5: {
+    target: ['evaluate round12 experiment readiness'],
+    object: ['validation documents and provider routing'],
+    relations: ['evaluation evidence maps to implementation'],
+    mechanism: ['cross source evidence synthesis'],
+    constraints: ['read only'],
+    capabilities: ['tool:file.search', 'tool:file.read'],
+    outcomes: ['readiness and model identity evidence cited'],
+  },
+};
+
+const gold = [
+  {
+    id: 'exp-repository-symbol-location',
+    difficulty: 'D1',
+    title: 'Locate code symbols safely',
+    summary: 'Use repository search then bounded file reads to locate code symbols and cite their exact source paths.',
+  },
+  {
+    id: 'exp-local-experience-flow',
+    difficulty: 'D2',
+    title: 'Trace local Experience flow',
+    summary: 'Trace local Experience matching from ExperienceService through AgentRuntime without invoking a hosted matcher.',
+  },
+  {
+    id: 'exp-deterministic-execution',
+    difficulty: 'D3',
+    title: 'Trace EEP and Capability execution',
+    summary: 'Follow Experience-selected Tool choice into EEP and Capability parameter binding and independent verification.',
+  },
+  {
+    id: 'exp-approval-learning-lifecycle',
+    difficulty: 'D4',
+    title: 'Trace approval and learning lifecycle',
+    summary: 'Inspect pending approval, run verification, Episode reconstruction and Experience learning boundaries.',
+  },
+  {
+    id: 'exp-round12-evaluation',
+    difficulty: 'D5',
+    title: 'Evaluate Round 12 evidence',
+    summary: 'Compare Round 11 evaluation, Round 12 harness controls, provider served-model identity and readiness gates.',
+  },
+];
+
+const taskSpecs = [
+  ['d1-01-package-runtime', 'D1', 'Find the package runtime module type and version and cite the exact file.', ['package.json'], ['"type": "module"', '"version"'], ['module', 'version']],
+  ['d1-02-fingerprint-contract', 'D1', 'Locate the Experience Fingerprint facets and explain which facets are required for direct execution.', ['src/core/experience-fingerprint.js'], ['target', 'object', 'mechanism', 'constraints'], ['fingerprint', 'facets']],
+  ['d1-03-execution-router', 'D1', 'Find the execution-mode router and identify the fallback mode when no Experience plan exists.', ['src/core/experience-execution-router.js'], ['routeExperienceExecution', 'model_exploration'], ['router', 'model_exploration']],
+  ['d2-01-shadow-service', 'D2', 'Trace how ExperienceService performs provider-free local shadow matching.', ['src/core/experience-service.js', 'src/core/experience-fingerprint.js'], ['prepareShadowMatch', 'matchExperienceFingerprints'], ['shadow', 'local']],
+  ['d2-02-fingerprint-learning', 'D2', 'Trace how a learned Experience gets a deterministic fingerprint and how Capability-owned fields are stripped.', ['src/core/experience-fingerprint-builder.js', 'src/core/experience-learning.js'], ['deriveExperienceFingerprint', 'stripCapabilityFields'], ['fingerprint', 'Capability']],
+  ['d2-03-agent-shadow-hook', 'D2', 'Trace where AgentRuntime invokes local shadow matching and stores its result.', ['src/core/agent-runtime.js', 'src/core/experience-service.js'], ['prepareShadowMatch', 'experienceShadowMatch'], ['AgentRuntime', 'shadow']],
+  ['d3-01-eep-compilation', 'D3', 'Explain how an Experience strategy Tool choice is compiled into an EEP Capability step.', ['src/core/experience-eep-builder.js', 'src/core/experience-execution-plan.js'], ['buildExperienceExecutionPlan', 'compileExperienceExecutionPlan'], ['EEP', 'Capability']],
+  ['d3-02-capability-binding', 'D3', 'Trace how CapabilityRuntime binds arguments and delegates the actual call to ToolRuntime.', ['src/core/capability-runtime.js', 'src/core/tool-runtime.js'], ['bindArguments', 'toolRuntime.execute'], ['Capability', 'ToolRuntime']],
+  ['d3-03-agent-lifecycle', 'D3', 'Trace how AgentRuntime records observations, Episodes and learning after deterministic EEP execution.', ['src/core/agent-runtime.js', 'src/core/capability-runtime.js'], ['recordFromRun', 'experienceLearningScheduler'], ['Episode', 'learning']],
+  ['d4-01-approval-wait', 'D4', 'Trace the durable pending approval and resume state machine and identify the EEP approval-wait integration boundary.', ['src/core/agent-run-wait-service.js', 'src/core/agent-runtime.js'], ['createPending', 'waiting_approval'], ['approval', 'resume']],
+  ['d4-02-work-verification', 'D4', 'Explain how work verification distinguishes technical verification from user acceptance.', ['src/core/work-verification.js', 'src/core/agent-runtime.js'], ['verifyWork', 'combineOutcome'], ['technical', 'acceptance']],
+  ['d4-03-learning-attribution', 'D4', 'Trace how completed Agent Runs are reconstructed into Episodes and then passed to Experience learning.', ['src/core/experience-learning.js', 'src/core/agent-runtime.js'], ['recordFromRun', '_scheduleExperienceLearning'], ['Episode', 'learning']],
+  ['d5-01-round11-evidence', 'D5', 'Summarize the Round 11 experiment result and explain why manual Experience prose did not prove product value.', ['docs/validation/experience-round11-real-eval-20261216/README.md', 'docs/validation/experience-round12-experience-driven-execution-plan-20261216/README.md'], ['Control', 'Treatment', 'Round 12'], ['Round 11', 'manual']],
+  ['d5-02-provider-identity', 'D5', 'Explain how the DeepSeek preflight disables fallback and verifies requested versus served model identity.', ['src/core/experience-round12-provider-preflight.js', 'src/core/model-router.js'], ['fallbackDisabled', 'servedModel', 'resilient: false'], ['DeepSeek', 'served model']],
+  ['d5-03-readiness-gates', 'D5', 'Evaluate current Round 12 readiness gates and list the remaining blockers.', ['docs/validation/experience-round12-readiness-audit-20261216/README.md', 'src/core/experience-round12-harness.js'], ['NOT READY', 'ROUND12_ARMS', 'Recall@K'], ['readiness', 'harness']],
+];
+
+function normalizeFingerprint(value) {
+  return {
+    schemaVersion: 1,
+    ...Object.fromEntries(Object.entries(value).map(([key, values]) => [
+      key,
+      [...values].map((item) => item.toLocaleLowerCase()).sort(),
+    ])),
+  };
+}
+
+export const ROUND12_REPOSITORY_EXPERIENCES = Object.freeze(gold.map((item) => ({
+  ...item,
+  projectId: ROUND12_REPOSITORY_PROJECT_ID,
+  status: 'verified',
+  updatedAt: 1_800_000_000_000,
+  fingerprint: normalizeFingerprint(fingerprints[item.difficulty]),
+  strategy: {
+    failureModes: ['A source path may be stale or a symbol may have moved; stop and verify the current repository state.'],
+    steps: [
+      {
+        action: 'Search the authorized repository for the target source symbols',
+        tool: 'file.search',
+        preconditions: ['Repository scope is authorized'],
+        expectedOutcome: 'Relevant source file paths are identified',
+        verification: ['Every selected source path exists in the current repository'],
+      },
+      {
+        action: 'Read the relevant source files and verify the target symbols',
+        tool: 'file.read',
+        preconditions: ['The selected paths remain inside the authorized repository'],
+        expectedOutcome: 'Source evidence is available for the requested explanation',
+        verification: ['Required symbols are present in the returned source evidence'],
+      },
+    ],
+  },
+})));
+
+function verifyRepositoryCase({ arm, result, testCase }) {
+  if (arm === 'C1') {
+    const selected = new Set(result.matchedExperienceIds ?? []);
+    const truePositives = testCase.goldExperienceIds.filter((id) => selected.has(id)).length;
+    const recallAtK = truePositives / testCase.goldExperienceIds.length;
+    const precisionAtK = selected.size ? truePositives / selected.size : 0;
+    return {
+      passed: recallAtK === 1 && precisionAtK === 1,
+      evidenceRefs: [`gold-label:${testCase.id}`],
+      matchMetrics: { recallAtK, precisionAtK },
+    };
+  }
+  const evidence = Array.isArray(result.toolEvidence) ? result.toolEvidence : [];
+  const evidenceText = evidence.map((item) => `${item.path ?? ''}\n${item.content ?? ''}`).join('\n');
+  const evidencePaths = new Set(evidence.map((item) => item.path));
+  const missingPaths = testCase.fixtureRefs.filter((item) => !evidencePaths.has(item));
+  const missingSymbols = testCase.expectedSymbols.filter((symbol) => !evidenceText.includes(symbol));
+  const answer = String(result.text ?? result.answer ?? '').toLocaleLowerCase();
+  const missingAnswerTerms = testCase.expectedAnswerTerms.filter((term) => !answer.includes(term.toLocaleLowerCase()));
+  const expectedExperienceUsed = ['T1', 'T2', 'T3'].includes(arm)
+    ? testCase.goldExperienceIds.every((id) => (result.experienceIdsUsed ?? []).includes(id))
+    : true;
+  const evidenceRefs = evidence.map((item) => item.evidenceRef ?? (item.callId ? `tool_call:${item.callId}` : null)).filter(Boolean);
+  return {
+    passed: !missingPaths.length && !missingSymbols.length && !missingAnswerTerms.length && expectedExperienceUsed,
+    evidenceRefs,
+    missingPaths,
+    missingSymbols,
+    missingAnswerTerms,
+  };
+}
+
+export const ROUND12_REPOSITORY_TASK_CASES = Object.freeze(taskSpecs.map(([id, difficulty, task, fixtureRefs, expectedSymbols, expectedAnswerTerms]) => ({
+  id,
+  difficulty,
+  family: 'star-night-repository',
+  task,
+  taskFingerprint: normalizeFingerprint(fingerprints[difficulty]),
+  fixtureRefs,
+  expectedSymbols,
+  expectedAnswerTerms,
+  goldExperienceIds: [gold.find((item) => item.difficulty === difficulty).id],
+  maxHybridModelCalls: difficulty === 'D1' || difficulty === 'D2' ? 0 : 1,
+  verify: verifyRepositoryCase,
+})));
