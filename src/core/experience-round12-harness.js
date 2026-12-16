@@ -124,9 +124,16 @@ export async function runRound12Harness({
         if (arm === 'T3' && modelCalls < 1) {
           fail('ROUND12_FULL_MODEL_CONTROL_INVALID', 'T3 must exercise the full-model control.');
         }
+        const experienceIdsUsed = Array.isArray(result.experienceIdsUsed)
+          ? result.experienceIdsUsed.filter((id) => typeof id === 'string' && id.trim())
+          : null;
         if (['C0', 'CAPABILITY_ONLY'].includes(arm)
-          && Array.isArray(result.experienceIdsUsed) && result.experienceIdsUsed.length) {
-          fail('ROUND12_CONTROL_CONTAMINATED', `${arm} must not use Experience guidance.`);
+          && (!experienceIdsUsed || experienceIdsUsed.length)) {
+          fail('ROUND12_CONTROL_CONTAMINATED', `${arm} must explicitly prove zero Experience usage.`);
+        }
+        if (['T1', 'T2', 'T3'].includes(arm)
+          && (!experienceIdsUsed || !experienceIdsUsed.length)) {
+          fail('ROUND12_TREATMENT_NOT_EXPOSED', `${arm} must report the Experience IDs it used.`);
         }
         const assessment = await item.verify({
           arm,
@@ -137,6 +144,12 @@ export async function runRound12Harness({
         if (!assessment || typeof assessment.passed !== 'boolean'
           || !Array.isArray(assessment.evidenceRefs) || !assessment.evidenceRefs.length) {
           fail('ROUND12_VERIFIER_INVALID', `Independent verifier for ${item.id}/${arm} must return passed and evidenceRefs.`);
+        }
+        if (arm === 'C1'
+          && (!assessment.matchMetrics
+            || !Number.isFinite(Number(assessment.matchMetrics.recallAtK))
+            || !Number.isFinite(Number(assessment.matchMetrics.precisionAtK)))) {
+          fail('ROUND12_MATCH_METRICS_MISSING', 'C1 requires independently computed Recall@K and Precision@K.');
         }
         records.push({
           caseId: item.id,
@@ -154,6 +167,7 @@ export async function runRound12Harness({
           totalTokens,
           servedModels,
           matchMetrics: assessment.matchMetrics ?? null,
+          experienceIdsUsed,
           terminationReason: result.terminationReason ?? null,
         });
       }
