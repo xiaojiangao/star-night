@@ -48,7 +48,7 @@ export class ModelRouter {
     this.defaultModel = defaultModel;
     this.anthropicModel = anthropicModel
       || ((anthropicBaseUrl || '').includes('deepseek')
-        ? 'deepseek-chat'
+        ? 'deepseek-flash'
         : process.env.STARTNIGHT_ANTHROPIC_MODEL || 'claude-opus-5-5');
     this.openaiModel = openaiModel;
     this.anthropicApiKey = anthropicApiKey;
