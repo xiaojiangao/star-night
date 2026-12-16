@@ -166,13 +166,26 @@ export class CapabilityRuntime {
         results.push(failed);
         return { status: 'failed', reason: 'argument_binding_invalid', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
       }
-      const toolResult = await this.toolRuntime.execute(capability.toolName, args, {
-        context: {
-          ...toolContext,
-          ...(stepAuthorization?.approvalGrant ? { approvalGrant: stepAuthorization.approvalGrant } : {}),
-          signal,
-        },
-      });
+      let toolResult;
+      try {
+        toolResult = await this.toolRuntime.execute(capability.toolName, args, {
+          context: {
+            ...toolContext,
+            ...(stepAuthorization?.approvalGrant ? { approvalGrant: stepAuthorization.approvalGrant } : {}),
+            signal,
+          },
+        });
+      } catch (error) {
+        const failed = {
+          stepId: step.id,
+          status: 'failed',
+          reason: 'tool_execution_exception',
+          error: error?.message ?? String(error),
+        };
+        completed.set(step.id, failed);
+        results.push(failed);
+        return { status: 'failed', reason: 'tool_execution_exception', steps: results, modelCalls, modelInputTokens, modelOutputTokens };
+      }
       if (!toolResult || !['succeeded', 'success'].includes(String(toolResult.status))) {
         const failed = {
           stepId: step.id,
