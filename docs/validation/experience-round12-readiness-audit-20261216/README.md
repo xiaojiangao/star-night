@@ -1,119 +1,76 @@
-# Round 12 Readiness Audit — 2026-12-16
+# Round 12 Readiness Audit — 2026-12-16 (implementation checkpoint)
 
-**Audited branch:** `feat/round12-experience-driven-execution`  
-**Audited head before this report:** `d6d6d8667702ea1fecec90d27ea0c5ced2f5d55b`  
-**Decision:** **NOT READY for the live Round 12 experiment.**  
-**Scope:** Static source inspection through GitHub; no local checkout, runtime execution, or test suite execution was performed for this audit.
+**Current implementation branch:** feat/round12-readiness-evidence  
+**Implementation stack:** PR #18 → PR #17 → PR #16 → PR #15 → PR #14 → PR #13  
+**Decision:** **NOT READY for live Round 12.**  
+**Validation boundary:** GitHub source inspection and GitHub Actions only. This environment cannot clone the repository (network DNS unavailable); no local test or live Runtime execution is claimed.
 
 ## Executive finding
 
-The current implementation is still an Experience-to-model-context pipeline, not an Experience-driven execution runtime.
+The implementation has moved beyond the Round 11 prose-context approach. The current stack now contains executable building blocks for:
 
-The existing code has meaningful groundwork:
-- Experience learning strips Capability-owned argument/schema fields from extracted strategy objects.
-- Actual redacted tool-call arguments remain in Episode evidence.
-- Mature Experience retrieval is project-scoped and uses FTS5 candidate search.
-- The Runtime has a real model/tool loop, approval checkpoints, execution audit, and post-run learning.
+- versioned, multi-facet Experience Fingerprints and deterministic local matching;
+- fingerprint persistence and deterministic derivation from structured Experience fields;
+- a project-scoped, provider-free shadow matcher exposed through ExperienceService and optional AgentRuntime metadata;
+- declarative EEP validation and compilation from evidence-grounded Experience Tool choices;
+- a Capability binding/execution bridge that delegates every operation to the existing ToolRuntime;
+- deterministic and bounded-hybrid execution accounting;
+- a six-arm Round 12 harness with independent verifier evidence and labelled synthetic D1-D5 fixtures.
 
-However, the critical Round 12 capabilities do not yet exist in the inspected production path:
-- no shared multi-dimensional Experience Fingerprint contract or local applicability engine;
-- production semantic matching calls a model provider;
-- no Runtime-owned Experience Execution Plan (EEP);
-- no first-class Capability execution/binding layer between Experience strategy and Tool schema;
-- no mode router that can execute a verified strategy without a model call;
-- no Round 12 fixture/harness for local-match shadow, zero-model deterministic execution, hybrid execution, and Capability-only controls.
-
-Therefore the live experiment would currently test a design that the Runtime cannot execute. Do not start it yet.
+These are implementation slices, not proof that the product can yet run a valid experiment end-to-end. The live experiment remains blocked.
 
 ## Gate-by-gate status
 
-| Gate | Status | Evidence / gap |
-|---|---|---|
-| A — Architecture and schema | **Partial / fail** | Experience/Capability parameter stripping exists in `src/core/experience-learning.js`; however, EEP and Fingerprint contracts are documentation-only and not represented in production code. |
-| B — Runtime safety and execution | **Fail** | `src/core/agent-tool-loop.js` still runs the normal provider tool-turn loop. No host-owned EEP runner or execution-mode router was found. |
-| C — Deterministic test suite | **Fail** | Existing tests cover Experience extraction, retrieval, tool loop, approval and workflow settlement; no tests for fingerprint matching, EEP validation/execution, mode routing, or zero-model task completion were found in the inspected PR change set. |
-| D — Experiment harness and fixtures | **Fail** | Round 11's harness compares no-context vs manually injected prose Experience. It does not exercise local matching, deterministic Experience execution, hybrid routing, or Capability-only controls. |
-| E — Credentials and live provider | **Partial / not revalidated** | Round 11 used the production DeepSeek path and recorded `deepseek-flash` for every response despite configuring `deepseek-chat`. Round 12 must assert actual served model identity per response and must not silently substitute models. No Round 12 credential preflight was run. |
+| Gate | Status | Current evidence | Remaining blocker |
+|---|---|---|---|
+| A — Architecture and schema | **Partial** | Fingerprint schema, immutable persistence, recursive Capability-field rejection, EEP contract, Experience Tool → Capability mapping, project isolation. | Need end-to-end production Experience→Fingerprint→EEP flow on real learned Episodes, including complete evidence/version provenance and schema migration/compatibility review. |
+| B — Runtime safety and execution | **Partial** | Local shadow matching has zero provider calls/usage writes. CapabilityRuntime requires host plan authorization, step approval, project match, Tool binding match, existing ToolRuntime execution, and independent Capability verification. Deterministic mode has zero model calls; hybrid mode has separate input/output token caps. | Mode router and CapabilityRuntime are not yet wired as the production AgentRuntime execution path with complete run/Episode/observation/settlement lifecycle. Real write/approval/recovery integration still needs proof. |
+| C — Deterministic tests and CI | **Partial / pending latest run** | New tests cover fingerprints, builder, EEP, CapabilityRuntime, mode routing, shadow no-side-effects, harness controls and D1-D5 gold fixtures. Earlier PR #16 CI passed architecture lint and the Experience Foundation suite. | The latest expanded stack has not yet produced a verified green CI result. No local test execution was possible. |
+| D — Experiment harness and fixtures | **Partial** | Six arms are defined: C0, C1, T1, T2, T3 and Capability-only. Harness enforces zero-model T1, local-only C1, bounded T2, served-model identity for T3, independent evidence, control contamination checks and token/time/tool-call metrics. Synthetic gold fixtures cover D1-D5 plus negative transfer, stale, contested and cross-project cases. | Synthetic fixtures are not representative real tasks. Need a reviewed, resettable real-task pack, gold Experience labels, independent file/state verifiers, matched repetitions and replay manifests. |
+| E — Provider credentials and model identity | **Fail / not run** | Round 11 evidence showed configured deepseek-chat but served responses were deepseek-flash. The harness now requires served-model identity whenever a model call occurs. | No Round 12 DeepSeek credential preflight has been run. Need exact endpoint/model confirmation, no silent fallback, token accounting and one bounded hybrid request test. |
 
-## Source observations
+## Implemented contracts and boundaries
 
-### 1. Current Experience retrieval is not local-only
+### 1. Experience Fingerprint
 
-In `src/core/experience-service.js`:
+The fingerprint facets are target, object, relations, mechanism, constraints, capabilities / grounded Tool choices, and outcomes.
 
-- `searchExperiences()` uses project-scoped FTS5 lexical retrieval.
-- `prepareForTask()` calls `createExperienceModelAdapter(...).matchExperiences()` when candidates exist.
-- If a provider is unavailable, it returns an empty context with `semantic_matcher_unavailable`.
-- The selected Experience records are assembled into a prose context block.
+Fingerprints are derived from explicit structured Experience fields; the builder does not recursively scrape free text. Experience-selected Tool IDs are retained as tags. Tool arguments, parameter schemas and argument mappings are rejected from Fingerprints.
 
-In `src/core/experience-model-adapter.js`, `matchExperiences()` constructs a model prompt and calls the provider's JSON generation path.
+The local matcher uses project-scoped FTS candidate recall followed by deterministic facet scoring, hard constraint checks, maturity/freshness checks and an explainable trace. Similarity is candidate evidence only; it is not a general proof of transferability.
 
-This is a direct blocker for Q1: current production applicability judgment is provider-backed, not local.
+### 2. Experience and Capability boundary
 
-### 2. Experience is still presented as model context
+Experience retains the decision of which Tool to use and why. Capability owns argument binding, validation and verification. EEP carries both the Experience-selected Tool name and the matching Capability ID, but no argument values or schemas. CapabilityRuntime rejects a Tool/Capability mapping mismatch and delegates the actual call to ToolRuntime.
 
-In `src/core/experience-context.js`, `assembleExperienceContext()` converts Experience rows into text fields such as background, guidance, warnings, verification and retrieval reason. It does not emit a validated EEP.
+### 3. EEP and execution modes
 
-This is the existing context-injection approach that Round 11 failed to show a product-level benefit for. Round 12 must not simply increase this prompt block.
+EEP steps include intent, Tool, Capability, dependencies, preconditions, expected outcome, verification, risk, approval, fallback and optional bounded model subtask policy.
 
-### 3. Capability parameter boundary has useful groundwork
+The plan is explicitly non-authorizing (executionAuthorized: false). A host authorization callback is required before execution; step-level approval is separately checked. CapabilityRuntime independently verifies each result and stops on failure.
 
-In `src/core/experience-learning.js`:
+The pure mode router selects:
+- deterministic execution for strong, in-scope plans with available Capabilities;
+- hybrid execution only for explicitly declared bounded model subtasks;
+- normal model exploration when Experience is missing, weak, out of scope or lacks a Capability.
 
-- `CAPABILITY_OWNED_FIELDS` includes tool arguments, args, params, parameter/input schemas, and argument/parameter mapping fields.
-- `stripCapabilityFields()` recursively removes those fields from candidate strategies.
-- `groundStrategyToolChoices()` retains a tool choice only when supported by a real Episode tool-call evidence reference.
+The remaining issue is lifecycle integration: this path must be connected to AgentRuntime without bypassing run state, tool observations, Episodes, acceptance, settlement or audit.
 
-This supports the accepted Experience/Capability boundary, but does not implement a Capability subsystem or parameter binder.
+### 4. Round 12 harness
 
-### 4. The execution path remains model-led
+The harness requires all six arms and repeated labelled D1-D5 cases. Arm runners do not receive gold Experience IDs or the independent verifier function. The verifier returns pass/fail plus evidence references. The harness records latency, input/output/total tokens, model calls, tool calls, served models and match metrics.
 
-In `src/core/agent-tool-loop.js`, `runToolLoop()` accepts an `experienceContext`, formats the context for the model conversation, and continues through the provider tool-turn adapter. It also contains usage-attribution/checkpoint handling. No EEP runner or zero-model execution mode was found in the inspected path.
+Synthetic fixtures currently prove the deterministic matcher and fail-closed negative cases. They are scaffolding, not the live evaluation dataset.
 
-A tool choice observed in a model-generated tool call is not equivalent to Runtime executing a strategy selected by Experience. Round 12 requires the latter.
+## Remaining work before calling the user
 
-## Required implementation sequence before live experiment
+1. Finish AgentRuntime integration for deterministic/hybrid EEP execution while preserving approval, observations, run settlement, Episode capture and learning attribution.
+2. Run the full expanded CI suite on the exact latest candidate commit and fix every failure.
+3. Add real, resettable D1-D5 task fixtures from representative StarNight workflows; label gold Experience applicability and negative-transfer cases before running arms.
+4. Connect each arm to real implementations: no-Experience baseline, local shadow, Capability-only, Experience deterministic, Experience hybrid and full-model reference.
+5. Run a DeepSeek preflight against the exact configured endpoint. Record requested model, served model per response, input/output tokens, latency and fallback behavior. Reject silent model substitution.
+6. Re-run readiness gates against the exact candidate commit. Only then ask the user to participate in the live experiment.
 
-1. **Implement deterministic local matching**
-   - define the versioned fingerprint schema and deterministic feature extraction;
-   - add local candidate recall and explicit hard-constraint/exclusion checks;
-   - expose match decisions and trace data without a hosted model call;
-   - test exact, similar, changed-condition, negative-transfer, stale and conflicting cases.
+## Decision rule
 
-2. **Implement Experience Execution Plan validation**
-   - define a strict EEP schema with no argument/schema/template fields;
-   - require versioned Experience and Claim/Evidence references;
-   - validate preconditions, dependencies, required Capability IDs, approval/risk policy, postconditions and fallback.
-
-3. **Implement Runtime-owned Capability binding and execution**
-   - map EEP steps to registered Capability/Tool definitions;
-   - resolve arguments from authorized task/project evidence;
-   - validate against the actual Tool schema;
-   - execute through the existing ToolRuntime and approval path;
-   - independently verify postconditions and persist trace evidence.
-
-4. **Implement execution-mode routing**
-   - deterministic Experience path with a hard zero-model-call invariant;
-   - hybrid path with explicit, bounded model subtask requests;
-   - normal exploration fallback when Experience is absent or not applicable.
-
-5. **Add deterministic and integration tests**
-   - prove that no model/provider call occurs in Mode A;
-   - prove that model calls in Mode B are bounded and measured;
-   - prove that stale, conflicting, rejected or out-of-scope Experience cannot trigger side effects;
-   - prove approval, idempotency, failure and verification behavior.
-
-6. **Build the Round 12 harness**
-   - matched resettable fixtures and pre-labelled gold Experience applicability;
-   - C0/C1/T1/T2/T3 arms plus Capability-only controls;
-   - independent file/state acceptance;
-   - actual provider model identity and input/output token accounting;
-   - raw evidence and replay manifest.
-
-7. **Run CI and a provider preflight on the exact candidate commit**, then rerun the gate checklist. Only then notify the user that Round 12 is ready.
-
-## Important interpretation
-
-Do not merge PR #11/#12/#13 to unblock this work. PR #14 is a Draft documentation baseline stacked on PR #13. The implementation should be developed as a separate, reviewable follow-up stacked on PR #14, and the existing failed experiment findings must remain visible.
-
-The next milestone is **implementation readiness**, not a new DeepSeek score. The user should only be asked to participate once all gates are green and the experiment can run without hidden fallbacks or missing evidence.
+**Do not start live Round 12 yet.** A green CI run alone is insufficient. The required threshold is: end-to-end Runtime lifecycle integration + green deterministic/integration tests + reviewed real-task gold fixtures + valid provider preflight.
