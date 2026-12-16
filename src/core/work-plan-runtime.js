@@ -55,7 +55,7 @@ export class WorkPlanRuntime {
           if (typeof onStep === 'function') {
             try { onStep(item, step); } catch { /* telemetry cannot change execution */ }
           }
-          if (!verified) return { status: 'failed', reason: 'step_verification_failed', ...controller.snapshot(), results };
+          if (!verified) return { ...controller.snapshot(), status: 'failed', reason: 'step_verification_failed', results };
         } catch (error) {
           const evidence = Array.isArray(error?.evidence) ? error.evidence : [];
           controller.complete(stepId, {
@@ -74,15 +74,15 @@ export class WorkPlanRuntime {
           if (typeof onStep === 'function') {
             try { onStep(item, step); } catch { /* telemetry cannot change execution */ }
           }
-          return { status: 'failed', reason: 'step_execution_failed', ...controller.snapshot(), results };
+          return { ...controller.snapshot(), status: 'failed', reason: 'step_execution_failed', results };
         }
       }
     }
     const snapshot = controller.snapshot();
     return {
+      ...snapshot,
       status: snapshot.status === 'verified' ? 'succeeded' : 'incomplete',
       reason: snapshot.status === 'verified' ? 'all_steps_verified' : 'no_runnable_steps',
-      ...snapshot,
       results,
     };
   }
