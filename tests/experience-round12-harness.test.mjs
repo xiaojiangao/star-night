@@ -41,8 +41,10 @@ test('runs all six arms repeatedly and produces auditable metrics', async () => 
     baselineCommit: 'abc123',
     fixtureVersion: 'fixture-v1',
     runId: 'round12-test-1',
+    expectedModel: 'deepseek-flash',
   });
   assert.equal(result.records.length, 12);
+  assert.equal(result.expectedModel, 'deepseek-flash');
   assert.deepEqual(result.arms, [...ROUND12_ARMS]);
   assert.equal(result.summary.T1.accuracy, 1);
   assert.equal(result.summary.T3.meanTokens, 120);
