@@ -487,7 +487,7 @@ export class AgentRuntime {
               experienceId: item.id,
               stage: event.stage,
               decision: event.decision ?? null,
-              detail: { ...(event.detail ?? {}) },
+              detail: { status: event.detail?.status ?? null },
             });
             const detail = { ...(event.detail ?? {}) };
             for (const key of ['strategy', 'rationale']) {
