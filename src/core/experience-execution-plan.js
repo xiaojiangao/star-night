@@ -103,6 +103,7 @@ export function compileExperienceExecutionPlan({
     }
     const id = text(step.id, `steps[${index}].id`);
     const capabilityId = text(step.capabilityId, `steps[${index}].capabilityId`);
+    const toolName = text(step.toolName, `steps[${index}].toolName`);
     if (!capabilities.has(capabilityId)) {
       const error = new Error(`EEP references unavailable Capability: ${capabilityId}`);
       error.code = 'EEP_CAPABILITY_UNAVAILABLE';
@@ -134,6 +135,7 @@ export function compileExperienceExecutionPlan({
       id,
       intent: text(step.intent, `steps[${index}].intent`),
       capabilityId,
+      toolName,
       dependsOn: stringList(step.dependsOn, `steps[${index}].dependsOn`, { optional: true }),
       preconditions: stringList(step.preconditions, `steps[${index}].preconditions`, { optional: true }),
       expectedOutcome: text(step.expectedOutcome, `steps[${index}].expectedOutcome`),
