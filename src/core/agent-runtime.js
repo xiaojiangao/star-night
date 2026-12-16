@@ -9,6 +9,7 @@ import { redactSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { combineOutcome, verifyWork } from './work-verification.js';
 import { routeExperienceExecution } from './experience-execution-router.js';
+import { classifyExperienceFingerprintMatch } from './experience-fingerprint.js';
 
 const STATUS_MAP = {
   verified: 'done',
@@ -202,9 +203,16 @@ export class AgentRuntime {
             (item) => item.experienceId === experienceExecutionPlan.experienceId
               && item.decision === 'shadow_candidate',
           );
+          const exactMatch = shadowDecision
+            ? classifyExperienceFingerprintMatch(experienceFingerprint, shadowDecision)
+            : null;
+          const effectiveMatchDecision = experienceMatchDecision ?? exactMatch?.decision ?? null;
+          const effectiveMatchScore = shadowDecision
+            ? Math.min(Number(experienceMatchScore) || shadowDecision.score, shadowDecision.score)
+            : 0;
           const route = routeExperienceExecution({
-            matchDecision: shadowDecision ? experienceMatchDecision : null,
-            matchScore: shadowDecision ? Math.min(Number(experienceMatchScore) || shadowDecision.score, shadowDecision.score) : 0,
+            matchDecision: shadowDecision ? effectiveMatchDecision : null,
+            matchScore: effectiveMatchScore,
             plan: experienceExecutionPlan,
             availableCapabilityIds: this.capabilityRuntime.listCapabilityIds(),
             taskProjectId: this.projectId,
