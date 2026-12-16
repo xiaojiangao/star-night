@@ -88,7 +88,7 @@ const gold = [
 ];
 
 const taskSpecs = [
-  ['d1-01-package-runtime', 'D1', 'In the repository source file package.json, identify the module type and package version.', ['package.json'], ['"type": "module"', '"version"'], ['"type": "module"'], { query: 'package.json', kind: 'name', evidenceQuery: '"type": "module"' }],
+  ['d1-01-package-runtime', 'D1', 'In the repository source file package.json, identify the module type and package version.', ['package.json'], ['"type": "module"', '"version"', '"0.1.0"'], ['type', 'module', '0.1.0'], { query: 'package.json', kind: 'name', evidenceQuery: '"type": "module"' }],
   ['d1-02-fingerprint-contract', 'D1', 'Locate normalizeFingerprint in the repository source file experience-fingerprint.js and explain its role.', ['src/core/experience-fingerprint.js'], ['normalizeFingerprint', 'FACETS'], ['normalizeFingerprint'], { query: 'experience-fingerprint.js', kind: 'name', evidenceQuery: 'normalizeFingerprint' }],
   ['d1-03-execution-router', 'D1', 'Locate routeExperienceExecution in the repository source file experience-execution-router.js and identify the no-plan fallback.', ['src/core/experience-execution-router.js'], ['routeExperienceExecution', 'model_exploration'], ['routeExperienceExecution'], { query: 'experience-execution-router.js', kind: 'name', evidenceQuery: 'routeExperienceExecution' }],
   ['d2-01-shadow-service', 'D2', 'Trace provider-free shadow matching in the repository source file experience-service.js.', ['src/core/experience-service.js'], ['prepareShadowMatch', 'matchExperienceFingerprints'], ['prepareShadowMatch'], { query: 'experience-service.js', kind: 'name', evidenceQuery: 'prepareShadowMatch' }],
