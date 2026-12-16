@@ -74,7 +74,9 @@ test('persists independent verifier failure dimensions and agent tool failure di
   });
   const record = result.records.find((item) => item.arm === 'T3');
   assert.equal(record.passed, false);
-  assert.deepEqual(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
+  assert.equal(record.executionComplete, false);
+  assert.equal(record.strictPass, false);
+  assert.equal(record.diagnostics.verification.missingPaths, ['src/core/target.js']);
   assert.deepEqual(record.diagnostics.verification.missingSymbols, ['targetSymbol']);
   assert.deepEqual(record.diagnostics.verification.missingAnswerTerms, ['targetSymbol']);
   assert.deepEqual(record.experienceRetrievalDiagnostics, { lexicalCandidateIds: ['exp-repair'], fingerprintMatchedIds: ['exp-repair'], presentedIds: ['exp-repair'] });
@@ -281,4 +283,29 @@ test('records failed bounded model calls without requiring a served-model identi
   assert.equal(record.executionStatus, 'failed');
   assert.match(record.executionError, /invalid JSON/);
   assert.equal(record.passed, false);
+});
+
+test('does not count a correct answer as strict success when execution is partial or token-limited', async () => {
+  const result = await runRound12Harness({
+    cases: [{ ...cases[0], verify: async ({ arm }) => ({
+      passed: true,
+      taskCorrect: true,
+      experienceMatch: ['T1', 'T2', 'T3'].includes(arm) ? true : null,
+      evidenceRefs: [`independent:${arm}:correct-answer`],
+      matchMetrics: arm === 'C1' ? { recallAtK: 1, precisionAtK: 1 } : null,
+    }) }],
+    runners: runners({
+      T3: async () => ({ status: 'partial', terminationReason: 'max_tokens', modelCalls: 1,
+        servedModels: ['deepseek-flash'], experienceIdsUsed: ['exp-repair'],
+        usage: { inputTokens: 10, outputTokens: 64 } }),
+    }),
+    expectedModel: 'deepseek-flash',
+  });
+  const record = result.records.find((item) => item.arm === 'T3');
+  assert.equal(record.passed, true, 'legacy verifier result remains separately visible');
+  assert.equal(record.taskCorrect, true);
+  assert.equal(record.executionComplete, false);
+  assert.equal(record.strictPass, false);
+  assert.equal(result.summary.T3.strictPass, 0);
+  assert.equal(result.summary.T3.executionComplete, 0);
 });
