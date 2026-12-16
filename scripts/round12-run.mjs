@@ -30,19 +30,58 @@ const baseUrl = String(
   process.env.STARTNIGHT_SERVER_URL || 'http://127.0.0.1:43117',
 ).replace(/\/+$/, '');
 const profileId = process.env.STARTNIGHT_DEEPSEEK_PROFILE_ID || undefined;
-const response = await fetch(`${baseUrl}/api/experience/round12/run`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    model: 'deepseek-flash',
-    ...(profileId ? { profileId } : {}),
-    repositoryRoot,
-    baselineCommit,
-    repeats,
-  }),
-  signal: AbortSignal.timeout(60 * 60 * 1000),
+const requestBody = JSON.stringify({
+  model: 'deepseek-flash',
+  ...(profileId ? { profileId } : {}),
+  repositoryRoot,
+  baselineCommit,
+  repeats,
 });
-const body = await response.json().catch(() => ({}));
+
+// The endpoint responds only after the complete evaluation. Node 22 fetch
+// inherits Undici's 300s headersTimeout, which cannot be extended by
+// AbortSignal.timeout. Use core HTTP and an explicit socket inactivity limit.
+function postJson(url, payload, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(new URL(url), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+      },
+    }, (incoming) => {
+      const chunks = [];
+      incoming.on('data', (chunk) => chunks.push(chunk));
+      incoming.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let parsed = {};
+        try {
+          parsed = raw ? JSON.parse(raw) : {};
+        } catch {
+          parsed = {};
+        }
+        resolve({
+          status: incoming.statusCode ?? 0,
+          ok: incoming.statusCode >= 200 && incoming.statusCode < 300,
+          body: parsed,
+        });
+      });
+      incoming.on('error', reject);
+    });
+    request.setTimeout(timeoutMs, () => {
+      request.destroy(new Error(`Round12 HTTP request exceeded ${timeoutMs}ms socket inactivity timeout.`));
+    });
+    request.on('error', reject);
+    request.end(payload);
+  });
+}
+
+const response = await postJson(
+  `${baseUrl}/api/experience/round12/run`,
+  requestBody,
+  60 * 60 * 1000,
+);
+const body = response.body;
 if (!response.ok || body.ok !== true || !body.run) {
   process.stderr.write(JSON.stringify({
     ok: false,
