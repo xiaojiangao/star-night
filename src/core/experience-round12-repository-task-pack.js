@@ -35,13 +35,13 @@ const fingerprints = {
     outcomes: ['tool and capability boundary verified'],
   },
   D4: {
-    target: ['trace approval and learning lifecycle'],
+    target: ['trace approval and learning lifecycle', 'trace Episode reconstruction and Experience learning scheduling'],
     object: ['agent run and episode state'],
-    relations: ['approval wait and episode records connect'],
-    mechanism: ['state transition and evidence audit'],
-    constraints: ['read only'],
+    relations: ['approval wait and episode records connect', 'settled run feeds Episode reconstruction and learning scheduling'],
+    mechanism: ['state transition and evidence audit', 'immutable Episode snapshot and asynchronous learning job'],
+    constraints: ['read only', 'learning uses settled evidence and preserves project scope'],
     capabilities: ['tool:file.search', 'tool:file.read'],
-    outcomes: ['approval and learning lifecycle cited'],
+    outcomes: ['approval and learning lifecycle cited', 'Episode attribution and learning scheduling boundary cited'],
   },
   D5: {
     target: ['evaluate round12 experiment readiness'],
