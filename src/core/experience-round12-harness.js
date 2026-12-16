@@ -77,10 +77,16 @@ function summarizeRecords(records) {
     const taskCorrectCount = taskAccuracyItems.filter((item) => item.taskCorrect).length;
     const experienceMatchItems = items.filter((item) => typeof item.experienceMatch === 'boolean');
     const experienceMatchCount = experienceMatchItems.filter((item) => item.experienceMatch).length;
+    const executionCompleteCount = items.filter((item) => item.executionComplete === true).length;
+    const strictPassCount = items.filter((item) => item.strictPass === true).length;
     arms[arm] = {
       trials: items.length,
       passed: items.filter((item) => item.passed).length,
       accuracy: items.length ? items.filter((item) => item.passed).length / items.length : null,
+      executionComplete: executionCompleteCount,
+      executionCompleteRate: items.length ? executionCompleteCount / items.length : null,
+      strictPass: strictPassCount,
+      strictPassRate: items.length ? strictPassCount / items.length : null,
       taskCorrect: taskCorrectCount,
       taskAccuracy: taskAccuracyItems.length ? taskCorrectCount / taskAccuracyItems.length : null,
       taskAccuracyTrials: taskAccuracyItems.length,
@@ -203,6 +209,12 @@ export async function runRound12Harness({
         if (['T1', 'T2', 'T3'].includes(arm) && !experienceIdsUsed) {
           fail('ROUND12_TREATMENT_ATTRIBUTION_MISSING', `${arm} must report an Experience ID array, including an empty array when none was used.`);
         }
+        const executionStatus = result.status ?? null;
+        const terminationReason = result.terminationReason ?? null;
+        // A correct answer is not a completed Agent workflow. Only an explicit
+        // succeeded status with no failure/partial termination counts complete.
+        const executionComplete = executionStatus === 'succeeded'
+          && !['max_tokens', 'tool_failure', 'bounded_model_failed', 'agent_runtime_failed'].includes(terminationReason);
         const assessment = await item.verify({
           arm,
           result,
@@ -219,6 +231,15 @@ export async function runRound12Harness({
             || !Number.isFinite(Number(assessment.matchMetrics.precisionAtK)))) {
           fail('ROUND12_MATCH_METRICS_MISSING', 'C1 requires independently computed Recall@K and Precision@K.');
         }
+        const taskCorrect = typeof assessment.taskCorrect === 'boolean'
+          ? assessment.taskCorrect
+          : (arm === 'C1' ? null : assessment.passed);
+        const experienceMatch = typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null;
+        const experienceMatchRequired = ['T1', 'T2', 'T3'].includes(arm);
+        const strictPass = assessment.passed === true
+          && executionComplete
+          && taskCorrect !== false
+          && (!experienceMatchRequired || experienceMatch === true);
         records.push({
           caseId: item.id,
           difficulty: item.difficulty,
@@ -226,8 +247,11 @@ export async function runRound12Harness({
           arm,
           repeat,
           passed: assessment.passed,
-          taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : (arm === 'C1' ? null : assessment.passed),
-          experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
+          verifierPassed: assessment.passed,
+          taskCorrect,
+          experienceMatch,
+          executionComplete,
+          strictPass,
           verificationEvidenceRefs: assessment.evidenceRefs,
           durationMs: Number(durationMs.toFixed(3)),
           modelCalls,
@@ -242,14 +266,19 @@ export async function runRound12Harness({
           experienceIdsUsed,
           experienceRetrievalDiagnostics: result.experienceRetrievalDiagnostics ?? null,
           treatmentApplied: ['T1', 'T2', 'T3'].includes(arm) ? experienceIdsUsed.length > 0 : false,
-          terminationReason: result.terminationReason ?? null,
-          executionStatus: result.status ?? null,
+          terminationReason,
+          executionStatus,
+          executionComplete,
+          strictPass,
           executionError: typeof result.text === 'string' && result.status === 'failed' ? result.text : null,
           diagnostics: {
             verification: {
               passed: assessment.passed,
-              taskCorrect: typeof assessment.taskCorrect === 'boolean' ? assessment.taskCorrect : (arm === 'C1' ? null : assessment.passed),
-              experienceMatch: typeof assessment.experienceMatch === 'boolean' ? assessment.experienceMatch : null,
+              verifierPassed: assessment.passed,
+              taskCorrect,
+              experienceMatch,
+              executionComplete,
+              strictPass,
               missingPaths: assessment.missingPaths ?? [],
               missingSymbols: assessment.missingSymbols ?? [],
               missingAnswerTerms: assessment.missingAnswerTerms ?? [],
