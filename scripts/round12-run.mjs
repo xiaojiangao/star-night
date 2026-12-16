@@ -51,7 +51,7 @@ if (!response.ok || body.ok !== true || !body.run) {
   }, null, 2) + '\n');
   process.exitCode = 1;
 } else {
-  const outputDir = path.join(repositoryRoot, 'docs', 'validation', 'experience-round12-results');
+  const outputDir = path.join(repositoryRoot, '.startnight', 'round12-results');
   mkdirSync(outputDir, { recursive: true });
   const runId = String(body.run.runId || `round12-${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
   const outputPath = path.join(outputDir, `${runId}.json`);
