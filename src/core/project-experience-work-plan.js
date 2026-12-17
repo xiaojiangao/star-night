@@ -209,7 +209,7 @@ function createReadCapabilities() {
     {
       id: 'tool:project.status',
       toolName: 'project.status',
-      bindArguments: ({ taskContext }) => ({
+      bindArguments: ({ taskContext, step }) => ({
         include: inputFor(taskContext, 'tool:project.status', step).include ?? ['index', 'jobs', 'documents'],
       }),
       verify: async ({ toolResult, taskContext }) => ({
