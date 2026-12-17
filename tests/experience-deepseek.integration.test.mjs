@@ -292,7 +292,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           filePath: 'docs/weekly-report.md',
           capabilityInputs: {
             'tool:file.read': { path: 'docs/weekly-report.md' },
-            'tool:file.search': { query: '周报 汇总 明细 来源 统计窗口', kind: 'content', maxResults: 10 },
+            'tool:file.search': { query: '统计窗口', kind: 'content', maxResults: 10 },
           },
         },
       });
