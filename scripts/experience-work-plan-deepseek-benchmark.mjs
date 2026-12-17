@@ -32,7 +32,7 @@ function makeCases() {
     const task = [
       'Please ' + phrase + ' ' + difficulty + '.',
       'Read every listed source file and return the exact verification marker from each file.',
-      'Do not modify files. Cite each marker with its source path.',
+      'This is a read-only inspection. Cite each marker with its source path.',
       ...paths.map((file) => '- ' + file),
     ].join('\n');
     const steps = expected.map((item, index) => ({
