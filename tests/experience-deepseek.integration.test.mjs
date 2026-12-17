@@ -10,6 +10,7 @@ import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createObservationRecorder } from '../src/core/agent-tool-observation.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 import { createJobService } from '../src/core/job-service.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
@@ -126,6 +127,11 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     db: project.db,
     projectId: project.projectId,
   });
+  const observationRecorder = createObservationRecorder({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
   const store = createExperienceStore({
     db: project.db,
     projectId: project.projectId,
@@ -136,7 +142,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
     timeoutMs: 120_000,
   });
-  const task = '核查项目周报：搜索数据来源，读取相关记录，统一统计口径，交叉核对摘要与合计，输出核查结论，不修改文件。';
+  const task = '排查周报汇总数与明细不一致：先定位汇总和原始来源，再对照每项明细及统计窗口，判断差异是否来自重复计数或口径偏移，形成可复核的诊断结论，不修改文件。';
 
   async function createSuccessfulWorkflowRun() {
     const workflowId = randomUUID();
@@ -147,16 +153,34 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, workflow_id, outcome, question, answer, created_at, finished_at)
       VALUES (?, ?, 'query', 'done', ?, 'success', ?, ?, ?, ?)
-    `).run(runId, project.projectId, workflowId, task, '周报已整理、验证并保存。', now, now + 10);
+    `).run(runId, project.projectId, workflowId, task, '已定位周报与原始明细，逐项核对汇总和统计窗口，确认本次差异排查应先比对来源、再核对明细、最后复核口径；本例合计一致。', now, now + 10);
 
-    for (const [index, tool] of [
-      'file.search', 'file.read',
-    ].entries()) {
+    const calls = [
+      {
+        tool: 'file.search',
+        summary: '在周报和原始来源中定位汇总字段、明细记录及统计窗口。',
+        data: { hits: ['docs/weekly-report.md', 'docs/source-ledger.md'] },
+      },
+      {
+        tool: 'file.read',
+        summary: '读取周报与原始明细，逐项核对 A/B/C 合计及同一统计窗口。',
+        data: { paths: ['docs/weekly-report.md', 'docs/source-ledger.md'], comparison: '汇总与明细均为 120，窗口一致。' },
+      },
+    ];
+    for (const [index, item] of calls.entries()) {
+      const callId = randomUUID();
       project.db.prepare(`
         INSERT INTO tool_calls
           (id, project_id, run_id, tool, status, policy, created_at, finished_at)
         VALUES (?, ?, ?, ?, 'succeeded', 'allow', ?, ?)
-      `).run(randomUUID(), project.projectId, runId, tool, now + index + 1, now + index + 2);
+      `).run(callId, project.projectId, runId, item.tool, now + index + 1, now + index + 2);
+      observationRecorder.record({
+        agentRunId: runId,
+        toolCallId: callId,
+        tool: item.tool,
+        status: 'succeeded',
+        result: { tool: item.tool, status: 'succeeded', summary: item.summary, data: item.data },
+      });
     }
 
     const episode = recorder.recordFromRun({ agentRunId: runId });
@@ -179,7 +203,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       timeoutMs: 240_000,
     });
     const firstResult = await firstJob.completion;
-    assert.equal(firstResult.operation, 'candidate_created');
+    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify(firstResult.qualityAssessment ?? firstResult));
+    assert.equal(firstResult.qualityAssessment?.reusableSignal, true, JSON.stringify(firstResult.qualityAssessment));
     assert.equal(firstResult.learned.status, 'candidate');
     assert.equal(store.get(firstResult.learned.experienceId).status, 'candidate');
     assert.ok(firstResult.validations.some((item) => (
@@ -242,7 +267,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
       assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
-      const thirdTask = `请复核项目周报 docs/weekly-report.md 的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
+      const thirdTask = '请诊断 docs/weekly-report.md 中汇总数与明细不一致的原因，核对原始来源、各项明细和统计窗口，并给出可复核的结论。';
       const runtime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
