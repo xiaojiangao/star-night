@@ -10,6 +10,7 @@ const cases = [{
   verify: async ({ result }) => ({
     passed: result.answer === 'verified answer',
     evidenceRefs: ['fixture:d1-search:verification'],
+    evidence: [{ path: 'docs/a.md', contentHash: 'sha256:test' }],
   }),
 }];
 
@@ -42,6 +43,7 @@ test('benchmark compares matched baseline and Experience Runtime with independen
   assert.equal(result.acceptance.qualityGatePassed, true);
   assert.equal(result.acceptance.efficiencyImproved, true);
   assert.equal(result.byDifficulty.D1.E1_EXPERIENCE_RUNTIME.trials, 2);
+  assert.deepEqual(result.records[0].evidence, [{ path: 'docs/a.md', contentHash: 'sha256:test' }]);
 });
 
 test('benchmark rejects control contamination, ungrounded verification and missing model identity', async () => {
