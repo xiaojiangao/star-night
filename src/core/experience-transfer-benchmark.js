@@ -1,7 +1,9 @@
 import { performance } from 'node:perf_hooks';
 
-export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
+export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3']);
+const DEFAULT_TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
 export const TRANSFER_CATEGORIES = Object.freeze([
+  'direct_reuse',
   'same_kind_variant',
   'cross_scenario_transfer',
   'negative_transfer_trap',
@@ -23,12 +25,13 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-function summarizeRows(rows) {
+function summarizeRows(rows, arms) {
   const summaries = {};
-  for (const arm of TRANSFER_ARMS) {
+  for (const arm of arms) {
     const armRows = rows.filter((item) => item.arm === arm);
     const failureTypes = {};
     const experienceDecisions = {};
+    const decisions = {};
     for (const item of armRows) {
       if (!item.passed) {
         const key = item.failureType || 'unclassified';
@@ -36,7 +39,14 @@ function summarizeRows(rows) {
       }
       const decision = item.experienceDecision || 'none';
       experienceDecisions[decision] = (experienceDecisions[decision] || 0) + 1;
+      if (typeof item.decision === 'string' && item.decision) {
+        decisions[item.decision] = (decisions[item.decision] || 0) + 1;
+      }
     }
+    const judgedRows = armRows.filter((item) => item.decisionCorrect != null);
+    const decisionAccuracy = judgedRows.length
+      ? judgedRows.filter((item) => item.decisionCorrect === true).length / judgedRows.length
+      : null;
     summaries[arm] = {
       trials: armRows.length,
       passed: armRows.filter((item) => item.passed).length,
@@ -45,6 +55,8 @@ function summarizeRows(rows) {
         : 0,
       failureTypes,
       experienceDecisions,
+      decisions,
+      decisionAccuracy,
       medianDurationMs: median(armRows.map((item) => item.durationMs)),
       meanTokens: mean(armRows.map((item) => item.totalTokens)),
       meanInputTokens: mean(armRows.map((item) => item.inputTokens)),
@@ -63,6 +75,7 @@ function summarizeRows(rows) {
 export async function runExperienceTransferBenchmark({
   cases,
   runners,
+  arms = DEFAULT_TRANSFER_ARMS,
   repeats = 3,
   baselineCommit,
   fixtureVersion,
@@ -70,7 +83,9 @@ export async function runExperienceTransferBenchmark({
   now = () => new Date().toISOString(),
 } = {}) {
   if (!Array.isArray(cases) || !cases.length) throw new Error('TRANSFER_CASES_REQUIRED');
-  if (!runners || TRANSFER_ARMS.some((arm) => typeof runners[arm] !== 'function')) {
+  const selectedArms = Array.isArray(arms) ? [...new Set(arms)] : [];
+  if (!selectedArms.length || selectedArms.some((arm) => !TRANSFER_ARMS.includes(arm))
+    || !runners || selectedArms.some((arm) => typeof runners[arm] !== 'function')) {
     throw new Error('TRANSFER_RUNNERS_REQUIRED');
   }
   if (!Number.isInteger(repeats) || repeats < 1 || repeats > 20) {
@@ -89,10 +104,10 @@ export async function runExperienceTransferBenchmark({
   const records = [];
   for (const [caseIndex, item] of cases.entries()) {
     for (let repeat = 1; repeat <= repeats; repeat += 1) {
-      const offset = (caseIndex * repeats + (repeat - 1)) % TRANSFER_ARMS.length;
+      const offset = (caseIndex * repeats + (repeat - 1)) % selectedArms.length;
       const orderedArms = [
-        ...TRANSFER_ARMS.slice(offset),
-        ...TRANSFER_ARMS.slice(0, offset),
+        ...selectedArms.slice(offset),
+        ...selectedArms.slice(0, offset),
       ];
       for (const [armPositionIndex, arm] of orderedArms.entries()) {
         const started = performance.now();
@@ -158,6 +173,11 @@ export async function runExperienceTransferBenchmark({
           outputTokens,
           totalTokens: integer(result.usage?.totalTokens) || inputTokens + outputTokens,
           servedModels,
+          expectedDecision: item.expectedDecision ?? null,
+          decision: result.decision ?? null,
+          decisionCorrect: item.expectedDecision && result.decision
+            ? String(result.decision).toLowerCase() === String(item.expectedDecision).toLowerCase()
+            : null,
           planUsed: result.planUsed === true,
           planSteps: integer(result.planSteps),
           plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
@@ -169,16 +189,17 @@ export async function runExperienceTransferBenchmark({
             : [],
           executionStatus: result.executionStatus ?? null,
           executionError: result.executionError ?? null,
+          planExecution: result.planExecution ?? null,
           phaseMetrics,
         });
       }
     }
   }
-  const summaries = summarizeRows(records);
+  const summaries = summarizeRows(records, selectedArms);
   const byCategory = {};
   for (const category of TRANSFER_CATEGORIES) {
     const rows = records.filter((item) => item.category === category);
-    if (rows.length) byCategory[category] = summarizeRows(rows);
+    if (rows.length) byCategory[category] = summarizeRows(rows, selectedArms);
   }
   return {
     schemaVersion: 1,
@@ -187,7 +208,7 @@ export async function runExperienceTransferBenchmark({
     baselineCommit: baselineCommit ?? null,
     fixtureVersion: fixtureVersion ?? null,
     repeats,
-    arms: [...TRANSFER_ARMS],
+    arms: [...selectedArms],
     executionOrderStrategy: 'rotating_per_case_repeat',
     summaries,
     byCategory,

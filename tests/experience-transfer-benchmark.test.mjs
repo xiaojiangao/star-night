@@ -82,3 +82,53 @@ test('transfer benchmark records failure attribution and rejects invalid cases',
     },
   }), /TRANSFER_CASE_INVALID/);
 });
+
+test('transfer benchmark supports explicit E3 arm set and records decision accuracy', async () => {
+  const result = await runExperienceTransferBenchmark({
+    cases: [{
+      id: 'trap-1',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      verify: async () => ({ passed: true, evidenceRefs: ['e:1'] }),
+    }],
+    arms: ['C0', 'E2', 'E3'],
+    repeats: 1,
+    runners: {
+      C0: async () => ({
+        answer: 'ok', modelCalls: 1, toolCalls: 1,
+        usage: { inputTokens: 10, outputTokens: 5 }, servedModels: ['deepseek-flash'],
+        experienceDecision: 'none',
+      }),
+      E2: async () => ({
+        answer: 'ok', modelCalls: 1, toolCalls: 1,
+        usage: { inputTokens: 10, outputTokens: 5 }, servedModels: ['deepseek-flash'],
+        decision: 'adapt', experienceDecision: 'adapt', planUsed: true,
+        phaseMetrics: {
+          decision: { durationMs: 1, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+          planning: { durationMs: 2, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 3, totalTokens: 8 },
+          execution: { durationMs: 3, modelCalls: 2, toolCalls: 1, inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+        },
+        plannedSteps: [{ id: 's1', tool: 'file.read' }],
+      }),
+      E3: async () => ({
+        answer: 'ok', modelCalls: 0, toolCalls: 1,
+        usage: { inputTokens: 0, outputTokens: 0 }, servedModels: [],
+        decision: 'reject', experienceDecision: 'rejected_fallback', planUsed: false,
+        phaseMetrics: {
+          decision: { durationMs: 1, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+          planning: { durationMs: 0, modelCalls: 0, toolCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          execution: { durationMs: 3, modelCalls: 0, toolCalls: 1, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+        },
+      }),
+    },
+  });
+  assert.deepEqual(result.arms, ['C0', 'E2', 'E3']);
+  assert.equal(result.records.length, 3);
+  assert.equal(result.records.find((item) => item.arm === 'E2').decisionCorrect, false);
+  assert.equal(result.records.find((item) => item.arm === 'E3').decisionCorrect, true);
+  assert.equal(result.summaries.E2.decisionAccuracy, 0);
+  assert.equal(result.summaries.E3.decisionAccuracy, 1);
+  const e3 = result.records.find((item) => item.arm === 'E3');
+  assert.ok(e3.phaseMetrics.verification.durationMs >= 0);
+  assert.equal(e3.phaseMetrics.execution.modelCalls, 0);
+});
