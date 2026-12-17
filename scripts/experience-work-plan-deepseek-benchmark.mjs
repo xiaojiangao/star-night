@@ -266,7 +266,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
     evidenceRefs: ['agent_run:' + result.agentRunId, ...assessment.evidenceRefs],
     actor: 'benchmark-fixture-review',
   });
-  assert.equal(verified.status, 'verified');
+  assert(verified.status === 'verified', 'Curated benchmark Experience was not verified.');
   return {
     experienceId: verified.id,
     sourceEpisodeId: result.episodeId,
