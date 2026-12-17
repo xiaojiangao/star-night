@@ -100,6 +100,8 @@ test('difficulty benefit reports whether token and time savings grow with task d
       C0_FULL_AGENT: {
         strictPassRate: 1,
         meanTokens: level * 100,
+        meanInputTokens: level * 60,
+        meanOutputTokens: level * 40,
         medianDurationMs: level * 1000,
         meanModelCalls: level,
         meanToolCalls: level,
@@ -107,6 +109,8 @@ test('difficulty benefit reports whether token and time savings grow with task d
       E1_EXPERIENCE_RUNTIME: {
         strictPassRate: 1,
         meanTokens: level * 20,
+        meanInputTokens: level * 10,
+        meanOutputTokens: level * 10,
         medianDurationMs: level * 100,
         meanModelCalls: 0,
         meanToolCalls: level,
@@ -117,6 +121,8 @@ test('difficulty benefit reports whether token and time savings grow with task d
   assert.equal(result.byDifficulty.length, 5);
   assert.equal(result.savingsGrowWithDifficulty, true);
   assert.ok(result.trend.tokenSavingsSlope > 0);
+  assert.ok(result.trend.inputTokenSavingsSlope > 0);
+  assert.ok(result.trend.outputTokenSavingsSlope > 0);
   assert.ok(result.trend.timeSavingsSlopeMs > 0);
   assert.equal(result.byDifficulty[0].difficulty, 'D1');
   assert.equal(result.byDifficulty[4].difficulty, 'D5');
