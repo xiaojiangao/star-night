@@ -118,7 +118,7 @@ function createTrackedProvider(router, route) {
     stats.outputTokens += Number.isFinite(Number(usage.outputTokens)) ? Number(usage.outputTokens) : 0;
     return turn;
   };
-  return { provider, stats };
+  return { provider, stats, getRetries: () => Number(client.stats?.retries ?? 0) };
 }
 
 function createAgent(services, treatment) {
@@ -168,6 +168,7 @@ async function runAgent(services, { treatment, router, route, testCase }) {
     outputTokens: tracked.stats.outputTokens,
     servedModels: [...tracked.stats.servedModels],
     toolCalls: Number(result.used?.toolCalls ?? 0),
+    retries: tracked.getRetries(),
     toolResults,
   };
 }
@@ -243,6 +244,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
     seedEvidenceRefs: assessment.evidenceRefs,
     seedModelCalls: seedResult.modelCalls,
     seedTokens: seedResult.inputTokens + seedResult.outputTokens,
+    seedRetries: seedResult.retries,
   };
 }
 
@@ -334,7 +336,7 @@ async function main() {
           experienceIdsUsed: [],
           planUsed: false,
           planSteps: 0,
-          retries: 0,
+          retries: run.retries,
         };
       },
       E1_EXPERIENCE_RUNTIME: async ({ testCase }) => {
