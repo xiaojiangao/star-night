@@ -20,10 +20,10 @@ const experience = {
   strategy: {
     steps: [{
       id: 'read-readme',
-      objective: 'Read README.md',
-      action: 'Read README.md and capture its content hash',
+      objective: 'Read the source file assigned to this step',
+      action: 'Read the assigned source file and capture its content hash',
       tool: 'file.read',
-      expectedOutputs: ['README content and content hash'],
+      expectedOutputs: ['Source content and content hash'],
       verification: ['The returned content has a content hash'],
       risk: 'Read-only operation within the current project',
       failureHandling: 'Stop and report the read failure',
