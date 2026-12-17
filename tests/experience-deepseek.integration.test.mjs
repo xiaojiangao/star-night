@@ -142,7 +142,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
     timeoutMs: 120_000,
   });
-  const task = '排查周报汇总数与明细不一致：先定位汇总和原始来源，再对照每项明细及统计窗口，判断差异是否来自重复计数或口径偏移，形成可复核的诊断结论，不修改文件。';
+  const task = '排查周报汇总数与明细不一致：先定位汇总和原始来源，再对照每项明细及统计窗口，定位差额 5 的来源并判断是否为重复计数或口径偏移，形成可复核的诊断结论，不修改文件。';
 
   async function createSuccessfulWorkflowRun() {
     const workflowId = randomUUID();
@@ -153,7 +153,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, workflow_id, outcome, question, answer, created_at, finished_at)
       VALUES (?, ?, 'query', 'done', ?, 'success', ?, ?, ?, ?)
-    `).run(runId, project.projectId, workflowId, task, '已定位周报与原始明细，逐项核对汇总和统计窗口，确认本次差异排查应先比对来源、再核对明细、最后复核口径；本例合计一致。', now, now + 10);
+    `).run(runId, project.projectId, workflowId, task, '已定位周报与原始明细，逐项核对汇总和统计窗口，确认本次差异排查应先比对来源、再核对明细、最后复核口径；本例存在 5 的汇总差额。', now, now + 10);
 
     const calls = [
       {
@@ -163,8 +163,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       },
       {
         tool: 'file.read',
-        summary: '读取周报与原始明细，逐项核对 A/B/C 合计及同一统计窗口。',
-        data: { paths: ['docs/weekly-report.md', 'docs/source-ledger.md'], comparison: '汇总与明细均为 120，窗口一致。' },
+        summary: '读取周报与原始明细，逐项核对 A/B/C 合计及同一统计窗口，发现周报汇总 125、明细合计 120、差额 5。',
+        data: { paths: ['docs/weekly-report.md', 'docs/source-ledger.md'], comparison: '周报汇总 125，A/B/C 明细合计 120，差额 5；时间窗口一致。' },
       },
     ];
     for (const [index, item] of calls.entries()) {
