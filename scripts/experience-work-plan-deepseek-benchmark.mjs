@@ -255,6 +255,9 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
     seedAgentRunId: result.agentRunId,
     seedEvidenceRefs: assessment.evidenceRefs,
     seedModelCalls: seedResult.modelCalls,
+    seedToolCalls: seedResult.toolCalls,
+    seedInputTokens: seedResult.inputTokens,
+    seedOutputTokens: seedResult.outputTokens,
     seedTokens: seedResult.inputTokens + seedResult.outputTokens,
     seedRetries: seedResult.retries,
   };
