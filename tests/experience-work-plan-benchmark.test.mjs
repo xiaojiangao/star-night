@@ -65,3 +65,28 @@ test('benchmark rejects control contamination, ungrounded verification and missi
     },
   }), /WORK_PLAN_INDEPENDENT_VERIFIER_INVALID/);
 });
+
+
+test('benchmark records a failed trial even when no tool evidence was produced', async () => {
+  const result = await runWorkPlanBenchmark({
+    cases: [{
+      ...cases[0],
+      verify: async () => ({ passed: false, evidenceRefs: [] }),
+    }],
+    runners: {
+      C0_FULL_AGENT: async () => ({
+        answer: 'no result', modelCalls: 1, toolCalls: 0,
+        usage: { inputTokens: 10, outputTokens: 2 },
+        servedModels: ['deepseek-flash'], experienceIdsUsed: [],
+      }),
+      E1_EXPERIENCE_RUNTIME: async () => ({
+        answer: 'no result', modelCalls: 0, toolCalls: 0,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        planUsed: false, experienceIdsUsed: [],
+      }),
+    },
+  });
+  assert.equal(result.records.length, 2);
+  assert.equal(result.records.every((item) => item.passed === false), true);
+  assert.deepEqual(result.records[0].evidenceRefs, []);
+});
