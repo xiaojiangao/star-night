@@ -242,7 +242,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
       assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
-      const thirdTask = `请复核 docs/weekly-report.md 中的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
+      const thirdTask = `请复核项目周报 docs/weekly-report.md 的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
       const runtime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
