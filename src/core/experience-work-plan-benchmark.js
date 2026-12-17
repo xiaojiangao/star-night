@@ -40,6 +40,8 @@ export function calculateDifficultyBenefit(byDifficulty = {}) {
         ? null
         : Number(e1.strictPassRate) - Number(c0.strictPassRate),
       tokenSavings: delta(c0.meanTokens, e1.meanTokens),
+      inputTokenSavings: delta(c0.meanInputTokens, e1.meanInputTokens),
+      outputTokenSavings: delta(c0.meanOutputTokens, e1.meanOutputTokens),
       timeSavingsMs: delta(c0.medianDurationMs, e1.medianDurationMs),
       modelCallSavings: delta(c0.meanModelCalls, e1.meanModelCalls),
       toolCallSavings: delta(c0.meanToolCalls, e1.meanToolCalls),
@@ -58,6 +60,8 @@ export function calculateDifficultyBenefit(byDifficulty = {}) {
   };
   const trend = {
     tokenSavingsSlope: slope('tokenSavings'),
+    inputTokenSavingsSlope: slope('inputTokenSavings'),
+    outputTokenSavingsSlope: slope('outputTokenSavings'),
     timeSavingsSlopeMs: slope('timeSavingsMs'),
     modelCallSavingsSlope: slope('modelCallSavings'),
     toolCallSavingsSlope: slope('toolCallSavings'),
@@ -159,6 +163,8 @@ export async function runWorkPlanBenchmark({
       strictPassRate: rows.length ? rows.filter((item) => item.passed).length / rows.length : 0,
       medianDurationMs: median(rows.map((item) => item.durationMs)),
       meanTokens: mean(rows.map((item) => item.totalTokens)),
+      meanInputTokens: mean(rows.map((item) => item.inputTokens)),
+      meanOutputTokens: mean(rows.map((item) => item.outputTokens)),
       meanModelCalls: mean(rows.map((item) => item.modelCalls)),
       meanToolCalls: mean(rows.map((item) => item.toolCalls)),
       meanRetries: mean(rows.map((item) => item.retries)),
@@ -175,6 +181,8 @@ export async function runWorkPlanBenchmark({
         strictPassRate: rows.length ? rows.filter((item) => item.passed).length / rows.length : null,
         medianDurationMs: median(rows.map((item) => item.durationMs)),
         meanTokens: mean(rows.map((item) => item.totalTokens)),
+        meanInputTokens: mean(rows.map((item) => item.inputTokens)),
+        meanOutputTokens: mean(rows.map((item) => item.outputTokens)),
         meanModelCalls: mean(rows.map((item) => item.modelCalls)),
         meanToolCalls: mean(rows.map((item) => item.toolCalls)),
         meanRetries: mean(rows.map((item) => item.retries)),
