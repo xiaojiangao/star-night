@@ -19,7 +19,8 @@ export class ExperienceWorkPlanEngine {
       throw new TypeError('ExperienceWorkPlanEngine requires a deterministic applicability evaluator.');
     }
     if (requireCapabilities && (!capabilityRuntime
-      || typeof capabilityRuntime.resolveCapabilityForTool !== 'function')) {
+      || typeof capabilityRuntime.resolveCapabilityForTool !== 'function'
+      || typeof capabilityRuntime.listCapabilityIds !== 'function')) {
       throw new TypeError('Capability-backed planning requires a CapabilityRuntime resolver.');
     }
     this.experienceService = experienceService;
@@ -81,10 +82,13 @@ export class ExperienceWorkPlanEngine {
             ? { ...source, capabilityId: capability.id, toolName: capability.toolName }
             : source;
         });
-        if (this.requireCapabilities && normalizedSteps.some((step) => (
-          !step?.operationRef
-          && !(typeof step?.capabilityId === 'string' && step.capabilityId.trim())
-        ))) {
+        const availableCapabilityIds = new Set(
+          this.capabilityRuntime?.listCapabilityIds?.() ?? [],
+        );
+        if (this.requireCapabilities && normalizedSteps.some((step) => {
+          const capabilityId = step?.operationRef?.id ?? step?.capabilityId;
+          return typeof capabilityId !== 'string' || !availableCapabilityIds.has(capabilityId);
+        })) {
           throw Object.assign(new Error('Every step in this production slice must bind to an available Capability.'), {
             code: 'WORK_PLAN_CAPABILITY_UNAVAILABLE',
           });
