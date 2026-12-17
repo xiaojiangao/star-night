@@ -52,6 +52,8 @@ export class AgentRuntime {
     observationRecorder = null,
     episodeRecorder = null,
     experienceService = null,
+    experienceWorkPlanEngine = null,
+    workPlanRuntime = null,
     experienceLearningScheduler = null,
     agentToolRunId = null,
     workflowParentRunId = null,
@@ -79,6 +81,8 @@ export class AgentRuntime {
     this.observationRecorder = observationRecorder;
     this.episodeRecorder = episodeRecorder;
     this.experienceService = experienceService;
+    this.experienceWorkPlanEngine = experienceWorkPlanEngine;
+    this.workPlanRuntime = workPlanRuntime;
     this.experienceLearningScheduler = experienceLearningScheduler;
     // Capture enclosing workflow context before the AgentToolRun projection is settled.
     this.agentToolRunId = agentToolRunId;
@@ -106,6 +110,7 @@ export class AgentRuntime {
     signal = null,
     useTools = false,
     toolBudget = null,
+    workPlanTaskContext = {},
   }) {
     const roleSpec = this.roles.get(role);
     if (this.executionControl) {
@@ -175,8 +180,136 @@ export class AgentRuntime {
           role: roleSpec.name,
           toolBudget: toolBudgetValue,
         });
+        // Runtime-owned Experience planning runs before the ordinary model tool loop.
+        // A missing/unsafe plan falls back to full-agent; a failed execution does not
+        // replay side effects through the model loop.
+        if (this.experienceWorkPlanEngine && this.workPlanRuntime) {
+          let planning = null;
+          try {
+            planning = this.experienceWorkPlanEngine.prepare({
+              task: question,
+              taskProjectId: this.projectId,
+              taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
+            });
+          } catch {
+            planning = null;
+          }
+          if (planning?.plan) {
+            const experienceId = planning.plan.source.experienceId;
+            const experience = this.experienceService?.store?.get?.(experienceId) ?? {
+              id: experienceId,
+              version: planning.plan.source.experienceVersion,
+            };
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'retrieved',
+              decision: 'runtime_work_plan_selected',
+              detail: {
+                planId: planning.plan.planId,
+                applicability: planning.plan.source.applicability,
+              },
+            });
+            const execution = await this.workPlanRuntime.execute({
+              plan: planning.plan,
+              taskContext: { ...workPlanTaskContext, projectId: this.projectId, question, agentRunId },
+              signal,
+              onStep: (stepResult, step) => {
+                this._recordExperienceStage(experience, agentRunId, {
+                  stage: 'executed',
+                  decision: stepResult.status,
+                  outcome: stepResult.status,
+                  detail: {
+                    planId: planning.plan.planId,
+                    stepId: step.id,
+                    evidence: stepResult.evidence ?? [],
+                    reason: stepResult.reason ?? null,
+                  },
+                  idempotencySuffix: step.id,
+                });
+              },
+            });
+            const successful = execution.status === 'succeeded';
+            const canceled = execution.status === 'cancelled';
+            const blocked = execution.status === 'blocked';
+            const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
+            const outcome = successful ? 'success' : (canceled || blocked) ? 'blocked' : 'failed';
+            const evidenceRefs = (execution.results ?? [])
+              .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : [])
+              .filter((item) => typeof item === 'string' && item.trim());
+            const verification = {
+              status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
+              outcome,
+              technical: {
+                status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
+                checks: (execution.results ?? []).map((item) => ({
+                  name: `work_plan_step:${item.stepId}`,
+                  ok: item.status === 'verified',
+                  reason: item.reason ?? null,
+                })),
+                evidenceRefs,
+                verifiedAt: Date.now(),
+              },
+              evidenceRefs,
+              planId: planning.plan.planId,
+            };
+            assertTransition('agent_run', 'running', finalStatus);
+            this.db.prepare(`
+              UPDATE agent_runs
+              SET status = ?, used = ?, outcome = ?, technical_verification = ?,
+                  verification = ?, answer = ?, finished_at = ?
+              WHERE id = ? AND status = 'running'
+            `).run(
+              finalStatus,
+              JSON.stringify({ steps: execution.steps.length, memories: 0, toolCalls: 0, modelCalls: 0 }),
+              outcome,
+              JSON.stringify(verification.technical),
+              JSON.stringify(verification),
+              successful ? '经验驱动执行计划已完成并通过逐步验证。' : '经验驱动执行计划未能完成，已停止自动推进。',
+              Date.now(),
+              agentRunId,
+            );
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'outcome',
+              outcome,
+              detail: { planId: planning.plan.planId, verificationStatus: verification.status },
+            });
+            let episode = null;
+            try {
+              episode = this.episodeRecorder?.recordFromRun({
+                agentRunId,
+                agentToolRunId: this.agentToolRunId,
+                workflowParentRunId: this.workflowParentRunId,
+                workflowId: this.workflowId,
+              }) ?? null;
+            } catch {
+              // Episode recording must not invalidate completed execution.
+            }
+            this._scheduleExperienceLearning({
+              episode, agentRunId, provider, model, task: question, outcome,
+            });
+            return {
+              answer: successful ? '经验驱动执行计划已完成并通过逐步验证。' : '经验驱动执行计划未能完成，已停止自动推进。',
+              agentRunId,
+              episodeId: episode?.id ?? null,
+              agentStatus: finalStatus,
+              outcome,
+              verification,
+              workPlan: planning.plan,
+              workPlanExecution: execution,
+              experienceIdsUsed: [experienceId],
+              used: {
+                steps: execution.steps.length,
+                memories: 0,
+                toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
+                modelCalls: 0,
+              },
+              role: roleSpec.name,
+              budget: toolBudgetValue,
+              sessionCleanup: this._cleanupRunSessions(agentRunId),
+            };
+          }
+        }
         let experienceContext = null;
-        if (this.experienceService) {
+        if (this.experienceService && !this.experienceWorkPlanEngine) {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
               ? await this.experienceService.prepareForTask({
