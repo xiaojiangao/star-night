@@ -105,9 +105,9 @@ function createReadCapabilities() {
       id: 'tool:workspace.list',
       toolName: 'workspace.list',
       bindArguments: ({ taskContext, step }) => ({
-        path: inputFor(taskContext, 'tool:workspace.list').path ?? '',
-        depth: inputFor(taskContext, 'tool:workspace.list').depth ?? 1,
-        limit: inputFor(taskContext, 'tool:workspace.list').limit ?? 200,
+        path: inputFor(taskContext, 'tool:workspace.list', step).path ?? '',
+        depth: inputFor(taskContext, 'tool:workspace.list', step).depth ?? 1,
+        limit: inputFor(taskContext, 'tool:workspace.list', step).limit ?? 200,
       }),
       verify: async ({ toolResult }) => ({
         ok: toolResult?.status === 'succeeded' && Array.isArray(contentOf(toolResult)?.entries),
@@ -117,8 +117,8 @@ function createReadCapabilities() {
     {
       id: 'tool:file.stat',
       toolName: 'file.stat',
-      bindArguments: ({ taskContext }) => {
-        const path = inputFor(taskContext, 'tool:file.stat').path ?? taskPath(taskContext);
+      bindArguments: ({ taskContext, step }) => {
+        const path = inputFor(taskContext, 'tool:file.stat', step).path ?? taskPath(taskContext, step);
         if (!path) throw new Error('A project-relative file path is required for file.stat.');
         return { path };
       },
@@ -132,14 +132,14 @@ function createReadCapabilities() {
     {
       id: 'tool:file.read',
       toolName: 'file.read',
-      bindArguments: ({ taskContext }) => {
-        const path = inputFor(taskContext, 'tool:file.read').path ?? taskPath(taskContext);
+      bindArguments: ({ taskContext, step }) => {
+        const path = inputFor(taskContext, 'tool:file.read', step).path ?? taskPath(taskContext, step);
         if (!path) throw new Error('A project-relative file path is required for file.read.');
         return {
           path,
-          maxBytes: inputFor(taskContext, 'tool:file.read').maxBytes ?? 262144,
-          ...(inputFor(taskContext, 'tool:file.read').lineStart ? { lineStart: inputFor(taskContext, 'tool:file.read').lineStart } : {}),
-          ...(inputFor(taskContext, 'tool:file.read').lineEnd ? { lineEnd: inputFor(taskContext, 'tool:file.read').lineEnd } : {}),
+          maxBytes: inputFor(taskContext, 'tool:file.read', step).maxBytes ?? 262144,
+          ...(inputFor(taskContext, 'tool:file.read', step).lineStart ? { lineStart: inputFor(taskContext, 'tool:file.read', step).lineStart } : {}),
+          ...(inputFor(taskContext, 'tool:file.read', step).lineEnd ? { lineEnd: inputFor(taskContext, 'tool:file.read', step).lineEnd } : {}),
         };
       },
       verify: async ({ toolResult }) => ({
@@ -153,10 +153,10 @@ function createReadCapabilities() {
       id: 'tool:file.search',
       toolName: 'file.search',
       bindArguments: ({ taskContext, step }) => ({
-        query: inputFor(taskContext, 'tool:file.search').query ?? stepText(step),
-        kind: inputFor(taskContext, 'tool:file.search').kind ?? 'content',
-        maxResults: inputFor(taskContext, 'tool:file.search').maxResults ?? 30,
-        ...(inputFor(taskContext, 'tool:file.search').glob ? { glob: inputFor(taskContext, 'tool:file.search').glob } : {}),
+        query: inputFor(taskContext, 'tool:file.search', step).query ?? stepText(step),
+        kind: inputFor(taskContext, 'tool:file.search', step).kind ?? 'content',
+        maxResults: inputFor(taskContext, 'tool:file.search', step).maxResults ?? 30,
+        ...(inputFor(taskContext, 'tool:file.search', step).glob ? { glob: inputFor(taskContext, 'tool:file.search', step).glob } : {}),
       }),
       verify: async ({ toolResult }) => ({
         ok: toolResult?.status === 'succeeded'
@@ -169,10 +169,10 @@ function createReadCapabilities() {
       id: 'tool:knowledge.search',
       toolName: 'knowledge.search',
       bindArguments: ({ taskContext, step }) => ({
-        query: inputFor(taskContext, 'tool:knowledge.search').query ?? stepText(step),
-        maxResults: inputFor(taskContext, 'tool:knowledge.search').maxResults ?? 8,
-        ...(Array.isArray(inputFor(taskContext, 'tool:knowledge.search').collectionIds)
-          ? { collectionIds: inputFor(taskContext, 'tool:knowledge.search').collectionIds }
+        query: inputFor(taskContext, 'tool:knowledge.search', step).query ?? stepText(step),
+        maxResults: inputFor(taskContext, 'tool:knowledge.search', step).maxResults ?? 8,
+        ...(Array.isArray(inputFor(taskContext, 'tool:knowledge.search', step).collectionIds)
+          ? { collectionIds: inputFor(taskContext, 'tool:knowledge.search', step).collectionIds }
           : {}),
       }),
       verify: async ({ toolResult }) => ({
@@ -186,7 +186,7 @@ function createReadCapabilities() {
       id: 'tool:project.status',
       toolName: 'project.status',
       bindArguments: ({ taskContext }) => ({
-        include: inputFor(taskContext, 'tool:project.status').include ?? ['index', 'jobs', 'documents'],
+        include: inputFor(taskContext, 'tool:project.status', step).include ?? ['index', 'jobs', 'documents'],
       }),
       verify: async ({ toolResult, taskContext }) => ({
         ok: toolResult?.status === 'succeeded'
