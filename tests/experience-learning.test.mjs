@@ -11,6 +11,7 @@ import {
   ExperienceLearningError,
   createExperienceLearning,
 } from '../src/core/experience-learning.js';
+import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -46,6 +47,7 @@ function makeFixture() {
           evidenceRefs: ['tool_call:call-1'],
         },
       ],
+      toolCalls = [],
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -58,7 +60,7 @@ function makeFixture() {
         },
         events,
         evidenceRefs,
-        toolCalls: [],
+        toolCalls,
         observations: [],
         acceptances: [],
         experienceUsages: [],
@@ -455,6 +457,68 @@ test('validateCandidate marks contradiction as contested', async () => {
   } finally {
     fixture.close();
   }
+});
+
+
+test('model extraction receives evidence-backed tool identity but never Capability parameters', async () => {
+  let promptSeen = null;
+  const adapter = createExperienceModelAdapter({
+    maxChars: 1400,
+    provider: { async generate({ prompt }) {
+      promptSeen = prompt;
+      return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
+    } },
+  });
+  await adapter.extractCandidate({
+    episode: {
+      id: 'ep-1', task: 'edit document', outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'document.apply_edit', status: 'succeeded',
+        argsRedacted: { proposalId: 'proposal-1', idempotencyKey: 'key-1' } }],
+      events: Array.from({ length: 30 }, (_, index) => ({ type: 'large_event', index, detail: 'x'.repeat(100) })),
+      evidenceRefs: ['tool_call:call-1'],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+  const payload = JSON.parse(promptSeen.user);
+  assert.deepEqual(payload.episode.toolCalls, [{ id: 'call-1', tool: 'document.apply_edit', status: 'succeeded' }]);
+  assert.equal(JSON.stringify(payload).includes('idempotencyKey'), false);
+  assert.equal(JSON.stringify(payload).includes('proposalId'), false);
+  assert.ok(payload.episode.events.length < 30);
+  assert.equal(payload.episode.eventsTruncated, true);
+});
+
+test('Experience strips Capability-owned parameters and grounds tool choices in Episode evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      evidenceRefs: ['tool_call:call-1'],
+      toolCalls: [
+        { id: 'call-1', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'docs/a.md' } },
+        { id: 'call-2', tool: 'file.stat', status: 'awaiting_approval', argsRedacted: { path: 'docs/b.md' } },
+      ],
+    });
+    let receivedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db, projectId: fixture.project.projectId, store: fixture.store,
+      modelAdapter: { async extractCandidate({ episode }) {
+        receivedEpisode = episode;
+        return { ...VALID_CANDIDATE, strategy: { steps: [
+          { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' },
+            metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
+          { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'docs/b.md' },
+            evidenceRefs: ['tool_call:call-2'] },
+        ] } };
+      } },
+    });
+    const learned = await learning.learn({ episodeId });
+    assert.deepEqual(receivedEpisode.toolCalls, [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }]);
+    const experience = fixture.store.get(learned.experienceId);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
+    assert.equal(experience.strategy.steps[0].tool, 'file.read');
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+  } finally { fixture.close(); }
 });
 
 test('learning rejects malformed adapter output with a typed error', async () => {

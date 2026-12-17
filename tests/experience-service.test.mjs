@@ -88,6 +88,29 @@ function createCandidate(store, overrides = {}) {
   });
 }
 
+
+test('experience context exposes evidence-backed tool choices without legacy Capability parameters', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, { strategy: { steps: [
+      { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' },
+        description: '读取指定文件', evidenceRefs: ['tool_call:call-1'],
+        metadata: { parameterSchema: { path: 'string' } } },
+      { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'README.md' },
+        evidenceRefs: ['tool_call:call-2'] },
+    ] } });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
+    const item = ctx.items.find((candidate) => candidate.id === verified.id);
+    assert.deepEqual(item.strategyTools, ['file.read', 'file.stat']);
+    assert.equal(JSON.stringify(item).includes('toolArguments'), false);
+    assert.equal(ctx.modelText.includes('README.md'), false);
+    assert.equal(ctx.modelText.includes('parameterSchema'), false);
+    assert.match(ctx.modelText, /经验中的工具选择：file.read、file.stat/);
+    assert.ok(ctx.modelText.includes(`经验 ID：${verified.id}`));
+  } finally { fixture.close(); }
+});
+
 test('only verified/accepted experiences are retrieved, candidates are not', () => {
   const fixture = makeFixture();
   try {

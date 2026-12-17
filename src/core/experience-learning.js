@@ -53,6 +53,20 @@ function episodeTask(row) {
   return snapshot.run?.question ?? snapshot.task ?? null;
 }
 
+function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
+  const allowed = allowedEvidenceRefs instanceof Set ? allowedEvidenceRefs
+    : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
+  return (Array.isArray(snapshot?.toolCalls) ? snapshot.toolCalls : [])
+    .filter((call) => {
+      const id = String(call?.id ?? '').trim();
+      const status = String(call?.status ?? '').toLowerCase();
+      return Boolean(id && allowed.has(`tool_call:${id}`)
+        && typeof call?.tool === 'string' && call.tool.trim()
+        && ['succeeded', 'failed'].includes(status));
+    })
+    .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
+}
+
 function evidenceBelongsToEpisode(evidence, allowedMap) {
   const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
   const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
@@ -95,6 +109,45 @@ function structuredStrategySteps(strategy) {
     step && typeof step === 'object' && !Array.isArray(step)
     && (typeof step.action === 'string' || typeof step.tool === 'string')
   ));
+}
+
+const CAPABILITY_OWNED_FIELDS = new Set([
+  'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
+  'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
+  'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
+  'argumentMapping', 'argument_mapping',
+]);
+function stripCapabilityFields(value) {
+  if (Array.isArray(value)) return value.map(stripCapabilityFields);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !CAPABILITY_OWNED_FIELDS.has(key))
+    .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
+}
+function normalizeExperienceStrategy(strategy) { return stripCapabilityFields(strategy); }
+function canonicalToolName(name) { return String(name ?? '').trim().replace(/_/g, '.'); }
+function groundStrategyToolChoices(strategy, toolCalls = []) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  return {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)
+        || typeof step.tool !== 'string' || !step.tool.trim()) return step;
+      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
+      const grounded = refs.map(refSource).some((ref) => {
+        if (!ref.startsWith('tool_call:')) return false;
+        const id = ref.slice('tool_call:'.length);
+        return calls.some((call) => String(call.id) === id
+          && canonicalToolName(call.tool) === canonicalToolName(step.tool)
+          && ['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase()));
+      });
+      if (grounded) return step;
+      const { tool, ...unboundStep } = step;
+      return unboundStep;
+    }),
+  };
 }
 
 function isContradiction(evidence) {
@@ -150,7 +203,8 @@ export class ExperienceLearning {
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
       outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
-      events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      events: stripCapabilityFields(Array.isArray(snapshot.events) ? snapshot.events : []),
+      toolCalls: modelVisibleToolCalls(snapshot, allowed),
       evidenceRefs: [...allowed],
     };
 
@@ -171,6 +225,7 @@ export class ExperienceLearning {
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的经验候选不是对象。');
     }
+    candidate = stripCapabilityFields(candidate);
     if (typeof candidate.title !== 'string' || !candidate.title.trim()
       || typeof candidate.summary !== 'string' || !candidate.summary.trim()) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 title 或 summary。');
@@ -219,7 +274,10 @@ export class ExperienceLearning {
       summary: candidate.summary,
       problem: candidate.problem ?? null,
       causal: candidate.causal ?? null,
-      strategy: candidate.strategy ?? null,
+      strategy: groundStrategyToolChoices(
+        normalizeExperienceStrategy(candidate.strategy ?? null),
+        episodeView.toolCalls,
+      ),
       applicability: candidate.applicability ?? null,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
@@ -322,16 +380,19 @@ export class ExperienceLearning {
     }
 
     const events = [];
+    const workflowToolCalls = [];
     for (const row of episodeRows) {
       const snapshot = parseJson(row.snapshot_json, {}) ?? {};
       const workflow = snapshot.run?.workflow ?? {};
       for (const event of Array.isArray(snapshot.events) ? snapshot.events : []) {
         events.push({
-          ...event,
+          ...stripCapabilityFields(event),
           episodeId: row.id,
           stage: workflow.stage ?? 'unknown',
         });
       }
+      workflowToolCalls.push(...modelVisibleToolCalls(snapshot, packageEvidence)
+        .map((call) => ({ ...call, episodeId: row.id })));
     }
     events.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
     const task = workflowPackage.runs?.find((run) => run.question)?.question
@@ -350,6 +411,7 @@ export class ExperienceLearning {
       learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
       stages,
       events,
+      toolCalls: workflowToolCalls,
       evidenceRefs: [...packageEvidence],
     };
 
@@ -372,6 +434,7 @@ export class ExperienceLearning {
       || !Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
     }
+    candidate = stripCapabilityFields(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
@@ -482,7 +545,10 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    const strategy = candidate.strategy ?? null;
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      workflowToolCalls,
+    );
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
