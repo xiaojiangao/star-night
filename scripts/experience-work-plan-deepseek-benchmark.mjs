@@ -91,9 +91,12 @@ function makeCases() {
           return {
             path: item.path,
             marker: item.marker,
+            readSucceeded: Boolean(read),
+            readContainsMarker: Boolean(read?.text.includes(item.marker)),
             contentHash: read?.contentHash ?? null,
             toolCallId: read?.callId ?? null,
-            answerContainsMarker: answerText.includes(item.marker) && answerText.includes(item.path),
+            answerContainsMarker: answerText.includes(item.marker),
+            answerContainsPath: answerText.includes(item.path),
           };
         });
         const evidenceRefs = evidence
@@ -253,6 +256,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
       evidence: assessment.evidence ?? [],
       modelCalls: seedResult.modelCalls,
       toolCalls: seedResult.toolCalls,
+      budgetUsage: result.used ?? null,
       agentRunStatus: result.status ?? null,
       answerPreview: String(result.answer ?? result.text ?? '').slice(0, 1600),
       toolResults: toolDiagnostics,
