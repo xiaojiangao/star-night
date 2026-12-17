@@ -386,6 +386,8 @@ async function main() {
           && run.raw.experienceIdsUsed.length > 0;
         assert(planUsed, testCase.id + ': treatment did not execute its verified Experience WorkPlan.');
         assert(run.modelCalls === 0, testCase.id + ': E1 unexpectedly called the model during deterministic execution.');
+        assert(Array.isArray(testCase.steps), testCase.id + ': benchmark case is missing its expected plan steps.');
+        assert(Array.isArray(run.raw.workPlanExecution?.steps), testCase.id + ': E1 WorkPlan result is missing executed steps.');
         assert(run.toolCalls === testCase.steps.length, testCase.id + ': E1 ToolRuntime call count did not match plan steps.');
         return {
           answer: run.raw.answer ?? '',
@@ -412,6 +414,7 @@ async function main() {
       difficulty: testCase.difficulty,
       family: testCase.family,
       task: testCase.task,
+      steps: testCase.steps,
       taskContext: testCase.taskContext,
       verify: async ({ result }) => {
         const assessment = await testCase.verify({ result: result.rawResult });
