@@ -69,6 +69,7 @@ test('benchmark rejects control contamination, ungrounded verification and missi
 
 test('benchmark records a failed trial even when no tool evidence was produced', async () => {
   const result = await runWorkPlanBenchmark({
+    repeats: 1,
     cases: [{
       ...cases[0],
       verify: async () => ({ passed: false, evidenceRefs: [] }),
