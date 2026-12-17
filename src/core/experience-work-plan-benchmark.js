@@ -22,6 +22,57 @@ function median(values) {
  * Matched baseline/treatment benchmark for the first Experience-driven Runtime
  * phase. Independent task verifiers are the sole correctness authority.
  */
+export function calculateDifficultyBenefit(byDifficulty = {}) {
+  const levels = ['D1', 'D2', 'D3', 'D4', 'D5'];
+  const benefit = levels.map((difficulty, index) => {
+    const c0 = byDifficulty[difficulty]?.C0_FULL_AGENT ?? {};
+    const e1 = byDifficulty[difficulty]?.E1_EXPERIENCE_RUNTIME ?? {};
+    const delta = (left, right) => (
+      Number.isFinite(Number(left)) && Number.isFinite(Number(right))
+        ? Number(left) - Number(right)
+        : null
+    );
+    return {
+      difficulty,
+      level: index + 1,
+      strictPassDelta: delta(e1.strictPassRate, c0.strictPassRate) == null
+        ? null
+        : Number(e1.strictPassRate) - Number(c0.strictPassRate),
+      tokenSavings: delta(c0.meanTokens, e1.meanTokens),
+      timeSavingsMs: delta(c0.medianDurationMs, e1.medianDurationMs),
+      modelCallSavings: delta(c0.meanModelCalls, e1.meanModelCalls),
+      toolCallSavings: delta(c0.meanToolCalls, e1.meanToolCalls),
+    };
+  });
+  const slope = (field) => {
+    const points = benefit
+      .filter((item) => Number.isFinite(item[field]))
+      .map((item) => ({ x: item.level, y: item[field] }));
+    if (points.length < 2) return null;
+    const meanX = points.reduce((sum, item) => sum + item.x, 0) / points.length;
+    const meanY = points.reduce((sum, item) => sum + item.y, 0) / points.length;
+    const numerator = points.reduce((sum, item) => sum + (item.x - meanX) * (item.y - meanY), 0);
+    const denominator = points.reduce((sum, item) => sum + ((item.x - meanX) ** 2), 0);
+    return denominator ? numerator / denominator : null;
+  };
+  const trend = {
+    tokenSavingsSlope: slope('tokenSavings'),
+    timeSavingsSlopeMs: slope('timeSavingsMs'),
+    modelCallSavingsSlope: slope('modelCallSavings'),
+    toolCallSavingsSlope: slope('toolCallSavings'),
+  };
+  return {
+    byDifficulty: benefit,
+    trend,
+    savingsGrowWithDifficulty: (
+      Number.isFinite(trend.tokenSavingsSlope)
+      && trend.tokenSavingsSlope > 0
+      && Number.isFinite(trend.timeSavingsSlopeMs)
+      && trend.timeSavingsSlopeMs > 0
+    ),
+  };
+}
+
 export async function runWorkPlanBenchmark({
   cases,
   runners,
@@ -124,9 +175,12 @@ export async function runWorkPlanBenchmark({
         medianDurationMs: median(rows.map((item) => item.durationMs)),
         meanTokens: mean(rows.map((item) => item.totalTokens)),
         meanModelCalls: mean(rows.map((item) => item.modelCalls)),
+        meanToolCalls: mean(rows.map((item) => item.toolCalls)),
+        meanRetries: mean(rows.map((item) => item.retries)),
       };
     }
   }
+  const difficultyBenefit = calculateDifficultyBenefit(byDifficulty);
   return {
     schemaVersion: 1,
     runId: runId ?? `work-plan-${Date.now()}`,
@@ -137,10 +191,12 @@ export async function runWorkPlanBenchmark({
     cases: cases.map(({ id, difficulty, family = 'unspecified' }) => ({ id, difficulty, family })),
     summaries,
     byDifficulty,
+    difficultyBenefit,
     records,
     acceptance: {
       qualityGatePassed: summaries.E1_EXPERIENCE_RUNTIME.strictPassRate
         >= summaries.C0_FULL_AGENT.strictPassRate,
+      difficultyBenefitsGrow: difficultyBenefit.savingsGrowWithDifficulty,
       efficiencyImproved: summaries.E1_EXPERIENCE_RUNTIME.meanTokens
         < summaries.C0_FULL_AGENT.meanTokens
         && summaries.E1_EXPERIENCE_RUNTIME.medianDurationMs
