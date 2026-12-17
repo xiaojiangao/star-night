@@ -1,0 +1,298 @@
+import { CapabilityRuntime } from './capability-runtime.js';
+import { ExperienceWorkPlanEngine } from './experience-work-plan-engine.js';
+import { WorkPlanRuntime } from './work-plan-runtime.js';
+
+function normalized(value) {
+  return String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+}
+
+function includesPhrase(task, phrase) {
+  const needle = normalized(phrase);
+  return needle.length >= 5 && normalized(task).includes(needle);
+}
+
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]));
+  }
+  return value;
+}
+
+function sameFingerprint(left, right) {
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  return JSON.stringify(stable(left)) === JSON.stringify(stable(right));
+}
+
+/**
+ * Deterministic, local and conservative applicability. Only explicit runtime
+ * match rules authored into a mature Experience can activate a WorkPlan.
+ * No lexical score, recency heuristic or LLM judgment can authorize execution.
+ */
+export function evaluateProjectExperienceApplicability({
+  task,
+  taskFingerprint = null,
+  experience,
+  taskProjectId,
+} = {}) {
+  if (!experience || experience.projectId !== taskProjectId) {
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'project_scope_mismatch' };
+  }
+  if (!['verified', 'accepted'].includes(experience.status)) {
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'experience_not_mature' };
+  }
+  const rules = experience.applicability?.runtimeMatch ?? experience.applicability ?? {};
+  if (rules.taskFingerprint && taskFingerprint) {
+    if (sameFingerprint(rules.taskFingerprint, taskFingerprint)) {
+      return { decision: 'direct', score: 1, risk: 0, differences: [] };
+    }
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'task_fingerprint_mismatch' };
+  }
+  const phrases = Array.isArray(rules.matchPhrases) ? rules.matchPhrases : [];
+  const exactPhrase = phrases.find((phrase) => includesPhrase(task, phrase));
+  if (exactPhrase) {
+    const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
+    if (excluded.some((term) => includesPhrase(task, term))) {
+      return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
+    }
+    return { decision: 'direct', score: 0.99, risk: 0.01, differences: [] };
+  }
+  const required = Array.isArray(rules.requiredTerms) ? rules.requiredTerms : [];
+  const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
+  if (required.length && required.every((term) => includesPhrase(task, term))
+    && !excluded.some((term) => includesPhrase(task, term))) {
+    return { decision: 'direct', score: 0.96, risk: 0.03, differences: [] };
+  }
+  return { decision: 'rejected', score: 0, risk: 1, reason: 'no_explicit_runtime_match_rule' };
+}
+
+function taskPath(taskContext) {
+  const explicit = taskContext?.capabilityInputs?.['tool:file.read']?.path
+    ?? taskContext?.capabilityInputs?.['tool:file.stat']?.path
+    ?? taskContext?.filePath
+    ?? taskContext?.path;
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
+  const text = String(taskContext?.question ?? '');
+  const match = text.match(/(?:^|\\s)([\\w./-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|md|txt|csv|xlsx|docx|pdf))(?:$|[\\s,，。])/i);
+  return match?.[1] ?? null;
+}
+
+function inputFor(taskContext, capabilityId) {
+  const value = taskContext?.capabilityInputs?.[capabilityId];
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function stepText(step) {
+  return [step?.objective, ...(Array.isArray(step?.operations) ? step.operations : [])]
+    .filter((value) => typeof value === 'string' && value.trim())
+    .join(' ');
+}
+
+function contentOf(toolResult) {
+  return toolResult?.data?.content ?? null;
+}
+
+function evidenceOf(toolResult) {
+  const callId = toolResult?.callId;
+  return typeof callId === 'string' && callId
+    ? [`tool_call:${callId}`]
+    : [];
+}
+
+function createReadCapabilities() {
+  return [
+    {
+      id: 'tool:workspace.list',
+      toolName: 'workspace.list',
+      bindArguments: ({ taskContext, step }) => ({
+        path: inputFor(taskContext, 'tool:workspace.list').path ?? '',
+        depth: inputFor(taskContext, 'tool:workspace.list').depth ?? 1,
+        limit: inputFor(taskContext, 'tool:workspace.list').limit ?? 200,
+      }),
+      verify: async ({ toolResult }) => ({
+        ok: toolResult?.status === 'succeeded' && Array.isArray(contentOf(toolResult)?.entries),
+        evidence: { source: 'workspace.list', callId: toolResult?.callId ?? null },
+      }),
+    },
+    {
+      id: 'tool:file.stat',
+      toolName: 'file.stat',
+      bindArguments: ({ taskContext }) => {
+        const path = inputFor(taskContext, 'tool:file.stat').path ?? taskPath(taskContext);
+        if (!path) throw new Error('A project-relative file path is required for file.stat.');
+        return { path };
+      },
+      verify: async ({ toolResult }) => ({
+        ok: toolResult?.status === 'succeeded'
+          && typeof contentOf(toolResult)?.exists === 'boolean'
+          && contentOf(toolResult).exists === true,
+        evidence: { source: 'file.stat', callId: toolResult?.callId ?? null },
+      }),
+    },
+    {
+      id: 'tool:file.read',
+      toolName: 'file.read',
+      bindArguments: ({ taskContext }) => {
+        const path = inputFor(taskContext, 'tool:file.read').path ?? taskPath(taskContext);
+        if (!path) throw new Error('A project-relative file path is required for file.read.');
+        return {
+          path,
+          maxBytes: inputFor(taskContext, 'tool:file.read').maxBytes ?? 262144,
+          ...(inputFor(taskContext, 'tool:file.read').lineStart ? { lineStart: inputFor(taskContext, 'tool:file.read').lineStart } : {}),
+          ...(inputFor(taskContext, 'tool:file.read').lineEnd ? { lineEnd: inputFor(taskContext, 'tool:file.read').lineEnd } : {}),
+        };
+      },
+      verify: async ({ toolResult }) => ({
+        ok: toolResult?.status === 'succeeded'
+          && typeof contentOf(toolResult)?.text === 'string'
+          && typeof contentOf(toolResult)?.contentHash === 'string',
+        evidence: { source: 'file.read', callId: toolResult?.callId ?? null, contentHash: contentOf(toolResult)?.contentHash ?? null },
+      }),
+    },
+    {
+      id: 'tool:file.search',
+      toolName: 'file.search',
+      bindArguments: ({ taskContext, step }) => ({
+        query: inputFor(taskContext, 'tool:file.search').query ?? stepText(step),
+        kind: inputFor(taskContext, 'tool:file.search').kind ?? 'content',
+        maxResults: inputFor(taskContext, 'tool:file.search').maxResults ?? 30,
+        ...(inputFor(taskContext, 'tool:file.search').glob ? { glob: inputFor(taskContext, 'tool:file.search').glob } : {}),
+      }),
+      verify: async ({ toolResult }) => ({
+        ok: toolResult?.status === 'succeeded'
+          && Array.isArray(contentOf(toolResult)?.hits)
+          && Number.isInteger(contentOf(toolResult)?.total),
+        evidence: { source: 'file.search', callId: toolResult?.callId ?? null },
+      }),
+    },
+    {
+      id: 'tool:knowledge.search',
+      toolName: 'knowledge.search',
+      bindArguments: ({ taskContext, step }) => ({
+        query: inputFor(taskContext, 'tool:knowledge.search').query ?? stepText(step),
+        maxResults: inputFor(taskContext, 'tool:knowledge.search').maxResults ?? 8,
+        ...(Array.isArray(inputFor(taskContext, 'tool:knowledge.search').collectionIds)
+          ? { collectionIds: inputFor(taskContext, 'tool:knowledge.search').collectionIds }
+          : {}),
+      }),
+      verify: async ({ toolResult }) => ({
+        ok: toolResult?.status === 'succeeded'
+          && Array.isArray(contentOf(toolResult)?.evidence)
+          && typeof contentOf(toolResult)?.notFound === 'boolean',
+        evidence: { source: 'knowledge.search', callId: toolResult?.callId ?? null },
+      }),
+    },
+    {
+      id: 'tool:project.status',
+      toolName: 'project.status',
+      bindArguments: ({ taskContext }) => ({
+        include: inputFor(taskContext, 'tool:project.status').include ?? ['index', 'jobs', 'documents'],
+      }),
+      verify: async ({ toolResult, taskContext }) => ({
+        ok: toolResult?.status === 'succeeded'
+          && contentOf(toolResult)?.projectId === taskContext.projectId,
+        evidence: { source: 'project.status', callId: toolResult?.callId ?? null },
+      }),
+    },
+  ];
+}
+
+/**
+ * Compose the production WorkPlan path from the project's existing ToolRuntime.
+ * The first live slice deliberately exposes read-only capabilities only.
+ */
+export function createProjectExperienceWorkPlanServices({
+  projectId,
+  experienceService,
+  toolRuntime,
+  executionControl,
+} = {}) {
+  if (!projectId || !experienceService || !toolRuntime) {
+    throw new TypeError('Project WorkPlan services require projectId, ExperienceService and ToolRuntime.');
+  }
+  const capabilities = createReadCapabilities();
+  const capabilityRuntime = new CapabilityRuntime({
+    toolRuntime,
+    capabilities,
+    authorizePlan: async ({ plan, taskContext }) => {
+      if (plan.projectId !== projectId || taskContext?.projectId !== projectId) {
+        return { allowed: false, reason: 'project_scope_mismatch' };
+      }
+      executionControl?.assertExecutionAllowed?.({ action: 'agent.run' });
+      return { allowed: true };
+    },
+    authorizeStep: async () => ({ allowed: false, reason: 'approval_handler_not_configured' }),
+  });
+  const experienceWorkPlanEngine = new ExperienceWorkPlanEngine({
+    experienceService,
+    capabilityRuntime,
+    requireCapabilities: true,
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const authorizePlan = async ({ plan, taskContext }) => {
+    if (plan.projectId !== projectId || taskContext?.projectId !== projectId) {
+      return { allowed: false, reason: 'project_scope_mismatch' };
+    }
+    executionControl?.assertExecutionAllowed?.({ action: 'agent.run' });
+    if (plan.steps.some((step) => step.approvalRequired)) {
+      return { allowed: false, reason: 'approval_required_for_step' };
+    }
+    return { allowed: true };
+  };
+  const workPlanRuntime = new WorkPlanRuntime({
+    authorizePlan,
+    executeStep: async () => {
+      throw new Error('This production slice only executes explicitly bound read-only capabilities.');
+    },
+    executeCapabilityStep: async ({ plan, step, taskContext, signal }) => {
+      const operationRef = step.operationRef;
+      const capability = capabilities.find((item) => item.id === operationRef?.id);
+      if (!capability || (operationRef.toolName && capability.toolName !== operationRef.toolName)) {
+        throw new Error('WorkPlan capability reference is unavailable or mismatched.');
+      }
+      const eepStep = {
+        id: step.id,
+        capabilityId: capability.id,
+        toolName: capability.toolName,
+        dependsOn: [],
+        approval: { required: false },
+        modelPolicy: 'none',
+      };
+      const toolContext = toolRuntime.createContext({
+        runId: taskContext.agentRunId,
+        traceId: taskContext.agentRunId,
+        agentRole: 'query',
+        signal,
+      });
+      const execution = await capabilityRuntime.executePlan({
+        plan: {
+          schemaVersion: 1,
+          planId: `${plan.planId}:${step.id}`,
+          projectId,
+          executionAuthorized: false,
+          steps: [eepStep],
+        },
+        taskContext,
+        toolContext,
+        signal,
+      });
+      const executed = execution.steps?.[0];
+      if (execution.status !== 'succeeded' || executed?.status !== 'verified') {
+        throw new Error(execution.reason ?? executed?.reason ?? 'Capability execution failed.');
+      }
+      const evidence = evidenceOf(executed.toolResult);
+      if (!evidence.length) throw new Error('ToolRuntime did not provide an auditable call ID.');
+      return {
+        result: executed.toolResult,
+        verification: { verified: true, evidence },
+        capabilityId: capability.id,
+      };
+    },
+    verifyStep: async ({ operation }) => ({
+      verified: operation?.verification?.verified === true,
+      evidence: operation?.verification?.evidence ?? [],
+      reason: operation?.verification?.verified === true ? null : 'capability_verification_failed',
+    }),
+  });
+  return { experienceWorkPlanEngine, workPlanRuntime, capabilityRuntime };
+}
