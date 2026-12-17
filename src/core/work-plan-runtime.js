@@ -72,7 +72,9 @@ export class WorkPlanRuntime {
           if (!this.checkPreconditions) return block('precondition_evaluator_unavailable');
           let checked;
           try {
-            checked = await this.checkPreconditions({ plan, step, taskContext, signal });
+            checked = await this.checkPreconditions({
+              plan, step, taskContext, signal, completedResults: [...results],
+            });
           } catch {
             return block('precondition_evaluation_failed');
           }
