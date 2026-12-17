@@ -35,7 +35,7 @@ The runner requires an explicit DeepSeek API key and model identity. It has no M
 
 ## Measurements and acceptance
 
-Each measured trial records independent strict-pass evidence, elapsed time, model calls, ToolRuntime calls, input/output/total tokens, served model identity, plan use, plan steps, and Experience IDs used. Results are grouped by D1–D5.
+Each measured trial records independent strict-pass evidence, elapsed time, model calls, ToolRuntime calls, input/output/total tokens, served model identity, plan use, plan steps, and Experience IDs used. Results are grouped by D1–D5. The report also calculates per-difficulty token, time, model-call and tool-call savings, plus linear savings slopes across D1–D5. A positive token/time slope means the Experience advantage grows as task difficulty increases; this is reported separately from the accuracy/efficiency acceptance gate.
 
 The initial acceptance gate requires:
 1. E1 strict-pass rate is not lower than C0.
