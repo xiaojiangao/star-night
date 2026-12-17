@@ -107,8 +107,10 @@ function formatVerifiedReadResults({ results } = {}) {
   return (results ?? []).map((item) => {
     const content = item.result?.data?.content;
     if (typeof content?.path === 'string' && typeof content?.text === 'string') {
-      const excerpt = content.text.slice(0, 65536);
-      const truncated = content.text.length > excerpt.length;
+      const truncated = content.text.length > 4096;
+      const excerpt = truncated
+        ? content.text.slice(0, 2048) + '\n[... middle content omitted ...]\n' + content.text.slice(-2048)
+        : content.text;
       return [
         '## ' + content.path,
         excerpt,
