@@ -76,6 +76,8 @@ const RULES = [
       // Transparent concurrency/retry decorator: the ToolAdapter remains
       // the only caller at the Agent boundary; this wrapper only delegates.
       'src/core/provider-limiter.js',
+      // Benchmark instrumentation is a transparent provider decorator; AgentRuntime still invokes it only through ToolAdapter.
+      'scripts/experience-work-plan-deepseek-benchmark.mjs',
     ],
     message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
   },
