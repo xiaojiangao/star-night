@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
+import { evaluateProjectExperienceApplicability } from '../src/core/project-experience-work-plan.js';
+import { compileExperienceWorkPlan } from '../src/core/experience-work-plan.js';
+
+const experience = {
+  id: 'exp-weekly-report-diagnosis',
+  projectId: 'project-a',
+  status: 'verified',
+  currentVersion: 2,
+  applicability: {
+    runtimeMatch: {
+      matchPhrases: ['排查周报汇总数与明细不一致'],
+      excludedTerms: ['删除项目文件'],
+    },
+  },
+  strategy: {
+    steps: [
+      {
+        id: 'locate-sources',
+        objective: '定位周报汇总和原始来源',
+        action: '定位周报汇总和原始来源',
+        expectedOutputs: ['来源清单'],
+        verification: ['来源均可追溯'],
+      },
+      {
+        id: 'compare-details',
+        objective: '对照明细与统计窗口并解释差额',
+        action: '对照明细与统计窗口并解释差额',
+        expectedOutputs: ['可复核的差异诊断'],
+        verification: ['结论由来源证据支持'],
+      },
+    ],
+  },
+};
+
+const task = '请诊断 weekly-report.md 中汇总数与明细不一致的原因，核对原始来源和统计窗口。';
+
+test('the evaluator-approved adaptable decision compiles into a WorkPlan', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task,
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.deepEqual(
+    { decision: applicability.decision, score: applicability.score, risk: applicability.risk },
+    { decision: 'adaptable', score: 0.82, risk: 0.15 },
+  );
+
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = engine.prepare({ task, taskProjectId: 'project-a' });
+
+  assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.reason, null);
+  assert.equal(planning.decisions[0].decision, 'selected');
+  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
+  assert.equal(planning.plan.source.applicability.score, 0.82);
+  assert.equal(planning.plan.steps.length, 2);
+});
+
+test('adaptable compilation still rejects scores below its floor and excessive risk', () => {
+  const base = {
+    experience,
+    task,
+    taskProjectId: 'project-a',
+  };
+  assert.throws(() => compileExperienceWorkPlan({
+    ...base,
+    applicability: { decision: 'adaptable', score: 0.79, risk: 0.15 },
+  }), (error) => error.code === 'WORK_PLAN_NOT_APPLICABLE');
+
+  assert.throws(() => compileExperienceWorkPlan({
+    ...base,
+    applicability: { decision: 'adaptable', score: 0.82, risk: 0.21 },
+  }), (error) => error.code === 'WORK_PLAN_NOT_APPLICABLE');
+});
+
+test('adaptable transfer remains excluded when an explicit exclusion condition matches', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task: '请诊断汇总数与明细不一致并删除项目文件。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(applicability.decision, 'rejected');
+  assert.equal(applicability.reason, 'excluded_task_condition');
+});
