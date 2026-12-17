@@ -46,6 +46,64 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
     JSON.stringify(snapshot), `hash-${id}`);
 }
 
+
+test('Candidate requires independent successful workflow reproduction before production promotion', async (t) => {
+  const project = fixture(t);
+  const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+
+  workflows.create({ workflowId: 'workflow-independent-a', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-a', workflowId: 'workflow-independent-a' });
+  workflows.settle({ workflowId: 'workflow-independent-a', outcome: 'success' });
+
+  const experience = store.create({
+    title: '可复用的独立验证经验',
+    summary: '先执行，再检查结果。',
+    status: 'candidate',
+    claims: [{
+      claimType: 'strategy',
+      statement: '执行后必须检查实际结果',
+      evidenceRefs: ['tool_call:run-independent-a'],
+    }],
+    sourceEpisodeIds: ['episode-run-independent-a'],
+  });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() { throw new Error('not used'); },
+      async compareEpisode({ experience: current }) {
+        return {
+          assessments: [{
+            claimId: current.claims[0].id,
+            relation: 'supports',
+            evidenceRefs: ['tool_call:run-independent-b'],
+          }],
+        };
+      },
+    },
+  });
+
+  const first = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(first.status, 'candidate');
+  assert.ok(first.checks.some((check) => check.name === 'independent_workflow_reproduction' && !check.ok));
+
+  workflows.create({ workflowId: 'workflow-independent-b', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-b', workflowId: 'workflow-independent-b' });
+  workflows.settle({ workflowId: 'workflow-independent-b', outcome: 'success' });
+  const reconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-b',
+  });
+  assert.ok(reconciled.applied.some((item) => item.applied));
+
+  const second = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(second.status, 'verified');
+  assert.equal(store.get(experience.id).status, 'verified');
+  assert.ok(second.checks.every((check) => check.ok));
+});
+
 test('Root Workflow settlement stores an immutable package over all Episodes', (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });

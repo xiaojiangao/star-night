@@ -893,41 +893,52 @@ export class ExperienceLearning {
       )),
       `${verificationClaims.length} 条 verification claims`,
     );
-    const workflowIds = [...new Set(episodes.map((episode) => (
-      this.db.prepare('SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?')
-        .get(episode.agent_run_id, this.projectId)?.workflow_id ?? null
-    )))];
-    const singleRootWorkflow = workflowIds.length === 1 && Boolean(workflowIds[0]);
-    const rootSettlement = singleRootWorkflow
-      ? this.db.prepare(`
-        SELECT learning_ready, positive_learning_ready, outcome
-        FROM workflow_settlements
-        WHERE project_id = ? AND workflow_id = ?
-        ORDER BY version DESC LIMIT 1
-      `).get(this.projectId, workflowIds[0])
-      : null;
-    const rootOutcomeAccepted = Boolean(
-      rootSettlement?.learning_ready === 1
-      && rootSettlement?.positive_learning_ready === 1
-      && rootSettlement?.outcome === 'success'
+    const workflowByEpisode = new Map(episodes.map((episode) => {
+      const workflowId = this.db.prepare(
+        'SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?',
+      ).get(episode.agent_run_id, this.projectId)?.workflow_id ?? null;
+      return [episode.id, workflowId];
+    }));
+    const workflowIds = [...new Set([...workflowByEpisode.values()].filter(Boolean))];
+    const workflowSettlements = workflowIds.map((workflowId) => this.db.prepare(`
+      SELECT learning_ready, positive_learning_ready, outcome
+      FROM workflow_settlements
+      WHERE project_id = ? AND workflow_id = ?
+      ORDER BY version DESC LIMIT 1
+    `).get(this.projectId, workflowId)).filter(Boolean);
+    const independentlyReproduced = workflowIds.length >= 2
+      && workflowSettlements.length === workflowIds.length
+      && workflowSettlements.every((settlement) => (
+        settlement.learning_ready === 1
+        && settlement.positive_learning_ready === 1
+        && settlement.outcome === 'success'
+      ));
+    const claimsHaveIndependentSupport = claims.length > 0 && claims.every((claim) => {
+      const supportingWorkflows = new Set((claim.evidence ?? [])
+        .map((evidence) => workflowByEpisode.get(evidence.episodeId))
+        .filter(Boolean));
+      return supportingWorkflows.size >= 2;
+    });
+    addCheck(
+      'independent_workflow_reproduction',
+      independentlyReproduced,
+      `${workflowIds.length} independent successful workflows; ${workflowSettlements.length} settled`,
+    );
+    addCheck(
+      'claims_have_independent_workflow_support',
+      claimsHaveIndependentSupport,
+      '每条 Claim 均须获得至少两个独立成功工作流的证据支持',
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
         episodeOutcomeStatus(episode, this.db, this.projectId),
       )
     ));
-    // A Verify child can be unverified because it has no edit transaction.
-    // For multi-stage experiences, the evidence-gated root settlement is the
-    // authoritative outcome; per-Episode rules remain for standalone work.
-    const outcomeAccepted = singleRootWorkflow && episodes.length > 1
-      ? rootOutcomeAccepted
-      : episodeOutcomesAccepted;
+    const outcomeAccepted = episodeOutcomesAccepted && independentlyReproduced;
     addCheck(
       'episode_outcome_ok',
       outcomeAccepted,
-      singleRootWorkflow && episodes.length > 1
-        ? `root settlement: ${rootSettlement?.outcome ?? 'missing'}, learningReady=${rootSettlement?.learning_ready === 1}, positiveLearningReady=${rootSettlement?.positive_learning_ready === 1}`
-        : `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
+      `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}; workflows=${workflowIds.length}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 

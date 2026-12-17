@@ -377,7 +377,7 @@ test('reconcileEpisode does not accept support from an unsuccessful Episode', as
   }
 });
 
-test('validateCandidate promotes an evidence-complete successful episode', async () => {
+test('validateCandidate keeps a single successful episode as Candidate until independent reproduction', async () => {
   const fixture = makeFixture();
   try {
     const episodeId = fixture.seedEpisode({ outcome: 'success' });
@@ -389,14 +389,16 @@ test('validateCandidate promotes an evidence-complete successful episode', async
     });
     const learned = await learning.learn({ episodeId });
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
-    assert.equal(validation.checks.every((check) => check.ok), true);
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
     assert.deepEqual(validation.evidenceAssessment, {
       episodeCount: 1,
       crossConditionValidation: 'not_performed',
       maturity: 'not_assessed',
     });
-    assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
+    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
   } finally {
     fixture.close();
   }
