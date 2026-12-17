@@ -82,7 +82,7 @@ export function compileExperienceWorkPlan({
   }
   if (!applicability || !['direct', 'adaptable'].includes(applicability.decision)
     || !Number.isFinite(Number(applicability.score))
-    || Number(applicability.score) < (applicability.decision === 'direct' ? 0.9 : 0.95)
+    || Number(applicability.score) < (applicability.decision === 'direct' ? 0.9 : 0.8)
     || Number(applicability.risk ?? 0) > 0.2) {
     const error = new Error('Experience applicability is insufficient for WorkPlan compilation.');
     error.code = 'WORK_PLAN_NOT_APPLICABLE';
