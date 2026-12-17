@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
+import { calculateDifficultyBenefit, runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
 
 const cases = [{
   id: 'd1-search',
@@ -90,4 +90,34 @@ test('benchmark records a failed trial even when no tool evidence was produced',
   assert.equal(result.records.length, 2);
   assert.equal(result.records.every((item) => item.passed === false), true);
   assert.deepEqual(result.records[0].evidenceRefs, []);
+});
+
+
+test('difficulty benefit reports whether token and time savings grow with task difficulty', () => {
+  const byDifficulty = {};
+  for (let level = 1; level <= 5; level += 1) {
+    byDifficulty['D' + level] = {
+      C0_FULL_AGENT: {
+        strictPassRate: 1,
+        meanTokens: level * 100,
+        medianDurationMs: level * 1000,
+        meanModelCalls: level,
+        meanToolCalls: level,
+      },
+      E1_EXPERIENCE_RUNTIME: {
+        strictPassRate: 1,
+        meanTokens: level * 20,
+        medianDurationMs: level * 100,
+        meanModelCalls: 0,
+        meanToolCalls: level,
+      },
+    };
+  }
+  const result = calculateDifficultyBenefit(byDifficulty);
+  assert.equal(result.byDifficulty.length, 5);
+  assert.equal(result.savingsGrowWithDifficulty, true);
+  assert.ok(result.trend.tokenSavingsSlope > 0);
+  assert.ok(result.trend.timeSavingsSlopeMs > 0);
+  assert.equal(result.byDifficulty[0].difficulty, 'D1');
+  assert.equal(result.byDifficulty[4].difficulty, 'D5');
 });
