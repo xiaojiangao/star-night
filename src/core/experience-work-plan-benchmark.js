@@ -70,7 +70,8 @@ export async function runWorkPlanBenchmark({
         }
         const verification = await item.verify({ arm, result, repeat, testCase: item });
         if (!verification || typeof verification.passed !== 'boolean'
-          || !Array.isArray(verification.evidenceRefs) || !verification.evidenceRefs.length) {
+          || !Array.isArray(verification.evidenceRefs)
+          || (verification.passed && !verification.evidenceRefs.length)) {
           throw new Error('WORK_PLAN_INDEPENDENT_VERIFIER_INVALID');
         }
         const inputTokens = integer(result.usage?.inputTokens);
