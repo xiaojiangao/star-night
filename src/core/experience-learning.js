@@ -126,6 +126,44 @@ function stripCapabilityFields(value) {
     .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
 }
 function normalizeExperienceStrategy(strategy) { return stripCapabilityFields(strategy); }
+
+function groundedRuntimeApplicability(value, task) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const conditions = Array.isArray(value) ? value : (Array.isArray(source.conditions) ? source.conditions : []);
+  const taskText = String(task ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' ');
+  const grounded = (items) => [...new Set((Array.isArray(items) ? items : [])
+    .filter((item) => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 5 && item.length <= 120)
+    .filter((item) => taskText.includes(item.normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' '))))];
+  const proposed = source.runtimeMatch && typeof source.runtimeMatch === 'object' ? source.runtimeMatch : {};
+  const runtimeMatch = {
+    matchPhrases: grounded(proposed.matchPhrases),
+    requiredTerms: grounded(proposed.requiredTerms),
+    excludedTerms: grounded(proposed.excludedTerms),
+  };
+  const { runtimeMatch: _untrustedMatch, taskFingerprint: _untrustedFingerprint, ...rest } = source;
+  return { ...rest, ...(conditions.length ? { conditions } : {}), runtimeMatch };
+}
+
+function executionReadinessAssessment({ strategy, applicability } = {}) {
+  const steps = structuredStrategySteps(strategy);
+  const rules = applicability?.runtimeMatch ?? {};
+  const hasRuntimeMatch = (rules.matchPhrases?.length ?? 0) > 0 || (rules.requiredTerms?.length ?? 0) > 0;
+  return {
+    readyForDeterministicMatch: hasRuntimeMatch,
+    hasStructuredStrategy: steps.length >= 2,
+    structuredStrategyStepCount: steps.length,
+    hasGroundedRuntimeMatch: hasRuntimeMatch,
+    capabilityBinding: 'requires_runtime_catalog_resolution',
+    executable: hasRuntimeMatch && steps.length >= 2,
+    limitations: [
+      ...(steps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+      ...(!hasRuntimeMatch ? ['no_grounded_runtime_match_rule'] : []),
+      'capability_binding_must_be_checked_by_runtime',
+    ],
+  };
+}
 function canonicalToolName(name) { return String(name ?? '').trim().replace(/_/g, '.'); }
 function groundStrategyToolChoices(strategy, toolCalls = []) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
@@ -282,7 +320,7 @@ export class ExperienceLearning {
         normalizeExperienceStrategy(candidate.strategy ?? null),
         episodeView.toolCalls,
       ),
-      applicability: candidate.applicability ?? null,
+      applicability: groundedRuntimeApplicability(candidate.applicability, episodeView.task),
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
@@ -553,6 +591,7 @@ export class ExperienceLearning {
       normalizeExperienceStrategy(candidate.strategy ?? null),
       workflowToolCalls,
     );
+    const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
@@ -583,6 +622,7 @@ export class ExperienceLearning {
       applicabilityPresent: Array.isArray(candidate.applicability)
         ? candidate.applicability.length > 0
         : Boolean(candidate.applicability),
+      executionReadiness: executionReadinessAssessment({ strategy, applicability }),
       exclusionsPresent: Array.isArray(candidate.exclusions)
         ? candidate.exclusions.length > 0
         : Boolean(candidate.exclusions),
@@ -618,7 +658,7 @@ export class ExperienceLearning {
       causal,
       strategy,
       qualityAssessment,
-      applicability: candidate.applicability ?? null,
+      applicability,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
