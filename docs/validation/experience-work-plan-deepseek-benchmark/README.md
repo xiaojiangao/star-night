@@ -11,7 +11,7 @@ The treatment must match a Verified Experience locally, execute its Capability-b
 
 ## Fixture design
 
-D1–D5 increase the number of source files in a task from one to five and increase decoy files per task. Both arms receive the same task text and project workspace. The task explicitly names target paths; the Experience plan binds the ordered read operations through Capability-owned argument binding.
+D1–D5 increase the number of source files from one to five, add progressively more context lines per source file, and increase decoy files per task. Both arms receive the same task text and project workspace. The task explicitly names target paths; the Experience plan binds the ordered read operations through Capability-owned argument binding.
 
 Before measured trials, each case performs one real DeepSeek C0 seed run. An independent verifier checks the seed's file-read results and evidence references. The runner then creates a curated Candidate Experience from that real Episode and moves it to Verified with the seed evidence. This is a controlled runtime experiment, not a test of automatic Experience extraction quality.
 
