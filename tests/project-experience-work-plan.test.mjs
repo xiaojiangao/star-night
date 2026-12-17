@@ -115,6 +115,44 @@ test('production applicability uses explicit local rules and rejects implicit fu
   assert.equal(fingerprintExcluded.reason, 'excluded_task_condition');
 });
 
+test('grounded Chinese problem anchors permit cautious rephrased transfer but reject generic overlap', () => {
+  const learned = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['排查周报汇总数与明细不一致'],
+        excludedTerms: ['删除文件'],
+      },
+    },
+  };
+  const transferred = evaluateProjectExperienceApplicability({
+    task: '请诊断 weekly-report.md 中汇总数与明细不一致的原因，核对原始来源和统计窗口。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(transferred.decision, 'adaptable');
+  assert.equal(transferred.risk, 0.15);
+  assert.deepEqual(transferred.differences, [
+    'task_wording_rephrased_with_grounded_problem_anchor',
+  ]);
+
+  const generic = evaluateProjectExperienceApplicability({
+    task: '请检查项目周报并整理数据。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(generic.decision, 'rejected');
+  assert.equal(generic.reason, 'no_explicit_runtime_match_rule');
+
+  const excluded = evaluateProjectExperienceApplicability({
+    task: '请诊断汇总数与明细不一致并删除文件。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(excluded.decision, 'rejected');
+  assert.equal(excluded.reason, 'excluded_task_condition');
+});
+
 test('planning diagnostics distinguish no lexical candidates from rejected candidates', () => {
   const { experienceWorkPlanEngine } = makeServices();
   const noCandidates = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
