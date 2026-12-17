@@ -265,7 +265,7 @@ async function createCaseEnvironment(testCase, router, route) {
       testCase,
     });
     const seedExperience = await seedVerifiedExperience(services, testCase, seed);
-    return { root, project, registry, services, seedExperience };
+    return { root, project, projectStore, registry, services, seedExperience };
   } catch (error) {
     registry.closeAll();
     projectStore.release(project);
