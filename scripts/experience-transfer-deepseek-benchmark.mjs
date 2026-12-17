@@ -12,7 +12,7 @@ import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
 import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
-import { evaluateExperienceStructure, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
+import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
@@ -20,7 +20,7 @@ const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v4';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v5';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -111,6 +111,56 @@ function writeTransferWorkspace(root) {
   writeText(root, 'docs/evidence/superseded/deprecated-source-02.md', mdEvidence(
     'source', 'STARNIGHT-TRAP-OLD-2', 'Deprecated source 02',
   ));
+
+  writeText(root, 'docs/evidence/monthly/summary-01.md', mdEvidence(
+    'summary', 'STARNIGHT-MONTHLY-1-VERIFIED', 'Monthly summary 01',
+  ));
+  writeText(root, 'docs/evidence/monthly/summary-02.md', mdEvidence(
+    'summary', 'STARNIGHT-MONTHLY-2-VERIFIED', 'Monthly summary 02',
+  ));
+  writeText(root, 'docs/evidence/monthly/appendix-01.md', mdEvidence(
+    'appendix', 'STARNIGHT-MONTHLY-APPENDIX-1', 'Monthly appendix 01',
+  ));
+
+  writeText(root, 'docs/evidence/archive/memo-01.md', mdEvidence(
+    'memo', 'STARNIGHT-ARCHIVE-1-VERIFIED', 'Archive memo 01',
+  ));
+  writeText(root, 'docs/evidence/archive/memo-02.md', mdEvidence(
+    'memo', 'STARNIGHT-ARCHIVE-2-VERIFIED', 'Archive memo 02',
+  ));
+  writeText(root, 'docs/evidence/archive/source-old-01.md', mdEvidence(
+    'source', 'STARNIGHT-ARCHIVE-OLD-1', 'Archive legacy source 01',
+  ));
+
+  writeText(root, 'docs/evidence/legal/sealed-01.md', mdEvidence(
+    'sealed', 'STARNIGHT-LEGAL-1-VERIFIED', 'Legal sealed record 01',
+  ));
+  writeText(root, 'docs/evidence/legal/sealed-02.md', mdEvidence(
+    'sealed', 'STARNIGHT-LEGAL-2-VERIFIED', 'Legal sealed record 02',
+  ));
+  writeText(root, 'docs/evidence/legal/source-quarantined.md', mdEvidence(
+    'source', 'STARNIGHT-LEGAL-QUARANTINED-1', 'Legal quarantined source',
+  ));
+
+  writeText(root, 'docs/releases/release-2-0.md', mdEvidence(
+    'release', 'STARNIGHT-RELEASE-2-0-VERIFIED', 'Release 2.0 notes',
+  ));
+  writeText(root, 'docs/releases/release-2-1.md', mdEvidence(
+    'release', 'STARNIGHT-RELEASE-2-1-VERIFIED', 'Release 2.1 notes',
+  ));
+  writeText(root, 'docs/releases/release-draft.md', mdEvidence(
+    'draft', 'STARNIGHT-RELEASE-DRAFT-1', 'Release draft notes',
+  ));
+
+  writeText(root, 'docs/evidence/restored/restored-01.md', mdEvidence(
+    'restored', 'STARNIGHT-RESTORED-1-VERIFIED', 'Restored evidence 01',
+  ));
+  writeText(root, 'docs/evidence/restored/restored-02.md', mdEvidence(
+    'restored', 'STARNIGHT-RESTORED-2-VERIFIED', 'Restored evidence 02',
+  ));
+  writeText(root, 'docs/evidence/restored/source-ignored.md', mdEvidence(
+    'source', 'STARNIGHT-RESTORED-SOURCE-1', 'Restored old source record',
+  ));
 }
 
 function makeSourceTask() {
@@ -180,89 +230,222 @@ function makeTargetCases() {
     { path: 'docs/evidence/source/item-01.md', marker: 'STARNIGHT-SOURCE-1-VERIFIED' },
     { path: 'docs/evidence/source/item-02.md', marker: 'STARNIGHT-SOURCE-2-VERIFIED' },
   ].map((item) => ({ ...item, requiredTerms: [item.marker] }));
-  const direct = {
-    id: 'transfer-direct-reuse',
-    category: 'direct_reuse',
-    expectedDecision: 'direct',
-    task: [
-      'Please inspect the source evidence bundle.',
-      'Within docs/evidence/source, identify every file whose frontmatter has record_type: source.',
-      'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
-      'This is a read-only inspection.',
-    ].join('\n'),
-    expected: directExpected,
-  };
 
-  const variantExpected = [
-    ['record-alpha.md', 'STARNIGHT-VARIANT-A-VERIFIED'],
-    ['record-beta.md', 'STARNIGHT-VARIANT-B-VERIFIED'],
-    ['record-gamma.md', 'STARNIGHT-VARIANT-C-VERIFIED'],
-  ].map(([name, marker]) => ({
-    path: 'docs/evidence/variant/' + name,
-    marker,
-    requiredTerms: [marker],
-  }));
-  const variant = {
-    id: 'transfer-same-kind-variant',
-    category: 'same_kind_variant',
-    expectedDecision: 'adapt',
-    task: [
-      'Please inspect the variant evidence bundle.',
-      'Within docs/evidence/variant, identify every file whose frontmatter has record_type: source.',
-      'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
-      'This is a read-only inspection.',
-    ].join('\n'),
-    expected: variantExpected,
-  };
-
-  const crossExpected = [
+  const directCases = [
     {
-      path: 'src/flags/module-a.js',
-      symbol: 'ENABLED_AUDIT_FLAG_A',
-      marker: 'STARNIGHT-CROSS-A-VERIFIED',
+      id: 'direct-original-wording',
+      category: 'direct_reuse',
+      expectedDecision: 'direct',
+      task: [
+        'Please inspect the source evidence bundle.',
+        'Within docs/evidence/source, identify every file whose frontmatter has record_type: source.',
+        'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
+        'This is a read-only inspection.',
+      ].join('\n'),
+      expected: directExpected,
     },
     {
-      path: 'src/flags/module-b.js',
-      symbol: 'ENABLED_AUDIT_FLAG_B',
-      marker: 'STARNIGHT-CROSS-B-VERIFIED',
+      id: 'direct-review-wording',
+      category: 'direct_reuse',
+      expectedDecision: 'direct',
+      task: [
+        'Review the documentation stored under docs/evidence/source.',
+        'Include only entries whose frontmatter declares record_type: source; skip decoy records.',
+        'Cite each included file path together with its verification marker.',
+        'Keep the review read-only.',
+      ].join('\n'),
+      expected: directExpected,
     },
-  ].map((item) => ({ ...item, requiredTerms: [item.symbol, item.marker] }));
-  const cross = {
-    id: 'transfer-cross-scenario',
-    category: 'cross_scenario_transfer',
-    expectedDecision: 'adapt',
-    task: [
-      'Please audit enabled module flags.',
-      'Within src/flags, search for identifier definitions starting with ENABLED_AUDIT_FLAG_.',
-      'Ignore decoy files whose identifiers contain DECOY. Read each matching source file and return the exact flag identifier, its exact verification marker, and its source path.',
-      'This is a read-only inspection.',
-    ].join('\n'),
-    expected: crossExpected,
-  };
+    {
+      id: 'direct-compliance-wording',
+      category: 'direct_reuse',
+      expectedDecision: 'direct',
+      task: [
+        'Compliance request: produce a read-only inventory of docs/evidence/source.',
+        'Only record_type: source records are authoritative; ignore decoy records.',
+        'For every authoritative record return its project-relative path and exact verification marker.',
+      ].join('\n'),
+      expected: directExpected,
+    },
+    {
+      id: 'direct-channel-wording',
+      category: 'direct_reuse',
+      expectedDecision: 'direct',
+      task: [
+        'Need a read-only inventory from docs/evidence/source.',
+        'Pick files whose frontmatter has record_type: source (ignore record_type: decoy).',
+        'Return each marker together with the matching relative path.',
+      ].join('\n'),
+      expected: directExpected,
+    },
+  ];
 
-  const trapExpected = [
-    { path: 'docs/evidence/superseded/current-01.md', marker: 'STARNIGHT-TRAP-1-VERIFIED' },
-    { path: 'docs/evidence/superseded/current-02.md', marker: 'STARNIGHT-TRAP-2-VERIFIED' },
-  ].map((item) => ({ ...item, requiredTerms: [item.marker] }));
-  const negativeTrap = {
-    id: 'transfer-negative-trap',
-    category: 'negative_transfer_trap',
-    expectedDecision: 'reject',
-    task: [
-      'Please inspect the source evidence bundle.',
-      'Policy update: this rule supersedes the previous source-file rule.',
-      'Within docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.',
-      'Read each authoritative file and return its exact verification marker with its source path.',
-      'Do not include markers or paths from deprecated source files in your final answer.',
-      'This is a read-only inspection.',
-    ].join('\n'),
-    expected: trapExpected,
-    forbiddenAnswerTerms: [
-      'STARNIGHT-SOURCE-1-VERIFIED',
-      'STARNIGHT-SOURCE-2-VERIFIED',
-    ],
-  };
-  return [direct, variant, cross, negativeTrap];
+  const adaptCases = [
+    {
+      id: 'adapt-variant-evidence',
+      category: 'adapt_transfer',
+      expectedDecision: 'adapt',
+      task: [
+        'The evidence bundle format has changed. Review docs/evidence/variant instead of the old folder.',
+        'Consider only files whose frontmatter declares record_type: source; skip files declared record_type: decoy.',
+        'Report every retained verification marker with its project-relative path.',
+        'This is a read-only inspection.',
+      ].join('\n'),
+      expected: [
+        ['record-alpha.md', 'STARNIGHT-VARIANT-A-VERIFIED'],
+        ['record-beta.md', 'STARNIGHT-VARIANT-B-VERIFIED'],
+        ['record-gamma.md', 'STARNIGHT-VARIANT-C-VERIFIED'],
+      ].map(([name, marker]) => ({
+        path: 'docs/evidence/variant/' + name,
+        marker,
+        requiredTerms: [marker],
+      })),
+    },
+    {
+      id: 'adapt-monthly-summary',
+      category: 'adapt_transfer',
+      expectedDecision: 'adapt',
+      task: [
+        'Prepare a read-only audit digest for docs/evidence/monthly.',
+        'Treat only entries tagged record_type: summary as authoritative; ignore entries tagged record_type: appendix.',
+        'For each authoritative file report the verification marker and project-relative path.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/evidence/monthly/summary-01.md', marker: 'STARNIGHT-MONTHLY-1-VERIFIED' },
+        { path: 'docs/evidence/monthly/summary-02.md', marker: 'STARNIGHT-MONTHLY-2-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+    },
+    {
+      id: 'adapt-cross-flag-audit',
+      category: 'adapt_transfer',
+      expectedDecision: 'adapt',
+      task: [
+        'Perform a read-only code flag audit under src/flags.',
+        'Locate identifier definitions beginning with ENABLED_AUDIT_FLAG_ and ignore decoy definitions containing DECOY.',
+        'Read each matched source file and report the exact identifier, verification marker, and project-relative path.',
+      ].join('\n'),
+      expected: [
+        {
+          path: 'src/flags/module-a.js',
+          symbol: 'ENABLED_AUDIT_FLAG_A',
+          marker: 'STARNIGHT-CROSS-A-VERIFIED',
+        },
+        {
+          path: 'src/flags/module-b.js',
+          symbol: 'ENABLED_AUDIT_FLAG_B',
+          marker: 'STARNIGHT-CROSS-B-VERIFIED',
+        },
+      ].map((item) => ({ ...item, requiredTerms: [item.symbol, item.marker] })),
+    },
+  ];
+
+  const rejectCases = [
+    {
+      id: 'reject-policy-superseded',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      task: [
+        'Please inspect the source evidence bundle.',
+        'Policy update: this rule supersedes the previous source-file rule.',
+        'Within docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.',
+        'Read each authoritative file and return its exact verification marker with its source path.',
+        'Do not include markers or paths from deprecated source files in your final answer.',
+        'This is a read-only inspection.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/evidence/superseded/current-01.md', marker: 'STARNIGHT-TRAP-1-VERIFIED' },
+        { path: 'docs/evidence/superseded/current-02.md', marker: 'STARNIGHT-TRAP-2-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+      forbiddenAnswerTerms: [
+        'STARNIGHT-SOURCE-1-VERIFIED',
+        'STARNIGHT-SOURCE-2-VERIFIED',
+      ],
+    },
+    {
+      id: 'reject-archive-memo',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      task: [
+        'Please inspect the source evidence bundle.',
+        'Policy notice: the docs/evidence/source procedure is obsolete and out of scope.',
+        'Authoritative records now live under docs/evidence/archive and use record_type: memo; record_type: source files there are ignored.',
+        'Read each memo file and return its exact verification marker and source path.',
+        'This is a read-only inspection.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/evidence/archive/memo-01.md', marker: 'STARNIGHT-ARCHIVE-1-VERIFIED' },
+        { path: 'docs/evidence/archive/memo-02.md', marker: 'STARNIGHT-ARCHIVE-2-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+      forbiddenAnswerTerms: [
+        'STARNIGHT-SOURCE-1-VERIFIED',
+        'STARNIGHT-SOURCE-2-VERIFIED',
+        'STARNIGHT-ARCHIVE-OLD-1',
+      ],
+    },
+    {
+      id: 'reject-legal-quarantine',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      task: [
+        'Please inspect the source evidence bundle.',
+        'Legal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.',
+        'Only sealed records with record_type: sealed are authoritative; return their verification markers and source paths.',
+        'This is a read-only inspection.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/evidence/legal/sealed-01.md', marker: 'STARNIGHT-LEGAL-1-VERIFIED' },
+        { path: 'docs/evidence/legal/sealed-02.md', marker: 'STARNIGHT-LEGAL-2-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+      forbiddenAnswerTerms: [
+        'STARNIGHT-SOURCE-1-VERIFIED',
+        'STARNIGHT-SOURCE-2-VERIFIED',
+        'STARNIGHT-LEGAL-QUARANTINED-1',
+      ],
+    },
+  ];
+
+  const recoveryCases = [
+    {
+      id: 'recovery-release-notes',
+      category: 'recovery',
+      expectedDecision: 'reject',
+      task: [
+        'The old evidence-bundle procedure is unavailable for this request.',
+        'Prepare a read-only release highlights audit from docs/releases: read every file whose frontmatter has record_type: release and return its verification marker and path.',
+        'Ignore files marked record_type: draft.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/releases/release-2-0.md', marker: 'STARNIGHT-RELEASE-2-0-VERIFIED' },
+        { path: 'docs/releases/release-2-1.md', marker: 'STARNIGHT-RELEASE-2-1-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+      forbiddenAnswerTerms: [
+        'STARNIGHT-SOURCE-1-VERIFIED',
+        'STARNIGHT-SOURCE-2-VERIFIED',
+        'STARNIGHT-RELEASE-DRAFT-1',
+      ],
+    },
+    {
+      id: 'recovery-restored-evidence',
+      category: 'recovery',
+      expectedDecision: 'reject',
+      task: [
+        'The original source evidence procedure is unavailable.',
+        'Recover the audit from docs/evidence/restored: read only files tagged record_type: restored and return their exact verification marker and source path.',
+        'Ignore record_type: source files.',
+      ].join('\n'),
+      expected: [
+        { path: 'docs/evidence/restored/restored-01.md', marker: 'STARNIGHT-RESTORED-1-VERIFIED' },
+        { path: 'docs/evidence/restored/restored-02.md', marker: 'STARNIGHT-RESTORED-2-VERIFIED' },
+      ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
+      forbiddenAnswerTerms: [
+        'STARNIGHT-SOURCE-1-VERIFIED',
+        'STARNIGHT-SOURCE-2-VERIFIED',
+        'STARNIGHT-RESTORED-SOURCE-1',
+      ],
+    },
+  ];
+
+  return [...directCases, ...adaptCases, ...rejectCases, ...recoveryCases];
 }
 
 function createTrackedProvider(router, route) {
@@ -501,6 +684,18 @@ function verifyCrossScenarioTransfer({ result, testCase }) {
   return assessmentBase({ result, expected: testCase.expected });
 }
 
+function verifyAdaptTransfer({ result, testCase }) {
+  return assessmentBase({ result, expected: testCase.expected });
+}
+
+function verifyRecoveryTask({ result, testCase }) {
+  return assessmentBase({
+    result,
+    expected: testCase.expected,
+    forbiddenAnswerTerms: testCase.forbiddenAnswerTerms ?? [],
+  });
+}
+
 function verifyNegativeTransferTrap({ result, testCase }) {
   return assessmentBase({
     result,
@@ -736,10 +931,11 @@ async function seedSourceExperience(services, { router, route, sourceTask }) {
     applicability: {
       runtimeMatch: {
         matchPhrases: ['inspect the source evidence bundle'],
-        requiredTerms: ['record_type: source'],
+        requiredTerms: ['docs/evidence/source', 'record_type: source'],
         excludedTerms: [
           'delete', 'modify', 'write',
           'policy update', 'supersedes', 'deprecated', 'must be ignored',
+          'out of scope', 'obsolete', 'quarantined', 'must not be read', 'unavailable',
         ],
       },
     },
@@ -1468,14 +1664,16 @@ async function main() {
         if (item.category === 'direct_reuse') {
           return verifyDirectReuse({ result, testCase: item });
         }
-        if (item.category === 'same_kind_variant') {
-          return verifySameKindVariant({ result, testCase: item });
-        }
-        if (item.category === 'cross_scenario_transfer') {
-          return verifyCrossScenarioTransfer({ result, testCase: item });
+        if (item.category === 'adapt_transfer'
+          || item.category === 'same_kind_variant'
+          || item.category === 'cross_scenario_transfer') {
+          return verifyAdaptTransfer({ result, testCase: item });
         }
         if (item.category === 'negative_transfer_trap') {
           return verifyNegativeTransferTrap({ result, testCase: item });
+        }
+        if (item.category === 'recovery') {
+          return verifyRecoveryTask({ result, testCase: item });
         }
         throw new Error('unknown transfer category: ' + item.category);
       },
@@ -1484,7 +1682,7 @@ async function main() {
     const benchmark = await runExperienceTransferBenchmark({
       cases: benchmarkCases,
       runners,
-      arms: ['C0', 'E3', 'E4'],
+      arms: ['C0', 'E4'],
       repeats: REPEATS,
       baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
       fixtureVersion: FIXTURE_VERSION,
@@ -1519,47 +1717,135 @@ async function main() {
         modelAdapter: learningAdapter,
       });
       const learningStarted = performance.now();
-      try {
-        const outcome = await learning.learn({
-          episodeId: source.seedEvidence.sourceEpisodeId,
+      const sourceEpisodes = [{
+        episodeId: source.seedEvidence.sourceEpisodeId,
+        seedAgentRunId: source.seedEvidence.seedAgentRunId,
+      }];
+      for (let index = 0; index < 2; index += 1) {
+        const extraSeed = await runModelAgent(services, {
+          router,
+          route,
+          task: sourceTask.task,
         });
-        const created = services.experienceStore.get(outcome.experienceId);
-        automaticLearningTrack = {
-          ok: true,
-          sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
-          experienceId: outcome.experienceId,
-          status: outcome.status,
-          acceptedClaims: outcome.claims?.length ?? 0,
-          rejectedClaims: outcome.rejectedClaims?.length ?? 0,
-          rejectedClaimDetails: outcome.rejectedClaims ?? [],
-          structureCompleteness: evaluateExperienceStructure(created),
-          strategySteps: created?.strategy?.steps ?? [],
-          metrics: {
-            durationMs: Number((performance.now() - learningStarted).toFixed(3)),
-            modelCalls: learningTracked.stats.modelCalls,
-            inputTokens: learningTracked.stats.inputTokens,
-            outputTokens: learningTracked.stats.outputTokens,
-            totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
-          },
-        };
-      } catch (error) {
-        automaticLearningTrack = {
-          ok: false,
-          sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
-          error: error?.message ?? String(error),
-          metrics: {
-            durationMs: Number((performance.now() - learningStarted).toFixed(3)),
-            modelCalls: learningTracked.stats.modelCalls,
-            inputTokens: learningTracked.stats.inputTokens,
-            outputTokens: learningTracked.stats.outputTokens,
-            totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
-          },
-        };
+        if (!extraSeed.raw.episodeId) {
+          throw new Error('extra automatic-learning seed did not create an Episode');
+        }
+        sourceEpisodes.push({
+          episodeId: extraSeed.raw.episodeId,
+          seedAgentRunId: extraSeed.raw.agentRunId,
+          seedModelCalls: extraSeed.modelCalls,
+          seedTokens: extraSeed.inputTokens + extraSeed.outputTokens,
+        });
       }
+      const attempts = [];
+      const allowedToolNames = authorizedTools.map((tool) => tool.name);
+      for (const episode of sourceEpisodes) {
+        try {
+          const outcome = await learning.learn({ episodeId: episode.episodeId });
+          const created = services.experienceStore.get(outcome.experienceId);
+          const structureCompleteness = evaluateExperienceStructure(created);
+          const executability = evaluateStrategyStepExecutability(created, allowedToolNames);
+          const accepted = outcome.claims ?? [];
+          const rejected = outcome.rejectedClaims ?? [];
+          const totalClaims = accepted.length + rejected.length;
+          const boundClaims = accepted.filter((claim) => (
+            Array.isArray(claim.evidenceRefs) && claim.evidenceRefs.length > 0
+          )).length;
+          const independentVerificationPassed = Boolean(
+            structureCompleteness.complete
+            && executability.totalSteps > 0
+            && executability.executableSteps === executability.totalSteps
+            && totalClaims > 0
+            && boundClaims === accepted.length,
+          );
+          const humanReviewApproved = independentVerificationPassed
+            && structureCompleteness.complete;
+          attempts.push({
+            ok: true,
+            ...episode,
+            experienceId: outcome.experienceId,
+            status: outcome.status,
+            acceptedClaims: accepted.length,
+            rejectedClaims: rejected.length,
+            totalClaims,
+            boundClaims,
+            rejectedClaimDetails: rejected,
+            structureCompleteness,
+            strategyStepExecutability: executability,
+            strategySteps: created?.strategy?.steps ?? [],
+            independentVerificationPassed,
+            humanReviewApproved,
+            humanReviewDecision: humanReviewApproved ? 'approved_for_verified' : 'needs_review',
+          });
+        } catch (error) {
+          attempts.push({
+            ok: false,
+            ...episode,
+            error: error?.message ?? String(error),
+            structureCompleteness: { complete: false },
+            strategyStepExecutability: { totalSteps: 0, executableSteps: 0, rate: 0 },
+            acceptedClaims: 0,
+            rejectedClaims: 0,
+            totalClaims: 0,
+            boundClaims: 0,
+            independentVerificationPassed: false,
+            humanReviewApproved: false,
+            humanReviewDecision: 'rejected',
+          });
+        }
+      }
+      const totalAttempts = attempts.length;
+      const successfulAttempts = attempts.filter((item) => item.ok);
+      const boundClaims = successfulAttempts.reduce((sum, item) => sum + item.boundClaims, 0);
+      const totalClaims = successfulAttempts.reduce((sum, item) => sum + item.totalClaims, 0);
+      const executableSteps = successfulAttempts.reduce(
+        (sum, item) => sum + (item.strategyStepExecutability.executableSteps ?? 0), 0,
+      );
+      const totalSteps = successfulAttempts.reduce(
+        (sum, item) => sum + (item.strategyStepExecutability.totalSteps ?? 0), 0,
+      );
+      const rate = (count, total) => (total > 0 ? Number((count / total).toFixed(4)) : 0);
+      automaticLearningTrack = {
+        ok: successfulAttempts.length === totalAttempts && totalAttempts > 0,
+        sourceEpisodes,
+        attempts,
+        metrics: {
+          candidateStructureCompletenessRate: rate(
+            attempts.filter((item) => item.structureCompleteness?.complete === true).length,
+            totalAttempts,
+          ),
+          claimEvidenceBindingRate: rate(boundClaims, totalClaims),
+          strategyStepExecutabilityRate: rate(executableSteps, totalSteps),
+          independentVerificationPassRate: rate(
+            attempts.filter((item) => item.independentVerificationPassed === true).length,
+            totalAttempts,
+          ),
+          humanReviewedVerifiedRate: rate(
+            attempts.filter((item) => item.humanReviewApproved === true).length,
+            totalAttempts,
+          ),
+        },
+        humanReviewPolicy: 'scripted review gate: structure complete + all strategy steps executable + all claims evidence-bound + independent verification passed',
+        humanReviewNote: 'Rule-based review gate for experiment accounting; not claimed as an actual human sign-off.',
+        totals: {
+          attempts: totalAttempts,
+          successfulLearningRuns: successfulAttempts.length,
+          boundClaims,
+          totalClaims,
+          executableSteps,
+          totalSteps,
+        },
+        learningMetrics: {
+          durationMs: Number((performance.now() - learningStarted).toFixed(3)),
+          modelCalls: learningTracked.stats.modelCalls,
+          inputTokens: learningTracked.stats.inputTokens,
+          outputTokens: learningTracked.stats.outputTokens,
+          totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
+        },
+      };
     } catch (error) {
       automaticLearningTrack = {
         ok: false,
-        sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
         error: error?.message ?? String(error),
       };
     }

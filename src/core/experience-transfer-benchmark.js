@@ -4,9 +4,11 @@ export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4']);
 const DEFAULT_TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
 export const TRANSFER_CATEGORIES = Object.freeze([
   'direct_reuse',
+  'adapt_transfer',
   'same_kind_variant',
   'cross_scenario_transfer',
   'negative_transfer_trap',
+  'recovery',
 ]);
 
 function integer(value) {

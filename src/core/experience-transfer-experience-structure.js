@@ -121,18 +121,19 @@ export function matchDirectReuse(experience, task) {
     };
   }
   const matchPhrases = Array.isArray(rules.matchPhrases) ? rules.matchPhrases : [];
+  const requiredTerms = Array.isArray(rules.requiredTerms) ? rules.requiredTerms : [];
+  const missingRequired = requiredTerms.find((term) => (
+    isNonEmptyString(term) && !taskText.includes(normalized(term))
+  ));
   if (matchPhrases.length) {
     const phraseHit = matchPhrases.find((phrase) => (
       isNonEmptyString(phrase) && taskText.includes(normalized(phrase))
     ));
-    if (!phraseHit) {
+    const requiredSatisfied = requiredTerms.length > 0 && !missingRequired;
+    if (!phraseHit && !requiredSatisfied) {
       return { matched: false, reason: 'task_phrase_mismatch', structure };
     }
-    const requiredTerms = Array.isArray(rules.requiredTerms) ? rules.requiredTerms : [];
-    const missingRequired = requiredTerms.find((term) => (
-      isNonEmptyString(term) && !taskText.includes(normalized(term))
-    ));
-    if (missingRequired) {
+    if (requiredTerms.length && missingRequired) {
       return {
         matched: false,
         reason: 'required_condition_mismatch',
@@ -140,13 +141,60 @@ export function matchDirectReuse(experience, task) {
         structure,
       };
     }
-    return { matched: true, reason: 'exact_runtime_match', phrase: phraseHit, structure };
+    return {
+      matched: true,
+      reason: phraseHit ? 'exact_runtime_match' : 'required_conditions_match',
+      phrase: phraseHit ?? null,
+      structure,
+    };
   }
-  const requiredTerms = Array.isArray(rules.requiredTerms) ? rules.requiredTerms : [];
   if (requiredTerms.length && requiredTerms.every((term) => (
     isNonEmptyString(term) && taskText.includes(normalized(term))
   ))) {
     return { matched: true, reason: 'required_terms_match', structure };
   }
   return { matched: false, reason: 'no_direct_runtime_match', structure };
+}
+
+export function evaluateStrategyStepExecutability(experience, authorizedToolNames = []) {
+  const allowed = new Set(Array.isArray(authorizedToolNames) ? authorizedToolNames : []);
+  const steps = Array.isArray(experience?.strategy?.steps) ? experience.strategy.steps : [];
+  const details = steps.map((step, index) => {
+    const id = isNonEmptyString(step?.id) ? step.id.trim() : `step-${index + 1}`;
+    const tool = isNonEmptyString(step?.tool) ? step.tool.trim() : null;
+    const authorized = Boolean(tool && allowed.has(tool));
+    let binding = false;
+    let bindingReason = null;
+    if (tool === 'file.search') {
+      binding = isNonEmptyString(step?.query);
+      if (!binding) bindingReason = 'missing_query';
+    } else if (tool === 'file.read' || tool === 'file.stat') {
+      binding = isNonEmptyString(step?.fromStep) || isNonEmptyString(step?.path);
+      if (!binding) bindingReason = 'missing_fromStep_or_path';
+    } else {
+      binding = false;
+      bindingReason = 'unsupported_tool_for_step_binding';
+    }
+    const dependsOn = Array.isArray(step?.dependsOn) ? step.dependsOn : [];
+    const dependencyValid = dependsOn.every((dep) => (
+      steps.slice(0, index).some((prior) => prior?.id === dep)
+    ));
+    const executable = authorized && binding && dependencyValid;
+    return {
+      stepId: id,
+      tool,
+      authorized,
+      binding,
+      bindingReason,
+      dependencyValid,
+      executable,
+    };
+  });
+  const executableSteps = details.filter((item) => item.executable).length;
+  return {
+    totalSteps: steps.length,
+    executableSteps,
+    rate: steps.length ? Number((executableSteps / steps.length).toFixed(3)) : 0,
+    details,
+  };
 }
