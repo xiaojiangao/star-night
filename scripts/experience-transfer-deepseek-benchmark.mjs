@@ -878,8 +878,8 @@ function makeResultRecord({
   planUsed = false, planSteps = 0, experienceDecision = null, adaptationDifferences = [],
   executionStatus = null, executionError = null, decisionRationale = null,
   decision = null, decisionSource = null, directMatch = null,
-  structureCompleteness = null, plannedSteps = [], phaseMetrics = null,
-  planExecution = null,
+  structureCompleteness = null, methodBindings = null, plannedSteps = [],
+  phaseMetrics = null, planExecution = null,
 }) {
   return {
     answer: String(raw.answer ?? ''),
@@ -902,6 +902,7 @@ function makeResultRecord({
     decisionSource,
     directMatch,
     structureCompleteness,
+    methodBindings,
     decisionRationale,
     experienceDecision,
     adaptationDifferences,
