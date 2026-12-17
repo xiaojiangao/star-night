@@ -22,7 +22,7 @@ function longestCommonCjkRun(left, right) {
   for (const char of a) {
     const current = new Array(b.length + 1).fill(0);
     for (let j = 1; j <= b.length; j += 1) {
-      if (char === b[j - 1] && /\\p{Script=Han}/u.test(char)) {
+      if (char === b[j - 1] && /\p{Script=Han}/u.test(char)) {
         current[j] = previous[j - 1] + 1;
         longest = Math.max(longest, current[j]);
       }
