@@ -11,6 +11,27 @@ function includesPhrase(task, phrase) {
   return needle.length >= 5 && normalized(task).includes(needle);
 }
 
+// A grounded Chinese problem phrase may be reused with a different sentence
+// shape. Permit only a long, contiguous CJK anchor; never infer applicability
+// from a bag of generic words or a low lexical score.
+function longestCommonCjkRun(left, right) {
+  const a = [...normalized(left)];
+  const b = [...normalized(right)];
+  let previous = new Array(b.length + 1).fill(0);
+  let longest = 0;
+  for (const char of a) {
+    const current = new Array(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j += 1) {
+      if (char === b[j - 1] && /\\p{Script=Han}/u.test(char)) {
+        current[j] = previous[j - 1] + 1;
+        longest = Math.max(longest, current[j]);
+      }
+    }
+    previous = current;
+  }
+  return longest;
+}
+
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object') {
@@ -61,6 +82,22 @@ export function evaluateProjectExperienceApplicability({
   if (required.length && required.every((term) => includesPhrase(task, term))
     && !excluded.some((term) => includesPhrase(task, term))) {
     return { decision: 'direct', score: 0.96, risk: 0.03, differences: [] };
+  }
+
+  // Rephrased Chinese tasks can preserve the actual problem pattern without
+  // repeating the original full sentence. A 7+ Han-character contiguous
+  // anchor is treated as adaptable (not direct); generic overlap is rejected.
+  const groundedPhrases = [...phrases, ...required];
+  const sharedProblemAnchor = groundedPhrases.some((phrase) => (
+    longestCommonCjkRun(task, phrase) >= 7
+  ));
+  if (sharedProblemAnchor) {
+    return {
+      decision: 'adaptable',
+      score: 0.82,
+      risk: 0.15,
+      differences: ['task_wording_rephrased_with_grounded_problem_anchor'],
+    };
   }
   return { decision: 'rejected', score: 0, risk: 1, reason: 'no_explicit_runtime_match_rule' };
 }
