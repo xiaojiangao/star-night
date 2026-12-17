@@ -31,7 +31,7 @@ npm run experience:work-plan:deepseek
 
 Use a repeat count of 1 for the first preflight. Increase it only after the first result is reviewed. The default is one repeat.
 
-The runner requires an explicit DeepSeek API key and model identity. It has no Mock or local-provider fallback. Each actual provider response is checked against the requested model. Temporary benchmark projects are created and removed after the run; the user's existing project files are not used.
+With one repeat, the runner performs five real DeepSeek seed tasks plus five measured C0 tasks; E1 is expected to use zero model calls when its plan matches. Each task may require multiple model turns. Seed tokens, tool calls and retries are reported separately from measured trials. The runner requires an explicit DeepSeek API key and model identity. It has no Mock or local-provider fallback. Each actual provider response is checked against the requested model. Temporary benchmark projects are created and removed after the run; the user's existing project files are not used.
 
 ## Measurements and acceptance
 
