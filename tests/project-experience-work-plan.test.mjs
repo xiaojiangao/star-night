@@ -119,6 +119,8 @@ test('production WorkPlan executes a bound read-only Capability through the exis
   assert.equal(result.status, 'succeeded', JSON.stringify(result));
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0].status, 'verified');
+  assert.match(result.output, /README\.md/);
+  assert.match(result.output, /# StarNight/);
   assert.deepEqual(result.results[0].evidence, ['tool_call:call-readme-1']);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].toolName, 'file.read');
