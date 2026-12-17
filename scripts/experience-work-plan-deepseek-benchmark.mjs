@@ -234,7 +234,34 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
   const assessment = await testCase.verify({
     result: { ...result, toolResults: seedResult.toolResults },
   });
-  assert(assessment.passed, testCase.id + ': real DeepSeek seed run failed independent verification.');
+  if (!assessment.passed) {
+    const toolDiagnostics = (seedResult.toolResults ?? []).map((item) => ({
+      tool: item?.tool ?? null,
+      status: item?.status ?? null,
+      callId: item?.callId ?? null,
+      path: item?.data?.content?.path ?? item?.input?.path ?? null,
+      contentHashPresent: Boolean(item?.data?.content?.contentHash),
+      error: typeof item?.error?.message === 'string'
+        ? item.error.message.slice(0, 300)
+        : typeof item?.error === 'string' ? item.error.slice(0, 300) : null,
+    }));
+    const diagnostic = {
+      caseId: testCase.id,
+      phase: 'seed-independent-verification',
+      passed: assessment.passed,
+      missingPaths: assessment.missingPaths ?? [],
+      evidence: assessment.evidence ?? [],
+      modelCalls: seedResult.modelCalls,
+      toolCalls: seedResult.toolCalls,
+      agentRunStatus: result.status ?? null,
+      answerPreview: String(result.answer ?? result.text ?? '').slice(0, 1600),
+      toolResults: toolDiagnostics,
+    };
+    throw new Error(
+      testCase.id + ': real DeepSeek seed run failed independent verification. Diagnostics: '
+      + JSON.stringify(diagnostic, null, 2),
+    );
+  }
   assert(result.episodeId, testCase.id + ': seed run did not produce an immutable Episode.');
   assert(assessment.evidenceRefs.length, testCase.id + ': seed Episode has no tool-call evidence.');
   const claims = [{
