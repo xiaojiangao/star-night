@@ -13,6 +13,7 @@ on:
       - fix/round2-real-deepseek-followups
       - feat/experience-driven-runtime-v1
       - fix/work-plan-runtime-safety-gates
+      - feat/work-plan-production-wiring
   pull_request:
     branches:
       - main
