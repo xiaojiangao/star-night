@@ -177,6 +177,7 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     VALUES ('child-tool-run', ?, NULL, 'local-user', 'queued', NULL, ?, ?, 'parent-apply-run')
   `).run(project.projectId, at, at);
   let runnerOptions = null;
+  let runOptions = null;
   const service = Object.create(AgentToolService.prototype);
   Object.assign(service, {
     db: project.db,
@@ -185,7 +186,8 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     runnerFactory(options) {
       runnerOptions = options;
       return {
-        async run() {
+        async run(options) {
+          runOptions = options;
           return {
             agentStatus: 'done',
             outcome: 'unverified',
@@ -210,12 +212,14 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
       provider: { name: 'test' },
       model: 'test-model',
       toolBudget: { maxSteps: 1, maxToolCalls: 1 },
+      workPlanTaskContext: { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } },
       identity: 'local-user',
       deviceId: 'device-1',
       controller: null,
     });
     assert.equal(runnerOptions.agentToolRunId, 'child-tool-run');
     assert.equal(runnerOptions.workflowParentRunId, 'parent-apply-run');
+    assert.deepEqual(runOptions.workPlanTaskContext, { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } });
     assert.equal(project.db.prepare(
       'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
     ).get('child-tool-run').agent_run_id, 'child-agent-run');
