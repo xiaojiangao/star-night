@@ -81,6 +81,7 @@ jobs:
           tests/security.test.mjs
           tests/architecture.test.mjs
 
+      # Candidate promotion is gated by independent successful workflow evidence.
       - name: Test Experience-driven WorkPlan
         if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
         run: >-
