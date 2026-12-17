@@ -96,6 +96,23 @@ test('production applicability uses explicit local rules and rejects implicit fu
   });
   assert.equal(excluded.decision, 'rejected');
   assert.equal(excluded.reason, 'excluded_task_condition');
+
+  const fingerprintExcluded = evaluateProjectExperienceApplicability({
+    task: 'Inspect the README file and delete it',
+    taskFingerprint: { goal: 'read-file', artifact: 'README.md' },
+    experience: {
+      ...experience,
+      applicability: {
+        runtimeMatch: {
+          taskFingerprint: { goal: 'read-file', artifact: 'README.md' },
+          excludedTerms: ['delete'],
+        },
+      },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(fingerprintExcluded.decision, 'rejected');
+  assert.equal(fingerprintExcluded.reason, 'excluded_task_condition');
 });
 
 test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
