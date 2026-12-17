@@ -205,8 +205,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       timeoutMs: 240_000,
     });
     const firstResult = await firstJob.completion;
-    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify(firstResult.qualityAssessment ?? firstResult));
-    assert.equal(firstResult.qualityAssessment?.reusableSignal, true, JSON.stringify(firstResult.qualityAssessment));
+    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify(firstResult.learned?.qualityAssessment ?? firstResult));
+    assert.equal(firstResult.learned?.qualityAssessment?.reusableSignal, true, JSON.stringify(firstResult.learned?.qualityAssessment));
     assert.equal(firstResult.learned.status, 'candidate');
     assert.equal(store.get(firstResult.learned.experienceId).status, 'candidate');
     assert.ok(firstResult.validations.some((item) => (
