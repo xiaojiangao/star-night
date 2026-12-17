@@ -720,6 +720,23 @@ export class AgentToolService {
           waitId: result.waitId ?? null,
           proposalId: result.wait?.proposalId ?? null,
           answer: typeof result.answer === 'string' ? result.answer : null,
+          experienceIdsUsed: Array.isArray(result.experienceIdsUsed) ? result.experienceIdsUsed : [],
+          workPlan: result.workPlan ? {
+            planId: result.workPlan.planId ?? null,
+            experienceId: result.workPlan.source?.experienceId ?? null,
+            stepCount: Array.isArray(result.workPlan.steps) ? result.workPlan.steps.length : 0,
+          } : null,
+          workPlanExecution: result.workPlanExecution ? {
+            status: result.workPlanExecution.status ?? null,
+            reason: result.workPlanExecution.reason ?? null,
+            steps: (result.workPlanExecution.steps ?? []).map((step) => ({
+              stepId: step.stepId,
+              status: step.status,
+              reason: step.reason ?? null,
+              evidence: Array.isArray(step.evidence) ? step.evidence : [],
+            })),
+          } : null,
+          used: result.used ?? null,
         },
         cleanup: result.sessionCleanup ?? null,
       });
