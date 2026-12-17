@@ -432,8 +432,13 @@ test('workflow verification Claims require independent verification evidence, no
     'verification_claim_requires_verification_evidence',
   );
   const validation = learning.validateCandidate({ experienceId: result.experienceId });
-  assert.equal(validation.status, 'verified');
-  assert.equal(validation.checks.every((check) => check.ok), true);
+  assert.equal(validation.status, 'candidate');
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'independent_workflow_reproduction' && !check.ok
+  )));
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'claims_have_independent_workflow_support' && !check.ok
+  )));
 });
 
 test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {

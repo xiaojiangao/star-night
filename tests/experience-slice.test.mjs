@@ -154,7 +154,7 @@ function findRef(episode, prefix) {
   );
 }
 
-test('first experience slice: episode → candidate → verified → retrieval → usage', async () => {
+test('first experience slice keeps one successful Episode as Candidate and excludes it from retrieval', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-1' });
@@ -232,40 +232,13 @@ test('first experience slice: episode → candidate → verified → retrieval �
     assert.equal(before.experienceIds.includes(learned.experienceId), false);
 
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
 
-    const ctx = fixture.service.prepare({ task: '统一报表日期口径' });
-    assert.ok(ctx.experienceIds.includes(learned.experienceId));
-    assert.match(ctx.modelText, /\[经验 E1\]/);
-
-    for (const [stage, extra] of [
-      ['retrieved', { decision: 'matched_by_fts' }],
-      ['presented', { decision: 'included_in_model_context' }],
-      ['outcome', { outcome: 'success' }],
-    ]) {
-      fixture.service.recordUsage({
-        experienceId: learned.experienceId,
-        agentRunId: null,
-        stage,
-        idempotencyKey: `slice:${stage}`,
-        ...extra,
-      });
-    }
-    const usageRows = fixture.db.prepare(`
-      SELECT * FROM experience_usages WHERE experience_id = ? ORDER BY created_at ASC
-    `).all(learned.experienceId);
-    assert.deepEqual(
-      usageRows.map((row) => row.stage).sort(),
-      ['outcome', 'presented', 'retrieved'],
-    );
-    assert.equal(
-      usageRows.find((row) => row.stage === 'presented').decision,
-      'included_in_model_context',
-    );
-    assert.equal(
-      usageRows.find((row) => row.stage === 'outcome').outcome,
-      'success',
-    );
+    const afterValidation = fixture.service.prepare({ task: '统一报表日期口径' });
+    assert.equal(afterValidation.experienceIds.includes(learned.experienceId), false);
 
     const other = createExperienceService({
       db: fixture.db,
@@ -281,7 +254,7 @@ test('first experience slice: episode → candidate → verified → retrieval �
   }
 });
 
-test('late acceptance after episode capture makes candidate verifiable without mutating snapshot', async () => {
+test('late acceptance after episode capture still requires independent reproduction without mutating snapshot', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-late', outcome: 'unverified' });
@@ -334,7 +307,10 @@ test('late acceptance after episode capture makes candidate verifiable without m
     });
     const learned = await learning.learn({ episodeId: episode.id });
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
 
     const after = fixture.db.prepare(
       'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
