@@ -90,6 +90,7 @@ jobs:
           tests/experience-work-plan-runtime.test.mjs
           tests/agent-runtime-work-plan.test.mjs
           tests/experience-work-plan-benchmark.test.mjs
+          tests/experience-work-plan-verifier.test.mjs
 
       - name: Test production WorkPlan integration
         if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
