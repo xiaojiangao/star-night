@@ -672,6 +672,8 @@ export class AgentToolService {
           observationRecorder: this.services.observationRecorder ?? null,
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
+          experienceWorkPlanEngine: this.services.experienceWorkPlanEngine ?? null,
+          workPlanRuntime: this.services.workPlanRuntime ?? null,
           experienceLearningScheduler: this.experienceLearningScheduler,
           agentToolRunId: runId,
           workflowParentRunId,
