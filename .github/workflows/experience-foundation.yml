@@ -15,6 +15,7 @@ on:
       - fix/work-plan-runtime-safety-gates
       - feat/work-plan-production-wiring
       - feat/experience-driven-runtime-v1-integrated
+      - feat/experience-runtime-first-v7
   pull_request:
     branches:
       - main
