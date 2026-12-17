@@ -3,7 +3,7 @@ import { ExperienceWorkPlanEngine } from './experience-work-plan-engine.js';
 import { WorkPlanRuntime } from './work-plan-runtime.js';
 
 function normalized(value) {
-  return String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+  return String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function includesPhrase(task, phrase) {
@@ -73,7 +73,7 @@ function taskPath(taskContext) {
     ?? taskContext?.path;
   if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
   const text = String(taskContext?.question ?? '');
-  const match = text.match(/(?:^|\\s)([\\w./-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|md|txt|csv|xlsx|docx|pdf))(?:$|[\\s,，。])/i);
+  const match = text.match(/(?:^|\s)([\w./-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|md|txt|csv|xlsx|docx|pdf))(?:$|[\s,，。])/i);
   return match?.[1] ?? null;
 }
 
