@@ -140,7 +140,7 @@ function groundedRuntimeApplicability(value, task) {
   const runtimeMatch = {
     matchPhrases: grounded(proposed.matchPhrases),
     requiredTerms: grounded(proposed.requiredTerms),
-    excludedTerms: grounded(proposed.excludedTerms),
+    excludedTerms: [],
   };
   const { runtimeMatch: _untrustedMatch, taskFingerprint: _untrustedFingerprint, ...rest } = source;
   return { ...rest, ...(conditions.length ? { conditions } : {}), runtimeMatch };
@@ -155,8 +155,9 @@ function executionReadinessAssessment({ strategy, applicability } = {}) {
     hasStructuredStrategy: steps.length >= 2,
     structuredStrategyStepCount: steps.length,
     hasGroundedRuntimeMatch: hasRuntimeMatch,
-    capabilityBinding: 'requires_runtime_catalog_resolution',
-    executable: hasRuntimeMatch && steps.length >= 2,
+    capabilityBinding: 'pending_runtime_catalog_resolution',
+    preflightReady: hasRuntimeMatch && steps.length >= 2,
+    executionReady: false,
     limitations: [
       ...(steps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
       ...(!hasRuntimeMatch ? ['no_grounded_runtime_match_rule'] : []),
