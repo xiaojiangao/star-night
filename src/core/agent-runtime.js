@@ -235,6 +235,11 @@ export class AgentRuntime {
             const evidenceRefs = (execution.results ?? [])
               .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : [])
               .filter((item) => typeof item === 'string' && item.trim());
+            const answer = successful
+              ? (typeof execution.output === 'string' && execution.output.trim()
+                ? execution.output
+                : '经验驱动执行计划已完成并通过逐步验证。')
+              : '经验驱动执行计划未能完成，已停止自动推进。';
             const verification = {
               status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
               outcome,
@@ -268,7 +273,7 @@ export class AgentRuntime {
               outcome,
               JSON.stringify(verification.technical),
               JSON.stringify(verification),
-              successful ? '经验驱动执行计划已完成并通过逐步验证。' : '经验驱动执行计划未能完成，已停止自动推进。',
+              answer,
               Date.now(),
               agentRunId,
             );
@@ -303,7 +308,7 @@ export class AgentRuntime {
               // Event delivery is best-effort.
             }
             return {
-              answer: successful ? '经验驱动执行计划已完成并通过逐步验证。' : '经验驱动执行计划未能完成，已停止自动推进。',
+              answer,
               agentRunId,
               episodeId: episode?.id ?? null,
               agentStatus: finalStatus,
