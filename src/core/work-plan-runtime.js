@@ -47,7 +47,12 @@ export class WorkPlanRuntime {
 
   async execute({ plan, taskContext = {}, signal = null, onStep = null } = {}) {
     const controller = new WorkPlanController({ plan, now: this.now });
-    const authorization = await this.authorizePlan({ plan, taskContext, signal });
+    let authorization;
+    try {
+      authorization = await this.authorizePlan({ plan, taskContext, signal });
+    } catch {
+      return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_error', results: [] };
+    }
     if (!authorization || authorization.allowed !== true) {
       return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_denied', results: [] };
     }
@@ -65,14 +70,24 @@ export class WorkPlanRuntime {
 
         if (step.preconditions.length) {
           if (!this.checkPreconditions) return block('precondition_evaluator_unavailable');
-          const checked = await this.checkPreconditions({ plan, step, taskContext, signal });
+          let checked;
+          try {
+            checked = await this.checkPreconditions({ plan, step, taskContext, signal });
+          } catch {
+            return block('precondition_evaluation_failed');
+          }
           if (!checked || checked.passed !== true) {
             return block(checked?.reason ?? 'precondition_not_satisfied');
           }
         }
         if (step.branchConditions.length) {
           if (!this.evaluateBranchConditions) return block('branch_evaluator_unavailable');
-          const branch = await this.evaluateBranchConditions({ plan, step, taskContext, signal });
+          let branch;
+          try {
+            branch = await this.evaluateBranchConditions({ plan, step, taskContext, signal });
+          } catch {
+            return block('branch_evaluation_failed');
+          }
           if (!branch || branch.proceed !== true) {
             return block(branch?.reason ?? 'branch_condition_not_satisfied');
           }
@@ -80,7 +95,11 @@ export class WorkPlanRuntime {
         let stepAuthorization = null;
         if (step.approvalRequired) {
           if (!this.authorizeStep) return block('step_authorization_unavailable');
-          stepAuthorization = await this.authorizeStep({ plan, step, taskContext, signal });
+          try {
+            stepAuthorization = await this.authorizeStep({ plan, step, taskContext, signal });
+          } catch {
+            return block('step_authorization_error');
+          }
           if (!stepAuthorization || stepAuthorization.allowed !== true) {
             return block(stepAuthorization?.reason ?? 'step_authorization_denied');
           }
