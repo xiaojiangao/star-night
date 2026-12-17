@@ -259,7 +259,12 @@ export class AgentRuntime {
               WHERE id = ? AND status = 'running'
             `).run(
               finalStatus,
-              JSON.stringify({ steps: execution.steps.length, memories: 0, toolCalls: 0, modelCalls: 0 }),
+              JSON.stringify({
+                steps: execution.steps.length,
+                memories: 0,
+                toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
+                modelCalls: 0,
+              }),
               outcome,
               JSON.stringify(verification.technical),
               JSON.stringify(verification),
@@ -286,6 +291,17 @@ export class AgentRuntime {
             this._scheduleExperienceLearning({
               episode, agentRunId, provider, model, task: question, outcome,
             });
+            try {
+              this.messageBus?.publish?.('agent.run.finished', {
+                projectId: this.projectId,
+                agentRunId,
+                status: finalStatus,
+                outcome,
+                verificationStatus: verification.status,
+              });
+            } catch {
+              // Event delivery is best-effort.
+            }
             return {
               answer: successful ? '经验驱动执行计划已完成并通过逐步验证。' : '经验驱动执行计划未能完成，已停止自动推进。',
               agentRunId,
