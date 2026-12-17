@@ -231,7 +231,7 @@ export class AgentRuntime {
             const canceled = execution.status === 'cancelled';
             const blocked = execution.status === 'blocked';
             const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
-            const outcome = successful ? 'success' : (canceled || blocked) ? 'blocked' : 'failed';
+            const outcome = successful ? 'success' : canceled ? 'cancelled' : 'failure';
             const evidenceRefs = (execution.results ?? [])
               .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : [])
               .filter((item) => typeof item === 'string' && item.trim());
@@ -241,10 +241,10 @@ export class AgentRuntime {
                 : '经验驱动执行计划已完成并通过逐步验证。')
               : '经验驱动执行计划未能完成，已停止自动推进。';
             const verification = {
-              status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
+              status: successful ? 'verified' : canceled ? 'cancelled' : blocked ? 'blocked' : 'failed',
               outcome,
               technical: {
-                status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
+                status: successful ? 'verified' : canceled ? 'cancelled' : blocked ? 'blocked' : 'failed',
                 checks: (execution.results ?? []).map((item) => ({
                   name: `work_plan_step:${item.stepId}`,
                   ok: item.status === 'verified',
@@ -316,7 +316,7 @@ export class AgentRuntime {
               verification,
               workPlan: planning.plan,
               workPlanExecution: execution,
-              experienceIdsUsed: [experienceId],
+              experienceIdsUsed: (execution.results ?? []).length ? [experienceId] : [],
               used: {
                 steps: execution.steps.length,
                 memories: 0,
