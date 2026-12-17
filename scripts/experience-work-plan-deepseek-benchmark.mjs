@@ -22,7 +22,7 @@ function makeCases() {
   return [1, 2, 3, 4, 5].map((count) => {
     const difficulty = 'D' + count;
     const paths = Array.from({ length: count }, (_, index) => (
-      'docs/evidence/' + difficulty.toLowerCase() + '/source-' + (index + 1) + '.md'
+      'docs/evidence/' + difficulty.toLowerCase() + '/item-' + String(index + 1).padStart(2, '0') + '.md'
     ));
     const expected = paths.map((file, index) => ({
       path: file,
@@ -31,9 +31,9 @@ function makeCases() {
     const phrase = 'inspect evidence bundle';
     const task = [
       'Please ' + phrase + ' ' + difficulty + '.',
-      'Read every listed source file and return the exact verification marker from each file.',
-      'This is a read-only inspection. Cite each marker with its source path.',
-      ...paths.map((file) => '- ' + file),
+      'Within docs/evidence/' + difficulty.toLowerCase() + ', identify every file whose frontmatter has record_type: source.',
+      'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
+      'This is a read-only inspection.',
     ].join('\n');
     const steps = expected.map((item, index) => ({
       id: 'read-' + (index + 1),
@@ -189,6 +189,9 @@ function prepareWorkspace(root, testCase) {
       + ' evidence collection; this is not the verification marker.'
     ));
     writeFileSync(absolute, [
+      '---',
+      'record_type: source',
+      '---',
       '# ' + item.path,
       '',
       'Difficulty: ' + testCase.difficulty,
@@ -199,10 +202,13 @@ function prepareWorkspace(root, testCase) {
     ].join('\n'));
   }
   const decoyCount = Number(testCase.difficulty.slice(1)) * 12;
-  const decoyRoot = path.join(root, 'docs', 'decoys');
-  mkdirSync(decoyRoot, { recursive: true });
+  const evidenceRoot = path.join(root, 'docs', 'evidence', testCase.difficulty.toLowerCase());
+  mkdirSync(evidenceRoot, { recursive: true });
   for (let index = 0; index < decoyCount; index += 1) {
-    writeFileSync(path.join(decoyRoot, 'decoy-' + (index + 1) + '.md'), [
+    writeFileSync(path.join(evidenceRoot, 'attachment-' + String(index + 1).padStart(3, '0') + '.md'), [
+      '---',
+      'record_type: decoy',
+      '---',
       '# Decoy evidence',
       'Near-match marker: STARNIGHT-' + testCase.difficulty + '-DECOY-' + (index + 1),
       'This is not a target source.',
