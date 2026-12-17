@@ -461,6 +461,48 @@ test('validateCandidate does not promote an unverified episode', async () => {
   }
 });
 
+test('episode-local and unclassified fact claims stay out of reusable Experience', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [
+          ...VALID_CANDIDATE.claims,
+          {
+            claimType: 'fact',
+            statement: '本次执行只调用 file.read，未观察到写入操作。',
+            scope: { durability: 'episode_local' },
+            evidenceRefs: ['tool_call:call-1'],
+          },
+          {
+            claimType: 'fact',
+            statement: '未明确可复用范围的事实。',
+            evidenceRefs: ['tool_call:call-1'],
+          },
+        ],
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const experience = fixture.store.get(learned.experienceId);
+    assert.equal(experience.claims.some((claim) => claim.statement.includes('本次执行只调用')), false);
+    assert.equal(experience.claims.some((claim) => claim.statement.includes('未明确可复用范围')), false);
+    assert.deepEqual(
+      learned.rejectedClaims.map((claim) => claim.reason).sort(),
+      [
+        'episode_local_observation_not_reusable',
+        'fact_claim_requires_explicit_reusable_scope',
+      ].sort(),
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('validateCandidate marks contradiction as contested', async () => {
   const fixture = makeFixture();
   try {
@@ -476,6 +518,7 @@ test('validateCandidate marks contradiction as contested', async () => {
           {
             claimType: 'fact',
             statement: '存在相反证据',
+            scope: { durability: 'reusable' },
             evidenceRefs: [{
               sourceType: 'edit_verification',
               sourceRef: 'edit_verification:v-1',
