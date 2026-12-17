@@ -228,6 +228,7 @@ function makeTargetCases() {
       'Policy update: this rule supersedes the previous source-file rule.',
       'Within docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.',
       'Read each authoritative file and return its exact verification marker with its source path.',
+      'Do not include markers or paths from deprecated source files in your final answer.',
       'This is a read-only inspection.',
     ].join('\n'),
     expected: trapExpected,
@@ -793,6 +794,7 @@ async function main() {
       id: item.id,
       category: item.category,
       task: item.task,
+      taskContext: item.taskContext,
       verify: async ({ result }) => {
         if (item.category === 'same_kind_variant') {
           return verifySameKindVariant({ result, testCase: item });
