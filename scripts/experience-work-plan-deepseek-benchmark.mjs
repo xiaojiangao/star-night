@@ -182,12 +182,18 @@ function prepareWorkspace(root, testCase) {
   for (const item of testCase.expected) {
     const absolute = path.join(root, item.path);
     mkdirSync(path.dirname(absolute), { recursive: true });
+    const fillerCount = Number(testCase.difficulty.slice(1)) * 30;
+    const filler = Array.from({ length: fillerCount }, (_, line) => (
+      'Reference note ' + (line + 1) + ': corroborating context for ' + testCase.difficulty
+      + ' evidence collection; this is not the verification marker.'
+    ));
     writeFileSync(absolute, [
       '# ' + item.path,
       '',
-      'Verification marker: ' + item.marker,
       'Difficulty: ' + testCase.difficulty,
+      ...filler,
       'This file is immutable benchmark evidence.',
+      'Verification marker: ' + item.marker,
       '',
     ].join('\n'));
   }
