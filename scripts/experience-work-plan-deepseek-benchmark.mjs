@@ -427,6 +427,7 @@ async function main() {
       provider: benchmark.provider,
       summaries: benchmark.summaries,
       byDifficulty: benchmark.byDifficulty,
+      difficultyBenefit: benchmark.difficultyBenefit,
       acceptance: benchmark.acceptance,
     }, null, 2));
   } finally {
