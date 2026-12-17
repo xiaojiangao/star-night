@@ -1,0 +1,164 @@
+import { performance } from 'node:perf_hooks';
+
+export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
+export const TRANSFER_CATEGORIES = Object.freeze([
+  'same_kind_variant',
+  'cross_scenario_transfer',
+  'negative_transfer_trap',
+]);
+
+function integer(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : 0;
+}
+
+function mean(values) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function summarizeRows(rows) {
+  const summaries = {};
+  for (const arm of TRANSFER_ARMS) {
+    const armRows = rows.filter((item) => item.arm === arm);
+    const failureTypes = {};
+    const experienceDecisions = {};
+    for (const item of armRows) {
+      if (!item.passed) {
+        const key = item.failureType || 'unclassified';
+        failureTypes[key] = (failureTypes[key] || 0) + 1;
+      }
+      const decision = item.experienceDecision || 'none';
+      experienceDecisions[decision] = (experienceDecisions[decision] || 0) + 1;
+    }
+    summaries[arm] = {
+      trials: armRows.length,
+      passed: armRows.filter((item) => item.passed).length,
+      strictPassRate: armRows.length
+        ? armRows.filter((item) => item.passed).length / armRows.length
+        : 0,
+      failureTypes,
+      experienceDecisions,
+      medianDurationMs: median(armRows.map((item) => item.durationMs)),
+      meanTokens: mean(armRows.map((item) => item.totalTokens)),
+      meanInputTokens: mean(armRows.map((item) => item.inputTokens)),
+      meanOutputTokens: mean(armRows.map((item) => item.outputTokens)),
+      meanModelCalls: mean(armRows.map((item) => item.modelCalls)),
+      meanToolCalls: mean(armRows.map((item) => item.toolCalls)),
+      meanRetries: mean(armRows.map((item) => item.retries)),
+      planUseRate: armRows.length
+        ? armRows.filter((item) => item.planUsed).length / armRows.length
+        : 0,
+    };
+  }
+  return summaries;
+}
+
+export async function runExperienceTransferBenchmark({
+  cases,
+  runners,
+  repeats = 3,
+  baselineCommit,
+  fixtureVersion,
+  runId,
+  now = () => new Date().toISOString(),
+} = {}) {
+  if (!Array.isArray(cases) || !cases.length) throw new Error('TRANSFER_CASES_REQUIRED');
+  if (!runners || TRANSFER_ARMS.some((arm) => typeof runners[arm] !== 'function')) {
+    throw new Error('TRANSFER_RUNNERS_REQUIRED');
+  }
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 20) {
+    throw new Error('TRANSFER_REPEATS_INVALID');
+  }
+  const ids = new Set();
+  for (const item of cases) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id)) {
+      throw new Error('TRANSFER_CASE_ID_INVALID');
+    }
+    ids.add(item.id);
+    if (!TRANSFER_CATEGORIES.includes(item.category) || typeof item.verify !== 'function') {
+      throw new Error(`TRANSFER_CASE_INVALID:${item.id}`);
+    }
+  }
+  const records = [];
+  for (const [caseIndex, item] of cases.entries()) {
+    for (let repeat = 1; repeat <= repeats; repeat += 1) {
+      const offset = (caseIndex * repeats + (repeat - 1)) % TRANSFER_ARMS.length;
+      const orderedArms = [
+        ...TRANSFER_ARMS.slice(offset),
+        ...TRANSFER_ARMS.slice(0, offset),
+      ];
+      for (const [armPositionIndex, arm] of orderedArms.entries()) {
+        const started = performance.now();
+        const result = await runners[arm]({ testCase: item, repeat, arm });
+        const durationMs = Number((performance.now() - started).toFixed(3));
+        if (!result || typeof result !== 'object') throw new Error('TRANSFER_RESULT_INVALID');
+        const verification = await item.verify({ arm, result, repeat, testCase: item });
+        if (!verification || typeof verification.passed !== 'boolean'
+          || !Array.isArray(verification.evidenceRefs)
+          || (verification.passed && !verification.evidenceRefs.length)) {
+          throw new Error('TRANSFER_INDEPENDENT_VERIFIER_INVALID');
+        }
+        const servedModels = Array.isArray(result.servedModels)
+          ? result.servedModels.filter((value) => typeof value === 'string' && value.trim())
+          : [];
+        const inputTokens = integer(result.usage?.inputTokens);
+        const outputTokens = integer(result.usage?.outputTokens);
+        records.push({
+          caseId: item.id,
+          category: item.category,
+          arm,
+          repeat,
+          armOrder: [...orderedArms],
+          armPosition: armPositionIndex + 1,
+          passed: verification.passed,
+          failureType: verification.failureType ?? null,
+          failureDetails: verification.failureDetails ?? null,
+          evidenceRefs: verification.evidenceRefs,
+          evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
+          durationMs,
+          modelCalls: integer(result.modelCalls),
+          toolCalls: integer(result.toolCalls),
+          inputTokens,
+          outputTokens,
+          totalTokens: integer(result.usage?.totalTokens) || inputTokens + outputTokens,
+          servedModels,
+          planUsed: result.planUsed === true,
+          planSteps: integer(result.planSteps),
+          retries: integer(result.retries),
+          experienceDecision: result.experienceDecision ?? null,
+          adaptationDifferences: Array.isArray(result.adaptationDifferences)
+            ? result.adaptationDifferences
+            : [],
+          executionStatus: result.executionStatus ?? null,
+          executionError: result.executionError ?? null,
+        });
+      }
+    }
+  }
+  const summaries = summarizeRows(records);
+  const byCategory = {};
+  for (const category of TRANSFER_CATEGORIES) {
+    const rows = records.filter((item) => item.category === category);
+    if (rows.length) byCategory[category] = summarizeRows(rows);
+  }
+  return {
+    schemaVersion: 1,
+    runId: runId ?? `transfer-${Date.now()}`,
+    generatedAt: now(),
+    baselineCommit: baselineCommit ?? null,
+    fixtureVersion: fixtureVersion ?? null,
+    repeats,
+    arms: [...TRANSFER_ARMS],
+    executionOrderStrategy: 'rotating_per_case_repeat',
+    summaries,
+    byCategory,
+    records,
+  };
+}

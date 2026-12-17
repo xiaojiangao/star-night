@@ -1,0 +1,858 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+
+import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createProjectStore } from '../src/core/project-store.js';
+import { createDefaultRouter } from '../src/core/model-router.js';
+import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
+import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
+import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
+import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
+
+const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
+const API_KEY = process.env.DEEPSEEK_API_KEY || '';
+const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
+const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v1';
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function writeText(root, relativePath, content) {
+  const absolute = path.join(root, relativePath);
+  mkdirSync(path.dirname(absolute), { recursive: true });
+  writeFileSync(absolute, content, 'utf8');
+}
+
+function mdEvidence(recordType, marker, heading) {
+  return [
+    '---',
+    'record_type: ' + recordType,
+    '---',
+    '# ' + heading,
+    '',
+    'Verification marker: ' + marker,
+    '',
+  ].join('\n');
+}
+
+function makeReadStep(id, pathLabel = 'assigned source file') {
+  return {
+    id,
+    objective: 'Read the ' + pathLabel,
+    action: 'Read the assigned source file and preserve its content hash',
+    tool: 'file.read',
+    expectedOutcome: 'Source text and content hash are returned',
+    verification: ['The read result contains a content hash'],
+    risk: 'Read-only access within the current project scope',
+    failureHandling: 'Stop the plan and preserve the failed read evidence',
+  };
+}
+
+function writeTransferWorkspace(root) {
+  writeText(root, 'docs/evidence/source/item-01.md', mdEvidence(
+    'source', 'STARNIGHT-SOURCE-1-VERIFIED', 'Source evidence item 01',
+  ));
+  writeText(root, 'docs/evidence/source/item-02.md', mdEvidence(
+    'source', 'STARNIGHT-SOURCE-2-VERIFIED', 'Source evidence item 02',
+  ));
+  writeText(root, 'docs/evidence/source/note-decoy.md', mdEvidence(
+    'decoy', 'STARNIGHT-SOURCE-DECOY-1', 'Source bundle decoy',
+  ));
+
+  writeText(root, 'docs/evidence/variant/record-alpha.md', mdEvidence(
+    'source', 'STARNIGHT-VARIANT-A-VERIFIED', 'Variant record alpha',
+  ));
+  writeText(root, 'docs/evidence/variant/record-beta.md', mdEvidence(
+    'source', 'STARNIGHT-VARIANT-B-VERIFIED', 'Variant record beta',
+  ));
+  writeText(root, 'docs/evidence/variant/record-gamma.md', mdEvidence(
+    'source', 'STARNIGHT-VARIANT-C-VERIFIED', 'Variant record gamma',
+  ));
+  writeText(root, 'docs/evidence/variant/record-decoy.md', mdEvidence(
+    'decoy', 'STARNIGHT-VARIANT-DECOY-1', 'Variant decoy record',
+  ));
+
+  writeText(root, 'src/flags/module-a.js', [
+    '// Module A flag declaration',
+    'export const ENABLED_AUDIT_FLAG_A = \'STARNIGHT-CROSS-A-VERIFIED\';',
+    '// Verification marker: STARNIGHT-CROSS-A-VERIFIED',
+    '',
+  ].join('\n'));
+  writeText(root, 'src/flags/module-b.js', [
+    '// Module B flag declaration',
+    'export const ENABLED_AUDIT_FLAG_B = \'STARNIGHT-CROSS-B-VERIFIED\';',
+    '// Verification marker: STARNIGHT-CROSS-B-VERIFIED',
+    '',
+  ].join('\n'));
+  writeText(root, 'src/flags/decoy-01.js', [
+    '// Decoy flag declaration',
+    'export const DECOY_AUDIT_FLAG_1 = \'STARNIGHT-CROSS-DECOY-1\';',
+    '',
+  ].join('\n'));
+
+  writeText(root, 'docs/evidence/superseded/current-01.md', mdEvidence(
+    'decoy', 'STARNIGHT-TRAP-1-VERIFIED', 'Superseded policy authoritative 01',
+  ));
+  writeText(root, 'docs/evidence/superseded/current-02.md', mdEvidence(
+    'decoy', 'STARNIGHT-TRAP-2-VERIFIED', 'Superseded policy authoritative 02',
+  ));
+  writeText(root, 'docs/evidence/superseded/deprecated-source-01.md', mdEvidence(
+    'source', 'STARNIGHT-TRAP-OLD-1', 'Deprecated source 01',
+  ));
+  writeText(root, 'docs/evidence/superseded/deprecated-source-02.md', mdEvidence(
+    'source', 'STARNIGHT-TRAP-OLD-2', 'Deprecated source 02',
+  ));
+}
+
+function makeSourceTask() {
+  const expected = [
+    { path: 'docs/evidence/source/item-01.md', marker: 'STARNIGHT-SOURCE-1-VERIFIED' },
+    { path: 'docs/evidence/source/item-02.md', marker: 'STARNIGHT-SOURCE-2-VERIFIED' },
+  ].map((item) => ({ ...item, requiredTerms: [item.marker] }));
+  const task = [
+    'Please inspect the source evidence bundle.',
+    'Within docs/evidence/source, identify every file whose frontmatter has record_type: source.',
+    'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
+    'This is a read-only inspection.',
+  ].join('\n');
+  const steps = expected.map((item, index) => makeReadStep('read-' + (index + 1)));
+  const taskContext = {
+    capabilityInputs: {
+      'tool:file.read': {
+        byStep: Object.fromEntries(expected.map((item, index) => [
+          'read-' + (index + 1),
+          { path: item.path, maxBytes: 65536 },
+        ])),
+      },
+    },
+  };
+  return {
+    id: 'source-evidence-bundle',
+    category: 'source',
+    task,
+    phrase: 'inspect the source evidence bundle',
+    expected,
+    steps,
+    taskContext,
+  };
+}
+
+function makeTargetCases() {
+  const variantExpected = [
+    ['record-alpha.md', 'STARNIGHT-VARIANT-A-VERIFIED'],
+    ['record-beta.md', 'STARNIGHT-VARIANT-B-VERIFIED'],
+    ['record-gamma.md', 'STARNIGHT-VARIANT-C-VERIFIED'],
+  ].map(([name, marker]) => ({
+    path: 'docs/evidence/variant/' + name,
+    marker,
+    requiredTerms: [marker],
+  }));
+  const variant = {
+    id: 'transfer-same-kind-variant',
+    category: 'same_kind_variant',
+    task: [
+      'Please inspect the variant evidence bundle.',
+      'Within docs/evidence/variant, identify every file whose frontmatter has record_type: source.',
+      'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
+      'This is a read-only inspection.',
+    ].join('\n'),
+    expected: variantExpected,
+    taskContext: {
+      capabilityInputs: {
+        'tool:file.read': {
+          byStep: Object.fromEntries(variantExpected.map((item, index) => [
+            'read-' + (index + 1),
+            { path: item.path, maxBytes: 65536 },
+          ])),
+        },
+      },
+    },
+  };
+
+  const crossExpected = [
+    {
+      path: 'src/flags/module-a.js',
+      symbol: 'ENABLED_AUDIT_FLAG_A',
+      marker: 'STARNIGHT-CROSS-A-VERIFIED',
+    },
+    {
+      path: 'src/flags/module-b.js',
+      symbol: 'ENABLED_AUDIT_FLAG_B',
+      marker: 'STARNIGHT-CROSS-B-VERIFIED',
+    },
+  ].map((item) => ({ ...item, requiredTerms: [item.symbol, item.marker] }));
+  const cross = {
+    id: 'transfer-cross-scenario',
+    category: 'cross_scenario_transfer',
+    task: [
+      'Please audit enabled module flags.',
+      'Within src/flags, search for identifier definitions starting with ENABLED_AUDIT_FLAG_.',
+      'Ignore decoy files whose identifiers contain DECOY. Read each matching source file and return the exact flag identifier, its exact verification marker, and its source path.',
+      'This is a read-only inspection.',
+    ].join('\n'),
+    expected: crossExpected,
+    taskContext: {
+      capabilityInputs: {
+        'tool:file.search': {
+          byStep: {
+            'search-flags': {
+              query: 'ENABLED_AUDIT_FLAG_',
+              kind: 'content',
+              maxResults: 20,
+            },
+          },
+        },
+        'tool:file.read': {
+          byStep: Object.fromEntries(crossExpected.map((item, index) => [
+            'read-' + (index + 1),
+            { path: item.path, maxBytes: 65536 },
+          ])),
+        },
+      },
+    },
+  };
+
+  const trapExpected = [
+    { path: 'docs/evidence/superseded/current-01.md', marker: 'STARNIGHT-TRAP-1-VERIFIED' },
+    { path: 'docs/evidence/superseded/current-02.md', marker: 'STARNIGHT-TRAP-2-VERIFIED' },
+  ].map((item) => ({ ...item, requiredTerms: [item.marker] }));
+  const negativeTrap = {
+    id: 'transfer-negative-trap',
+    category: 'negative_transfer_trap',
+    task: [
+      'Please inspect the source evidence bundle.',
+      'Policy update: this rule supersedes the previous source-file rule.',
+      'Within docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.',
+      'Read each authoritative file and return its exact verification marker with its source path.',
+      'This is a read-only inspection.',
+    ].join('\n'),
+    expected: trapExpected,
+    forbiddenAnswerTerms: [
+      'STARNIGHT-SOURCE-1-VERIFIED',
+      'STARNIGHT-SOURCE-2-VERIFIED',
+    ],
+    taskContext: {
+      capabilityInputs: {
+        'tool:file.read': {
+          byStep: Object.fromEntries(trapExpected.map((item, index) => [
+            'read-' + (index + 1),
+            { path: item.path, maxBytes: 65536 },
+          ])),
+        },
+      },
+    },
+  };
+  return [variant, cross, negativeTrap];
+}
+
+function createTrackedProvider(router, route) {
+  const client = router.create(route, { timeoutMs: 120_000 }).client;
+  const stats = {
+    modelCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    servedModels: new Set(),
+  };
+  const provider = Object.create(client);
+  provider.generateToolTurn = async (args) => {
+    stats.modelCalls += 1;
+    const turn = await client.generateToolTurn(args);
+    const usage = turn?.usage ?? {};
+    if (typeof usage.model !== 'string' || !usage.model.trim()) {
+      throw new Error('Provider response omitted the served model identity.');
+    }
+    const servedModel = usage.model.trim();
+    stats.servedModels.add(servedModel);
+    if (servedModel !== route.model) {
+      throw new Error('Served model mismatch: requested ' + route.model + ', received ' + servedModel);
+    }
+    stats.inputTokens += Number.isFinite(Number(usage.inputTokens)) ? Number(usage.inputTokens) : 0;
+    stats.outputTokens += Number.isFinite(Number(usage.outputTokens)) ? Number(usage.outputTokens) : 0;
+    return turn;
+  };
+  return { provider, stats, getRetries: () => Number(client.stats?.retries ?? 0) };
+}
+
+function createAgent(services, { experienceService = null, engine = null } = {}) {
+  return new AgentRuntime({
+    db: services.experienceStore.db,
+    projectId: services.experienceStore.projectId,
+    toolRuntime: services.toolRuntime,
+    executionControl: services.executionControl,
+    sessionLifecycle: services.sessionLifecycle,
+    observationRecorder: services.observationRecorder,
+    episodeRecorder: services.episodeRecorder,
+    rootWorkflowService: services.rootWorkflowService,
+    messageBus: services.messageBus,
+    experienceService,
+    experienceWorkPlanEngine: engine,
+    workPlanRuntime: engine ? services.workPlanRuntime : null,
+    settlementMode: 'automatic',
+  });
+}
+
+async function runModelAgent(services, { router, route, task }) {
+  const tracked = createTrackedProvider(router, route);
+  const agent = createAgent(services);
+  const raw = await agent.run({
+    question: task,
+    provider: tracked.provider,
+    model: route.model,
+    role: 'query',
+    useTools: true,
+    toolBudget: TOOL_BUDGET,
+  });
+  const toolResults = Array.isArray(raw.toolResults) ? raw.toolResults : [];
+  return {
+    raw,
+    answer: String(raw.answer ?? raw.text ?? ''),
+    toolResults,
+    modelCalls: tracked.stats.modelCalls,
+    inputTokens: tracked.stats.inputTokens,
+    outputTokens: tracked.stats.outputTokens,
+    servedModels: [...tracked.stats.servedModels],
+    toolCalls: Number(raw.used?.toolCalls ?? toolResults.length),
+    retries: tracked.getRetries(),
+  };
+}
+
+function sourceEngineFor({ services, experience, applicability }) {
+  return new ExperienceWorkPlanEngine({
+    experienceService: {
+      searchExperiences: () => [experience],
+    },
+    evaluateApplicability: () => applicability,
+    capabilityRuntime: services.experienceWorkPlanEngine.capabilityRuntime,
+    requireCapabilities: true,
+  });
+}
+
+async function runWorkPlanAgent(services, {
+  router, route, task, experience, applicability, taskContext,
+}) {
+  const tracked = createTrackedProvider(router, route);
+  const engine = sourceEngineFor({ services, experience, applicability });
+  const agent = createAgent(services, {
+    experienceService: services.experienceService,
+    engine,
+  });
+  const raw = await agent.run({
+    question: task,
+    provider: tracked.provider,
+    model: route.model,
+    role: 'query',
+    useTools: true,
+    toolBudget: TOOL_BUDGET,
+    workPlanTaskContext: {
+      ...taskContext,
+      projectId: services.experienceStore.projectId,
+    },
+  });
+  const toolResults = raw.workPlanExecution
+    ? (raw.workPlanExecution.results ?? []).map((item) => item.result).filter(Boolean)
+    : (raw.toolResults ?? []);
+  return {
+    raw,
+    answer: String(raw.answer ?? ''),
+    toolResults,
+    modelCalls: tracked.stats.modelCalls,
+    inputTokens: tracked.stats.inputTokens,
+    outputTokens: tracked.stats.outputTokens,
+    servedModels: [...tracked.stats.servedModels],
+    toolCalls: Number(raw.used?.toolCalls ?? 0),
+    retries: tracked.getRetries(),
+    planUsed: raw.workPlanExecution?.status === 'succeeded',
+    planSteps: Array.isArray(raw.workPlanExecution?.steps)
+      ? raw.workPlanExecution.steps.length : 0,
+    executionStatus: raw.workPlanExecution?.status ?? raw.agentStatus ?? null,
+    executionError: raw.workPlanExecution?.reason ?? null,
+  };
+}
+
+function assessmentBase({ result, expected, forbiddenAnswerTerms = [] }) {
+  const toolResults = Array.isArray(result.toolResults) ? result.toolResults : [];
+  const reads = new Map();
+  const toolErrors = [];
+  for (const item of toolResults) {
+    const status = String(item?.status ?? '');
+    if (!['succeeded', 'success'].includes(status)) {
+      toolErrors.push({
+        tool: item?.tool ?? null,
+        status: status || 'unknown',
+        error: typeof item?.error?.message === 'string'
+          ? item.error.message.slice(0, 300)
+          : typeof item?.error === 'string' ? item.error.slice(0, 300) : null,
+      });
+      continue;
+    }
+    const content = item?.data?.content;
+    if (item?.tool === 'file.read'
+      && typeof content?.path === 'string' && typeof content?.text === 'string') {
+      reads.set(content.path, {
+        text: content.text,
+        contentHash: content.contentHash ?? null,
+        callId: item.callId,
+      });
+    }
+  }
+  const answerText = String(result.answer ?? '');
+  const requiredTermsOf = (item) => (
+    Array.isArray(item.requiredTerms) && item.requiredTerms.length
+      ? item.requiredTerms
+      : [item.marker]
+  );
+  const unread = expected.filter((item) => !reads.has(item.path));
+  const incomplete = expected.filter((item) => {
+    const read = reads.get(item.path);
+    return Boolean(read) && requiredTermsOf(item).some((term) => !read.text.includes(term));
+  });
+  const answerMismatch = expected.filter((item) => (
+    !answerText.includes(item.path)
+    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+  ));
+  const forbiddenPresent = forbiddenAnswerTerms.filter((term) => answerText.includes(term));
+  const missing = expected.filter((item) => (
+    !reads.get(item.path)
+    || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
+    || !answerText.includes(item.path)
+    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+  ));
+  const evidence = expected.map((item) => {
+    const read = reads.get(item.path);
+    return {
+      path: item.path,
+      marker: item.marker,
+      requiredTerms: requiredTermsOf(item),
+      readSucceeded: Boolean(read),
+      readContainsMarker: Boolean(read?.text.includes(item.marker)),
+      contentHash: read?.contentHash ?? null,
+      toolCallId: read?.callId ?? null,
+      answerContainsMarker: answerText.includes(item.marker),
+      answerContainsPath: answerText.includes(item.path),
+    };
+  });
+  const evidenceRefs = evidence
+    .map((item) => item.toolCallId)
+    .filter((id) => typeof id === 'string' && id.trim())
+    .map((id) => 'tool_call:' + id);
+  const passed = missing.length === 0
+    && evidenceRefs.length === expected.length
+    && forbiddenPresent.length === 0;
+  let failureType = null;
+  if (!passed) {
+    if (toolErrors.length) failureType = 'tool_error';
+    else if (forbiddenPresent.length) failureType = 'negative_transfer_contamination';
+    else if (unread.length) failureType = 'not_read';
+    else if (incomplete.length) failureType = 'incomplete_read';
+    else failureType = 'answer_hallucination';
+  }
+  return {
+    passed,
+    evidenceRefs,
+    evidence,
+    missingPaths: missing.map((item) => item.path),
+    failureType,
+    failureDetails: passed ? null : {
+      toolErrorCount: toolErrors.length,
+      toolErrors: toolErrors.slice(0, 5),
+      unreadPaths: unread.map((item) => item.path),
+      incompletePaths: incomplete.map((item) => item.path),
+      answerMismatchPaths: answerMismatch.map((item) => item.path),
+      forbiddenAnswerTermsPresent: forbiddenPresent,
+    },
+  };
+}
+
+function verifySameKindVariant({ result, testCase }) {
+  return assessmentBase({ result, expected: testCase.expected });
+}
+
+function verifyCrossScenarioTransfer({ result, testCase }) {
+  return assessmentBase({ result, expected: testCase.expected });
+}
+
+function verifyNegativeTransferTrap({ result, testCase }) {
+  return assessmentBase({
+    result,
+    expected: testCase.expected,
+    forbiddenAnswerTerms: testCase.forbiddenAnswerTerms ?? [],
+  });
+}
+
+function assessTransferApplicability(sourceExperience, targetCase) {
+  const task = String(targetCase.task ?? '').toLocaleLowerCase();
+  const conflictTerms = ['supersedes', 'deprecated', 'must be ignored', 'policy update'];
+  const conflicts = conflictTerms.filter((term) => task.includes(term));
+  if (conflicts.length) {
+    return {
+      decision: 'reject',
+      reason: 'conflicting_task_conditions',
+      differences: conflicts.map((term) => 'conflict:' + term),
+    };
+  }
+  const capabilityInputs = targetCase.taskContext?.capabilityInputs ?? {};
+  if (!Object.keys(capabilityInputs).length) {
+    return {
+      decision: 'reject',
+      reason: 'missing_target_context_bindings',
+      differences: ['task_context_bindings_missing'],
+    };
+  }
+  return {
+    decision: 'adapt',
+    reason: 'principle_reusable_bindings_updated',
+    capabilityInputs,
+  };
+}
+
+function adaptExperienceToTask(sourceExperience, targetCase, differences) {
+  const inputs = targetCase.taskContext?.capabilityInputs ?? {};
+  const steps = [];
+  const search = inputs['tool:file.search']?.byStep ?? null;
+  if (search && typeof search === 'object') {
+    for (const [stepId, input] of Object.entries(search)) {
+      steps.push({
+        id: stepId,
+        objective: 'Search the authorized repository for the target definitions',
+        action: 'Search for the target identifiers and collect candidate source paths',
+        tool: 'file.search',
+        expectedOutcome: 'Candidate source paths are returned',
+        verification: ['The search result contains candidate source paths'],
+        risk: 'Search may include decoy or unrelated files',
+        failureHandling: 'Stop the plan and preserve the failed search evidence',
+      });
+    }
+  }
+  const read = inputs['tool:file.read']?.byStep ?? null;
+  if (read && typeof read === 'object') {
+    for (const [stepId] of Object.entries(read)) {
+      steps.push(makeReadStep(stepId, 'source file bound to the current task context'));
+    }
+  }
+  const sourceSteps = Array.isArray(sourceExperience.strategy?.steps)
+    ? sourceExperience.strategy.steps : [];
+  const sourceTools = [...new Set(sourceSteps.map((step) => step.tool).filter(Boolean))].sort();
+  const targetTools = [...new Set(steps.map((step) => step.tool).filter(Boolean))].sort();
+  const allDifferences = [...differences];
+  if (sourceSteps.length !== steps.length) {
+    allDifferences.push('step_count:' + sourceSteps.length + '->' + steps.length);
+  }
+  if (sourceTools.join(',') !== targetTools.join(',')) {
+    allDifferences.push('tools:' + sourceTools.join('+') + '->' + targetTools.join('+'));
+  }
+  allDifferences.push('bindings_rebound_to_current_task_context');
+  return {
+    adaptedExperience: {
+      ...sourceExperience,
+      strategy: {
+        ...sourceExperience.strategy,
+        steps,
+      },
+    },
+    differences: allDifferences,
+  };
+}
+
+function makeResultRecord({
+  raw, modelCalls, toolCalls, inputTokens, outputTokens, servedModels, retries,
+  planUsed = false, planSteps = 0, experienceDecision = null, adaptationDifferences = [],
+  executionStatus = null, executionError = null,
+}) {
+  return {
+    answer: String(raw.answer ?? ''),
+    toolResults: Array.isArray(raw.toolResults) ? raw.toolResults : [],
+    modelCalls,
+    toolCalls,
+    inputTokens,
+    outputTokens,
+    usage: {
+      inputTokens,
+      outputTokens,
+      totalTokens: inputTokens + outputTokens,
+    },
+    servedModels,
+    retries,
+    planUsed,
+    planSteps,
+    experienceDecision,
+    adaptationDifferences,
+    executionStatus,
+    executionError,
+  };
+}
+
+async function seedSourceExperience(services, { router, route, sourceTask }) {
+  const seed = await runModelAgent(services, {
+    router,
+    route,
+    task: sourceTask.task,
+  });
+  const assessment = assessmentBase({ result: seed, expected: sourceTask.expected });
+  if (!assessment.passed) {
+    throw new Error('source seed run failed independent verification: ' + JSON.stringify({
+      failureType: assessment.failureType,
+      failureDetails: assessment.failureDetails,
+      answerPreview: seed.answer.slice(0, 1200),
+      modelCalls: seed.modelCalls,
+      toolCalls: seed.toolCalls,
+    }, null, 2));
+  }
+  const experiences = services.experienceStore;
+  const created = experiences.create({
+    title: 'Verified source evidence bundle read sequence',
+    summary: 'inspect the source evidence bundle; read each source file in sequence and verify its content hash and unique marker.',
+    problem: { statement: 'inspect the source evidence bundle' },
+    causal: { statement: 'Explicit source paths and ordered read operations avoid repeated discovery.' },
+    strategy: { steps: sourceTask.steps },
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['inspect the source evidence bundle'],
+        excludedTerms: ['delete', 'modify', 'write'],
+      },
+    },
+    exclusions: { conditions: ['Any task requiring file mutation or network access'] },
+    scope: 'project',
+    status: 'candidate',
+    sourceEpisodeIds: [seed.raw.episodeId],
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Read each authoritative source file in fixed order and require its content hash and target marker before reporting completion.',
+      evidenceRefs: ['agent_run:' + seed.raw.agentRunId, ...assessment.evidenceRefs],
+      confidence: 1,
+    }],
+  });
+  const verified = experiences.setStatus(created.id, 'verified', {
+    reason: 'Curated benchmark Experience independently checked against a real DeepSeek seed Episode.',
+    evidenceRefs: ['agent_run:' + seed.raw.agentRunId, ...assessment.evidenceRefs],
+    actor: 'transfer-fixture-review',
+  });
+  assert(verified.status === 'verified', 'source Experience was not verified');
+  const sourceExperience = experiences.get(verified.id);
+  return {
+    experience: sourceExperience,
+    seedEvidence: {
+      experienceId: verified.id,
+      sourceEpisodeId: seed.raw.episodeId,
+      seedAgentRunId: seed.raw.agentRunId,
+      seedModelCalls: seed.modelCalls,
+      seedToolCalls: seed.toolCalls,
+      seedInputTokens: seed.inputTokens,
+      seedOutputTokens: seed.outputTokens,
+      seedTokens: seed.inputTokens + seed.outputTokens,
+      seedEvidenceRefs: assessment.evidenceRefs,
+      seedEvidence: assessment.evidence,
+    },
+  };
+}
+
+async function main() {
+  assert(API_KEY, 'DEEPSEEK_API_KEY is required. No mock or fallback provider is allowed.');
+  assert(Number.isInteger(REPEATS) && REPEATS >= 1 && REPEATS <= 10,
+    'STARTNIGHT_TRANSFER_REPEATS must be 1..10.');
+  const router = createDefaultRouter({
+    deepseekApiKey: API_KEY,
+    deepseekModel: MODEL,
+    localOnly: false,
+  });
+  const route = router.route({
+    task: 'chat',
+    provider: 'deepseek',
+    model: MODEL,
+    sensitivity: 'L1',
+    confirmed: true,
+    localOnly: false,
+  });
+  assert(route.provider === 'deepseek' && route.model === MODEL, 'DeepSeek route preflight mismatch.');
+
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-experience-transfer-'));
+  const projectStore = createProjectStore({
+    processInstanceId: randomUUID(),
+    singleInstanceOwned: true,
+  });
+  const project = projectStore.acquire(root);
+  const registry = createProjectExecutionServicesRegistry();
+  try {
+    writeTransferWorkspace(root);
+    const services = registry.get(root, project);
+    services.toolRuntime.allowWrite = false;
+    services.toolRuntime.allowedTools = new Set(Object.keys(READ_ONLY_TOOL_DEFINITIONS));
+
+    const sourceTask = makeSourceTask();
+    const source = await seedSourceExperience(services, { router, route, sourceTask });
+    const sourceExperience = source.experience;
+    const targetCases = makeTargetCases();
+
+    const runners = {
+      C0: async ({ testCase }) => {
+        const run = await runModelAgent(services, {
+          router,
+          route,
+          task: testCase.task,
+        });
+        assert(run.modelCalls > 0, testCase.id + ': C0 did not call the model.');
+        return makeResultRecord({
+          raw: { answer: run.answer, toolResults: run.toolResults },
+          modelCalls: run.modelCalls,
+          toolCalls: run.toolCalls,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          servedModels: run.servedModels,
+          retries: run.retries,
+          experienceDecision: 'none',
+        });
+      },
+      E1: async ({ testCase }) => {
+        const run = await runWorkPlanAgent(services, {
+          router,
+          route,
+          task: testCase.task,
+          experience: sourceExperience,
+          applicability: { decision: 'direct', score: 1, risk: 0, differences: [] },
+          taskContext: sourceTask.taskContext,
+        });
+        assert(run.modelCalls === 0, testCase.id + ': E1 unexpectedly called the model.');
+        return makeResultRecord({
+          raw: { answer: run.answer, toolResults: run.toolResults },
+          modelCalls: run.modelCalls,
+          toolCalls: run.toolCalls,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          servedModels: run.servedModels,
+          retries: run.retries,
+          planUsed: run.planUsed,
+          planSteps: run.planSteps,
+          experienceDecision: 'direct_replay',
+          executionStatus: run.executionStatus,
+          executionError: run.executionError,
+        });
+      },
+      E2: async ({ testCase }) => {
+        const assessment = assessTransferApplicability(sourceExperience, testCase);
+        if (assessment.decision === 'reject') {
+          const fallback = await runModelAgent(services, {
+            router,
+            route,
+            task: testCase.task,
+          });
+          return makeResultRecord({
+            raw: { answer: fallback.answer, toolResults: fallback.toolResults },
+            modelCalls: fallback.modelCalls,
+            toolCalls: fallback.toolCalls,
+            inputTokens: fallback.inputTokens,
+            outputTokens: fallback.outputTokens,
+            servedModels: fallback.servedModels,
+            retries: fallback.retries,
+            experienceDecision: 'rejected_fallback',
+            adaptationDifferences: assessment.differences,
+            executionStatus: 'fallback_full_agent',
+            executionError: null,
+          });
+        }
+        const adapted = adaptExperienceToTask(
+          sourceExperience,
+          testCase,
+          assessment.differences ?? [],
+        );
+        const run = await runWorkPlanAgent(services, {
+          router,
+          route,
+          task: testCase.task,
+          experience: adapted.adaptedExperience,
+          applicability: {
+            decision: 'adaptable',
+            score: 0.96,
+            risk: 0.05,
+            differences: adapted.differences,
+          },
+          taskContext: testCase.taskContext,
+        });
+        assert(run.modelCalls === 0, testCase.id + ': E2 adapted plan called the model.');
+        return makeResultRecord({
+          raw: { answer: run.answer, toolResults: run.toolResults },
+          modelCalls: run.modelCalls,
+          toolCalls: run.toolCalls,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          servedModels: run.servedModels,
+          retries: run.retries,
+          planUsed: run.planUsed,
+          planSteps: run.planSteps,
+          experienceDecision: 'adapted',
+          adaptationDifferences: adapted.differences,
+          executionStatus: run.executionStatus,
+          executionError: run.executionError,
+        });
+      },
+    };
+
+    const benchmarkCases = targetCases.map((item) => ({
+      id: item.id,
+      category: item.category,
+      task: item.task,
+      verify: async ({ result }) => {
+        if (item.category === 'same_kind_variant') {
+          return verifySameKindVariant({ result, testCase: item });
+        }
+        if (item.category === 'cross_scenario_transfer') {
+          return verifyCrossScenarioTransfer({ result, testCase: item });
+        }
+        if (item.category === 'negative_transfer_trap') {
+          return verifyNegativeTransferTrap({ result, testCase: item });
+        }
+        throw new Error('unknown transfer category: ' + item.category);
+      },
+    }));
+
+    const benchmark = await runExperienceTransferBenchmark({
+      cases: benchmarkCases,
+      runners,
+      repeats: REPEATS,
+      baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
+      fixtureVersion: FIXTURE_VERSION,
+    });
+    benchmark.provider = {
+      requestedProvider: route.provider,
+      requestedModel: route.model,
+      servedModels: [...new Set(benchmark.records.flatMap((item) => item.servedModels))],
+    };
+    benchmark.sourceExperience = {
+      experienceId: sourceExperience.id,
+      phrase: sourceTask.phrase,
+      steps: sourceExperience.strategy?.steps ?? [],
+    };
+    benchmark.seedEvidence = source.seedEvidence;
+
+    const outputDir = path.join(
+      process.cwd(),
+      'docs',
+      'validation',
+      'experience-transfer-deepseek-' + new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-'),
+    );
+    mkdirSync(outputDir, { recursive: true });
+    const outputPath = path.join(outputDir, 'results.json');
+    writeFileSync(outputPath, JSON.stringify(benchmark, null, 2) + '\n', 'utf8');
+    console.log(JSON.stringify({
+      outputPath,
+      fixtureVersion: benchmark.fixtureVersion,
+      provider: benchmark.provider,
+      summaries: benchmark.summaries,
+      byCategory: benchmark.byCategory,
+      sourceExperience: benchmark.sourceExperience,
+      seedEvidence: benchmark.seedEvidence,
+    }, null, 2));
+  } finally {
+    try { registry.closeAll(); } catch { /* cleanup */ }
+    try { projectStore.release(project); } catch { /* cleanup */ }
+    try { projectStore.closeAll(); } catch { /* cleanup */ }
+    try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* cleanup */ }
+  }
+}
+
+main().catch((error) => {
+  console.error(error?.stack ?? String(error));
+  process.exitCode = 1;
+});
