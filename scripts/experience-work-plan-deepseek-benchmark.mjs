@@ -79,7 +79,12 @@ function makeCases() {
             reads.set(content.path, { text: content.text, callId: item.callId });
           }
         }
-        const missing = expected.filter((item) => !reads.get(item.path)?.text.includes(item.marker));
+        const answerText = String(result?.answer ?? '');
+        const missing = expected.filter((item) => (
+          !reads.get(item.path)?.text.includes(item.marker)
+          || !answerText.includes(item.marker)
+          || !answerText.includes(item.path)
+        ));
         const evidenceRefs = expected
           .map((item) => reads.get(item.path)?.callId)
           .filter((id) => typeof id === 'string' && id.trim())
