@@ -723,7 +723,7 @@ export class AgentToolService {
           experienceIdsUsed: Array.isArray(result.experienceIdsUsed) ? result.experienceIdsUsed : [],
           workPlan: result.workPlan ? {
             planId: result.workPlan.planId ?? null,
-            experienceId: result.workPlan.source?.experienceId ?? null,
+            experienceId: result.workPlan.source?.experienceId ?? result.experienceIdsUsed?.[0] ?? null,
             stepCount: Array.isArray(result.workPlan.steps) ? result.workPlan.steps.length : 0,
           } : null,
           workPlanExecution: result.workPlanExecution ? {
