@@ -9,6 +9,7 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
+import { verifyReadBundle } from '../src/core/experience-work-plan-verifier.js';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
@@ -17,103 +18,6 @@ const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function toolResultsOf(result) {
-  return Array.isArray(result?.toolResults)
-    ? result.toolResults
-    : Array.isArray(result?.workPlanExecution?.results)
-      ? result.workPlanExecution.results.map((item) => item.result).filter(Boolean)
-      : [];
-}
-
-function verifyReadBundle({ result, expected }) {
-  const toolResults = toolResultsOf(result);
-  const reads = new Map();
-  const toolErrors = [];
-  for (const item of toolResults) {
-    const status = String(item?.status ?? '');
-    if (!['succeeded', 'success'].includes(status)) {
-      toolErrors.push({
-        tool: item?.tool ?? null,
-        status: status || 'unknown',
-        error: typeof item?.error?.message === 'string'
-          ? item.error.message.slice(0, 300)
-          : typeof item?.error === 'string' ? item.error.slice(0, 300) : null,
-      });
-      continue;
-    }
-    const content = item?.data?.content;
-    if (item?.tool === 'file.read'
-      && typeof content?.path === 'string' && typeof content?.text === 'string') {
-      reads.set(content.path, {
-        text: content.text,
-        contentHash: content.contentHash ?? null,
-        callId: item.callId,
-      });
-    }
-  }
-  const answerText = String(result?.answer ?? '');
-  const requiredTermsOf = (item) => (
-    Array.isArray(item.requiredTerms) && item.requiredTerms.length
-      ? item.requiredTerms
-      : [item.marker]
-  );
-  const unread = expected.filter((item) => !reads.has(item.path));
-  const incomplete = expected.filter((item) => {
-    const read = reads.get(item.path);
-    return Boolean(read) && requiredTermsOf(item).some((term) => !read.text.includes(term));
-  });
-  const answerMismatch = expected.filter((item) => (
-    !answerText.includes(item.path)
-    || requiredTermsOf(item).some((term) => !answerText.includes(term))
-  ));
-  const missing = expected.filter((item) => (
-    !reads.get(item.path)
-    || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
-    || !answerText.includes(item.path)
-    || requiredTermsOf(item).some((term) => !answerText.includes(term))
-  ));
-  const evidence = expected.map((item) => {
-    const read = reads.get(item.path);
-    return {
-      path: item.path,
-      marker: item.marker,
-      requiredTerms: requiredTermsOf(item),
-      readSucceeded: Boolean(read),
-      readContainsMarker: Boolean(read?.text.includes(item.marker)),
-      contentHash: read?.contentHash ?? null,
-      toolCallId: read?.callId ?? null,
-      answerContainsMarker: answerText.includes(item.marker),
-      answerContainsPath: answerText.includes(item.path),
-    };
-  });
-  const evidenceRefs = evidence
-    .map((item) => item.toolCallId)
-    .filter((id) => typeof id === 'string' && id.trim())
-    .map((id) => 'tool_call:' + id);
-  const passed = missing.length === 0 && evidenceRefs.length === expected.length;
-  let failureType = null;
-  if (!passed) {
-    if (toolErrors.length) failureType = 'tool_error';
-    else if (unread.length) failureType = 'not_read';
-    else if (incomplete.length) failureType = 'incomplete_read';
-    else failureType = 'answer_hallucination';
-  }
-  return {
-    passed,
-    evidenceRefs,
-    evidence,
-    missingPaths: missing.map((item) => item.path),
-    failureType,
-    failureDetails: passed ? null : {
-      toolErrorCount: toolErrors.length,
-      toolErrors: toolErrors.slice(0, 5),
-      unreadPaths: unread.map((item) => item.path),
-      incompletePaths: incomplete.map((item) => item.path),
-      answerMismatchPaths: answerMismatch.map((item) => item.path),
-    },
-  };
 }
 
 function makeEvidenceReadCases() {
