@@ -99,7 +99,9 @@ export async function runExperienceTransferBenchmark({
         const result = await runners[arm]({ testCase: item, repeat, arm });
         const durationMs = Number((performance.now() - started).toFixed(3));
         if (!result || typeof result !== 'object') throw new Error('TRANSFER_RESULT_INVALID');
+        const verificationStarted = performance.now();
         const verification = await item.verify({ arm, result, repeat, testCase: item });
+        const verificationDurationMs = Number((performance.now() - verificationStarted).toFixed(3));
         if (!verification || typeof verification.passed !== 'boolean'
           || !Array.isArray(verification.evidenceRefs)
           || (verification.passed && !verification.evidenceRefs.length)) {
@@ -110,6 +112,33 @@ export async function runExperienceTransferBenchmark({
           : [];
         const inputTokens = integer(result.usage?.inputTokens);
         const outputTokens = integer(result.usage?.outputTokens);
+        const zeroPhase = () => ({
+          durationMs: 0, modelCalls: 0, toolCalls: 0,
+          inputTokens: 0, outputTokens: 0, totalTokens: 0,
+        });
+        const providedPhases = result.phaseMetrics && typeof result.phaseMetrics === 'object'
+          ? result.phaseMetrics
+          : {};
+        const phaseMetrics = {
+          decision: providedPhases.decision ?? zeroPhase(),
+          planning: providedPhases.planning ?? zeroPhase(),
+          execution: providedPhases.execution ?? {
+            durationMs,
+            modelCalls: integer(result.modelCalls),
+            toolCalls: integer(result.toolCalls),
+            inputTokens,
+            outputTokens,
+            totalTokens: inputTokens + outputTokens,
+          },
+          verification: {
+            durationMs: verificationDurationMs,
+            modelCalls: 0,
+            toolCalls: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+          },
+        };
         records.push({
           caseId: item.id,
           category: item.category,
@@ -131,6 +160,8 @@ export async function runExperienceTransferBenchmark({
           servedModels,
           planUsed: result.planUsed === true,
           planSteps: integer(result.planSteps),
+          plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
+          decisionRationale: result.decisionRationale ?? null,
           retries: integer(result.retries),
           experienceDecision: result.experienceDecision ?? null,
           adaptationDifferences: Array.isArray(result.adaptationDifferences)
@@ -138,6 +169,7 @@ export async function runExperienceTransferBenchmark({
             : [],
           executionStatus: result.executionStatus ?? null,
           executionError: result.executionError ?? null,
+          phaseMetrics,
         });
       }
     }
