@@ -66,22 +66,27 @@ export function evaluateProjectExperienceApplicability({
   return { decision: 'rejected', score: 0, risk: 1, reason: 'no_explicit_runtime_match_rule' };
 }
 
-function taskPath(taskContext) {
-  const explicit = taskContext?.capabilityInputs?.['tool:file.read']?.path
-    ?? taskContext?.capabilityInputs?.['tool:file.stat']?.path
+function inputFor(taskContext, capabilityId, step = null) {
+  const value = taskContext?.capabilityInputs?.[capabilityId];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const byStep = value.byStep && typeof value.byStep === 'object' ? value.byStep : value;
+  const stepValue = step?.id ? byStep[step.id] : null;
+  return stepValue && typeof stepValue === 'object' && !Array.isArray(stepValue)
+    ? { ...value, ...stepValue }
+    : value;
+}
+
+function taskPath(taskContext, step = null) {
+  const explicit = inputFor(taskContext, 'tool:file.read', step).path
+    ?? inputFor(taskContext, 'tool:file.stat', step).path
     ?? taskContext?.filePath
     ?? taskContext?.path;
   if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
   const text = String(taskContext?.question ?? '');
-  const match = text.match(/(?:^|\s)([\w./-]+\\.(?:mjs|cjs|js|ts|tsx|jsx|json|md|txt|csv|xlsx|docx|pdf))(?:$|[\s,，。])/i);
-  return match?.[1] ?? null;
+  const matches = [...text.matchAll(/(?:^|\s)([\w./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|json|md|txt|csv|xlsx|docx|pdf))(?:$|[\s,，。])/ig)];
+  if (matches.length === 1) return matches[0][1];
+  return null;
 }
-
-function inputFor(taskContext, capabilityId) {
-  const value = taskContext?.capabilityInputs?.[capabilityId];
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
 function stepText(step) {
   return [step?.objective, ...(Array.isArray(step?.operations) ? step.operations : [])]
     .filter((value) => typeof value === 'string' && value.trim())
