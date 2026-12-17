@@ -28,7 +28,7 @@ function makeCases() {
       path: file,
       marker: 'STARNIGHT-' + difficulty + '-SOURCE-' + (index + 1) + '-VERIFIED',
     }));
-    const phrase = 'inspect evidence bundle';
+    const phrase = 'inspect ' + difficulty.toLowerCase() + ' evidence bundle';
     const task = [
       'Please ' + phrase + ' ' + difficulty + '.',
       'Within docs/evidence/' + difficulty.toLowerCase() + ', identify every file whose frontmatter has record_type: source.',
