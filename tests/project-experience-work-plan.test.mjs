@@ -344,3 +344,98 @@ test('project.status Capability binds step-scoped inputs without an undefined st
   assert.equal(calls[0].toolName, 'project.status');
   assert.deepEqual(calls[0].args.include, ['jobs']);
 });
+
+
+test('dependency-backed preconditions require verified evidence and non-empty search results', async () => {
+  const twoStepExperience = {
+    ...experience,
+    id: 'exp-search-then-read',
+    strategy: {
+      steps: [
+        {
+          id: 'locate',
+          objective: 'Locate the requested source file',
+          action: 'Search for the source file',
+          tool: 'file.search',
+          expectedOutputs: ['At least one matching source location'],
+          verification: ['Search returns one or more hits'],
+        },
+        {
+          id: 'read',
+          objective: 'Read the located source file',
+          action: 'Read the requested source file',
+          tool: 'file.read',
+          preconditions: ['The source file has been located'],
+          dependsOn: ['locate'],
+          expectedOutputs: ['Source text and content hash'],
+          verification: ['The returned content has a content hash'],
+        },
+      ],
+    },
+  };
+
+  async function runWithSearchHits(hits) {
+    const calls = [];
+    const toolRuntime = {
+      createContext: () => ({ projectId: 'project-a' }),
+      async execute(toolName, args) {
+        calls.push({ toolName, args });
+        if (toolName === 'file.search') {
+          return {
+            status: 'succeeded',
+            callId: 'call-search-1',
+            data: { content: { hits, total: hits.length, truncated: false } },
+          };
+        }
+        return {
+          status: 'succeeded',
+          callId: 'call-read-1',
+          data: {
+            content: { path: args.path, text: '# Source', contentHash: 'sha256:source' },
+          },
+        };
+      },
+    };
+    const services = createProjectExperienceWorkPlanServices({
+      projectId: 'project-a',
+      experienceService: {
+        searchExperiences: () => [twoStepExperience],
+        store: { get: () => twoStepExperience },
+      },
+      toolRuntime,
+      executionControl: { assertExecutionAllowed: () => true },
+    });
+    const planning = services.experienceWorkPlanEngine.prepare({
+      task: 'Please inspect the README file README.md',
+      taskProjectId: 'project-a',
+    });
+    const result = await services.workPlanRuntime.execute({
+      plan: planning.plan,
+      taskContext: {
+        projectId: 'project-a',
+        question: 'Please inspect the README file README.md',
+        agentRunId: 'agent-run-preconditions',
+        capabilityInputs: {
+          'tool:file.search': { query: 'README' },
+          'tool:file.read': { path: 'README.md' },
+        },
+      },
+    });
+    return { result, calls };
+  }
+
+  const successful = await runWithSearchHits([{
+    path: 'README.md',
+    line: 1,
+    preview: '# Source',
+    locator: 'L1',
+    contentHash: 'sha256:source',
+  }]);
+  assert.equal(successful.result.status, 'succeeded', JSON.stringify(successful.result));
+  assert.deepEqual(successful.calls.map((item) => item.toolName), ['file.search', 'file.read']);
+
+  const empty = await runWithSearchHits([]);
+  assert.equal(empty.result.status, 'failed');
+  assert.equal(empty.result.reason, 'step_execution_failed');
+  assert.equal(empty.calls.length, 1, 'empty search must not satisfy a dependent read precondition');
+});
