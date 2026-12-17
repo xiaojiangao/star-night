@@ -216,3 +216,62 @@ test('project scope mismatch fails closed before capability execution', async ()
   assert.equal(result.reason, 'plan_authorization_denied');
   assert.equal(calls.length, 0);
 });
+
+
+test('project.status Capability binds step-scoped inputs without an undefined step reference', async () => {
+  const statusExperience = {
+    ...experience,
+    strategy: {
+      steps: [{
+        id: 'inspect-status',
+        objective: 'Inspect current project status',
+        action: 'Read project status',
+        tool: 'project.status',
+        expectedOutputs: ['Project status'],
+        verification: ['Returned status belongs to this project'],
+      }],
+    },
+  };
+  const calls = [];
+  const toolRuntime = {
+    createContext: () => ({ projectId: 'project-a' }),
+    async execute(toolName, args) {
+      calls.push({ toolName, args });
+      return {
+        status: 'succeeded',
+        callId: 'call-project-status-1',
+        data: { content: { projectId: 'project-a', status: 'ready' } },
+      };
+    },
+  };
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [statusExperience],
+      store: { get: () => statusExperience },
+    },
+    toolRuntime,
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  const planning = services.experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  const result = await services.workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-status',
+      capabilityInputs: {
+        'tool:project.status': {
+          byStep: { 'inspect-status': { include: ['jobs'] } },
+        },
+      },
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'project.status');
+  assert.deepEqual(calls[0].args.include, ['jobs']);
+});
