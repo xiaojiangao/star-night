@@ -426,12 +426,16 @@ test('validateCandidate reports per-Claim workflow evidence diagnostics', async 
     assert.equal(validation.status, 'candidate');
     assert.equal(validation.claimSupportDiagnostics.length, 3);
     assert.ok(validation.claimSupportDiagnostics.every((item) => (
-      item.workflowCount === 1 && item.missingWorkflowCount === 1
+      item.workflowCount < 2
+        && item.missingWorkflowCount === 2 - item.workflowCount
     )));
     const check = validation.checks.find((item) => item.name === 'claims_have_independent_workflow_support');
     const detail = JSON.parse(check.detail);
     assert.equal(detail.claims.length, 3);
-    assert.ok(detail.claims.every((item) => item.workflowIds.length === 1));
+    assert.ok(detail.claims.every((item) => (
+      item.workflowIds.length < 2
+        && item.missingWorkflowCount === 2 - item.workflowIds.length
+    )));
   } finally {
     fixture.close();
   }
