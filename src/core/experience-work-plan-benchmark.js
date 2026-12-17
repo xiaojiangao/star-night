@@ -28,7 +28,8 @@ export function calculateDifficultyBenefit(byDifficulty = {}) {
     const c0 = byDifficulty[difficulty]?.C0_FULL_AGENT ?? {};
     const e1 = byDifficulty[difficulty]?.E1_EXPERIENCE_RUNTIME ?? {};
     const delta = (left, right) => (
-      Number.isFinite(Number(left)) && Number.isFinite(Number(right))
+      left != null && right != null
+        && Number.isFinite(Number(left)) && Number.isFinite(Number(right))
         ? Number(left) - Number(right)
         : null
     );
