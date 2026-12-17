@@ -15,6 +15,7 @@ export class WorkPlanRuntime {
     authorizeStep = null,
     executeCapabilityStep = null,
     resolveModelStep = null,
+    formatResult = null,
     now = Date.now,
   } = {}) {
     if (typeof executeStep !== 'function') throw new TypeError('WorkPlanRuntime requires executeStep.');
@@ -26,6 +27,7 @@ export class WorkPlanRuntime {
       authorizeStep,
       executeCapabilityStep,
       resolveModelStep,
+      formatResult,
     })) {
       if (handler != null && typeof handler !== 'function') {
         throw new TypeError(`${name} must be a function when provided.`);
@@ -39,6 +41,7 @@ export class WorkPlanRuntime {
     this.authorizeStep = authorizeStep;
     this.executeCapabilityStep = executeCapabilityStep;
     this.resolveModelStep = resolveModelStep;
+    this.formatResult = formatResult;
     this.now = now;
   }
 
@@ -150,11 +153,45 @@ export class WorkPlanRuntime {
       }
     }
     const snapshot = controller.snapshot();
+    if (snapshot.status !== 'verified') {
+      return {
+        ...snapshot,
+        status: 'incomplete',
+        reason: 'no_runnable_steps',
+        results,
+        output: null,
+      };
+    }
+    let output = null;
+    if (this.formatResult) {
+      try {
+        output = await this.formatResult({ plan, results, taskContext, signal });
+      } catch (error) {
+        return {
+          ...snapshot,
+          status: 'failed',
+          reason: 'result_formatting_failed',
+          results,
+          output: null,
+          formattingError: error?.message ?? String(error),
+        };
+      }
+      if (typeof output !== 'string' || !output.trim()) {
+        return {
+          ...snapshot,
+          status: 'failed',
+          reason: 'result_formatting_empty',
+          results,
+          output: null,
+        };
+      }
+    }
     return {
       ...snapshot,
-      status: snapshot.status === 'verified' ? 'succeeded' : 'incomplete',
-      reason: snapshot.status === 'verified' ? 'all_steps_verified' : 'no_runnable_steps',
+      status: 'succeeded',
+      reason: 'all_steps_verified',
       results,
+      output,
     };
   }
 }
