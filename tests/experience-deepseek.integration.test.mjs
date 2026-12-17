@@ -115,7 +115,9 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-deepseek-workflow-learning-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'weekly-report.md'),
-    '# 项目周报\n数据来源、统计口径、时间范围、摘要与合计。\n');
+    '# 项目周报\n汇总：125\n明细：A 50、B 40、C 30\n统计窗口：2026-12-01 至 2026-12-07\n来源：source-ledger.md\n');
+  writeFileSync(path.join(root, 'docs', 'source-ledger.md'),
+    '# 原始明细\nA 50\nB 40\nC 30\n统计窗口：2026-12-01 至 2026-12-07\n');
 
   const project = openProject(root);
   project.lanes = createLaneScheduler();
