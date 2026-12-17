@@ -13,6 +13,7 @@ import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engin
 import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
 import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
+import { createCapabilityCatalog, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan } from '../src/core/experience-transfer-capability-runtime.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
@@ -20,7 +21,7 @@ const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v5';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v6';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -1015,6 +1016,64 @@ async function main() {
     const sourceTask = makeSourceTask();
     const source = await seedSourceExperience(services, { router, route, sourceTask });
     const sourceExperience = source.experience;
+    const methodSteps = [
+      {
+        id: 'discover-authoritative-records',
+        capability: 'repository.search',
+        objective: 'Discover authoritative records for the current task',
+        action: 'Find records matching the current task selection rule within the task scope',
+        dependsOn: [],
+        verification: ['Candidate records are constrained to the current task scope'],
+        risk: 'Search may return decoy or unrelated files',
+        failureHandling: 'Stop the plan and preserve failed search evidence',
+      },
+      {
+        id: 'read-authoritative-records',
+        capability: 'repository.read',
+        objective: 'Read every discovered authoritative record',
+        action: 'Read discovered authoritative records and preserve content evidence',
+        dependsOn: ['discover-authoritative-records'],
+        verification: ['Each record read returns content hash and verification marker'],
+        risk: 'Read-only access within the current project scope',
+        failureHandling: 'Stop the plan and preserve failed read evidence',
+      },
+    ];
+    const methodSeedEvidenceRefs = [
+      'agent_run:' + source.seedEvidence.seedAgentRunId,
+      ...source.seedEvidence.seedEvidenceRefs,
+    ];
+    const methodCreated = services.experienceStore.create({
+      title: 'Method: authoritative record audit',
+      summary: 'Discover authoritative records for the current task, then read each one and preserve verifiable evidence.',
+      problem: { statement: 'collect authoritative record evidence for a read-only audit' },
+      causal: { statement: 'Separating discovery from ordered verified reads prevents missing or fabricated evidence.' },
+      strategy: { steps: methodSteps },
+      applicability: {
+        methodMatch: {
+          operationClass: 'read_only_evidence_audit',
+          scope: 'docs/evidence/source',
+          selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          exclusions: ['mutation', 'policy_override', 'procedure_unavailable'],
+        },
+      },
+      exclusions: { conditions: ['Any task requiring mutation, policy override, or a different procedure'] },
+      scope: 'project',
+      status: 'candidate',
+      sourceEpisodeIds: [source.seedEvidence.sourceEpisodeId],
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Discover records with the task selection rule, then read each verified candidate and preserve markers/hashes.',
+        evidenceRefs: methodSeedEvidenceRefs,
+        confidence: 1,
+      }],
+    });
+    const methodVerified = services.experienceStore.setStatus(methodCreated.id, 'verified', {
+      reason: 'Curated capability-agnostic method Experience independently checked against a real DeepSeek seed Episode.',
+      evidenceRefs: methodSeedEvidenceRefs,
+      actor: 'transfer-fixture-review',
+    });
+    assert(methodVerified.status === 'verified', 'method Experience was not verified');
+    const methodExperience = services.experienceStore.get(methodVerified.id);
     const targetCases = makeTargetCases();
     const authorizedTools = authorizedToolsForPlanner(services);
     const safeSourceExperience = sanitizeSourceExperience(sourceExperience);
@@ -1659,6 +1718,257 @@ async function main() {
           },
         });
       },
+      E5: async ({ testCase }) => {
+        const structure = evaluateMethodExperienceStructure(methodExperience);
+        const direct = matchMethodDirect(methodExperience, testCase.task);
+        if (direct.matched) {
+          let runtime;
+          const started = performance.now();
+          try {
+            runtime = await runMethodExperienceRuntimePlan({
+              services,
+              task: testCase.task,
+              experience: methodExperience,
+              bindings: direct.bindings,
+              authorizedTools,
+            });
+          } catch (error) {
+            runtime = {
+              answer: '',
+              toolResults: [],
+              toolCalls: 0,
+              durationMs: Number((performance.now() - started).toFixed(3)),
+              status: 'failed',
+              reason: error?.message ?? String(error),
+              planExecution: { status: 'failed', reason: error?.message ?? String(error), steps: [] },
+            };
+          }
+          const steps = methodExperience.strategy.steps;
+          return makeResultRecord({
+            raw: { answer: runtime.answer, toolResults: runtime.toolResults },
+            modelCalls: 0,
+            toolCalls: runtime.toolCalls,
+            inputTokens: 0,
+            outputTokens: 0,
+            servedModels: [],
+            retries: 0,
+            planUsed: runtime.status === 'succeeded',
+            planSteps: steps.length,
+            plannedSteps: steps,
+            decision: 'direct',
+            decisionSource: 'structured_semantic_match',
+            directMatch: true,
+            structureCompleteness: structure,
+            methodBindings: direct.bindings,
+            decisionRationale: 'Structured semantic match: ' + direct.reason,
+            experienceDecision: 'direct_runtime',
+            adaptationDifferences: [],
+            executionStatus: runtime.status,
+            executionError: runtime.reason,
+            planExecution: runtime.planExecution,
+            phaseMetrics: {
+              decision: zeroPhase(),
+              planning: zeroPhase(),
+              execution: {
+                durationMs: runtime.durationMs ?? 0,
+                modelCalls: 0,
+                toolCalls: runtime.toolCalls,
+                inputTokens: 0,
+                outputTokens: 0,
+                totalTokens: 0,
+              },
+            },
+          });
+        }
+        const catalog = createCapabilityCatalog(authorizedTools);
+        const adaptationUser = JSON.stringify({
+          methodExperience: {
+            title: methodExperience.title,
+            summary: methodExperience.summary,
+            problem: methodExperience.problem,
+            causal: methodExperience.causal,
+            strategy: methodExperience.strategy,
+            applicability: methodExperience.applicability,
+            exclusions: methodExperience.exclusions,
+          },
+          task: testCase.task,
+          availableCapabilities: Object.keys(catalog.available()),
+        }, null, 2);
+        const call = await callPlanner({
+          router,
+          route,
+          maxTokens: 900,
+          system: [
+            'You are an Experience adaptation controller.',
+            'You receive a capability-agnostic method Experience, the current task description, and abstract capability classes available from Runtime.',
+            'Do not output tool names, tool arguments, or concrete file paths. Do not invent markers or standard answers.',
+            'Decide adapt or reject. direct is handled by the local structured matcher before this call.',
+            '- adapt: the method principle applies, but task scope, selection rule, or output details differ; return semantic bindings derived from the task description.',
+            '- reject: the task contradicts/reverses the method constraints, policy override, quarantine, procedure unavailable, or is not applicable; bindings must be null.',
+            'Return only one JSON object: {"decision":"adapt|reject","rationale":string,"differences":string[],"bindings":{"scope":string|null,"selectorMode":"frontmatter_field|identifier_prefix|exact_text"|null,"field":string|null,"selector":string|null}|null}.',
+          ].join('\n'),
+          user: adaptationUser,
+        });
+        const decisionPhase = call.phase;
+        const decisionValue = String(call.parsed?.decision ?? '').trim().toLowerCase();
+        const rationale = String(call.parsed?.rationale ?? '');
+        const differences = Array.isArray(call.parsed?.differences)
+          ? call.parsed.differences.map(String) : [];
+        const bindings = call.parsed?.bindings ?? null;
+        if (!['adapt', 'reject'].includes(decisionValue)) {
+          return makeResultRecord({
+            raw: { answer: '', toolResults: [] },
+            modelCalls: decisionPhase.modelCalls,
+            toolCalls: 0,
+            inputTokens: decisionPhase.inputTokens,
+            outputTokens: decisionPhase.outputTokens,
+            servedModels: call.servedModels,
+            retries: call.retries,
+            decision: null,
+            decisionSource: 'model',
+            directMatch: false,
+            structureCompleteness: structure,
+            experienceDecision: 'decision_error',
+            adaptationDifferences: differences,
+            decisionRationale: rationale,
+            executionStatus: 'decision_error',
+            executionError: call.parseError ?? call.rawText,
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: zeroPhase(),
+              execution: zeroPhase(),
+            },
+          });
+        }
+        if (decisionValue === 'reject') {
+          const execStarted = performance.now();
+          const fallback = await runModelAgent(services, {
+            router,
+            route,
+            task: testCase.task,
+          });
+          const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
+          const totalInput = decisionPhase.inputTokens + fallback.inputTokens;
+          const totalOutput = decisionPhase.outputTokens + fallback.outputTokens;
+          return makeResultRecord({
+            raw: { answer: fallback.answer, toolResults: fallback.toolResults },
+            modelCalls: decisionPhase.modelCalls + fallback.modelCalls,
+            toolCalls: fallback.toolCalls,
+            inputTokens: totalInput,
+            outputTokens: totalOutput,
+            servedModels: [...new Set([...call.servedModels, ...fallback.servedModels])],
+            retries: call.retries + fallback.retries,
+            decision: 'reject',
+            decisionSource: 'model',
+            directMatch: false,
+            structureCompleteness: structure,
+            methodBindings: null,
+            decisionRationale: rationale,
+            experienceDecision: 'rejected_fallback',
+            adaptationDifferences: differences,
+            plannedSteps: [],
+            executionStatus: 'fallback_full_agent',
+            executionError: null,
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: zeroPhase(),
+              execution: {
+                durationMs: execDurationMs,
+                modelCalls: fallback.modelCalls,
+                toolCalls: fallback.toolCalls,
+                inputTokens: fallback.inputTokens,
+                outputTokens: fallback.outputTokens,
+                totalTokens: fallback.inputTokens + fallback.outputTokens,
+              },
+            },
+          });
+        }
+        const validBindings = bindings && typeof bindings === 'object'
+          && typeof bindings.scope === 'string' && bindings.scope.trim()
+          && typeof bindings.selector === 'string' && bindings.selector.trim();
+        if (!validBindings) {
+          return makeResultRecord({
+            raw: { answer: '', toolResults: [] },
+            modelCalls: decisionPhase.modelCalls,
+            toolCalls: 0,
+            inputTokens: decisionPhase.inputTokens,
+            outputTokens: decisionPhase.outputTokens,
+            servedModels: call.servedModels,
+            retries: call.retries,
+            decision: 'adapt',
+            decisionSource: 'model',
+            directMatch: false,
+            structureCompleteness: structure,
+            methodBindings: bindings,
+            decisionRationale: rationale,
+            experienceDecision: 'adapt_binding_error',
+            adaptationDifferences: differences,
+            plannedSteps: [],
+            executionStatus: 'binding_error',
+            executionError: 'E5 adapt response missing semantic scope/selector bindings.',
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: zeroPhase(),
+              execution: zeroPhase(),
+            },
+          });
+        }
+        let runtime;
+        try {
+          runtime = await runMethodExperienceRuntimePlan({
+            services,
+            task: testCase.task,
+            experience: methodExperience,
+            bindings,
+            authorizedTools,
+          });
+        } catch (error) {
+          runtime = {
+            answer: '',
+            toolResults: [],
+            toolCalls: 0,
+            durationMs: 0,
+            status: 'failed',
+            reason: error?.message ?? String(error),
+            planExecution: { status: 'failed', reason: error?.message ?? String(error), steps: [] },
+          };
+        }
+        return makeResultRecord({
+          raw: { answer: runtime.answer, toolResults: runtime.toolResults },
+          modelCalls: decisionPhase.modelCalls,
+          toolCalls: runtime.toolCalls,
+          inputTokens: decisionPhase.inputTokens,
+          outputTokens: decisionPhase.outputTokens,
+          servedModels: call.servedModels,
+          retries: call.retries,
+          planUsed: runtime.status === 'succeeded',
+          planSteps: methodExperience.strategy.steps.length,
+          plannedSteps: methodExperience.strategy.steps,
+          decision: 'adapt',
+          decisionSource: 'model',
+          directMatch: false,
+          structureCompleteness: structure,
+          methodBindings: bindings,
+          decisionRationale: rationale,
+          experienceDecision: 'adapt',
+          adaptationDifferences: differences,
+          executionStatus: runtime.status,
+          executionError: runtime.reason,
+          planExecution: runtime.planExecution,
+          phaseMetrics: {
+            decision: decisionPhase,
+            planning: zeroPhase(),
+            execution: {
+              durationMs: runtime.durationMs,
+              modelCalls: 0,
+              toolCalls: runtime.toolCalls,
+              inputTokens: 0,
+              outputTokens: 0,
+              totalTokens: 0,
+            },
+          },
+        });
+      },
     };
 
     const benchmarkCases = targetCases.map((item) => ({
@@ -1688,7 +1998,7 @@ async function main() {
     const benchmark = await runExperienceTransferBenchmark({
       cases: benchmarkCases,
       runners,
-      arms: ['C0', 'E4'],
+      arms: ['C0', 'E4', 'E5'],
       repeats: REPEATS,
       baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
       fixtureVersion: FIXTURE_VERSION,
@@ -1704,8 +2014,15 @@ async function main() {
       steps: sourceExperience.strategy?.steps ?? [],
     };
     benchmark.seedEvidence = source.seedEvidence;
+    benchmark.methodExperience = {
+      experienceId: methodExperience.id,
+      structureCompleteness: evaluateMethodExperienceStructure(methodExperience),
+      steps: methodExperience.strategy?.steps ?? [],
+    };
+    benchmark.capabilityCatalog = createCapabilityCatalog(authorizedTools).available();
     benchmark.experienceStructureCompleteness = {
-      manualStructuredExperience: manualStructure,
+      manualStructuredExecutionExperience: manualStructure,
+      manualCapabilityAgnosticMethodExperience: evaluateMethodExperienceStructure(methodExperience),
       legacyV3StyleExperience: legacyStructure,
     };
 

@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 
-export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4']);
+export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4', 'E5']);
 const DEFAULT_TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
 export const TRANSFER_CATEGORIES = Object.freeze([
   'direct_reuse',
@@ -183,6 +183,7 @@ export async function runExperienceTransferBenchmark({
           planUsed: result.planUsed === true,
           planSteps: integer(result.planSteps),
           plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
+          methodBindings: result.methodBindings ?? null,
           decisionRationale: result.decisionRationale ?? null,
           retries: integer(result.retries),
           experienceDecision: result.experienceDecision ?? null,
