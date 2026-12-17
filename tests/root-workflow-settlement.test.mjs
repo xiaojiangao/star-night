@@ -307,6 +307,7 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段存在对应工具执行证据',
               stage: 'save',
               evidenceRefs: ['tool_call:run-stage-save'],
@@ -414,6 +415,7 @@ test('workflow verification Claims require independent verification evidence, no
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段调用了保存工具',
               stage: 'save',
               evidenceRefs: ['tool_call:run-vf-save'],
