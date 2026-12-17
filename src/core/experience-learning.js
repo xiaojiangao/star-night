@@ -150,6 +150,10 @@ function groundStrategyToolChoices(strategy, toolCalls = []) {
   };
 }
 
+function normalizeClaimStatement(value) {
+  return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
 function isContradiction(evidence) {
   const relation = String(evidence?.relation ?? '').toLowerCase();
   return relation === 'contradicts' || relation === 'contradicted';
@@ -767,6 +771,7 @@ export class ExperienceLearning {
       }
 
       let target;
+      let resolvedClaimId = item.claimId ?? null;
       if (relation === 'new_claim' || relation === 'extends') {
         if (!CLAIM_TYPES.has(item.claimType)
           || typeof item.statement !== 'string' || !item.statement.trim()) {
@@ -774,23 +779,42 @@ export class ExperienceLearning {
           continue;
         }
         const normalizedStatement = item.statement.trim();
-        const duplicate = currentClaims.some((claim) => (
+        const normalizedKey = normalizeClaimStatement(normalizedStatement);
+        const duplicate = currentClaims.find((claim) => (
           claim.claimType === item.claimType
-          && String(claim.statement ?? '').trim().toLocaleLowerCase()
-            === normalizedStatement.toLocaleLowerCase()
+          && normalizeClaimStatement(claim.statement) === normalizedKey
         ));
         if (duplicate) {
-          rejected.push({ relation, reason: 'claim_already_exists_use_claim_id' });
-          continue;
+          // Exact normalized duplicates are safe to reconcile to the existing
+          // Claim ID. Do not discard valid evidence merely because the model
+          // labelled an already-known proposition as new_claim/extends.
+          resolvedClaimId = duplicate.id;
+          const existing = additions.get(resolvedClaimId) ?? {
+            claimType: duplicate.claimType,
+            statement: duplicate.statement,
+            scope: duplicate.scope ?? null,
+            confidence: duplicate.confidence ?? null,
+            evidenceRefs: (duplicate.evidence ?? []).map((evidence) => ({
+              sourceType: evidence.sourceType,
+              sourceRef: evidence.sourceRef,
+              relation: evidence.relation ?? 'supports',
+              observedAt: evidence.observedAt ?? null,
+              limitations: evidence.limitations ?? null,
+              episodeId: evidence.episodeId ?? null,
+            })),
+          };
+          target = existing;
+          additions.set(resolvedClaimId, target);
+        } else {
+          target = {
+            claimType: item.claimType,
+            statement: normalizedStatement,
+            scope: item.scope ?? null,
+            confidence: item.confidence ?? null,
+            evidenceRefs: [],
+          };
+          additions.set(`new:${additions.size}`, target);
         }
-        target = {
-          claimType: item.claimType,
-          statement: normalizedStatement,
-          scope: item.scope ?? null,
-          confidence: item.confidence ?? null,
-          evidenceRefs: [],
-        };
-        additions.set(`new:${additions.size}`, target);
       } else {
         target = claimById.get(item.claimId);
         if (!target) {
@@ -834,7 +858,7 @@ export class ExperienceLearning {
         }
       }
       if (relation === 'contradicts') hasContradiction = true;
-      applied.push({ claimId: item.claimId ?? null, relation, applied: true, evidenceCount: validRefs.length });
+      applied.push({ claimId: resolvedClaimId, relation, applied: true, evidenceCount: validRefs.length, mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')) });
     }
 
     if (!applied.some((item) => item.applied)) {
@@ -979,12 +1003,25 @@ export class ExperienceLearning {
         && settlement.positive_learning_ready === 1
         && settlement.outcome === 'success'
       ));
-    const claimsHaveIndependentSupport = claims.length > 0 && claims.every((claim) => {
-      const supportingWorkflows = new Set((claim.evidence ?? [])
-        .map((evidence) => workflowByEpisode.get(evidence.episodeId))
-        .filter(Boolean));
-      return supportingWorkflows.size >= 2;
+    const claimSupportDiagnostics = claims.map((claim) => {
+      const evidence = (claim.evidence ?? []).filter((item) => !isContradiction(item));
+      const supportingWorkflows = [...new Set(evidence
+        .map((item) => workflowByEpisode.get(item.episodeId))
+        .filter(Boolean))].sort();
+      return {
+        claimId: claim.id,
+        claimType: claim.claimType,
+        statement: claim.statement,
+        evidenceCount: evidence.length,
+        episodeIds: [...new Set(evidence.map((item) => item.episodeId).filter(Boolean))].sort(),
+        workflowIds: supportingWorkflows,
+        workflowCount: supportingWorkflows.length,
+        requiredWorkflowCount: 2,
+        missingWorkflowCount: Math.max(0, 2 - supportingWorkflows.length),
+      };
     });
+    const claimsHaveIndependentSupport = claims.length > 0
+      && claimSupportDiagnostics.every((item) => item.workflowCount >= 2);
     addCheck(
       'independent_workflow_reproduction',
       independentlyReproduced,
@@ -993,7 +1030,7 @@ export class ExperienceLearning {
     addCheck(
       'claims_have_independent_workflow_support',
       claimsHaveIndependentSupport,
-      '每条 Claim 均须获得至少两个独立成功工作流的证据支持',
+      JSON.stringify({ requirement: '每条 Claim 均须获得至少两个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
@@ -1023,7 +1060,7 @@ export class ExperienceLearning {
           reason: 'validateCandidate: contradictory evidence',
         });
       }
-      return { status: 'contested', checks, evidenceAssessment };
+      return { status: 'contested', checks, evidenceAssessment, claimSupportDiagnostics };
     }
     if (checks.every((check) => check.ok)) {
       if (experience.status === 'candidate') {
@@ -1038,6 +1075,7 @@ export class ExperienceLearning {
       status: experience.status === 'candidate' ? 'candidate' : experience.status,
       checks,
       evidenceAssessment,
+      claimSupportDiagnostics,
     };
   }
 }

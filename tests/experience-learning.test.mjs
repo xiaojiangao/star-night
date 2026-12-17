@@ -264,7 +264,7 @@ test('reconcileEpisode marks an experience contested when a later Episode contra
   }
 });
 
-test('reconcileEpisode refuses a duplicate new claim without an explicit claim match', async () => {
+test('reconcileEpisode maps an exact duplicate new claim to the existing Claim and merges evidence', async () => {
   const fixture = makeFixture();
   try {
     const firstEpisodeId = fixture.seedEpisode();
@@ -279,7 +279,7 @@ test('reconcileEpisode refuses a duplicate new claim without an explicit claim m
             assessments: [{
               relation: 'new_claim',
               claimType: 'strategy',
-              statement: '先统一日期格式，再修正合计行',
+              statement: '  先统一日期格式，再修正合计行  ',
               evidenceRefs: ['tool_call:call-2'],
             }],
           };
@@ -295,9 +295,13 @@ test('reconcileEpisode refuses a duplicate new claim without an explicit claim m
       experienceId: learned.experienceId,
       episodeId: secondEpisodeId,
     });
-    assert.equal(result.status, 'unchanged');
-    assert.equal(result.rejected[0].reason, 'claim_already_exists_use_claim_id');
-    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.applied[0].mergedExistingClaim, true);
+    const updated = fixture.store.get(learned.experienceId);
+    assert.equal(updated.claims.length, VALID_CANDIDATE.claims.length);
+    const strategy = updated.claims.find((claim) => claim.claimType === 'strategy');
+    assert.ok(strategy.evidence.some((item) => item.episodeId === 'ep-1'));
+    assert.ok(strategy.evidence.some((item) => item.episodeId === 'ep-2'));
   } finally {
     fixture.close();
   }
@@ -401,6 +405,33 @@ test('validateCandidate keeps a single successful episode as Candidate until ind
       maturity: 'not_assessed',
     });
     assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('validateCandidate reports per-Claim workflow evidence diagnostics', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ outcome: 'success' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'candidate');
+    assert.equal(validation.claimSupportDiagnostics.length, 3);
+    assert.ok(validation.claimSupportDiagnostics.every((item) => (
+      item.workflowCount === 1 && item.missingWorkflowCount === 1
+    )));
+    const check = validation.checks.find((item) => item.name === 'claims_have_independent_workflow_support');
+    const detail = JSON.parse(check.detail);
+    assert.equal(detail.claims.length, 3);
+    assert.ok(detail.claims.every((item) => item.workflowIds.length === 1));
   } finally {
     fixture.close();
   }
