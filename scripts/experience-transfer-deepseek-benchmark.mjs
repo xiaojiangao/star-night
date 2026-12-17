@@ -505,9 +505,11 @@ function sanitizeSourceExperience(sourceExperience) {
 function authorizedToolsForPlanner(services) {
   return services.toolRuntime.registry.list({ enabledOnly: true }).map((definition) => ({
     name: definition.name,
+    title: definition.title ?? null,
     description: definition.description,
     risk: definition.risk,
     sideEffect: definition.sideEffect,
+    inputSchema: definition.inputSchema ?? null,
   }));
 }
 
@@ -1033,7 +1035,7 @@ async function main() {
           'For file.search steps, provide the exact query string derivable from the task description, plus optional glob/kind/maxResults.',
           'For file.read or file.stat steps, prefer fromStep referencing a prior file.search step id: Runtime will read all unique hit paths from that verified search result. Only set path when that exact path appears verbatim in the task description.',
           'Do not invent concrete file paths, filenames, markers, standard answers, or capabilityInputs.',
-          'Use only tools from authorizedTools. Every step must include id, tool, objective, action, dependsOn, verification; include query/glob/kind/maxResults/fromStep/path only when relevant.',
+          'Use only tools from authorizedTools and obey each tool inputSchema enum values exactly. Every step must include id, tool, objective, action, dependsOn, verification; include query/glob/kind/maxResults/fromStep/path only when relevant.',
           'Return only one JSON object: {"steps":[{"id":string,"tool":string,"objective":string,"action":string,"dependsOn":string[],"verification":string[],"query":string|null,"glob":string|null,"kind":string|null,"maxResults":number|null,"fromStep":string|null,"path":string|null}],"notes":string}.',
         ].join('\n'),
         user: planningUser,
