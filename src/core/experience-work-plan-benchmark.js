@@ -103,9 +103,13 @@ export async function runWorkPlanBenchmark({
     }
   }
   const records = [];
-  for (const item of cases) {
+  for (const [caseIndex, item] of cases.entries()) {
     for (let repeat = 1; repeat <= repeats; repeat += 1) {
-      for (const arm of WORK_PLAN_ARMS) {
+      const pairIndex = caseIndex * repeats + (repeat - 1);
+      const orderedArms = pairIndex % 2 === 0
+        ? [...WORK_PLAN_ARMS]
+        : [...WORK_PLAN_ARMS].reverse();
+      for (const [armPositionIndex, arm] of orderedArms.entries()) {
         const started = performance.now();
         const result = await runners[arm]({ testCase: item, repeat, arm });
         const durationMs = Number((performance.now() - started).toFixed(3));
@@ -137,6 +141,8 @@ export async function runWorkPlanBenchmark({
           difficulty: item.difficulty,
           arm,
           repeat,
+          armOrder: [...orderedArms],
+          armPosition: armPositionIndex + 1,
           passed: verification.passed,
           evidenceRefs: verification.evidenceRefs,
           evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
@@ -198,6 +204,7 @@ export async function runWorkPlanBenchmark({
     baselineCommit: baselineCommit ?? null,
     fixtureVersion: fixtureVersion ?? null,
     repeats,
+    executionOrderStrategy: 'alternating_per_case_repeat',
     cases: cases.map(({ id, difficulty, family = 'unspecified' }) => ({ id, difficulty, family })),
     summaries,
     byDifficulty,

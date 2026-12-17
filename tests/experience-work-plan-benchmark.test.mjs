@@ -95,6 +95,46 @@ test('benchmark records a failed trial even when no tool evidence was produced',
 });
 
 
+test('benchmark alternates C0/E1 execution order across repeats and records the order', async () => {
+  const calls = [];
+  const result = await runWorkPlanBenchmark({
+    cases,
+    repeats: 3,
+    runners: {
+      C0_FULL_AGENT: async ({ repeat }) => {
+        calls.push(`C0_FULL_AGENT:${repeat}`);
+        return {
+          answer: 'verified answer', modelCalls: 0, toolCalls: 1,
+          usage: { inputTokens: 0, outputTokens: 0 },
+          experienceIdsUsed: [], servedModels: [],
+        };
+      },
+      E1_EXPERIENCE_RUNTIME: async ({ repeat }) => {
+        calls.push(`E1_EXPERIENCE_RUNTIME:${repeat}`);
+        return {
+          answer: 'verified answer', modelCalls: 0, toolCalls: 1,
+          usage: { inputTokens: 0, outputTokens: 0 },
+          planUsed: true, planSteps: 1, experienceIdsUsed: ['exp-1'],
+          servedModels: [],
+        };
+      },
+    },
+  });
+  assert.deepEqual(calls, [
+    'C0_FULL_AGENT:1', 'E1_EXPERIENCE_RUNTIME:1',
+    'E1_EXPERIENCE_RUNTIME:2', 'C0_FULL_AGENT:2',
+    'C0_FULL_AGENT:3', 'E1_EXPERIENCE_RUNTIME:3',
+  ]);
+  assert.equal(result.executionOrderStrategy, 'alternating_per_case_repeat');
+  assert.deepEqual(
+    result.records.map((item) => `${item.arm}:${item.repeat}`),
+    calls,
+  );
+  const repeat2First = result.records.find((item) => item.repeat === 2 && item.armPosition === 1);
+  assert.equal(repeat2First.arm, 'E1_EXPERIENCE_RUNTIME');
+  assert.deepEqual(repeat2First.armOrder, ['E1_EXPERIENCE_RUNTIME', 'C0_FULL_AGENT']);
+});
+
 test('difficulty benefit reports whether token and time savings grow with task difficulty', () => {
   const byDifficulty = {};
   for (let level = 1; level <= 5; level += 1) {
