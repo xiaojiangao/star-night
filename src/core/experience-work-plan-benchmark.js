@@ -139,6 +139,7 @@ export async function runWorkPlanBenchmark({
           repeat,
           passed: verification.passed,
           evidenceRefs: verification.evidenceRefs,
+          evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
           durationMs,
           modelCalls,
           toolCalls: integer(result.toolCalls),
