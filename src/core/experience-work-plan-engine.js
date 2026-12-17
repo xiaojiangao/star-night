@@ -128,7 +128,10 @@ export class ExperienceWorkPlanEngine {
       .sort((a, b) => (b.score - b.risk) - (a.score - a.risk))[0] ?? null;
     return {
       mode: selected ? 'experience_plan' : 'full_exploration',
+      reason: selected ? null : (candidates.length ? 'no_candidate_selected' : 'no_retrieval_candidates'),
       providerCalls: 0,
+      candidateCount: candidates.length,
+      candidateExperienceIds: candidates.map((item) => item.id),
       experienceIds: selected ? [selected.experienceId] : [],
       plan: selected?.plan ?? null,
       decisions: decisions.map(({ plan: _plan, ...item }) => item),
