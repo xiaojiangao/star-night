@@ -1,0 +1,48 @@
+# Experience-driven WorkPlan DeepSeek benchmark
+
+This is the first controlled, read-only benchmark for the production WorkPlan path.
+
+## What it compares
+
+- **C0_FULL_AGENT**: the production AgentRuntime + ModelRouter/ResilientProvider + DeepSeek + project ToolRuntime, without Experience services.
+- **E1_EXPERIENCE_RUNTIME**: the same production AgentRuntime and ToolRuntime, with the project Experience Engine and Runtime-owned WorkPlan enabled.
+
+The treatment must match a Verified Experience locally and execute its Capability-backed plan. The runner fails if the treatment silently falls back to full-agent exploration.
+
+## Fixture design
+
+D1–D5 increase the number of source files in a task from one to five and increase decoy files per task. Both arms receive the same task text and project workspace. The task explicitly names target paths; the Experience plan binds the ordered read operations through Capability-owned argument binding.
+
+Before measured trials, each case performs one real DeepSeek C0 seed run. An independent verifier checks the seed's file-read results and evidence references. The runner then creates a curated Candidate Experience from that real Episode and moves it to Verified with the seed evidence. This is a controlled runtime experiment, not a test of automatic Experience extraction quality.
+
+The treatment only registers read-only capabilities (\`file.read\`, \`file.stat\`, \`file.search\`, \`workspace.list\`, \`knowledge.search\`, \`project.status\`). No edit, apply, save, shell, or network operation is available.
+
+## Run
+
+PowerShell:
+
+\`\`\`powershell
+$env:DEEPSEEK_API_KEY = "..."
+$env:STARTNIGHT_DEEPSEEK_MODEL = "deepseek-flash"
+$env:STARTNIGHT_WORK_PLAN_REPEATS = "1"
+$env:STARTNIGHT_WORK_PLAN_BASELINE_COMMIT = "<exact-commit-sha>"
+npm run experience:work-plan:deepseek
+\`\`\`
+
+Use a repeat count of 1 for the first preflight. Increase it only after the first result is reviewed. The default is one repeat.
+
+The runner requires an explicit DeepSeek API key and model identity. It has no Mock or local-provider fallback. Each actual provider response is checked against the requested model. Temporary benchmark projects are created and removed after the run; the user's existing project files are not used.
+
+## Measurements and acceptance
+
+Each measured trial records independent strict-pass evidence, elapsed time, model calls, ToolRuntime calls, input/output/total tokens, served model identity, plan use, plan steps, and Experience IDs used. Results are grouped by D1–D5.
+
+The initial acceptance gate requires:
+1. E1 strict-pass rate is not lower than C0.
+2. E1 mean token use is lower than C0.
+3. E1 median duration is lower than C0.
+4. Every E1 trial proves a real Experience ID was used; every C0 trial proves zero Experience use.
+
+The runner writes a JSON result under \`docs/validation/experience-work-plan-deepseek-<timestamp>/results.json\`.
+
+CI validates code and deterministic tests only. It does not run this live DeepSeek benchmark. A passing CI result is not a substitute for the live preflight.
