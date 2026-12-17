@@ -6,6 +6,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 import { createProvider } from '../src/core/provider.js';
+import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
@@ -208,6 +210,75 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const workflows = new Set(claim.evidence.map((item) => item.episodeId));
       return workflows.size >= 2;
     }));
+
+    // Third, independently worded task: consume the automatically extracted
+    // Experience through the real project registry, CapabilityRuntime and ToolRuntime.
+    const registry = createProjectExecutionServicesRegistry({
+      processInstanceId: 'deepseek-live-learning-reuse',
+    });
+    try {
+      const production = registry.get(root, project);
+      const learnedExperience = production.experienceStore.get(verified.id);
+      const runtimeMatch = learnedExperience.applicability?.runtimeMatch ?? {};
+      const matchPhrase = runtimeMatch.matchPhrases?.[0]
+        ?? runtimeMatch.requiredTerms?.join(' ');
+      assert.ok(matchPhrase, JSON.stringify({
+        applicability: learnedExperience.applicability,
+        qualityAssessment: learnedExperience.qualityAssessment,
+      }));
+      assert.ok(Array.isArray(learnedExperience.strategy?.steps)
+        && learnedExperience.strategy.steps.length >= 2,
+      '自动经验必须包含至少两个结构化策略步骤');
+      const available = new Set(production.capabilityRuntime.listCapabilityIds());
+      const unboundSteps = learnedExperience.strategy.steps.filter((step) => {
+        const tool = step.tool ?? step.toolName;
+        const capability = typeof tool === 'string'
+          ? production.capabilityRuntime.resolveCapabilityForTool(tool)
+          : null;
+        return !capability || !available.has(capability.id);
+      });
+      assert.deepEqual(unboundSteps, [], '自动经验的每个步骤都必须能动态绑定授权 Capability');
+
+      const thirdTask = `请检查 docs/weekly-report.md 中的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
+      const runtime = new AgentRuntime({
+        db: project.db,
+        projectId: project.projectId,
+        toolRuntime: production.toolRuntime,
+        experienceService: production.experienceService,
+        experienceWorkPlanEngine: production.experienceWorkPlanEngine,
+        workPlanRuntime: production.workPlanRuntime,
+        executionControl: production.executionControl,
+        sessionLifecycle: production.sessionLifecycle,
+        episodeRecorder: production.episodeRecorder,
+        observationRecorder: production.observationRecorder,
+        rootWorkflowService: production.rootWorkflowService,
+      });
+      const reused = await runtime.run({
+        question: thirdTask,
+        provider: null,
+        useTools: true,
+        workPlanTaskContext: {
+          path: 'docs/weekly-report.md',
+          filePath: 'docs/weekly-report.md',
+          capabilityInputs: {
+            'tool:file.read': { path: 'docs/weekly-report.md' },
+            'tool:file.search': { query: matchPhrase, kind: 'content', maxResults: 10 },
+          },
+        },
+      });
+      assert.equal(reused.workPlanExecution?.status, 'succeeded',
+        JSON.stringify({ planning: reused.workPlan, execution: reused.workPlanExecution }));
+      assert.equal(reused.agentStatus, 'done');
+      assert.equal(reused.verification?.status, 'verified');
+      assert.equal(reused.used.modelCalls, 0);
+      assert.ok(reused.used.toolCalls > 0);
+      assert.deepEqual(reused.experienceIdsUsed, [verified.id]);
+      assert.ok(reused.workPlanExecution.results.every((item) => (
+        item.status === 'verified' && item.evidence?.some((ref) => ref.startsWith('tool_call:'))
+      )));
+    } finally {
+      registry.closeAll();
+    }
   } finally {
     project.lanes.close();
     closeProject(project);
