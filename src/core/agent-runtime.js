@@ -189,6 +189,7 @@ export class AgentRuntime {
             planning = this.experienceWorkPlanEngine.prepare({
               task: question,
               taskProjectId: this.projectId,
+              taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
             });
           } catch {
             planning = null;
@@ -228,16 +229,17 @@ export class AgentRuntime {
             });
             const successful = execution.status === 'succeeded';
             const canceled = execution.status === 'cancelled';
+            const blocked = execution.status === 'blocked';
             const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
-            const outcome = successful ? 'success' : canceled ? 'blocked' : 'failed';
+            const outcome = successful ? 'success' : (canceled || blocked) ? 'blocked' : 'failed';
             const evidenceRefs = (execution.results ?? [])
               .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : [])
               .filter((item) => typeof item === 'string' && item.trim());
             const verification = {
-              status: successful ? 'verified' : canceled ? 'blocked' : 'failed',
+              status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
               outcome,
               technical: {
-                status: successful ? 'verified' : canceled ? 'blocked' : 'failed',
+                status: successful ? 'verified' : (canceled || blocked) ? 'blocked' : 'failed',
                 checks: (execution.results ?? []).map((item) => ({
                   name: `work_plan_step:${item.stepId}`,
                   ok: item.status === 'verified',
@@ -294,7 +296,12 @@ export class AgentRuntime {
               workPlan: planning.plan,
               workPlanExecution: execution,
               experienceIdsUsed: [experienceId],
-              used: { steps: execution.steps.length, memories: 0, toolCalls: 0, modelCalls: 0 },
+              used: {
+                steps: execution.steps.length,
+                memories: 0,
+                toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
+                modelCalls: 0,
+              },
               role: roleSpec.name,
               budget: toolBudgetValue,
               sessionCleanup: this._cleanupRunSessions(agentRunId),
@@ -302,7 +309,7 @@ export class AgentRuntime {
           }
         }
         let experienceContext = null;
-        if (this.experienceService) {
+        if (this.experienceService && !this.experienceWorkPlanEngine) {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
               ? await this.experienceService.prepareForTask({
