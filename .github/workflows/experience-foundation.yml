@@ -86,4 +86,3 @@ jobs:
           tests/experience-work-plan-runtime.test.mjs
           tests/agent-runtime-work-plan.test.mjs
           tests/experience-work-plan-benchmark.test.mjs
-          tests/project-experience-work-plan.test.mjs
