@@ -6,7 +6,7 @@ import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { createProjectStore } from '../src/core/project-store.js';
 import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
-import { READ_ONLY_TOOL_NAMES } from '../src/core/tool-catalog.js';
+import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
@@ -256,7 +256,7 @@ async function createCaseEnvironment(testCase, router, route) {
     // This benchmark is intentionally read-only, even though the normal
     // project composition root also registers approved write tools.
     services.toolRuntime.allowWrite = false;
-    services.toolRuntime.allowedTools = new Set(READ_ONLY_TOOL_NAMES);
+    services.toolRuntime.allowedTools = new Set(Object.keys(READ_ONLY_TOOL_DEFINITIONS));
 
     const seed = await runAgent(services, {
       treatment: false,
