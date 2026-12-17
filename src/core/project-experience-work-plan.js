@@ -222,7 +222,9 @@ function createReadCapabilities() {
       verify: async ({ toolResult }) => ({
         ok: toolResult?.status === 'succeeded'
           && Array.isArray(contentOf(toolResult)?.hits)
-          && Number.isInteger(contentOf(toolResult)?.total),
+          && contentOf(toolResult).hits.length > 0
+          && Number.isInteger(contentOf(toolResult)?.total)
+          && contentOf(toolResult).total > 0,
         evidence: { source: 'file.search', callId: toolResult?.callId ?? null },
       }),
     },
@@ -348,6 +350,23 @@ export function createProjectExperienceWorkPlanServices({
         verification: { verified: true, evidence },
         capabilityId: capability.id,
       };
+    },
+    // This first production slice supports dependency-backed preconditions only:
+    // each declared prerequisite must have completed and produced auditable evidence.
+    // Capability-specific verification (e.g. non-empty search hits) validates the
+    // prerequisite result; arbitrary natural-language predicates are never guessed.
+    checkPreconditions: async ({ step, completedResults }) => {
+      if (!step.dependsOn.length) {
+        return { passed: false, reason: 'precondition_dependency_missing' };
+      }
+      const byId = new Map(completedResults.map((item) => [item.stepId, item]));
+      const prerequisites = step.dependsOn.map((id) => byId.get(id));
+      if (prerequisites.some((item) => (
+        !item || item.status !== 'verified' || !Array.isArray(item.evidence) || !item.evidence.length
+      ))) {
+        return { passed: false, reason: 'precondition_dependency_unverified' };
+      }
+      return { passed: true };
     },
     formatResult: formatVerifiedReadResults,
     verifyStep: async ({ operation }) => ({
