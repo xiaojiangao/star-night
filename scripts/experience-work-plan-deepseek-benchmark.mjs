@@ -157,6 +157,10 @@ async function runAgent(services, { treatment, router, route, testCase }) {
   const toolResults = result.workPlanExecution
     ? (result.workPlanExecution.results ?? []).map((item) => item.result).filter(Boolean)
     : (result.toolResults ?? []);
+  if (tracked.stats.modelCalls > 0
+    && tracked.stats.inputTokens + tracked.stats.outputTokens <= 0) {
+    throw new Error('Provider usage omitted token counts; refusing an unmeasurable benchmark run.');
+  }
   return {
     raw: result,
     modelCalls: tracked.stats.modelCalls,
@@ -313,6 +317,8 @@ async function main() {
           route,
           testCase,
         });
+        assert(run.modelCalls > 0, testCase.id + ': C0 did not call the requested DeepSeek model.');
+        assert(run.toolCalls > 0, testCase.id + ': C0 did not exercise ToolRuntime.');
         return {
           answer: run.raw.answer ?? run.raw.text ?? '',
           rawResult: run.raw,
@@ -343,6 +349,8 @@ async function main() {
           && Array.isArray(run.raw.experienceIdsUsed)
           && run.raw.experienceIdsUsed.length > 0;
         assert(planUsed, testCase.id + ': treatment did not execute its verified Experience WorkPlan.');
+        assert(run.modelCalls === 0, testCase.id + ': E1 unexpectedly called the model during deterministic execution.');
+        assert(run.toolCalls === testCase.steps.length, testCase.id + ': E1 ToolRuntime call count did not match plan steps.');
         return {
           answer: run.raw.answer ?? '',
           rawResult: run.raw,
