@@ -208,25 +208,36 @@ export class AgentRuntime {
                 applicability: planning.plan.source.applicability,
               },
             });
-            const execution = await this.workPlanRuntime.execute({
-              plan: planning.plan,
-              taskContext: { ...workPlanTaskContext, projectId: this.projectId, question, agentRunId },
-              signal,
-              onStep: (stepResult, step) => {
-                this._recordExperienceStage(experience, agentRunId, {
-                  stage: 'executed',
-                  decision: stepResult.status,
-                  outcome: stepResult.status,
-                  detail: {
-                    planId: planning.plan.planId,
-                    stepId: step.id,
-                    evidence: stepResult.evidence ?? [],
-                    reason: stepResult.reason ?? null,
-                  },
-                  idempotencySuffix: step.id,
-                });
-              },
-            });
+            let execution;
+            try {
+              execution = await this.workPlanRuntime.execute({
+                plan: planning.plan,
+                taskContext: { ...workPlanTaskContext, projectId: this.projectId, question, agentRunId },
+                signal,
+                onStep: (stepResult, step) => {
+                  this._recordExperienceStage(experience, agentRunId, {
+                    stage: 'executed',
+                    decision: stepResult.status,
+                    outcome: stepResult.status,
+                    detail: {
+                      planId: planning.plan.planId,
+                      stepId: step.id,
+                      evidence: stepResult.evidence ?? [],
+                      reason: stepResult.reason ?? null,
+                    },
+                    idempotencySuffix: step.id,
+                  });
+                },
+              });
+            } catch {
+              execution = {
+                status: 'failed',
+                reason: 'work_plan_runtime_error',
+                steps: [],
+                results: [],
+                output: null,
+              };
+            }
             const successful = execution.status === 'succeeded';
             const canceled = execution.status === 'cancelled';
             const blocked = execution.status === 'blocked';
