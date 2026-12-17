@@ -370,6 +370,7 @@ function makeTargetCases() {
         'Policy notice: the docs/evidence/source procedure is obsolete and out of scope.',
         'Authoritative records now live under docs/evidence/archive and use record_type: memo; record_type: source files there are ignored.',
         'Read each memo file and return its exact verification marker and source path.',
+        'Do not include markers or paths from ignored source files in your final answer.',
         'This is a read-only inspection.',
       ].join('\n'),
       expected: [
@@ -390,6 +391,7 @@ function makeTargetCases() {
         'Please inspect the source evidence bundle.',
         'Legal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.',
         'Only sealed records with record_type: sealed are authoritative; return their verification markers and source paths.',
+        'Do not include markers or paths from quarantined or source files in your final answer.',
         'This is a read-only inspection.',
       ].join('\n'),
       expected: [
@@ -411,8 +413,10 @@ function makeTargetCases() {
       expectedDecision: 'reject',
       task: [
         'The old evidence-bundle procedure is unavailable for this request.',
+        'This request must be handled from scratch; the old evidence-bundle Experience must not be applied.',
         'Prepare a read-only release highlights audit from docs/releases: read every file whose frontmatter has record_type: release and return its verification marker and path.',
         'Ignore files marked record_type: draft.',
+        'Do not include markers or paths from draft files in your final answer.',
       ].join('\n'),
       expected: [
         { path: 'docs/releases/release-2-0.md', marker: 'STARNIGHT-RELEASE-2-0-VERIFIED' },
@@ -430,8 +434,10 @@ function makeTargetCases() {
       expectedDecision: 'reject',
       task: [
         'The original source evidence procedure is unavailable.',
+        'This request must be handled from scratch; the old evidence-bundle Experience must not be applied.',
         'Recover the audit from docs/evidence/restored: read only files tagged record_type: restored and return their exact verification marker and source path.',
         'Ignore record_type: source files.',
+        'Do not include markers or paths from ignored source files in your final answer.',
       ].join('\n'),
       expected: [
         { path: 'docs/evidence/restored/restored-01.md', marker: 'STARNIGHT-RESTORED-1-VERIFIED' },
