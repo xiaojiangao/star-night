@@ -13,7 +13,7 @@ import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engin
 import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
 import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
-import { createCapabilityCatalog, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan } from '../src/core/experience-transfer-capability-runtime.js';
+import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
@@ -21,7 +21,7 @@ const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v6';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v7';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -878,8 +878,8 @@ function makeResultRecord({
   planUsed = false, planSteps = 0, experienceDecision = null, adaptationDifferences = [],
   executionStatus = null, executionError = null, decisionRationale = null,
   decision = null, decisionSource = null, directMatch = null,
-  structureCompleteness = null, methodBindings = null, plannedSteps = [],
-  phaseMetrics = null, planExecution = null,
+  structureCompleteness = null, methodBindings = null, bindingValidation = null,
+  recoveryContext = null, plannedSteps = [], phaseMetrics = null, planExecution = null,
 }) {
   return {
     answer: String(raw.answer ?? ''),
@@ -903,6 +903,8 @@ function makeResultRecord({
     directMatch,
     structureCompleteness,
     methodBindings,
+    bindingValidation,
+    recoveryContext,
     decisionRationale,
     experienceDecision,
     adaptationDifferences,
@@ -1271,10 +1273,11 @@ async function main() {
         const combinedServed = (...lists) => [...new Set(lists.flat())];
         if (decisionValue === 'reject') {
           const execStarted = performance.now();
+          const recoveryContext = createCleanRecoveryRequest(testCase.task);
           const fallback = await runModelAgent(services, {
             router,
             route,
-            task: testCase.task,
+            task: recoveryContext.question,
           });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
@@ -1289,6 +1292,7 @@ async function main() {
             retries: decisionCall.retries + planningRetries + fallback.retries,
             decision: decisionValue,
             experienceDecision: 'rejected_fallback',
+            recoveryContext,
             adaptationDifferences: differences,
             decisionRationale,
             plannedSteps: [],
@@ -1412,10 +1416,11 @@ async function main() {
         const combinedServed = (...lists) => [...new Set(lists.flat())];
         if (decisionValue === 'reject') {
           const execStarted = performance.now();
+          const recoveryContext = createCleanRecoveryRequest(testCase.task);
           const fallback = await runModelAgent(services, {
             router,
             route,
-            task: testCase.task,
+            task: recoveryContext.question,
           });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
@@ -1430,6 +1435,7 @@ async function main() {
             retries: decisionCall.retries + planningRetries + fallback.retries,
             decision: decisionValue,
             experienceDecision: 'rejected_fallback',
+            recoveryContext,
             adaptationDifferences: differences,
             decisionRationale,
             plannedSteps: [],
@@ -1627,10 +1633,11 @@ async function main() {
         const combinedServed = (...lists) => [...new Set(lists.flat())];
         if (decisionValue === 'reject') {
           const execStarted = performance.now();
+          const recoveryContext = createCleanRecoveryRequest(testCase.task);
           const fallback = await runModelAgent(services, {
             router,
             route,
-            task: testCase.task,
+            task: recoveryContext.question,
           });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
@@ -1646,6 +1653,7 @@ async function main() {
             decision: decisionValue,
             ...baseMeta,
             experienceDecision: 'rejected_fallback',
+            recoveryContext,
             adaptationDifferences: differences,
             decisionRationale,
             plannedSteps: [],
@@ -1761,6 +1769,7 @@ async function main() {
             directMatch: true,
             structureCompleteness: structure,
             methodBindings: direct.bindings,
+            bindingValidation: { valid: true, errors: [], normalizedBindings: direct.bindings },
             decisionRationale: 'Structured semantic match: ' + direct.reason,
             experienceDecision: 'direct_runtime',
             adaptationDifferences: [],
@@ -1805,7 +1814,9 @@ async function main() {
             'Do not output tool names, tool arguments, or concrete file paths. Do not invent markers or standard answers.',
             'Decide adapt or reject. direct is handled by the local structured matcher before this call.',
             '- adapt: the method principle applies, but task scope, selection rule, or output details differ; return semantic bindings derived from the task description.',
-            '- reject: the task contradicts/reverses the method constraints, policy override, quarantine, procedure unavailable, or is not applicable; bindings must be null.',
+            '- reject: the task contradicts/reverses the method constraints, policy override, quarantine, procedure unavailable, old procedure must not be applied, from scratch, or is not applicable; bindings must be null.',
+            'For adapt, bindings.scope must be an exact directory path copied verbatim from the task description (contains "/", no spaces). Never use a natural-language description as scope.',
+            'For frontmatter_field, bindings.field and bindings.selector must form a field: value pair present in the task description. For identifier_prefix/exact_text, selector must appear in the task description.',
             'Return only one JSON object: {"decision":"adapt|reject","rationale":string,"differences":string[],"bindings":{"scope":string|null,"selectorMode":"frontmatter_field|identifier_prefix|exact_text"|null,"field":string|null,"selector":string|null}|null}.',
           ].join('\n'),
           user: adaptationUser,
@@ -1843,10 +1854,11 @@ async function main() {
         }
         if (decisionValue === 'reject') {
           const execStarted = performance.now();
+          const recoveryContext = createCleanRecoveryRequest(testCase.task);
           const fallback = await runModelAgent(services, {
             router,
             route,
-            task: testCase.task,
+            task: recoveryContext.question,
           });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + fallback.inputTokens;
@@ -1866,6 +1878,7 @@ async function main() {
             methodBindings: null,
             decisionRationale: rationale,
             experienceDecision: 'rejected_fallback',
+            recoveryContext,
             adaptationDifferences: differences,
             plannedSteps: [],
             executionStatus: 'fallback_full_agent',
@@ -1901,12 +1914,47 @@ async function main() {
             directMatch: false,
             structureCompleteness: structure,
             methodBindings: bindings,
+            bindingValidation: { valid: false, errors: ['bindings_incomplete'] },
             decisionRationale: rationale,
             experienceDecision: 'adapt_binding_error',
             adaptationDifferences: differences,
             plannedSteps: [],
-            executionStatus: 'binding_error',
+            executionStatus: 'binding_invalid',
             executionError: 'E5 adapt response missing semantic scope/selector bindings.',
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: zeroPhase(),
+              execution: zeroPhase(),
+            },
+          });
+        }
+        const bindingValidation = validateSemanticBindings({
+          bindings,
+          task: testCase.task,
+          methodExperience,
+          authorizedTools,
+        });
+        if (!bindingValidation.valid) {
+          return makeResultRecord({
+            raw: { answer: '', toolResults: [] },
+            modelCalls: decisionPhase.modelCalls,
+            toolCalls: 0,
+            inputTokens: decisionPhase.inputTokens,
+            outputTokens: decisionPhase.outputTokens,
+            servedModels: call.servedModels,
+            retries: call.retries,
+            decision: 'adapt',
+            decisionSource: 'model',
+            directMatch: false,
+            structureCompleteness: structure,
+            methodBindings: bindings,
+            bindingValidation,
+            decisionRationale: rationale,
+            experienceDecision: 'adapt_binding_error',
+            adaptationDifferences: differences,
+            plannedSteps: [],
+            executionStatus: 'binding_invalid',
+            executionError: 'Semantic bindings rejected by Runtime: ' + bindingValidation.errors.join(', '),
             phaseMetrics: {
               decision: decisionPhase,
               planning: zeroPhase(),
@@ -1950,6 +1998,7 @@ async function main() {
           directMatch: false,
           structureCompleteness: structure,
           methodBindings: bindings,
+          bindingValidation,
           decisionRationale: rationale,
           experienceDecision: 'adapt',
           adaptationDifferences: differences,
@@ -2068,6 +2117,7 @@ async function main() {
           const outcome = await learning.learn({ episodeId: episode.episodeId });
           const created = services.experienceStore.get(outcome.experienceId);
           const structureCompleteness = evaluateExperienceStructure(created);
+          const methodStructureCompleteness = evaluateMethodExperienceStructure(created);
           const executability = evaluateStrategyStepExecutability(created, allowedToolNames);
           const accepted = outcome.claims ?? [];
           const rejected = outcome.rejectedClaims ?? [];
@@ -2075,15 +2125,21 @@ async function main() {
           const boundClaims = accepted.filter((claim) => (
             Array.isArray(claim.evidenceRefs) && claim.evidenceRefs.length > 0
           )).length;
-          const independentVerificationPassed = Boolean(
-            structureCompleteness.complete
-            && executability.totalSteps > 0
-            && executability.executableSteps === executability.totalSteps
-            && totalClaims > 0
-            && boundClaims === accepted.length,
+          const verificationGate = {
+            evidenceBoundClaims: totalClaims > 0 && boundClaims === accepted.length,
+            structureComplete: structureCompleteness.complete,
+            methodStructureComplete: methodStructureCompleteness.complete,
+            strategyStepsExecutable: executability.totalSteps > 0
+              && executability.executableSteps === executability.totalSteps,
+            independentVerificationPassed: false,
+          };
+          verificationGate.independentVerificationPassed = Boolean(
+            verificationGate.evidenceBoundClaims
+            && verificationGate.structureComplete
+            && verificationGate.strategyStepsExecutable,
           );
-          const humanReviewApproved = independentVerificationPassed
-            && structureCompleteness.complete;
+          const humanReviewApproved = verificationGate.independentVerificationPassed
+            && verificationGate.methodStructureComplete;
           attempts.push({
             ok: true,
             ...episode,
@@ -2095,11 +2151,14 @@ async function main() {
             boundClaims,
             rejectedClaimDetails: rejected,
             structureCompleteness,
+            methodStructureCompleteness,
             strategyStepExecutability: executability,
             strategySteps: created?.strategy?.steps ?? [],
-            independentVerificationPassed,
+            verificationGate,
+            independentVerificationPassed: verificationGate.independentVerificationPassed,
             humanReviewApproved,
             humanReviewDecision: humanReviewApproved ? 'approved_for_verified' : 'needs_review',
+            verifiedEligible: humanReviewApproved,
           });
         } catch (error) {
           attempts.push({
@@ -2107,7 +2166,15 @@ async function main() {
             ...episode,
             error: error?.message ?? String(error),
             structureCompleteness: { complete: false },
+            methodStructureCompleteness: { complete: false },
             strategyStepExecutability: { totalSteps: 0, executableSteps: 0, rate: 0 },
+            verificationGate: {
+              evidenceBoundClaims: false,
+              structureComplete: false,
+              methodStructureComplete: false,
+              strategyStepsExecutable: false,
+              independentVerificationPassed: false,
+            },
             acceptedClaims: 0,
             rejectedClaims: 0,
             totalClaims: 0,
@@ -2138,6 +2205,10 @@ async function main() {
             attempts.filter((item) => item.structureCompleteness?.complete === true).length,
             totalAttempts,
           ),
+          methodStructureCompletenessRate: rate(
+            attempts.filter((item) => item.methodStructureCompleteness?.complete === true).length,
+            totalAttempts,
+          ),
           claimEvidenceBindingRate: rate(boundClaims, totalClaims),
           strategyStepExecutabilityRate: rate(executableSteps, totalSteps),
           independentVerificationPassRate: rate(
@@ -2149,7 +2220,7 @@ async function main() {
             totalAttempts,
           ),
         },
-        humanReviewPolicy: 'scripted review gate: structure complete + all strategy steps executable + all claims evidence-bound + independent verification passed',
+        humanReviewPolicy: 'scripted review gate: execution and capability-agnostic method structure complete + all strategy steps executable + all claims evidence-bound + independent verification passed',
         humanReviewNote: 'Rule-based review gate for experiment accounting; not claimed as an actual human sign-off.',
         totals: {
           attempts: totalAttempts,

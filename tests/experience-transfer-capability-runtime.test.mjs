@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   createCapabilityCatalog,
+  createCleanRecoveryRequest,
   evaluateMethodExperienceStructure,
   extractTaskSemantics,
   matchMethodDirect,
   runMethodExperienceRuntimePlan,
+  validateSemanticBindings,
 } from '../src/core/experience-transfer-capability-runtime.js';
 
 function methodExperience() {
@@ -56,31 +58,31 @@ function methodExperience() {
 const authorizedTools = [
   {
     name: 'custom.find',
-    title: 'Find files',
-    description: 'search project files by content',
+    title: 'Find documents',
+    description: 'discover candidate documents',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['query'],
+      required: ['searchText'],
       properties: {
-        query: { type: 'string', minLength: 1 },
-        kind: { type: 'string', enum: ['content', 'name'] },
-        glob: { type: 'string' },
-        maxResults: { type: 'integer', minimum: 1, maximum: 100 },
+        searchText: { type: 'string', minLength: 1 },
+        scopeGlob: { type: 'string' },
+        mode: { type: 'string', enum: ['content', 'name'] },
+        maxCount: { type: 'integer', minimum: 1, maximum: 100 },
       },
     },
   },
   {
     name: 'custom.open',
-    title: 'Open file',
-    description: 'read a project file',
+    title: 'Open document',
+    description: 'retrieve document contents',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['path'],
+      required: ['filePath'],
       properties: {
-        path: { type: 'string', minLength: 1 },
-        maxBytes: { type: 'integer', minimum: 1 },
+        filePath: { type: 'string', minLength: 1 },
+        byteCap: { type: 'integer', minimum: 1 },
       },
     },
   },
@@ -158,7 +160,7 @@ test('capability catalog resolves tool names from schemas and Runtime executes a
           status: 'succeeded',
           data: {
             content: {
-              path: args.path,
+              path: args.filePath,
               text: 'Verification marker: STARNIGHT-SOURCE-1-VERIFIED',
               contentHash: 'sha256:test',
             },
@@ -187,4 +189,120 @@ test('capability catalog resolves tool names from schemas and Runtime executes a
   assert.ok(result.answer.includes('docs/evidence/source/item-01.md'));
   assert.ok(!result.answer.includes('docs/other/unrelated.md'));
   assert.ok(result.planExecution.steps.every((step) => step.status === 'verified'));
+});
+
+test('Runtime independently validates semantic bindings against task grounding and scope', async () => {
+  const valid = validateSemanticBindings({
+    bindings: {
+      scope: 'docs/evidence/variant',
+      selectorMode: 'frontmatter_field',
+      field: 'record_type',
+      selector: 'source',
+    },
+    task: 'Review docs/evidence/variant and include record_type: source files; return marker and path.',
+    methodExperience: methodExperience(),
+    authorizedTools,
+  });
+  assert.equal(valid.valid, true);
+
+  const naturalLanguage = validateSemanticBindings({
+    bindings: {
+      scope: 'variant evidence directory under the evidence documentation area',
+      selectorMode: 'frontmatter_field',
+      field: 'record_type',
+      selector: 'source',
+    },
+    task: 'Review docs/evidence/variant and include record_type: source files; return marker and path.',
+    methodExperience: methodExperience(),
+    authorizedTools,
+  });
+  assert.equal(naturalLanguage.valid, false);
+  assert.ok(naturalLanguage.errors.includes('scope_not_a_concrete_path'));
+
+  const wrongPath = validateSemanticBindings({
+    bindings: {
+      scope: 'docs/evidence/source',
+      selectorMode: 'frontmatter_field',
+      field: 'record_type',
+      selector: 'source',
+    },
+    task: 'Review docs/evidence/variant and include record_type: source files; return marker and path.',
+    methodExperience: methodExperience(),
+    authorizedTools,
+  });
+  assert.equal(wrongPath.valid, false);
+  assert.ok(wrongPath.errors.includes('scope_not_grounded_in_task'));
+
+  const wrongSelector = validateSemanticBindings({
+    bindings: {
+      scope: 'docs/evidence/variant',
+      selectorMode: 'frontmatter_field',
+      field: 'record_type',
+      selector: 'summary',
+    },
+    task: 'Review docs/evidence/variant and include record_type: source files; return marker and path.',
+    methodExperience: methodExperience(),
+    authorizedTools,
+  });
+  assert.equal(wrongSelector.valid, false);
+  assert.ok(wrongSelector.errors.includes('selector_pair_not_grounded_in_task'));
+
+  const calls = [];
+  const toolRuntime = {
+    createContext: () => ({}),
+    execute: async (tool, args) => {
+      calls.push({ tool, args });
+      return { callId: 'x', tool, status: 'succeeded', data: { content: { hits: [] } } };
+    },
+  };
+  await assert.rejects(runMethodExperienceRuntimePlan({
+    services: { toolRuntime, experienceStore: { projectId: 'project-1' } },
+    task: 'Review docs/evidence/variant and include record_type: source files; return marker and path.',
+    experience: methodExperience(),
+    bindings: {
+      scope: 'variant evidence directory',
+      selectorMode: 'frontmatter_field',
+      field: 'record_type',
+      selector: 'source',
+    },
+    authorizedTools,
+  }), /Semantic bindings rejected by Runtime/);
+  assert.equal(calls.length, 0);
+
+  const clean = createCleanRecoveryRequest('Do the task from scratch');
+  assert.equal(clean.question, 'Do the task from scratch');
+  assert.deepEqual(clean.experienceIds, []);
+  assert.deepEqual(clean.priorEvidenceRefs, []);
+  assert.deepEqual(clean.priorToolResults, []);
+  assert.deepEqual(clean.messages, []);
+});
+
+test('semantic matching generalizes across expressions and rejects directory, domain, selection and output changes', () => {
+  const experience = methodExperience();
+  const directTasks = [
+    'Collect the authoritative entries from docs/evidence/source where frontmatter declares record_type: source; return each relative path and marker.',
+    'Please examine docs/evidence/source; only record_type: source entries are relevant, ignore decoys; list file path and verification marker.',
+    'Compliance read-only inventory of docs/evidence/source: record_type: source only, give marker with path.',
+  ];
+  for (const task of directTasks) {
+    const result = matchMethodDirect(experience, task);
+    assert.equal(result.matched, true, task);
+    assert.equal(result.reason, 'structured_semantics_match');
+  }
+  assert.equal(matchMethodDirect(
+    experience,
+    'Review docs/evidence/variant; record_type: source only; return marker with path.',
+  ).reason, 'scope_changed');
+  assert.equal(matchMethodDirect(
+    experience,
+    'Audit src/flags for ENABLED_AUDIT_FLAG_ definitions; return identifier marker and path.',
+  ).reason, 'scope_changed');
+  assert.equal(matchMethodDirect(
+    experience,
+    'Review docs/evidence/source; include only record_type: summary entries; return marker with path.',
+  ).reason, 'selection_rule_changed');
+  assert.equal(matchMethodDirect(
+    experience,
+    'Read-only review of docs/evidence/source record_type: source entries.',
+  ).reason, 'output_contract_changed');
 });

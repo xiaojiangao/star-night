@@ -184,6 +184,8 @@ export async function runExperienceTransferBenchmark({
           planSteps: integer(result.planSteps),
           plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
           methodBindings: result.methodBindings ?? null,
+          bindingValidation: result.bindingValidation ?? null,
+          recoveryContext: result.recoveryContext ?? null,
           decisionRationale: result.decisionRationale ?? null,
           retries: integer(result.retries),
           experienceDecision: result.experienceDecision ?? null,

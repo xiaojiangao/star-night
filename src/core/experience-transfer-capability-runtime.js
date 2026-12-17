@@ -102,7 +102,7 @@ export function extractTaskSemantics(task) {
   const recordTypeSelectors = [...text.matchAll(/record_type\s*:\s*([a-zA-Z0-9_-]+)/g)]
     .map((match) => match[1].trim());
   const firstSelector = recordTypeSelectors[0] ?? null;
-  const readOnly = /\bread[- ]only\b|\binventory\b|\baudit\b|\breview\b|\bdocumentation\b|\breport\b|\breturn\b/.test(lower)
+  const readOnly = /\bread[- ]only\b|\binventory\b|\baudit\b|\breview\b|\bdocumentation\b|\breport\b|\breturn\b|\bcollect\b|\bcompile\b|\bcatalog\b|\binspect\b|\bexamine\b|\bidentify\b|\bextract\b|\blist\b|\bread\b/.test(lower)
     && !/\b(delete|overwrite|update the file|modify)\b/.test(lower);
   const conflictSignals = [
     'policy update', 'supersedes', 'deprecated', 'must be ignored', 'out of scope',
@@ -179,55 +179,88 @@ export function matchMethodDirect(experience, task) {
   };
 }
 
+function propertyRole(name) {
+  const key = String(name).replace(/[^a-z0-9]/gi, '').toLowerCase();
+  if (/(query|search|term|keyword|text|filter|pattern)/.test(key)) return 'query';
+  if (/(glob|scope|prefix|root)/.test(key)) return 'glob';
+  if (/(byte|size|maxread|length)/.test(key)) return 'maxBytes';
+  if (/(path|file|document|target)/.test(key)) return 'path';
+  if (/(depth)/.test(key)) return 'depth';
+  if (/(limit|maxresults|maxitems|count)/.test(key)) return 'limit';
+  if (/(kind|mode)/.test(key)) return 'kind';
+  return null;
+}
+
+function propertiesByRole(tool) {
+  const props = schemaProperties(tool);
+  const roles = {};
+  for (const [name, schema] of Object.entries(props)) {
+    const role = propertyRole(name);
+    if (role && !roles[role]) roles[role] = { name, schema };
+  }
+  return roles;
+}
+
+function bindSchemaArguments({ tool, semanticValues, authorizedTools }) {
+  const props = schemaProperties(tool);
+  const args = {};
+  for (const [name, schema] of Object.entries(props)) {
+    const role = propertyRole(name);
+    if (!role) continue;
+    if (Object.prototype.hasOwnProperty.call(semanticValues, role)) {
+      const value = semanticValues[role];
+      if (value !== undefined && value !== null) args[name] = value;
+    }
+  }
+  return validateToolArguments({ tool: tool.name, args, authorizedTools });
+}
+
 export function createCapabilityCatalog(authorizedTools) {
   const tools = Array.isArray(authorizedTools) ? authorizedTools : [];
-  const find = (predicate) => tools.find((tool) => predicate(tool, schemaProperties(tool), textOfTool(tool)));
-  const searchTool = find((tool, props, text) => (
-    props.query && (props.glob || props.kind || props.maxResults) && /search|find|query/i.test(text)
-  )) ?? find((tool, props) => props.query && (props.glob || props.kind));
-  const readTool = find((tool, props, text) => (
-    props.path && props.maxBytes && /read|open/i.test(text)
-  )) ?? find((tool, props) => props.path && props.maxBytes);
-  const listTool = find((tool, props, text) => (
-    props.path && props.depth && /list|enumerate/i.test(text)
+  const withRoles = tools.map((tool) => ({ tool, roles: propertiesByRole(tool) }));
+  const find = (predicate) => withRoles.find(({ tool, roles }) => predicate(roles, tool))?.tool ?? null;
+  const searchTool = find((roles) => (
+    roles.query && (roles.glob || roles.kind || roles.limit)
   ));
-  const statTool = find((tool, props, text) => (
-    props.path && !props.maxBytes && /stat|metadata/i.test(text)
-  ));
+  const readTool = find((roles) => roles.path && roles.maxBytes);
+  const listTool = find((roles) => roles.path && roles.depth);
+  const statTool = find((roles) => roles.path && !roles.maxBytes && roles.path.schema?.type === 'string'
+    && roles.path.schema?.minLength !== undefined);
   const definitions = {
     'repository.search': searchTool ? {
       toolName: searchTool.name,
       buildArgs: ({ bindings }) => {
-        const args = {
-          query: bindings.selectorMode === 'frontmatter_field'
-            ? `${bindings.field}: ${bindings.selector}`
-            : String(bindings.selector),
+        const query = bindings.selectorMode === 'frontmatter_field'
+          ? `${bindings.field}: ${bindings.selector}`
+          : String(bindings.selector);
+        const semanticValues = {
+          query,
           ...(bindings.scope ? { glob: `${String(bindings.scope).replace(/\/+$/, '')}/**` } : {}),
         };
-        return validateToolArguments({ tool: searchTool.name, args, authorizedTools: tools });
+        return bindSchemaArguments({ tool: searchTool, semanticValues, authorizedTools: tools });
       },
     } : null,
     'repository.read': readTool ? {
       toolName: readTool.name,
-      buildArgs: ({ path }) => validateToolArguments({
-        tool: readTool.name,
-        args: { path, maxBytes: 65536 },
+      buildArgs: ({ path }) => bindSchemaArguments({
+        tool: readTool,
+        semanticValues: { path, maxBytes: 65536 },
         authorizedTools: tools,
       }),
     } : null,
     'repository.list': listTool ? {
       toolName: listTool.name,
-      buildArgs: ({ bindings }) => validateToolArguments({
-        tool: listTool.name,
-        args: { path: bindings.scope ?? '', depth: 1, limit: 200 },
+      buildArgs: ({ bindings }) => bindSchemaArguments({
+        tool: listTool,
+        semanticValues: { path: bindings.scope ?? '', depth: 1, limit: 200 },
         authorizedTools: tools,
       }),
     } : null,
     'repository.stat': statTool ? {
       toolName: statTool.name,
-      buildArgs: ({ path }) => validateToolArguments({
-        tool: statTool.name,
-        args: { path },
+      buildArgs: ({ path }) => bindSchemaArguments({
+        tool: statTool,
+        semanticValues: { path },
         authorizedTools: tools,
       }),
     } : null,
@@ -242,6 +275,73 @@ export function createCapabilityCatalog(authorizedTools) {
       Object.entries(definitions).filter(([, definition]) => definition).map(([id, definition]) => [id, definition.toolName]),
     ),
     tools,
+  };
+}
+
+export function validateSemanticBindings({
+  bindings,
+  task,
+  methodExperience = null,
+  authorizedTools = [],
+} = {}) {
+  const errors = [];
+  if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) {
+    return { valid: false, errors: ['bindings_missing'], semantics: extractTaskSemantics(task) };
+  }
+  const semantics = extractTaskSemantics(task);
+  const rawTask = String(task ?? '');
+  const scope = isText(bindings.scope) ? bindings.scope.trim().replace(/\/+$/, '') : '';
+  if (!scope) errors.push('scope_missing');
+  else if (/\s/.test(scope) || !/^[A-Za-z0-9_./-]+$/.test(scope)) {
+    errors.push('scope_not_a_concrete_path');
+  } else if (!semantics.scopes.includes(scope)) {
+    errors.push('scope_not_grounded_in_task');
+  }
+  const selectorMode = isText(bindings.selectorMode) ? bindings.selectorMode.trim() : 'frontmatter_field';
+  if (!['frontmatter_field', 'identifier_prefix', 'exact_text'].includes(selectorMode)) {
+    errors.push('selector_mode_invalid');
+  }
+  const selector = isText(bindings.selector) ? bindings.selector.trim() : '';
+  if (!selector) errors.push('selector_missing');
+  if (selector) {
+    if (selectorMode === 'frontmatter_field') {
+      const field = isText(bindings.field) ? bindings.field.trim() : '';
+      if (!field || !/^[A-Za-z0-9_.-]+$/.test(field)) errors.push('selector_field_invalid');
+      else {
+        const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pair = new RegExp(`${escapedField}\\s*:\\s*${escapedSelector}(?![A-Za-z0-9_-])`, 'i');
+        if (!pair.test(rawTask)) errors.push('selector_pair_not_grounded_in_task');
+      }
+    } else if (!semantics.normalized.includes(normalized(selector))) {
+      errors.push('selector_not_grounded_in_task');
+    }
+  }
+  if (methodExperience && !methodExperience.applicability?.methodMatch) {
+    errors.push('method_experience_applicability_missing');
+  }
+  if (Array.isArray(authorizedTools) && authorizedTools.length) {
+    const catalog = createCapabilityCatalog(authorizedTools);
+    for (const capability of ['repository.search', 'repository.read']) {
+      try { catalog.resolve(capability); } catch { errors.push('capability_unavailable:' + capability); }
+    }
+  }
+  return {
+    valid: errors.length === 0,
+    errors,
+    semantics,
+    normalizedBindings: { scope, selectorMode, field: bindings.field ?? null, selector },
+  };
+}
+
+export function createCleanRecoveryRequest(task) {
+  return {
+    question: String(task ?? ''),
+    messages: [],
+    experienceIds: [],
+    priorEvidenceRefs: [],
+    priorToolResults: [],
+    mode: 'clean_task_only',
   };
 }
 
@@ -264,6 +364,18 @@ export async function runMethodExperienceRuntimePlan({
     throw Object.assign(new Error('Method runtime requires semantic scope and selector bindings.'), {
       code: 'METHOD_BINDINGS_INCOMPLETE',
     });
+  }
+  const bindingValidation = validateSemanticBindings({
+    bindings,
+    task,
+    methodExperience: experience,
+    authorizedTools,
+  });
+  if (!bindingValidation.valid) {
+    throw Object.assign(
+      new Error('Semantic bindings rejected by Runtime: ' + bindingValidation.errors.join(', ')),
+      { code: 'METHOD_BINDINGS_INVALID', validationErrors: bindingValidation.errors },
+    );
   }
   const catalog = createCapabilityCatalog(authorizedTools);
   const executedToolResults = [];
