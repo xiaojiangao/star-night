@@ -1,0 +1,1084 @@
+{
+  "schemaVersion": 1,
+  "runId": "work-plan-1797476737262",
+  "generatedAt": "2026-12-17T03:05:37.262Z",
+  "baselineCommit": "e1509b924a64bfd660d8d7dc1d7f1a75d893ce25",
+  "fixtureVersion": "deepseek-curated-workplan-readonly-v1",
+  "repeats": 1,
+  "cases": [
+    {
+      "id": "work-plan-d1",
+      "difficulty": "D1",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d2",
+      "difficulty": "D2",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d3",
+      "difficulty": "D3",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d4",
+      "difficulty": "D4",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d5",
+      "difficulty": "D5",
+      "family": "multi-file-evidence-read"
+    }
+  ],
+  "summaries": {
+    "C0_FULL_AGENT": {
+      "trials": 5,
+      "passed": 5,
+      "strictPassRate": 1,
+      "medianDurationMs": 7866.267,
+      "meanTokens": 44468,
+      "meanInputTokens": 42554,
+      "meanOutputTokens": 1914,
+      "meanModelCalls": 5.2,
+      "meanToolCalls": 12.6,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E1_EXPERIENCE_RUNTIME": {
+      "trials": 5,
+      "passed": 5,
+      "strictPassRate": 1,
+      "medianDurationMs": 35.155,
+      "meanTokens": 0,
+      "meanInputTokens": 0,
+      "meanOutputTokens": 0,
+      "meanModelCalls": 0,
+      "meanToolCalls": 3,
+      "meanRetries": 0,
+      "planUseRate": 1
+    }
+  },
+  "byDifficulty": {
+    "D1": {
+      "C0_FULL_AGENT": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 5334.087,
+        "meanTokens": 15626,
+        "meanInputTokens": 14436,
+        "meanOutputTokens": 1190,
+        "meanModelCalls": 4,
+        "meanToolCalls": 15,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 29.715,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 1,
+        "meanRetries": 0
+      }
+    },
+    "D2": {
+      "C0_FULL_AGENT": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 7976.473,
+        "meanTokens": 37832,
+        "meanInputTokens": 36085,
+        "meanOutputTokens": 1747,
+        "meanModelCalls": 5,
+        "meanToolCalls": 10,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 22.635,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2,
+        "meanRetries": 0
+      }
+    },
+    "D3": {
+      "C0_FULL_AGENT": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 7282.283,
+        "meanTokens": 23286,
+        "meanInputTokens": 21632,
+        "meanOutputTokens": 1654,
+        "meanModelCalls": 4,
+        "meanToolCalls": 11,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 35.155,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 3,
+        "meanRetries": 0
+      }
+    },
+    "D4": {
+      "C0_FULL_AGENT": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 7866.267,
+        "meanTokens": 42713,
+        "meanInputTokens": 41122,
+        "meanOutputTokens": 1591,
+        "meanModelCalls": 5,
+        "meanToolCalls": 9,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 54.556,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 4,
+        "meanRetries": 0
+      }
+    },
+    "D5": {
+      "C0_FULL_AGENT": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 16188.31,
+        "meanTokens": 102883,
+        "meanInputTokens": 99495,
+        "meanOutputTokens": 3388,
+        "meanModelCalls": 8,
+        "meanToolCalls": 18,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 1,
+        "strictPassRate": 1,
+        "medianDurationMs": 44.285,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 5,
+        "meanRetries": 0
+      }
+    }
+  },
+  "difficultyBenefit": {
+    "byDifficulty": [
+      {
+        "difficulty": "D1",
+        "level": 1,
+        "strictPassDelta": 0,
+        "tokenSavings": 15626,
+        "inputTokenSavings": 14436,
+        "outputTokenSavings": 1190,
+        "timeSavingsMs": 5304.372,
+        "modelCallSavings": 4,
+        "toolCallSavings": 14
+      },
+      {
+        "difficulty": "D2",
+        "level": 2,
+        "strictPassDelta": 0,
+        "tokenSavings": 37832,
+        "inputTokenSavings": 36085,
+        "outputTokenSavings": 1747,
+        "timeSavingsMs": 7953.838,
+        "modelCallSavings": 5,
+        "toolCallSavings": 8
+      },
+      {
+        "difficulty": "D3",
+        "level": 3,
+        "strictPassDelta": 0,
+        "tokenSavings": 23286,
+        "inputTokenSavings": 21632,
+        "outputTokenSavings": 1654,
+        "timeSavingsMs": 7247.128000000001,
+        "modelCallSavings": 4,
+        "toolCallSavings": 8
+      },
+      {
+        "difficulty": "D4",
+        "level": 4,
+        "strictPassDelta": 0,
+        "tokenSavings": 42713,
+        "inputTokenSavings": 41122,
+        "outputTokenSavings": 1591,
+        "timeSavingsMs": 7811.711,
+        "modelCallSavings": 5,
+        "toolCallSavings": 5
+      },
+      {
+        "difficulty": "D5",
+        "level": 5,
+        "strictPassDelta": 0,
+        "tokenSavings": 102883,
+        "inputTokenSavings": 99495,
+        "outputTokenSavings": 3388,
+        "timeSavingsMs": 16144.025,
+        "modelCallSavings": 8,
+        "toolCallSavings": 13
+      }
+    ],
+    "trend": {
+      "tokenSavingsSlope": 17939.5,
+      "inputTokenSavingsSlope": 17515.5,
+      "outputTokenSavingsSlope": 424,
+      "timeSavingsSlopeMs": 2153.7179,
+      "modelCallSavingsSlope": 0.8,
+      "toolCallSavingsSlope": -0.5
+    },
+    "savingsGrowWithDifficulty": true
+  },
+  "records": [
+    {
+      "caseId": "work-plan-d1",
+      "difficulty": "D1",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:1ea6d37f-840d-4471-96d7-e495c9510264"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "1ea6d37f-840d-4471-96d7-e495c9510264",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 5334.087,
+      "modelCalls": 4,
+      "toolCalls": 15,
+      "inputTokens": 14436,
+      "outputTokens": 1190,
+      "totalTokens": 15626,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d1",
+      "difficulty": "D1",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:71013b3c-e4c8-401a-a42d-4e96dbddf99f"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "71013b3c-e4c8-401a-a42d-4e96dbddf99f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 29.715,
+      "modelCalls": 0,
+      "toolCalls": 1,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 1,
+      "experienceIdsUsed": [
+        "29c948a2-a57c-400e-8b81-31522029f175"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "difficulty": "D2",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:7448bbf1-f402-49db-9acf-9ab333b6df1b",
+        "tool_call:a70eece9-da57-4132-b418-65c4fed4df47"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "7448bbf1-f402-49db-9acf-9ab333b6df1b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "a70eece9-da57-4132-b418-65c4fed4df47",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 7976.473,
+      "modelCalls": 5,
+      "toolCalls": 10,
+      "inputTokens": 36085,
+      "outputTokens": 1747,
+      "totalTokens": 37832,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "difficulty": "D2",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:f5d47410-c719-401d-b6dd-b89d77acafc1",
+        "tool_call:21938c8d-aef1-4bac-9a82-1874e7ba6796"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "f5d47410-c719-401d-b6dd-b89d77acafc1",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "21938c8d-aef1-4bac-9a82-1874e7ba6796",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 22.635,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 2,
+      "experienceIdsUsed": [
+        "c68543a3-878f-46a2-a8fe-6ab91c03ee3b"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "difficulty": "D3",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:4a6afe8f-892c-4c6f-ac58-1b11ec0bbc20",
+        "tool_call:326f4d91-ff71-480a-897e-270ef0b10b3f",
+        "tool_call:fda24e9a-1938-4b02-8025-64740315970c"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "4a6afe8f-892c-4c6f-ac58-1b11ec0bbc20",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "326f4d91-ff71-480a-897e-270ef0b10b3f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "fda24e9a-1938-4b02-8025-64740315970c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 7282.283,
+      "modelCalls": 4,
+      "toolCalls": 11,
+      "inputTokens": 21632,
+      "outputTokens": 1654,
+      "totalTokens": 23286,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "difficulty": "D3",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:f1414279-322d-4461-b198-444e11027764",
+        "tool_call:521d3123-e9dd-4c5e-aa7f-685bd81ac7ce",
+        "tool_call:a72ccd52-51b0-4ccc-b9ef-ea4ab10ddfd3"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "f1414279-322d-4461-b198-444e11027764",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "521d3123-e9dd-4c5e-aa7f-685bd81ac7ce",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "a72ccd52-51b0-4ccc-b9ef-ea4ab10ddfd3",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 35.155,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 3,
+      "experienceIdsUsed": [
+        "315228c1-5a09-4327-b9b9-d0b2d22ab421"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "difficulty": "D4",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:5cbdc13f-4220-4d1f-83f4-90e77d8cf6bb",
+        "tool_call:2a4adec6-242f-44fc-98ac-df1863b6d789",
+        "tool_call:e9743dab-5a9c-4e47-b165-34c43254bf76",
+        "tool_call:413e1fc6-47b6-4786-8ea3-23c60d17cecb"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "5cbdc13f-4220-4d1f-83f4-90e77d8cf6bb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "2a4adec6-242f-44fc-98ac-df1863b6d789",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "e9743dab-5a9c-4e47-b165-34c43254bf76",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "413e1fc6-47b6-4786-8ea3-23c60d17cecb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 7866.267,
+      "modelCalls": 5,
+      "toolCalls": 9,
+      "inputTokens": 41122,
+      "outputTokens": 1591,
+      "totalTokens": 42713,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "difficulty": "D4",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:dad4506f-75e9-455d-906f-bcdf62444a4a",
+        "tool_call:e31476b9-6a38-4f31-b3ca-41397f2d5a75",
+        "tool_call:4ba8e0f1-2fde-46e6-8da4-f44c3b5502f3",
+        "tool_call:ad36d757-9e66-493a-92d1-68020b516cfd"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "dad4506f-75e9-455d-906f-bcdf62444a4a",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "e31476b9-6a38-4f31-b3ca-41397f2d5a75",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "4ba8e0f1-2fde-46e6-8da4-f44c3b5502f3",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "ad36d757-9e66-493a-92d1-68020b516cfd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 54.556,
+      "modelCalls": 0,
+      "toolCalls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 4,
+      "experienceIdsUsed": [
+        "9efc2367-2914-466e-863e-e888277b0107"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "difficulty": "D5",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:9a03bb24-afb7-4164-9db7-2d19c7efa0c3",
+        "tool_call:f130185e-7f09-49fc-b436-fdb4fc02fd4b",
+        "tool_call:8d41eb98-e313-492e-a421-83664f093abc",
+        "tool_call:1fcf7a86-4670-4b7c-a3fd-e6b34ffe109b",
+        "tool_call:ee1013a4-5a95-4f10-8672-1ca13b546b1b"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "9a03bb24-afb7-4164-9db7-2d19c7efa0c3",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "f130185e-7f09-49fc-b436-fdb4fc02fd4b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "8d41eb98-e313-492e-a421-83664f093abc",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "1fcf7a86-4670-4b7c-a3fd-e6b34ffe109b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "ee1013a4-5a95-4f10-8672-1ca13b546b1b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 16188.31,
+      "modelCalls": 8,
+      "toolCalls": 18,
+      "inputTokens": 99495,
+      "outputTokens": 3388,
+      "totalTokens": 102883,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "difficulty": "D5",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "passed": true,
+      "evidenceRefs": [
+        "tool_call:5a5be727-f0cb-4e4e-82cd-5eabc3b699c1",
+        "tool_call:bc6da951-a186-4d07-9741-6798a693a90f",
+        "tool_call:bd81a7b9-3716-4ee7-a4a5-25223bb541d5",
+        "tool_call:3374c69c-493d-42de-b430-2e99d7680c48",
+        "tool_call:e3b8d5dc-ed9d-42f1-bdc3-e6e5f0b2cee4"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "5a5be727-f0cb-4e4e-82cd-5eabc3b699c1",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "bc6da951-a186-4d07-9741-6798a693a90f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "bd81a7b9-3716-4ee7-a4a5-25223bb541d5",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "3374c69c-493d-42de-b430-2e99d7680c48",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "e3b8d5dc-ed9d-42f1-bdc3-e6e5f0b2cee4",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 44.285,
+      "modelCalls": 0,
+      "toolCalls": 5,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 5,
+      "experienceIdsUsed": [
+        "7accd1c6-5534-47f4-a876-7e01969072cf"
+      ],
+      "servedModels": [],
+      "retries": 0
+    }
+  ],
+  "acceptance": {
+    "qualityGatePassed": true,
+    "difficultyBenefitsGrow": true,
+    "efficiencyImproved": true
+  },
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "seedEvidence": [
+    {
+      "caseId": "work-plan-d1",
+      "experienceId": "29c948a2-a57c-400e-8b81-31522029f175",
+      "sourceEpisodeId": "96f1941f-e9b4-4906-a8a6-97bae5b533ec",
+      "seedAgentRunId": "f1a93f0a-4f0e-45e5-9b24-675b5565b0f3",
+      "seedEvidenceRefs": [
+        "tool_call:ade35dde-74d2-4f90-950a-c6d1cd55ae7c"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "ade35dde-74d2-4f90-950a-c6d1cd55ae7c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 14,
+      "seedInputTokens": 13772,
+      "seedOutputTokens": 1185,
+      "seedTokens": 14957,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "experienceId": "c68543a3-878f-46a2-a8fe-6ab91c03ee3b",
+      "sourceEpisodeId": "a1eb744e-8198-40b6-b1f4-c870250ca029",
+      "seedAgentRunId": "e25593cc-b3db-4bb3-9ce6-3be741f53af9",
+      "seedEvidenceRefs": [
+        "tool_call:df334b6c-1136-435b-b318-f18da11696cf",
+        "tool_call:2589a702-3170-4a4a-bd0b-f6c45308f0c6"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "df334b6c-1136-435b-b318-f18da11696cf",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "2589a702-3170-4a4a-bd0b-f6c45308f0c6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 6,
+      "seedInputTokens": 18511,
+      "seedOutputTokens": 1281,
+      "seedTokens": 19792,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "experienceId": "315228c1-5a09-4327-b9b9-d0b2d22ab421",
+      "sourceEpisodeId": "6c4c6d3a-33d1-426b-94f4-a4c60e351901",
+      "seedAgentRunId": "cbecabaf-4ec8-4fc3-bd9c-8a86d1b80487",
+      "seedEvidenceRefs": [
+        "tool_call:504cd76f-38f3-40e1-9069-1a80c74a7f67",
+        "tool_call:0806734f-2f71-4424-8f51-f8cfe9182ee2",
+        "tool_call:f29c08aa-608e-4e6a-99b8-4431e1d469c2"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "504cd76f-38f3-40e1-9069-1a80c74a7f67",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "0806734f-2f71-4424-8f51-f8cfe9182ee2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "f29c08aa-608e-4e6a-99b8-4431e1d469c2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 7,
+      "seedInputTokens": 34312,
+      "seedOutputTokens": 1674,
+      "seedTokens": 35986,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "experienceId": "9efc2367-2914-466e-863e-e888277b0107",
+      "sourceEpisodeId": "3185f0fa-b07f-4006-ae50-d9b3a9577e92",
+      "seedAgentRunId": "3e2dd0d3-3ffc-47d4-a58a-00f90c91ee2d",
+      "seedEvidenceRefs": [
+        "tool_call:45310d20-05d2-4133-bd79-8aa458013f4f",
+        "tool_call:727e7afe-bb13-48c5-98ce-d1022cf2f4c2",
+        "tool_call:772381f6-f95d-4914-a1ce-165095e62b40",
+        "tool_call:e3ebb5de-28a0-4e38-ab67-3866e349ee2b"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "45310d20-05d2-4133-bd79-8aa458013f4f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "727e7afe-bb13-48c5-98ce-d1022cf2f4c2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "772381f6-f95d-4914-a1ce-165095e62b40",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "e3ebb5de-28a0-4e38-ab67-3866e349ee2b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 8,
+      "seedInputTokens": 32713,
+      "seedOutputTokens": 1425,
+      "seedTokens": 34138,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "experienceId": "7accd1c6-5534-47f4-a876-7e01969072cf",
+      "sourceEpisodeId": "cab065b8-e736-4520-88f1-8875c1059152",
+      "seedAgentRunId": "d6d12f8b-c303-4a32-947e-8b2ba2f56cdb",
+      "seedEvidenceRefs": [
+        "tool_call:55f7fab1-28c7-4e65-a39c-d6a316b0db29",
+        "tool_call:9a607f1a-b261-4ae4-a603-e6b40ff3a1de",
+        "tool_call:2f7cc90e-4558-4464-9ae2-4b4d081d029a",
+        "tool_call:be7081c3-e594-4a10-82c6-a3bb4f0ae214",
+        "tool_call:ba47489a-a45a-4d21-b164-bbeb4066a4b0"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "55f7fab1-28c7-4e65-a39c-d6a316b0db29",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "9a607f1a-b261-4ae4-a603-e6b40ff3a1de",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "2f7cc90e-4558-4464-9ae2-4b4d081d029a",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "be7081c3-e594-4a10-82c6-a3bb4f0ae214",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "ba47489a-a45a-4d21-b164-bbeb4066a4b0",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 11,
+      "seedInputTokens": 49591,
+      "seedOutputTokens": 2360,
+      "seedTokens": 51951,
+      "seedRetries": 0
+    }
+  ]
+}
