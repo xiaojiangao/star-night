@@ -556,6 +556,42 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
   } finally { fixture.close(); }
 });
 
+test('runtime applicability keeps only exact task-grounded phrases and never trusts model fingerprints', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        applicability: {
+          conditions: ['存在合计行'],
+          runtimeMatch: {
+            matchPhrases: ['统一日期口径', '模型编造的任务'],
+            requiredTerms: ['日期口径'],
+            excludedTerms: ['模型编造的任务'],
+            taskFingerprint: { unsafe: true },
+          },
+          taskFingerprint: { unsafe: true },
+        },
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const experience = fixture.store.get(learned.experienceId);
+    assert.deepEqual(experience.applicability.conditions, ['存在合计行']);
+    assert.deepEqual(experience.applicability.runtimeMatch, {
+      matchPhrases: ['统一日期口径'],
+      requiredTerms: ['日期口径'],
+      excludedTerms: [],
+    });
+    assert.equal(Object.hasOwn(experience.applicability, 'taskFingerprint'), false);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('learning rejects malformed adapter output with a typed error', async () => {
   const fixture = makeFixture();
   try {
