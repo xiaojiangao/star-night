@@ -42,6 +42,10 @@ export function evaluateProjectExperienceApplicability({
     return { decision: 'rejected', score: 0, risk: 1, reason: 'experience_not_mature' };
   }
   const rules = experience.applicability?.runtimeMatch ?? experience.applicability ?? {};
+  const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
+  if (excluded.some((term) => includesPhrase(task, term))) {
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
+  }
   if (rules.taskFingerprint && taskFingerprint) {
     if (sameFingerprint(rules.taskFingerprint, taskFingerprint)) {
       return { decision: 'direct', score: 1, risk: 0, differences: [] };
@@ -51,14 +55,9 @@ export function evaluateProjectExperienceApplicability({
   const phrases = Array.isArray(rules.matchPhrases) ? rules.matchPhrases : [];
   const exactPhrase = phrases.find((phrase) => includesPhrase(task, phrase));
   if (exactPhrase) {
-    const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
-    if (excluded.some((term) => includesPhrase(task, term))) {
-      return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
-    }
     return { decision: 'direct', score: 0.99, risk: 0.01, differences: [] };
   }
   const required = Array.isArray(rules.requiredTerms) ? rules.requiredTerms : [];
-  const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
   if (required.length && required.every((term) => includesPhrase(task, term))
     && !excluded.some((term) => includesPhrase(task, term))) {
     return { decision: 'direct', score: 0.96, risk: 0.03, differences: [] };
