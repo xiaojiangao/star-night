@@ -81,7 +81,7 @@ jobs:
           tests/security.test.mjs
           tests/architecture.test.mjs
 
-      # Candidate promotion is gated by independent successful workflow evidence.
+      # Candidate promotion is gated by independent successful workflow evidence; Experience/Capability payload separation is covered by this suite.
       - name: Test Experience-driven WorkPlan
         if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
         run: >-
