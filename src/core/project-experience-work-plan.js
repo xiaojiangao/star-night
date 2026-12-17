@@ -104,6 +104,24 @@ function evidenceOf(toolResult) {
     : [];
 }
 
+function formatVerifiedReadResults({ results } = {}) {
+  return (results ?? []).map((item) => {
+    const content = item.result?.data?.content;
+    if (typeof content?.path === 'string' && typeof content?.text === 'string') {
+      const excerpt = content.text.slice(0, 4096);
+      const truncated = content.text.length > excerpt.length;
+      return [
+        '## ' + content.path,
+        excerpt,
+        'contentHash: ' + String(content.contentHash ?? 'unavailable'),
+        truncated ? '[output excerpt truncated]' : null,
+      ].filter(Boolean).join('\n');
+    }
+    const payload = content ?? item.result ?? {};
+    return '## ' + String(item.stepId) + '\n' + JSON.stringify(payload, null, 2).slice(0, 4096);
+  }).join('\n\n');
+}
+
 function createReadCapabilities() {
   return [
     {
@@ -293,6 +311,7 @@ export function createProjectExperienceWorkPlanServices({
         capabilityId: capability.id,
       };
     },
+    formatResult: formatVerifiedReadResults,
     verifyStep: async ({ operation }) => ({
       verified: operation?.verification?.verified === true,
       evidence: operation?.verification?.evidence ?? [],
