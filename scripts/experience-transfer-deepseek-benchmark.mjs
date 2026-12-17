@@ -10,14 +10,17 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
-import { WorkPlanRuntime } from '../src/core/work-plan-runtime.js';
 import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
+import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
+import { evaluateExperienceStructure, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
+import { createExperienceLearning } from '../src/core/experience-learning.js';
+import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v3';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v4';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -121,7 +124,35 @@ function makeSourceTask() {
     'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
     'This is a read-only inspection.',
   ].join('\n');
-  const steps = expected.map((item, index) => makeReadStep('read-' + (index + 1)));
+  const steps = [
+    {
+      id: 'search-source-files',
+      objective: 'Search the authorized project for records with frontmatter record_type: source',
+      action: 'Search within docs/evidence/source for record_type: source and collect candidate paths',
+      tool: 'file.search',
+      query: 'record_type: source',
+      glob: 'docs/evidence/source/**',
+      kind: 'content',
+      maxResults: 30,
+      dependsOn: [],
+      verification: ['Search returns candidate source paths within the target scope'],
+      risk: 'Search may include decoy or unrelated files',
+      failureHandling: 'Stop the plan and preserve the failed search evidence',
+    },
+    {
+      id: 'read-source-files',
+      objective: 'Read every discovered source evidence file',
+      action: 'Read all unique hit paths from search-source-files and preserve their content hashes',
+      tool: 'file.read',
+      fromStep: 'search-source-files',
+      pathPrefix: 'docs/evidence/source/',
+      dependsOn: ['search-source-files'],
+      verification: ['Every discovered file is read and contains a content hash'],
+      risk: 'Read-only access within the current project scope',
+      failureHandling: 'Stop the plan and preserve the failed read evidence',
+    },
+  ];
+  const legacySteps = expected.map((item, index) => makeReadStep('read-' + (index + 1)));
   const taskContext = {
     capabilityInputs: {
       'tool:file.read': {
@@ -139,6 +170,7 @@ function makeSourceTask() {
     phrase: 'inspect the source evidence bundle',
     expected,
     steps,
+    legacySteps,
     taskContext,
   };
 }
@@ -492,9 +524,19 @@ function sanitizeSourceExperience(sourceExperience) {
         objective: step.objective ?? null,
         action: step.action ?? null,
         tool: step.tool ?? null,
+        dependsOn: Array.isArray(step.dependsOn) ? step.dependsOn : [],
         verification: step.verification ?? [],
         risk: step.risk ?? null,
         failureHandling: step.failureHandling ?? null,
+        query: step.query ?? null,
+        glob: step.glob ?? null,
+        kind: step.kind ?? null,
+        maxResults: step.maxResults ?? null,
+        fromStep: step.fromStep ?? null,
+        path: step.path ?? null,
+        pathPrefix: step.pathPrefix ?? null,
+        pathContains: step.pathContains ?? null,
+        excludePathContains: step.excludePathContains ?? null,
       })),
     },
     exclusions: sourceExperience.exclusions ?? null,
@@ -629,224 +671,13 @@ function formatTransferContext(sourceExperience, decision, steps) {
   ].join('\n');
 }
 
-function buildRuntimePlan(services, task, steps) {
-  return {
-    schemaVersion: 1,
-    planId: 'transfer-runtime-plan:' + randomUUID(),
-    projectId: services.experienceStore.projectId,
-    task,
-    executionAuthorized: false,
-    createdAt: Date.now(),
-    steps: steps.map((step) => ({
-      id: step.id,
-      objective: step.objective,
-      operations: [step.action],
-      preconditions: [],
-      expectedOutputs: [],
-      verification: step.verification ?? [],
-      dependsOn: step.dependsOn ?? [],
-      branchConditions: [],
-      failureHandling: 'Stop the plan and preserve failed step evidence.',
-      risk: null,
-      approvalRequired: false,
-      modelPolicy: 'none',
-      operationRef: null,
-      tool: step.tool,
-      query: step.query ?? null,
-      glob: step.glob ?? null,
-      kind: step.kind ?? null,
-      maxResults: step.maxResults ?? null,
-      fromStep: step.fromStep ?? null,
-      path: step.path ?? null,
-    })),
-  };
-}
-
-async function runRuntimePlanExecution(services, { task, steps }) {
-  const executedToolResults = [];
-  const searchHitsByStep = new Map();
-  const runKey = 'transfer-e3:' + randomUUID();
-  let toolCalls = 0;
-
-  const executeTool = async (tool, args) => {
-    toolCalls += 1;
-    const context = services.toolRuntime.createContext({
-      runId: runKey,
-      traceId: runKey,
-      agentRole: 'query',
-      signal: null,
-    });
-    const result = await services.toolRuntime.execute(tool, args, { context });
-    executedToolResults.push(result);
-    return result;
-  };
-  const evidenceOf = (result) => (
-    typeof result?.callId === 'string' && result.callId.trim()
-      ? ['tool_call:' + result.callId]
-      : []
-  );
-
-  const runtime = new WorkPlanRuntime({
-    authorizePlan: async ({ plan, taskContext }) => ({
-      allowed: plan.projectId === services.experienceStore.projectId
-        && taskContext?.projectId === services.experienceStore.projectId,
-      reason: 'transfer experiment project scope',
-    }),
-    executeStep: async ({ step }) => {
-      if (step.tool === 'file.search') {
-        if (!step.query) throw new Error('Runtime plan file.search step has no query.');
-        const args = {
-          query: step.query,
-          kind: step.kind ?? 'content',
-          maxResults: step.maxResults ?? 30,
-          ...(step.glob ? { glob: step.glob } : {}),
-        };
-        const result = await executeTool('file.search', args);
-        if (!['succeeded', 'success'].includes(String(result?.status))
-          || !Array.isArray(result?.data?.content?.hits)) {
-          throw new Error('file.search failed: ' + String(result?.error?.message ?? result?.status));
-        }
-        const hits = result.data.content.hits;
-        if (!hits.length) throw new Error('file.search returned no hits for query: ' + step.query);
-        searchHitsByStep.set(step.id, hits);
-        return {
-          result,
-          evidence: evidenceOf(result),
-          verified: evidenceOf(result).length > 0,
-        };
-      }
-      if (step.tool === 'workspace.list') {
-        const result = await executeTool('workspace.list', {
-          path: step.path ?? '',
-          depth: 1,
-          limit: 200,
-        });
-        if (!['succeeded', 'success'].includes(String(result?.status))) {
-          throw new Error('workspace.list failed: ' + String(result?.error?.message ?? result?.status));
-        }
-        return {
-          result,
-          evidence: evidenceOf(result),
-          verified: evidenceOf(result).length > 0,
-        };
-      }
-      if (step.tool === 'file.read' || step.tool === 'file.stat') {
-        let paths = [];
-        if (step.fromStep) {
-          const hits = searchHitsByStep.get(step.fromStep);
-          if (!hits || !hits.length) {
-            throw new Error(step.tool + ' references unverified or empty search step: ' + step.fromStep);
-          }
-          paths = [...new Set(hits.map((hit) => hit.path).filter((value) => typeof value === 'string' && value))];
-        } else if (step.path) {
-          paths = [step.path];
-        }
-        if (!paths.length) throw new Error(step.tool + ' step has no path and no search results to bind.');
-        const results = [];
-        for (const filePath of paths.slice(0, 20)) {
-          const args = step.tool === 'file.read'
-            ? { path: filePath, maxBytes: 65536 }
-            : { path: filePath };
-          const result = await executeTool(step.tool, args);
-          if (!['succeeded', 'success'].includes(String(result?.status))) {
-            throw new Error(step.tool + ' failed for ' + filePath + ': '
-              + String(result?.error?.message ?? result?.status));
-          }
-          if (step.tool === 'file.stat'
-            && result?.data?.content?.exists !== true) {
-            throw new Error('file.stat did not confirm existing file: ' + filePath);
-          }
-          if (step.tool === 'file.read'
-            && (typeof result?.data?.content?.text !== 'string'
-              || typeof result?.data?.content?.contentHash !== 'string')) {
-            throw new Error('file.read returned incomplete content evidence for ' + filePath);
-          }
-          results.push(result);
-        }
-        const evidence = results.flatMap(evidenceOf);
-        return {
-          result: results.length === 1 ? results[0] : { results },
-          evidence,
-          verified: evidence.length === results.length && evidence.length > 0,
-        };
-      }
-      throw new Error('Runtime plan execution does not support tool: ' + step.tool);
-    },
-    verifyStep: async ({ operation }) => ({
-      verified: operation?.verified === true,
-      evidence: operation?.evidence ?? [],
-      reason: operation?.verified === true ? null : 'runtime_step_verification_failed',
-    }),
-    formatResult: async () => {
-      const sections = [];
-      for (const result of executedToolResults) {
-        const content = result?.data?.content;
-        if (result?.tool === 'file.read' && typeof content?.path === 'string'
-          && typeof content?.text === 'string') {
-          sections.push([
-            '## ' + content.path,
-            content.text.length > 8000
-              ? content.text.slice(0, 4000) + '\n[... omitted ...]\n' + content.text.slice(-4000)
-              : content.text,
-            'contentHash: ' + String(content.contentHash ?? 'unavailable'),
-          ].join('\n'));
-        }
-      }
-      if (!sections.length) {
-        throw new Error('Runtime plan completed without verifiable file read output.');
-      }
-      return sections.join('\n\n');
-    },
-  });
-
-  const plan = buildRuntimePlan(services, task, steps);
-  const startedPhase = performance.now();
-  let execution;
-  try {
-    execution = await runtime.execute({
-      plan,
-      taskContext: {
-        projectId: services.experienceStore.projectId,
-        question: task,
-      },
-      signal: null,
-    });
-  } catch (error) {
-    execution = {
-      status: 'failed',
-      reason: error?.message ?? String(error),
-      steps: [],
-      results: [],
-      output: null,
-    };
-  }
-  const durationMs = Number((performance.now() - startedPhase).toFixed(3));
-  return {
-    answer: execution.status === 'succeeded' ? String(execution.output ?? '') : '',
-    toolResults: executedToolResults,
-    toolCalls,
-    durationMs,
-    status: execution.status,
-    reason: execution.reason ?? null,
-    planExecution: {
-      status: execution.status,
-      reason: execution.reason ?? null,
-      steps: (execution.steps ?? []).map((step) => ({
-        stepId: step.stepId,
-        status: step.status,
-        dependsOn: step.dependsOn ?? [],
-        reason: step.reason ?? null,
-        evidence: step.evidence ?? [],
-      })),
-    },
-  };
-}
-
 function makeResultRecord({
   raw, modelCalls, toolCalls, inputTokens, outputTokens, servedModels, retries,
   planUsed = false, planSteps = 0, experienceDecision = null, adaptationDifferences = [],
   executionStatus = null, executionError = null, decisionRationale = null,
-  decision = null, plannedSteps = [], phaseMetrics = null, planExecution = null,
+  decision = null, decisionSource = null, directMatch = null,
+  structureCompleteness = null, plannedSteps = [], phaseMetrics = null,
+  planExecution = null,
 }) {
   return {
     answer: String(raw.answer ?? ''),
@@ -866,6 +697,9 @@ function makeResultRecord({
     planSteps,
     plannedSteps,
     decision,
+    decisionSource,
+    directMatch,
+    structureCompleteness,
     decisionRationale,
     experienceDecision,
     adaptationDifferences,
@@ -902,7 +736,11 @@ async function seedSourceExperience(services, { router, route, sourceTask }) {
     applicability: {
       runtimeMatch: {
         matchPhrases: ['inspect the source evidence bundle'],
-        excludedTerms: ['delete', 'modify', 'write'],
+        requiredTerms: ['record_type: source'],
+        excludedTerms: [
+          'delete', 'modify', 'write',
+          'policy update', 'supersedes', 'deprecated', 'must be ignored',
+        ],
       },
     },
     exclusions: { conditions: ['Any task requiring file mutation or network access'] },
@@ -978,6 +816,18 @@ async function main() {
     const targetCases = makeTargetCases();
     const authorizedTools = authorizedToolsForPlanner(services);
     const safeSourceExperience = sanitizeSourceExperience(sourceExperience);
+    const manualStructure = evaluateExperienceStructure(sourceExperience);
+    const legacySourceExperience = {
+      ...sourceExperience,
+      strategy: {
+        ...sourceExperience.strategy,
+        steps: sourceTask.legacySteps.map((step) => ({
+          ...step,
+          tool: step.tool ?? 'file.read',
+        })),
+      },
+    };
+    const legacyStructure = evaluateExperienceStructure(legacySourceExperience);
 
     async function runDecisionAndPlanning(testCase) {
       const decisionUser = JSON.stringify({
@@ -1339,9 +1189,11 @@ async function main() {
         }
         let runtime;
         try {
-          runtime = await runRuntimePlanExecution(services, {
+          runtime = await runTransferRuntimePlan({
+            services,
             task: testCase.task,
             steps: plannedSteps,
+            authorizedTools,
           });
         } catch (error) {
           runtime = {
@@ -1368,6 +1220,223 @@ async function main() {
           planSteps: plannedSteps.length,
           plannedSteps,
           decision: decisionValue,
+          decisionRationale,
+          experienceDecision: decisionValue === 'direct' ? 'direct' : 'adapt',
+          adaptationDifferences: differences,
+          executionStatus: runtime.status,
+          executionError: runtime.reason,
+          planExecution: runtime.planExecution,
+          phaseMetrics: {
+            decision: decisionPhase,
+            planning: planningPhase,
+            execution: {
+              durationMs: runtime.durationMs,
+              modelCalls: 0,
+              toolCalls: runtime.toolCalls,
+              inputTokens: 0,
+              outputTokens: 0,
+              totalTokens: 0,
+            },
+          },
+        });
+      },
+      E4: async ({ testCase }) => {
+        const structure = evaluateExperienceStructure(sourceExperience);
+        const directMatch = matchDirectReuse(sourceExperience, testCase.task);
+        if (directMatch.matched) {
+          let runtime;
+          const started = performance.now();
+          try {
+            runtime = await runTransferRuntimePlan({
+              services,
+              task: testCase.task,
+              steps: sourceExperience.strategy?.steps ?? [],
+              authorizedTools,
+            });
+          } catch (error) {
+            runtime = {
+              answer: '',
+              toolResults: [],
+              toolCalls: 0,
+              durationMs: Number((performance.now() - started).toFixed(3)),
+              status: 'failed',
+              reason: error?.message ?? String(error),
+              planExecution: { status: 'failed', reason: error?.message ?? String(error), steps: [] },
+            };
+          }
+          const steps = Array.isArray(sourceExperience.strategy?.steps)
+            ? sourceExperience.strategy.steps : [];
+          return makeResultRecord({
+            raw: { answer: runtime.answer, toolResults: runtime.toolResults },
+            modelCalls: 0,
+            toolCalls: runtime.toolCalls,
+            inputTokens: 0,
+            outputTokens: 0,
+            servedModels: [],
+            retries: 0,
+            planUsed: steps.length > 0 && runtime.status === 'succeeded',
+            planSteps: steps.length,
+            plannedSteps: steps,
+            decision: 'direct',
+            decisionSource: 'local_applicability',
+            directMatch: true,
+            structureCompleteness: structure,
+            decisionRationale: 'Direct local runtime match on complete structured Experience: ' + directMatch.reason,
+            experienceDecision: 'direct_runtime',
+            adaptationDifferences: [],
+            executionStatus: runtime.status,
+            executionError: runtime.reason,
+            planExecution: runtime.planExecution,
+            phaseMetrics: {
+              decision: zeroPhase(),
+              planning: zeroPhase(),
+              execution: {
+                durationMs: runtime.durationMs ?? 0,
+                modelCalls: 0,
+                toolCalls: runtime.toolCalls,
+                inputTokens: 0,
+                outputTokens: 0,
+                totalTokens: 0,
+              },
+            },
+          });
+        }
+        const plan = await runDecisionAndPlanning(testCase);
+        const {
+          decisionCall, decisionPhase, decisionValue, decisionRationale,
+          differences, planningPhase, planningServers, planningRetries,
+          plannedSteps, planningError,
+        } = plan;
+        const baseMeta = {
+          directMatch: false,
+          directMatchReason: directMatch.reason,
+          structureCompleteness: structure,
+          decisionSource: 'model',
+        };
+        if (!['direct', 'adapt', 'reject'].includes(decisionValue)) {
+          return makeResultRecord({
+            raw: { answer: '', toolResults: [] },
+            modelCalls: decisionPhase.modelCalls,
+            toolCalls: 0,
+            inputTokens: decisionPhase.inputTokens,
+            outputTokens: decisionPhase.outputTokens,
+            servedModels: decisionCall.servedModels,
+            retries: decisionCall.retries,
+            decision: null,
+            ...baseMeta,
+            experienceDecision: 'decision_error',
+            adaptationDifferences: differences,
+            decisionRationale,
+            executionStatus: 'decision_error',
+            executionError: decisionCall.parseError ?? decisionCall.rawText,
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: zeroPhase(),
+              execution: zeroPhase(),
+            },
+          });
+        }
+        if (planningError) {
+          const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens;
+          const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens;
+          return makeResultRecord({
+            raw: { answer: '', toolResults: [] },
+            modelCalls: decisionPhase.modelCalls + planningPhase.modelCalls,
+            toolCalls: 0,
+            inputTokens: totalInput,
+            outputTokens: totalOutput,
+            servedModels: [...new Set([...decisionCall.servedModels, ...planningServers])],
+            retries: decisionCall.retries + planningRetries,
+            decision: decisionValue,
+            ...baseMeta,
+            experienceDecision: 'planning_error',
+            adaptationDifferences: differences,
+            decisionRationale,
+            plannedSteps: [],
+            executionStatus: 'planning_error',
+            executionError: planningError,
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: planningPhase,
+              execution: zeroPhase(),
+            },
+          });
+        }
+        const combinedServed = (...lists) => [...new Set(lists.flat())];
+        if (decisionValue === 'reject') {
+          const execStarted = performance.now();
+          const fallback = await runModelAgent(services, {
+            router,
+            route,
+            task: testCase.task,
+          });
+          const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
+          const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
+          const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens + fallback.outputTokens;
+          return makeResultRecord({
+            raw: { answer: fallback.answer, toolResults: fallback.toolResults },
+            modelCalls: decisionPhase.modelCalls + planningPhase.modelCalls + fallback.modelCalls,
+            toolCalls: fallback.toolCalls,
+            inputTokens: totalInput,
+            outputTokens: totalOutput,
+            servedModels: combinedServed(decisionCall.servedModels, fallback.servedModels),
+            retries: decisionCall.retries + planningRetries + fallback.retries,
+            decision: decisionValue,
+            ...baseMeta,
+            experienceDecision: 'rejected_fallback',
+            adaptationDifferences: differences,
+            decisionRationale,
+            plannedSteps: [],
+            executionStatus: 'fallback_full_agent',
+            executionError: null,
+            phaseMetrics: {
+              decision: decisionPhase,
+              planning: planningPhase,
+              execution: {
+                durationMs: execDurationMs,
+                modelCalls: fallback.modelCalls,
+                toolCalls: fallback.toolCalls,
+                inputTokens: fallback.inputTokens,
+                outputTokens: fallback.outputTokens,
+                totalTokens: fallback.inputTokens + fallback.outputTokens,
+              },
+            },
+          });
+        }
+        let runtime;
+        try {
+          runtime = await runTransferRuntimePlan({
+            services,
+            task: testCase.task,
+            steps: plannedSteps,
+            authorizedTools,
+          });
+        } catch (error) {
+          runtime = {
+            answer: '',
+            toolResults: [],
+            toolCalls: 0,
+            durationMs: 0,
+            status: 'failed',
+            reason: error?.message ?? String(error),
+            planExecution: { status: 'failed', reason: error?.message ?? String(error), steps: [] },
+          };
+        }
+        const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens;
+        const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens;
+        return makeResultRecord({
+          raw: { answer: runtime.answer, toolResults: runtime.toolResults },
+          modelCalls: decisionPhase.modelCalls + planningPhase.modelCalls,
+          toolCalls: runtime.toolCalls,
+          inputTokens: totalInput,
+          outputTokens: totalOutput,
+          servedModels: combinedServed(decisionCall.servedModels, planningServers),
+          retries: decisionCall.retries + planningRetries,
+          planUsed: plannedSteps.length > 0 && runtime.status === 'succeeded',
+          planSteps: plannedSteps.length,
+          plannedSteps,
+          decision: decisionValue,
+          ...baseMeta,
           decisionRationale,
           experienceDecision: decisionValue === 'direct' ? 'direct' : 'adapt',
           adaptationDifferences: differences,
@@ -1415,7 +1484,7 @@ async function main() {
     const benchmark = await runExperienceTransferBenchmark({
       cases: benchmarkCases,
       runners,
-      arms: ['C0', 'E2', 'E3'],
+      arms: ['C0', 'E3', 'E4'],
       repeats: REPEATS,
       baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
       fixtureVersion: FIXTURE_VERSION,
@@ -1431,6 +1500,70 @@ async function main() {
       steps: sourceExperience.strategy?.steps ?? [],
     };
     benchmark.seedEvidence = source.seedEvidence;
+    benchmark.experienceStructureCompleteness = {
+      manualStructuredExperience: manualStructure,
+      legacyV3StyleExperience: legacyStructure,
+    };
+
+    let automaticLearningTrack;
+    try {
+      const learningTracked = createTrackedProvider(router, route);
+      const learningAdapter = createExperienceModelAdapter({
+        provider: learningTracked.provider,
+        model: route.model,
+      });
+      const learning = createExperienceLearning({
+        db: services.experienceStore.db,
+        projectId: services.experienceStore.projectId,
+        store: services.experienceStore,
+        modelAdapter: learningAdapter,
+      });
+      const learningStarted = performance.now();
+      try {
+        const outcome = await learning.learn({
+          episodeId: source.seedEvidence.sourceEpisodeId,
+        });
+        const created = services.experienceStore.get(outcome.experienceId);
+        automaticLearningTrack = {
+          ok: true,
+          sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
+          experienceId: outcome.experienceId,
+          status: outcome.status,
+          acceptedClaims: outcome.claims?.length ?? 0,
+          rejectedClaims: outcome.rejectedClaims?.length ?? 0,
+          rejectedClaimDetails: outcome.rejectedClaims ?? [],
+          structureCompleteness: evaluateExperienceStructure(created),
+          strategySteps: created?.strategy?.steps ?? [],
+          metrics: {
+            durationMs: Number((performance.now() - learningStarted).toFixed(3)),
+            modelCalls: learningTracked.stats.modelCalls,
+            inputTokens: learningTracked.stats.inputTokens,
+            outputTokens: learningTracked.stats.outputTokens,
+            totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
+          },
+        };
+      } catch (error) {
+        automaticLearningTrack = {
+          ok: false,
+          sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
+          error: error?.message ?? String(error),
+          metrics: {
+            durationMs: Number((performance.now() - learningStarted).toFixed(3)),
+            modelCalls: learningTracked.stats.modelCalls,
+            inputTokens: learningTracked.stats.inputTokens,
+            outputTokens: learningTracked.stats.outputTokens,
+            totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
+          },
+        };
+      }
+    } catch (error) {
+      automaticLearningTrack = {
+        ok: false,
+        sourceEpisodeId: source.seedEvidence.sourceEpisodeId,
+        error: error?.message ?? String(error),
+      };
+    }
+    benchmark.automaticLearningTrack = automaticLearningTrack;
 
     const outputDir = path.join(
       process.cwd(),
@@ -1449,6 +1582,8 @@ async function main() {
       byCategory: benchmark.byCategory,
       sourceExperience: benchmark.sourceExperience,
       seedEvidence: benchmark.seedEvidence,
+      experienceStructureCompleteness: benchmark.experienceStructureCompleteness,
+      automaticLearningTrack: benchmark.automaticLearningTrack,
     }, null, 2));
   } finally {
     try { registry.closeAll(); } catch { /* cleanup */ }
