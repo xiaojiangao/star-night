@@ -28,20 +28,20 @@ function makeCases() {
       path: file,
       marker: 'STARNIGHT-' + difficulty + '-SOURCE-' + (index + 1) + '-VERIFIED',
     }));
-    const phrase = 'inspect ' + difficulty.toLowerCase() + ' evidence bundle';
+    const phrase = 'inspect evidence bundle';
     const task = [
-      'Please ' + phrase + '.',
+      'Please ' + phrase + ' ' + difficulty + '.',
       'Read every listed source file and return the exact verification marker from each file.',
       'Do not modify files. Cite each marker with its source path.',
       ...paths.map((file) => '- ' + file),
     ].join('\n');
     const steps = expected.map((item, index) => ({
       id: 'read-' + (index + 1),
-      objective: 'Read ' + item.path,
-      action: 'Read ' + item.path + ' and preserve its content hash',
+      objective: 'Read the source file assigned to this step',
+      action: 'Read the assigned source file and preserve its content hash',
       tool: 'file.read',
-      expectedOutputs: ['Text and content hash for ' + item.path],
-      verification: ['The read result contains a content hash for ' + item.path],
+      expectedOutputs: ['Source text and content hash'],
+      verification: ['The read result contains a content hash'],
       risk: 'Read-only access within the current project scope',
       failureHandling: 'Stop the plan and preserve the failed read evidence',
     }));
