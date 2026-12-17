@@ -158,3 +158,28 @@ test('runtime requires explicit capability and model handlers for those plan ste
   assert.equal(modelResult.status, 'blocked');
   assert.equal(modelResult.reason, 'model_step_resolver_unavailable');
 });
+
+
+test('runtime converts thrown policy handlers into fail-closed blocked results', async () => {
+  const plan = {
+    schemaVersion: 1, executionAuthorized: false, projectId: 'p1',
+    steps: [{
+      id: 'guarded', objective: 'Guarded operation', operations: ['Run'],
+      preconditions: ['Source is authorized'], branchConditions: [], expectedOutputs: [],
+      verification: [], dependsOn: [], failureHandling: 'Stop',
+      approvalRequired: false, modelPolicy: 'none', operationRef: null,
+    }],
+  };
+  const authorizationFailure = await makeRuntime({
+    authorizePlan: async () => { throw new Error('policy unavailable'); },
+  }).execute({ plan });
+  assert.equal(authorizationFailure.status, 'blocked');
+  assert.equal(authorizationFailure.reason, 'plan_authorization_error');
+
+  const preconditionFailure = await makeRuntime({
+    checkPreconditions: async () => { throw new Error('condition service unavailable'); },
+  }).execute({ plan });
+  assert.equal(preconditionFailure.status, 'blocked');
+  assert.equal(preconditionFailure.reason, 'precondition_evaluation_failed');
+  assert.equal(preconditionFailure.steps[0].status, 'blocked');
+});
