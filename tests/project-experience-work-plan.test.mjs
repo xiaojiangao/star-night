@@ -153,6 +153,33 @@ test('production WorkPlan refuses an unbound step and never falls back to model 
   assert.equal(planning.mode, 'full_exploration');
   assert.equal(planning.plan, null);
   assert.equal(calls.length, 0);
+
+  const unknownCapabilityExperience = {
+    ...experience,
+    id: 'exp-unknown-capability',
+    strategy: {
+      steps: [{
+        id: 'unknown',
+        objective: 'Attempt an unregistered operation',
+        action: 'Attempt an unregistered operation',
+        capabilityId: 'tool:document.apply_edit',
+        toolName: 'document.apply_edit',
+        expectedOutputs: ['No side effect'],
+        verification: ['Must not execute'],
+      }],
+    },
+  };
+  const unknownCapabilityEngine = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(unknownCapabilityEngine, {
+    ...experienceWorkPlanEngine,
+    experienceService: { searchExperiences: () => [unknownCapabilityExperience] },
+  });
+  const rejected = unknownCapabilityEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(rejected.mode, 'full_exploration');
+  assert.equal(rejected.plan, null);
   assert.equal(typeof workPlanRuntime.execute, 'function');
 });
 
