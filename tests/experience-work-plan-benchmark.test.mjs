@@ -135,6 +135,60 @@ test('benchmark alternates C0/E1 execution order across repeats and records the 
   assert.deepEqual(repeat2First.armOrder, ['E1_EXPERIENCE_RUNTIME', 'C0_FULL_AGENT']);
 });
 
+test('benchmark records failure attribution and per-family summaries', async () => {
+  const familyCases = [
+    {
+      ...cases[0],
+      id: 'family-a-d1',
+      family: 'family-a',
+      verify: async () => ({
+        passed: false,
+        evidenceRefs: [],
+        evidence: [],
+        failureType: 'not_read',
+        failureDetails: { unreadPaths: ['docs/a.md'] },
+      }),
+    },
+    {
+      ...cases[0],
+      id: 'family-b-d1',
+      family: 'family-b',
+      verify: async () => ({
+        passed: true,
+        evidenceRefs: ['fixture:family-b'],
+        evidence: [{ path: 'docs/b.md', contentHash: 'sha256:test-b' }],
+        failureType: null,
+        failureDetails: null,
+      }),
+    },
+  ];
+  const result = await runWorkPlanBenchmark({
+    cases: familyCases,
+    repeats: 1,
+    runners: {
+      C0_FULL_AGENT: async () => ({
+        answer: 'verified answer', modelCalls: 0, toolCalls: 1,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        experienceIdsUsed: [], servedModels: [],
+      }),
+      E1_EXPERIENCE_RUNTIME: async () => ({
+        answer: 'verified answer', modelCalls: 0, toolCalls: 1,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        planUsed: true, planSteps: 1, experienceIdsUsed: ['exp-1'],
+        servedModels: [],
+      }),
+    },
+  });
+  assert.equal(result.records[0].family, 'family-a');
+  assert.equal(result.records[0].failureType, 'not_read');
+  assert.deepEqual(result.records[0].failureDetails, { unreadPaths: ['docs/a.md'] });
+  assert.equal(result.summaries.C0_FULL_AGENT.failureTypes.not_read, 1);
+  assert.equal(result.summaries.E1_EXPERIENCE_RUNTIME.failureTypes.not_read, 1);
+  assert.equal(result.byFamily['family-a'].records?.[0]?.failureType, 'not_read');
+  assert.equal(result.byFamily['family-a'].summaries.E1_EXPERIENCE_RUNTIME.strictPassRate, 0);
+  assert.equal(result.byFamily['family-b'].summaries.E1_EXPERIENCE_RUNTIME.strictPassRate, 1);
+});
+
 test('difficulty benefit reports whether token and time savings grow with task difficulty', () => {
   const byDifficulty = {};
   for (let level = 1; level <= 5; level += 1) {

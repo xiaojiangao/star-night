@@ -19,7 +19,104 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function makeCases() {
+function toolResultsOf(result) {
+  return Array.isArray(result?.toolResults)
+    ? result.toolResults
+    : Array.isArray(result?.workPlanExecution?.results)
+      ? result.workPlanExecution.results.map((item) => item.result).filter(Boolean)
+      : [];
+}
+
+function verifyReadBundle({ result, expected }) {
+  const toolResults = toolResultsOf(result);
+  const reads = new Map();
+  const toolErrors = [];
+  for (const item of toolResults) {
+    const status = String(item?.status ?? '');
+    if (!['succeeded', 'success'].includes(status)) {
+      toolErrors.push({
+        tool: item?.tool ?? null,
+        status: status || 'unknown',
+        error: typeof item?.error?.message === 'string'
+          ? item.error.message.slice(0, 300)
+          : typeof item?.error === 'string' ? item.error.slice(0, 300) : null,
+      });
+      continue;
+    }
+    const content = item?.data?.content;
+    if (item?.tool === 'file.read'
+      && typeof content?.path === 'string' && typeof content?.text === 'string') {
+      reads.set(content.path, {
+        text: content.text,
+        contentHash: content.contentHash ?? null,
+        callId: item.callId,
+      });
+    }
+  }
+  const answerText = String(result?.answer ?? '');
+  const requiredTermsOf = (item) => (
+    Array.isArray(item.requiredTerms) && item.requiredTerms.length
+      ? item.requiredTerms
+      : [item.marker]
+  );
+  const unread = expected.filter((item) => !reads.has(item.path));
+  const incomplete = expected.filter((item) => {
+    const read = reads.get(item.path);
+    return Boolean(read) && requiredTermsOf(item).some((term) => !read.text.includes(term));
+  });
+  const answerMismatch = expected.filter((item) => (
+    !answerText.includes(item.path)
+    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+  ));
+  const missing = expected.filter((item) => (
+    !reads.get(item.path)
+    || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
+    || !answerText.includes(item.path)
+    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+  ));
+  const evidence = expected.map((item) => {
+    const read = reads.get(item.path);
+    return {
+      path: item.path,
+      marker: item.marker,
+      requiredTerms: requiredTermsOf(item),
+      readSucceeded: Boolean(read),
+      readContainsMarker: Boolean(read?.text.includes(item.marker)),
+      contentHash: read?.contentHash ?? null,
+      toolCallId: read?.callId ?? null,
+      answerContainsMarker: answerText.includes(item.marker),
+      answerContainsPath: answerText.includes(item.path),
+    };
+  });
+  const evidenceRefs = evidence
+    .map((item) => item.toolCallId)
+    .filter((id) => typeof id === 'string' && id.trim())
+    .map((id) => 'tool_call:' + id);
+  const passed = missing.length === 0 && evidenceRefs.length === expected.length;
+  let failureType = null;
+  if (!passed) {
+    if (toolErrors.length) failureType = 'tool_error';
+    else if (unread.length) failureType = 'not_read';
+    else if (incomplete.length) failureType = 'incomplete_read';
+    else failureType = 'answer_hallucination';
+  }
+  return {
+    passed,
+    evidenceRefs,
+    evidence,
+    missingPaths: missing.map((item) => item.path),
+    failureType,
+    failureDetails: passed ? null : {
+      toolErrorCount: toolErrors.length,
+      toolErrors: toolErrors.slice(0, 5),
+      unreadPaths: unread.map((item) => item.path),
+      incompletePaths: incomplete.map((item) => item.path),
+      answerMismatchPaths: answerMismatch.map((item) => item.path),
+    },
+  };
+}
+
+function makeEvidenceReadCases() {
   return [1, 2, 3, 4, 5].map((count) => {
     const difficulty = 'D' + count;
     const paths = Array.from({ length: count }, (_, index) => (
@@ -28,6 +125,7 @@ function makeCases() {
     const expected = paths.map((file, index) => ({
       path: file,
       marker: 'STARNIGHT-' + difficulty + '-SOURCE-' + (index + 1) + '-VERIFIED',
+      requiredTerms: ['STARNIGHT-' + difficulty + '-SOURCE-' + (index + 1) + '-VERIFIED'],
     }));
     const phrase = 'inspect ' + difficulty.toLowerCase() + ' evidence bundle';
     const task = [
@@ -66,52 +164,100 @@ function makeCases() {
       expected,
       steps,
       taskContext,
-      verify: async ({ result }) => {
-        const toolResults = Array.isArray(result?.toolResults)
-          ? result.toolResults
-          : Array.isArray(result?.workPlanExecution?.results)
-            ? result.workPlanExecution.results.map((item) => item.result).filter(Boolean)
-            : [];
-        const reads = new Map();
-        for (const item of toolResults) {
-          const content = item?.data?.content;
-          if (item?.tool === 'file.read' && item.status === 'succeeded'
-            && typeof content?.path === 'string' && typeof content?.text === 'string') {
-            reads.set(content.path, { text: content.text, contentHash: content.contentHash ?? null, callId: item.callId });
-          }
-        }
-        const answerText = String(result?.answer ?? '');
-        const missing = expected.filter((item) => (
-          !reads.get(item.path)?.text.includes(item.marker)
-          || !answerText.includes(item.marker)
-          || !answerText.includes(item.path)
-        ));
-        const evidence = expected.map((item) => {
-          const read = reads.get(item.path);
-          return {
-            path: item.path,
-            marker: item.marker,
-            readSucceeded: Boolean(read),
-            readContainsMarker: Boolean(read?.text.includes(item.marker)),
-            contentHash: read?.contentHash ?? null,
-            toolCallId: read?.callId ?? null,
-            answerContainsMarker: answerText.includes(item.marker),
-            answerContainsPath: answerText.includes(item.path),
-          };
-        });
-        const evidenceRefs = evidence
-          .map((item) => item.toolCallId)
-          .filter((id) => typeof id === 'string' && id.trim())
-          .map((id) => 'tool_call:' + id);
-        return {
-          passed: missing.length === 0 && evidenceRefs.length === expected.length,
-          evidenceRefs,
-          evidence,
-          missingPaths: missing.map((item) => item.path),
-        };
+      experienceMeta: {
+        title: 'Verified ' + difficulty + ' evidence bundle read sequence',
+        summary: phrase + '; read each named source file in sequence and verify its content hash and unique marker.',
+        causal: 'Explicit file paths and ordered read operations avoid repeated discovery.',
+        claim: 'Read each named source file in a fixed order and require its content hash and target marker before reporting completion.',
       },
+      verify: async ({ result }) => verifyReadBundle({ result, expected }),
     };
   });
+}
+
+function makeSymbolAuditCases() {
+  return [1, 2, 3, 4, 5].map((count) => {
+    const difficulty = 'D' + count;
+    const directory = 'src/flags/' + difficulty.toLowerCase();
+    const paths = Array.from({ length: count }, (_, index) => (
+      directory + '/flag-' + String(index + 1).padStart(2, '0') + '.js'
+    ));
+    const expected = paths.map((file, index) => {
+      const symbol = 'ENABLED_' + difficulty + '_FLAG_' + (index + 1);
+      const marker = 'STARNIGHT-' + difficulty + '-SYMBOL-' + (index + 1) + '-VERIFIED';
+      return { path: file, symbol, marker, requiredTerms: [symbol, marker] };
+    });
+    const phrase = 'audit ' + difficulty.toLowerCase() + ' enabled flag symbols';
+    const task = [
+      'Please ' + phrase + ' ' + difficulty + '.',
+      'Within ' + directory + ', find every source file that defines an identifier starting with ENABLED_' + difficulty + '_FLAG_.',
+      'Ignore decoy files whose identifiers contain DECOY. Read each source file and return the exact flag identifier, its exact verification marker, and its source path.',
+      'This is a read-only inspection.',
+    ].join('\n');
+    const steps = [
+      {
+        id: 'search-flags',
+        objective: 'Search the authorized repository for enabled flag identifiers',
+        action: 'Search for enabled flag definitions in the target directory',
+        tool: 'file.search',
+        expectedOutputs: ['Candidate source file paths'],
+        verification: ['Search returns candidate source paths'],
+        risk: 'Search may include decoy or unrelated files',
+        failureHandling: 'Stop the plan and preserve the failed search evidence',
+      },
+      ...expected.map((item, index) => ({
+        id: 'read-' + (index + 1),
+        objective: 'Read the source file assigned to this step',
+        action: 'Read the assigned source file and preserve its content hash',
+        tool: 'file.read',
+        expectedOutputs: ['Source text and content hash'],
+        verification: ['The read result contains a content hash'],
+        risk: 'Read-only access within the current project scope',
+        failureHandling: 'Stop the plan and preserve the failed read evidence',
+      })),
+    ];
+    const taskContext = {
+      capabilityInputs: {
+        'tool:file.search': {
+          byStep: {
+            'search-flags': {
+              query: 'ENABLED_' + difficulty + '_FLAG_',
+              kind: 'content',
+              maxResults: 30,
+            },
+          },
+        },
+        'tool:file.read': {
+          byStep: Object.fromEntries(expected.map((item, index) => [
+            'read-' + (index + 1),
+            { path: item.path, maxBytes: 65536 },
+          ])),
+        },
+      },
+    };
+    return {
+      id: 'symbol-audit-' + difficulty.toLowerCase(),
+      difficulty,
+      family: 'code-symbol-audit',
+      task,
+      phrase,
+      paths,
+      expected,
+      steps,
+      taskContext,
+      experienceMeta: {
+        title: 'Verified ' + difficulty + ' enabled flag symbol audit sequence',
+        summary: phrase + '; search for enabled flag identifiers, read each source file in sequence and verify its content hash and unique marker.',
+        causal: 'Explicit search plus ordered source file reads avoid repeated discovery and decoy churn.',
+        claim: 'Search for enabled flag identifiers, then read each named source file in fixed order and require its content hash, identifier and target marker before reporting completion.',
+      },
+      verify: async ({ result }) => verifyReadBundle({ result, expected }),
+    };
+  });
+}
+
+function makeCases() {
+  return [...makeEvidenceReadCases(), ...makeSymbolAuditCases()];
 }
 
 function createTrackedProvider(router, route) {
@@ -163,18 +309,21 @@ function createAgent(services, treatment) {
 async function runAgent(services, { treatment, router, route, testCase }) {
   const tracked = createTrackedProvider(router, route);
   const agent = createAgent(services, treatment);
-  const result = await agent.run({
+  const runOptions = {
     question: testCase.task,
     provider: tracked.provider,
     model: route.model,
     role: 'query',
     useTools: true,
     toolBudget: TOOL_BUDGET,
-    workPlanTaskContext: {
+  };
+  if (treatment) {
+    runOptions.workPlanTaskContext = {
       ...testCase.taskContext,
       projectId: services.experienceStore.projectId,
-    },
-  });
+    };
+  }
+  const result = await agent.run(runOptions);
   const toolResults = result.workPlanExecution
     ? (result.workPlanExecution.results ?? []).map((item) => item.result).filter(Boolean)
     : (result.toolResults ?? []);
@@ -195,6 +344,10 @@ async function runAgent(services, { treatment, router, route, testCase }) {
 }
 
 function prepareWorkspace(root, testCase) {
+  if (testCase.family === 'code-symbol-audit') {
+    prepareSymbolAuditWorkspace(root, testCase);
+    return;
+  }
   for (const item of testCase.expected) {
     const absolute = path.join(root, item.path);
     mkdirSync(path.dirname(absolute), { recursive: true });
@@ -231,6 +384,40 @@ function prepareWorkspace(root, testCase) {
   }
 }
 
+function prepareSymbolAuditWorkspace(root, testCase) {
+  const level = Number(testCase.difficulty.slice(1));
+  const directory = path.dirname(testCase.expected[0].path);
+  const directoryAbsolute = path.join(root, directory);
+  mkdirSync(directoryAbsolute, { recursive: true });
+  for (const item of testCase.expected) {
+    const absolute = path.join(root, item.path);
+    mkdirSync(path.dirname(absolute), { recursive: true });
+    const fillerCount = level * 30;
+    const filler = Array.from({ length: fillerCount }, (_, line) => (
+      '// Reference note ' + (line + 1) + ': corroborating context for '
+      + testCase.difficulty + ' flag audit; this is not a target definition.'
+    ));
+    writeFileSync(absolute, [
+      '// ' + item.path,
+      '// Difficulty: ' + testCase.difficulty,
+      ...filler,
+      'export const ' + item.symbol + ' = \'' + item.marker + '\';',
+      '// Verification marker: ' + item.marker,
+      '',
+    ].join('\n'));
+  }
+  const decoyCount = level * 12;
+  for (let index = 0; index < decoyCount; index += 1) {
+    const decoyIndex = index + 1;
+    writeFileSync(path.join(directoryAbsolute, 'decoy-' + String(decoyIndex).padStart(3, '0') + '.js'), [
+      '// Decoy flag definition; not a target source.',
+      'export const DECOY_' + testCase.difficulty + '_FLAG_' + decoyIndex
+        + ' = \'STARNIGHT-' + testCase.difficulty + '-DECOY-' + decoyIndex + '\';',
+      '',
+    ].join('\n'));
+  }
+}
+
 async function seedVerifiedExperience(services, testCase, seedResult) {
   const result = seedResult.raw;
   assert(result.agentRunId, testCase.id + ': seed run did not persist an AgentRun.');
@@ -252,6 +439,8 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
       caseId: testCase.id,
       phase: 'seed-independent-verification',
       passed: assessment.passed,
+      failureType: assessment.failureType ?? null,
+      failureDetails: assessment.failureDetails ?? null,
       missingPaths: assessment.missingPaths ?? [],
       evidence: assessment.evidence ?? [],
       modelCalls: seedResult.modelCalls,
@@ -268,17 +457,23 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
   }
   assert(result.episodeId, testCase.id + ': seed run did not produce an immutable Episode.');
   assert(assessment.evidenceRefs.length, testCase.id + ': seed Episode has no tool-call evidence.');
+  const experienceMeta = testCase.experienceMeta ?? {};
   const claims = [{
     claimType: 'strategy',
-    statement: 'Read each named source file in a fixed order and require its content hash and target marker before reporting completion.',
+    statement: experienceMeta.claim
+      ?? 'Read each named source file in a fixed order and require its content hash and target marker before reporting completion.',
     evidenceRefs: ['agent_run:' + result.agentRunId, ...assessment.evidenceRefs],
     confidence: 1,
   }];
   const experience = services.experienceStore.create({
-    title: 'Verified ' + testCase.difficulty + ' evidence bundle read sequence',
-    summary: testCase.phrase + '; read each named source file in sequence and verify its content hash and unique marker.',
+    title: experienceMeta.title ?? ('Verified ' + testCase.difficulty + ' evidence bundle read sequence'),
+    summary: experienceMeta.summary
+      ?? (testCase.phrase + '; read each named source file in sequence and verify its content hash and unique marker.'),
     problem: { statement: testCase.phrase },
-    causal: { statement: 'Explicit file paths and ordered read operations avoid repeated discovery.' },
+    causal: {
+      statement: experienceMeta.causal
+        ?? 'Explicit file paths and ordered read operations avoid repeated discovery.',
+    },
     strategy: { steps: testCase.steps },
     applicability: {
       runtimeMatch: {
@@ -453,6 +648,8 @@ async function main() {
           passed: assessment.passed,
           evidenceRefs: assessment.evidenceRefs,
           evidence: assessment.evidence,
+          failureType: assessment.failureType ?? null,
+          failureDetails: assessment.failureDetails ?? null,
         };
       },
     }));
@@ -462,7 +659,7 @@ async function main() {
       runners,
       repeats: REPEATS,
       baselineCommit: process.env.STARTNIGHT_WORK_PLAN_BASELINE_COMMIT ?? null,
-      fixtureVersion: 'deepseek-curated-workplan-readonly-v1',
+      fixtureVersion: 'deepseek-curated-workplan-readonly-v2',
     });
     benchmark.provider = {
       requestedProvider: route.provider,

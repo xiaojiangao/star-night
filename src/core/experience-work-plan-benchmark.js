@@ -139,11 +139,14 @@ export async function runWorkPlanBenchmark({
         records.push({
           caseId: item.id,
           difficulty: item.difficulty,
+          family: item.family ?? 'unspecified',
           arm,
           repeat,
           armOrder: [...orderedArms],
           armPosition: armPositionIndex + 1,
           passed: verification.passed,
+          failureType: verification.failureType ?? null,
+          failureDetails: verification.failureDetails ?? null,
           evidenceRefs: verification.evidenceRefs,
           evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
           durationMs,
@@ -161,42 +164,72 @@ export async function runWorkPlanBenchmark({
       }
     }
   }
-  const summaries = {};
-  for (const arm of WORK_PLAN_ARMS) {
-    const rows = records.filter((item) => item.arm === arm);
-    summaries[arm] = {
-      trials: rows.length,
-      passed: rows.filter((item) => item.passed).length,
-      strictPassRate: rows.length ? rows.filter((item) => item.passed).length / rows.length : 0,
-      medianDurationMs: median(rows.map((item) => item.durationMs)),
-      meanTokens: mean(rows.map((item) => item.totalTokens)),
-      meanInputTokens: mean(rows.map((item) => item.inputTokens)),
-      meanOutputTokens: mean(rows.map((item) => item.outputTokens)),
-      meanModelCalls: mean(rows.map((item) => item.modelCalls)),
-      meanToolCalls: mean(rows.map((item) => item.toolCalls)),
-      meanRetries: mean(rows.map((item) => item.retries)),
-      planUseRate: rows.length ? rows.filter((item) => item.planUsed).length / rows.length : 0,
-    };
-  }
-  const byDifficulty = {};
-  for (const difficulty of ['D1', 'D2', 'D3', 'D4', 'D5']) {
-    byDifficulty[difficulty] = {};
+  const summarize = (rows) => {
+    const summaries = {};
     for (const arm of WORK_PLAN_ARMS) {
-      const rows = records.filter((item) => item.difficulty === difficulty && item.arm === arm);
-      byDifficulty[difficulty][arm] = {
-        trials: rows.length,
-        strictPassRate: rows.length ? rows.filter((item) => item.passed).length / rows.length : null,
-        medianDurationMs: median(rows.map((item) => item.durationMs)),
-        meanTokens: mean(rows.map((item) => item.totalTokens)),
-        meanInputTokens: mean(rows.map((item) => item.inputTokens)),
-        meanOutputTokens: mean(rows.map((item) => item.outputTokens)),
-        meanModelCalls: mean(rows.map((item) => item.modelCalls)),
-        meanToolCalls: mean(rows.map((item) => item.toolCalls)),
-        meanRetries: mean(rows.map((item) => item.retries)),
+      const armRows = rows.filter((item) => item.arm === arm);
+      const failureTypes = {};
+      for (const item of armRows.filter((row) => !row.passed)) {
+        const key = item.failureType || 'unclassified';
+        failureTypes[key] = (failureTypes[key] || 0) + 1;
+      }
+      summaries[arm] = {
+        trials: armRows.length,
+        passed: armRows.filter((item) => item.passed).length,
+        strictPassRate: armRows.length
+          ? armRows.filter((item) => item.passed).length / armRows.length
+          : 0,
+        failureTypes,
+        medianDurationMs: median(armRows.map((item) => item.durationMs)),
+        meanTokens: mean(armRows.map((item) => item.totalTokens)),
+        meanInputTokens: mean(armRows.map((item) => item.inputTokens)),
+        meanOutputTokens: mean(armRows.map((item) => item.outputTokens)),
+        meanModelCalls: mean(armRows.map((item) => item.modelCalls)),
+        meanToolCalls: mean(armRows.map((item) => item.toolCalls)),
+        meanRetries: mean(armRows.map((item) => item.retries)),
+        planUseRate: armRows.length
+          ? armRows.filter((item) => item.planUsed).length / armRows.length
+          : 0,
       };
     }
-  }
-  const difficultyBenefit = calculateDifficultyBenefit(byDifficulty);
+    const byDifficulty = {};
+    for (const difficulty of ['D1', 'D2', 'D3', 'D4', 'D5']) {
+      byDifficulty[difficulty] = {};
+      for (const arm of WORK_PLAN_ARMS) {
+        const armRows = rows.filter((item) => item.difficulty === difficulty && item.arm === arm);
+        const failureTypes = {};
+        for (const item of armRows.filter((row) => !row.passed)) {
+          const key = item.failureType || 'unclassified';
+          failureTypes[key] = (failureTypes[key] || 0) + 1;
+        }
+        byDifficulty[difficulty][arm] = {
+          trials: armRows.length,
+          strictPassRate: armRows.length
+            ? armRows.filter((item) => item.passed).length / armRows.length
+            : null,
+          failureTypes,
+          medianDurationMs: median(armRows.map((item) => item.durationMs)),
+          meanTokens: mean(armRows.map((item) => item.totalTokens)),
+          meanInputTokens: mean(armRows.map((item) => item.inputTokens)),
+          meanOutputTokens: mean(armRows.map((item) => item.outputTokens)),
+          meanModelCalls: mean(armRows.map((item) => item.modelCalls)),
+          meanToolCalls: mean(armRows.map((item) => item.toolCalls)),
+          meanRetries: mean(armRows.map((item) => item.retries)),
+        };
+      }
+    }
+    return {
+      summaries,
+      byDifficulty,
+      difficultyBenefit: calculateDifficultyBenefit(byDifficulty),
+    };
+  };
+  const { summaries, byDifficulty, difficultyBenefit } = summarize(records);
+  const familyNames = [...new Set(records.map((item) => item.family))];
+  const byFamily = Object.fromEntries(familyNames.map((family) => {
+    const familyRows = records.filter((item) => item.family === family);
+    return [family, { ...summarize(familyRows), records: familyRows }];
+  }));
   return {
     schemaVersion: 1,
     runId: runId ?? `work-plan-${Date.now()}`,
@@ -209,6 +242,7 @@ export async function runWorkPlanBenchmark({
     summaries,
     byDifficulty,
     difficultyBenefit,
+    byFamily,
     records,
     acceptance: {
       qualityGatePassed: summaries.E1_EXPERIENCE_RUNTIME.strictPassRate
