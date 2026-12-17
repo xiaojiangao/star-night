@@ -121,7 +121,7 @@ test('grounded Chinese problem anchors permit cautious rephrased transfer but re
     applicability: {
       runtimeMatch: {
         matchPhrases: ['排查周报汇总数与明细不一致'],
-        excludedTerms: ['删除文件'],
+        excludedTerms: ['删除项目文件'],
       },
     },
   };
@@ -145,7 +145,7 @@ test('grounded Chinese problem anchors permit cautious rephrased transfer but re
   assert.equal(generic.reason, 'no_explicit_runtime_match_rule');
 
   const excluded = evaluateProjectExperienceApplicability({
-    task: '请诊断汇总数与明细不一致并删除文件。',
+    task: '请诊断汇总数与明细不一致并删除项目文件。',
     experience: learned,
     taskProjectId: 'project-a',
   });
