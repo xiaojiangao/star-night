@@ -183,6 +183,18 @@ export class AgentRuntime {
         // Runtime-owned Experience planning runs before the ordinary model tool loop.
         // A missing/unsafe plan falls back to full-agent; a failed execution does not
         // replay side effects through the model loop.
+        let workPlanPlanning = {
+          mode: 'full_exploration',
+          reason: !this.experienceWorkPlanEngine
+            ? 'experience_work_plan_engine_unavailable'
+            : !this.workPlanRuntime
+              ? 'work_plan_runtime_unavailable'
+              : 'planning_not_evaluated',
+          candidateCount: 0,
+          candidateExperienceIds: [],
+          decisions: [],
+          rejectedExperienceIds: [],
+        };
         if (this.experienceWorkPlanEngine && this.workPlanRuntime) {
           let planning = null;
           try {
@@ -191,8 +203,28 @@ export class AgentRuntime {
               taskProjectId: this.projectId,
               taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
             });
-          } catch {
-            planning = null;
+            workPlanPlanning = {
+              mode: planning?.mode ?? 'full_exploration',
+              reason: planning?.reason ?? null,
+              candidateCount: planning?.candidateCount ?? 0,
+              candidateExperienceIds: planning?.candidateExperienceIds ?? [],
+              decisions: planning?.decisions ?? [],
+              rejectedExperienceIds: planning?.rejectedExperienceIds ?? [],
+            };
+          } catch (error) {
+            workPlanPlanning = {
+              mode: 'full_exploration',
+              reason: 'planning_failed',
+              candidateCount: 0,
+              candidateExperienceIds: [],
+              decisions: [],
+              rejectedExperienceIds: [],
+              error: {
+                name: error?.name ?? 'Error',
+                code: error?.code ?? null,
+                message: redactSecrets(error?.message ?? String(error)),
+              },
+            };
           }
           if (planning?.plan) {
             const experienceId = planning.plan.source.experienceId;
@@ -326,6 +358,7 @@ export class AgentRuntime {
               outcome,
               verification,
               workPlan: planning.plan,
+              workPlanPlanning,
               workPlanExecution: execution,
               experienceIdsUsed: (execution.results ?? []).length ? [experienceId] : [],
               used: {
@@ -482,6 +515,7 @@ export class AgentRuntime {
             agentStatus: 'waiting_approval',
             waitId: wait.id,
             wait,
+            workPlanPlanning,
             role: roleSpec.name,
             budget: toolBudgetValue,
             used,
@@ -556,6 +590,7 @@ export class AgentRuntime {
           agentRunId,
           episodeId: episode?.id ?? null,
           agentStatus: finalStatus,
+          workPlanPlanning,
           role: roleSpec.name,
           budget: toolBudgetValue,
           used,
