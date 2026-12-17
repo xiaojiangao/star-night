@@ -130,12 +130,12 @@ function normalizeExperienceStrategy(strategy) { return stripCapabilityFields(st
 function groundedRuntimeApplicability(value, task) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const conditions = Array.isArray(value) ? value : (Array.isArray(source.conditions) ? source.conditions : []);
-  const taskText = String(task ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' ');
+  const taskText = String(task ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ');
   const grounded = (items) => [...new Set((Array.isArray(items) ? items : [])
     .filter((item) => typeof item === 'string')
     .map((item) => item.trim())
     .filter((item) => item.length >= 5 && item.length <= 120)
-    .filter((item) => taskText.includes(item.normalize('NFKC').toLocaleLowerCase().replace(/\\s+/g, ' '))))];
+    .filter((item) => taskText.includes(item.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' '))))];
   const proposed = source.runtimeMatch && typeof source.runtimeMatch === 'object' ? source.runtimeMatch : {};
   const runtimeMatch = {
     matchPhrases: grounded(proposed.matchPhrases),
