@@ -115,6 +115,34 @@ test('production applicability uses explicit local rules and rejects implicit fu
   assert.equal(fingerprintExcluded.reason, 'excluded_task_condition');
 });
 
+test('planning diagnostics distinguish no lexical candidates from rejected candidates', () => {
+  const { experienceWorkPlanEngine } = makeServices();
+  const noCandidates = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(noCandidates, {
+    ...experienceWorkPlanEngine,
+    experienceService: { searchExperiences: () => [] },
+  });
+  const missing = noCandidates.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(missing.mode, 'full_exploration');
+  assert.equal(missing.reason, 'no_retrieval_candidates');
+  assert.equal(missing.candidateCount, 0);
+  assert.deepEqual(missing.candidateExperienceIds, []);
+  assert.deepEqual(missing.decisions, []);
+
+  const notApplicable = experienceWorkPlanEngine.prepare({
+    task: 'Tell me about this repository',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(notApplicable.mode, 'full_exploration');
+  assert.equal(notApplicable.reason, 'no_candidate_selected');
+  assert.equal(notApplicable.candidateCount, 1);
+  assert.deepEqual(notApplicable.candidateExperienceIds, ['exp-readme']);
+  assert.equal(notApplicable.decisions[0].reason, 'no_explicit_runtime_match_rule');
+});
+
 test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
   const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices();
   const planning = experienceWorkPlanEngine.prepare({
@@ -122,6 +150,9 @@ test('production WorkPlan executes a bound read-only Capability through the exis
     taskProjectId: 'project-a',
   });
   assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.candidateCount, 1);
+  assert.deepEqual(planning.candidateExperienceIds, ['exp-readme']);
+  assert.equal(planning.reason, null);
   assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
   assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
 
