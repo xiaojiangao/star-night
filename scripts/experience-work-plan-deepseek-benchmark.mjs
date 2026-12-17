@@ -112,9 +112,10 @@ function createTrackedProvider(router, route) {
     stats.modelCalls += 1;
     const turn = await client.generateToolTurn(args);
     const usage = turn?.usage ?? {};
-    const servedModel = typeof usage.model === 'string' && usage.model.trim()
-      ? usage.model.trim()
-      : route.model;
+    if (typeof usage.model !== 'string' || !usage.model.trim()) {
+      throw new Error('Provider response omitted the served model identity.');
+    }
+    const servedModel = usage.model.trim();
     stats.servedModels.add(servedModel);
     if (servedModel !== route.model) {
       throw new Error('Served model mismatch: requested ' + route.model + ', received ' + servedModel);
