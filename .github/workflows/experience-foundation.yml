@@ -11,6 +11,9 @@ on:
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
       - fix/round2-real-deepseek-followups
+      - feat/experience-driven-runtime-v1
+      - fix/work-plan-runtime-safety-gates
+      - feat/work-plan-production-wiring
   pull_request:
     branches:
       - main
@@ -21,6 +24,8 @@ on:
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
       - integration/experience-foundation-v1
+      - feat/experience-driven-runtime-v1
+      - fix/work-plan-runtime-safety-gates
 
 permissions:
   contents: read
@@ -82,3 +87,11 @@ jobs:
           tests/experience-work-plan-runtime.test.mjs
           tests/agent-runtime-work-plan.test.mjs
           tests/experience-work-plan-benchmark.test.mjs
+
+      - name: Test production WorkPlan integration
+        if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
+        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
+
+      - name: Syntax-check live WorkPlan DeepSeek benchmark
+        if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
+        run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
