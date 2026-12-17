@@ -189,6 +189,17 @@ function groundStrategyToolChoices(strategy, toolCalls = []) {
   };
 }
 
+function claimDurabilityIssue(claim) {
+  const durability = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+    ? claim.scope.durability
+    : null;
+  if (durability === 'episode_local') return 'episode_local_observation_not_reusable';
+  if (claim?.claimType === 'fact' && durability !== 'reusable') {
+    return 'fact_claim_requires_explicit_reusable_scope';
+  }
+  return null;
+}
+
 function normalizeClaimStatement(value) {
   return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
@@ -291,6 +302,16 @@ export class ExperienceLearning {
       }
       if (typeof claim.statement !== 'string' || !claim.statement.trim()) {
         throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 缺少 statement。');
+      }
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: claim.evidenceRefs ?? [],
+          reason: durabilityIssue,
+        });
+        continue;
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
@@ -490,6 +511,17 @@ export class ExperienceLearning {
           claimType: claim?.claimType ?? null,
           statement: typeof claim?.statement === 'string' ? claim.statement : null,
           reason: 'claim_structure_invalid',
+        });
+        continue;
+      }
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimIndex,
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: claim.evidenceRefs ?? [],
+          reason: durabilityIssue,
         });
         continue;
       }
