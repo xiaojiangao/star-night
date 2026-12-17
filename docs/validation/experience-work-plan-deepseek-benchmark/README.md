@@ -7,7 +7,7 @@ This is the first controlled, read-only benchmark for the production WorkPlan pa
 - **C0_FULL_AGENT**: the production AgentRuntime + ModelRouter/ResilientProvider + DeepSeek + project ToolRuntime, without Experience services.
 - **E1_EXPERIENCE_RUNTIME**: the same production AgentRuntime and ToolRuntime, with the project Experience Engine and Runtime-owned WorkPlan enabled.
 
-The treatment must match a Verified Experience locally and execute its Capability-backed plan. The runner fails if the treatment silently falls back to full-agent exploration.
+The treatment must match a Verified Experience locally, execute its Capability-backed plan, and return the verified source content to the caller. The independent verifier checks both the actual ToolRuntime read evidence and the final answer's exact markers and source paths. The runner fails if the treatment silently falls back to full-agent exploration.
 
 ## Fixture design
 
