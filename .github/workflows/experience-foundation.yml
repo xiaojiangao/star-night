@@ -89,6 +89,6 @@ jobs:
           tests/experience-work-plan-benchmark.test.mjs
 
       - name: Test production WorkPlan integration
-        if: \${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
+        if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
         run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
           tests/project-experience-work-plan.test.mjs
