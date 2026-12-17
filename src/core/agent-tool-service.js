@@ -87,6 +87,7 @@ export class AgentToolService {
     provider,
     model = null,
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
+    workPlanTaskContext = {},
     identity = this.identity,
     deviceId = this.deviceId,
     originRunId = null,
@@ -97,8 +98,19 @@ export class AgentToolService {
     requiredString(requestId, 'requestId');
     requiredString(question, 'question');
     if (!provider) fail('AGENT_TOOL_PROVIDER_REQUIRED', '缺少 Provider。');
+    if (!workPlanTaskContext || typeof workPlanTaskContext !== 'object' || Array.isArray(workPlanTaskContext)) {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是对象。');
+    }
+    let taskContextJson;
+    try { taskContextJson = JSON.stringify(workPlanTaskContext); } catch {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是可序列化对象。');
+    }
+    if (taskContextJson.length > 32768) {
+      fail('WORK_PLAN_TASK_CONTEXT_TOO_LARGE', 'workPlanTaskContext 超过 32 KB 限制。');
+    }
+    const normalizedWorkPlanTaskContext = JSON.parse(taskContextJson);
     const paramsHash = toolArgsHash({
-      question, role, model, toolBudget, root: this.root,
+      question, role, model, toolBudget, workPlanTaskContext: normalizedWorkPlanTaskContext, root: this.root,
       originRunId, proposalId, transactionId,
     });
     const existing = this._operation(requestId);
@@ -196,6 +208,7 @@ export class AgentToolService {
         provider,
         model,
         toolBudget,
+        workPlanTaskContext: normalizedWorkPlanTaskContext,
         identity,
         deviceId,
         controller,
@@ -639,6 +652,7 @@ export class AgentToolService {
     provider,
     model,
     toolBudget,
+    workPlanTaskContext = {},
     identity,
     deviceId,
     controller,
@@ -689,6 +703,7 @@ export class AgentToolService {
         role,
         useTools: true,
         toolBudget,
+        workPlanTaskContext,
         signal: controller?.signal ?? null,
       });
       const status = result.agentStatus === 'waiting_approval'
