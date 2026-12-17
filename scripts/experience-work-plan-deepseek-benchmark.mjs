@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
-import { closeProject, openProject } from '../src/core/db.js';
+import { createProjectStore } from '../src/core/project-store.js';
 import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_NAMES } from '../src/core/tool-catalog.js';
@@ -245,7 +245,11 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
 async function createCaseEnvironment(testCase, router, route) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-' + testCase.id + '-'));
   prepareWorkspace(root, testCase);
-  const project = openProject(root);
+  const projectStore = createProjectStore({
+    processInstanceId: randomUUID(),
+    singleInstanceOwned: true,
+  });
+  const project = projectStore.acquire(root);
   const registry = createProjectExecutionServicesRegistry();
   try {
     const services = registry.get(root, project);
@@ -264,7 +268,8 @@ async function createCaseEnvironment(testCase, router, route) {
     return { root, project, registry, services, seedExperience };
   } catch (error) {
     registry.closeAll();
-    closeProject(project);
+    projectStore.release(project);
+    projectStore.closeAll();
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     throw error;
   }
@@ -405,7 +410,8 @@ async function main() {
   } finally {
     for (const environment of environments.values()) {
       environment.registry.closeAll();
-      closeProject(environment.project);
+      environment.projectStore.release(environment.project);
+      environment.projectStore.closeAll();
       rmSync(environment.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   }
