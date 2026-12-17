@@ -136,13 +136,13 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
     timeoutMs: 120_000,
   });
-  const task = '整理项目周报：读取数据源，统一统计口径，修正摘要和合计，完成独立验证并保存最终文档。';
+  const task = '核查项目周报：搜索数据来源，读取相关记录，统一统计口径，交叉核对摘要与合计，输出核查结论，不修改文件。';
 
   async function createSuccessfulWorkflowRun() {
     const workflowId = randomUUID();
     const runId = randomUUID();
     const now = Date.now();
-    workflowService.create({ workflowId, workflowType: 'document_edit' });
+    workflowService.create({ workflowId, workflowType: 'agent' });
     project.db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, workflow_id, outcome, question, answer, created_at, finished_at)
@@ -150,7 +150,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     `).run(runId, project.projectId, workflowId, task, '周报已整理、验证并保存。', now, now + 10);
 
     for (const [index, tool] of [
-      'file.search', 'file.read', 'document.apply_edit', 'document.verify_edit', 'document.save',
+      'file.search', 'file.read',
     ].entries()) {
       project.db.prepare(`
         INSERT INTO tool_calls
@@ -239,7 +239,10 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       });
       assert.deepEqual(unboundSteps, [], '自动经验的每个步骤都必须能动态绑定授权 Capability');
 
-      const thirdTask = `请检查 docs/weekly-report.md 中的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
+      const readiness = learnedExperience.qualityAssessment?.executionReadiness;
+      assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
+      assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
+      const thirdTask = `请复核 docs/weekly-report.md 中的数据来源和摘要，沿用已验证的方法：${matchPhrase}；再核对统计口径与合计。`;
       const runtime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
