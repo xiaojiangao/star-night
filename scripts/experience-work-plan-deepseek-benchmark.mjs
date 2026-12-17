@@ -368,7 +368,7 @@ async function main() {
           experienceIdsUsed: run.raw.experienceIdsUsed,
           planUsed: true,
           planSteps: run.raw.workPlanExecution.steps.length,
-          retries: 0,
+          retries: run.retries,
         };
       },
     };
