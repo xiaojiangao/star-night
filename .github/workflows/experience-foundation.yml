@@ -91,4 +91,3 @@ jobs:
       - name: Test production WorkPlan integration
         if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
         run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
-          tests/project-experience-work-plan.test.mjs
