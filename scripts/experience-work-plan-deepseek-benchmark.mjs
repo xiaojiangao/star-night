@@ -76,7 +76,7 @@ function makeCases() {
           const content = item?.data?.content;
           if (item?.tool === 'file.read' && item.status === 'succeeded'
             && typeof content?.path === 'string' && typeof content?.text === 'string') {
-            reads.set(content.path, { text: content.text, callId: item.callId });
+            reads.set(content.path, { text: content.text, contentHash: content.contentHash ?? null, callId: item.callId });
           }
         }
         const answerText = String(result?.answer ?? '');
@@ -85,13 +85,24 @@ function makeCases() {
           || !answerText.includes(item.marker)
           || !answerText.includes(item.path)
         ));
-        const evidenceRefs = expected
-          .map((item) => reads.get(item.path)?.callId)
+        const evidence = expected.map((item) => {
+          const read = reads.get(item.path);
+          return {
+            path: item.path,
+            marker: item.marker,
+            contentHash: read?.contentHash ?? null,
+            toolCallId: read?.callId ?? null,
+            answerContainsMarker: answerText.includes(item.marker) && answerText.includes(item.path),
+          };
+        });
+        const evidenceRefs = evidence
+          .map((item) => item.toolCallId)
           .filter((id) => typeof id === 'string' && id.trim())
           .map((id) => 'tool_call:' + id);
         return {
           passed: missing.length === 0 && evidenceRefs.length === expected.length,
           evidenceRefs,
+          evidence,
           missingPaths: missing.map((item) => item.path),
         };
       },
@@ -260,6 +271,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
     sourceEpisodeId: result.episodeId,
     seedAgentRunId: result.agentRunId,
     seedEvidenceRefs: assessment.evidenceRefs,
+    seedEvidence: assessment.evidence,
     seedModelCalls: seedResult.modelCalls,
     seedToolCalls: seedResult.toolCalls,
     seedInputTokens: seedResult.inputTokens,
@@ -405,6 +417,7 @@ async function main() {
         return {
           passed: assessment.passed,
           evidenceRefs: assessment.evidenceRefs,
+          evidence: assessment.evidence,
         };
       },
     }));
