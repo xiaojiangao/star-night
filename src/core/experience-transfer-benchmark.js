@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 
-export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3']);
+export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4']);
 const DEFAULT_TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
 export const TRANSFER_CATEGORIES = Object.freeze([
   'direct_reuse',
