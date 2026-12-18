@@ -48,7 +48,7 @@ function formatResponseDiagnostics(diagnostics) {
   ].join(', ');
 }
 
-async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
+async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal, retrySystem = null }) {
   const responses = [];
   let requestCount = 0;
   const attachUsage = (parsed) => {
@@ -92,7 +92,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
   try {
     retry = await provider.generate({
       prompt: {
-        system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
+        system: `${retrySystem ?? prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
         user: prompt.user,
       },
       model,
@@ -206,10 +206,20 @@ export function createExperienceModelAdapter({
         },
         evidence,
       }, maxChars);
+      const compactRetrySystem = [
+        '你是 StarNight 的经验提炼器。只返回一个完整、严格合法的 JSON 对象；不要输出推理过程、Markdown 或解释。',
+        '采用最小字段集，优先保证 JSON 完整闭合：title、summary、problem、causal、problemEvidenceRefs、causalEvidenceRefs、strategy、applicability、exclusions、claims。',
+        'title 不超过 40 字，summary 不超过 100 字；problem.constraints 最多 2 项；causal.alternatives 最多 1 项；strategy.steps 最多 3 步，每个文本字段不超过 60 字；claims 最多 3 条，每条不超过 80 字。可选内容无证据时用 null 或空数组，不要补造。',
+        '所有 evidenceRefs 只能引用 user 数据中 evidence 列表的原样引用。每个 strategy step 必须由真实 tool_call 证据支持；步骤不得包含具体工具名、Capability ID、参数、schema、path、query 或绑定。',
+        'runtimeMatch.matchPhrases/requiredTerms 必须是 episode.task 中连续出现的原文；excludedTerms 只能保存 task 明确写出的排除对象/元数据值。不得从工具参数推断适用条件。',
+        '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
+        'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":object|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
+      ].join('\\n');
       return generateJsonWithSingleFormatRetry(provider, {
         prompt: { system, user },
         model,
         signal,
+        retrySystem: compactRetrySystem,
       });
     },
 
