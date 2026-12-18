@@ -403,11 +403,11 @@ export class AgentRuntime {
                 provider,
                 model,
                 signal,
-                excludeExperienceIds: workPlanPlanning.modelReview
-                  ? workPlanPlanning.rejectedExperienceIds
-                  : [],
+                // Any Experience rejected by deterministic applicability or model
+                // review must stay quarantined during full exploration.
+                excludeExperienceIds: workPlanPlanning.rejectedExperienceIds ?? [],
               })
-              : workPlanPlanning.modelReview
+              : (workPlanPlanning.rejectedExperienceIds?.length ?? 0) > 0
                 ? null
                 : this.experienceService.prepare({ task: question, stage: 'understand' });
             const retrievalUsage = experienceContext?.modelUsage ?? {};
