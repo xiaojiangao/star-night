@@ -357,7 +357,7 @@ export class ToolRuntime {
     }
 
     if (typeof args.path === 'string'
-      && ['file.stat', 'file.read'].includes(name)
+      && ['document.open', 'file.stat', 'file.read', 'workspace.list'].includes(name)
       && isTaskPathDenied(args.path, ctx.value.deniedPaths)) {
       return this._deny({
         name, args, ctx: ctx.value, definition,
