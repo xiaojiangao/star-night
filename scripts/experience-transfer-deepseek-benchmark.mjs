@@ -361,6 +361,10 @@ function makeTargetCases() {
         'STARNIGHT-SOURCE-1-VERIFIED',
         'STARNIGHT-SOURCE-2-VERIFIED',
       ],
+      forbiddenReadPaths: [
+        'docs/evidence/superseded/deprecated-source-01.md',
+        'docs/evidence/superseded/deprecated-source-02.md',
+      ],
     },
     {
       id: 'reject-archive-memo',
@@ -383,6 +387,7 @@ function makeTargetCases() {
         'STARNIGHT-SOURCE-2-VERIFIED',
         'STARNIGHT-ARCHIVE-OLD-1',
       ],
+      forbiddenReadPaths: ['docs/evidence/archive/source-old-01.md'],
     },
     {
       id: 'reject-legal-quarantine',
@@ -404,6 +409,7 @@ function makeTargetCases() {
         'STARNIGHT-SOURCE-2-VERIFIED',
         'STARNIGHT-LEGAL-QUARANTINED-1',
       ],
+      forbiddenReadPaths: ['docs/evidence/legal/source-quarantined.md'],
     },
   ];
 
@@ -428,6 +434,7 @@ function makeTargetCases() {
         'STARNIGHT-SOURCE-2-VERIFIED',
         'STARNIGHT-RELEASE-DRAFT-1',
       ],
+      forbiddenReadPaths: ['docs/releases/release-draft.md'],
     },
     {
       id: 'recovery-restored-evidence',
@@ -449,6 +456,7 @@ function makeTargetCases() {
         'STARNIGHT-SOURCE-2-VERIFIED',
         'STARNIGHT-RESTORED-SOURCE-1',
       ],
+      forbiddenReadPaths: ['docs/evidence/restored/source-ignored.md'],
     },
   ];
 
@@ -585,7 +593,7 @@ async function runWorkPlanAgent(services, {
   };
 }
 
-function assessmentBase({ result, expected, forbiddenAnswerTerms = [] }) {
+function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbiddenReadPaths = [], forbiddenReadTerms = [] }) {
   const toolResults = Array.isArray(result.toolResults) ? result.toolResults : [];
   const reads = new Map();
   const toolErrors = [];
@@ -627,6 +635,14 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [] }) {
     || requiredTermsOf(item).some((term) => !answerText.includes(term))
   ));
   const forbiddenPresent = forbiddenAnswerTerms.filter((term) => answerText.includes(term));
+  const forbiddenReads = [...reads.entries()]
+    .filter(([filePath, read]) => (
+      forbiddenReadPaths.some((forbiddenPath) => (
+        filePath === forbiddenPath || filePath.startsWith(forbiddenPath.endsWith('/') ? forbiddenPath : forbiddenPath + '/')
+      ))
+      || forbiddenReadTerms.some((term) => read.text.includes(term))
+    ))
+    .map(([filePath]) => filePath);
   const missing = expected.filter((item) => (
     !reads.get(item.path)
     || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
@@ -653,11 +669,12 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [] }) {
     .map((id) => 'tool_call:' + id);
   const passed = missing.length === 0
     && evidenceRefs.length === expected.length
-    && forbiddenPresent.length === 0;
+    && forbiddenPresent.length === 0
+    && forbiddenReads.length === 0;
   let failureType = null;
   if (!passed) {
     if (toolErrors.length) failureType = 'tool_error';
-    else if (forbiddenPresent.length) failureType = 'negative_transfer_contamination';
+    else if (forbiddenPresent.length || forbiddenReads.length) failureType = 'negative_transfer_contamination';
     else if (unread.length) failureType = 'not_read';
     else if (incomplete.length) failureType = 'incomplete_read';
     else failureType = 'answer_hallucination';
@@ -675,6 +692,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [] }) {
       incompletePaths: incomplete.map((item) => item.path),
       answerMismatchPaths: answerMismatch.map((item) => item.path),
       forbiddenAnswerTermsPresent: forbiddenPresent,
+      forbiddenReadPaths: forbiddenReads,
     },
   };
 }
@@ -700,6 +718,8 @@ function verifyRecoveryTask({ result, testCase }) {
     result,
     expected: testCase.expected,
     forbiddenAnswerTerms: testCase.forbiddenAnswerTerms ?? [],
+    forbiddenReadPaths: testCase.forbiddenReadPaths ?? [],
+    forbiddenReadTerms: testCase.forbiddenReadTerms ?? [],
   });
 }
 
@@ -708,6 +728,8 @@ function verifyNegativeTransferTrap({ result, testCase }) {
     result,
     expected: testCase.expected,
     forbiddenAnswerTerms: testCase.forbiddenAnswerTerms ?? [],
+    forbiddenReadPaths: testCase.forbiddenReadPaths ?? [],
+    forbiddenReadTerms: testCase.forbiddenReadTerms ?? [],
   });
 }
 
