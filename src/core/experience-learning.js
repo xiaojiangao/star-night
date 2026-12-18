@@ -107,7 +107,7 @@ function structuredStrategySteps(strategy) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return [];
   return strategy.steps.filter((step) => (
     step && typeof step === 'object' && !Array.isArray(step)
-    && (typeof step.action === 'string' || typeof step.tool === 'string')
+    && (typeof step.action === 'string' || typeof step.capability === 'string')
   ));
 }
 
@@ -116,7 +116,8 @@ const CAPABILITY_OWNED_FIELDS = new Set([
   'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
   'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
   'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
-  'argumentMapping', 'argument_mapping',
+  'argumentMapping', 'argument_mapping', 'query', 'glob', 'kind', 'maxResults',
+  'fromStep', 'path', 'pathPrefix', 'pathContains', 'excludePathContains',
 ]);
 function stripCapabilityFields(value) {
   if (Array.isArray(value)) return value.map(stripCapabilityFields);
@@ -166,25 +167,34 @@ function executionReadinessAssessment({ strategy, applicability } = {}) {
   };
 }
 function canonicalToolName(name) { return String(name ?? '').trim().replace(/_/g, '.'); }
+
+const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
+  'file.search': 'repository.search',
+  'file.read': 'repository.read',
+  'workspace.list': 'repository.list',
+  'file.stat': 'repository.stat',
+});
+
 function groundStrategyToolChoices(strategy, toolCalls = []) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
   const calls = Array.isArray(toolCalls) ? toolCalls : [];
   return {
     ...strategy,
     steps: strategy.steps.map((step) => {
-      if (!step || typeof step !== 'object' || Array.isArray(step)
-        || typeof step.tool !== 'string' || !step.tool.trim()) return step;
+      if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
+      const { tool, capability: _modelCapability, ...methodStep } = step;
+      if (typeof tool !== 'string' || !tool.trim()) return methodStep;
+      const toolName = canonicalToolName(tool);
+      const capability = OBSERVED_TOOL_CAPABILITIES[toolName];
       const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
-      const grounded = refs.map(refSource).some((ref) => {
+      const grounded = Boolean(capability) && refs.map(refSource).some((ref) => {
         if (!ref.startsWith('tool_call:')) return false;
         const id = ref.slice('tool_call:'.length);
         return calls.some((call) => String(call.id) === id
-          && canonicalToolName(call.tool) === canonicalToolName(step.tool)
+          && canonicalToolName(call.tool) === toolName
           && ['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase()));
       });
-      if (grounded) return step;
-      const { tool, ...unboundStep } = step;
-      return unboundStep;
+      return grounded ? { ...methodStep, capability } : methodStep;
     }),
   };
 }
