@@ -394,7 +394,14 @@ export class AgentRuntime {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
               ? await this.experienceService.prepareForTask({
-                task: question, stage: 'understand', provider, model, signal,
+                task: question,
+                stage: 'understand',
+                provider,
+                model,
+                signal,
+                excludeExperienceIds: workPlanPlanning.modelReview
+                  ? workPlanPlanning.rejectedExperienceIds
+                  : [],
               })
               : this.experienceService.prepare({ task: question, stage: 'understand' });
             const retrievalUsage = experienceContext?.modelUsage ?? {};
