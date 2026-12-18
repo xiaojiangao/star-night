@@ -279,6 +279,8 @@ export function createExperienceModelAdapter({
         'supports/contradicts 必须引用 experience 中已有的 claimId；extends/new_claim 必须给出新的 claimType 和 statement，不得重复已有 claim。',
         'evidenceRefs 只能逐字引用当前 Episode 提供的 evidenceRefs；不得引用旧 Episode 的证据。',
         '区分相似与相同：只有当前 Episode 的证据确实支持某条 claim 时才能 supports；发现反例时用 contradicts。',
+        '逐条先比较已有 Claim：若当前 Episode 表达的是同一可复用命题，即使措辞、例子或表述粒度不同，也必须对该既有 claimId 返回 supports；不得仅因改写、补充例子或换一种说法而创建 new_claim/extends。只有语义上确实不同、可独立复用且有当前 Episode 直接证据的新命题，才允许 new_claim/extends；单次任务细节留在 Episode。',
+        'strategy Claim 的 evidenceRefs 必须至少包含一个当前 Episode 的真实 tool_call、transaction 或 observation 执行证据；agent_run、task_acceptance 等任务描述/验收证据不能证明方法步骤实际执行。没有执行证据时不得提出 strategy Claim。',
         '如果证据不足、结构不匹配或无法判断，返回 not_relevant 或空 assessments，不要猜测。',
         '只比较可跨工作流复用的问题理解、方法、因果、风险和验证规则。单次 Episode 的工具调用清单、某次执行是否调用写入工具、未观察到某类操作等审计事实不是可复用 Claim；对这类已有 Claim 必须返回 not_relevant，不得为它补造跨工作流支持，也不得将其作为 new_claim/extends 添加。',
         '不要判定经验 verified/accepted、成熟度或成功率；这些由 Runtime 根据证据决定。',
