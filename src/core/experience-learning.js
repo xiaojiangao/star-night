@@ -427,12 +427,17 @@ export class ExperienceLearning {
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
-      if (!validRefs.length) {
+      const claimEvidenceRefs = claim.claimType === 'strategy'
+        ? validRefs.filter((ref) => isExecutedEvidence({ sourceRef: refSource(ref) }))
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
           evidenceRefs: rawRefs,
-          reason: 'evidence_not_in_episode',
+          reason: claim.claimType === 'strategy'
+            ? 'strategy_claim_requires_executed_evidence'
+            : 'evidence_not_in_episode',
         });
         continue;
       }
@@ -441,7 +446,7 @@ export class ExperienceLearning {
         statement: claim.statement.trim(),
         scope: claim.scope ?? null,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs,
+        evidenceRefs: claimEvidenceRefs,
       });
     }
 
@@ -697,7 +702,9 @@ export class ExperienceLearning {
       // rather than allowing them to block (or falsely satisfy) validation.
       const claimEvidenceRefs = claim.claimType === 'verification'
         ? validRefs.filter((item) => isVerificationEvidence(item))
-        : validRefs;
+        : claim.claimType === 'strategy'
+          ? validRefs.filter((item) => isExecutedEvidence(item))
+          : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
@@ -705,7 +712,9 @@ export class ExperienceLearning {
           evidenceRefs: rawRefs,
           reason: claim.claimType === 'verification'
             ? 'verification_claim_requires_verification_evidence'
-            : 'evidence_not_in_workflow_package',
+            : claim.claimType === 'strategy'
+              ? 'strategy_claim_requires_executed_evidence'
+              : 'evidence_not_in_workflow_package',
         });
         continue;
       }
@@ -1065,8 +1074,21 @@ export class ExperienceLearning {
         additions.set(item.claimId, target);
       }
 
+      const claimEvidenceRefs = target.claimType === 'strategy'
+        ? validRefs.filter((ref) => isExecutedEvidence({ sourceRef: refSource(ref) }))
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
+        rejected.push({
+          claimId: resolvedClaimId,
+          relation,
+          reason: target.claimType === 'strategy'
+            ? 'strategy_claim_requires_executed_evidence'
+            : 'evidence_not_usable_for_claim_type',
+        });
+        continue;
+      }
       const evidenceRelation = relation === 'contradicts' ? 'contradicts' : 'supports';
-      for (const ref of validRefs) {
+      for (const ref of claimEvidenceRefs) {
         const sourceRef = refSource(ref);
         const sourceType = String(ref?.sourceType ?? ref?.source_type
           ?? (sourceRef.includes(':') ? sourceRef.slice(0, sourceRef.indexOf(':')) : 'evidence'));
@@ -1084,7 +1106,7 @@ export class ExperienceLearning {
         }
       }
       if (relation === 'contradicts') hasContradiction = true;
-      applied.push({ claimId: resolvedClaimId, relation, applied: true, evidenceCount: validRefs.length, mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')) });
+      applied.push({ claimId: resolvedClaimId, relation, applied: true, evidenceCount: claimEvidenceRefs.length, mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')) });
     }
 
     if (!applied.some((item) => item.applied)) {
