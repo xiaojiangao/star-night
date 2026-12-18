@@ -35,7 +35,7 @@ function checkCursor(cursor) {
   return Number(cursor);
 }
 
-function listEntries({ root, relPath, depth, limit, cursor, indexed }) {
+function listEntries({ root, relPath, depth, limit, cursor, indexed, deniedPaths = [] }) {
   const baseRel = normalizeRelPath(relPath);
   const base = resolveWorkspacePath(root, baseRel || '.');
   const baseStat = lstatSync(base);
@@ -55,6 +55,8 @@ function listEntries({ root, relPath, depth, limit, cursor, indexed }) {
       if (entry.isSymbolicLink()) continue;
       const absolute = path.join(absoluteDir, entry.name);
       const relative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
+      // Prune denied subtrees before stat or recursive enumeration.
+      if (isTaskPathDenied(relative, deniedPaths)) continue;
       if (isSensitivePath(relative)) continue;
       let stat;
       try {
@@ -281,6 +283,7 @@ export function createWorkspaceHandlers({
         limit,
         cursor: args.cursor,
         indexed,
+        deniedPaths: context.deniedPaths,
       });
       return {
         content: {
