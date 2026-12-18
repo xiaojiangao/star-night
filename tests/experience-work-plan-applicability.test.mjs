@@ -24,6 +24,7 @@ const experience = {
         action: '定位周报汇总和原始来源',
         expectedOutputs: ['来源清单'],
         verification: ['来源均可追溯'],
+        evidenceRefs: ['tool_call:source-locate-1'],
       },
       {
         id: 'compare-details',
