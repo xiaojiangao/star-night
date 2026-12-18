@@ -219,6 +219,45 @@ test('model rejection or missing model provider keeps adaptable Experience out o
   assert.equal(unavailable.decisions[0].reason, 'adaptation_requires_model_review');
 });
 
+test('model review work is bounded when multiple adaptable Experiences are retrieved', async () => {
+  const candidates = [0, 1, 2].map((index) => ({
+    ...experience,
+    id: `exp-adaptable-${index}`,
+  }));
+  let calls = 0;
+  const provider = {
+    async generate() {
+      calls += 1;
+      return {
+        text: JSON.stringify({
+          decision: 'reject',
+          experienceId: candidates[calls - 1].id,
+          reason: 'Not sufficiently transferable.',
+          differences: [],
+          requiredChecks: [],
+          steps: [],
+        }),
+      };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => candidates },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+    maxModelReviews: 2,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(calls, 2);
+  assert.equal(planning.providerCalls, 2);
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.decisions.filter((item) => item.reason === 'model_review_rejected').length, 2);
+  assert.equal(planning.decisions.filter((item) => item.reason === 'adaptation_requires_model_review').length, 1);
+});
+
 test('adaptable compilation still rejects scores below its floor and excessive risk', () => {
   const base = {
     experience,
