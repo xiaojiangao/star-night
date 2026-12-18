@@ -45,6 +45,10 @@ export class CapabilityRuntime {
         || typeof capability.verify !== 'function') {
         throw new TypeError('Capability requires id, toolName, bindArguments and verify.');
       }
+      if (capability.abstractId != null
+        && (typeof capability.abstractId !== 'string' || !capability.abstractId.trim())) {
+        throw new TypeError('Capability abstractId must be a non-empty string when provided.');
+      }
       if (this.capabilities.has(capability.id)) fail('CAPABILITY_DUPLICATE', capability.id);
       this.capabilities.set(capability.id, Object.freeze({ ...capability }));
     }
@@ -57,6 +61,12 @@ export class CapabilityRuntime {
   resolveCapabilityForTool(toolName) {
     const matches = [...this.capabilities.values()]
       .filter((capability) => capability.toolName === toolName);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  resolveCapabilityForAbstractId(abstractId) {
+    const matches = [...this.capabilities.values()]
+      .filter((capability) => capability.abstractId === abstractId);
     return matches.length === 1 ? matches[0] : null;
   }
 
