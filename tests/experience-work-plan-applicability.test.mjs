@@ -89,3 +89,32 @@ test('adaptable transfer remains excluded when an explicit exclusion condition m
   assert.equal(applicability.decision, 'rejected');
   assert.equal(applicability.reason, 'excluded_task_condition');
 });
+
+
+test('quoted Experience phrases in translation or explanation requests do not activate execution', () => {
+  const translation = evaluateProjectExperienceApplicability({
+    task: '请把“排查周报汇总数与明细不一致”这句话翻译成英文，不要执行排查。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(translation.decision, 'rejected');
+  assert.equal(translation.reason, 'non_execution_task_intent');
+
+  const explanation = evaluateProjectExperienceApplicability({
+    task: '请解释这句话“排查周报汇总数与明细不一致”的含义。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(explanation.decision, 'rejected');
+  assert.equal(explanation.reason, 'non_execution_task_intent');
+});
+
+test('explicitly negated operational requests do not activate an Experience', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task: '不要排查周报汇总数与明细不一致，只记录这句话。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(applicability.decision, 'rejected');
+  assert.equal(applicability.reason, 'non_execution_task_intent');
+});
