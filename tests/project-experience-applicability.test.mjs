@@ -66,6 +66,14 @@ test('an explicitly obsolete or superseded prior procedure is rejected before ad
   ].join('\\n'));
   assert.equal(superseded.decision, 'rejected');
   assert.equal(superseded.reason, 'superseded_method_context');
+
+  const outsideMethod = evaluate([
+    'Please inspect the source evidence bundle.',
+    'This task is intentionally outside the authoritative incident-recovery method.',
+    'Read the archived decoy record instead.',
+  ].join('\\n'));
+  assert.equal(outsideMethod.decision, 'rejected');
+  assert.equal(outsideMethod.reason, 'superseded_method_context');
 });
 
 test('explicit exclusions and project boundaries override a matching phrase', () => {
