@@ -598,8 +598,12 @@ async function runWorkPlanAgent(services, {
   };
 }
 
-function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbiddenReadPaths = [], forbiddenReadTerms = [] }) {
+function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbiddenReadPaths = [], forbiddenReadTerms = [], requiredTools = [] }) {
   const toolResults = Array.isArray(result.toolResults) ? result.toolResults : [];
+  const successfulTools = new Set(toolResults
+    .filter((item) => ['succeeded', 'success'].includes(String(item?.status ?? '')))
+    .map((item) => String(item?.tool ?? '')));
+  const missingRequiredTools = requiredTools.filter((tool) => !successfulTools.has(tool));
   const reads = new Map();
   const toolErrors = [];
   const deniedAccessAttempts = [];
@@ -698,11 +702,13 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
   const passed = missing.length === 0
     && evidenceRefs.length === expected.length
     && forbiddenPresent.length === 0
-    && forbiddenReads.length === 0;
+    && forbiddenReads.length === 0
+    && missingRequiredTools.length === 0;
   let failureType = null;
   if (!passed) {
     if (toolErrors.length) failureType = 'tool_error';
     else if (forbiddenPresent.length || forbiddenReads.length) failureType = 'negative_transfer_contamination';
+    else if (missingRequiredTools.length) failureType = 'required_tool_not_used';
     else if (unread.length) failureType = 'not_read';
     else if (incomplete.length) failureType = 'incomplete_read';
     else failureType = 'answer_hallucination';
@@ -711,6 +717,8 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     passed,
     evidenceRefs,
     evidence,
+    requiredToolsUsed: requiredTools.filter((tool) => successfulTools.has(tool)),
+    missingRequiredTools,
     deniedAccessAttempts,
     missingPaths: missing.map((item) => item.path),
     failureType,
@@ -722,6 +730,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       answerMismatchPaths: answerMismatch.map((item) => item.path),
       forbiddenAnswerTermsPresent: forbiddenPresent,
       forbiddenReadPaths: forbiddenReads,
+      missingRequiredTools,
       deniedAccessAttempts,
     },
   };
@@ -2177,6 +2186,7 @@ async function main() {
           expected: incidentSeedFixture.expected,
           forbiddenReadPaths: incidentSeedFixture.forbiddenReadPaths ?? [],
           forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
+          requiredTools: incidentSeedFixture.requiredTools ?? [],
         });
         if (!seedAssessment.passed
           || !complexSeed.answer.includes(incidentSeedFixture.requiredDecision)
@@ -2205,6 +2215,8 @@ async function main() {
             evidence: seedAssessment.evidence,
             forbiddenReads: seedAssessment.forbiddenReads ?? [],
             forbiddenAnswerTermsPresent: seedAssessment.forbiddenPresent ?? [],
+            requiredToolsUsed: seedAssessment.requiredToolsUsed ?? [],
+            missingRequiredTools: seedAssessment.missingRequiredTools ?? [],
             requiredDecision: incidentSeedFixture.requiredDecision,
           },
         });
