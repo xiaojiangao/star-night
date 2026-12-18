@@ -447,12 +447,23 @@ export class AgentRuntime {
           loop.experienceIdsPresented,
           agentRunId,
         );
+        const modelReviewUsage = workPlanPlanning.modelUsage ?? {};
         const used = {
           steps: loop.steps,
           memories: 0,
           toolCalls: loop.toolCalls,
           toolFailures: loop.toolFailures ?? 0,
+          modelCalls: loop.steps + Number(workPlanPlanning.providerCalls ?? 0),
+          inputTokens: Number(loop.usage?.inputTokens ?? 0) + Number(modelReviewUsage.inputTokens ?? 0),
+          outputTokens: Number(loop.usage?.outputTokens ?? 0) + Number(modelReviewUsage.outputTokens ?? 0),
         };
+        const combinedUsage = loop.usage || workPlanPlanning.providerCalls
+          ? {
+            ...(loop.usage ?? {}),
+            inputTokens: used.inputTokens,
+            outputTokens: used.outputTokens,
+          }
+          : null;
         if (loop.status === 'waiting_approval') {
           if (!this.waitService) {
             throw new Error('AgentRuntime 进入 waiting_approval 需要 waitService。');
@@ -524,6 +535,7 @@ export class AgentRuntime {
           }
           return {
             ...loop,
+            usage: combinedUsage,
             answer: loop.text,
             verification: blockedVerification,
             outcome: 'blocked',
@@ -600,6 +612,7 @@ export class AgentRuntime {
         this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question, outcome: work.outcome });
         return {
           ...loop,
+          usage: combinedUsage,
           answer: loop.text,
           verification: work,
           outcome: work.outcome,
