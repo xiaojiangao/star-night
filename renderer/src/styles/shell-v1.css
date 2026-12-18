@@ -1,0 +1,521 @@
+/* StartNight Shell v1 — Default Light + Rounded Universal Canvas + Manus Bottom Capsule */
+
+:root,
+[data-theme="light"] {
+  --sn-shell-bg: #f3f4f6;
+  --sn-rail-bg: #f3f4f6;
+  --sn-panel-bg: #f8f9fb;
+  --sn-canvas-bg: #ffffff;
+  --sn-surface-elevated: #ffffff;
+  --sn-surface-subtle: #eff1f5;
+  --sn-border: #e5e7eb;
+  --sn-border-strong: #d1d5db;
+  --sn-text: #111827;
+  --sn-text-secondary: #4b5563;
+  --sn-text-muted: #6b7280;
+  --sn-accent: #2563eb;
+  --sn-accent-hover: #1d4ed8;
+  --sn-accent-soft: #eff6ff;
+  --sn-success: #10b981;
+  --sn-warning: #f59e0b;
+  --sn-danger: #ef4444;
+
+  --sn-radius-canvas: 12px;
+  --sn-radius-tab: 10px;
+  --sn-radius-capsule: 16px;
+  --sn-shadow-tab: 0 2px 6px rgba(15, 23, 42, 0.06);
+  --sn-shadow-canvas: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --sn-shadow-capsule: 0 8px 28px rgba(15, 23, 42, 0.09);
+
+  /* Compat overrides for legacy tokens in src/web/styles.css */
+  --bg: #f3f4f6;
+  --bg-elevated: #ffffff;
+  --bg-panel: #f8f9fb;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+  --text: #111827;
+  --text-muted: #6b7280;
+}
+
+[data-theme="dark"] {
+  --sn-shell-bg: #0f1115;
+  --sn-rail-bg: #0f1115;
+  --sn-panel-bg: #151820;
+  --sn-canvas-bg: #1a1e27;
+  --sn-surface-elevated: #202531;
+  --sn-surface-subtle: #252b38;
+  --sn-border: #2a3140;
+  --sn-border-strong: #394256;
+  --sn-text: #f3f4f6;
+  --sn-text-secondary: #cbd5e1;
+  --sn-text-muted: #94a3b8;
+  --sn-accent: #60a5fa;
+  --sn-accent-hover: #3b82f6;
+  --sn-accent-soft: rgba(96, 165, 250, 0.14);
+  --sn-success: #34d399;
+  --sn-warning: #fbbf24;
+  --sn-danger: #f87171;
+  --sn-shadow-tab: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --sn-shadow-canvas: 0 1px 4px rgba(0, 0, 0, 0.3);
+  --sn-shadow-capsule: 0 10px 32px rgba(0, 0, 0, 0.48);
+
+  --bg: #0f1115;
+  --bg-elevated: #202531;
+  --bg-panel: #151820;
+  --surface: #1a1e27;
+  --border: #2a3140;
+  --text: #f3f4f6;
+  --text-muted: #94a3b8;
+}
+
+/* Outer Shell */
+.app.sn-v1 {
+  background: var(--sn-shell-bg);
+  color: var(--sn-text);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app.sn-v1 .titlebar {
+  background: var(--sn-shell-bg);
+  border-bottom: 1px solid transparent;
+  height: 44px;
+  padding: 0 12px;
+  gap: 10px;
+}
+
+/* 3-tier execution mode switch in top bar */
+.sn-v1-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--sn-surface-subtle);
+  border: 1px solid var(--sn-border);
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sn-v1-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--sn-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sn-v1-mode-btn:hover {
+  color: var(--sn-text);
+}
+
+.sn-v1-mode-btn.is-active {
+  background: var(--sn-surface-elevated);
+  color: var(--sn-text);
+  box-shadow: var(--sn-shadow-tab);
+}
+
+/* Main workspace row: Rail + collapsible Sidebar + Right Main Column */
+.app.sn-v1 .workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  grid-template-columns: none !important;
+  overflow: hidden;
+  background: var(--sn-shell-bg);
+}
+
+.app.sn-v1 .rail {
+  width: 46px;
+  flex-shrink: 0;
+  background: var(--sn-rail-bg);
+  border-right: none;
+  padding: 6px 0;
+}
+
+.app.sn-v1 .rail-btn.active {
+  background: var(--sn-accent-soft);
+  color: var(--sn-accent);
+}
+
+/* Collapsible File Tree Sidebar */
+.app.sn-v1 .sidebar {
+  width: 236px;
+  flex-shrink: 0;
+  margin: 2px 0 8px 0;
+  background: var(--sn-panel-bg);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-canvas);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.18s ease, opacity 0.16s ease, margin 0.18s ease;
+}
+
+.app.sn-v1 .sidebar.is-collapsed {
+  width: 0;
+  min-width: 0;
+  opacity: 0;
+  margin: 0;
+  border: none;
+  pointer-events: none;
+}
+
+.app.sn-v1 .sidebar .index-card {
+  display: none;
+}
+
+.sn-v1-dropzone {
+  margin: 8px 10px 6px 10px;
+  padding: 10px 8px;
+  border: 1px dashed var(--sn-border-strong);
+  border-radius: 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--sn-text-muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.sn-v1-dropzone:hover,
+.sn-v1-dropzone.is-dragover {
+  border-color: var(--sn-accent);
+  background: var(--sn-accent-soft);
+  color: var(--sn-accent);
+}
+
+/* Right main column: strictly confines canvas AND Manus bottom capsule */
+.app.sn-v1 .center.sn-main-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 10px 8px 10px;
+  gap: 8px;
+  background: var(--sn-shell-bg);
+  border: none;
+  overflow: hidden;
+}
+
+/* Floating Rounded Pill Tabs */
+.app.sn-v1 .tabs {
+  background: transparent;
+  border-bottom: none;
+  padding: 2px 2px 0 2px;
+  gap: 6px;
+  height: auto;
+  min-height: 32px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app.sn-v1 .tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.app.sn-v1 .tabs .tab {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--sn-radius-tab);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sn-text-secondary);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.app.sn-v1 .tabs .tab:hover {
+  background: color-mix(in srgb, var(--sn-surface-elevated) 68%, transparent);
+  color: var(--sn-text);
+}
+
+.app.sn-v1 .tabs .tab.active {
+  background: var(--sn-surface-elevated);
+  color: var(--sn-text);
+  border-color: var(--sn-border);
+  box-shadow: var(--sn-shadow-tab);
+  font-weight: 500;
+}
+
+.app.sn-v1 .tabs .tab .tab-close {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.app.sn-v1 .tabs .tab:hover .tab-close,
+.app.sn-v1 .tabs .tab.active .tab-close {
+  opacity: 1;
+}
+
+/* Independent 12px Rounded Pure-White Universal Canvas Card */
+.sn-canvas-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sn-canvas-bg);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-canvas);
+  box-shadow: var(--sn-shadow-canvas);
+  overflow: hidden;
+}
+
+/* Unified 36px Toolbar across Excel / Word / Code / PDF / Markdown */
+.sn-canvas-card .preview-toolbar {
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  padding: 0 12px;
+  background: var(--sn-canvas-bg);
+  border-bottom: 1px solid var(--sn-border);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sn-canvas-card .preview-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--sn-canvas-bg);
+  padding: 16px 20px;
+}
+
+/* Eliminate white-box-inside-white-paper look for Word / Docx / Markdown */
+.sn-canvas-card .docx-preview,
+.sn-canvas-card .md,
+.sn-canvas-card .xlsx-preview,
+.sn-canvas-card .pptx-preview {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  max-width: none;
+  padding: 0;
+}
+
+/* Manus-style Bottom Integrated Capsule (strictly inside .sn-main-col) */
+.sn-capsule-dock {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.sn-capsule {
+  width: 100%;
+  max-width: 860px;
+  background: var(--sn-surface-elevated);
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-capsule);
+  box-shadow: var(--sn-shadow-capsule);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sn-capsule.is-running {
+  border-color: color-mix(in srgb, var(--sn-accent) 48%, var(--sn-border));
+}
+
+.sn-capsule.is-done {
+  border-color: color-mix(in srgb, var(--sn-success) 42%, var(--sn-border));
+}
+
+.sn-progress-track {
+  height: 2px;
+  width: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+.sn-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--sn-accent), #6366f1, var(--sn-success));
+  transition: width 0.28s ease;
+}
+
+.sn-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px 4px 14px;
+  font-size: 12px;
+  color: var(--sn-text-secondary);
+}
+
+.sn-action-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sn-action-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sn-text-muted);
+  flex-shrink: 0;
+}
+
+.sn-capsule.is-running .sn-action-dot {
+  background: var(--sn-accent);
+  animation: sn-v1-pulse 1.3s ease-in-out infinite;
+}
+
+.sn-capsule.is-done .sn-action-dot {
+  background: var(--sn-success);
+}
+
+@keyframes sn-v1-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+
+.sn-action-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sn-v1-pill {
+  border: 1px solid var(--sn-border);
+  background: transparent;
+  color: var(--sn-text-secondary);
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sn-v1-pill:hover {
+  background: var(--sn-surface-subtle);
+  color: var(--sn-text);
+}
+
+.sn-v1-pill.is-active {
+  background: var(--sn-accent-soft);
+  color: var(--sn-accent);
+  border-color: color-mix(in srgb, var(--sn-accent) 30%, transparent);
+}
+
+/* Upward expandable conversation drawer inside the integrated capsule */
+.sn-capsule-drawer {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--sn-border);
+  border-bottom: 1px solid var(--sn-border);
+  background: var(--sn-panel-bg);
+}
+
+.sn-capsule-drawer .messages {
+  padding: 0;
+  gap: 12px;
+}
+
+.sn-capsule .composer-wrap {
+  padding: 4px 12px 10px 12px;
+  background: transparent;
+  border-top: none;
+}
+
+.sn-capsule .composer {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.sn-capsule .composer textarea {
+  min-height: 48px;
+  padding: 6px 4px;
+  font-size: 13.5px;
+  background: transparent;
+  color: var(--sn-text);
+}
+
+.sn-capsule .composer-bar {
+  padding-top: 4px;
+}
+
+.sn-capsule .composer-hint {
+  display: none;
+}
+
+/* On-demand Verification Modal (wraps EditReviewPanel / AgentEditPanel) */
+.sn-verify-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.sn-verify-modal {
+  width: min(760px, 94vw);
+  max-height: min(82vh, 760px);
+  background: var(--sn-surface-elevated);
+  border: 1px solid var(--sn-border);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sn-verify-modal-head {
+  height: 42px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--sn-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sn-verify-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+/* 28px Minimal Bottom Status Bar */
+.app.sn-v1 .statusbar {
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  background: var(--sn-shell-bg);
+  border-top: 1px solid var(--sn-border);
+  padding: 0 12px;
+  font-size: 11.5px;
+}
+
+/* Keep experience/memory as silent background capabilities in main workbench stream */
+.sn-memory-used,
+.sn-memory-note-hidden {
+  display: none !important;
+}
