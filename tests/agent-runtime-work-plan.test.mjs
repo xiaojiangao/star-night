@@ -172,6 +172,7 @@ test('AgentRuntime supplies an adaptable Experience to the model when determinis
 
 
 test('AgentRuntime executes a model-reviewed task-specific adaptation and persists its model usage', async () => {
+  const usageEvents = [];
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-adaptation-'));
   const project = openProject(root);
   try {
@@ -248,7 +249,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       },
       experienceService: {
         searchExperiences: () => [experience],
-        recordUsage: () => {},
+        recordUsage: (event) => usageEvents.push(event),
       },
       experienceWorkPlanEngine: engine,
       workPlanRuntime,
@@ -273,6 +274,9 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     assert.equal(persistedUsage.inputTokens, 37);
     assert.equal(persistedUsage.outputTokens, 19);
     assert.equal(stored.outcome, 'success');
+    const retrievedUsage = usageEvents.find((event) => event.stage === 'retrieved');
+    assert.equal(retrievedUsage.detail.adaptation.reviewed, true);
+    assert.equal(retrievedUsage.detail.adaptation.stepMappings.length, 1);
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
