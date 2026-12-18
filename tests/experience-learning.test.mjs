@@ -573,6 +573,8 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
       toolCalls: [
         { id: 'call-1', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'docs/a.md' } },
         { id: 'call-2', tool: 'file.stat', status: 'awaiting_approval', argsRedacted: { path: 'docs/b.md' } },
+        { id: 'call-3', tool: 'file.search', status: 'succeeded', argsRedacted: { query: 'term' } },
+        { id: 'call-4', tool: 'document.apply_edit', status: 'succeeded', argsRedacted: { proposalId: 'p' } },
       ],
     });
     let receivedEpisode = null;
@@ -585,6 +587,8 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
             metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
           { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'docs/b.md' },
             evidenceRefs: ['tool_call:call-2'] },
+          { action: 'search', tool: 'file.search', query: 'term', evidenceRefs: ['tool_call:call-3'] },
+          { action: 'edit', tool: 'document.apply_edit', evidenceRefs: ['tool_call:call-4'] },
         ] } };
       } },
     });
@@ -593,9 +597,18 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
     const experience = fixture.store.get(learned.experienceId);
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
-    assert.equal(experience.strategy.steps[0].tool, 'file.read');
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'tool'), false);
+    assert.equal(experience.strategy.steps[0].capability, 'repository.read');
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'path'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'capability'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+    assert.equal(experience.strategy.steps[2].capability, 'repository.search');
+    assert.equal(Object.hasOwn(experience.strategy.steps[2], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[2], 'query'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[3], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[3], 'capability'), false,
+      'unmapped edit tools must not become invented abstract capabilities');
   } finally { fixture.close(); }
 });
 
