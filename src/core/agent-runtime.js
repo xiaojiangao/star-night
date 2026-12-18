@@ -404,7 +404,9 @@ export class AgentRuntime {
                   ? workPlanPlanning.rejectedExperienceIds
                   : [],
               })
-              : this.experienceService.prepare({ task: question, stage: 'understand' });
+              : workPlanPlanning.modelReview
+                ? null
+                : this.experienceService.prepare({ task: question, stage: 'understand' });
             const retrievalUsage = experienceContext?.modelUsage ?? {};
             workPlanPlanning.providerCalls = Number(workPlanPlanning.providerCalls ?? 0)
               + Number(experienceContext?.providerCalls ?? 0);
