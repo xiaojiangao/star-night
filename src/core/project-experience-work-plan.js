@@ -208,9 +208,23 @@ function createReadCapabilities() {
       id: 'tool:file.read',
       abstractId: 'repository.read',
       toolName: 'file.read',
-      bindArguments: ({ taskContext, step }) => {
-        const path = inputFor(taskContext, 'tool:file.read', step).path ?? taskPath(taskContext, step);
-        if (!path) throw new Error('A project-relative file path is required for file.read.');
+      bindArguments: ({ taskContext, step, completedResults = [] }) => {
+        const explicitPath = inputFor(taskContext, 'tool:file.read', step).path ?? taskPath(taskContext, step);
+        const dependencyHits = completedResults
+          .filter((item) => item?.status === 'verified')
+          .flatMap((item) => {
+            const hits = item.result?.data?.content?.hits;
+            return Array.isArray(hits) ? hits : [];
+          })
+          .map((hit) => hit?.path ?? hit?.relativePath)
+          .filter((value) => typeof value === 'string' && value.trim());
+        const uniqueDependencyPaths = [...new Set(dependencyHits)];
+        const path = explicitPath ?? (uniqueDependencyPaths.length === 1 ? uniqueDependencyPaths[0] : null);
+        if (!path) {
+          throw new Error(uniqueDependencyPaths.length > 1
+            ? 'Verified dependency search returned multiple files; file.read requires an explicit per-step path.'
+            : 'A project-relative file path or one unambiguous verified dependency result is required for file.read.');
+        }
         return {
           path,
           maxBytes: inputFor(taskContext, 'tool:file.read', step).maxBytes ?? 262144,
@@ -323,7 +337,7 @@ export function createProjectExperienceWorkPlanServices({
     executeStep: async () => {
       throw new Error('This production slice only executes explicitly bound read-only capabilities.');
     },
-    executeCapabilityStep: async ({ plan, step, taskContext, signal }) => {
+    executeCapabilityStep: async ({ plan, step, taskContext, completedResults = [], signal }) => {
       const operationRef = step.operationRef;
       const capability = capabilities.find((item) => item.id === operationRef?.id);
       if (!capability || (operationRef.toolName && capability.toolName !== operationRef.toolName)) {
@@ -354,6 +368,7 @@ export function createProjectExperienceWorkPlanServices({
         taskContext,
         toolContext,
         signal,
+        completedResults,
       });
       const executed = execution.steps?.[0];
       if (execution.status !== 'succeeded' || executed?.status !== 'verified') {
