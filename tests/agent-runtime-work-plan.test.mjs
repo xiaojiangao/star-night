@@ -67,6 +67,8 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
     ).get(result.agentRunId);
     assert.equal(result.agentStatus, 'done');
     assert.equal(result.outcome, 'success');
+    assert.deepEqual(result.experienceIdsPresented, ['exp-verified-report']);
+    assert.deepEqual(result.experienceIdsUsed, ['exp-verified-report']);
     assert.equal(result.workPlanExecution.status, 'succeeded');
     assert.equal(result.used.modelCalls, 0);
     assert.equal(result.used.toolCalls, 0);
