@@ -26,6 +26,8 @@ function parseModelJson(text) {
 
 async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
   const responses = [];
+  let requestCount = 0;
+  requestCount += 1;
   const first = await provider.generate({ prompt, model, signal });
   responses.push(first);
   const attachUsage = (parsed) => {
@@ -34,7 +36,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
       outputTokens: total.outputTokens + Number(response?.usage?.outputTokens ?? response?.usage?.completion_tokens ?? 0),
     }), { inputTokens: 0, outputTokens: 0 });
     Object.defineProperty(parsed, '_modelUsage', {
-      value: { calls: responses.length, ...usage },
+      value: { calls: requestCount, ...usage },
       enumerable: false,
     });
     return parsed;
@@ -51,6 +53,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
     const retryReason = error?.code === 'PROVIDER_EMPTY'
       ? '上一次响应为空。'
       : '上一次响应不是合法 JSON。';
+    requestCount += 1;
     const retry = await provider.generate({
       prompt: {
         system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
