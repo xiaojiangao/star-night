@@ -82,7 +82,7 @@ jobs:
           tests/tool-runtime.test.mjs
           tests/architecture.test.mjs
 
-      # Candidate promotion is gated by independent successful workflow evidence; Experience/Capability payload separation is covered by this suite; live two-workflow DeepSeek test is opt-in.
+      # Candidate promotion is gated by independent successful workflow evidence; task-level file deny policy is covered by ToolRuntime tests; live two-workflow DeepSeek test is opt-in.
       - name: Test Experience-driven WorkPlan
         if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
         run: >-
