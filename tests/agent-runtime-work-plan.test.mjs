@@ -173,6 +173,94 @@ test('AgentRuntime supplies an adaptable Experience to the model when determinis
 });
 
 
+test('AgentRuntime excludes deterministically rejected Experiences from clean fallback context', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-deterministic-reject-'));
+  const project = openProject(root);
+  let retrievalOptions = null;
+  try {
+    const experience = {
+      id: 'exp-deterministically-rejected',
+      projectId: project.projectId,
+      status: 'verified',
+      currentVersion: 3,
+      strategy: { steps: [{
+        id: 'inspect',
+        objective: 'Inspect the original incident source',
+        operations: ['Read the original incident source'],
+        expectedOutputs: ['Original incident evidence'],
+        verification: ['The source evidence is present'],
+      }] },
+    };
+    const experienceService = {
+      searchExperiences: () => [experience],
+      prepareForTask: async (options) => {
+        retrievalOptions = options;
+        return {
+          modelText: 'Clean exploration context without rejected Experience content.',
+          items: [],
+          experienceIds: [],
+          providerCalls: 0,
+          modelUsage: { inputTokens: 0, outputTokens: 0 },
+        };
+      },
+      recordUsage: () => {},
+    };
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService,
+      evaluateApplicability: () => ({
+        decision: 'rejected',
+        score: 0,
+        risk: 1,
+        reason: 'excluded_task_condition',
+      }),
+    });
+    const provider = {
+      name: 'test-provider',
+      generateToolTurn: async () => ({
+        text: 'I handled the incompatible task from its current instructions.',
+        toolCalls: [],
+        stopReason: 'end',
+        usage: { inputTokens: 11, outputTokens: 7 },
+      }),
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime: {
+        allowWrite: false,
+        allowedTools: new Set(),
+        registry: { list: () => [] },
+        createContext: () => ({ projectId: project.projectId }),
+        execute: async () => ({ status: 'succeeded', callId: 'unexpected' }),
+      },
+      experienceService,
+      experienceWorkPlanEngine: engine,
+      workPlanRuntime: new WorkPlanRuntime({
+        authorizePlan: async () => ({ allowed: true }),
+        executeStep: async () => ({ result: 'must not execute' }),
+        verifyStep: async () => ({ verified: true, evidence: ['must-not-run'] }),
+      }),
+      experienceLearningScheduler: () => {},
+    });
+    const result = await agent.run({
+      question: 'Inspect the incompatible incident record from current instructions.',
+      provider,
+      useTools: true,
+    });
+
+    assert.equal(result.workPlanPlanning.mode, 'full_exploration');
+    assert.equal(result.workPlanPlanning.decisions[0].decision, 'rejected');
+    assert.deepEqual(result.workPlanPlanning.rejectedExperienceIds, [experience.id]);
+    assert.deepEqual(retrievalOptions.excludeExperienceIds, [experience.id]);
+    assert.equal(result.experienceIdsPresented?.includes(experience.id), false);
+    assert.deepEqual(result.experienceIdsUsed ?? [], []);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
 test('AgentRuntime executes a model-reviewed task-specific adaptation and persists its model usage', async () => {
   const usageEvents = [];
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-adaptation-'));
