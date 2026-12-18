@@ -336,6 +336,13 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         },
       });
       if (reused.workPlanPlanning?.mode === 'experience_plan') {
+        assert.equal(reused.workPlanExecution?.status, 'succeeded', JSON.stringify({
+          agentStatus: reused.agentStatus,
+          planning: reused.workPlanPlanning,
+          execution: reused.workPlanExecution,
+          verification: reused.verification,
+          used: reused.used,
+        }, null, 2));
         assert.equal(reused.agentStatus, 'done');
         assert.equal(reused.workPlanPlanning?.modelReview, true,
           JSON.stringify(reused.workPlanPlanning));
