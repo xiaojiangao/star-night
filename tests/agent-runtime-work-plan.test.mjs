@@ -169,3 +169,98 @@ test('AgentRuntime supplies an adaptable Experience to the model when determinis
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('AgentRuntime executes a model-reviewed task-specific adaptation and persists its model usage', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-adaptation-'));
+  const project = openProject(root);
+  try {
+    const experience = {
+      id: 'exp-adapted-report',
+      currentVersion: 4,
+      projectId: project.projectId,
+      status: 'verified',
+      strategy: {
+        steps: [{
+          id: 'inspect-source',
+          objective: 'Inspect the original report source',
+          action: 'Read the report source',
+          expectedOutputs: ['Original report content'],
+          verification: ['The source reference is available'],
+        }],
+      },
+    };
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService: { searchExperiences: () => [experience] },
+      evaluateApplicability: () => ({
+        decision: 'adaptable',
+        score: 0.84,
+        risk: 0.12,
+        differences: ['The current report has a different structure.'],
+      }),
+    });
+    const workPlanRuntime = new WorkPlanRuntime({
+      authorizePlan: async () => ({ allowed: true }),
+      executeStep: async ({ step }) => ({ result: { objective: step.objective } }),
+      verifyStep: async ({ step }) => ({ verified: true, evidence: [`adapted-step:${step.id}`] }),
+    });
+    const provider = {
+      name: 'test-provider',
+      generate: async () => ({
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: experience.id,
+          reason: 'The same source inspection mechanism applies after adapting the current task steps.',
+          differences: ['The current task needs its own source inspection objective.'],
+          requiredChecks: ['Verify the current source reference.'],
+          steps: [{
+            id: 'inspect-current-report',
+            basedOnStepIds: ['inspect-source'],
+            objective: 'Inspect the current task report source.',
+            operations: ['Read the source selected for the current task.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['Current report content.'],
+            verification: ['The current source reference is available.'],
+            dependsOn: [],
+            failureHandling: 'Stop when the current source cannot be read.',
+          }],
+        }),
+        usage: { inputTokens: 37, outputTokens: 19 },
+      }),
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime: {},
+      experienceService: {
+        searchExperiences: () => [experience],
+        recordUsage: () => {},
+      },
+      experienceWorkPlanEngine: engine,
+      workPlanRuntime,
+      experienceLearningScheduler: () => {},
+    });
+    const result = await agent.run({
+      question: 'Please inspect the current report using the same reconciliation method.',
+      provider,
+      useTools: true,
+    });
+    const stored = project.db.prepare(
+      'SELECT used, outcome FROM agent_runs WHERE id = ?',
+    ).get(result.agentRunId);
+    const persistedUsage = JSON.parse(stored.used);
+    assert.equal(result.workPlanPlanning.mode, 'experience_plan');
+    assert.equal(result.workPlanPlanning.modelReview, true);
+    assert.equal(result.workPlanExecution.status, 'succeeded');
+    assert.equal(result.used.modelCalls, 1);
+    assert.equal(result.used.inputTokens, 37);
+    assert.equal(result.used.outputTokens, 19);
+    assert.equal(persistedUsage.modelCalls, 1);
+    assert.equal(persistedUsage.inputTokens, 37);
+    assert.equal(persistedUsage.outputTokens, 19);
+    assert.equal(stored.outcome, 'success');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
