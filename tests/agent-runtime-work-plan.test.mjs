@@ -187,6 +187,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
           action: 'Read the report source',
           expectedOutputs: ['Original report content'],
           verification: ['The source reference is available'],
+          evidenceRefs: ['tool_call:source-inspect-1'],
         }],
       },
     };
