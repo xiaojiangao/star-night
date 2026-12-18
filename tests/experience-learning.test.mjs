@@ -716,3 +716,74 @@ test('learn does not persist an empty Candidate without reusable evidence-backed
     fixture.close();
   }
 });
+
+
+test('learning reports proposed and evidence-grounded strategy step counts without persisting tool parameters', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'inspect-source',
+            action: 'Read the source evidence and record the relevant facts.',
+            evidenceRefs: ['tool_call:call-1'],
+          }],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read source evidence before drawing a conclusion.',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.extractionDiagnostics.proposedStepCount, 1);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].hasAction, true);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].toolCallEvidenceCount, 1);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 1);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 1);
+    const saved = fixture.store.get(result.experienceId);
+    assert.equal(saved.strategy.steps[0].capability, 'repository.read');
+    assert.equal(Object.hasOwn(saved.strategy.steps[0], 'tool'), false);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learning diagnostics distinguish proposed steps with ungrounded tool evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'unsupported-step',
+            action: 'Read a source file.',
+            evidenceRefs: ['tool_call:not-in-episode'],
+          }],
+        },
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.extractionDiagnostics.proposedStepCount, 1);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].toolCallEvidenceCount, 1);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 0);
+  } finally {
+    fixture.close();
+  }
+});
