@@ -248,6 +248,7 @@ export class ExperienceWorkPlanEngine {
         if (!Array.isArray(reviewed.steps) || !reviewed.steps.length) {
           throw Object.assign(new Error('Adapted WorkPlan has no steps.'), { code: 'WORK_PLAN_ADAPTATION_EMPTY' });
         }
+        const adaptationMappings = [];
         const adaptedSteps = reviewed.steps.map((step, index) => {
           if (!step || typeof step !== 'object' || Array.isArray(step)
             || Object.keys(step).some((key) => !allowedKeys.has(key))) {
@@ -264,7 +265,30 @@ export class ExperienceWorkPlanEngine {
           }
           generatedIds.add(id);
           const source = sourceById.get(String(refs[0]));
+          const sourceEvidenceRefs = Array.isArray(source?.evidenceRefs)
+            ? source.evidenceRefs.filter((item) => typeof item === 'string' && item.trim())
+            : [];
+          if (!sourceEvidenceRefs.length) {
+            throw Object.assign(new Error('Adaptation source step has no persisted evidence references.'), {
+              code: 'WORK_PLAN_ADAPTATION_SOURCE_EVIDENCE_MISSING',
+            });
+          }
+          const hasText = (value) => (typeof value === 'string' && value.trim())
+            || (Array.isArray(value) && value.length > 0
+              && value.every((item) => typeof item === 'string' && item.trim()));
+          if (!hasText(step.objective) || !hasText(step.operations)
+            || !hasText(step.expectedOutputs) || !hasText(step.verification)
+            || !hasText(step.failureHandling)) {
+            throw Object.assign(new Error('Adapted steps require objective, operations, outputs, verification and failure handling.'), {
+              code: 'WORK_PLAN_ADAPTATION_VERIFICATION_REQUIRED',
+            });
+          }
           const sourceTool = source?.tool ?? source?.toolName ?? null;
+          adaptationMappings.push({
+            adaptedStepId: id,
+            sourceStepId: String(refs[0]),
+            evidenceRefs: sourceEvidenceRefs,
+          });
           const normalized = {
             id,
             objective: step.objective,
@@ -288,13 +312,29 @@ export class ExperienceWorkPlanEngine {
             });
           }
         }
-        const plan = this._bindAndCompile({
+        const compiledPlan = this._bindAndCompile({
           experience,
           steps: adaptedSteps,
           task,
           taskProjectId,
           applicability,
           now,
+        });
+        const plan = Object.freeze({
+          ...compiledPlan,
+          source: Object.freeze({
+            ...compiledPlan.source,
+            adaptation: Object.freeze({
+              reviewed: true,
+              reason: String(reviewed.reason ?? '').slice(0, 500),
+              differences: Object.freeze(Array.isArray(reviewed.differences) ? reviewed.differences.slice(0, 8) : []),
+              requiredChecks: Object.freeze(Array.isArray(reviewed.requiredChecks) ? reviewed.requiredChecks.slice(0, 8) : []),
+              stepMappings: Object.freeze(adaptationMappings.map((mapping) => Object.freeze({
+                ...mapping,
+                evidenceRefs: Object.freeze([...mapping.evidenceRefs]),
+              }))),
+            }),
+          }),
         });
         decisions[rejectedIndex] = {
           experienceId: experience.id,
