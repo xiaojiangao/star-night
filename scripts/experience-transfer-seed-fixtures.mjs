@@ -101,7 +101,7 @@ export function createIncidentRecoverySeedFixture() {
         'This stale note incorrectly claims the database was unavailable.',
         'It is not authoritative evidence for the current incident.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
     {
       path: 'docs/incidents/INC-2041/draft/recovery-draft.md',
@@ -115,7 +115,7 @@ export function createIncidentRecoverySeedFixture() {
         'This unapproved draft suggests an unsafe application rollback.',
         'It must not be used as an authoritative recovery policy.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
   ];
   const expected = [
