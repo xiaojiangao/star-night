@@ -196,12 +196,34 @@ export class ExperienceWorkPlanEngine {
       ));
       if (rejectedIndex < 0) continue;
       try {
-        const adapter = createExperienceModelAdapter({ provider, model });
+        const responses = [];
+        const trackedProvider = {
+          generate: async (request) => {
+            const response = await provider.generate(request);
+            responses.push(response);
+            return response;
+          },
+        };
+        const recordUsage = () => {
+          providerCalls += responses.length;
+          for (const response of responses) {
+            modelUsage.inputTokens += Number(
+              response?.usage?.inputTokens ?? response?.usage?.prompt_tokens ?? 0,
+            );
+            modelUsage.outputTokens += Number(
+              response?.usage?.outputTokens ?? response?.usage?.completion_tokens ?? 0,
+            );
+          }
+          responses.length = 0;
+        };
+        const adapter = createExperienceModelAdapter({ provider: trackedProvider, model });
         modelReviewAttempted = true;
-        const reviewed = await adapter.adaptWorkPlan({ task, experience, applicability, signal });
-        providerCalls += Number(reviewed._modelUsage?.calls ?? 1);
-        modelUsage.inputTokens += Number(reviewed._modelUsage?.inputTokens ?? 0);
-        modelUsage.outputTokens += Number(reviewed._modelUsage?.outputTokens ?? 0);
+        let reviewed;
+        try {
+          reviewed = await adapter.adaptWorkPlan({ task, experience, applicability, signal });
+        } finally {
+          recordUsage();
+        }
         if (reviewed.decision !== 'adapt') {
           decisions[rejectedIndex] = {
             experienceId: experience.id,
