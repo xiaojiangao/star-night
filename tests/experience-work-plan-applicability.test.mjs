@@ -258,6 +258,84 @@ test('model review work is bounded when multiple adaptable Experiences are retri
   assert.equal(planning.decisions.filter((item) => item.reason === 'adaptation_requires_model_review').length, 1);
 });
 
+test('model adaptation rejects source steps without persisted evidence references', async () => {
+  const ungrounded = {
+    ...experience,
+    strategy: {
+      steps: experience.strategy.steps.map(({ evidenceRefs, ...step }) => step),
+    },
+  };
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: ungrounded.id,
+        reason: 'The strategy appears reusable.',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'adapted-step',
+          basedOnStepIds: ['locate-sources'],
+          objective: 'Inspect current report sources.',
+          operations: ['Locate the current report sources.'],
+          expectedOutputs: ['Current source references.'],
+          verification: ['Every current source has a reference.'],
+          dependsOn: [],
+          failureHandling: 'Stop if a source is missing.',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [ungrounded] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_SOURCE_EVIDENCE_MISSING');
+});
+
+test('model adaptation cannot expand beyond a bounded multiple of grounded source steps', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'Attempted oversized expansion.',
+        differences: [],
+        requiredChecks: [],
+        steps: Array.from({ length: 5 }, (_, index) => ({
+          id: `adapted-${index + 1}`,
+          basedOnStepIds: [index % 2 ? 'compare-details' : 'locate-sources'],
+          objective: `Current task step ${index + 1}`,
+          operations: ['Inspect current task evidence.'],
+          expectedOutputs: ['Current task output.'],
+          verification: ['Output is grounded.'],
+          dependsOn: [],
+          failureHandling: 'Stop on missing evidence.',
+        })),
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_STEP_LIMIT');
+});
+
 test('adaptable compilation still rejects scores below its floor and excessive risk', () => {
   const base = {
     experience,
