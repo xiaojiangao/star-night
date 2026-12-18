@@ -48,6 +48,31 @@ function episodeOutcomeStatus(row, db = null, projectId = null) {
   return outcome === 'cancelled' ? 'blocked' : outcome;
 }
 
+function settledEpisodeOutcomeStatus(row, db, projectId) {
+  const run = row.agent_run_id
+    ? db.prepare(`
+      SELECT workflow_id FROM agent_runs
+      WHERE id = ? AND project_id = ?
+    `).get(row.agent_run_id, projectId)
+    : null;
+  if (!run?.workflow_id) return episodeOutcomeStatus(row, db, projectId);
+
+  // A Root Workflow may be independently verified and positively settled
+  // even when the generic Agent delivery verifier leaves its read-only
+  // Episode as unverified. Learning reconciliation must use the immutable
+  // settlement as the authority, not the lower-level delivery outcome.
+  const settlement = db.prepare(`
+    SELECT outcome, learning_ready, positive_learning_ready
+    FROM workflow_settlements
+    WHERE project_id = ? AND workflow_id = ?
+    ORDER BY version DESC LIMIT 1
+  `).get(projectId, run.workflow_id);
+  if (!settlement
+    || settlement.learning_ready !== 1
+    || settlement.positive_learning_ready !== 1) return 'unverified';
+  return settlement.outcome === 'cancelled' ? 'blocked' : settlement.outcome;
+}
+
 function episodeTask(row) {
   const snapshot = parseJson(row.snapshot_json, {}) ?? {};
   return snapshot.run?.question ?? snapshot.task ?? null;
@@ -328,7 +353,7 @@ export class ExperienceLearning {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
-      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
       events: stripCapabilityFields(Array.isArray(snapshot.events) ? snapshot.events : []),
       toolCalls: modelVisibleToolCalls(snapshot, allowed),
       evidenceRefs: [...allowed],
@@ -1235,14 +1260,14 @@ export class ExperienceLearning {
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
-        episodeOutcomeStatus(episode, this.db, this.projectId),
+        settledEpisodeOutcomeStatus(episode, this.db, this.projectId),
       )
     ));
     const outcomeAccepted = episodeOutcomesAccepted && independentlyReproduced;
     addCheck(
       'episode_outcome_ok',
       outcomeAccepted,
-      `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}; workflows=${workflowIds.length}`,
+      `${episodes.map((episode) => settledEpisodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}; workflows=${workflowIds.length}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
