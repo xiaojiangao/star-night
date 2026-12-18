@@ -18,7 +18,13 @@ test('complex incident seed contains a decision chain, recovery constraints and 
     assert.ok(file.content.includes(item.marker), 'evidence marker must be in its source file');
     assert.ok(item.requiredAnswerTerms.length > 0);
   }
-  assert.ok(fixture.task.includes('Use file.search with the content query record_type: scoped to docs/incidents/INC-2041/**.'));
+  assert.ok(fixture.task.includes('separate scoped file.search content queries'));
+  assert.ok(fixture.task.includes('record_type: incident'));
+  assert.ok(fixture.task.includes('record_type: deployment_evidence'));
+  assert.ok(fixture.task.includes('record_type: migration_evidence'));
+  assert.ok(fixture.task.includes('record_type: health_evidence'));
+  assert.ok(fixture.task.includes('record_type: recovery_policy'));
+  assert.ok(fixture.task.includes('Do not broaden an empty search into the generic query record_type:;'));
   assert.ok(fixture.task.includes('file.search'));
   assert.ok(fixture.task.includes('record_type:'));
   assert.match(fixture.task, /record_type: decoy/);
