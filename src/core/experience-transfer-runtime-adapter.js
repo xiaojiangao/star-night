@@ -165,6 +165,7 @@ export async function runTransferRuntimePlan({
   authorizedTools,
   toolRuntime = services?.toolRuntime,
   projectId = services?.experienceStore?.projectId,
+  deniedPaths = [],
 } = {}) {
   if (!toolRuntime || !projectId) {
     throw fail('TRANSFER_RUNTIME_SERVICES_REQUIRED', 'Runtime plan execution requires toolRuntime and projectId.');
@@ -186,6 +187,7 @@ export async function runTransferRuntimePlan({
       traceId: runKey,
       agentRole: 'query',
       signal: null,
+      deniedPaths,
     });
     const result = await toolRuntime.execute(tool, args, { context });
     executedToolResults.push(result);
