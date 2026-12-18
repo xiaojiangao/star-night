@@ -93,6 +93,15 @@ test('method Experience validation rejects concrete tool parameters and accepts 
   assert.equal(complete.complete, true);
   assert.deepEqual(complete.missing, []);
 
+  const noEvidenceForExclusions = methodExperience();
+  noEvidenceForExclusions.exclusions.conditions = [];
+  assert.equal(evaluateMethodExperienceStructure(noEvidenceForExclusions).complete, true,
+    'empty exclusions are valid when no reusable negative condition is evidenced');
+
+  const malformedExclusions = methodExperience();
+  malformedExclusions.exclusions.conditions = null;
+  assert.ok(evaluateMethodExperienceStructure(malformedExclusions).missing.includes('exclusions.conditions'));
+
   const leaking = methodExperience();
   leaking.strategy.steps[0].tool = 'file.search';
   leaking.strategy.steps[0].query = 'record_type: source';
