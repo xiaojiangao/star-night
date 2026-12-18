@@ -194,3 +194,62 @@ test('matchExperiences stops after one malformed JSON retry', async () => {
   );
   assert.equal(calls, 2);
 });
+
+
+test('extractCandidate retries one transient empty provider response and records both calls', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) {
+          const error = new Error('OpenAI-compatible provider returned empty content');
+          error.code = 'PROVIDER_EMPTY';
+          throw error;
+        }
+        assert.match(prompt.system, /上一次响应为空/);
+        return {
+          text: JSON.stringify({
+            title: 'candidate',
+            summary: 'summary',
+            claims: [],
+          }),
+          usage: { inputTokens: 11, outputTokens: 7 },
+        };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: { id: 'episode-empty-retry', task: 'review the evidence' },
+    evidence: [],
+  });
+
+  assert.equal(result.title, 'candidate');
+  assert.equal(calls, 2);
+  assert.deepEqual(result._modelUsage, {
+    calls: 2,
+    inputTokens: 11,
+    outputTokens: 7,
+  });
+});
+
+test('extractCandidate fails closed after one empty provider retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        const error = new Error('empty provider response');
+        error.code = 'PROVIDER_EMPTY';
+        throw error;
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => adapter.extractCandidate({ episode: {}, evidence: [] }),
+    (error) => error.code === 'PROVIDER_EMPTY',
+  );
+  assert.equal(calls, 2);
+});
