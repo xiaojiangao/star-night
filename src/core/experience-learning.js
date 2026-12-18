@@ -373,16 +373,58 @@ export class ExperienceLearning {
       });
     }
 
+    const problem = groundedDimension(
+      candidate.problem,
+      candidate.problemEvidenceRefs,
+      allowedMap,
+    );
+    const causalEvidenceTypes = new Set([
+      'tool_call', 'observation', 'work_verification', 'edit_verification',
+      'save_receipt', 'edit_transaction',
+    ]);
+    const causal = groundedDimension(
+      candidate.causal,
+      candidate.causalEvidenceRefs,
+      allowedMap,
+      causalEvidenceTypes,
+    );
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      episodeView.toolCalls,
+    );
+    const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
+    const strategySteps = structuredStrategySteps(strategy);
+    const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
+    const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
+    const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
+      (Boolean(causal) && causalClaimCount > 0)
+      || (
+        strategySteps.length >= 1
+        && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
+      )
+    );
+    const reusableSignal = (
+      strategySteps.length >= 2 && strategyClaimCount > 0
+    ) || (
+      Boolean(causal) && causalClaimCount > 0
+    ) || diagnosticSignal;
+    if (!reusableSignal) {
+      return {
+        experienceId: null,
+        status: 'not_candidate',
+        reason: 'no_reusable_signal',
+        claims: acceptedClaims,
+        rejectedClaims,
+      };
+    }
+
     const experience = this.store.create({
       title: candidate.title,
       summary: candidate.summary,
-      problem: candidate.problem ?? null,
-      causal: candidate.causal ?? null,
-      strategy: groundStrategyToolChoices(
-        normalizeExperienceStrategy(candidate.strategy ?? null),
-        episodeView.toolCalls,
-      ),
-      applicability: groundedRuntimeApplicability(candidate.applicability, episodeView.task),
+      problem,
+      causal,
+      strategy,
+      applicability,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
