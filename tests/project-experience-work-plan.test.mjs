@@ -126,7 +126,7 @@ test('production applicability uses explicit local rules and rejects implicit fu
   assert.equal(explicitDecoyExclusion.reason, 'excluded_task_condition');
 
   const methodExclusion = evaluateProjectExperienceApplicability({
-    task: 'Inspect only the archived record_type: decoy report.',
+    task: 'Inspect the readme file and the archived record_type: decoy report.',
     experience: {
       ...experience,
       applicability: {
