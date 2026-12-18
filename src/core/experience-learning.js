@@ -143,8 +143,29 @@ function groundedRuntimeApplicability(value, task) {
     requiredTerms: grounded(proposed.requiredTerms),
     excludedTerms: [],
   };
-  const { runtimeMatch: _untrustedMatch, taskFingerprint: _untrustedFingerprint, ...rest } = source;
-  return { ...rest, ...(conditions.length ? { conditions } : {}), runtimeMatch };
+  const rawMethodMatch = source.methodMatch && typeof source.methodMatch === 'object'
+    && !Array.isArray(source.methodMatch) ? source.methodMatch : null;
+  const rawSelection = rawMethodMatch?.selection && typeof rawMethodMatch.selection === 'object'
+    && !Array.isArray(rawMethodMatch.selection) ? rawMethodMatch.selection : null;
+  const methodMatch = rawMethodMatch ? {
+    ...(typeof rawMethodMatch.operationClass === 'string' ? { operationClass: rawMethodMatch.operationClass } : {}),
+    ...(typeof rawMethodMatch.scope === 'string' ? { scope: rawMethodMatch.scope } : {}),
+    ...(rawSelection ? {
+      selection: {
+        ...(typeof rawSelection.kind === 'string' ? { kind: rawSelection.kind } : {}),
+        ...(typeof rawSelection.field === 'string' ? { field: rawSelection.field } : {}),
+        ...(typeof rawSelection.value === 'string' ? { value: rawSelection.value } : {}),
+      },
+    } : {}),
+    exclusions: Array.isArray(rawMethodMatch.exclusions)
+      ? rawMethodMatch.exclusions.filter((item) => typeof item === 'string')
+      : [],
+  } : null;
+  return {
+    ...(conditions.length ? { conditions: conditions.filter((item) => typeof item === 'string') } : {}),
+    ...(methodMatch ? { methodMatch } : {}),
+    runtimeMatch,
+  };
 }
 
 function executionReadinessAssessment({ strategy, applicability } = {}) {
@@ -178,23 +199,33 @@ const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
 function groundStrategyToolChoices(strategy, toolCalls = []) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
   const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  const callsById = new Map(calls.map((call) => [String(call.id), call]));
   return {
     ...strategy,
     steps: strategy.steps.map((step) => {
       if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
-      const { tool, capability: _modelCapability, ...methodStep } = step;
-      if (typeof tool !== 'string' || !tool.trim()) return methodStep;
-      const toolName = canonicalToolName(tool);
-      const capability = OBSERVED_TOOL_CAPABILITIES[toolName];
-      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
-      const grounded = Boolean(capability) && refs.map(refSource).some((ref) => {
-        if (!ref.startsWith('tool_call:')) return false;
-        const id = ref.slice('tool_call:'.length);
-        return calls.some((call) => String(call.id) === id
-          && canonicalToolName(call.tool) === toolName
-          && ['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase()));
-      });
-      return grounded ? { ...methodStep, capability } : methodStep;
+      // Tool identity and abstract Capability are derived exclusively from
+      // immutable tool_call evidence. The model cannot nominate either one.
+      const { tool: _modelTool, capability: _modelCapability, ...methodStep } = step;
+      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs.map(refSource) : [];
+      const toolRefs = refs.filter((ref) => ref.startsWith('tool_call:'));
+      if (!toolRefs.length) return methodStep;
+      const groundedCapabilities = [];
+      for (const ref of toolRefs) {
+        const call = callsById.get(ref.slice('tool_call:'.length));
+        if (!call || !['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase())) {
+          return methodStep;
+        }
+        const capability = OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)];
+        if (!capability) return methodStep;
+        groundedCapabilities.push(capability);
+      }
+      const uniqueCapabilities = [...new Set(groundedCapabilities)];
+      // A step spanning multiple capability types is too coarse to bind
+      // safely. Keep it as method knowledge, but do not make it executable.
+      return uniqueCapabilities.length === 1
+        ? { ...methodStep, capability: uniqueCapabilities[0] }
+        : methodStep;
     }),
   };
 }
@@ -289,7 +320,6 @@ export class ExperienceLearning {
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的经验候选不是对象。');
     }
-    candidate = stripCapabilityFields(candidate);
     if (typeof candidate.title !== 'string' || !candidate.title.trim()
       || typeof candidate.summary !== 'string' || !candidate.summary.trim()) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 title 或 summary。');
@@ -508,7 +538,6 @@ export class ExperienceLearning {
       || !Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
     }
-    candidate = stripCapabilityFields(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
