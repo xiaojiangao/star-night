@@ -102,6 +102,15 @@ jobs:
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
 
+      - name: Test Experience transfer fixtures and benchmark
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/experience-transfer-seed-fixtures.test.mjs
+          tests/experience-transfer-benchmark.test.mjs
+
+      - name: Syntax-check Experience transfer seed fixtures
+        run: node --check scripts/experience-transfer-seed-fixtures.mjs
+
       - name: Syntax-check Experience transfer DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-transfer-deepseek-benchmark.mjs
