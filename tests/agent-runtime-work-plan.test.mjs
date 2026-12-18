@@ -82,3 +82,90 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('AgentRuntime supplies an adaptable Experience to the model when deterministic reuse is rejected', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-fallback-'));
+  const project = openProject(root);
+  let prepared = 0;
+  let capturedMessages = [];
+  try {
+    const experience = {
+      id: 'exp-adaptable-report',
+      projectId: project.projectId,
+      status: 'verified',
+      currentVersion: 1,
+      strategy: { steps: [{ id: 'inspect', objective: 'Inspect report', action: 'Read report' }] },
+    };
+    const experienceService = {
+      searchExperiences: () => [experience],
+      prepareForTask: async () => {
+        prepared += 1;
+        return {
+          modelText: 'ADAPTABLE EXPERIENCE CONTEXT: compare differences; do not copy blindly.',
+          items: [{ id: experience.id, title: 'Report diagnosis' }],
+          experienceIds: [experience.id],
+        };
+      },
+      recordUsage: () => {},
+    };
+    const experienceWorkPlanEngine = new ExperienceWorkPlanEngine({
+      experienceService,
+      evaluateApplicability: () => ({
+        decision: 'adaptable',
+        score: 0.82,
+        risk: 0.15,
+        differences: ['task wording changed'],
+      }),
+    });
+    const workPlanRuntime = new WorkPlanRuntime({
+      authorizePlan: async () => ({ allowed: true }),
+      executeStep: async () => ({ result: 'must not execute' }),
+      verifyStep: async () => ({ verified: true, evidence: ['must-not-run'] }),
+    });
+    const provider = {
+      name: 'test-provider',
+      generateToolTurn: async (request) => {
+        capturedMessages = request.messages;
+        return {
+          text: 'I will inspect the current task independently.',
+          toolCalls: [],
+          stopReason: 'end',
+          usage: { inputTokens: 10, outputTokens: 8 },
+        };
+      },
+    };
+    const toolRuntime = {
+      allowWrite: false,
+      allowedTools: new Set(),
+      registry: { list: () => [] },
+      createContext: () => ({ projectId: project.projectId }),
+      execute: async () => ({ status: 'succeeded', callId: 'unexpected' }),
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime,
+      experienceService,
+      experienceWorkPlanEngine,
+      workPlanRuntime,
+    });
+    const result = await agent.run({
+      question: 'Please diagnose a differently worded report discrepancy.',
+      provider,
+      useTools: true,
+    });
+
+    assert.equal(prepared, 1);
+    assert.equal(result.workPlanPlanning.mode, 'full_exploration');
+    assert.equal(result.workPlanPlanning.decisions[0].reason, 'adaptation_requires_model_review');
+    assert.ok(capturedMessages.some((message) => (
+      message.role === 'user'
+      && String(message.content).includes('ADAPTABLE EXPERIENCE CONTEXT')
+    )));
+    assert.equal(result.used.modelCalls, undefined);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
