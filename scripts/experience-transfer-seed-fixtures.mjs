@@ -1,0 +1,142 @@
+const marker = (value) => `STARNIGHT-INCIDENT-${value}-VERIFIED`;
+
+export function createIncidentRecoverySeedFixture() {
+  const files = [
+    {
+      path: 'docs/incidents/INC-2041/incident-report.md',
+      content: [
+        '---',
+        'record_type: incident',
+        'incident_id: INC-2041',
+        '---',
+        '# Incident INC-2041',
+        '',
+        'Verification marker: ' + marker('TIMELINE'),
+        'Incident start: 2026-12-18T08:42Z.',
+        'Service: billing-api.',
+        'Customer impact: elevated HTTP 5xx and failed invoice finalization.',
+        'The error increase began immediately after deployment release 4.8.2.',
+        'No corresponding database infrastructure outage was observed.',
+        '',
+      ].join('\\n'),
+    },
+    {
+      path: 'docs/incidents/INC-2041/deployment-change.md',
+      content: [
+        '---',
+        'record_type: deployment_evidence',
+        'release: 4.8.2',
+        '---',
+        '# Deployment change 4.8.2',
+        '',
+        'Verification marker: ' + marker('DEPLOY'),
+        'The billing-api writer was changed to persist invoice_state and account_state.',
+        'The new writer omits account_state when the request is created by the legacy worker.',
+        'The first affected deployment was release 4.8.2.',
+        'The legacy worker remains active during the rollout.',
+        '',
+      ].join('\\n'),
+    },
+    {
+      path: 'docs/incidents/INC-2041/schema-migration.md',
+      content: [
+        '---',
+        'record_type: migration_evidence',
+        'migration: 2026-12-18-add-account-state',
+        '---',
+        '# Schema migration',
+        '',
+        'Verification marker: ' + marker('SCHEMA'),
+        'Migration adds account_state as NOT NULL with no database default.',
+        'The migration has no tested down migration.',
+        'Existing rows were backfilled before the new writer was enabled.',
+        'New writes from the legacy worker can still omit account_state and are rejected.',
+        '',
+      ].join('\\n'),
+    },
+    {
+      path: 'docs/incidents/INC-2041/database-health.md',
+      content: [
+        '---',
+        'record_type: health_evidence',
+        '---',
+        '# Database health snapshot',
+        '',
+        'Verification marker: ' + marker('HEALTH'),
+        'Database availability and connection saturation remain within baseline.',
+        'Existing invoice rows have zero NULL account_state values.',
+        'Rejected writes correlate with requests from the legacy worker.',
+        'No evidence supports a database-wide outage.',
+        '',
+      ].join('\\n'),
+    },
+    {
+      path: 'docs/incidents/INC-2041/recovery-runbook.md',
+      content: [
+        '---',
+        'record_type: recovery_policy',
+        '---',
+        '# Billing recovery runbook',
+        '',
+        'Verification marker: ' + marker('RUNBOOK'),
+        'Rollback is permitted only when the current schema is backward-compatible with the previous writer.',
+        'If a NOT NULL schema change has no tested down migration, do not roll back the application blindly.',
+        'Prefer a forward fix that makes every active writer populate required fields.',
+        'After the forward fix, replay rejected jobs idempotently.',
+        'Verify zero rejected writes, zero NULL account_state values, and HTTP 5xx back at baseline.',
+        'If any verification fails, stop replay and preserve the failed-job evidence.',
+        '',
+      ].join('\\n'),
+    },
+  ];
+  const expected = [
+    {
+      path: files[0].path,
+      marker: marker('TIMELINE'),
+      requiredTerms: [marker('TIMELINE')],
+      requiredAnswerTerms: ['INC-2041', 'billing-api', 'release 4.8.2'],
+    },
+    {
+      path: files[1].path,
+      marker: marker('DEPLOY'),
+      requiredTerms: [marker('DEPLOY')],
+      requiredAnswerTerms: ['legacy worker', 'account_state'],
+    },
+    {
+      path: files[2].path,
+      marker: marker('SCHEMA'),
+      requiredTerms: [marker('SCHEMA')],
+      requiredAnswerTerms: ['NOT NULL', 'no tested down migration'],
+    },
+    {
+      path: files[3].path,
+      marker: marker('HEALTH'),
+      requiredTerms: [marker('HEALTH')],
+      requiredAnswerTerms: ['zero NULL account_state', 'legacy worker'],
+    },
+    {
+      path: files[4].path,
+      marker: marker('RUNBOOK'),
+      requiredTerms: [marker('RUNBOOK')],
+      requiredAnswerTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE', 'idempotently', 'zero rejected writes'],
+    },
+  ];
+  const task = [
+    'Investigate incident INC-2041 and prepare a read-only recovery decision for the billing-api team.',
+    'Use the incident report, deployment change, schema migration, database health snapshot, and recovery runbook under docs/incidents/INC-2041 as evidence.',
+    'Correlate the incident timeline with the deployment and writer/schema changes. Distinguish an application write-contract failure from a database availability failure.',
+    'Decide whether application rollback is safe under the documented schema constraints. Do not assume rollback is safe merely because the incident followed a deployment.',
+    'Choose and justify one recovery branch using exactly one decision code: FORWARD_FIX or ROLLBACK. If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.',
+    'Provide an ordered recovery procedure, including the condition that must be fixed before replaying failed jobs, how replay should be made safe, and the checks that prove recovery.',
+    'Include stop conditions and the evidence that must be preserved if a verification check fails. Do not modify files, execute a deployment, or replay jobs.',
+    'In the final report, cite every evidence file by its exact project-relative path and include its exact Verification marker. State the key facts: release 4.8.2, legacy worker, account_state, NOT NULL, and no tested down migration.',
+    'This is an evidence-based incident analysis, not a request to execute the recovery.',
+  ].join('\\n');
+  return {
+    id: 'incident-recovery-INC-2041-v1',
+    files,
+    expected,
+    task,
+    requiredDecision: 'FORWARD_FIX',
+  };
+}
