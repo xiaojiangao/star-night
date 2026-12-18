@@ -376,8 +376,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         assert.equal(reused.verification?.status, 'unverified');
         assert.equal(reused.outcome, 'unverified');
         assert.ok(reused.used.toolCalls > 0);
-        assert.ok(reused.experienceIdsPresented?.includes(verified.id),
-          'the full-exploration fallback may receive the Experience as context');
+        assert.equal(reused.experienceIdsPresented?.includes(verified.id), false,
+          'a model-rejected Experience must be isolated from the clean full-exploration fallback');
         assert.deepEqual(reused.experienceIdsUsed ?? [], []);
       }
 
