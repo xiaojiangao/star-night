@@ -207,6 +207,12 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     });
     const provider = {
       name: 'test-provider',
+      generateToolTurn: async () => ({
+        text: 'Fallback exploration was used.',
+        toolCalls: [],
+        stopReason: 'end',
+        usage: { inputTokens: 5, outputTokens: 4 },
+      }),
       generate: async () => ({
         text: JSON.stringify({
           decision: 'adapt',
@@ -232,7 +238,13 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
-      toolRuntime: {},
+      toolRuntime: {
+        allowWrite: false,
+        allowedTools: new Set(),
+        registry: { list: () => [] },
+        createContext: () => ({ projectId: project.projectId }),
+        execute: async () => ({ status: 'succeeded', callId: 'unexpected' }),
+      },
       experienceService: {
         searchExperiences: () => [experience],
         recordUsage: () => {},
@@ -250,7 +262,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       'SELECT used, outcome FROM agent_runs WHERE id = ?',
     ).get(result.agentRunId);
     const persistedUsage = JSON.parse(stored.used);
-    assert.equal(result.workPlanPlanning.mode, 'experience_plan');
+    assert.equal(result.workPlanPlanning.mode, 'experience_plan', JSON.stringify(result.workPlanPlanning));
     assert.equal(result.workPlanPlanning.modelReview, true);
     assert.equal(result.workPlanExecution.status, 'succeeded');
     assert.equal(result.used.modelCalls, 1);
