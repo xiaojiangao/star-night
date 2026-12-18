@@ -601,7 +601,47 @@ async function runProductionExperienceAgent(services, { router, route, task, tas
     experienceIdsPresented: raw.experienceIdsPresented ?? [],
     experienceIdsUsed: raw.experienceIdsUsed ?? [],
     workPlanPlanning: raw.workPlanPlanning ?? null,
-    workPlanExecution: raw.workPlanExecution ?? null,
+    workPlan: raw.workPlan ? {
+      planId: raw.workPlan.planId ?? null,
+      source: raw.workPlan.source ?? null,
+      steps: (raw.workPlan.steps ?? []).map((step) => ({
+        id: step.id ?? null,
+        objective: step.objective ?? null,
+        operations: step.operations ?? [],
+        operationRef: step.operationRef ?? null,
+        capabilityId: step.capabilityId ?? null,
+        toolName: step.toolName ?? null,
+        dependsOn: step.dependsOn ?? [],
+        expectedOutputs: step.expectedOutputs ?? [],
+        verification: step.verification ?? null,
+        failureHandling: step.failureHandling ?? null,
+      })),
+    } : null,
+    workPlanExecution: raw.workPlanExecution ? {
+      status: raw.workPlanExecution.status ?? null,
+      reason: raw.workPlanExecution.reason ?? null,
+      steps: raw.workPlanExecution.steps ?? [],
+      results: (raw.workPlanExecution.results ?? []).map((item) => ({
+        stepId: item.stepId ?? null,
+        status: item.status ?? null,
+        reason: item.reason ?? null,
+        evidence: item.evidence ?? [],
+        toolResult: item.result ? {
+          status: item.result.status ?? null,
+          callId: item.result.callId ?? null,
+          error: item.result.error ?? item.result.message ?? null,
+          dataKeys: item.result.data && typeof item.result.data === 'object'
+            ? Object.keys(item.result.data)
+            : [],
+        } : null,
+      })),
+      output: typeof raw.workPlanExecution.output === 'string'
+        ? raw.workPlanExecution.output.slice(0, 4000)
+        : null,
+      formattingError: raw.workPlanExecution.formattingError ?? null,
+    } : null,
+    experienceApplicability: raw.workPlan?.source?.applicability ?? null,
+    experienceExclusions: raw.workPlan?.source?.exclusions ?? null,
     verification: raw.verification ?? null,
     agentStatus: raw.agentStatus ?? null,
   };
@@ -2654,8 +2694,11 @@ async function main() {
           },
         };
       } else {
+        // Use the latest reconciliation snapshot; the first Candidate snapshot
+        // is intentionally not the final maturity decision.
         const validation = learningResults.flatMap((item) => item.validations ?? [])
-          .find((item) => item.experienceId === selected.id) ?? null;
+          .filter((item) => item.experienceId === selected.id)
+          .at(-1) ?? null;
         const structure = evaluateMethodExperienceStructure(selected);
         const methodSteps = Array.isArray(selected.strategy?.steps) ? selected.strategy.steps : [];
         const capabilityCatalog = createCapabilityCatalog(authorizedTools);
@@ -2758,6 +2801,10 @@ async function main() {
             verification: positiveRun.verification?.status ?? null,
             experienceIdsPresented: positiveRun.experienceIdsPresented,
             experienceIdsUsed: positiveRun.experienceIdsUsed,
+            workPlan: positiveRun.workPlan,
+            workPlanExecution: positiveRun.workPlanExecution,
+            experienceApplicability: positiveRun.experienceApplicability,
+            experienceExclusions: positiveRun.experienceExclusions,
             modelCalls: positiveRun.modelCalls,
             toolCalls: positiveRun.toolCalls,
             inputTokens: positiveRun.inputTokens,
@@ -2797,6 +2844,10 @@ async function main() {
             executionStatus: negativeRun.workPlanExecution?.status ?? null,
             experienceIdsPresented: negativeRun.experienceIdsPresented,
             experienceIdsUsed: negativeRun.experienceIdsUsed,
+            workPlan: negativeRun.workPlan,
+            workPlanExecution: negativeRun.workPlanExecution,
+            experienceApplicability: negativeRun.experienceApplicability,
+            experienceExclusions: negativeRun.experienceExclusions,
             modelCalls: negativeRun.modelCalls,
             toolCalls: negativeRun.toolCalls,
             answer: negativeRun.answer,
