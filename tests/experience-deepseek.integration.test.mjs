@@ -402,9 +402,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       assert.ok(directReused.answer.includes('明细合计：82'));
       assert.ok(directReused.answer.includes('差额：5'));
       assert.ok(directReused.used.toolCalls > 0);
-      assert.equal(directReused.usage?.inputTokens ?? 0, 0,
-        'high-confidence direct WorkPlan reuse must not call the model');
-      assert.equal(directReused.usage?.outputTokens ?? 0, 0,
+      assert.equal(directReused.used.modelCalls, 0,
         'high-confidence direct WorkPlan reuse must not call the model');
       assert.ok(directReused.experienceIdsUsed?.includes(verified.id),
         'direct execution must attribute usage to the verified Experience');
