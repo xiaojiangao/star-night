@@ -75,6 +75,7 @@ before(async () => {
   mkdirSync(path.join(root, 'src'), { recursive: true });
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x(){ LegacyClient.call(); } }\\n');
   writeFileSync(path.join(root, 'src', 'B.ts'), 'export const legacyClient = LegacyClient;\\n');
+  writeFileSync(path.join(root, 'src', 'Forbidden.ts'), 'LegacyClient must not be exposed.\\n');
   writeFileSync(path.join(root, 'README.md'), '# Docs\\n\\nLegacyClient is used here.\\n');
   writeFileSync(path.join(root, 'secret.key'), 'SHOULD-NOT-BE-READ\\n');
   project = openProject(root);
@@ -155,6 +156,29 @@ test('M5-06：六个只读工具真实执行，输出保留 data 可信度元数
   assert.equal(status.status, 'succeeded');
   assert.equal(status.data.content.projectId, project.projectId);
   assert.ok(status.data.content.index.files >= 1);
+});
+
+test('task access deny policy blocks direct reads and filters search/list before content is exposed', async () => {
+  const restricted = ctx({ deniedPaths: ['src/forbidden.ts'] });
+  const direct = await runtime.execute('file.read', { path: 'SRC\\\\FORBIDDEN.TS' }, { context: restricted });
+  assert.equal(direct.status, 'denied');
+  assert.equal(direct.error.code, 'TOOL_TASK_ACCESS_DENIED');
+
+  const search = await runtime.execute('file.search', { query: 'LegacyClient' }, { context: restricted });
+  assert.equal(search.status, 'succeeded');
+  assert.equal(search.data.content.hits.some((hit) => hit.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const listing = await runtime.execute('workspace.list', { path: 'src' }, { context: restricted });
+  assert.equal(listing.status, 'succeeded');
+  assert.equal(listing.data.content.entries.some((entry) => entry.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const child = await runtime.execute('file.read', { path: 'src/forbidden.ts/child.md' }, { context: restricted });
+  assert.equal(child.status, 'denied');
+  const malformed = await runtime.execute('file.read', { path: 'src/Forbidden.ts' }, {
+    context: ctx({ deniedPaths: ['../src/Forbidden.ts'] }),
+  });
+  assert.equal(malformed.status, 'denied');
+  assert.equal(malformed.error.code, 'TOOL_CONTEXT_INVALID');
 });
 
 test('M5-02：未知工具、未知版本、禁用工具均拒绝并审计', async () => {
