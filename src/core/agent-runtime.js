@@ -397,6 +397,15 @@ export class AgentRuntime {
                 task: question, stage: 'understand', provider, model, signal,
               })
               : this.experienceService.prepare({ task: question, stage: 'understand' });
+            const retrievalUsage = experienceContext?.modelUsage ?? {};
+            workPlanPlanning.providerCalls = Number(workPlanPlanning.providerCalls ?? 0)
+              + Number(experienceContext?.providerCalls ?? 0);
+            workPlanPlanning.modelUsage = {
+              inputTokens: Number(workPlanPlanning.modelUsage?.inputTokens ?? 0)
+                + Number(retrievalUsage.inputTokens ?? 0),
+              outputTokens: Number(workPlanPlanning.modelUsage?.outputTokens ?? 0)
+                + Number(retrievalUsage.outputTokens ?? 0),
+            };
             this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
             experienceContext = null;
