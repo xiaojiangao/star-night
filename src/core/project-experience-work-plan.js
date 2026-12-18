@@ -60,11 +60,11 @@ function groundedStructuredExclusionTerms(conditions = []) {
     const text = String(condition ?? '');
     // A metadata value is a deterministic exclusion only when the same
     // evidence-backed condition explicitly marks it as excluded.
-    if (!/(?:不纳入|排除|忽略|跳过|不得|不应|禁止|not\\s+included|exclude|ignore|skip|must\\s+not)/iu.test(text)) {
+    if (!/(?:不纳入|排除|忽略|跳过|不得|不应|禁止|not\s+included|exclude|ignore|skip|must\s+not)/iu.test(text)) {
       continue;
     }
-    for (const match of text.matchAll(/\\b([a-z][a-z0-9_.-]*)\\s*:\\s*([a-z][a-z0-9_.-]*)\\b/giu)) {
-      terms.push(\`\${match[1]}: \${match[2]}\`);
+    for (const match of text.matchAll(/\b([a-z][a-z0-9_.-]*)\s*:\s*([a-z][a-z0-9_.-]*)\b/giu)) {
+      terms.push(match[1] + ': ' + match[2]);
     }
   }
   return [...new Set(terms)];
