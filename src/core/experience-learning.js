@@ -912,7 +912,7 @@ export class ExperienceLearning {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
-      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
       evidenceRefs: [...allowed],
     };
