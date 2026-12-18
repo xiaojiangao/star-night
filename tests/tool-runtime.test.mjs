@@ -172,6 +172,14 @@ test('task access deny policy blocks direct reads and filters search/list before
   assert.equal(listing.status, 'succeeded');
   assert.equal(listing.data.content.entries.some((entry) => entry.path.toLowerCase() === 'src/forbidden.ts'), false);
 
+  const opened = await runtime.execute('document.open', { path: 'src/Forbidden.ts' }, { context: restricted });
+  assert.equal(opened.status, 'denied');
+  assert.equal(opened.error.code, 'TOOL_TASK_ACCESS_DENIED');
+
+  const knowledgeSearch = await runtime.execute('knowledge.search', { query: 'LegacyClient' }, { context: restricted });
+  assert.equal(knowledgeSearch.status, 'succeeded');
+  assert.equal(knowledgeSearch.data.content.evidence.some((item) => item.path?.toLowerCase() === 'src/forbidden.ts'), false);
+
   const child = await runtime.execute('file.read', { path: 'src/forbidden.ts/child.md' }, { context: restricted });
   assert.equal(child.status, 'denied');
   const malformed = await runtime.execute('file.read', { path: 'src/Forbidden.ts' }, {
