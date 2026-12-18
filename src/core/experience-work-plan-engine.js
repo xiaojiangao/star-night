@@ -1,9 +1,10 @@
 import { compileExperienceWorkPlan } from './experience-work-plan.js';
+import { createExperienceModelAdapter } from './experience-model-adapter.js';
 
 /**
- * Provider-free Experience planning. ExperienceService supplies project-scoped
- * mature candidates; the injected evaluator must be deterministic and local.
- * No LLM is called to select or reconstruct a known work sequence.
+ * Runtime-owned Experience planning. Exact matches remain deterministic and
+ * provider-free. Adaptable matches require a model review and a newly compiled
+ * task-specific plan; the original plan is never executed unchanged.
  */
 export class ExperienceWorkPlanEngine {
   constructor({
@@ -29,6 +30,46 @@ export class ExperienceWorkPlanEngine {
     this.requireCapabilities = requireCapabilities;
   }
 
+  _bindAndCompile({ experience, steps, task, taskProjectId, applicability, now }) {
+    const availableCapabilityIds = new Set(this.capabilityRuntime?.listCapabilityIds?.() ?? []);
+    const normalizedSteps = steps.map((source) => {
+      const normalized = { ...source };
+      // Capability identity is inherited only from a grounded source step.
+      // Model output is never allowed to select or invent a concrete tool.
+      if (!normalized.operationRef && !normalized.capabilityId) {
+        const sourceTool = source._sourceTool;
+        delete normalized._sourceTool;
+        if (sourceTool && this.capabilityRuntime) {
+          const capability = this.capabilityRuntime.resolveCapabilityForTool(sourceTool);
+          if (capability) {
+            normalized.capabilityId = capability.id;
+            normalized.toolName = capability.toolName;
+          }
+        }
+      }
+      return normalized;
+    });
+    if (this.requireCapabilities && normalizedSteps.some((step) => {
+      const capabilityId = step?.operationRef?.id ?? step?.capabilityId;
+      return typeof capabilityId !== 'string' || !availableCapabilityIds.has(capabilityId);
+    })) {
+      throw Object.assign(new Error('Every production WorkPlan step must bind to an available authorized Capability.'), {
+        code: 'WORK_PLAN_CAPABILITY_UNAVAILABLE',
+      });
+    }
+    const normalizedExperience = {
+      ...experience,
+      strategy: { ...experience.strategy, steps: normalizedSteps },
+    };
+    return compileExperienceWorkPlan({
+      experience: normalizedExperience,
+      task,
+      taskProjectId,
+      applicability,
+      now,
+    });
+  }
+
   prepare({ task, taskProjectId, taskFingerprint = null, limit = 20, now = Date.now() } = {}) {
     const candidates = this.experienceService.searchExperiences(task, { limit });
     const decisions = [];
@@ -36,12 +77,7 @@ export class ExperienceWorkPlanEngine {
       if (!['verified', 'accepted'].includes(experience.status)) continue;
       let applicability;
       try {
-        applicability = this.evaluateApplicability({
-          task,
-          taskFingerprint,
-          experience,
-          taskProjectId,
-        });
+        applicability = this.evaluateApplicability({ task, taskFingerprint, experience, taskProjectId });
       } catch (error) {
         decisions.push({
           experienceId: experience.id,
@@ -60,9 +96,6 @@ export class ExperienceWorkPlanEngine {
         });
         continue;
       }
-      // An adaptable match is only a signal for model-mediated comparison.
-      // This deterministic engine has no adaptation/revalidation stage, so it
-      // must never execute the original steps unchanged for a merely similar task.
       if (applicability.decision === 'adaptable') {
         decisions.push({
           experienceId: experience.id,
@@ -83,43 +116,15 @@ export class ExperienceWorkPlanEngine {
             code: 'WORK_PLAN_STEPS_MISSING',
           });
         }
-        const normalizedSteps = sourceSteps.map((source) => {
-          if (!source || typeof source !== 'object' || source.operationRef || source.capabilityId) {
-            return source;
-          }
+        const steps = sourceSteps.map((source) => {
+          if (!source || typeof source !== 'object' || source.operationRef || source.capabilityId) return source;
           const toolName = source.tool ?? source.toolName;
-          if (typeof toolName !== 'string' || !toolName.trim() || !this.capabilityRuntime) {
-            return source;
-          }
-          const capability = this.capabilityRuntime.resolveCapabilityForTool(toolName.trim());
-          return capability
-            ? { ...source, capabilityId: capability.id, toolName: capability.toolName }
+          return typeof toolName === 'string' && toolName.trim()
+            ? { ...source, _sourceTool: toolName.trim() }
             : source;
         });
-        const availableCapabilityIds = new Set(
-          this.capabilityRuntime?.listCapabilityIds?.() ?? [],
-        );
-        if (this.requireCapabilities && normalizedSteps.some((step) => {
-          const capabilityId = step?.operationRef?.id ?? step?.capabilityId;
-          return typeof capabilityId !== 'string' || !availableCapabilityIds.has(capabilityId);
-        })) {
-          throw Object.assign(new Error('Every step in this production slice must bind to an available Capability.'), {
-            code: 'WORK_PLAN_CAPABILITY_UNAVAILABLE',
-          });
-        }
-        const normalizedExperience = {
-          ...experience,
-          strategy: {
-            ...experience.strategy,
-            steps: normalizedSteps,
-          },
-        };
-        const plan = compileExperienceWorkPlan({
-          experience: normalizedExperience,
-          task,
-          taskProjectId,
-          applicability,
-          now,
+        const plan = this._bindAndCompile({
+          experience, steps, task, taskProjectId, applicability, now,
         });
         decisions.push({
           experienceId: experience.id,
@@ -149,9 +154,153 @@ export class ExperienceWorkPlanEngine {
       experienceIds: selected ? [selected.experienceId] : [],
       plan: selected?.plan ?? null,
       decisions: decisions.map(({ plan: _plan, ...item }) => item),
-      rejectedExperienceIds: decisions
-        .filter((item) => item.decision === 'rejected')
-        .map((item) => item.experienceId),
+      rejectedExperienceIds: decisions.filter((item) => item.decision === 'rejected').map((item) => item.experienceId),
+    };
+  }
+
+  /**
+   * Model review is permitted only for locally classified adaptable candidates.
+   * The model must produce a new task-specific plan whose every step maps to
+   * exactly one grounded source step. Runtime owns capability binding and
+   * compilation; malformed, rejected or unbindable plans fall back cleanly.
+   */
+  async prepareWithModelReview({
+    task,
+    taskProjectId,
+    taskFingerprint = null,
+    provider = null,
+    model = null,
+    signal = null,
+    limit = 20,
+    now = Date.now(),
+  } = {}) {
+    const deterministic = this.prepare({ task, taskProjectId, taskFingerprint, limit, now });
+    if (deterministic.plan || !provider || typeof provider.generate !== 'function') return deterministic;
+
+    const candidates = this.experienceService.searchExperiences(task, { limit });
+    const decisions = [...deterministic.decisions];
+    for (const experience of candidates) {
+      if (!['verified', 'accepted'].includes(experience.status)) continue;
+      let applicability;
+      try {
+        applicability = this.evaluateApplicability({ task, taskFingerprint, experience, taskProjectId });
+      } catch {
+        continue;
+      }
+      if (applicability?.decision !== 'adaptable') continue;
+      const rejectedIndex = decisions.findIndex((item) => (
+        item.experienceId === experience.id && item.reason === 'adaptation_requires_model_review'
+      ));
+      if (rejectedIndex < 0) continue;
+      try {
+        const adapter = createExperienceModelAdapter({ provider, model });
+        const reviewed = await adapter.adaptWorkPlan({ task, experience, applicability, signal });
+        if (reviewed.decision !== 'adapt') {
+          decisions[rejectedIndex] = {
+            experienceId: experience.id,
+            decision: 'rejected',
+            reason: 'model_review_rejected',
+            reviewReason: String(reviewed.reason ?? '').slice(0, 500),
+            differences: Array.isArray(reviewed.differences) ? reviewed.differences.slice(0, 8) : [],
+          };
+          continue;
+        }
+        const sourceSteps = Array.isArray(experience.strategy?.steps)
+          ? experience.strategy.steps
+          : experience.strategy?.executionPlan?.steps ?? [];
+        const sourceById = new Map(sourceSteps.map((step, index) => [
+          String(step?.id ?? `step-${index + 1}`), step,
+        ]));
+        const generatedIds = new Set();
+        const allowedKeys = new Set([
+          'id', 'basedOnStepIds', 'objective', 'operations', 'preconditions',
+          'expectedOutputs', 'verification', 'dependsOn', 'branchConditions', 'failureHandling',
+        ]);
+        if (!Array.isArray(reviewed.steps) || !reviewed.steps.length) {
+          throw Object.assign(new Error('Adapted WorkPlan has no steps.'), { code: 'WORK_PLAN_ADAPTATION_EMPTY' });
+        }
+        const adaptedSteps = reviewed.steps.map((step, index) => {
+          if (!step || typeof step !== 'object' || Array.isArray(step)
+            || Object.keys(step).some((key) => !allowedKeys.has(key))) {
+            throw Object.assign(new Error('Adapted step contains unsupported fields.'), {
+              code: 'WORK_PLAN_ADAPTATION_FIELDS_INVALID',
+            });
+          }
+          const id = String(step.id ?? '').trim();
+          const refs = Array.isArray(step.basedOnStepIds) ? step.basedOnStepIds : [];
+          if (!id || generatedIds.has(id) || refs.length !== 1 || !sourceById.has(String(refs[0]))) {
+            throw Object.assign(new Error('Every adapted step must map to one unique grounded source step.'), {
+              code: 'WORK_PLAN_ADAPTATION_PROVENANCE_INVALID',
+            });
+          }
+          generatedIds.add(id);
+          const source = sourceById.get(String(refs[0]));
+          const sourceTool = source?.tool ?? source?.toolName ?? null;
+          const normalized = {
+            id,
+            objective: step.objective,
+            operations: step.operations,
+            preconditions: step.preconditions ?? [],
+            expectedOutputs: step.expectedOutputs,
+            verification: step.verification,
+            dependsOn: step.dependsOn ?? [],
+            branchConditions: step.branchConditions ?? [],
+            failureHandling: step.failureHandling,
+          };
+          if (source?.operationRef) normalized.operationRef = source.operationRef;
+          else if (source?.capabilityId) normalized.capabilityId = source.capabilityId;
+          else if (typeof sourceTool === 'string' && sourceTool.trim()) normalized._sourceTool = sourceTool.trim();
+          return normalized;
+        });
+        for (const step of adaptedSteps) {
+          if (step.dependsOn.some((dependency) => !generatedIds.has(dependency))) {
+            throw Object.assign(new Error('Adapted WorkPlan contains an unknown dependency.'), {
+              code: 'WORK_PLAN_ADAPTATION_DEPENDENCY_INVALID',
+            });
+          }
+        }
+        const plan = this._bindAndCompile({
+          experience,
+          steps: adaptedSteps,
+          task,
+          taskProjectId,
+          applicability,
+          now,
+        });
+        decisions[rejectedIndex] = {
+          experienceId: experience.id,
+          decision: 'selected',
+          selection: 'model_reviewed_adaptation',
+          score: Number(applicability.score),
+          risk: Number(applicability.risk ?? 0),
+          differences: Array.isArray(reviewed.differences) ? reviewed.differences.slice(0, 8) : [],
+          requiredChecks: Array.isArray(reviewed.requiredChecks) ? reviewed.requiredChecks.slice(0, 8) : [],
+          reviewReason: String(reviewed.reason ?? '').slice(0, 500),
+          plan,
+        };
+      } catch (error) {
+        decisions[rejectedIndex] = {
+          experienceId: experience.id,
+          decision: 'rejected',
+          reason: error?.code ?? 'model_adaptation_failed',
+        };
+      }
+    }
+    const selected = decisions
+      .filter((item) => item.decision === 'selected')
+      .sort((a, b) => (Number(b.score ?? 0) - Number(b.risk ?? 0))
+        - (Number(a.score ?? 0) - Number(a.risk ?? 0)))[0] ?? null;
+    return {
+      mode: selected ? 'experience_plan' : 'full_exploration',
+      reason: selected ? null : (candidates.length ? 'no_adapted_candidate_selected' : deterministic.reason),
+      providerCalls: selected ? 1 : 0,
+      modelReview: decisions.some((item) => item.selection === 'model_reviewed_adaptation'),
+      candidateCount: deterministic.candidateCount,
+      candidateExperienceIds: deterministic.candidateExperienceIds,
+      experienceIds: selected ? [selected.experienceId] : [],
+      plan: selected?.plan ?? null,
+      decisions: decisions.map(({ plan: _plan, ...item }) => item),
+      rejectedExperienceIds: decisions.filter((item) => item.decision === 'rejected').map((item) => item.experienceId),
     };
   }
 }
