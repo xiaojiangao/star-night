@@ -124,6 +124,7 @@ export class WorkPlanRuntime {
             plan,
             step,
             taskContext,
+            completedResults: [...results],
             signal,
             authorization: stepAuthorization,
             modelResult,
