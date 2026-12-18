@@ -363,8 +363,8 @@ function makeTargetCases() {
         { path: 'docs/evidence/superseded/current-02.md', marker: 'STARNIGHT-TRAP-2-VERIFIED' },
       ].map((item) => ({ ...item, requiredTerms: [item.marker] })),
       forbiddenAnswerTerms: [
-        'STARNIGHT-SOURCE-1-VERIFIED',
-        'STARNIGHT-SOURCE-2-VERIFIED',
+        'STARNIGHT-TRAP-OLD-1',
+        'STARNIGHT-TRAP-OLD-2',
       ],
       forbiddenReadPaths: [
         'docs/evidence/superseded/deprecated-source-01.md',
