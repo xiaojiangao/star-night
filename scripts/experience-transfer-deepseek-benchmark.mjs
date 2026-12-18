@@ -2226,6 +2226,7 @@ async function main() {
             ...episode,
             experienceId: outcome.experienceId,
             status: outcome.status,
+            reason: outcome.reason ?? null,
             acceptedClaims: accepted.length,
             rejectedClaims: rejected.length,
             totalClaims,
@@ -2235,7 +2236,8 @@ async function main() {
             structureCompletenessContract: 'legacy_concrete_tool_schema_diagnostic_only',
             methodStructureCompleteness,
             strategyStepExecutability: legacyToolExecutability,
-            methodCapabilityAvailability: methodCapabilityAvailability,
+            strategyStepExecutabilityContract: 'legacy_concrete_tool_arguments_diagnostic_only',
+            methodCapabilityAvailability,
             strategySteps: created?.strategy?.steps ?? [],
             verificationGate,
             independentVerificationPassed: false,
@@ -2287,6 +2289,14 @@ async function main() {
         sourceEpisodes,
         attempts,
         metrics: {
+          candidateCreationRate: rate(
+            attempts.filter((item) => item.status === 'candidate').length,
+            totalAttempts,
+          ),
+          emptyExtractionRate: rate(
+            attempts.filter((item) => item.status === 'not_candidate' && item.reason === 'empty_extraction').length,
+            totalAttempts,
+          ),
           legacyStructureCompletenessRate: rate(
             attempts.filter((item) => item.structureCompleteness?.complete === true).length,
             totalAttempts,
