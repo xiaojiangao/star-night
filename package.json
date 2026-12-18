@@ -118,6 +118,7 @@
     "sign:release:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-release.ps1 -TrustLocal",
     "verify:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-release.ps1",
     "experience:work-plan:deepseek": "node --no-warnings scripts/experience-work-plan-deepseek-benchmark.mjs",
+    "experience:transfer:deepseek": "node --no-warnings scripts/experience-transfer-deepseek-benchmark.mjs",
     "test:experience-work-plan-verifier": "node --no-warnings --test tests/experience-work-plan-verifier.test.mjs"
   },
   "devDependencies": {
