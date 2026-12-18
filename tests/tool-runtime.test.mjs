@@ -483,3 +483,16 @@ test('M5-11：重复请求各自产生调用记录，不绕过执行限制', asy
   ).get(project.projectId).count;
   assert.ok(Number(count) >= 2);
 });
+
+
+test('file.search refreshes the cached filesystem inventory before searching', async () => {
+  const marker = 'STARNIGHT-FRESH-INVENTORY-SEARCH';
+  writeFileSync(path.join(root, 'fresh-after-snapshot.md'), marker);
+
+  const result = await runtime.execute('file.search', { query: marker }, { context });
+  assert.equal(result.status, 'succeeded');
+  assert.ok(
+    result.data.content.hits.some((hit) => hit.path === 'fresh-after-snapshot.md'),
+    'search must discover files created after an earlier FileDiscovery snapshot',
+  );
+});
