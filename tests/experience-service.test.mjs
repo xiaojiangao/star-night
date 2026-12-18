@@ -419,6 +419,36 @@ test('production prepareForTask fails closed when no semantic matcher is availab
 });
 
 
+test('model-rejected Experiences are isolated from subsequent full-exploration context', async () => {
+  const fixture = makeFixture();
+  try {
+    const rejected = createCandidate(fixture.store, {
+      title: '模型审查拒绝的经验',
+      summary: '不得在干净回退时再次注入',
+    });
+    fixture.store.setStatus(rejected.id, 'verified', { reason: 'evidence complete' });
+    let providerCalls = 0;
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径',
+      excludeExperienceIds: [rejected.id],
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          return { text: JSON.stringify({ matches: [] }) };
+        },
+      },
+    });
+    assert.equal(providerCalls, 0);
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.skippedReason, 'all_candidates_excluded_after_model_review');
+    assert.ok(context.rejectedByApplicability.includes(rejected.id));
+  } finally {
+    fixture.close();
+  }
+});
+
+
 test('low-applicability reference matches are excluded from model context', async () => {
   const fixture = makeFixture();
   try {
