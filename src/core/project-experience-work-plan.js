@@ -54,6 +54,22 @@ function sameFingerprint(left, right) {
   return JSON.stringify(stable(left)) === JSON.stringify(stable(right));
 }
 
+function groundedStructuredExclusionTerms(conditions = []) {
+  const terms = [];
+  for (const condition of Array.isArray(conditions) ? conditions : []) {
+    const text = String(condition ?? '');
+    // A metadata value is a deterministic exclusion only when the same
+    // evidence-backed condition explicitly marks it as excluded.
+    if (!/(?:不纳入|排除|忽略|跳过|不得|不应|禁止|not\\s+included|exclude|ignore|skip|must\\s+not)/iu.test(text)) {
+      continue;
+    }
+    for (const match of text.matchAll(/\\b([a-z][a-z0-9_.-]*)\\s*:\\s*([a-z][a-z0-9_.-]*)\\b/giu)) {
+      terms.push(\`\${match[1]}: \${match[2]}\`);
+    }
+  }
+  return [...new Set(terms)];
+}
+
 /**
  * Deterministic, local and conservative applicability. Only explicit runtime
  * match rules authored into a mature Experience can activate a WorkPlan.
@@ -79,10 +95,17 @@ export function evaluateProjectExperienceApplicability({
   // Exclusions are stored separately from positive runtime match phrases.
   // They must be evaluated first, otherwise an exact positive phrase can
   // override an explicit negative condition in the same task.
+  const methodExclusions = Array.isArray(applicability.methodMatch?.exclusions)
+    ? applicability.methodMatch.exclusions
+    : [];
+  const experienceExclusions = Array.isArray(experience.exclusions?.conditions)
+    ? experience.exclusions.conditions
+    : [];
   const excluded = [
     ...(Array.isArray(rules.excludedTerms) ? rules.excludedTerms : []),
-    ...(Array.isArray(applicability.methodMatch?.exclusions) ? applicability.methodMatch.exclusions : []),
-    ...(Array.isArray(experience.exclusions?.conditions) ? experience.exclusions.conditions : []),
+    ...groundedStructuredExclusionTerms([...methodExclusions, ...experienceExclusions]),
+    ...methodExclusions,
+    ...experienceExclusions,
   ];
   if (excluded.some((term) => includesPhrase(task, term))) {
     return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
