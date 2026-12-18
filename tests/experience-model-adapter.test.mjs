@@ -35,6 +35,8 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   assert.match(request.prompt.system, /"failureHandling":string/);
   assert.match(request.prompt.system, /步骤不得输出 tool 或 capability 字段/);
   assert.match(request.prompt.system, /不得由模型自行指定具体工具或发明 capability ID/);
+  assert.match(request.prompt.system, /输出预算必须严格控制/);
+  assert.match(request.prompt.system, /claims 最多 8 条/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.episode.id, 'episode-method-1');
@@ -253,6 +255,36 @@ test('extractCandidate fails closed after one empty provider retry', async () =>
   await assert.rejects(
     () => adapter.extractCandidate({ episode: {}, evidence: [] }),
     (error) => error.code === 'PROVIDER_EMPTY',
+  );
+  assert.equal(calls, 2);
+});
+
+test('extractCandidate exposes finish reason and token diagnostics for truncated JSON', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return {
+          text: '{"title":"partial',
+          usage: { outputTokens: 8000 },
+          raw: {
+            model: 'deepseek-flash',
+            choices: [{ finish_reason: 'length' }],
+            usage: { completion_tokens: 8000 },
+          },
+        };
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => adapter.extractCandidate({ episode: { task: 'inspect evidence' }, evidence: [] }),
+    (error) => error.code === 'EXPERIENCE_MODEL_BAD_JSON'
+      && /finish_reason=length/.test(error.message)
+      && /completion_tokens=8000/.test(error.message)
+      && /首次响应/.test(error.message)
+      && /重试响应/.test(error.message),
   );
   assert.equal(calls, 2);
 });
