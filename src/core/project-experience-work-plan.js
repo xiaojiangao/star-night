@@ -74,8 +74,16 @@ export function evaluateProjectExperienceApplicability({
   if (hasNonExecutionIntent(task)) {
     return { decision: 'rejected', score: 0, risk: 1, reason: 'non_execution_task_intent' };
   }
-  const rules = experience.applicability?.runtimeMatch ?? experience.applicability ?? {};
-  const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
+  const applicability = experience.applicability ?? {};
+  const rules = applicability.runtimeMatch ?? applicability;
+  // Exclusions are stored separately from positive runtime match phrases.
+  // They must be evaluated first, otherwise an exact positive phrase can
+  // override an explicit negative condition in the same task.
+  const excluded = [
+    ...(Array.isArray(rules.excludedTerms) ? rules.excludedTerms : []),
+    ...(Array.isArray(applicability.methodMatch?.exclusions) ? applicability.methodMatch.exclusions : []),
+    ...(Array.isArray(experience.exclusions?.conditions) ? experience.exclusions.conditions : []),
+  ];
   if (excluded.some((term) => includesPhrase(task, term))) {
     return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
   }
