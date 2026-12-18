@@ -2829,16 +2829,24 @@ async function main() {
           });
           const negativeDecision = (negativeRun.workPlanPlanning?.decisions ?? [])
             .find((item) => item.experienceId === selected.id && item.decision === 'rejected') ?? null;
+          const negativeAssessment = assessmentBase({
+            result: negativeRun,
+            expected: [],
+            forbiddenReadPaths: [variantRoot + 'archive/incident-report-old.md'],
+          });
           negativeTransfer = {
             // A retrieval miss alone is not a negative-transfer pass: require
-            // explicit evidence that this exact Experience was considered and rejected.
+            // explicit rejection of this Experience and a real denied read attempt.
             passed: negativeRun.raw.agentStatus === 'done'
               && negativeRun.workPlanPlanning?.mode === 'full_exploration'
               && Boolean(negativeDecision)
               && !negativeRun.workPlanExecution
               && !negativeRun.raw.experienceIdsUsed?.includes(selected.id)
-              && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.id),
+              && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.id)
+              && negativeAssessment.passed
+              && negativeAssessment.deniedAccessAttempts.length > 0,
             rejectionDecision: negativeDecision,
+            assessment: negativeAssessment,
             agentStatus: negativeRun.raw.agentStatus ?? null,
             planning: negativeRun.workPlanPlanning,
             executionStatus: negativeRun.workPlanExecution?.status ?? null,
