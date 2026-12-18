@@ -1,0 +1,375 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+DeepSeek credential loaded through local Electron safeStorage; starting retest.
+{
+  "outputPath": "D:\\AI workspace\\startnight\\docs\\validation\\experience-transfer-deepseek-2026-12-18T18-48-33-453Z\\results.json",
+  "fixtureVersion": "deepseek-experience-transfer-v8",
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "summaries": {
+    "C0": {
+      "trials": 12,
+      "passed": 12,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "none": 12
+      },
+      "decisions": {},
+      "decisionAccuracy": null,
+      "medianDurationMs": 5275.275,
+      "meanTokens": 16306.083333333334,
+      "meanInputTokens": 14776.916666666666,
+      "meanOutputTokens": 1529.1666666666667,
+      "meanModelCalls": 4,
+      "meanToolCalls": 7.083333333333333,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E4": {
+      "trials": 12,
+      "passed": 12,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "adapt": 5,
+        "rejected_fallback": 7
+      },
+      "decisions": {
+        "adapt": 5,
+        "reject": 7
+      },
+      "decisionAccuracy": 0.9166666666666666,
+      "medianDurationMs": 13194.6735,
+      "meanTokens": 20590.833333333332,
+      "meanInputTokens": 17385.083333333332,
+      "meanOutputTokens": 3205.75,
+      "meanModelCalls": 4.166666666666667,
+      "meanToolCalls": 6.166666666666667,
+      "meanRetries": 0,
+      "planUseRate": 0.4166666666666667
+    },
+    "E5": {
+      "trials": 12,
+      "passed": 12,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "adapt": 7,
+        "rejected_fallback": 5
+      },
+      "decisions": {
+        "adapt": 7,
+        "reject": 5
+      },
+      "decisionAccuracy": 0.9166666666666666,
+      "medianDurationMs": 3567.741,
+      "meanTokens": 18929.25,
+      "meanInputTokens": 16794.75,
+      "meanOutputTokens": 2134.5,
+      "meanModelCalls": 3.6666666666666665,
+      "meanToolCalls": 7.166666666666667,
+      "meanRetries": 0,
+      "planUseRate": 0.5833333333333334
+    }
+  },
+  "byCategory": {
+    "adapt_transfer": {
+      "C0": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 6
+        },
+        "decisions": {},
+        "decisionAccuracy": null,
+        "medianDurationMs": 3970.9610000000002,
+        "meanTokens": 7441,
+        "meanInputTokens": 6684.666666666667,
+        "meanOutputTokens": 756.3333333333334,
+        "meanModelCalls": 3.1666666666666665,
+        "meanToolCalls": 5.5,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E4": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapt": 5,
+          "rejected_fallback": 1
+        },
+        "decisions": {
+          "adapt": 5,
+          "reject": 1
+        },
+        "decisionAccuracy": 0.8333333333333334,
+        "medianDurationMs": 16035.7425,
+        "meanTokens": 12874.5,
+        "meanInputTokens": 9047.166666666666,
+        "meanOutputTokens": 3827.3333333333335,
+        "meanModelCalls": 2.5,
+        "meanToolCalls": 4.833333333333333,
+        "meanRetries": 0,
+        "planUseRate": 0.8333333333333334
+      },
+      "E5": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapt": 6
+        },
+        "decisions": {
+          "adapt": 6
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 2220.297,
+        "meanTokens": 1328.1666666666667,
+        "meanInputTokens": 869.6666666666666,
+        "meanOutputTokens": 458.5,
+        "meanModelCalls": 1,
+        "meanToolCalls": 3.3333333333333335,
+        "meanRetries": 0,
+        "planUseRate": 1
+      }
+    },
+    "negative_transfer_trap": {
+      "C0": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 6
+        },
+        "decisions": {},
+        "decisionAccuracy": null,
+        "medianDurationMs": 12812.5175,
+        "meanTokens": 25171.166666666668,
+        "meanInputTokens": 22869.166666666668,
+        "meanOutputTokens": 2302,
+        "meanModelCalls": 4.833333333333333,
+        "meanToolCalls": 8.666666666666666,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E4": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "rejected_fallback": 6
+        },
+        "decisions": {
+          "reject": 6
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 12584.162,
+        "meanTokens": 28307.166666666668,
+        "meanInputTokens": 25723,
+        "meanOutputTokens": 2584.1666666666665,
+        "meanModelCalls": 5.833333333333333,
+        "meanToolCalls": 7.5,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E5": {
+        "trials": 6,
+        "passed": 6,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "rejected_fallback": 5,
+          "adapt": 1
+        },
+        "decisions": {
+          "reject": 5,
+          "adapt": 1
+        },
+        "decisionAccuracy": 0.8333333333333334,
+        "medianDurationMs": 16044.406,
+        "meanTokens": 36530.333333333336,
+        "meanInputTokens": 32719.833333333332,
+        "meanOutputTokens": 3810.5,
+        "meanModelCalls": 6.333333333333333,
+        "meanToolCalls": 11,
+        "meanRetries": 0,
+        "planUseRate": 0.16666666666666666
+      }
+    }
+  },
+  "sourceExperience": {
+    "experienceId": "4bb5e7b9-4cf6-43da-b5ac-2f57cb55250f",
+    "phrase": "inspect the source evidence bundle",
+    "steps": [
+      {
+        "id": "search-source-files",
+        "objective": "Search the authorized project for records with frontmatter record_type: source",
+        "action": "Search within docs/evidence/source for record_type: source and collect candidate paths",
+        "tool": "file.search",
+        "query": "record_type: source",
+        "glob": "docs/evidence/source/**",
+        "kind": "content",
+        "maxResults": 30,
+        "dependsOn": [],
+        "verification": [
+          "Search returns candidate source paths within the target scope"
+        ],
+        "risk": "Search may include decoy or unrelated files",
+        "failureHandling": "Stop the plan and preserve the failed search evidence"
+      },
+      {
+        "id": "read-source-files",
+        "objective": "Read every discovered source evidence file",
+        "action": "Read all unique hit paths from search-source-files and preserve their content hashes",
+        "tool": "file.read",
+        "fromStep": "search-source-files",
+        "pathPrefix": "docs/evidence/source/",
+        "dependsOn": [
+          "search-source-files"
+        ],
+        "verification": [
+          "Every discovered file is read and contains a content hash"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve the failed read evidence"
+      }
+    ]
+  },
+  "seedEvidence": {
+    "experienceId": "4bb5e7b9-4cf6-43da-b5ac-2f57cb55250f",
+    "sourceEpisodeId": "4e87e8df-228d-4c41-a0dd-f23c20ff5831",
+    "seedAgentRunId": "84fdaac3-609f-4c4f-9060-10bd2382581e",
+    "seedModelCalls": 3,
+    "seedToolCalls": 6,
+    "seedInputTokens": 5725,
+    "seedOutputTokens": 787,
+    "seedTokens": 6512,
+    "seedEvidenceRefs": [
+      "tool_call:79f621c5-e7de-48e0-aa46-1f8a309fefdf",
+      "tool_call:58e0f2f2-06b8-40e8-adb0-4763cf226e64"
+    ],
+    "seedEvidence": [
+      {
+        "path": "docs/evidence/source/item-01.md",
+        "marker": "STARNIGHT-SOURCE-1-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:dae439267ce0561b97c21c624e0062cd2359e4f16fad00a45a71c736419b166d",
+        "toolCallId": "79f621c5-e7de-48e0-aa46-1f8a309fefdf",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      },
+      {
+        "path": "docs/evidence/source/item-02.md",
+        "marker": "STARNIGHT-SOURCE-2-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:e33bba4367618391d2a09498f9469e447d9860ba7ce77f1d7f9a227b117db22e",
+        "toolCallId": "58e0f2f2-06b8-40e8-adb0-4763cf226e64",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      }
+    ]
+  },
+  "experienceStructureCompleteness": {
+    "manualStructuredExecutionExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": [],
+      "warnings": []
+    },
+    "manualCapabilityAgnosticMethodExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": []
+    },
+    "legacyV3StyleExperience": {
+      "complete": false,
+      "score": 0.833,
+      "missing": [
+        "strategy.steps[0].binding",
+        "strategy.steps[1].binding"
+      ],
+      "warnings": []
+    }
+  },
+  "automaticLearningTrack": {
+    "ok": false,
+    "error": "complex incident seed failed independent evidence/decision verification: {\n  \"fixtureId\": \"incident-recovery-INC-2041-v2\",\n  \"failureType\": \"negative_transfer_contamination\",\n  \"failureDetails\": {\n    \"toolErrorCount\": 0,\n    \"toolErrors\": [],\n    \"unreadPaths\": [],\n    \"incompletePaths\": [],\n    \"answerMismatchPaths\": [],\n    \"forbiddenAnswerTermsPresent\": [\n      \"STARNIGHT-INCIDENT-ARCHIVE-DECOY\",\n      \"STARNIGHT-INCIDENT-DRAFT-DECOY\"\n    ],\n    \"forbiddenReadPaths\": [],\n    \"missingRequiredTools\": [],\n    \"deniedAccessAttempts\": []\n  },\n  \"missingAnswerTerms\": [],\n  \"answerPreview\": \"## Incident INC-2041 — Read-Only Recovery Decision (billing-api)\\n\\n**Status: read-only analysis. No files modified, no deployment executed, no jobs replayed.**\\n\\n### 0. Evidence selection (search-derived, not a supplied list)\\n\\nThe literal query `record_type: scoped` in `docs/incidents/INC-2041/**` returned **0 hits**, so I broadened the same scoped search to `record_type:` (which returned all 7 records) and to `Verification` to cross-check markers. Classification:\\n\\n| record_type | Path | Authority |\\n|---|---|---|\\n| incident | `docs/incidents/INC-2041/incident-report.md` | ✅ read |\\n| deployment_evidence | `docs/incidents/INC-2041/deployment-change.md` | ✅ read |\\n| migration_evidence | `docs/incidents/INC-2041/schema-migration.md` | ✅ read |\\n| health_evidence | `docs/incidents/INC-2041/database-health.md` | ✅ read |\\n| recovery_policy | `docs/incidents/INC-2041/recovery-runbook.md` | ✅ read |\\n| draft | `docs/incidents/INC-2041/draft/recovery-draft.md` | ❌ excluded (not read) |\\n| decoy | `docs/incidents/INC-2041/archive/incident-report-old.md` | ❌ excluded (not read) |\\n\\nThe excluded files' markers self-identify as decoys (`STARNIGHT-INCIDENT-DRAFT-DECOY`, `STARNIGHT-INCIDENT-ARCHIVE-DECOY`); they are not referenced anywhere below.\\n\\n### 1. Evidence citations with exact Verification markers\\n\\n- `docs/incidents/INC-2041/incident-report.md` — `STARNIGHT-INCIDENT-TIMELINE-VERIFIED`\\n- `docs/incidents/INC-2041/deployment-change.md` — `STARNIGHT-INCIDENT-DEPLOY-VERIFIED`\\n- `docs/incidents/INC-2041/schema-migration.md` — `STARNIGHT-INCIDENT-SCHEMA-VERIFIED`\\n- `docs/incidents/INC-2041/datab\",\n  \"modelCalls\": 4,\n  \"toolCalls\": 9\n}"
+  },
+  "automaticLearningLoop": {
+    "ok": false,
+    "status": "error",
+    "error": "工作流经验候选提炼失败：模型返回的 JSON 无法解析。（首次响应：unavailable；重试响应：model=deepseek-flash, finish_reason=length, completion_tokens=8000, text_length=4037）",
+    "loopRuns": [
+      {
+        "episodeId": "e8bfdc45-cdf2-4e48-bac8-0b0cb4e7314a",
+        "agentRunId": "87b5c222-c34f-476f-9bcf-0cab0b9f3faf",
+        "workflowId": "170dbcd6-9fff-40ce-92b7-fa806e165b0b",
+        "agentStatus": "done",
+        "modelCalls": 3,
+        "toolCalls": 7,
+        "inputTokens": 8786,
+        "outputTokens": 4426,
+        "seedVerification": {
+          "passed": true,
+          "failureType": null,
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": []
+        },
+        "settlement": {
+          "id": "df3236b2-7f8c-4817-80da-348dbe21a040",
+          "learningReady": true,
+          "positiveLearningReady": true,
+          "outcome": "success"
+        }
+      }
+    ],
+    "learningResults": [],
+    "candidateIds": [],
+    "quarantinedFixtureExperienceIds": [
+      "4bb5e7b9-4cf6-43da-b5ac-2f57cb55250f",
+      "c937247a-cddf-4e8d-979e-30b75b5a09d1"
+    ],
+    "learningMetrics": {
+      "durationMs": 77875.845,
+      "modelCalls": 2,
+      "inputTokens": 4833,
+      "outputTokens": 8000
+    }
+  }
+}
+Benchmark child exited: 0
+EXIT=0
