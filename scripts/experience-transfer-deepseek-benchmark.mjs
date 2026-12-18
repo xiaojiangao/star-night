@@ -20,6 +20,8 @@ import { createExperienceModelAdapter } from '../src/core/experience-model-adapt
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
+const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
+  .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
 const FIXTURE_VERSION = 'deepseek-experience-transfer-v7';
 
@@ -1099,7 +1101,11 @@ async function main() {
     });
     assert(methodVerified.status === 'verified', 'method Experience was not verified');
     const methodExperience = services.experienceStore.get(methodVerified.id);
-    const targetCases = makeTargetCases();
+    const allTargetCases = makeTargetCases();
+    const targetCases = CATEGORY_FILTER.size
+      ? allTargetCases.filter((item) => CATEGORY_FILTER.has(item.category))
+      : allTargetCases;
+    assert(targetCases.length > 0, 'STARTNIGHT_TRANSFER_CATEGORIES selected no benchmark cases.');
     const authorizedTools = authorizedToolsForPlanner(services);
     const safeSourceExperience = sanitizeSourceExperience(sourceExperience);
     const manualStructure = evaluateExperienceStructure(sourceExperience);
