@@ -342,10 +342,13 @@ export class ExperienceLearning {
     const proposedStrategyDiagnostics = {
       proposedStepCount: rawStrategySteps.length,
       proposedSteps: rawStrategySteps.map((step, index) => ({
-        stepId: typeof step.id === 'string' ? step.id : ('step-' + (index + 1)),
-        hasAction: typeof step.action === 'string' && Boolean(step.action.trim()),
-        evidenceRefCount: Array.isArray(step.evidenceRefs) ? step.evidenceRefs.length : 0,
-        toolCallEvidenceCount: Array.isArray(step.evidenceRefs)
+        stepId: typeof step?.id === 'string' ? step.id : ('step-' + (index + 1)),
+        hasAction: typeof step?.action === 'string' && Boolean(step.action.trim()),
+        evidenceRefCount: Array.isArray(step?.evidenceRefs) ? step.evidenceRefs.length : 0,
+        validEvidenceRefCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => allowed.has(refSource(ref))).length
+          : 0,
+        toolCallEvidenceCount: Array.isArray(step?.evidenceRefs)
           ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
           : 0,
       })),
