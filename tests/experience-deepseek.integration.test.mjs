@@ -231,33 +231,44 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     assert.ok(['candidate', 'verified'].includes(secondValidation?.status),
       JSON.stringify(secondResult.validations));
 
-    // A reconciliation may legitimately introduce a new reusable Claim.
-    // Such a Claim has evidence from this Episode only and must keep the
-    // Experience Candidate. A third independent workflow is therefore part
-    // of the promotion protocol: it must reproduce every Claim, including
-    // any Claim first introduced by the second workflow.
-    const third = await createSuccessfulWorkflowRun();
-    const thirdJob = scheduleExperienceLearning({
-      project,
-      settlementId: third.settlementId,
-      workflowId: third.workflowId,
-      agentRunId: third.runId,
-      task,
-      provider,
-      model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
-      timeoutMs: 240_000,
-    });
-    const thirdResult = await thirdJob.completion;
-    assert.equal(thirdResult.operation, 'experience_reconciled');
-    assert.ok(thirdResult.validations.some((item) => item.status === 'verified'),
-      JSON.stringify({
-        second: secondResult.validations,
-        third: thirdResult.validations,
-      }));
+    // Reconciliation may introduce a new reusable Claim. That Claim has
+    // evidence from its current Episode only, so it must keep the Experience
+    // Candidate until another independent workflow reproduces it. Permit a
+    // small, explicit number of reproduction rounds because a later comparison
+    // can itself discover another genuinely new Claim. Never relax the
+    // two-independent-workflow evidence gate.
+    const reproductionResults = [secondResult];
+    const reproductionEpisodes = [second.episodeId];
+    const maxAdditionalReproductions = 3;
+    for (let attempt = 0;
+      attempt < maxAdditionalReproductions
+        && store.get(firstResult.learned.experienceId)?.status !== 'verified';
+      attempt += 1) {
+      const reproduction = await createSuccessfulWorkflowRun();
+      const reproductionJob = scheduleExperienceLearning({
+        project,
+        settlementId: reproduction.settlementId,
+        workflowId: reproduction.workflowId,
+        agentRunId: reproduction.runId,
+        task,
+        provider,
+        model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+        timeoutMs: 240_000,
+      });
+      const reproductionResult = await reproductionJob.completion;
+      assert.equal(reproductionResult.operation, 'experience_reconciled');
+      reproductionResults.push(reproductionResult);
+      reproductionEpisodes.push(reproduction.episodeId);
+    }
+    assert.equal(
+      store.get(firstResult.learned.experienceId)?.status,
+      'verified',
+      JSON.stringify(reproductionResults.map((result) => result.validations)),
+    );
     const verified = store.get(firstResult.learned.experienceId);
     assert.equal(verified.status, 'verified');
     assert.ok(verified.sourceEpisodeIds.includes(first.episodeId));
-    assert.ok(verified.sourceEpisodeIds.includes(second.episodeId));
+    assert.ok(reproductionEpisodes.every((episodeId) => verified.sourceEpisodeIds.includes(episodeId)));
     assert.ok(verified.claims.every((claim) => {
       const workflows = new Set(claim.evidence.map((item) => item.episodeId));
       return workflows.size >= 2;
