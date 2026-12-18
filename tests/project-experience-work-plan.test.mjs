@@ -31,7 +31,7 @@ const experience = {
   },
 };
 
-function makeServices() {
+function makeServices(selectedExperience = experience) {
   const calls = [];
   const toolRuntime = {
     createContext(overrides = {}) {
@@ -63,8 +63,8 @@ function makeServices() {
   const services = createProjectExperienceWorkPlanServices({
     projectId: 'project-a',
     experienceService: {
-      searchExperiences: () => [experience],
-      store: { get: () => experience },
+      searchExperiences: () => [selectedExperience],
+      store: { get: () => selectedExperience },
     },
     toolRuntime,
     executionControl: { assertExecutionAllowed: () => true },
@@ -438,4 +438,45 @@ test('dependency-backed preconditions require verified evidence and non-empty se
   assert.equal(empty.result.status, 'failed');
   assert.equal(empty.result.reason, 'step_execution_failed');
   assert.equal(empty.calls.length, 1, 'empty search must not satisfy a dependent read precondition');
+});
+
+
+test('root steps with descriptive preconditions execute without artificial dependency edges', async () => {
+  const rootPreconditionExperience = {
+    ...experience,
+    id: 'exp-root-precondition',
+    strategy: {
+      steps: [{
+        id: 'search-workspace',
+        objective: 'Search the workspace for the requested source',
+        action: 'Search the workspace and verify matching source locations',
+        tool: 'file.search',
+        preconditions: ['The workspace is readable'],
+        dependsOn: [],
+        expectedOutputs: ['At least one matching source location'],
+        verification: ['Search returns one or more hits'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(rootPreconditionExperience);
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan');
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-root-precondition',
+      capabilityInputs: {
+        'tool:file.search': { query: 'README' },
+      },
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results[0].status, 'verified');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.search');
 });
