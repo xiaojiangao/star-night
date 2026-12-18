@@ -394,25 +394,16 @@ export class ExperienceLearning {
     );
     const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const strategySteps = structuredStrategySteps(strategy);
-    const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
-    const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
-    const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
-      (Boolean(causal) && causalClaimCount > 0)
-      || (
-        strategySteps.length >= 1
-        && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
-      )
+    // Keep the Episode even when extraction yields no reusable content, but
+    // do not persist a title/summary-only shell as an Experience Candidate.
+    const hasExtractedContent = Boolean(
+      problem || causal || strategySteps.length > 0 || candidate.claims.length > 0,
     );
-    const reusableSignal = (
-      strategySteps.length >= 2 && strategyClaimCount > 0
-    ) || (
-      Boolean(causal) && causalClaimCount > 0
-    ) || diagnosticSignal;
-    if (!reusableSignal) {
+    if (!hasExtractedContent) {
       return {
         experienceId: null,
         status: 'not_candidate',
-        reason: 'no_reusable_signal',
+        reason: 'empty_extraction',
         claims: acceptedClaims,
         rejectedClaims,
       };
