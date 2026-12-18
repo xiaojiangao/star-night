@@ -199,6 +199,7 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
         tool: 'file.read',
         expectedOutputs: ['Report content and content hash'],
         verification: ['The current report content hash is present'],
+        evidenceRefs: ['tool_call:read-report-source'],
       }],
     },
   };
