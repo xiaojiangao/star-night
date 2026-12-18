@@ -100,3 +100,7 @@ jobs:
       - name: Syntax-check live WorkPlan DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
+
+      - name: Syntax-check Experience transfer DeepSeek benchmark
+        if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
+        run: node --check scripts/experience-transfer-deepseek-benchmark.mjs
