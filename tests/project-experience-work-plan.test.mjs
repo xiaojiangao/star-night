@@ -473,20 +473,4 @@ test('root steps with descriptive preconditions execute without artificial depen
   assert.equal(calls[0].toolName, 'file.read');
   assert.equal(calls[0].args.path, 'README.md');
 });
-  assert.equal(planning.mode, 'experience_plan');
-  const result = await workPlanRuntime.execute({
-    plan: planning.plan,
-    taskContext: {
-      projectId: 'project-a',
-      question: 'Please inspect the README file README.md',
-      agentRunId: 'agent-run-root-precondition',
-      capabilityInputs: {
-        'tool:file.search': { query: 'README' },
-      },
-    },
-  });
-  assert.equal(result.status, 'succeeded', JSON.stringify(result));
-  assert.equal(result.results[0].status, 'verified');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].toolName, 'file.search');
-});
+
