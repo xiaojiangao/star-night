@@ -198,11 +198,20 @@ export class AgentRuntime {
         if (this.experienceWorkPlanEngine && this.workPlanRuntime) {
           let planning = null;
           try {
-            planning = this.experienceWorkPlanEngine.prepare({
-              task: question,
-              taskProjectId: this.projectId,
-              taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
-            });
+            planning = typeof this.experienceWorkPlanEngine.prepareWithModelReview === 'function'
+              ? await this.experienceWorkPlanEngine.prepareWithModelReview({
+                task: question,
+                taskProjectId: this.projectId,
+                taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
+                provider,
+                model,
+                signal,
+              })
+              : this.experienceWorkPlanEngine.prepare({
+                task: question,
+                taskProjectId: this.projectId,
+                taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
+              });
             workPlanPlanning = {
               mode: planning?.mode ?? 'full_exploration',
               reason: planning?.reason ?? null,
