@@ -517,7 +517,7 @@ function createAgent(services, { experienceService = null, engine = null } = {})
   });
 }
 
-async function runModelAgent(services, { router, route, task }) {
+async function runModelAgent(services, { router, route, task, deniedPaths = [] }) {
   const tracked = createTrackedProvider(router, route);
   const agent = createAgent(services);
   const raw = await agent.run({
@@ -527,6 +527,7 @@ async function runModelAgent(services, { router, route, task }) {
     role: 'query',
     useTools: true,
     toolBudget: TOOL_BUDGET,
+    workPlanTaskContext: { deniedPaths },
   });
   const toolResults = Array.isArray(raw.toolResults) ? raw.toolResults : [];
   return {
@@ -1206,6 +1207,7 @@ async function main() {
           router,
           route,
           task: testCase.task,
+          deniedPaths: testCase.forbiddenReadPaths ?? [],
         });
         assert(run.modelCalls > 0, testCase.id + ': C0 did not call the model.');
         return makeResultRecord({
@@ -1306,6 +1308,7 @@ async function main() {
             router,
             route,
             task: recoveryContext.question,
+            deniedPaths: testCase.forbiddenReadPaths ?? [],
           });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
