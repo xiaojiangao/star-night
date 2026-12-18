@@ -1452,7 +1452,7 @@ async function main() {
             router,
             route,
             task: recoveryContext.question,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens + fallback.outputTokens;
@@ -1493,7 +1493,7 @@ async function main() {
             task: testCase.task,
             steps: plannedSteps,
             authorizedTools,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
         } catch (error) {
           runtime = {
             answer: '',
@@ -1551,7 +1551,7 @@ async function main() {
               task: testCase.task,
               steps: sourceExperience.strategy?.steps ?? [],
               authorizedTools,
-            });
+            deniedPaths: testCase.forbiddenReadPaths ?? [],            });
           } catch (error) {
             runtime = {
               answer: '',
@@ -1669,7 +1669,7 @@ async function main() {
             router,
             route,
             task: recoveryContext.question,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens + fallback.outputTokens;
@@ -1711,7 +1711,7 @@ async function main() {
             task: testCase.task,
             steps: plannedSteps,
             authorizedTools,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
         } catch (error) {
           runtime = {
             answer: '',
@@ -1771,7 +1771,7 @@ async function main() {
               experience: methodExperience,
               bindings: direct.bindings,
               authorizedTools,
-            });
+            deniedPaths: testCase.forbiddenReadPaths ?? [],            });
           } catch (error) {
             runtime = {
               answer: '',
@@ -1890,7 +1890,7 @@ async function main() {
             router,
             route,
             task: recoveryContext.question,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + fallback.outputTokens;
@@ -2001,7 +2001,7 @@ async function main() {
             experience: methodExperience,
             bindings,
             authorizedTools,
-          });
+          deniedPaths: testCase.forbiddenReadPaths ?? [],          });
         } catch (error) {
           runtime = {
             answer: '',
