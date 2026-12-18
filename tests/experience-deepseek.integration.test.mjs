@@ -307,7 +307,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
       assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
-      const thirdTask = '请诊断 docs/weekly-report.md 中汇总数与明细不一致的原因，核对原始来源、各项明细和统计窗口，并给出可复核的结论。';
+      const thirdTask = '请针对 docs/weekly-report.md 的汇总数与明细不一致问题，读取原始来源、各项明细和统计窗口，返回可复核的源内容与证据，不要推断差额原因。';
       const runtime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
