@@ -347,6 +347,9 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         assert.ok(reused.used.modelCalls >= 1,
           'model-reviewed adaptation must count its planning model call');
         assert.ok(reused.used.toolCalls > 0);
+        assert.ok(reused.answer.includes('125'), 'adapted execution must read the current report summary');
+        assert.ok(reused.answer.includes('A 50'), 'adapted execution must read current detail rows');
+        assert.ok(reused.answer.includes('2026-12-01'), 'adapted execution must preserve the current reporting window');
         assert.equal(reused.verification?.status, 'verified');
         assert.ok(reused.experienceIdsUsed?.includes(verified.id));
       } else {
