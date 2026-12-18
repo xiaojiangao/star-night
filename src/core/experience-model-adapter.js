@@ -25,9 +25,22 @@ function parseModelJson(text) {
 }
 
 async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
+  const responses = [];
   const first = await provider.generate({ prompt, model, signal });
+  responses.push(first);
+  const attachUsage = (parsed) => {
+    const usage = responses.reduce((total, response) => ({
+      inputTokens: total.inputTokens + Number(response?.usage?.inputTokens ?? response?.usage?.prompt_tokens ?? 0),
+      outputTokens: total.outputTokens + Number(response?.usage?.outputTokens ?? response?.usage?.completion_tokens ?? 0),
+    }), { inputTokens: 0, outputTokens: 0 });
+    Object.defineProperty(parsed, '_modelUsage', {
+      value: { calls: responses.length, ...usage },
+      enumerable: false,
+    });
+    return parsed;
+  };
   try {
-    return parseModelJson(first?.text);
+    return attachUsage(parseModelJson(first?.text));
   } catch (error) {
     if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON'].includes(error?.code)) {
       throw error;
@@ -42,7 +55,8 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
       model,
       signal,
     });
-    return parseModelJson(retry?.text);
+    responses.push(retry);
+    return attachUsage(parseModelJson(retry?.text));
   }
 }
 
