@@ -176,6 +176,7 @@ function createReadCapabilities() {
   return [
     {
       id: 'tool:workspace.list',
+      abstractId: 'repository.list',
       toolName: 'workspace.list',
       bindArguments: ({ taskContext, step }) => ({
         path: inputFor(taskContext, 'tool:workspace.list', step).path ?? '',
@@ -189,6 +190,7 @@ function createReadCapabilities() {
     },
     {
       id: 'tool:file.stat',
+      abstractId: 'repository.stat',
       toolName: 'file.stat',
       bindArguments: ({ taskContext, step }) => {
         const path = inputFor(taskContext, 'tool:file.stat', step).path ?? taskPath(taskContext, step);
@@ -204,6 +206,7 @@ function createReadCapabilities() {
     },
     {
       id: 'tool:file.read',
+      abstractId: 'repository.read',
       toolName: 'file.read',
       bindArguments: ({ taskContext, step }) => {
         const path = inputFor(taskContext, 'tool:file.read', step).path ?? taskPath(taskContext, step);
@@ -224,6 +227,7 @@ function createReadCapabilities() {
     },
     {
       id: 'tool:file.search',
+      abstractId: 'repository.search',
       toolName: 'file.search',
       bindArguments: ({ taskContext, step }) => ({
         query: inputFor(taskContext, 'tool:file.search', step).query ?? stepText(step),
