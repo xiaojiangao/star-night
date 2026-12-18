@@ -36,7 +36,9 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   assert.match(request.prompt.system, /步骤不得输出 tool 或 capability 字段/);
   assert.match(request.prompt.system, /不得由模型自行指定具体工具或发明 capability ID/);
   assert.match(request.prompt.system, /输出预算必须严格控制/);
-  assert.match(request.prompt.system, /claims 最多 8 条/);
+  assert.match(request.prompt.system, /claims 最多 5 条/);
+  assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
+  assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.episode.id, 'episode-method-1');
