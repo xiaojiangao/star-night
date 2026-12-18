@@ -285,7 +285,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       });
       const reused = await runtime.run({
         question: thirdTask,
-        provider: null,
+        provider,
+        model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
         useTools: true,
         workPlanTaskContext: {
           path: 'docs/weekly-report.md',
@@ -296,20 +297,17 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           },
         },
       });
-      assert.equal(reused.workPlanExecution?.status, 'succeeded',
-        JSON.stringify({
-          planning: reused.workPlanPlanning ?? null,
-          plan: reused.workPlan ?? null,
-          execution: reused.workPlanExecution ?? null,
-        }));
+      assert.equal(reused.workPlanPlanning?.mode, 'full_exploration');
+      assert.equal(reused.workPlanPlanning?.decisions?.[0]?.reason, 'adaptation_requires_model_review');
+      assert.equal(reused.workPlanExecution, undefined);
       assert.equal(reused.agentStatus, 'done');
       assert.equal(reused.verification?.status, 'verified');
-      assert.equal(reused.used.modelCalls, 0);
       assert.ok(reused.used.toolCalls > 0);
-      assert.deepEqual(reused.experienceIdsUsed, [verified.id]);
-      assert.ok(reused.workPlanExecution.results.every((item) => (
-        item.status === 'verified' && item.evidence?.some((ref) => ref.startsWith('tool_call:'))
-      )));
+      assert.ok(reused.usage?.inputTokens > 0 || reused.usage?.outputTokens > 0,
+        'adaptable reuse must return to the model/tool loop rather than execute without model calls');
+      assert.ok(reused.experienceIdsPresented?.includes(verified.id),
+        'the model fallback must receive the retrieved adaptable Experience context');
+      assert.deepEqual(reused.experienceIdsUsed ?? [], []);
     } finally {
       registry.closeAll();
     }
