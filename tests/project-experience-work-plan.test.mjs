@@ -241,6 +241,8 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
   assert.equal(planning.plan.source.applicability.decision, 'adaptable');
   assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
   assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+  assert.equal(planning.plan.source.adaptation.reviewed, true);
+  assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:read-report-source']);
   assert.equal(planning.plan.executionAuthorized, false);
   assert.equal(planning.providerCalls, 1);
   assert.deepEqual(planning.modelUsage, { inputTokens: 120, outputTokens: 80 });
