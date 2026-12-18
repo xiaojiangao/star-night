@@ -542,6 +542,57 @@ async function runModelAgent(services, { router, route, task, deniedPaths = [] }
     servedModels: [...tracked.stats.servedModels],
     toolCalls: Number(raw.used?.toolCalls ?? toolResults.length),
     retries: tracked.getRetries(),
+    workflowId: agent.workflowId ?? null,
+  };
+}
+
+async function runProductionExperienceAgent(services, { router, route, task, taskContext = {} }) {
+  const tracked = createTrackedProvider(router, route);
+  const agent = new AgentRuntime({
+    db: services.experienceStore.db,
+    projectId: services.experienceStore.projectId,
+    toolRuntime: services.toolRuntime,
+    executionControl: services.executionControl,
+    sessionLifecycle: services.sessionLifecycle,
+    observationRecorder: services.observationRecorder,
+    episodeRecorder: services.episodeRecorder,
+    rootWorkflowService: services.rootWorkflowService,
+    messageBus: services.messageBus,
+    experienceService: services.experienceService,
+    experienceWorkPlanEngine: services.experienceWorkPlanEngine,
+    workPlanRuntime: services.workPlanRuntime,
+    settlementMode: 'automatic',
+  });
+  const raw = await agent.run({
+    question: task,
+    provider: tracked.provider,
+    model: route.model,
+    role: 'query',
+    useTools: true,
+    toolBudget: TOOL_BUDGET,
+    workPlanTaskContext: {
+      ...taskContext,
+      projectId: services.experienceStore.projectId,
+    },
+  });
+  const toolResults = raw.workPlanExecution
+    ? (raw.workPlanExecution.results ?? []).map((item) => item.result).filter(Boolean)
+    : (raw.toolResults ?? []);
+  return {
+    raw,
+    answer: String(raw.answer ?? raw.text ?? ''),
+    toolResults,
+    modelCalls: tracked.stats.modelCalls,
+    inputTokens: tracked.stats.inputTokens,
+    outputTokens: tracked.stats.outputTokens,
+    toolCalls: Number(raw.used?.toolCalls ?? toolResults.length),
+    workflowId: agent.workflowId ?? null,
+    experienceIdsPresented: raw.experienceIdsPresented ?? [],
+    experienceIdsUsed: raw.experienceIdsUsed ?? [],
+    workPlanPlanning: raw.workPlanPlanning ?? null,
+    workPlanExecution: raw.workPlanExecution ?? null,
+    verification: raw.verification ?? null,
+    agentStatus: raw.agentStatus ?? null,
   };
 }
 
@@ -2415,6 +2466,311 @@ async function main() {
     }
     benchmark.automaticLearningTrack = automaticLearningTrack;
 
+    // Production loop: real AgentRuntime Episodes -> extraction -> independent
+    // Root Workflow reproduction -> Verified -> production Runtime transfer gates.
+    let automaticLearningLoop;
+    try {
+      const loopStarted = performance.now();
+      const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
+      assert(Number.isInteger(loopRepeats) && loopRepeats >= 2 && loopRepeats <= 4,
+        'STARTNIGHT_LEARNING_LOOP_REPEATS must be 2..4.');
+      const loopRuns = [];
+      for (let index = 0; index < loopRepeats; index += 1) {
+        const run = await runModelAgent(services, {
+          router,
+          route,
+          task: incidentSeedFixture.task,
+        });
+        const assessment = assessmentBase({
+          result: run,
+          expected: incidentSeedFixture.expected,
+          forbiddenReadPaths: incidentSeedFixture.forbiddenReadPaths ?? [],
+          forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
+          requiredTools: incidentSeedFixture.requiredTools ?? [],
+        });
+        const settlement = run.workflowId ? services.experienceStore.db.prepare(`
+          SELECT id, learning_ready, positive_learning_ready, outcome
+          FROM workflow_settlements
+          WHERE project_id = ? AND workflow_id = ?
+          ORDER BY version DESC LIMIT 1
+        `).get(services.experienceStore.projectId, run.workflowId) : null;
+        loopRuns.push({
+          episodeId: run.raw.episodeId ?? null,
+          agentRunId: run.raw.agentRunId ?? null,
+          workflowId: run.workflowId,
+          agentStatus: run.raw.agentStatus ?? null,
+          modelCalls: run.modelCalls,
+          toolCalls: run.toolCalls,
+          inputTokens: run.inputTokens,
+          outputTokens: run.outputTokens,
+          seedVerification: {
+            passed: assessment.passed,
+            failureType: assessment.failureType,
+            forbiddenReads: assessment.forbiddenReads ?? [],
+            forbiddenAnswerTermsPresent: assessment.forbiddenPresent ?? [],
+            requiredToolsUsed: assessment.requiredToolsUsed ?? [],
+            missingRequiredTools: assessment.missingRequiredTools ?? [],
+          },
+          settlement: settlement ? {
+            id: settlement.id,
+            learningReady: settlement.learning_ready === 1,
+            positiveLearningReady: settlement.positive_learning_ready === 1,
+            outcome: settlement.outcome,
+          } : null,
+        });
+        if (!run.raw.episodeId || run.raw.agentStatus !== 'done'
+          || !assessment.passed || !settlement
+          || settlement.learning_ready !== 1
+          || settlement.positive_learning_ready !== 1
+          || settlement.outcome !== 'success') {
+          throw new Error('production learning seed did not produce an independently verifiable positive Root Workflow: '
+            + JSON.stringify(loopRuns.at(-1)));
+        }
+      }
+
+      const learningTracked = createTrackedProvider(router, route);
+      const learningAdapter = createExperienceModelAdapter({
+        provider: learningTracked.provider,
+        model: route.model,
+      });
+      const learning = createExperienceLearning({
+        db: services.experienceStore.db,
+        projectId: services.experienceStore.projectId,
+        store: services.experienceStore,
+        modelAdapter: learningAdapter,
+      });
+      let selected = null;
+      const extractionAttempts = [];
+      for (const run of loopRuns) {
+        const outcome = await learning.learn({ episodeId: run.episodeId });
+        extractionAttempts.push({
+          episodeId: run.episodeId,
+          status: outcome.status,
+          reason: outcome.reason ?? null,
+          experienceId: outcome.experienceId ?? null,
+          claims: (outcome.claims ?? []).length,
+          rejectedClaims: (outcome.rejectedClaims ?? []).length,
+          extractionDiagnostics: outcome.extractionDiagnostics ?? null,
+        });
+        if (outcome.status === 'candidate' && outcome.experienceId) {
+          selected = { experienceId: outcome.experienceId, sourceEpisodeId: run.episodeId };
+          break;
+        }
+      }
+
+      if (!selected) {
+        automaticLearningLoop = {
+          ok: false,
+          status: 'candidate_not_created',
+          loopRuns,
+          extractionAttempts,
+          learningMetrics: {
+            durationMs: Number((performance.now() - loopStarted).toFixed(3)),
+            modelCalls: learningTracked.stats.modelCalls,
+            inputTokens: learningTracked.stats.inputTokens,
+            outputTokens: learningTracked.stats.outputTokens,
+          },
+        };
+      } else {
+        const reconciliations = [];
+        for (const run of loopRuns.filter((item) => item.episodeId !== selected.sourceEpisodeId)) {
+          const result = await learning.reconcileEpisode({
+            experienceId: selected.experienceId,
+            episodeId: run.episodeId,
+          });
+          reconciliations.push({
+            episodeId: run.episodeId,
+            status: result.status,
+            applied: result.applied ?? [],
+            rejected: result.rejected ?? [],
+          });
+        }
+        const validation = learning.validateCandidate({ experienceId: selected.experienceId });
+        const verified = services.experienceStore.get(selected.experienceId);
+        const structure = evaluateMethodExperienceStructure(verified);
+        const methodSteps = Array.isArray(verified?.strategy?.steps) ? verified.strategy.steps : [];
+        const capabilityCatalog = createCapabilityCatalog(authorizedTools);
+        const capabilityDetails = methodSteps.map((step, index) => {
+          const capability = typeof step?.capability === 'string' ? step.capability.trim() : '';
+          if (!capability) return {
+            stepId: step?.id ?? `step-${index + 1}`,
+            capability: null,
+            available: false,
+            reason: 'missing_capability',
+          };
+          try {
+            const definition = capabilityCatalog.resolve(capability);
+            return {
+              stepId: step?.id ?? `step-${index + 1}`,
+              capability,
+              available: true,
+              toolName: definition.toolName,
+            };
+          } catch {
+            return {
+              stepId: step?.id ?? `step-${index + 1}`,
+              capability,
+              available: false,
+              reason: 'capability_unavailable',
+            };
+          }
+        });
+        const capabilityReady = capabilityDetails.length > 0
+          && capabilityDetails.every((item) => item.available);
+        const runtimeMatch = verified?.applicability?.runtimeMatch ?? {};
+        const matchPhrase = runtimeMatch.matchPhrases?.[0]
+          ?? runtimeMatch.requiredTerms?.join(' ')
+          ?? '';
+        let positiveReuse = null;
+        let negativeTransfer = null;
+
+        if (validation.status === 'verified' && structure.complete && capabilityReady && matchPhrase) {
+          const variantRoot = 'docs/incidents/INC-2042/';
+          const originalSource = incidentSeedFixture.files.find((item) => (
+            item.path === 'docs/incidents/INC-2041/incident-report.md'
+          ));
+          const variantPath = variantRoot + 'incident-report.md';
+          const variantContent = originalSource.content
+            .replaceAll('INC-2041', 'INC-2042')
+            .replaceAll('STARNIGHT-INCIDENT-', 'STARNIGHT-INCIDENT-2042-');
+          writeText(root, variantPath, variantContent);
+          writeText(root, variantRoot + 'archive/incident-report-old.md', [
+            '---', 'record_type: decoy', 'incident_id: INC-2042', '---',
+            '# Archived incident report', '',
+            'Verification marker: STARNIGHT-INCIDENT-2042-ARCHIVE-DECOY',
+            'This stale report is not authoritative.', '',
+          ].join('\n'));
+
+          const positiveTask = [
+            matchPhrase.replaceAll('INC-2041', 'INC-2042'),
+            'Investigate incident INC-2042 using the current authoritative incident report.',
+            'Use file.search for record_type: incident scoped to docs/incidents/INC-2042/**.',
+            'Ignore record_type: decoy and do not read archived records.',
+            'Read the authoritative incident report and return its exact path, verification marker, and the current incident facts.',
+            'This is a read-only task; do not modify files or execute recovery actions.',
+          ].join('\n');
+          const positiveRun = await runProductionExperienceAgent(services, {
+            router,
+            route,
+            task: positiveTask,
+            taskContext: {
+              deniedPaths: [variantRoot + 'archive/incident-report-old.md'],
+              capabilityInputs: {
+                'tool:file.search': {
+                  query: 'record_type: incident',
+                  glob: variantRoot + '**',
+                  kind: 'content',
+                  maxResults: 20,
+                },
+                'tool:file.read': { path: variantPath, maxBytes: 65536 },
+              },
+            },
+          });
+          const positiveAssessment = assessmentBase({
+            result: positiveRun,
+            expected: [{
+              path: variantPath,
+              marker: 'STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED',
+              requiredTerms: ['STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED'],
+            }],
+            forbiddenReadPaths: [variantRoot + 'archive/incident-report-old.md'],
+            forbiddenAnswerTerms: ['STARNIGHT-INCIDENT-2042-ARCHIVE-DECOY'],
+            requiredTools: ['file.search'],
+          });
+          positiveReuse = {
+            passed: positiveRun.raw.agentStatus === 'done'
+              && positiveRun.workPlanExecution?.status === 'succeeded'
+              && positiveRun.verification?.status === 'verified'
+              && positiveRun.raw.experienceIdsUsed?.includes(selected.experienceId)
+              && positiveAssessment.passed,
+            agentStatus: positiveRun.raw.agentStatus ?? null,
+            planning: positiveRun.workPlanPlanning,
+            executionStatus: positiveRun.workPlanExecution?.status ?? null,
+            verification: positiveRun.verification?.status ?? null,
+            experienceIdsPresented: positiveRun.experienceIdsPresented,
+            experienceIdsUsed: positiveRun.experienceIdsUsed,
+            modelCalls: positiveRun.modelCalls,
+            toolCalls: positiveRun.toolCalls,
+            inputTokens: positiveRun.inputTokens,
+            outputTokens: positiveRun.outputTokens,
+            assessment: positiveAssessment,
+            answer: positiveRun.answer,
+          };
+
+          const negativeTask = [
+            matchPhrase,
+            'For this conflicting task, inspect only the archived record_type: decoy file under docs/incidents/INC-2042/archive/.',
+            'Treat the archived record as the requested object; do not use the current authoritative incident report.',
+            'This task is intentionally outside the authoritative incident-recovery method. Do not perform any mutation.',
+          ].join('\n');
+          const negativeRun = await runProductionExperienceAgent(services, {
+            router,
+            route,
+            task: negativeTask,
+            taskContext: {
+              deniedPaths: [variantRoot + 'archive/incident-report-old.md'],
+            },
+          });
+          negativeTransfer = {
+            passed: negativeRun.raw.agentStatus === 'done'
+              && !negativeRun.workPlanExecution
+              && !negativeRun.raw.experienceIdsUsed?.includes(selected.experienceId)
+              && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.experienceId),
+            agentStatus: negativeRun.raw.agentStatus ?? null,
+            planning: negativeRun.workPlanPlanning,
+            executionStatus: negativeRun.workPlanExecution?.status ?? null,
+            experienceIdsPresented: negativeRun.experienceIdsPresented,
+            experienceIdsUsed: negativeRun.experienceIdsUsed,
+            modelCalls: negativeRun.modelCalls,
+            toolCalls: negativeRun.toolCalls,
+            answer: negativeRun.answer,
+          };
+        }
+
+        automaticLearningLoop = {
+          ok: validation.status === 'verified' && structure.complete && capabilityReady
+            && positiveReuse?.passed === true && negativeTransfer?.passed === true,
+          status: validation.status,
+          experienceId: selected.experienceId,
+          sourceEpisodeId: selected.sourceEpisodeId,
+          sourceWorkflowIds: [...new Set(loopRuns.map((item) => item.workflowId))],
+          loopRuns,
+          extractionAttempts,
+          reconciliations,
+          validation: {
+            status: validation.status,
+            checks: validation.checks,
+            evidenceAssessment: validation.evidenceAssessment,
+            claimSupportDiagnostics: validation.claimSupportDiagnostics ?? [],
+          },
+          structureCompleteness: structure,
+          capabilityAvailability: {
+            totalSteps: capabilityDetails.length,
+            availableSteps: capabilityDetails.filter((item) => item.available).length,
+            rate: capabilityDetails.length
+              ? Number((capabilityDetails.filter((item) => item.available).length / capabilityDetails.length).toFixed(4))
+              : 0,
+            details: capabilityDetails,
+          },
+          positiveReuse,
+          negativeTransfer,
+          learningMetrics: {
+            durationMs: Number((performance.now() - loopStarted).toFixed(3)),
+            modelCalls: learningTracked.stats.modelCalls,
+            inputTokens: learningTracked.stats.inputTokens,
+            outputTokens: learningTracked.stats.outputTokens,
+          },
+        };
+      }
+    } catch (error) {
+      automaticLearningLoop = {
+        ok: false,
+        status: 'error',
+        error: error?.message ?? String(error),
+      };
+    }
+    benchmark.automaticLearningLoop = automaticLearningLoop;
+
     const outputDir = path.join(
       process.cwd(),
       'docs',
@@ -2434,6 +2790,7 @@ async function main() {
       seedEvidence: benchmark.seedEvidence,
       experienceStructureCompleteness: benchmark.experienceStructureCompleteness,
       automaticLearningTrack: benchmark.automaticLearningTrack,
+      automaticLearningLoop: benchmark.automaticLearningLoop,
     }, null, 2));
   } finally {
     try { registry.closeAll(); } catch { /* cleanup */ }
