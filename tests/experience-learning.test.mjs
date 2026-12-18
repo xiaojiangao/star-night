@@ -687,3 +687,32 @@ test('learning rejects malformed adapter output with a typed error', async () =>
     fixture.close();
   }
 });
+
+
+test('learn does not persist an empty Candidate without reusable evidence-backed content', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const before = fixture.store.list().length;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'empty extraction',
+        summary: 'no reusable method or claim',
+        problem: null,
+        causal: null,
+        strategy: { steps: [] },
+        claims: [],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'no_reusable_signal');
+    assert.equal(result.experienceId, null);
+    assert.equal(fixture.store.list().length, before);
+  } finally {
+    fixture.close();
+  }
+});
