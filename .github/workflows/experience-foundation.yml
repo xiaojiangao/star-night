@@ -79,6 +79,7 @@ jobs:
           tests/outbox.test.mjs
           tests/migrations.test.mjs
           tests/security.test.mjs
+          tests/tool-runtime.test.mjs
           tests/architecture.test.mjs
 
       # Candidate promotion is gated by independent successful workflow evidence; Experience/Capability payload separation is covered by this suite; live two-workflow DeepSeek test is opt-in.
