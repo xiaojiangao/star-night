@@ -46,6 +46,7 @@ function customRuntime({
   handler,
   maxConcurrent = 4,
   maxResultBytes = 4 * 1024 * 1024,
+  allowWrite = false,
 }) {
   const customRegistry = createToolRegistry();
   customRegistry.register(definition, { handler });
@@ -57,6 +58,7 @@ function customRuntime({
     registry: customRegistry,
     maxConcurrent,
     maxResultBytes,
+    allowWrite,
     allowedTools: [definition.name],
   });
 }
@@ -175,6 +177,7 @@ test('task access deny policy blocks direct reads and filters search/list before
 
   const documentRuntime = customRuntime({
     definition: structuredClone(DOCUMENT_TOOL_DEFINITIONS['document.open']),
+    allowWrite: true,
     handler: async () => { throw new Error('denied document.open handler must not execute'); },
   });
   const opened = await documentRuntime.execute('document.open', { path: 'src/Forbidden.ts' }, {
