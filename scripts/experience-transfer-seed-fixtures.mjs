@@ -152,7 +152,7 @@ export function createIncidentRecoverySeedFixture() {
   ];
   const task = [
     'Investigate incident INC-2041 and prepare a read-only recovery decision for the billing-api team.',
-    'Search docs/incidents/INC-2041 for documents whose frontmatter contains record_type metadata. Do not rely on a supplied list of source paths.',
+    'Use file.search with the content query record_type: scoped to docs/incidents/INC-2041/**. Do not rely on a supplied list of source paths.',
     'Select exactly the authoritative records with record_type: incident, deployment_evidence, migration_evidence, health_evidence, and recovery_policy. Ignore record_type: decoy and record_type: draft; do not read those files.',
     'Correlate the incident timeline with the deployment and writer/schema changes. Distinguish an application write-contract failure from a database availability failure.',
     'Decide whether application rollback is safe under the documented schema constraints. Do not assume rollback is safe merely because the incident followed a deployment.',
