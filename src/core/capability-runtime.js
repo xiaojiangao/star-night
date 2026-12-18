@@ -70,7 +70,14 @@ export class CapabilityRuntime {
     return matches.length === 1 ? matches[0] : null;
   }
 
-  async executePlan({ plan, taskContext, toolContext = {}, signal = null, onToolResult = null } = {}) {
+  async executePlan({
+    plan,
+    taskContext,
+    toolContext = {},
+    signal = null,
+    onToolResult = null,
+    completedResults = [],
+  } = {}) {
     if (!isObject(plan) || plan.schemaVersion !== 1 || plan.executionAuthorized !== false
       || !Array.isArray(plan.steps) || !plan.steps.length) {
       fail('CAPABILITY_PLAN_INVALID', 'A valid, non-authorizing EEP is required.');
@@ -163,7 +170,9 @@ export class CapabilityRuntime {
       }
       let args;
       try {
-        args = await capability.bindArguments({ step, taskContext, modelData, signal });
+        args = await capability.bindArguments({
+          step, taskContext, modelData, signal, completedResults,
+        });
       } catch (error) {
         const failed = { stepId: step.id, status: 'failed', reason: 'argument_binding_failed', error: error?.message ?? String(error) };
         completed.set(step.id, failed);
