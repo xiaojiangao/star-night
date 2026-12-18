@@ -2535,7 +2535,10 @@ async function main() {
               assessment,
             }));
         }
-        const settlement = run.workflowId ? services.rootWorkflowService.settle({
+        if (!run.workflowId) {
+          throw new Error('read-only seed did not create a Root Workflow');
+        }
+        services.rootWorkflowService.settle({
           workflowId: run.workflowId,
           outcome: 'success',
           trigger: 'independent_verification',
@@ -2548,7 +2551,15 @@ async function main() {
               verifiedAt: new Date().toISOString(),
             },
           },
-        }) : null;
+        });
+        // Read the persisted immutable settlement row (DB naming is snake_case);
+        // do not confuse the service's camelCase projection with the stored record.
+        const settlement = services.experienceStore.db.prepare(`
+          SELECT id, learning_ready, positive_learning_ready, outcome
+          FROM workflow_settlements
+          WHERE project_id = ? AND workflow_id = ?
+          ORDER BY version DESC LIMIT 1
+        `).get(services.experienceStore.projectId, run.workflowId);
         const runRecord = {
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
