@@ -18,6 +18,9 @@ test('complex incident seed contains a decision chain, recovery constraints and 
     assert.ok(file.content.includes(item.marker), 'evidence marker must be in its source file');
     assert.ok(item.requiredAnswerTerms.length > 0);
   }
+  assert.match(fixture.task, /Search docs\\/incidents\\/INC-2041/);
+  assert.match(fixture.task, /record_type: decoy/);
+  assert.match(fixture.task, /record_type: draft/);
   assert.match(fixture.task, /Correlate the incident timeline/);
   assert.match(fixture.task, /Do not assume rollback is safe/);
   assert.match(fixture.task, /FORWARD_FIX or ROLLBACK/);
