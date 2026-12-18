@@ -460,6 +460,7 @@ export class AgentRuntime {
             }
           },
           experienceContext,
+          deniedPaths: workPlanTaskContext.deniedPaths ?? [],
         });
         this._recordExperiencePresented(
           experienceContext,
