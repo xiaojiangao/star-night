@@ -301,7 +301,11 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       assert.equal(reused.workPlanPlanning?.decisions?.[0]?.reason, 'adaptation_requires_model_review');
       assert.equal(reused.workPlanExecution, undefined);
       assert.equal(reused.agentStatus, 'done');
-      assert.equal(reused.verification?.status, 'verified');
+      // The third task is read-only and has no independent semantic result verifier.
+      // Successful model/tool-loop completion is not sufficient evidence to label
+      // the diagnosis verified; preserve the verifier's explicit unverified state.
+      assert.equal(reused.verification?.status, 'unverified');
+      assert.equal(reused.outcome, 'unverified');
       assert.ok(reused.used.toolCalls > 0);
       assert.ok(reused.usage?.inputTokens > 0 || reused.usage?.outputTokens > 0,
         'adaptable reuse must return to the model/tool loop rather than execute without model calls');
