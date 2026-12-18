@@ -502,7 +502,11 @@ function createTrackedProvider(router, route) {
   return { provider, stats, getRetries: () => Number(client.stats?.retries ?? 0) };
 }
 
-function createAgent(services, { experienceService = null, engine = null } = {}) {
+function createAgent(services, {
+  experienceService = null,
+  engine = null,
+  settlementMode = 'automatic',
+} = {}) {
   return new AgentRuntime({
     db: services.experienceStore.db,
     projectId: services.experienceStore.projectId,
@@ -516,13 +520,19 @@ function createAgent(services, { experienceService = null, engine = null } = {})
     experienceService,
     experienceWorkPlanEngine: engine,
     workPlanRuntime: engine ? services.workPlanRuntime : null,
-    settlementMode: 'automatic',
+    settlementMode,
   });
 }
 
-async function runModelAgent(services, { router, route, task, deniedPaths = [] }) {
+async function runModelAgent(services, {
+  router,
+  route,
+  task,
+  deniedPaths = [],
+  settlementMode = 'automatic',
+}) {
   const tracked = createTrackedProvider(router, route);
-  const agent = createAgent(services);
+  const agent = createAgent(services, { settlementMode });
   const raw = await agent.run({
     question: task,
     provider: tracked.provider,
@@ -2500,10 +2510,15 @@ async function main() {
       const candidateIds = new Set();
 
       for (let index = 0; index < loopRepeats; index += 1) {
+        // A read-only task has no edit transaction, so the generic delivery
+        // verifier correctly leaves it unverified. Defer Root Workflow settlement
+        // until this benchmark's independent evidence/answer verifier has passed;
+        // never translate agentStatus=done or tool-loop success into learning success.
         const run = await runModelAgent(services, {
           router,
           route,
           task: incidentSeedFixture.task,
+          settlementMode: 'manual',
         });
         const assessment = assessmentBase({
           result: run,
@@ -2512,12 +2527,28 @@ async function main() {
           forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
           requiredTools: incidentSeedFixture.requiredTools ?? [],
         });
-        const settlement = run.workflowId ? services.experienceStore.db.prepare(`
-          SELECT id, learning_ready, positive_learning_ready, outcome
-          FROM workflow_settlements
-          WHERE project_id = ? AND workflow_id = ?
-          ORDER BY version DESC LIMIT 1
-        `).get(services.experienceStore.projectId, run.workflowId) : null;
+        if (!run.raw.episodeId || run.raw.agentStatus !== 'done' || !assessment.passed) {
+          throw new Error('read-only seed failed independent verification; refusing positive settlement: '
+            + JSON.stringify({
+              episodeId: run.raw.episodeId ?? null,
+              agentStatus: run.raw.agentStatus ?? null,
+              assessment,
+            }));
+        }
+        const settlement = run.workflowId ? services.rootWorkflowService.settle({
+          workflowId: run.workflowId,
+          outcome: 'success',
+          trigger: 'independent_verification',
+          metadata: {
+            verification: {
+              kind: 'benchmark_read_only_independent',
+              passed: true,
+              evidenceRefs: assessment.evidenceRefs ?? [],
+              requiredToolsUsed: assessment.requiredToolsUsed ?? [],
+              verifiedAt: new Date().toISOString(),
+            },
+          },
+        }) : null;
         const runRecord = {
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
@@ -2543,8 +2574,7 @@ async function main() {
           } : null,
         };
         loopRuns.push(runRecord);
-        if (!run.raw.episodeId || run.raw.agentStatus !== 'done'
-          || !assessment.passed || !settlement
+        if (!settlement
           || settlement.learning_ready !== 1
           || settlement.positive_learning_ready !== 1
           || settlement.outcome !== 'success') {
