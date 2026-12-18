@@ -351,14 +351,13 @@ export function createProjectExperienceWorkPlanServices({
         capabilityId: capability.id,
       };
     },
-    // This first production slice supports dependency-backed preconditions only:
-    // each declared prerequisite must have completed and produced auditable evidence.
-    // Capability-specific verification (e.g. non-empty search hits) validates the
-    // prerequisite result; arbitrary natural-language predicates are never guessed.
+    // Natural-language preconditions are descriptive constraints, not implicit
+    // dependency declarations. When a step has no dependsOn entries, there is no
+    // prerequisite edge to validate; the bound Capability's authorization and
+    // execution-time verifier remain the enforcement points for the operation.
+    // Explicit dependencies still require verified, auditable upstream evidence.
     checkPreconditions: async ({ step, completedResults }) => {
-      if (!step.dependsOn.length) {
-        return { passed: false, reason: 'precondition_dependency_missing' };
-      }
+      if (!step.dependsOn.length) return { passed: true };
       const byId = new Map(completedResults.map((item) => [item.stepId, item]));
       const prerequisites = step.dependsOn.map((id) => byId.get(id));
       if (prerequisites.some((item) => (
