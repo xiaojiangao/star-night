@@ -758,6 +758,36 @@ test('learning reports proposed and evidence-grounded strategy step counts witho
   }
 });
 
+test('learning normalizes a scalar verification string without inventing criteria', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-verify', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'inspect-source',
+            action: 'Read the source evidence.',
+            verification: 'The source marker is present.',
+            evidenceRefs: ['tool_call:call-verify'],
+          }],
+        },
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    const saved = fixture.store.get(result.experienceId);
+    assert.deepEqual(saved.strategy.steps[0].verification, ['The source marker is present.']);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('learning diagnostics distinguish proposed steps with ungrounded tool evidence', async () => {
   const fixture = makeFixture();
   try {
