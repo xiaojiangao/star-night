@@ -4,6 +4,7 @@ import {
   readFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { filterTaskDeniedPaths, isTaskPathDenied } from '../task-access-policy.js';
 
 import { resolveWorkspacePath } from '../tool-gateway.js';
 import {
@@ -190,7 +191,7 @@ async function readFile({ root, db, projectId, args }) {
   };
 }
 
-async function searchFiles({ root, fileDiscovery, args }) {
+async function searchFiles({ root, fileDiscovery, args, context = {} }) {
   if (!fileDiscovery) {
     throw handlerError('FILE_DISCOVERY_REQUIRED', '文件搜索需要 FileDiscoveryService。');
   }
@@ -199,6 +200,7 @@ async function searchFiles({ root, fileDiscovery, args }) {
   const maxResults = args.maxResults ?? 30;
   const glob = globToRegExp(args.glob);
   const files = fileDiscovery.list()
+    .filter((file) => !isTaskPathDenied(file.path, context.deniedPaths))
     .filter((file) => !isSensitivePath(file.path))
     .filter((file) => !glob || glob.test(file.path));
   const hits = [];
@@ -268,19 +270,23 @@ export function createWorkspaceHandlers({
   fileDiscovery = null,
 }) {
   return {
-    'workspace.list': async (args) => {
+    'workspace.list': async (args, context = {}) => {
       const limit = args.limit ?? 200;
       const depth = args.depth ?? 1;
       const indexed = indexedPaths(db, projectId);
+      const listing = listEntries({
+        root,
+        relPath: args.path ?? '',
+        depth,
+        limit,
+        cursor: args.cursor,
+        indexed,
+      });
       return {
-        content: listEntries({
-          root,
-          relPath: args.path ?? '',
-          depth,
-          limit,
-          cursor: args.cursor,
-          indexed,
-        }),
+        content: {
+          ...listing,
+          entries: filterTaskDeniedPaths(listing.entries, context.deniedPaths),
+        },
         sourceRef: `workspace:${normalizeRelPath(args.path ?? '') || '.'}`,
       };
     },
@@ -293,7 +299,7 @@ export function createWorkspaceHandlers({
       };
     },
     'file.read': async (args) => readFile({ root, db, projectId, args }),
-    'file.search': async (args) => searchFiles({ root, fileDiscovery, args }),
+    'file.search': async (args, context = {}) => searchFiles({ root, fileDiscovery, args, context }),
   };
 }
 
