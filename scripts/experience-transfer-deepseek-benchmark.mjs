@@ -25,7 +25,7 @@ const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRA
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v7';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v8';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -2175,6 +2175,8 @@ async function main() {
         const seedAssessment = assessmentBase({
           result: complexSeed,
           expected: incidentSeedFixture.expected,
+          forbiddenReadPaths: incidentSeedFixture.forbiddenReadPaths ?? [],
+          forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
         });
         if (!seedAssessment.passed
           || !complexSeed.answer.includes(incidentSeedFixture.requiredDecision)
@@ -2201,6 +2203,8 @@ async function main() {
             passed: seedAssessment.passed,
             evidenceRefs: seedAssessment.evidenceRefs,
             evidence: seedAssessment.evidence,
+            forbiddenReads: seedAssessment.forbiddenReads ?? [],
+            forbiddenAnswerTermsPresent: seedAssessment.forbiddenPresent ?? [],
             requiredDecision: incidentSeedFixture.requiredDecision,
           },
         });
