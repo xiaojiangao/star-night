@@ -2475,6 +2475,25 @@ async function main() {
       const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
       assert(Number.isInteger(loopRepeats) && loopRepeats >= 2 && loopRepeats <= 4,
         'STARTNIGHT_LEARNING_LOOP_REPEATS must be 2..4.');
+      // Keep the production scheduler from reconciling against the curated
+      // benchmark Experiences or the extraction-only diagnostic Candidates.
+      // They belong to other experimental arms and are deliberately quarantined.
+      const quarantinedFixtureExperienceIds = [...new Set([
+        sourceExperience.id,
+        methodExperience.id,
+        ...(automaticLearningTrack?.attempts ?? [])
+          .map((item) => item.experienceId)
+          .filter(Boolean),
+      ])];
+      for (const experienceId of quarantinedFixtureExperienceIds) {
+        const fixtureExperience = services.experienceStore.get(experienceId);
+        if (fixtureExperience && ['candidate', 'verified', 'accepted'].includes(fixtureExperience.status)) {
+          services.experienceStore.setStatus(experienceId, 'contested', {
+            reason: 'isolated from the production automatic-learning loop; belongs to a separate benchmark arm',
+            actor: 'experience-transfer-benchmark',
+          });
+        }
+      }
       const learningTracked = createTrackedProvider(router, route);
       const loopRuns = [];
       const learningResults = [];
@@ -2736,6 +2755,7 @@ async function main() {
           sourceWorkflowIds: [...new Set(loopRuns.map((item) => item.workflowId))],
           loopRuns,
           learningResults,
+          quarantinedFixtureExperienceIds,
           validation,
           validationStatus: validation?.status ?? selected.status,
           structureCompleteness: structure,
