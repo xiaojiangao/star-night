@@ -142,6 +142,9 @@ test('model review builds a task-specific plan only from grounded source steps',
   assert.deepEqual(planning.plan.steps[1].dependsOn, ['inspect-current-sources']);
   assert.equal(planning.plan.executionAuthorized, false);
   assert.equal(planning.decisions[0].selection, 'model_reviewed_adaptation');
+  assert.equal(planning.plan.source.adaptation.reviewed, true);
+  assert.equal(planning.plan.source.adaptation.stepMappings.length, 2);
+  assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:source-locate-1']);
 });
 
 test('model review cannot invent source steps, tools, or capability bindings', async () => {
