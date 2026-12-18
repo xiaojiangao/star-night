@@ -11,6 +11,15 @@ function includesPhrase(task, phrase) {
   return needle.length >= 5 && normalized(task).includes(needle);
 }
 
+// A task that only discusses, translates or negates a matching phrase must not
+// activate the operational Experience. Keep this guard conservative and local.
+function hasNonExecutionIntent(task) {
+  const value = normalized(task);
+  return /(?:翻译|解释|改写|润色|引用|复述|总结).{0,16}(?:这句话|该短语|这个表达|以下内容|这段话|句子|短语)/u.test(value)
+    || /(?:不要|无需|不必|禁止|不需要).{0,8}(?:排查|诊断|执行|处理|核对)/u.test(value)
+    || /\\b(?:translate|explain|rewrite|quote)\\b.{0,80}\\b(?:phrase|sentence|wording|text)\\b/i.test(value);
+}
+
 // A grounded Chinese problem phrase may be reused with a different sentence
 // shape. Permit only a long, contiguous CJK anchor; never infer applicability
 // from a bag of generic words or a low lexical score.
@@ -61,6 +70,9 @@ export function evaluateProjectExperienceApplicability({
   }
   if (!['verified', 'accepted'].includes(experience.status)) {
     return { decision: 'rejected', score: 0, risk: 1, reason: 'experience_not_mature' };
+  }
+  if (hasNonExecutionIntent(task)) {
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'non_execution_task_intent' };
   }
   const rules = experience.applicability?.runtimeMatch ?? experience.applicability ?? {};
   const excluded = Array.isArray(rules.excludedTerms) ? rules.excludedTerms : [];
