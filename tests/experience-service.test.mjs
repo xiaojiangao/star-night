@@ -340,6 +340,8 @@ test('production prepareForTask semantically gates lexical candidates by applica
     assert.deepEqual(context.experienceIds, [applicable.id]);
     assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
     assert.equal(context.matchDecisions.length, 2);
+    assert.equal(context.providerCalls, 1);
+    assert.deepEqual(context.modelUsage, { inputTokens: 0, outputTokens: 0 });
   } finally {
     fixture.close();
   }
