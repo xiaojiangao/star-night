@@ -600,8 +600,17 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
   const toolResults = Array.isArray(result.toolResults) ? result.toolResults : [];
   const reads = new Map();
   const toolErrors = [];
+  const deniedAccessAttempts = [];
   for (const item of toolResults) {
     const status = String(item?.status ?? '');
+    if (status === 'denied' && item?.error?.code === 'TOOL_TASK_ACCESS_DENIED') {
+      deniedAccessAttempts.push({
+        tool: item?.tool ?? null,
+        callId: item?.callId ?? null,
+        code: item.error.code,
+      });
+      continue;
+    }
     if (!['succeeded', 'success'].includes(status)) {
       toolErrors.push({
         tool: item?.tool ?? null,
@@ -686,6 +695,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     passed,
     evidenceRefs,
     evidence,
+    deniedAccessAttempts,
     missingPaths: missing.map((item) => item.path),
     failureType,
     failureDetails: passed ? null : {
@@ -696,6 +706,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       answerMismatchPaths: answerMismatch.map((item) => item.path),
       forbiddenAnswerTermsPresent: forbiddenPresent,
       forbiddenReadPaths: forbiddenReads,
+      deniedAccessAttempts,
     },
   };
 }
