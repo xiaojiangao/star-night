@@ -113,6 +113,31 @@ test('production applicability uses explicit local rules and rejects implicit fu
   });
   assert.equal(fingerprintExcluded.decision, 'rejected');
   assert.equal(fingerprintExcluded.reason, 'excluded_task_condition');
+
+  const explicitDecoyExclusion = evaluateProjectExperienceApplicability({
+    task: 'Inspect only the record_type: decoy file in the archive.',
+    experience: {
+      ...experience,
+      exclusions: { conditions: ['record_type: decoy'] },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(explicitDecoyExclusion.decision, 'rejected');
+  assert.equal(explicitDecoyExclusion.reason, 'excluded_task_condition');
+
+  const methodExclusion = evaluateProjectExperienceApplicability({
+    task: 'Inspect only the archived record_type: decoy report.',
+    experience: {
+      ...experience,
+      applicability: {
+        methodMatch: { exclusions: ['record_type: decoy'] },
+        runtimeMatch: { matchPhrases: ['inspect the readme file'] },
+      },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(methodExclusion.decision, 'rejected');
+  assert.equal(methodExclusion.reason, 'excluded_task_condition');
 });
 
 test('grounded Chinese problem anchors permit cautious rephrased transfer but reject generic overlap', () => {
@@ -484,7 +509,6 @@ test('dependency-backed preconditions require verified evidence and non-empty se
         agentRunId: 'agent-run-preconditions',
         capabilityInputs: {
           'tool:file.search': { query: 'README' },
-          'tool:file.read': { path: 'README.md' },
         },
       },
     });
@@ -500,6 +524,8 @@ test('dependency-backed preconditions require verified evidence and non-empty se
   }]);
   assert.equal(successful.result.status, 'succeeded', JSON.stringify(successful.result));
   assert.deepEqual(successful.calls.map((item) => item.toolName), ['file.search', 'file.read']);
+  assert.equal(successful.calls[1].args.path, 'README.md',
+    'file.read must bind its path from the verified dependency search result');
 
   const empty = await runWithSearchHits([]);
   assert.equal(empty.result.status, 'failed');
