@@ -569,7 +569,7 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
   const fixture = makeFixture();
   try {
     const episodeId = fixture.seedEpisode({
-      evidenceRefs: ['tool_call:call-1'],
+      evidenceRefs: ['tool_call:call-1', 'tool_call:call-3', 'tool_call:call-4'],
       toolCalls: [
         { id: 'call-1', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'docs/a.md' } },
         { id: 'call-2', tool: 'file.stat', status: 'awaiting_approval', argsRedacted: { path: 'docs/b.md' } },
@@ -593,7 +593,11 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
       } },
     });
     const learned = await learning.learn({ episodeId });
-    assert.deepEqual(receivedEpisode.toolCalls, [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }]);
+    assert.deepEqual(receivedEpisode.toolCalls, [
+      { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+      { id: 'call-3', tool: 'file.search', status: 'succeeded' },
+      { id: 'call-4', tool: 'document.apply_edit', status: 'succeeded' },
+    ]);
     const experience = fixture.store.get(learned.experienceId);
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
