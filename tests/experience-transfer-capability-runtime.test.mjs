@@ -98,6 +98,15 @@ test('method Experience validation rejects concrete tool parameters and accepts 
   assert.equal(evaluateMethodExperienceStructure(noEvidenceForExclusions).complete, true,
     'empty exclusions are valid when no reusable negative condition is evidenced');
 
+  const noCausalTheory = methodExperience();
+  noCausalTheory.causal = null;
+  assert.equal(evaluateMethodExperienceStructure(noCausalTheory).complete, true,
+    'a reusable method does not require an unsupported causal theory');
+
+  const malformedCausalTheory = methodExperience();
+  malformedCausalTheory.causal = { mechanism: 'unsupported without a statement' };
+  assert.ok(evaluateMethodExperienceStructure(malformedCausalTheory).missing.includes('causal.statement'));
+
   const malformedExclusions = methodExperience();
   malformedExclusions.exclusions.conditions = null;
   assert.ok(evaluateMethodExperienceStructure(malformedExclusions).missing.includes('exclusions.conditions'));
