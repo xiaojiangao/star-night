@@ -374,7 +374,7 @@ export class AgentRuntime {
           }
         }
         let experienceContext = null;
-        if (this.experienceService && !this.experienceWorkPlanEngine) {
+        if (this.experienceService && workPlanPlanning.mode === 'full_exploration') {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
               ? await this.experienceService.prepareForTask({
