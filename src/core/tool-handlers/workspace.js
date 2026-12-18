@@ -197,6 +197,10 @@ async function searchFiles({ root, fileDiscovery, args, context = {} }) {
   if (!fileDiscovery) {
     throw handlerError('FILE_DISCOVERY_REQUIRED', '文件搜索需要 FileDiscoveryService。');
   }
+  // Search must observe files created or changed since the last inventory
+  // snapshot (including files created by the current task). The cached
+  // FileDiscovery snapshot is still reused by other readers until this point.
+  fileDiscovery.invalidate?.();
   const query = String(args.query);
   const kind = args.kind ?? 'content';
   const maxResults = args.maxResults ?? 30;
