@@ -134,7 +134,10 @@ export function scheduleExperienceLearning({
           ? workflowPackage.episodeRefs
           : [];
         const matches = experienceService.searchExperiences(resolvedTask, {
-          limit: 5,
+          // Reconciliation is a separate, project-scoped candidate-recall path:
+          // retain a wider lexical pool so one paraphrased extraction does not
+          // hide an earlier Candidate before claim-level model comparison.
+          limit: 20,
           includeUnverified: true,
         }).filter((experience) => (
           ['candidate', 'verified', 'accepted'].includes(experience.status)
