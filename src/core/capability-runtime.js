@@ -214,7 +214,9 @@ export class CapabilityRuntime {
           status: 'failed',
           reason: 'tool_execution_failed',
           toolStatus: toolResult?.status ?? 'unknown',
-          toolError: toolResult?.error ?? null,
+          toolError: toolResult?.error ?? toolResult?.message ?? null,
+          toolCode: toolResult?.code ?? null,
+          toolResult,
         };
         completed.set(step.id, failed);
         results.push(failed);
