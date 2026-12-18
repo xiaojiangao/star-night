@@ -183,6 +183,11 @@ export class ExperienceService {
     const context = assembleExperienceContext(rows, { budget, stage });
     return {
       ...context,
+      providerCalls: Number(ranked._modelUsage?.calls ?? 1),
+      modelUsage: {
+        inputTokens: Number(ranked._modelUsage?.inputTokens ?? 0),
+        outputTokens: Number(ranked._modelUsage?.outputTokens ?? 0),
+      },
       matchDecisions: decisions,
       rejectedByApplicability: decisions
         .filter((item) => item.decision === 'rejected')
