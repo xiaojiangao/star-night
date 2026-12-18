@@ -60,6 +60,20 @@ export class ExperienceWorkPlanEngine {
         });
         continue;
       }
+      // An adaptable match is only a signal for model-mediated comparison.
+      // This deterministic engine has no adaptation/revalidation stage, so it
+      // must never execute the original steps unchanged for a merely similar task.
+      if (applicability.decision === 'adaptable') {
+        decisions.push({
+          experienceId: experience.id,
+          decision: 'rejected',
+          reason: 'adaptation_requires_model_review',
+          score: Number(applicability.score ?? 0),
+          risk: Number(applicability.risk ?? 0),
+          differences: applicability.differences ?? [],
+        });
+        continue;
+      }
       try {
         const sourceSteps = Array.isArray(experience.strategy?.steps)
           ? experience.strategy.steps
