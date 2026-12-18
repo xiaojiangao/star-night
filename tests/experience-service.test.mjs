@@ -423,8 +423,8 @@ test('model-rejected Experiences are isolated from subsequent full-exploration c
   const fixture = makeFixture();
   try {
     const rejected = createCandidate(fixture.store, {
-      title: '模型审查拒绝的经验',
-      summary: '不得在干净回退时再次注入',
+      title: '统一日期口径（模型审查拒绝）',
+      summary: '统一日期口径经验不得在干净回退时再次注入',
     });
     fixture.store.setStatus(rejected.id, 'verified', { reason: 'evidence complete' });
     let providerCalls = 0;
