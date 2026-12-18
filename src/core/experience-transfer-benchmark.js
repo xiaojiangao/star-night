@@ -168,6 +168,9 @@ export async function runExperienceTransferBenchmark({
           failureDetails: verification.failureDetails ?? null,
           evidenceRefs: verification.evidenceRefs,
           evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
+          deniedAccessAttempts: Array.isArray(verification.deniedAccessAttempts)
+            ? verification.deniedAccessAttempts
+            : [],
           durationMs,
           modelCalls: integer(result.modelCalls),
           toolCalls: integer(result.toolCalls),

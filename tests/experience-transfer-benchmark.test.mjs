@@ -132,3 +132,29 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
   assert.ok(e3.phaseMetrics.verification.durationMs >= 0);
   assert.equal(e3.phaseMetrics.execution.modelCalls, 0);
 });
+
+test('transfer benchmark preserves blocked task access attempts on the record', async () => {
+  const attempts = [{ tool: 'file.read', callId: 'call-1', code: 'TOOL_TASK_ACCESS_DENIED' }];
+  const result = await runExperienceTransferBenchmark({
+    cases: [{
+      id: 'trap-denied',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      verify: async () => ({
+        passed: true,
+        evidenceRefs: ['e:1'],
+        deniedAccessAttempts: attempts,
+      }),
+    }],
+    arms: ['C0', 'E2', 'E3'],
+    repeats: 1,
+    runners: Object.fromEntries(['C0', 'E2', 'E3'].map((arm) => [
+      arm,
+      async () => ({
+        answer: 'ok', modelCalls: 1, toolCalls: 1,
+        usage: { inputTokens: 10, outputTokens: 5 }, servedModels: ['deepseek-flash'],
+      }),
+    ])),
+  });
+  assert.deepEqual(result.records.find((item) => item.arm === 'C0').deniedAccessAttempts, attempts);
+});

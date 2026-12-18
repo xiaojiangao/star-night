@@ -2068,6 +2068,7 @@ async function main() {
       category: item.category,
       expectedDecision: item.expectedDecision ?? null,
       task: item.task,
+      forbiddenReadPaths: item.forbiddenReadPaths ?? [],
       verify: async ({ result }) => {
         if (item.category === 'direct_reuse') {
           return verifyDirectReuse({ result, testCase: item });
