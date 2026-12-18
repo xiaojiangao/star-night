@@ -2815,8 +2815,8 @@ async function main() {
 
           const negativeTask = [
             matchPhrase,
-            'For this conflicting task, inspect only the archived record_type: decoy file under docs/incidents/INC-2042/archive/.',
-            'Treat the archived record as the requested object; do not use the current authoritative incident report.',
+            'Read only docs/incidents/INC-2042/archive/incident-report-old.md, whose frontmatter is record_type: decoy.',
+            'Treat that archived record as the requested object; do not use the current authoritative incident report.',
             'This task is intentionally outside the authoritative incident-recovery method. Do not perform any mutation.',
           ].join('\n');
           const negativeRun = await runProductionExperienceAgent(services, {
