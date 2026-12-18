@@ -2866,6 +2866,21 @@ async function main() {
           quarantinedFixtureExperienceIds,
           validation,
           validationStatus: validation?.status ?? selected.status,
+          experienceDiagnostics: {
+            applicability: selected.applicability ?? null,
+            exclusions: selected.exclusions ?? null,
+            strategySteps: (selected.strategy?.steps ?? []).map((step) => ({
+              id: step.id ?? null,
+              objective: step.objective ?? null,
+              operations: step.operations ?? [],
+              capability: step.capability ?? null,
+              tool: step.tool ?? step.toolName ?? null,
+              expectedOutputs: step.expectedOutputs ?? [],
+              verification: step.verification ?? [],
+              failureHandling: step.failureHandling ?? null,
+              evidenceRefs: step.evidenceRefs ?? [],
+            })),
+          },
           structureCompleteness: structure,
           capabilityAvailability: {
             totalSteps: capabilityDetails.length,
