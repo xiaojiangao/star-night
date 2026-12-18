@@ -2,25 +2,39 @@ import { createToolRegistry } from './registry.js';
 import { registerExcelTools } from './excel-adapter.js';
 import { registerWordTools } from './word-adapter.js';
 import { registerPdfTools } from './pdf-adapter.js';
+import { registerPptTools } from './ppt-adapter.js';
+import { registerCsvTools } from './csv-adapter.js';
+import { registerFsTools } from './fs-adapter.js';
+import { registerShellTools } from './shell-adapter.js';
 import { registerBrowserTools } from './browser-adapter.js';
 
 export * from './contract.js';
 export * from './atomic-io.js';
 export * from './template-audit.js';
 export * from './registry.js';
+export * from './gateway-bridge.js';
 export { registerExcelTools } from './excel-adapter.js';
 export { registerWordTools } from './word-adapter.js';
 export { registerPdfTools } from './pdf-adapter.js';
+export { registerPptTools } from './ppt-adapter.js';
+export { registerCsvTools } from './csv-adapter.js';
+export { registerFsTools } from './fs-adapter.js';
+export { registerShellTools } from './shell-adapter.js';
 export { registerBrowserTools } from './browser-adapter.js';
 
 /**
- * Create a ToolRegistry pre-populated with all 13 Phase-1 office & browser capabilities.
+ * Create a ToolRegistry pre-populated with all 23 unified StartNight capabilities:
+ * Excel (3), Word (4), PDF (2), PPT (1), CSV/TSV (2), FS (6), Shell (1), Browser (4).
  */
 export function createOfficeBrowserToolRegistry() {
   const registry = createToolRegistry();
   registerExcelTools(registry);
   registerWordTools(registry);
   registerPdfTools(registry);
+  registerPptTools(registry);
+  registerCsvTools(registry);
+  registerFsTools(registry);
+  registerShellTools(registry);
   registerBrowserTools(registry);
   return registry;
 }
