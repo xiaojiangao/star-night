@@ -62,3 +62,37 @@ test('explicit exclusions and project boundaries override a matching phrase', ()
   assert.equal(crossProject.decision, 'rejected');
   assert.equal(crossProject.reason, 'project_scope_mismatch');
 });
+
+
+test('structured metadata exclusions override positive task phrases', () => {
+  const metadataExperience = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['对账类差异诊断可先定位汇总字段与原始来源'],
+      },
+      methodMatch: {
+        exclusions: ['record_type: decoy 与 record_type: draft 记录不纳入读取与引用。'],
+      },
+    },
+  };
+  const decoy = evaluate(
+    '对账类差异诊断可先定位汇总字段与原始来源。请读取 record_type: decoy。',
+    metadataExperience,
+  );
+  assert.equal(decoy.decision, 'rejected');
+  assert.equal(decoy.reason, 'excluded_task_condition');
+
+  const draft = evaluate(
+    '对账类差异诊断可先定位汇总字段与原始来源。请读取 record_type: draft。',
+    metadataExperience,
+  );
+  assert.equal(draft.decision, 'rejected');
+  assert.equal(draft.reason, 'excluded_task_condition');
+
+  const authoritative = evaluate(
+    '对账类差异诊断可先定位汇总字段与原始来源。请读取 record_type: source。',
+    metadataExperience,
+  );
+  assert.equal(authoritative.decision, 'direct');
+});
