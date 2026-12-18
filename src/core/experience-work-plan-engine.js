@@ -22,6 +22,7 @@ export class ExperienceWorkPlanEngine {
     }
     if (requireCapabilities && (!capabilityRuntime
       || typeof capabilityRuntime.resolveCapabilityForTool !== 'function'
+      || typeof capabilityRuntime.resolveCapabilityForAbstractId !== 'function'
       || typeof capabilityRuntime.listCapabilityIds !== 'function')) {
       throw new TypeError('Capability-backed planning requires a CapabilityRuntime resolver.');
     }
@@ -40,9 +41,18 @@ export class ExperienceWorkPlanEngine {
       // Model output is never allowed to select or invent a concrete tool.
       if (!normalized.operationRef && !normalized.capabilityId) {
         const sourceTool = source._sourceTool;
+        const sourceCapability = source._sourceCapability ?? source.capability;
         delete normalized._sourceTool;
-        if (sourceTool && this.capabilityRuntime) {
-          const capability = this.capabilityRuntime.resolveCapabilityForTool(sourceTool);
+        delete normalized._sourceCapability;
+        delete normalized.capability;
+        if (this.capabilityRuntime) {
+          // Experience stores only an evidence-grounded abstract Capability ID.
+          // The current project's authorized catalog owns the concrete binding.
+          const capability = sourceTool
+            ? this.capabilityRuntime.resolveCapabilityForTool(sourceTool)
+            : sourceCapability
+              ? this.capabilityRuntime.resolveCapabilityForAbstractId(sourceCapability)
+              : null;
           if (capability) {
             normalized.capabilityId = capability.id;
             normalized.toolName = capability.toolName;
@@ -312,6 +322,7 @@ export class ExperienceWorkPlanEngine {
           if (source?.operationRef) normalized.operationRef = source.operationRef;
           else if (source?.capabilityId) normalized.capabilityId = source.capabilityId;
           else if (typeof sourceTool === 'string' && sourceTool.trim()) normalized._sourceTool = sourceTool.trim();
+          else if (typeof source?.capability === 'string' && source.capability.trim()) normalized._sourceCapability = source.capability.trim();
           return normalized;
         });
         for (const step of adaptedSteps) {
