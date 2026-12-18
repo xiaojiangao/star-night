@@ -2166,10 +2166,46 @@ async function main() {
       for (const episode of sourceEpisodes) {
         try {
           const outcome = await learning.learn({ episodeId: episode.episodeId });
-          const created = services.experienceStore.get(outcome.experienceId);
-          const structureCompleteness = evaluateExperienceStructure(created);
+          const created = outcome.experienceId
+            ? services.experienceStore.get(outcome.experienceId)
+            : null;
+          // Keep the legacy concrete-tool evaluator as a diagnostic only.
+          // Extracted Experience deliberately stores abstract Capabilities.
+          const legacyStructureCompleteness = evaluateExperienceStructure(created);
           const methodStructureCompleteness = evaluateMethodExperienceStructure(created);
-          const executability = evaluateStrategyStepExecutability(created, allowedToolNames);
+          const legacyToolExecutability = evaluateStrategyStepExecutability(created, allowedToolNames);
+          const methodSteps = Array.isArray(created?.strategy?.steps) ? created.strategy.steps : [];
+          const capabilityCatalog = createCapabilityCatalog(authorizedTools);
+          const capabilityDetails = methodSteps.map((step, index) => {
+            const capability = typeof step?.capability === 'string' ? step.capability.trim() : '';
+            if (!capability) {
+              return { stepId: step?.id ?? `step-${index + 1}`, capability: null, available: false, reason: 'missing_capability' };
+            }
+            try {
+              const definition = capabilityCatalog.resolve(capability);
+              return {
+                stepId: step?.id ?? `step-${index + 1}`,
+                capability,
+                available: true,
+                toolName: definition.toolName,
+              };
+            } catch {
+              return {
+                stepId: step?.id ?? `step-${index + 1}`,
+                capability,
+                available: false,
+                reason: 'capability_unavailable',
+              };
+            }
+          });
+          const methodCapabilityAvailability = {
+            totalSteps: capabilityDetails.length,
+            availableSteps: capabilityDetails.filter((item) => item.available).length,
+            rate: capabilityDetails.length
+              ? Number((capabilityDetails.filter((item) => item.available).length / capabilityDetails.length).toFixed(4))
+              : 0,
+            details: capabilityDetails,
+          };
           const accepted = outcome.claims ?? [];
           const rejected = outcome.rejectedClaims ?? [];
           const totalClaims = accepted.length + rejected.length;
@@ -2177,20 +2213,14 @@ async function main() {
             Array.isArray(claim.evidenceRefs) && claim.evidenceRefs.length > 0
           )).length;
           const verificationGate = {
-            evidenceBoundClaims: totalClaims > 0 && boundClaims === accepted.length,
-            structureComplete: structureCompleteness.complete,
+            evidenceBoundClaims: accepted.length > 0 && boundClaims === accepted.length,
+            structureComplete: methodStructureCompleteness.complete,
             methodStructureComplete: methodStructureCompleteness.complete,
-            strategyStepsExecutable: executability.totalSteps > 0
-              && executability.executableSteps === executability.totalSteps,
+            strategyStepCapabilitiesAvailable: methodCapabilityAvailability.totalSteps > 0
+              && methodCapabilityAvailability.availableSteps === methodCapabilityAvailability.totalSteps,
+            // This extraction track does not perform independent workflow reproduction.
             independentVerificationPassed: false,
           };
-          verificationGate.independentVerificationPassed = Boolean(
-            verificationGate.evidenceBoundClaims
-            && verificationGate.structureComplete
-            && verificationGate.strategyStepsExecutable,
-          );
-          const humanReviewApproved = verificationGate.independentVerificationPassed
-            && verificationGate.methodStructureComplete;
           attempts.push({
             ok: true,
             ...episode,
@@ -2201,15 +2231,19 @@ async function main() {
             totalClaims,
             boundClaims,
             rejectedClaimDetails: rejected,
-            structureCompleteness,
+            structureCompleteness: legacyStructureCompleteness,
+            structureCompletenessContract: 'legacy_concrete_tool_schema_diagnostic_only',
             methodStructureCompleteness,
-            strategyStepExecutability: executability,
+            strategyStepExecutability: legacyToolExecutability,
+            methodCapabilityAvailability: methodCapabilityAvailability,
             strategySteps: created?.strategy?.steps ?? [],
             verificationGate,
-            independentVerificationPassed: verificationGate.independentVerificationPassed,
-            humanReviewApproved,
-            humanReviewDecision: humanReviewApproved ? 'approved_for_verified' : 'needs_review',
-            verifiedEligible: humanReviewApproved,
+            independentVerificationPassed: false,
+            humanReviewApproved: false,
+            humanReviewDecision: outcome.status === 'not_candidate'
+              ? 'not_candidate'
+              : 'needs_independent_verification',
+            verifiedEligible: false,
           });
         } catch (error) {
           attempts.push({
@@ -2240,11 +2274,11 @@ async function main() {
       const successfulAttempts = attempts.filter((item) => item.ok);
       const boundClaims = successfulAttempts.reduce((sum, item) => sum + item.boundClaims, 0);
       const totalClaims = successfulAttempts.reduce((sum, item) => sum + item.totalClaims, 0);
-      const executableSteps = successfulAttempts.reduce(
-        (sum, item) => sum + (item.strategyStepExecutability.executableSteps ?? 0), 0,
+      const capabilityAvailableSteps = successfulAttempts.reduce(
+        (sum, item) => sum + (item.methodCapabilityAvailability.availableSteps ?? 0), 0,
       );
       const totalSteps = successfulAttempts.reduce(
-        (sum, item) => sum + (item.strategyStepExecutability.totalSteps ?? 0), 0,
+        (sum, item) => sum + (item.methodCapabilityAvailability.totalSteps ?? 0), 0,
       );
       const rate = (count, total) => (total > 0 ? Number((count / total).toFixed(4)) : 0);
       automaticLearningTrack = {
@@ -2252,7 +2286,7 @@ async function main() {
         sourceEpisodes,
         attempts,
         metrics: {
-          candidateStructureCompletenessRate: rate(
+          legacyStructureCompletenessRate: rate(
             attempts.filter((item) => item.structureCompleteness?.complete === true).length,
             totalAttempts,
           ),
@@ -2261,7 +2295,7 @@ async function main() {
             totalAttempts,
           ),
           claimEvidenceBindingRate: rate(boundClaims, totalClaims),
-          strategyStepExecutabilityRate: rate(executableSteps, totalSteps),
+          methodStepCapabilityAvailabilityRate: rate(capabilityAvailableSteps, totalSteps),
           independentVerificationPassRate: rate(
             attempts.filter((item) => item.independentVerificationPassed === true).length,
             totalAttempts,
@@ -2271,7 +2305,7 @@ async function main() {
             totalAttempts,
           ),
         },
-        humanReviewPolicy: 'scripted review gate: execution and capability-agnostic method structure complete + all strategy steps executable + all claims evidence-bound + independent verification passed',
+        humanReviewPolicy: 'extraction-only diagnostics: legacy concrete-tool structure is informational; abstract method structure and authorized Capability availability are measured separately; this track performs no independent workflow reproduction or human review, so Candidates remain unverified',
         humanReviewNote: 'Rule-based review gate for experiment accounting; not claimed as an actual human sign-off.',
         totals: {
           attempts: totalAttempts,
