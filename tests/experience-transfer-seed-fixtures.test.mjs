@@ -18,7 +18,7 @@ test('complex incident seed contains a decision chain, recovery constraints and 
     assert.ok(file.content.includes(item.marker), 'evidence marker must be in its source file');
     assert.ok(item.requiredAnswerTerms.length > 0);
   }
-  assert.ok(fixture.task.includes('Search docs/incidents/INC-2041'));
+  assert.ok(fixture.task.includes('Use file.search with the content query record_type: scoped to docs/incidents/INC-2041/**.'));
   assert.ok(fixture.task.includes('file.search'));
   assert.ok(fixture.task.includes('record_type:'));
   assert.match(fixture.task, /record_type: decoy/);
