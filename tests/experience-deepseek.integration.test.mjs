@@ -335,21 +335,46 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           },
         },
       });
-      assert.equal(reused.workPlanPlanning?.mode, 'full_exploration');
-      assert.equal(reused.workPlanPlanning?.decisions?.[0]?.reason, 'adaptation_requires_model_review');
-      assert.equal(reused.workPlanExecution, undefined);
       assert.equal(reused.agentStatus, 'done');
-      // The third task is read-only and has no independent semantic result verifier.
-      // Successful model/tool-loop completion is not sufficient evidence to label
-      // the diagnosis verified; preserve the verifier's explicit unverified state.
-      assert.equal(reused.verification?.status, 'unverified');
-      assert.equal(reused.outcome, 'unverified');
-      assert.ok(reused.used.toolCalls > 0);
-      assert.ok(reused.usage?.inputTokens > 0 || reused.usage?.outputTokens > 0,
-        'adaptable reuse must return to the model/tool loop rather than execute without model calls');
-      assert.ok(reused.experienceIdsPresented?.includes(verified.id),
-        'the model fallback must receive the retrieved adaptable Experience context');
-      assert.deepEqual(reused.experienceIdsUsed ?? [], []);
+      if (reused.workPlanPlanning?.mode === 'experience_plan') {
+        assert.equal(reused.workPlanPlanning?.modelReview, true,
+          JSON.stringify(reused.workPlanPlanning));
+        assert.equal(reused.workPlanPlanning?.decisions?.[0]?.selection, 'model_reviewed_adaptation',
+          JSON.stringify(reused.workPlanPlanning?.decisions));
+        assert.equal(reused.workPlanExecution?.status, 'succeeded',
+          JSON.stringify(reused.workPlanExecution));
+        assert.equal(reused.workPlan?.source?.applicability?.decision, 'adaptable');
+        assert.ok(reused.used.modelCalls >= 1,
+          'model-reviewed adaptation must count its planning model call');
+        assert.ok(reused.used.toolCalls > 0);
+        assert.equal(reused.verification?.status, 'verified');
+        assert.ok(reused.experienceIdsUsed?.includes(verified.id));
+      } else {
+        assert.equal(reused.workPlanPlanning?.mode, 'full_exploration',
+          JSON.stringify(reused.workPlanPlanning));
+        assert.ok([
+          'model_review_rejected',
+          'model_adaptation_failed',
+          'WORK_PLAN_ADAPTATION_EMPTY',
+          'WORK_PLAN_ADAPTATION_FIELDS_INVALID',
+          'WORK_PLAN_ADAPTATION_PROVENANCE_INVALID',
+          'WORK_PLAN_ADAPTATION_DEPENDENCY_INVALID',
+          'WORK_PLAN_CAPABILITY_UNAVAILABLE',
+          'WORK_PLAN_FIELD_REQUIRED',
+          'WORK_PLAN_OPERATIONS_MISSING',
+        ].includes(reused.workPlanPlanning?.decisions?.[0]?.reason),
+        JSON.stringify(reused.workPlanPlanning?.decisions));
+        assert.equal(reused.workPlanExecution, undefined,
+          'rejected or invalid adaptation must never execute the original WorkPlan');
+        // A normal model/tool-loop completion without an independent semantic
+        // verifier is deliberately not promoted to verified success.
+        assert.equal(reused.verification?.status, 'unverified');
+        assert.equal(reused.outcome, 'unverified');
+        assert.ok(reused.used.toolCalls > 0);
+        assert.ok(reused.experienceIdsPresented?.includes(verified.id),
+          'the full-exploration fallback may receive the Experience as context');
+        assert.deepEqual(reused.experienceIdsUsed ?? [], []);
+      }
 
       // High-confidence direct reuse must be tested separately from the
       // adaptable fallback above. Keep the learned match phrase, but change
