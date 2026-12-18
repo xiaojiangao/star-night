@@ -241,6 +241,8 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
   assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
   assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
   assert.equal(planning.plan.executionAuthorized, false);
+  assert.equal(planning.providerCalls, 1);
+  assert.deepEqual(planning.modelUsage, { inputTokens: 120, outputTokens: 80 });
 });
 
 test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
