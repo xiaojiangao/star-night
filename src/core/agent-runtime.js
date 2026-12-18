@@ -250,6 +250,7 @@ export class AgentRuntime {
               detail: {
                 planId: planning.plan.planId,
                 applicability: planning.plan.source.applicability,
+                adaptation: planning.plan.source.adaptation ?? null,
               },
             });
             let execution;
