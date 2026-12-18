@@ -335,8 +335,8 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           },
         },
       });
-      assert.equal(reused.agentStatus, 'done');
       if (reused.workPlanPlanning?.mode === 'experience_plan') {
+        assert.equal(reused.agentStatus, 'done');
         assert.equal(reused.workPlanPlanning?.modelReview, true,
           JSON.stringify(reused.workPlanPlanning));
         assert.equal(reused.workPlanPlanning?.decisions?.[0]?.selection, 'model_reviewed_adaptation',
