@@ -42,14 +42,18 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
   try {
     return attachUsage(parseModelJson(first?.text));
   } catch (error) {
-    if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON'].includes(error?.code)) {
+    if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON', 'PROVIDER_EMPTY'].includes(error?.code)) {
       throw error;
     }
-    // One bounded format-only retry. No semantic re-prompting and no fallback
-    // to lexical injection; if the second response is malformed, fail closed.
+    // One bounded format-only retry. A transient empty provider response gets
+    // the same single retry as malformed JSON; no semantic re-prompting and no
+    // fallback to lexical injection. If the retry is empty/malformed, fail closed.
+    const retryReason = error?.code === 'PROVIDER_EMPTY'
+      ? '上一次响应为空。'
+      : '上一次响应不是合法 JSON。';
     const retry = await provider.generate({
       prompt: {
-        system: `${prompt.system}\n上一次响应不是合法 JSON。请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
+        system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
         user: prompt.user,
       },
       model,
