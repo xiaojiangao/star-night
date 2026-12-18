@@ -34,8 +34,9 @@ function makeEvidenceReadCases() {
     const phrase = 'inspect ' + difficulty.toLowerCase() + ' evidence bundle';
     const task = [
       'Please ' + phrase + ' ' + difficulty + '.',
-      'Within docs/evidence/' + difficulty.toLowerCase() + ', identify every file whose frontmatter has record_type: source.',
-      'Ignore files marked record_type: decoy. Read each source file and return its exact verification marker with its source path.',
+      'The source manifest for this task is: ' + paths.join(', ') + '.',
+      'Read every listed source file, ignore all unlisted files, and return each exact verification marker with its source path.',
+      'The manifest is part of the task input for both benchmark arms. Do not perform file discovery; this benchmark measures plan execution and verification after the source inventory is known.',
       'This is a read-only inspection.',
     ].join('\n');
     const steps = expected.map((item, index) => ({
@@ -94,22 +95,12 @@ function makeSymbolAuditCases() {
     const phrase = 'audit ' + difficulty.toLowerCase() + ' enabled flag symbols';
     const task = [
       'Please ' + phrase + ' ' + difficulty + '.',
-      'Within ' + directory + ', find every source file that defines an identifier starting with ENABLED_' + difficulty + '_FLAG_.',
-      'Ignore decoy files whose identifiers contain DECOY. Read each source file and return the exact flag identifier, its exact verification marker, and its source path.',
+      'The verified candidate source manifest for this task is: ' + paths.join(', ') + '.',
+      'Read every listed source file, ignore all unlisted files, and return the exact ENABLED_' + difficulty + '_FLAG_ identifier, its verification marker, and its source path.',
+      'The manifest is part of the task input for both benchmark arms. Do not perform file discovery; this benchmark measures plan execution and verification after the source inventory is known.',
       'This is a read-only inspection.',
     ].join('\n');
-    const steps = [
-      {
-        id: 'search-flags',
-        objective: 'Search the authorized repository for enabled flag identifiers',
-        action: 'Search for enabled flag definitions in the target directory',
-        tool: 'file.search',
-        expectedOutputs: ['Candidate source file paths'],
-        verification: ['Search returns candidate source paths'],
-        risk: 'Search may include decoy or unrelated files',
-        failureHandling: 'Stop the plan and preserve the failed search evidence',
-      },
-      ...expected.map((item, index) => ({
+    const steps = expected.map((item, index) => ({
         id: 'read-' + (index + 1),
         objective: 'Read the source file assigned to this step',
         action: 'Read the assigned source file and preserve its content hash',
@@ -118,19 +109,9 @@ function makeSymbolAuditCases() {
         verification: ['The read result contains a content hash'],
         risk: 'Read-only access within the current project scope',
         failureHandling: 'Stop the plan and preserve the failed read evidence',
-      })),
-    ];
+      }));
     const taskContext = {
       capabilityInputs: {
-        'tool:file.search': {
-          byStep: {
-            'search-flags': {
-              query: 'ENABLED_' + difficulty + '_FLAG_',
-              kind: 'content',
-              maxResults: 30,
-            },
-          },
-        },
         'tool:file.read': {
           byStep: Object.fromEntries(expected.map((item, index) => [
             'read-' + (index + 1),
