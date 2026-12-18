@@ -353,6 +353,7 @@ export async function runMethodExperienceRuntimePlan({
   authorizedTools,
   toolRuntime = services?.toolRuntime,
   projectId = services?.experienceStore?.projectId,
+  deniedPaths = [],
 } = {}) {
   const structure = evaluateMethodExperienceStructure(experience);
   if (!structure.complete) {
@@ -393,6 +394,7 @@ export async function runMethodExperienceRuntimePlan({
       traceId: runKey,
       agentRole: 'query',
       signal: null,
+      deniedPaths,
     });
     const result = await toolRuntime.execute(tool, args, { context });
     executedToolResults.push(result);
