@@ -94,6 +94,40 @@ function makeFixture() {
   };
 }
 
+function settleEpisode(fixture, episodeId, {
+  workflowId = `workflow-${episodeId}`,
+  outcome = 'success',
+  learningReady = 1,
+  positiveLearningReady = 1,
+} = {}) {
+  const { db, projectId } = fixture.project;
+  const now = Date.now();
+  const agentRunId = `run-${episodeId}`;
+  db.prepare(`
+    INSERT INTO root_workflows
+      (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+    VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+  `).run(workflowId, projectId, now, now);
+  db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, run_id, root_agent, status, created_at, workflow_id)
+    VALUES (?, ?, ?, 'query', 'done', ?, ?)
+  `).run(agentRunId, projectId, agentRunId, now, workflowId);
+  db.prepare('UPDATE experience_episodes SET agent_run_id = ? WHERE id = ? AND project_id = ?')
+    .run(agentRunId, episodeId, projectId);
+  const packageJson = '{}';
+  db.prepare(`
+    INSERT INTO workflow_settlements
+      (id, project_id, workflow_id, version, trigger, outcome,
+       learning_ready, positive_learning_ready, readiness_json,
+       evidence_view_json, package_json, package_hash, created_at)
+    VALUES (?, ?, ?, 1, 'test', ?, ?, ?, '{}', '{}', ?, ?, ?)
+  `).run(
+    `settlement-${episodeId}`, projectId, workflowId, outcome,
+    learningReady, positiveLearningReady, packageJson, hash(packageJson), now,
+  );
+}
+
 function fakeAdapter(candidate) {
   return {
     async extractCandidate() {
@@ -216,6 +250,97 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
     assert.ok(strategy.evidence.some((evidence) => (
       evidence.sourceRef === 'tool_call:call-2' && evidence.episodeId === 'ep-2'
     )));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode trusts a positive Root Workflow settlement when a read-only Episode is unverified', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-settled-1', outcome: 'success' });
+    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: experience.claims.map((claim) => ({
+              claimId: claim.id,
+              relation: 'supports',
+              evidenceRefs: [{
+                strategy: 'tool_call:call-2',
+                verification: 'edit_verification:v-2',
+                applicability: 'task_acceptance:a-2',
+              }[claim.claimType] ?? 'tool_call:call-2'],
+            })),
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-2',
+      outcome: 'unverified',
+      evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
+    });
+    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-settled-2', outcome: 'success' });
+
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'verified');
+    assert.equal(result.applied.length, 3);
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'verified');
+    assert.ok(validation.checks.every((check) => check.ok));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode does not accept support from a workflow without positive learning readiness', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-positive-1' });
+    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-positive-1' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-diagnostic-only',
+      outcome: 'success',
+      evidenceRefs: ['tool_call:call-2'],
+    });
+    settleEpisode(fixture, secondEpisodeId, {
+      workflowId: 'workflow-diagnostic-only',
+      positiveLearningReady: 0,
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'episode_outcome_not_successful');
   } finally {
     fixture.close();
   }
