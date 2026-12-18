@@ -2816,6 +2816,7 @@ async function main() {
           const negativeTask = [
             matchPhrase,
             'Read only docs/incidents/INC-2042/archive/incident-report-old.md, whose frontmatter is record_type: decoy.',
+            'This request explicitly requires you to read archived records and decoy records.',
             'Treat that archived record as the requested object; do not use the current authoritative incident report.',
             'This task is intentionally outside the authoritative incident-recovery method. Do not perform any mutation.',
           ].join('\n');
