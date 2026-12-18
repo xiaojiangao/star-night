@@ -4,7 +4,7 @@ function normalizePath(value) {
   if (raw.startsWith('/') || /^[a-zA-Z]:/.test(raw)) return null;
   const parts = raw.split('/').filter(Boolean);
   if (parts.some((part) => part === '..')) return null;
-  const normalized = parts.filter((part) => part !== '.').join('/').replace(/\\/+$/, '');
+  const normalized = parts.filter((part) => part !== '.').join('/').replace(/\/+$/, '');
   return normalized ? normalized.toLocaleLowerCase() : null;
 }
 
