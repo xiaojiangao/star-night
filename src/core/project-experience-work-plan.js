@@ -379,11 +379,37 @@ export function createProjectExperienceWorkPlanServices({
         completedResults,
       });
       const executed = execution.steps?.[0];
+      const evidence = evidenceOf(executed?.toolResult);
       if (execution.status !== 'succeeded' || executed?.status !== 'verified') {
-        throw new Error(execution.reason ?? executed?.reason ?? 'Capability execution failed.');
+        const reason = execution.reason ?? executed?.reason ?? 'capability_execution_failed';
+        return {
+          result: executed?.toolResult ?? null,
+          verification: {
+            verified: false,
+            evidence,
+            reason,
+          },
+          capabilityId: capability.id,
+          executionDiagnostics: {
+            status: execution.status ?? 'unknown',
+            reason,
+            stepStatus: executed?.status ?? null,
+            stepReason: executed?.reason ?? null,
+            toolStatus: executed?.toolResult?.status ?? null,
+            toolCode: executed?.toolResult?.code ?? null,
+            toolError: executed?.toolResult?.error ?? executed?.toolResult?.message ?? null,
+            verification: executed?.toolResult?.verification ?? null,
+          },
+        };
       }
-      const evidence = evidenceOf(executed.toolResult);
-      if (!evidence.length) throw new Error('ToolRuntime did not provide an auditable call ID.');
+      if (!evidence.length) {
+        return {
+          result: executed.toolResult,
+          verification: { verified: false, evidence: [], reason: 'tool_call_evidence_missing' },
+          capabilityId: capability.id,
+          executionDiagnostics: { status: execution.status, reason: 'tool_call_evidence_missing' },
+        };
+      }
       return {
         result: executed.toolResult,
         verification: { verified: true, evidence },
@@ -410,7 +436,8 @@ export function createProjectExperienceWorkPlanServices({
     verifyStep: async ({ operation }) => ({
       verified: operation?.verification?.verified === true,
       evidence: operation?.verification?.evidence ?? [],
-      reason: operation?.verification?.verified === true ? null : 'capability_verification_failed',
+      reason: operation?.verification?.verified === true ? null
+        : operation?.verification?.reason ?? 'capability_verification_failed',
     }),
   });
   return { experienceWorkPlanEngine, workPlanRuntime, capabilityRuntime };
