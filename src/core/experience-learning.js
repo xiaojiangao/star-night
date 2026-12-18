@@ -112,7 +112,7 @@ function structuredStrategySteps(strategy) {
 }
 
 const CAPABILITY_OWNED_FIELDS = new Set([
-  'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'tool', 'toolName', 'tool_name', 'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
   'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
   'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
   'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
@@ -127,6 +127,17 @@ function stripCapabilityFields(value) {
     .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
 }
 function normalizeExperienceStrategy(strategy) { return stripCapabilityFields(strategy); }
+function sanitizeCandidateForPersistence(candidate) {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return candidate;
+  // methodMatch.selection.kind is semantic data, not a Capability argument.
+  // Preserve applicability for its dedicated allowlist normalizer; strip
+  // Capability-owned fields recursively from every other candidate dimension.
+  const { applicability, ...otherDimensions } = candidate;
+  return {
+    ...stripCapabilityFields(otherDimensions),
+    applicability,
+  };
+}
 
 function groundedRuntimeApplicability(value, task) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -327,6 +338,7 @@ export class ExperienceLearning {
     if (!Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 claims 数组。');
     }
+    candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
@@ -571,6 +583,7 @@ export class ExperienceLearning {
       || !Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
     }
+    candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
