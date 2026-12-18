@@ -7,7 +7,6 @@ test('complex incident seed contains a decision chain, recovery constraints and 
   const fixture = createIncidentRecoverySeedFixture();
   assert.equal(fixture.id, 'incident-recovery-INC-2041-v2');
   assert.equal(fixture.files.length, 7);
-  assert.equal(fixture.expected.length, 5);
   assert.equal(fixture.requiredDecision, 'FORWARD_FIX');
   assert.equal(fixture.expected.length, 5);
   assert.equal(fixture.forbiddenReadPaths.length, 2);
@@ -18,7 +17,9 @@ test('complex incident seed contains a decision chain, recovery constraints and 
     assert.ok(file.content.includes(item.marker), 'evidence marker must be in its source file');
     assert.ok(item.requiredAnswerTerms.length > 0);
   }
-  assert.match(fixture.task, /Search docs\\/incidents\\/INC-2041/);
+  assert.ok(fixture.task.includes('Search docs/incidents/INC-2041'));
+  assert.ok(fixture.task.includes('file.search'));
+  assert.ok(fixture.task.includes('record_type:'));
   assert.match(fixture.task, /record_type: decoy/);
   assert.match(fixture.task, /record_type: draft/);
   assert.match(fixture.task, /Correlate the incident timeline/);
