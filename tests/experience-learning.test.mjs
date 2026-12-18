@@ -48,6 +48,7 @@ function makeFixture() {
         },
       ],
       toolCalls = [],
+      workflowId = null,
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -68,6 +69,19 @@ function makeFixture() {
         reviewAcceptances: [],
         saveReceipts: [],
       };
+      if (workflowId) {
+        const now = Date.now();
+        project.db.prepare(`
+          INSERT INTO root_workflows
+            (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+          VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+        `).run(workflowId, project.projectId, now, now);
+        project.db.prepare(`
+          INSERT INTO agent_runs
+            (id, project_id, run_id, root_agent, status, created_at, workflow_id)
+          VALUES (?, ?, ?, 'query', 'done', ?, ?)
+        `).run(`run-${id}`, project.projectId, `run-${id}`, now, workflowId);
+      }
       const snapshotJson = JSON.stringify(snapshot);
       project.db.prepare(`
         INSERT INTO experience_episodes
@@ -102,19 +116,6 @@ function settleEpisode(fixture, episodeId, {
 } = {}) {
   const { db, projectId } = fixture.project;
   const now = Date.now();
-  const agentRunId = `run-${episodeId}`;
-  db.prepare(`
-    INSERT INTO root_workflows
-      (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
-    VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
-  `).run(workflowId, projectId, now, now);
-  db.prepare(`
-    INSERT INTO agent_runs
-      (id, project_id, run_id, root_agent, status, created_at, workflow_id)
-    VALUES (?, ?, ?, 'query', 'done', ?, ?)
-  `).run(agentRunId, projectId, agentRunId, now, workflowId);
-  db.prepare('UPDATE experience_episodes SET agent_run_id = ? WHERE id = ? AND project_id = ?')
-    .run(agentRunId, episodeId, projectId);
   const packageJson = '{}';
   db.prepare(`
     INSERT INTO workflow_settlements
@@ -258,7 +259,7 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
 test('reconcileEpisode trusts a positive Root Workflow settlement when a read-only Episode is unverified', async () => {
   const fixture = makeFixture();
   try {
-    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-settled-1', outcome: 'success' });
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-settled-1', outcome: 'success', workflowId: 'workflow-settled-1' });
     settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1' });
     const learning = createExperienceLearning({
       db: fixture.project.db,
@@ -284,6 +285,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     const learned = await learning.learn({ episodeId: firstEpisodeId });
     const secondEpisodeId = fixture.seedEpisode({
       id: 'ep-settled-2',
+      workflowId: 'workflow-settled-2',
       outcome: 'unverified',
       evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
     });
@@ -306,7 +308,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
 test('reconcileEpisode does not accept support from a workflow without positive learning readiness', async () => {
   const fixture = makeFixture();
   try {
-    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-positive-1' });
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-positive-1', workflowId: 'workflow-positive-1' });
     settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-positive-1' });
     const learning = createExperienceLearning({
       db: fixture.project.db,
@@ -328,6 +330,7 @@ test('reconcileEpisode does not accept support from a workflow without positive 
     const learned = await learning.learn({ episodeId: firstEpisodeId });
     const secondEpisodeId = fixture.seedEpisode({
       id: 'ep-diagnostic-only',
+      workflowId: 'workflow-diagnostic-only',
       outcome: 'success',
       evidenceRefs: ['tool_call:call-2'],
     });
