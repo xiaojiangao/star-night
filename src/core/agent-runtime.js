@@ -378,7 +378,9 @@ export class AgentRuntime {
               // A selected WorkPlan is itself an explicit Experience presentation.
               // Keep this observable even when execution fails before a tool call.
               experienceIdsPresented: [experienceId],
-              experienceIdsUsed: (execution.results ?? []).length ? [experienceId] : [],
+              experienceIdsUsed: (execution.results ?? []).some((item) => (
+                item.status === 'verified' || typeof item.result?.callId === 'string'
+              )) ? [experienceId] : [],
               used: {
                 steps: execution.steps.length,
                 memories: 0,
