@@ -114,3 +114,6 @@ jobs:
       - name: Syntax-check Experience transfer DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-transfer-deepseek-benchmark.mjs
+
+      - name: Syntax-check safe-storage transfer retest launcher
+        run: node --check docs/validation/experience-transfer-retest-2026-12-19/launch-safe-storage.cjs
