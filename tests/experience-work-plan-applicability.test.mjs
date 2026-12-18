@@ -38,7 +38,7 @@ const experience = {
 
 const task = '请诊断 weekly-report.md 中汇总数与明细不一致的原因，核对原始来源和统计窗口。';
 
-test('the evaluator-approved adaptable decision compiles into a WorkPlan', () => {
+test('an adaptable match is not executed without model-mediated comparison and revalidation', () => {
   const applicability = evaluateProjectExperienceApplicability({
     task,
     experience,
@@ -55,11 +55,25 @@ test('the evaluator-approved adaptable decision compiles into a WorkPlan', () =>
   });
   const planning = engine.prepare({ task, taskProjectId: 'project-a' });
 
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.experienceIds.length, 0);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'adaptation_requires_model_review');
+});
+
+
+test('an exact grounded runtime phrase remains eligible for deterministic direct reuse', () => {
+  const exactTask = '请排查周报汇总数与明细不一致。';
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = engine.prepare({ task: exactTask, taskProjectId: 'project-a' });
+
   assert.equal(planning.mode, 'experience_plan');
-  assert.equal(planning.reason, null);
   assert.equal(planning.decisions[0].decision, 'selected');
-  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
-  assert.equal(planning.plan.source.applicability.score, 0.82);
+  assert.equal(planning.plan.source.applicability.decision, 'direct');
   assert.equal(planning.plan.steps.length, 2);
 });
 
