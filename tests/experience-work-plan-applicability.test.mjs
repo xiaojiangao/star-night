@@ -77,6 +77,143 @@ test('an exact grounded runtime phrase remains eligible for deterministic direct
   assert.equal(planning.plan.steps.length, 2);
 });
 
+test('model review builds a task-specific plan only from grounded source steps', async () => {
+  const generated = {
+    decision: 'adapt',
+    experienceId: experience.id,
+    reason: 'The same reconciliation mechanism applies, with the current task requiring an explicit window comparison.',
+    differences: ['The current artifact is weekly-report.md rather than the original report.'],
+    requiredChecks: ['Confirm the current report and ledger share the same reporting window.'],
+    steps: [
+      {
+        id: 'inspect-current-sources',
+        basedOnStepIds: ['locate-sources'],
+        objective: 'Locate the current weekly report and its authoritative ledger.',
+        operations: ['Resolve the current report source and the corresponding raw ledger.'],
+        preconditions: ['The current project scope is authorized.'],
+        expectedOutputs: ['Current report and ledger references.'],
+        verification: ['Both references resolve within the current project.'],
+        dependsOn: [],
+        failureHandling: 'Stop if either source is missing or outside the project.',
+      },
+      {
+        id: 'reconcile-current-window',
+        basedOnStepIds: ['compare-details'],
+        objective: 'Reconcile the current report details using the same reporting window.',
+        operations: ['Compare each detail total and explain the measured difference.'],
+        preconditions: ['The report and ledger references have been verified.'],
+        expectedOutputs: ['A task-specific reconciliation with a quantified difference.'],
+        verification: ['Every comparison is supported by current source evidence.'],
+        dependsOn: ['inspect-current-sources'],
+        failureHandling: 'Do not infer a cause when the source evidence is incomplete.',
+      },
+    ],
+  };
+  const calls = [];
+  const provider = {
+    async generate(request) {
+      calls.push(request);
+      return { text: JSON.stringify(generated) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.providerCalls, 1);
+  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
+  assert.deepEqual(planning.plan.steps.map((step) => step.id), [
+    'inspect-current-sources',
+    'reconcile-current-window',
+  ]);
+  assert.match(planning.plan.steps[0].objective, /current weekly report/);
+  assert.notEqual(planning.plan.steps[0].objective, experience.strategy.steps[0].objective);
+  assert.deepEqual(planning.plan.steps[1].dependsOn, ['inspect-current-sources']);
+  assert.equal(planning.plan.executionAuthorized, false);
+  assert.equal(planning.decisions[0].selection, 'model_reviewed_adaptation');
+});
+
+test('model review cannot invent source steps, tools, or capability bindings', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'attempted tool injection',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'injected',
+          basedOnStepIds: ['not-a-real-source-step'],
+          objective: 'Run an invented operation',
+          operations: ['Run it'],
+          expectedOutputs: ['Done'],
+          verification: ['Check it'],
+          dependsOn: [],
+          failureHandling: 'Stop',
+          toolName: 'filesystem.delete',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_FIELDS_INVALID');
+});
+
+test('model rejection or missing model provider keeps adaptable Experience out of execution', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'reject',
+        experienceId: experience.id,
+        reason: 'The current task constraints differ materially.',
+        differences: ['The source window cannot be reconciled.'],
+        requiredChecks: [],
+        steps: [],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const rejected = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(rejected.mode, 'full_exploration');
+  assert.equal(rejected.plan, null);
+  assert.equal(rejected.decisions[0].reason, 'model_review_rejected');
+
+  const unavailable = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(unavailable.mode, 'full_exploration');
+  assert.equal(unavailable.decisions[0].reason, 'adaptation_requires_model_review');
+});
+
 test('adaptable compilation still rejects scores below its floor and excessive risk', () => {
   const base = {
     experience,
