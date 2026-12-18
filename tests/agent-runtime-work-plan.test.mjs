@@ -163,7 +163,7 @@ test('AgentRuntime supplies an adaptable Experience to the model when determinis
       message.role === 'user'
       && String(message.content).includes('ADAPTABLE EXPERIENCE CONTEXT')
     )));
-    assert.equal(result.used.modelCalls, undefined);
+    assert.equal(result.used.modelCalls, 1);
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -202,6 +202,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     });
     const workPlanRuntime = new WorkPlanRuntime({
       authorizePlan: async () => ({ allowed: true }),
+      checkPreconditions: async () => ({ passed: true }),
       executeStep: async ({ step }) => ({ result: { objective: step.objective } }),
       verifyStep: async ({ step }) => ({ verified: true, evidence: [`adapted-step:${step.id}`] }),
     });
