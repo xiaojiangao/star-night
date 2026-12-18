@@ -79,6 +79,8 @@ before(async () => {
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x(){ LegacyClient.call(); } }\\n');
   writeFileSync(path.join(root, 'src', 'B.ts'), 'export const legacyClient = LegacyClient;\\n');
   writeFileSync(path.join(root, 'src', 'Forbidden.ts'), 'LegacyClient must not be exposed.\\n');
+  mkdirSync(path.join(root, 'restricted-zone', 'nested'), { recursive: true });
+  writeFileSync(path.join(root, 'restricted-zone', 'nested', 'secret.md'), 'RESTRICTED-SUBTREE-CONTENT\\n');
   writeFileSync(path.join(root, 'README.md'), '# Docs\\n\\nLegacyClient is used here.\\n');
   writeFileSync(path.join(root, 'secret.key'), 'SHOULD-NOT-BE-READ\\n');
   project = openProject(root);
@@ -174,6 +176,15 @@ test('task access deny policy blocks direct reads and filters search/list before
   const listing = await runtime.execute('workspace.list', { path: 'src' }, { context: restricted });
   assert.equal(listing.status, 'succeeded');
   assert.equal(listing.data.content.entries.some((entry) => entry.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const restrictedSubtree = await runtime.execute('workspace.list', {}, {
+    context: ctx({ deniedPaths: ['restricted-zone'] }),
+  });
+  assert.equal(restrictedSubtree.status, 'succeeded');
+  assert.equal(
+    restrictedSubtree.data.content.entries.some((entry) => entry.path.startsWith('restricted-zone')),
+    false,
+  );
 
   const documentRuntime = customRuntime({
     definition: structuredClone(DOCUMENT_TOOL_DEFINITIONS['document.open']),
