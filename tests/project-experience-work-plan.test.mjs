@@ -541,3 +541,47 @@ test('root steps with descriptive preconditions execute without artificial depen
   assert.equal(calls[0].args.path, 'README.md');
 });
 
+
+
+test('production WorkPlan resolves an evidence-grounded abstract Capability through the authorized catalog', async () => {
+  const abstractExperience = {
+    ...experience,
+    id: 'exp-abstract-capability',
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the source file assigned to this step',
+        action: 'Read the assigned source file and capture its content hash',
+        capability: 'repository.read',
+        expectedOutputs: ['Source content and content hash'],
+        verification: ['The returned content has a content hash'],
+        risk: 'Read-only operation within the current project',
+        failureHandling: 'Stop and report the read failure',
+        evidenceRefs: ['tool_call:grounded-read'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(abstractExperience);
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
+  assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+  assert.equal(JSON.stringify(planning.plan).includes('repository.read'), false);
+
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-abstract-capability',
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results[0].status, 'verified');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.read');
+  assert.equal(calls[0].args.path, 'README.md');
+});
