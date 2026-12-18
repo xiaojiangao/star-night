@@ -2253,6 +2253,7 @@ async function main() {
             structureCompleteness: { complete: false },
             methodStructureCompleteness: { complete: false },
             strategyStepExecutability: { totalSteps: 0, executableSteps: 0, rate: 0 },
+            methodCapabilityAvailability: { totalSteps: 0, availableSteps: 0, rate: 0, details: [] },
             verificationGate: {
               evidenceBoundClaims: false,
               structureComplete: false,
