@@ -248,7 +248,7 @@ export class ExperienceWorkPlanEngine {
         const generatedIds = new Set();
         const allowedKeys = new Set([
           'id', 'basedOnStepIds', 'objective', 'operations', 'preconditions',
-          'expectedOutputs', 'verification', 'dependsOn', 'branchConditions', 'failureHandling',
+          'expectedOutputs', 'verification', 'dependsOn', 'failureHandling',
         ]);
         if (!Array.isArray(reviewed.steps) || !reviewed.steps.length) {
           throw Object.assign(new Error('Adapted WorkPlan has no steps.'), { code: 'WORK_PLAN_ADAPTATION_EMPTY' });
@@ -307,7 +307,6 @@ export class ExperienceWorkPlanEngine {
             expectedOutputs: step.expectedOutputs,
             verification: step.verification,
             dependsOn: step.dependsOn ?? [],
-            branchConditions: step.branchConditions ?? [],
             failureHandling: step.failureHandling,
           };
           if (source?.operationRef) normalized.operationRef = source.operationRef;
