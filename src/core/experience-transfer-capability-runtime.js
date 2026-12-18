@@ -78,7 +78,9 @@ export function evaluateMethodExperienceStructure(experience) {
     }
     if (!Array.isArray(constraints.exclusions)) missing.push('applicability.methodMatch.exclusions');
   }
-  if (!Array.isArray(experience.exclusions?.conditions) || !experience.exclusions.conditions.length) {
+  // An empty exclusion list is valid when the source Episode provides no
+  // evidence for a reusable negative condition. Never require the model to invent one.
+  if (!Array.isArray(experience.exclusions?.conditions)) {
     missing.push('exclusions.conditions');
   }
   if (!Array.isArray(experience.claims) || !experience.claims.length) {
