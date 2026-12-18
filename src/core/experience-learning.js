@@ -1075,7 +1075,15 @@ export class ExperienceLearning {
       }
 
       const claimEvidenceRefs = target.claimType === 'strategy'
-        ? validRefs.filter((ref) => isExecutedEvidence({ sourceRef: refSource(ref) }))
+        ? validRefs.filter((ref) => {
+          const evidence = { sourceRef: refSource(ref) };
+          if (relation === 'contradicts') {
+            // A failed Episode may falsify a strategy through an independent
+            // verification receipt even when it has no successful tool call.
+            return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
+          }
+          return isExecutedEvidence(evidence);
+        })
         : validRefs;
       if (!claimEvidenceRefs.length) {
         rejected.push({
