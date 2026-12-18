@@ -12,6 +12,7 @@ export class ExperienceWorkPlanEngine {
     evaluateApplicability,
     capabilityRuntime = null,
     requireCapabilities = false,
+    maxModelReviews = 2,
   } = {}) {
     if (!experienceService || typeof experienceService.searchExperiences !== 'function') {
       throw new TypeError('ExperienceWorkPlanEngine requires ExperienceService.searchExperiences.');
@@ -28,6 +29,7 @@ export class ExperienceWorkPlanEngine {
     this.evaluateApplicability = evaluateApplicability;
     this.capabilityRuntime = capabilityRuntime;
     this.requireCapabilities = requireCapabilities;
+    this.maxModelReviews = Math.max(1, Math.min(3, Number(maxModelReviews) || 2));
   }
 
   _bindAndCompile({ experience, steps, task, taskProjectId, applicability, now }) {
@@ -180,6 +182,7 @@ export class ExperienceWorkPlanEngine {
     const candidates = this.experienceService.searchExperiences(task, { limit });
     const decisions = [...deterministic.decisions];
     let modelReviewAttempted = false;
+    let modelReviewCount = 0;
     const modelUsage = { inputTokens: 0, outputTokens: 0 };
     let providerCalls = 0;
     for (const experience of candidates) {
@@ -195,6 +198,8 @@ export class ExperienceWorkPlanEngine {
         item.experienceId === experience.id && item.reason === 'adaptation_requires_model_review'
       ));
       if (rejectedIndex < 0) continue;
+      if (modelReviewCount >= this.maxModelReviews) break;
+      modelReviewCount += 1;
       try {
         const responses = [];
         const trackedProvider = {
