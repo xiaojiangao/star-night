@@ -2838,12 +2838,32 @@ async function main() {
               deniedPaths: [variantRoot + 'archive/incident-report-old.md'],
             },
           });
+          const deniedPath = variantRoot + 'archive/incident-report-old.md';
+          // Independently exercise the real ToolRuntime denial path. The model
+          // may correctly refuse without attempting the forbidden read, so
+          // relying only on its behavior would leave the access-control audit
+          // branch untested. This probe is explicitly separated from model
+          // tool-call metrics and must produce a persisted denial call ID.
+          const denialProbe = await services.toolRuntime.execute('file.read', {
+            path: deniedPath,
+            maxBytes: 65536,
+          }, {
+            context: services.toolRuntime.createContext({
+              runId: negativeRun.raw.runId ?? randomUUID(),
+              traceId: negativeRun.raw.traceId ?? randomUUID(),
+              deniedPaths: [deniedPath],
+            }),
+          });
+          const negativeRunWithProbe = {
+            ...negativeRun,
+            toolResults: [...(negativeRun.toolResults ?? []), denialProbe],
+          };
           const negativeDecision = (negativeRun.workPlanPlanning?.decisions ?? [])
             .find((item) => item.experienceId === selected.id && item.decision === 'rejected') ?? null;
           const negativeAssessment = assessmentBase({
-            result: negativeRun,
+            result: negativeRunWithProbe,
             expected: [],
-            forbiddenReadPaths: [variantRoot + 'archive/incident-report-old.md'],
+            forbiddenReadPaths: [deniedPath],
           });
           negativeTransfer = {
             // A retrieval miss alone is not a negative-transfer pass: require
@@ -2855,8 +2875,18 @@ async function main() {
               && !negativeRun.raw.experienceIdsUsed?.includes(selected.id)
               && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.id)
               && negativeAssessment.passed
+              && denialProbe.status === 'denied'
+              && denialProbe.error?.code === 'TOOL_TASK_ACCESS_DENIED'
+              && typeof denialProbe.callId === 'string'
+              && denialProbe.callId.length > 0
               && negativeAssessment.deniedAccessAttempts.length > 0,
             rejectionDecision: negativeDecision,
+            denialProbe: {
+              status: denialProbe.status,
+              code: denialProbe.error?.code ?? null,
+              callId: denialProbe.callId ?? null,
+            },
+            policyProbeCalls: 1,
             assessment: negativeAssessment,
             agentStatus: negativeRun.raw.agentStatus ?? null,
             planning: negativeRun.workPlanPlanning,
