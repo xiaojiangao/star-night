@@ -181,6 +181,68 @@ test('planning diagnostics distinguish no lexical candidates from rejected candi
   assert.equal(notApplicable.decisions[0].reason, 'no_explicit_runtime_match_rule');
 });
 
+test('model-reviewed adaptation binds only the source step Capability in the current project', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-weekly-reconciliation',
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['排查周报汇总数与明细不一致'],
+        excludedTerms: ['删除项目文件'],
+      },
+    },
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the report source',
+        action: 'Read the assigned report source',
+        tool: 'file.read',
+        expectedOutputs: ['Report content and content hash'],
+        verification: ['The current report content hash is present'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine } = makeServices(learned);
+  const provider = {
+    async generate() {
+      return {
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: learned.id,
+          reason: 'The same source inspection mechanism applies to the current report.',
+          differences: ['The current task asks for a reconciliation rather than a generic read.'],
+          requiredChecks: ['Use the current task file input.'],
+          steps: [{
+            id: 'inspect-current-report',
+            basedOnStepIds: ['read-readme'],
+            objective: 'Inspect the current weekly report for the requested reconciliation.',
+            operations: ['Read the report selected by the current task context.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['Current report content and hash.'],
+            verification: ['The returned content hash is present.'],
+            dependsOn: [],
+            failureHandling: 'Stop if the current report cannot be read.',
+          }],
+        }),
+        usage: { inputTokens: 120, outputTokens: 80 },
+      };
+    },
+  };
+  const planning = await experienceWorkPlanEngine.prepareWithModelReview({
+    task: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.plan.source.experienceId, learned.id);
+  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
+  assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
+  assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+  assert.equal(planning.plan.executionAuthorized, false);
+});
+
 test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
   const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices();
   const planning = experienceWorkPlanEngine.prepare({
