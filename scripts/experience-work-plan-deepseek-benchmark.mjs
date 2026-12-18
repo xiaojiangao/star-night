@@ -72,7 +72,7 @@ function makeEvidenceReadCases() {
       experienceMeta: {
         title: 'Verified ' + difficulty + ' evidence bundle read sequence',
         summary: phrase + '; read each named source file in sequence and verify its content hash and unique marker.',
-        causal: 'Explicit file paths and ordered read operations avoid repeated discovery.',
+        causal: 'A shared source manifest and ordered read operations avoid repeated planning.',
         claim: 'Read each named source file in a fixed order and require its content hash and target marker before reporting completion.',
       },
       verify: async ({ result }) => verifyReadBundle({ result, expected }),
@@ -132,9 +132,9 @@ function makeSymbolAuditCases() {
       taskContext,
       experienceMeta: {
         title: 'Verified ' + difficulty + ' enabled flag symbol audit sequence',
-        summary: phrase + '; search for enabled flag identifiers, read each source file in sequence and verify its content hash and unique marker.',
-        causal: 'Explicit search plus ordered source file reads avoid repeated discovery and decoy churn.',
-        claim: 'Search for enabled flag identifiers, then read each named source file in fixed order and require its content hash, identifier and target marker before reporting completion.',
+        summary: phrase + '; read each file in the shared source manifest and verify its content hash, identifier and unique marker.',
+        causal: 'A shared source manifest plus ordered file reads avoids repeated planning and decoy churn.',
+        claim: 'Read each file in the shared source manifest in fixed order and require its content hash, identifier and target marker before reporting completion.',
       },
       verify: async ({ result }) => verifyReadBundle({ result, expected }),
     };
