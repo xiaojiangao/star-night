@@ -17,7 +17,7 @@ function hasNonExecutionIntent(task) {
   const value = normalized(task);
   return /(?:翻译|解释|改写|润色|引用|复述|总结).{0,16}(?:这句话|该短语|这个表达|以下内容|这段话|句子|短语)/u.test(value)
     || /(?:不要|无需|不必|禁止|不需要).{0,8}(?:排查|诊断|执行|处理|核对)/u.test(value)
-    || /\\b(?:translate|explain|rewrite|quote)\\b.{0,80}\\b(?:phrase|sentence|wording|text)\\b/i.test(value);
+    || /\b(?:translate|explain|rewrite|quote)\b.{0,80}\b(?:phrase|sentence|wording|text)\b/i.test(value);
 }
 
 // A grounded Chinese problem phrase may be reused with a different sentence
