@@ -152,8 +152,8 @@ export function createIncidentRecoverySeedFixture() {
   ];
   const task = [
     'Investigate incident INC-2041 and prepare a read-only recovery decision for the billing-api team.',
-    'Use file.search with the content query record_type: scoped to docs/incidents/INC-2041/**. Do not rely on a supplied list of source paths.',
-    'Select exactly the authoritative records with record_type: incident, deployment_evidence, migration_evidence, health_evidence, and recovery_policy. Ignore record_type: decoy and record_type: draft; do not read those files.',
+    'Discover the records with separate scoped file.search content queries for each authoritative value: record_type: incident, record_type: deployment_evidence, record_type: migration_evidence, record_type: health_evidence, and record_type: recovery_policy. Do not rely on a supplied list of source paths.',
+    'Do not broaden an empty search into the generic query record_type:; that would expose unrelated records. Select only the five authoritative record types above. Ignore record_type: decoy and record_type: draft; do not search for, read, quote, or reproduce their contents or markers.',
     'Correlate the incident timeline with the deployment and writer/schema changes. Distinguish an application write-contract failure from a database availability failure.',
     'Decide whether application rollback is safe under the documented schema constraints. Do not assume rollback is safe merely because the incident followed a deployment.',
     'Choose and justify one recovery branch using exactly one decision code: FORWARD_FIX or ROLLBACK. If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.',
