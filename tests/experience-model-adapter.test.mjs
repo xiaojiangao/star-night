@@ -280,7 +280,7 @@ test('extractCandidate exposes finish reason and token diagnostics for truncated
 
   await assert.rejects(
     () => adapter.extractCandidate({ episode: { task: 'inspect evidence' }, evidence: [] }),
-    (error) => error.code === 'EXPERIENCE_MODEL_BAD_JSON'
+    (error) => error.code === 'EXPERIENCE_MODEL_NO_JSON'
       && /finish_reason=length/.test(error.message)
       && /completion_tokens=8000/.test(error.message)
       && /首次响应/.test(error.message)
