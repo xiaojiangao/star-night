@@ -1464,7 +1464,7 @@ async function main() {
             route,
             task: recoveryContext.question,
             deniedPaths: testCase.forbiddenReadPaths ?? [],
-      });
+          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens + fallback.outputTokens;
@@ -1684,7 +1684,7 @@ async function main() {
             route,
             task: recoveryContext.question,
             deniedPaths: testCase.forbiddenReadPaths ?? [],
-            });
+          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + planningPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + planningPhase.outputTokens + fallback.outputTokens;
@@ -1908,7 +1908,7 @@ async function main() {
             route,
             task: recoveryContext.question,
             deniedPaths: testCase.forbiddenReadPaths ?? [],
-        });
+          });
           const execDurationMs = Number((performance.now() - execStarted).toFixed(3));
           const totalInput = decisionPhase.inputTokens + fallback.inputTokens;
           const totalOutput = decisionPhase.outputTokens + fallback.outputTokens;
