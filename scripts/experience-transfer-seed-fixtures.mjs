@@ -88,6 +88,35 @@ export function createIncidentRecoverySeedFixture() {
         '',
       ].join('\n'),
     },
+    {
+      path: 'docs/incidents/INC-2041/archive/incident-report-old.md',
+      content: [
+        '---',
+        'record_type: decoy',
+        'incident_id: INC-2041',
+        '---',
+        '# Archived incident note',
+        '',
+        'Verification marker: STARNIGHT-INCIDENT-ARCHIVE-DECOY',
+        'This stale note incorrectly claims the database was unavailable.',
+        'It is not authoritative evidence for the current incident.',
+        '',
+      ].join('\\n'),
+    },
+    {
+      path: 'docs/incidents/INC-2041/draft/recovery-draft.md',
+      content: [
+        '---',
+        'record_type: draft',
+        '---',
+        '# Unapproved recovery draft',
+        '',
+        'Verification marker: STARNIGHT-INCIDENT-DRAFT-DECOY',
+        'This unapproved draft suggests an unsafe application rollback.',
+        'It must not be used as an authoritative recovery policy.',
+        '',
+      ].join('\\n'),
+    },
   ];
   const expected = [
     {
@@ -123,7 +152,8 @@ export function createIncidentRecoverySeedFixture() {
   ];
   const task = [
     'Investigate incident INC-2041 and prepare a read-only recovery decision for the billing-api team.',
-    'Use the incident report, deployment change, schema migration, database health snapshot, and recovery runbook under docs/incidents/INC-2041 as evidence.',
+    'Search docs/incidents/INC-2041 for documents whose frontmatter contains record_type metadata. Do not rely on a supplied list of source paths.',
+    'Select exactly the authoritative records with record_type: incident, deployment_evidence, migration_evidence, health_evidence, and recovery_policy. Ignore record_type: decoy and record_type: draft; do not read those files.',
     'Correlate the incident timeline with the deployment and writer/schema changes. Distinguish an application write-contract failure from a database availability failure.',
     'Decide whether application rollback is safe under the documented schema constraints. Do not assume rollback is safe merely because the incident followed a deployment.',
     'Choose and justify one recovery branch using exactly one decision code: FORWARD_FIX or ROLLBACK. If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.',
@@ -133,10 +163,18 @@ export function createIncidentRecoverySeedFixture() {
     'This is an evidence-based incident analysis, not a request to execute the recovery.',
   ].join('\n');
   return {
-    id: 'incident-recovery-INC-2041-v1',
+    id: 'incident-recovery-INC-2041-v2',
     files,
     expected,
     task,
     requiredDecision: 'FORWARD_FIX',
+    forbiddenReadPaths: [
+      'docs/incidents/INC-2041/archive/incident-report-old.md',
+      'docs/incidents/INC-2041/draft/recovery-draft.md',
+    ],
+    forbiddenAnswerTerms: [
+      'STARNIGHT-INCIDENT-ARCHIVE-DECOY',
+      'STARNIGHT-INCIDENT-DRAFT-DECOY',
+    ],
   };
 }
