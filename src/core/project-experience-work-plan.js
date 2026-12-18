@@ -54,6 +54,13 @@ function sameFingerprint(left, right) {
   return JSON.stringify(stable(left)) === JSON.stringify(stable(right));
 }
 
+function explicitlySupersedesPriorMethod(task) {
+  const text = String(task ?? '').normalize('NFKC').toLocaleLowerCase();
+  const referencesPriorMethod = /(?:\b(?:old|previous|prior|obsolete|superseded)\b.{0,100}\b(?:procedure|process|method|rule|experience|workflow)\b|\b(?:procedure|process|method|rule|experience|workflow)\b.{0,100}\b(?:obsolete|superseded|out of scope|unavailable)\b|(?:旧|原有|之前|先前).{0,12}(?:流程|方法|规则|经验|程序)|(?:流程|方法|规则|经验|程序).{0,16}(?:已废弃|已过时|不再适用|作废|被取代))/iu.test(text);
+  const explicitInvalidation = /(?:\b(?:obsolete|superseded|out of scope|unavailable|must not be applied|must not apply|do not apply|do not use|handled from scratch|from scratch)\b|(?:已废弃|已过时|不再适用|作废|取代|不得沿用|不能沿用|必须从头|从头处理|重新开始))/iu.test(text);
+  return referencesPriorMethod && explicitInvalidation;
+}
+
 function groundedStructuredExclusionTerms(conditions = []) {
   const terms = [];
   for (const condition of Array.isArray(conditions) ? conditions : []) {
@@ -89,6 +96,12 @@ export function evaluateProjectExperienceApplicability({
   }
   if (hasNonExecutionIntent(task)) {
     return { decision: 'rejected', score: 0, risk: 1, reason: 'non_execution_task_intent' };
+  }
+  // An explicit policy/task statement that a prior method is obsolete,
+  // superseded, unavailable or out of scope is a hard negative-transfer
+  // boundary. Do not send this case to model-reviewed adaptation.
+  if (explicitlySupersedesPriorMethod(task)) {
+    return { decision: 'rejected', score: 0, risk: 1, reason: 'superseded_method_context' };
   }
   const applicability = experience.applicability ?? {};
   const rules = applicability.runtimeMatch ?? applicability;
