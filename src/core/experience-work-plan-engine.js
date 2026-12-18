@@ -179,6 +179,9 @@ export class ExperienceWorkPlanEngine {
 
     const candidates = this.experienceService.searchExperiences(task, { limit });
     const decisions = [...deterministic.decisions];
+    let modelReviewAttempted = false;
+    const modelUsage = { inputTokens: 0, outputTokens: 0 };
+    let providerCalls = 0;
     for (const experience of candidates) {
       if (!['verified', 'accepted'].includes(experience.status)) continue;
       let applicability;
@@ -194,7 +197,11 @@ export class ExperienceWorkPlanEngine {
       if (rejectedIndex < 0) continue;
       try {
         const adapter = createExperienceModelAdapter({ provider, model });
+        modelReviewAttempted = true;
         const reviewed = await adapter.adaptWorkPlan({ task, experience, applicability, signal });
+        providerCalls += Number(reviewed._modelUsage?.calls ?? 1);
+        modelUsage.inputTokens += Number(reviewed._modelUsage?.inputTokens ?? 0);
+        modelUsage.outputTokens += Number(reviewed._modelUsage?.outputTokens ?? 0);
         if (reviewed.decision !== 'adapt') {
           decisions[rejectedIndex] = {
             experienceId: experience.id,
@@ -293,8 +300,9 @@ export class ExperienceWorkPlanEngine {
     return {
       mode: selected ? 'experience_plan' : 'full_exploration',
       reason: selected ? null : (candidates.length ? 'no_adapted_candidate_selected' : deterministic.reason),
-      providerCalls: selected ? 1 : 0,
-      modelReview: decisions.some((item) => item.selection === 'model_reviewed_adaptation'),
+      providerCalls,
+      modelReview: modelReviewAttempted,
+      modelUsage,
       candidateCount: deterministic.candidateCount,
       candidateExperienceIds: deterministic.candidateExperienceIds,
       experienceIds: selected ? [selected.experienceId] : [],
