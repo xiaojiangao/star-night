@@ -219,6 +219,9 @@ export class AgentRuntime {
               candidateExperienceIds: planning?.candidateExperienceIds ?? [],
               decisions: planning?.decisions ?? [],
               rejectedExperienceIds: planning?.rejectedExperienceIds ?? [],
+              providerCalls: planning?.providerCalls ?? 0,
+              modelReview: planning?.modelReview === true,
+              modelUsage: planning?.modelUsage ?? null,
             };
           } catch (error) {
             workPlanPlanning = {
@@ -374,7 +377,9 @@ export class AgentRuntime {
                 steps: execution.steps.length,
                 memories: 0,
                 toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
-                modelCalls: 0,
+                modelCalls: Number(planning?.providerCalls ?? 0),
+                inputTokens: Number(planning?.modelUsage?.inputTokens ?? 0),
+                outputTokens: Number(planning?.modelUsage?.outputTokens ?? 0),
               },
               role: roleSpec.name,
               budget: toolBudgetValue,
