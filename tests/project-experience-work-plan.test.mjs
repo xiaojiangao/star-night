@@ -447,14 +447,9 @@ test('root steps with descriptive preconditions execute without artificial depen
     id: 'exp-root-precondition',
     strategy: {
       steps: [{
-        id: 'search-workspace',
-        objective: 'Search the workspace for the requested source',
-        action: 'Search the workspace and verify matching source locations',
-        tool: 'file.search',
+        ...experience.strategy.steps[0],
         preconditions: ['The workspace is readable'],
         dependsOn: [],
-        expectedOutputs: ['At least one matching source location'],
-        verification: ['Search returns one or more hits'],
       }],
     },
   };
@@ -463,6 +458,21 @@ test('root steps with descriptive preconditions execute without artificial depen
     task: 'Please inspect the README file README.md',
     taskProjectId: 'project-a',
   });
+  assert.equal(planning.mode, 'experience_plan');
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-root-precondition',
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results[0].status, 'verified');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.read');
+  assert.equal(calls[0].args.path, 'README.md');
+});
   assert.equal(planning.mode, 'experience_plan');
   const result = await workPlanRuntime.execute({
     plan: planning.plan,
