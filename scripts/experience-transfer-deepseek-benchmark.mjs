@@ -21,6 +21,7 @@ import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fi
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
+const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS || 3);
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
@@ -1039,6 +1040,9 @@ async function main() {
   assert(API_KEY, 'DEEPSEEK_API_KEY is required. No mock or fallback provider is allowed.');
   assert(Number.isInteger(REPEATS) && REPEATS >= 1 && REPEATS <= 10,
     'STARTNIGHT_TRANSFER_REPEATS must be 1..10.');
+  assert(Number.isInteger(LEARNING_EXTRACTION_REPEATS)
+    && LEARNING_EXTRACTION_REPEATS >= 1 && LEARNING_EXTRACTION_REPEATS <= 12,
+  'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1..12.');
   const router = createDefaultRouter({
     deepseekApiKey: API_KEY,
     deepseekModel: MODEL,
@@ -2159,7 +2163,7 @@ async function main() {
       });
       const learningStarted = performance.now();
       const sourceEpisodes = [];
-      for (let index = 0; index < 3; index += 1) {
+      for (let index = 0; index < LEARNING_EXTRACTION_REPEATS; index += 1) {
         const complexSeed = await runModelAgent(services, {
           router,
           route,
@@ -2332,6 +2336,7 @@ async function main() {
           task: incidentSeedFixture.task,
           expectedEvidenceFiles: incidentSeedFixture.expected.map((item) => item.path),
           requiredDecision: incidentSeedFixture.requiredDecision,
+          learningExtractionRepeats: LEARNING_EXTRACTION_REPEATS,
           independentlyVerifiedSeeds: sourceEpisodes.filter((item) => item.seedVerification?.passed === true).length,
         },
         sourceEpisodes,
@@ -2347,6 +2352,10 @@ async function main() {
           ),
           legacyStructureCompletenessRate: rate(
             attempts.filter((item) => item.structureCompleteness?.complete === true).length,
+            totalAttempts,
+          ),
+          methodStrategyExtractionRate: rate(
+            attempts.filter((item) => (item.strategySteps?.length ?? 0) > 0).length,
             totalAttempts,
           ),
           methodStructureCompletenessRate: rate(
