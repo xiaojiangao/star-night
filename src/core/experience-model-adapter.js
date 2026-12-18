@@ -24,6 +24,30 @@ function parseModelJson(text) {
   }
 }
 
+function modelResponseDiagnostics(response) {
+  const raw = response?.raw ?? {};
+  const choice = raw?.choices?.[0] ?? {};
+  return {
+    model: raw.model ?? response?.usage?.model ?? null,
+    finishReason: choice.finish_reason ?? response?.usage?.finishReason ?? null,
+    completionTokens: response?.usage?.outputTokens
+      ?? response?.usage?.completion_tokens
+      ?? raw?.usage?.completion_tokens
+      ?? null,
+    textLength: typeof response?.text === 'string' ? response.text.length : 0,
+  };
+}
+
+function formatResponseDiagnostics(diagnostics) {
+  if (!diagnostics) return 'unavailable';
+  return [
+    `model=${diagnostics.model ?? 'unknown'}`,
+    `finish_reason=${diagnostics.finishReason ?? 'unknown'}`,
+    `completion_tokens=${diagnostics.completionTokens ?? 'unknown'}`,
+    `text_length=${diagnostics.textLength}`,
+  ].join(', ');
+}
+
 async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
   const responses = [];
   let requestCount = 0;
@@ -44,7 +68,12 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
     requestCount += 1;
     const first = await provider.generate({ prompt, model, signal });
     responses.push(first);
-    return attachUsage(parseModelJson(first?.text));
+    try {
+      return attachUsage(parseModelJson(first?.text));
+    } catch (error) {
+      error.responseDiagnostics = modelResponseDiagnostics(first);
+      throw error;
+    }
   } catch (error) {
     firstError = error;
     if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON', 'PROVIDER_EMPTY'].includes(error?.code)) {
@@ -59,16 +88,25 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
     ? '上一次响应为空。'
     : '上一次响应不是合法 JSON。';
   requestCount += 1;
-  const retry = await provider.generate({
-    prompt: {
-      system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
-      user: prompt.user,
-    },
-    model,
-    signal,
-  });
-  responses.push(retry);
-  return attachUsage(parseModelJson(retry?.text));
+  let retry = null;
+  try {
+    retry = await provider.generate({
+      prompt: {
+        system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
+        user: prompt.user,
+      },
+      model,
+      signal,
+    });
+    responses.push(retry);
+    return attachUsage(parseModelJson(retry?.text));
+  } catch (error) {
+    const firstDiagnostics = firstError?.responseDiagnostics ?? null;
+    const retryDiagnostics = retry ? modelResponseDiagnostics(retry) : null;
+    error.responseDiagnostics = { first: firstDiagnostics, retry: retryDiagnostics };
+    error.message = `${error.message}（首次响应：${formatResponseDiagnostics(firstDiagnostics)}；重试响应：${formatResponseDiagnostics(retryDiagnostics)}）`;
+    throw error;
+  }
 }
 
 function boundedJson(value, maxChars) {
@@ -134,6 +172,7 @@ export function createExperienceModelAdapter({
       const system = [
         '你是 StarNight 的经验提炼器。只返回一个 JSON 对象，不要输出 markdown 或解释。',
         'JSON 形状：{"title":string,"summary":string,"problem":{"statement":string,"goal":string|null,"constraints":[string],"evidenceRefs":[string]}|null,"causal":{"statement":string,"mechanism":string|null,"alternatives":[string],"evidenceRefs":[string]}|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[{"id":string,"objective":string,"action":string,"dependsOn":[string],"verification":[string],"risk":string,"failureHandling":string,"evidenceRefs":[string]}],"verification":[string],"failureModes":[string]}|null,"applicability":{"conditions":[string],"methodMatch":{"operationClass":string,"scope":string,"selection":{"kind":"frontmatter_field|identifier_prefix|exact_text","field":string|null,"value":string},"exclusions":[string]},"runtimeMatch":{"matchPhrases":[string],"requiredTerms":[string]}}|null,"exclusions":{"conditions":[string]}|null,"claims":[{"claimType":"fact|causal|strategy|applicability|risk|verification","statement":string,"stage":"apply|verify|save|task|workflow"|null,"scope":{"durability":"reusable|episode_local",...}|string|null,"evidenceRefs":[string]}]}',
+        '输出预算必须严格控制：title 不超过 80 字，summary 不超过 240 字；problem.constraints 最多 3 项，causal.alternatives 最多 2 项；strategy.steps 最多 8 步，每步的 objective/action/risk/failureHandling 各不超过 180 字，verification 最多 3 项；strategy.verification 与 failureModes 各最多 4 项；claims 最多 8 条，每条 statement 不超过 180 字。只保留最重要且有直接证据支持的内容，不逐条复述事件或工具调用，不重复表达同一 Claim；证据引用只保留直接支持该结论所需的最少引用。JSON 必须完整闭合。',
         '每条 claim 的 evidenceRefs 只能引用给定 evidence 列表中的编号。每条 fact claim 必须在 scope.durability 明确标注 reusable 或 episode_local；无法判断是否可复用时不得输出该 fact claim。episode_local 表示仅描述本次执行、工具调用清单、某次运行观察到/未观察到的行为等单次审计事实；这类事实留在 Episode，不得作为 Experience Claim 保存。禁止把“本次只调用了哪些工具”“未观察到写入/删除”等单次工具轨迹或缺席性观察提炼成可复用 fact。只有跨工作流可重复验证的项目事实/规则才标 reusable。其他 claim 若只对当前 Episode 成立，也应标 episode_local。applicability.runtimeMatch 是给本地确定性 Runtime 使用的精确匹配规则：matchPhrases/requiredTerms 必须是用户原始 task 中连续出现的原文短语（不得改写、概括、补词或从工具参数推断）；每个短语至少 5 个字符。requiredTerms 表示必须同时出现的任务词组；matchPhrases 任一命中即可。排除条件只写入顶层 exclusions；不要复制到 runtimeMatch，因为单个 Episode 的任务原文不能可靠表达未来任务的排除语义。不要输出 taskFingerprint。若无法从 task 原文提取稳定、足够具体的匹配规则，runtimeMatch 保持空数组，经验仍可作为抽象知识保存，但不得因此变成可直接执行经验。',
         'claimType=verification 仅用于有 document.verify_edit、edit_verification、work_verification 或独立 verification 记录支持的验证结论；Apply 产生 applied 事务、工具调用成功等执行事实应标为 fact 或 strategy，不得标为 verification。',
         '工作流包含多个阶段；必须先阅读 stages 与每条 event 的 stage，再判断操作属于哪个阶段。',
