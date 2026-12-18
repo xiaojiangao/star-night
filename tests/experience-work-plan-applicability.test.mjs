@@ -147,6 +147,44 @@ test('model review builds a task-specific plan only from grounded source steps',
   assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:source-locate-1']);
 });
 
+test('model adaptation rejects natural-language branch conditions unsupported by the production runtime', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'Conditional branch cannot be evaluated by the production host.',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'conditional',
+          basedOnStepIds: ['locate-sources'],
+          objective: 'Inspect the current source.',
+          operations: ['Read the current source.'],
+          expectedOutputs: ['Current source content.'],
+          verification: ['Source content is evidenced.'],
+          dependsOn: [],
+          branchConditions: ['Only continue if the report is current.'],
+          failureHandling: 'Stop when the report is stale.',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_FIELDS_INVALID');
+});
+
 test('model review cannot invent source steps, tools, or capability bindings', async () => {
   const provider = {
     async generate() {
