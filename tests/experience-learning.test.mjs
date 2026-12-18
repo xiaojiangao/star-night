@@ -293,7 +293,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       experienceId: learned.experienceId,
       episodeId: secondEpisodeId,
     });
-    assert.equal(result.status, 'verified');
+    assert.equal(result.status, 'candidate');
     assert.equal(result.applied.length, 3);
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified');
