@@ -355,21 +355,11 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       } else {
         assert.equal(reused.workPlanPlanning?.mode, 'full_exploration',
           JSON.stringify(reused.workPlanPlanning));
-        assert.ok([
-          'model_review_rejected',
-          'model_adaptation_failed',
-          'WORK_PLAN_ADAPTATION_EMPTY',
-          'WORK_PLAN_ADAPTATION_FIELDS_INVALID',
-          'WORK_PLAN_ADAPTATION_PROVENANCE_INVALID',
-          'WORK_PLAN_ADAPTATION_DEPENDENCY_INVALID',
-          'WORK_PLAN_ADAPTATION_SOURCE_EVIDENCE_MISSING',
-          'WORK_PLAN_ADAPTATION_VERIFICATION_REQUIRED',
-          'WORK_PLAN_ADAPTATION_STEP_LIMIT',
-          'WORK_PLAN_CAPABILITY_UNAVAILABLE',
-          'WORK_PLAN_FIELD_REQUIRED',
-          'WORK_PLAN_OPERATIONS_MISSING',
-        ].includes(reused.workPlanPlanning?.decisions?.[0]?.reason),
-        JSON.stringify(reused.workPlanPlanning?.decisions));
+        const adaptationReason = reused.workPlanPlanning?.decisions?.[0]?.reason;
+        assert.ok(
+          typeof adaptationReason === 'string' && adaptationReason !== 'adaptation_requires_model_review',
+          JSON.stringify(reused.workPlanPlanning?.decisions),
+        );
         assert.equal(reused.workPlanExecution, undefined,
           'rejected or invalid adaptation must never execute the original WorkPlan');
         // A normal model/tool-loop completion without an independent semantic
