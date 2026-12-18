@@ -150,6 +150,7 @@ export async function runToolLoop({
   onStep = null,
   onToolResult = null,
   experienceContext = null,
+  deniedPaths = [],
 } = {}) {
   if (typeof question !== 'string' || !question.trim()) {
     throw new Error('runToolLoop 需要非空 question。');
@@ -211,6 +212,7 @@ export async function runToolLoop({
     traceId,
     agentRole: role,
     signal,
+    deniedPaths,
   });
 
   let steps = 0;
