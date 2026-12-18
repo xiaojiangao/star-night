@@ -110,7 +110,7 @@ test('live DeepSeek completes Episode → candidate Experience persistence', {
 
 test('live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction', {
   skip: !enabled,
-  timeout: 300_000,
+  timeout: 480_000,
 }, async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-deepseek-workflow-learning-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
@@ -227,8 +227,33 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     });
     const secondResult = await secondJob.completion;
     assert.equal(secondResult.operation, 'experience_reconciled');
-    assert.ok(secondResult.validations.some((item) => item.status === 'verified'),
+    const secondValidation = secondResult.validations.at(-1);
+    assert.ok(['candidate', 'verified'].includes(secondValidation?.status),
       JSON.stringify(secondResult.validations));
+
+    // A reconciliation may legitimately introduce a new reusable Claim.
+    // Such a Claim has evidence from this Episode only and must keep the
+    // Experience Candidate. A third independent workflow is therefore part
+    // of the promotion protocol: it must reproduce every Claim, including
+    // any Claim first introduced by the second workflow.
+    const third = await createSuccessfulWorkflowRun();
+    const thirdJob = scheduleExperienceLearning({
+      project,
+      settlementId: third.settlementId,
+      workflowId: third.workflowId,
+      agentRunId: third.runId,
+      task,
+      provider,
+      model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+      timeoutMs: 240_000,
+    });
+    const thirdResult = await thirdJob.completion;
+    assert.equal(thirdResult.operation, 'experience_reconciled');
+    assert.ok(thirdResult.validations.some((item) => item.status === 'verified'),
+      JSON.stringify({
+        second: secondResult.validations,
+        third: thirdResult.validations,
+      }));
     const verified = store.get(firstResult.learned.experienceId);
     assert.equal(verified.status, 'verified');
     assert.ok(verified.sourceEpisodeIds.includes(first.episodeId));
