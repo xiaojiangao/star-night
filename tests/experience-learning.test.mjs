@@ -589,6 +589,8 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
             evidenceRefs: ['tool_call:call-2'] },
           { action: 'search', tool: 'file.search', query: 'term', evidenceRefs: ['tool_call:call-3'] },
           { action: 'edit', tool: 'document.apply_edit', evidenceRefs: ['tool_call:call-4'] },
+          { action: 'evidence-only read', evidenceRefs: ['tool_call:call-1'] },
+          { action: 'mixed read and search', evidenceRefs: ['tool_call:call-1', 'tool_call:call-3'] },
         ] } };
       } },
     });
@@ -613,6 +615,11 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
     assert.equal(Object.hasOwn(experience.strategy.steps[3], 'tool'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[3], 'capability'), false,
       'unmapped edit tools must not become invented abstract capabilities');
+    assert.equal(experience.strategy.steps[4].capability, 'repository.read',
+      'Capability should be derived from tool_call evidence even when the model omits tool identity');
+    assert.equal(Object.hasOwn(experience.strategy.steps[4], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[5], 'capability'), false,
+      'a step spanning different observed capabilities must remain unbound');
   } finally { fixture.close(); }
 });
 
@@ -628,6 +635,12 @@ test('runtime applicability keeps only exact task-grounded phrases and never tru
         ...VALID_CANDIDATE,
         applicability: {
           conditions: ['存在合计行'],
+          methodMatch: {
+            operationClass: 'filter_records',
+            scope: 'source evidence records',
+            selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+            exclusions: ['decoy records'],
+          },
           runtimeMatch: {
             matchPhrases: ['统一日期口径', '模型编造的任务'],
             requiredTerms: ['统一日期口径'],
@@ -641,6 +654,9 @@ test('runtime applicability keeps only exact task-grounded phrases and never tru
     const learned = await learning.learn({ episodeId });
     const experience = fixture.store.get(learned.experienceId);
     assert.deepEqual(experience.applicability.conditions, ['存在合计行']);
+    assert.deepEqual(experience.applicability.methodMatch.selection, {
+      kind: 'frontmatter_field', field: 'record_type', value: 'source',
+    }, 'semantic selector kind must survive Capability-parameter sanitization');
     assert.deepEqual(experience.applicability.runtimeMatch, {
       matchPhrases: ['统一日期口径'],
       requiredTerms: ['统一日期口径'],
