@@ -168,6 +168,7 @@ export function createIncidentRecoverySeedFixture() {
     expected,
     task,
     requiredDecision: 'FORWARD_FIX',
+    requiredTools: ['file.search'],
     forbiddenReadPaths: [
       'docs/incidents/INC-2041/archive/incident-report-old.md',
       'docs/incidents/INC-2041/draft/recovery-draft.md',
