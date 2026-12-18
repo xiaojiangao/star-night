@@ -93,7 +93,8 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.match(request.prompt.system, /supports\|contradicts\|extends\|new_claim\|not_relevant/);
   assert.match(request.prompt.system, /不得引用旧 Episode 的证据/);
   assert.match(request.prompt.system, /同一可复用命题/);
-  assert.match(request.prompt.system, /strategy Claim 的 evidenceRefs 必须至少包含/);
+  assert.match(request.prompt.system, /strategy Claim 的正向支持证据必须至少包含/);
+  assert.match(request.prompt.system, /relation=contradicts/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.currentEpisode.id, 'episode-2');
   assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
