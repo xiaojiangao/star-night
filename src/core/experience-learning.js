@@ -338,6 +338,18 @@ export class ExperienceLearning {
     if (!Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 claims 数组。');
     }
+    const rawStrategySteps = Array.isArray(candidate.strategy && candidate.strategy.steps) ? candidate.strategy.steps : [];
+    const proposedStrategyDiagnostics = {
+      proposedStepCount: rawStrategySteps.length,
+      proposedSteps: rawStrategySteps.map((step, index) => ({
+        stepId: typeof step.id === 'string' ? step.id : ('step-' + (index + 1)),
+        hasAction: typeof step.action === 'string' && Boolean(step.action.trim()),
+        evidenceRefCount: Array.isArray(step.evidenceRefs) ? step.evidenceRefs.length : 0,
+        toolCallEvidenceCount: Array.isArray(step.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
+          : 0,
+      })),
+    };
     candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
@@ -406,6 +418,12 @@ export class ExperienceLearning {
     );
     const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const strategySteps = structuredStrategySteps(strategy);
+    const extractionDiagnostics = {
+      ...proposedStrategyDiagnostics,
+      sanitizedStepCount: Array.isArray(strategy && strategy.steps) ? strategy.steps.length : 0,
+      structuredStepCount: strategySteps.length,
+      capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
+    };
     // Keep the Episode even when extraction yields no reusable content, but
     // do not persist a title/summary-only shell as an Experience Candidate.
     const hasExtractedContent = Boolean(
@@ -418,6 +436,7 @@ export class ExperienceLearning {
         reason: 'empty_extraction',
         claims: acceptedClaims,
         rejectedClaims,
+        extractionDiagnostics,
       };
     }
 
@@ -441,6 +460,7 @@ export class ExperienceLearning {
       status: experience.status,
       claims: acceptedClaims,
       rejectedClaims,
+      extractionDiagnostics,
     };
   }
 
