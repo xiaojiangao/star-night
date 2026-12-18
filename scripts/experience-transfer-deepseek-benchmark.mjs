@@ -16,6 +16,7 @@ import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDi
 import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
+import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fixtures.mjs';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
@@ -642,9 +643,12 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     const read = reads.get(item.path);
     return Boolean(read) && requiredTermsOf(item).some((term) => !read.text.includes(term));
   });
+  const requiredAnswerTermsOf = (item) => (
+    Array.isArray(item.requiredAnswerTerms) ? item.requiredAnswerTerms : requiredTermsOf(item)
+  );
   const answerMismatch = expected.filter((item) => (
     !answerText.includes(item.path)
-    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+    || requiredAnswerTermsOf(item).some((term) => !answerText.includes(term))
   ));
   const forbiddenPresent = forbiddenAnswerTerms.filter((term) => answerText.includes(term));
   const forbiddenReads = [...reads.entries()]
@@ -659,7 +663,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     !reads.get(item.path)
     || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
     || !answerText.includes(item.path)
-    || requiredTermsOf(item).some((term) => !answerText.includes(term))
+    || requiredAnswerTermsOf(item).some((term) => !answerText.includes(term))
   ));
   const evidence = expected.map((item) => {
     const read = reads.get(item.path);
@@ -667,12 +671,14 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       path: item.path,
       marker: item.marker,
       requiredTerms: requiredTermsOf(item),
+      requiredAnswerTerms: requiredAnswerTermsOf(item),
       readSucceeded: Boolean(read),
       readContainsMarker: Boolean(read?.text.includes(item.marker)),
       contentHash: read?.contentHash ?? null,
       toolCallId: read?.callId ?? null,
       answerContainsMarker: answerText.includes(item.marker),
       answerContainsPath: answerText.includes(item.path),
+      missingAnswerTerms: requiredAnswerTermsOf(item).filter((term) => !answerText.includes(term)),
     };
   });
   const evidenceRefs = evidence
@@ -1048,6 +1054,8 @@ async function main() {
   const registry = createProjectExecutionServicesRegistry();
   try {
     writeTransferWorkspace(root);
+    const incidentSeedFixture = createIncidentRecoverySeedFixture();
+    for (const item of incidentSeedFixture.files) writeText(root, item.path, item.content);
     const services = registry.get(root, project);
     services.toolRuntime.allowWrite = false;
     services.toolRuntime.allowedTools = new Set(Object.keys(READ_ONLY_TOOL_DEFINITIONS));
@@ -2141,24 +2149,44 @@ async function main() {
         modelAdapter: learningAdapter,
       });
       const learningStarted = performance.now();
-      const sourceEpisodes = [{
-        episodeId: source.seedEvidence.sourceEpisodeId,
-        seedAgentRunId: source.seedEvidence.seedAgentRunId,
-      }];
-      for (let index = 0; index < 2; index += 1) {
-        const extraSeed = await runModelAgent(services, {
+      const sourceEpisodes = [];
+      for (let index = 0; index < 3; index += 1) {
+        const complexSeed = await runModelAgent(services, {
           router,
           route,
-          task: sourceTask.task,
+          task: incidentSeedFixture.task,
         });
-        if (!extraSeed.raw.episodeId) {
-          throw new Error('extra automatic-learning seed did not create an Episode');
+        if (!complexSeed.raw.episodeId) {
+          throw new Error('complex automatic-learning seed did not create an Episode');
+        }
+        const seedAssessment = assessmentBase({
+          result: complexSeed,
+          expected: incidentSeedFixture.expected,
+        });
+        if (!seedAssessment.passed
+          || !complexSeed.answer.includes(incidentSeedFixture.requiredDecision)
+          || !complexSeed.answer.includes('ROLLBACK_NOT_SAFE')) {
+          throw new Error('complex incident seed failed independent evidence/decision verification: ' + JSON.stringify({
+            fixtureId: incidentSeedFixture.id,
+            failureType: seedAssessment.failureType,
+            failureDetails: seedAssessment.failureDetails,
+            answerPreview: complexSeed.answer.slice(0, 1600),
+            modelCalls: complexSeed.modelCalls,
+            toolCalls: complexSeed.toolCalls,
+          }, null, 2));
         }
         sourceEpisodes.push({
-          episodeId: extraSeed.raw.episodeId,
-          seedAgentRunId: extraSeed.raw.agentRunId,
-          seedModelCalls: extraSeed.modelCalls,
-          seedTokens: extraSeed.inputTokens + extraSeed.outputTokens,
+          episodeId: complexSeed.raw.episodeId,
+          seedAgentRunId: complexSeed.raw.agentRunId,
+          seedModelCalls: complexSeed.modelCalls,
+          seedToolCalls: complexSeed.toolCalls,
+          seedTokens: complexSeed.inputTokens + complexSeed.outputTokens,
+          seedVerification: {
+            passed: seedAssessment.passed,
+            evidenceRefs: seedAssessment.evidenceRefs,
+            evidence: seedAssessment.evidence,
+            requiredDecision: incidentSeedFixture.requiredDecision,
+          },
         });
       }
       const attempts = [];
@@ -2286,6 +2314,13 @@ async function main() {
       const rate = (count, total) => (total > 0 ? Number((count / total).toFixed(4)) : 0);
       automaticLearningTrack = {
         ok: successfulAttempts.length === totalAttempts && totalAttempts > 0,
+        seedFixture: {
+          id: incidentSeedFixture.id,
+          task: incidentSeedFixture.task,
+          expectedEvidenceFiles: incidentSeedFixture.expected.map((item) => item.path),
+          requiredDecision: incidentSeedFixture.requiredDecision,
+          independentlyVerifiedSeeds: sourceEpisodes.filter((item) => item.seedVerification?.passed === true).length,
+        },
         sourceEpisodes,
         attempts,
         metrics: {
