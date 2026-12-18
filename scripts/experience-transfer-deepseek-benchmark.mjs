@@ -2480,6 +2480,7 @@ async function main() {
     // Production loop: real AgentRuntime Episodes -> the normal durable
     // scheduler/Workflow Learning Package path -> Verified -> production Runtime transfer gates.
     let automaticLearningLoop;
+    let loopDiagnostics = null;
     try {
       const loopStarted = performance.now();
       const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
@@ -2508,6 +2509,14 @@ async function main() {
       const loopRuns = [];
       const learningResults = [];
       const candidateIds = new Set();
+      loopDiagnostics = {
+        loopStarted,
+        loopRuns,
+        learningResults,
+        candidateIds,
+        learningTracked,
+        quarantinedFixtureExperienceIds,
+      };
 
       for (let index = 0; index < loopRepeats; index += 1) {
         // A read-only task has no edit transaction, so the generic delivery
@@ -2826,10 +2835,21 @@ async function main() {
         };
       }
     } catch (error) {
+      const partial = loopDiagnostics;
       automaticLearningLoop = {
         ok: false,
         status: 'error',
         error: error?.message ?? String(error),
+        loopRuns: partial?.loopRuns ?? [],
+        learningResults: partial?.learningResults ?? [],
+        candidateIds: partial ? [...partial.candidateIds] : [],
+        quarantinedFixtureExperienceIds: partial?.quarantinedFixtureExperienceIds ?? [],
+        learningMetrics: partial?.learningTracked ? {
+          durationMs: Number((performance.now() - partial.loopStarted).toFixed(3)),
+          modelCalls: partial.learningTracked.stats.modelCalls,
+          inputTokens: partial.learningTracked.stats.inputTokens,
+          outputTokens: partial.learningTracked.stats.outputTokens,
+        } : null,
       };
     }
     benchmark.automaticLearningLoop = automaticLearningLoop;
