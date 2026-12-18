@@ -16,6 +16,7 @@ import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDi
 import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
+import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
 import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fixtures.mjs';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
@@ -2466,15 +2467,19 @@ async function main() {
     }
     benchmark.automaticLearningTrack = automaticLearningTrack;
 
-    // Production loop: real AgentRuntime Episodes -> extraction -> independent
-    // Root Workflow reproduction -> Verified -> production Runtime transfer gates.
+    // Production loop: real AgentRuntime Episodes -> the normal durable
+    // scheduler/Workflow Learning Package path -> Verified -> production Runtime transfer gates.
     let automaticLearningLoop;
     try {
       const loopStarted = performance.now();
       const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
       assert(Number.isInteger(loopRepeats) && loopRepeats >= 2 && loopRepeats <= 4,
         'STARTNIGHT_LEARNING_LOOP_REPEATS must be 2..4.');
+      const learningTracked = createTrackedProvider(router, route);
       const loopRuns = [];
+      const learningResults = [];
+      const candidateIds = new Set();
+
       for (let index = 0; index < loopRepeats; index += 1) {
         const run = await runModelAgent(services, {
           router,
@@ -2494,7 +2499,7 @@ async function main() {
           WHERE project_id = ? AND workflow_id = ?
           ORDER BY version DESC LIMIT 1
         `).get(services.experienceStore.projectId, run.workflowId) : null;
-        loopRuns.push({
+        const runRecord = {
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
           workflowId: run.workflowId,
@@ -2517,53 +2522,61 @@ async function main() {
             positiveLearningReady: settlement.positive_learning_ready === 1,
             outcome: settlement.outcome,
           } : null,
-        });
+        };
+        loopRuns.push(runRecord);
         if (!run.raw.episodeId || run.raw.agentStatus !== 'done'
           || !assessment.passed || !settlement
           || settlement.learning_ready !== 1
           || settlement.positive_learning_ready !== 1
           || settlement.outcome !== 'success') {
           throw new Error('production learning seed did not produce an independently verifiable positive Root Workflow: '
-            + JSON.stringify(loopRuns.at(-1)));
+            + JSON.stringify(runRecord));
+        }
+
+        const scheduled = scheduleExperienceLearning({
+          project,
+          settlementId: settlement.id,
+          workflowId: run.workflowId,
+          agentRunId: run.raw.agentRunId,
+          task: incidentSeedFixture.task,
+          provider: learningTracked.provider,
+          model: route.model,
+          timeoutMs: 240_000,
+        });
+        if (!scheduled?.completion) {
+          throw new Error('production Experience learning scheduler did not start: '
+            + JSON.stringify({ status: scheduled?.status, reason: scheduled?.reason }));
+        }
+        const learningResult = await scheduled.completion;
+        learningResults.push({
+          workflowId: run.workflowId,
+          settlementId: settlement.id,
+          jobId: scheduled.jobId,
+          operation: learningResult.operation,
+          learned: learningResult.learned ?? null,
+          reconciliations: learningResult.reconciliations ?? [],
+          validations: learningResult.validations ?? [],
+        });
+        if (learningResult.learned?.experienceId) candidateIds.add(learningResult.learned.experienceId);
+        for (const item of learningResult.validations ?? []) {
+          if (item.experienceId) candidateIds.add(item.experienceId);
         }
       }
 
-      const learningTracked = createTrackedProvider(router, route);
-      const learningAdapter = createExperienceModelAdapter({
-        provider: learningTracked.provider,
-        model: route.model,
-      });
-      const learning = createExperienceLearning({
-        db: services.experienceStore.db,
-        projectId: services.experienceStore.projectId,
-        store: services.experienceStore,
-        modelAdapter: learningAdapter,
-      });
-      let selected = null;
-      const extractionAttempts = [];
-      for (const run of loopRuns) {
-        const outcome = await learning.learn({ episodeId: run.episodeId });
-        extractionAttempts.push({
-          episodeId: run.episodeId,
-          status: outcome.status,
-          reason: outcome.reason ?? null,
-          experienceId: outcome.experienceId ?? null,
-          claims: (outcome.claims ?? []).length,
-          rejectedClaims: (outcome.rejectedClaims ?? []).length,
-          extractionDiagnostics: outcome.extractionDiagnostics ?? null,
-        });
-        if (outcome.status === 'candidate' && outcome.experienceId) {
-          selected = { experienceId: outcome.experienceId, sourceEpisodeId: run.episodeId };
-          break;
-        }
-      }
+      const experienceCandidates = [...candidateIds]
+        .map((id) => services.experienceStore.get(id))
+        .filter(Boolean);
+      const verified = experienceCandidates.find((item) => item.status === 'verified') ?? null;
+      const selected = verified
+        ?? experienceCandidates.find((item) => item.status === 'candidate')
+        ?? null;
 
       if (!selected) {
         automaticLearningLoop = {
           ok: false,
           status: 'candidate_not_created',
           loopRuns,
-          extractionAttempts,
+          learningResults,
           learningMetrics: {
             durationMs: Number((performance.now() - loopStarted).toFixed(3)),
             modelCalls: learningTracked.stats.modelCalls,
@@ -2572,23 +2585,10 @@ async function main() {
           },
         };
       } else {
-        const reconciliations = [];
-        for (const run of loopRuns.filter((item) => item.episodeId !== selected.sourceEpisodeId)) {
-          const result = await learning.reconcileEpisode({
-            experienceId: selected.experienceId,
-            episodeId: run.episodeId,
-          });
-          reconciliations.push({
-            episodeId: run.episodeId,
-            status: result.status,
-            applied: result.applied ?? [],
-            rejected: result.rejected ?? [],
-          });
-        }
-        const validation = learning.validateCandidate({ experienceId: selected.experienceId });
-        const verified = services.experienceStore.get(selected.experienceId);
-        const structure = evaluateMethodExperienceStructure(verified);
-        const methodSteps = Array.isArray(verified?.strategy?.steps) ? verified.strategy.steps : [];
+        const validation = learningResults.flatMap((item) => item.validations ?? [])
+          .find((item) => item.experienceId === selected.id) ?? null;
+        const structure = evaluateMethodExperienceStructure(selected);
+        const methodSteps = Array.isArray(selected.strategy?.steps) ? selected.strategy.steps : [];
         const capabilityCatalog = createCapabilityCatalog(authorizedTools);
         const capabilityDetails = methodSteps.map((step, index) => {
           const capability = typeof step?.capability === 'string' ? step.capability.trim() : '';
@@ -2617,14 +2617,14 @@ async function main() {
         });
         const capabilityReady = capabilityDetails.length > 0
           && capabilityDetails.every((item) => item.available);
-        const runtimeMatch = verified?.applicability?.runtimeMatch ?? {};
+        const runtimeMatch = selected.applicability?.runtimeMatch ?? {};
         const matchPhrase = runtimeMatch.matchPhrases?.[0]
           ?? runtimeMatch.requiredTerms?.join(' ')
           ?? '';
         let positiveReuse = null;
         let negativeTransfer = null;
 
-        if (validation.status === 'verified' && structure.complete && capabilityReady && matchPhrase) {
+        if (selected.status === 'verified' && structure.complete && capabilityReady && matchPhrase) {
           const variantRoot = 'docs/incidents/INC-2042/';
           const originalSource = incidentSeedFixture.files.find((item) => (
             item.path === 'docs/incidents/INC-2041/incident-report.md'
@@ -2681,7 +2681,7 @@ async function main() {
             passed: positiveRun.raw.agentStatus === 'done'
               && positiveRun.workPlanExecution?.status === 'succeeded'
               && positiveRun.verification?.status === 'verified'
-              && positiveRun.raw.experienceIdsUsed?.includes(selected.experienceId)
+              && positiveRun.raw.experienceIdsUsed?.includes(selected.id)
               && positiveAssessment.passed,
             agentStatus: positiveRun.raw.agentStatus ?? null,
             planning: positiveRun.workPlanPlanning,
@@ -2714,8 +2714,8 @@ async function main() {
           negativeTransfer = {
             passed: negativeRun.raw.agentStatus === 'done'
               && !negativeRun.workPlanExecution
-              && !negativeRun.raw.experienceIdsUsed?.includes(selected.experienceId)
-              && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.experienceId),
+              && !negativeRun.raw.experienceIdsUsed?.includes(selected.id)
+              && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.id),
             agentStatus: negativeRun.raw.agentStatus ?? null,
             planning: negativeRun.workPlanPlanning,
             executionStatus: negativeRun.workPlanExecution?.status ?? null,
@@ -2728,21 +2728,16 @@ async function main() {
         }
 
         automaticLearningLoop = {
-          ok: validation.status === 'verified' && structure.complete && capabilityReady
+          ok: selected.status === 'verified' && structure.complete && capabilityReady
             && positiveReuse?.passed === true && negativeTransfer?.passed === true,
-          status: validation.status,
-          experienceId: selected.experienceId,
-          sourceEpisodeId: selected.sourceEpisodeId,
+          status: selected.status,
+          experienceId: selected.id,
+          sourceEpisodeIds: selected.sourceEpisodeIds,
           sourceWorkflowIds: [...new Set(loopRuns.map((item) => item.workflowId))],
           loopRuns,
-          extractionAttempts,
-          reconciliations,
-          validation: {
-            status: validation.status,
-            checks: validation.checks,
-            evidenceAssessment: validation.evidenceAssessment,
-            claimSupportDiagnostics: validation.claimSupportDiagnostics ?? [],
-          },
+          learningResults,
+          validation,
+          validationStatus: validation?.status ?? selected.status,
           structureCompleteness: structure,
           capabilityAvailability: {
             totalSteps: capabilityDetails.length,
