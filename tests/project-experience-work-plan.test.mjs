@@ -529,7 +529,7 @@ test('dependency-backed preconditions require verified evidence and non-empty se
 
   const empty = await runWithSearchHits([]);
   assert.equal(empty.result.status, 'failed');
-  assert.equal(empty.result.reason, 'step_execution_failed');
+  assert.equal(empty.result.reason, 'step_verification_failed');
   assert.equal(empty.calls.length, 1, 'empty search must not satisfy a dependent read precondition');
   assert.equal(empty.result.results[0].reason, 'verification_failed');
   assert.equal(empty.result.results[0].result.data.content.total, 0,
