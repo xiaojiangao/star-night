@@ -28,7 +28,11 @@ export function evaluateMethodExperienceStructure(experience) {
   if (!isText(experience.title)) missing.push('title');
   if (!isText(experience.summary)) missing.push('summary');
   if (!isText(experience.problem?.statement)) missing.push('problem.statement');
-  if (!isText(experience.causal?.statement)) missing.push('causal.statement');
+  // A reusable method can be grounded without a causal theory. Require a
+  // statement only when a causal dimension was actually extracted.
+  if (experience.causal != null && !isText(experience.causal?.statement)) {
+    missing.push('causal.statement');
+  }
   const steps = Array.isArray(experience.strategy?.steps) ? experience.strategy.steps : [];
   if (!steps.length) missing.push('strategy.steps');
   const seen = new Map();
