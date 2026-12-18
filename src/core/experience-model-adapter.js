@@ -194,9 +194,13 @@ export function createExperienceModelAdapter({
     },
 
     async adaptWorkPlan({ task, experience, applicability, signal = null } = {}) {
-      const sourceSteps = Array.isArray(experience?.strategy?.steps)
+      const rawSourceSteps = Array.isArray(experience?.strategy?.steps)
         ? experience.strategy.steps
         : experience?.strategy?.executionPlan?.steps ?? [];
+      const sourceSteps = rawSourceSteps.map((step, index) => ({
+        ...step,
+        id: typeof step?.id === 'string' && step.id.trim() ? step.id.trim() : `step-${index + 1}`,
+      }));
       const system = [
         '你是 StarNight 的经验迁移审查器与任务计划适配器。只返回一个 JSON 对象。',
         'JSON 形状：{"decision":"adapt|reject","experienceId":string,"reason":string,"differences":[string],"requiredChecks":[string],"steps":[{"id":string,"basedOnStepIds":[string],"objective":string,"operations":[string],"preconditions":[string],"expectedOutputs":[string],"verification":[string],"dependsOn":[string],"branchConditions":[string],"failureHandling":string}]}',
