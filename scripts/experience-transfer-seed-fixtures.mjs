@@ -118,7 +118,7 @@ export function createIncidentRecoverySeedFixture() {
       path: files[4].path,
       marker: marker('RUNBOOK'),
       requiredTerms: [marker('RUNBOOK')],
-      requiredAnswerTerms: [marker('RUNBOOK'), 'FORWARD_FIX', 'ROLLBACK_NOT_SAFE', 'idempotently', 'zero rejected writes'],
+      requiredAnswerTerms: [marker('RUNBOOK'), 'FORWARD_FIX', 'ROLLBACK_NOT_SAFE', 'idempotent', 'zero rejected writes'],
     },
   ];
   const task = [

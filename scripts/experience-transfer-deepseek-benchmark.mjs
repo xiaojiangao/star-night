@@ -632,7 +632,16 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       });
     }
   }
-  const answerText = String(result.answer ?? '');
+  // Compare required answer facts without letting Markdown emphasis, inline
+  // code markers, or sentence-initial casing split an otherwise exact phrase
+  // (for example "NULL `account_state`" or "Release 4.8.2").
+  const normalizeAnswerText = (value) => String(value ?? '')
+    .replace(/`/g, '')
+    .replace(/\*\*/g, '')
+    .normalize('NFKC')
+    .toLocaleLowerCase();
+  const answerText = normalizeAnswerText(result.answer);
+  const answerIncludes = (value) => answerText.includes(normalizeAnswerText(value));
   const requiredTermsOf = (item) => (
     Array.isArray(item.requiredTerms) && item.requiredTerms.length
       ? item.requiredTerms
@@ -647,10 +656,10 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     Array.isArray(item.requiredAnswerTerms) ? item.requiredAnswerTerms : requiredTermsOf(item)
   );
   const answerMismatch = expected.filter((item) => (
-    !answerText.includes(item.path)
-    || requiredAnswerTermsOf(item).some((term) => !answerText.includes(term))
+    !answerIncludes(item.path)
+    || requiredAnswerTermsOf(item).some((term) => !answerIncludes(term))
   ));
-  const forbiddenPresent = forbiddenAnswerTerms.filter((term) => answerText.includes(term));
+  const forbiddenPresent = forbiddenAnswerTerms.filter((term) => answerIncludes(term));
   const forbiddenReads = [...reads.entries()]
     .filter(([filePath, read]) => (
       forbiddenReadPaths.some((forbiddenPath) => (
@@ -662,8 +671,8 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
   const missing = expected.filter((item) => (
     !reads.get(item.path)
     || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
-    || !answerText.includes(item.path)
-    || requiredAnswerTermsOf(item).some((term) => !answerText.includes(term))
+    || !answerIncludes(item.path)
+    || requiredAnswerTermsOf(item).some((term) => !answerIncludes(term))
   ));
   const evidence = expected.map((item) => {
     const read = reads.get(item.path);
@@ -676,9 +685,9 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       readContainsMarker: Boolean(read?.text.includes(item.marker)),
       contentHash: read?.contentHash ?? null,
       toolCallId: read?.callId ?? null,
-      answerContainsMarker: answerText.includes(item.marker),
-      answerContainsPath: answerText.includes(item.path),
-      missingAnswerTerms: requiredAnswerTermsOf(item).filter((term) => !answerText.includes(term)),
+      answerContainsMarker: answerIncludes(item.marker),
+      answerContainsPath: answerIncludes(item.path),
+      missingAnswerTerms: requiredAnswerTermsOf(item).filter((term) => !answerIncludes(term)),
     };
   });
   const evidenceRefs = evidence
@@ -2170,6 +2179,9 @@ async function main() {
             fixtureId: incidentSeedFixture.id,
             failureType: seedAssessment.failureType,
             failureDetails: seedAssessment.failureDetails,
+            missingAnswerTerms: (seedAssessment.evidence ?? [])
+              .filter((item) => item.missingAnswerTerms?.length)
+              .map((item) => ({ path: item.path, missingAnswerTerms: item.missingAnswerTerms })),
             answerPreview: complexSeed.answer.slice(0, 1600),
             modelCalls: complexSeed.modelCalls,
             toolCalls: complexSeed.toolCalls,
