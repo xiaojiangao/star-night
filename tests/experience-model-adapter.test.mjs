@@ -6,6 +6,42 @@ import {
   ExperienceModelAdapterError,
 } from '../src/core/experience-model-adapter.js';
 
+test('extractCandidate prompt matches the capability-agnostic method contract', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  await adapter.extractCandidate({
+    episode: {
+      id: 'episode-method-1',
+      task: 'Review docs/evidence/source and include record_type: source.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.match(request.prompt.system, /"causal":\{"statement"/);
+  assert.match(request.prompt.system, /"methodMatch":\{"operationClass"/);
+  assert.match(request.prompt.system, /"exclusions":\{"conditions":\[string\]\}/);
+  assert.match(request.prompt.system, /"dependsOn":\[string\]/);
+  assert.match(request.prompt.system, /"failureHandling":string/);
+  assert.match(request.prompt.system, /不得由模型自行发明 capability ID/);
+  assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
+  const payload = JSON.parse(request.prompt.user);
+  assert.equal(payload.episode.id, 'episode-method-1');
+  assert.deepEqual(payload.episode.toolCalls, [
+    { id: 'call-1', tool: 'file.search', status: 'succeeded' },
+  ]);
+});
+
 test('compareEpisode calls the configured provider with bounded, explicit comparison instructions', async () => {
   let request;
   const controller = new AbortController();
