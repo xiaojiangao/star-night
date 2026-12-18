@@ -2849,8 +2849,8 @@ async function main() {
             maxBytes: 65536,
           }, {
             context: services.toolRuntime.createContext({
-              runId: negativeRun.raw.runId ?? randomUUID(),
-              traceId: negativeRun.raw.traceId ?? randomUUID(),
+              runId: negativeRun.raw.agentRunId ?? negativeRun.raw.runId ?? null,
+              traceId: negativeRun.raw.traceId ?? null,
               deniedPaths: [deniedPath],
             }),
           });
