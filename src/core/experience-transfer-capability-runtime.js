@@ -36,6 +36,9 @@ export function evaluateMethodExperienceStructure(experience) {
   const steps = Array.isArray(experience.strategy?.steps) ? experience.strategy.steps : [];
   if (!steps.length) missing.push('strategy.steps');
   const seen = new Map();
+  const supportedCapabilities = new Set([
+    'repository.search', 'repository.read', 'repository.list', 'repository.stat',
+  ]);
   const concreteToolFields = [
     'tool', 'toolName', 'query', 'glob', 'kind', 'maxResults', 'fromStep',
     'path', 'pathPrefix', 'pathContains', 'excludePathContains',
@@ -51,6 +54,9 @@ export function evaluateMethodExperienceStructure(experience) {
     else if (seen.has(step.id.trim())) missing.push(`${prefix}.id.duplicate`);
     else seen.set(step.id.trim(), index);
     if (!isText(step.capability)) missing.push(`${prefix}.capability`);
+    else if (!supportedCapabilities.has(step.capability.trim())) {
+      missing.push(`${prefix}.capability.unsupported:${step.capability}`);
+    }
     for (const field of ['objective', 'action', 'risk', 'failureHandling']) {
       if (!isText(step[field])) missing.push(`${prefix}.${field}`);
     }
@@ -79,6 +85,14 @@ export function evaluateMethodExperienceStructure(experience) {
     if (!constraints.selection || !isText(constraints.selection.kind)
       || !isText(constraints.selection.value)) {
       missing.push('applicability.methodMatch.selection');
+    } else {
+      const selectionKind = constraints.selection.kind.trim();
+      if (!['frontmatter_field', 'identifier_prefix', 'exact_text'].includes(selectionKind)) {
+        missing.push('applicability.methodMatch.selection.kind');
+      }
+      if (selectionKind === 'frontmatter_field' && !isText(constraints.selection.field)) {
+        missing.push('applicability.methodMatch.selection.field');
+      }
     }
     if (!Array.isArray(constraints.exclusions)) missing.push('applicability.methodMatch.exclusions');
   }
