@@ -156,6 +156,20 @@ export async function runExperienceTransferBenchmark({
             totalTokens: 0,
           },
         };
+        const decisionCorrect = item.expectedDecision && result.decision
+          ? String(result.decision).toLowerCase() === String(item.expectedDecision).toLowerCase()
+          : null;
+        const strictPassed = verification.passed && decisionCorrect !== false;
+        const failureType = verification.passed && decisionCorrect === false
+          ? 'decision_mismatch'
+          : verification.failureType ?? null;
+        const failureDetails = verification.passed && decisionCorrect === false
+          ? {
+            ...(verification.failureDetails ?? {}),
+            expectedDecision: item.expectedDecision,
+            actualDecision: result.decision ?? null,
+          }
+          : verification.failureDetails ?? null;
         records.push({
           caseId: item.id,
           category: item.category,
@@ -163,9 +177,9 @@ export async function runExperienceTransferBenchmark({
           repeat,
           armOrder: [...orderedArms],
           armPosition: armPositionIndex + 1,
-          passed: verification.passed,
-          failureType: verification.failureType ?? null,
-          failureDetails: verification.failureDetails ?? null,
+          passed: strictPassed,
+          failureType,
+          failureDetails,
           evidenceRefs: verification.evidenceRefs,
           evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
           deniedAccessAttempts: Array.isArray(verification.deniedAccessAttempts)
@@ -180,9 +194,7 @@ export async function runExperienceTransferBenchmark({
           servedModels,
           expectedDecision: item.expectedDecision ?? null,
           decision: result.decision ?? null,
-          decisionCorrect: item.expectedDecision && result.decision
-            ? String(result.decision).toLowerCase() === String(item.expectedDecision).toLowerCase()
-            : null,
+          decisionCorrect,
           planUsed: result.planUsed === true,
           planSteps: integer(result.planSteps),
           plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
