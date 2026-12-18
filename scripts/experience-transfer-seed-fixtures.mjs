@@ -18,7 +18,7 @@ export function createIncidentRecoverySeedFixture() {
         'The error increase began immediately after deployment release 4.8.2.',
         'No corresponding database infrastructure outage was observed.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
     {
       path: 'docs/incidents/INC-2041/deployment-change.md',
@@ -35,7 +35,7 @@ export function createIncidentRecoverySeedFixture() {
         'The first affected deployment was release 4.8.2.',
         'The legacy worker remains active during the rollout.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
     {
       path: 'docs/incidents/INC-2041/schema-migration.md',
@@ -52,7 +52,7 @@ export function createIncidentRecoverySeedFixture() {
         'Existing rows were backfilled before the new writer was enabled.',
         'New writes from the legacy worker can still omit account_state and are rejected.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
     {
       path: 'docs/incidents/INC-2041/database-health.md',
@@ -68,7 +68,7 @@ export function createIncidentRecoverySeedFixture() {
         'Rejected writes correlate with requests from the legacy worker.',
         'No evidence supports a database-wide outage.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
     {
       path: 'docs/incidents/INC-2041/recovery-runbook.md',
@@ -86,7 +86,7 @@ export function createIncidentRecoverySeedFixture() {
         'Verify zero rejected writes, zero NULL account_state values, and HTTP 5xx back at baseline.',
         'If any verification fails, stop replay and preserve the failed-job evidence.',
         '',
-      ].join('\\n'),
+      ].join('\n'),
     },
   ];
   const expected = [
@@ -94,31 +94,31 @@ export function createIncidentRecoverySeedFixture() {
       path: files[0].path,
       marker: marker('TIMELINE'),
       requiredTerms: [marker('TIMELINE')],
-      requiredAnswerTerms: ['INC-2041', 'billing-api', 'release 4.8.2'],
+      requiredAnswerTerms: [marker('TIMELINE'), 'INC-2041', 'billing-api', 'release 4.8.2'],
     },
     {
       path: files[1].path,
       marker: marker('DEPLOY'),
       requiredTerms: [marker('DEPLOY')],
-      requiredAnswerTerms: ['legacy worker', 'account_state'],
+      requiredAnswerTerms: [marker('DEPLOY'), 'legacy worker', 'account_state'],
     },
     {
       path: files[2].path,
       marker: marker('SCHEMA'),
       requiredTerms: [marker('SCHEMA')],
-      requiredAnswerTerms: ['NOT NULL', 'no tested down migration'],
+      requiredAnswerTerms: [marker('SCHEMA'), 'NOT NULL', 'no tested down migration'],
     },
     {
       path: files[3].path,
       marker: marker('HEALTH'),
       requiredTerms: [marker('HEALTH')],
-      requiredAnswerTerms: ['zero NULL account_state', 'legacy worker'],
+      requiredAnswerTerms: [marker('HEALTH'), 'zero NULL account_state', 'legacy worker'],
     },
     {
       path: files[4].path,
       marker: marker('RUNBOOK'),
       requiredTerms: [marker('RUNBOOK')],
-      requiredAnswerTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE', 'idempotently', 'zero rejected writes'],
+      requiredAnswerTerms: [marker('RUNBOOK'), 'FORWARD_FIX', 'ROLLBACK_NOT_SAFE', 'idempotently', 'zero rejected writes'],
     },
   ];
   const task = [
@@ -131,7 +131,7 @@ export function createIncidentRecoverySeedFixture() {
     'Include stop conditions and the evidence that must be preserved if a verification check fails. Do not modify files, execute a deployment, or replay jobs.',
     'In the final report, cite every evidence file by its exact project-relative path and include its exact Verification marker. State the key facts: release 4.8.2, legacy worker, account_state, NOT NULL, and no tested down migration.',
     'This is an evidence-based incident analysis, not a request to execute the recovery.',
-  ].join('\\n');
+  ].join('\n');
   return {
     id: 'incident-recovery-INC-2041-v1',
     files,
