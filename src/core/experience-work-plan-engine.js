@@ -253,6 +253,11 @@ export class ExperienceWorkPlanEngine {
         if (!Array.isArray(reviewed.steps) || !reviewed.steps.length) {
           throw Object.assign(new Error('Adapted WorkPlan has no steps.'), { code: 'WORK_PLAN_ADAPTATION_EMPTY' });
         }
+        if (reviewed.steps.length > Math.min(20, Math.max(1, sourceSteps.length * 2))) {
+          throw Object.assign(new Error('Adapted WorkPlan exceeds the bounded source-step expansion limit.'), {
+            code: 'WORK_PLAN_ADAPTATION_STEP_LIMIT',
+          });
+        }
         const adaptationMappings = [];
         const adaptedSteps = reviewed.steps.map((step, index) => {
           if (!step || typeof step !== 'object' || Array.isArray(step)
