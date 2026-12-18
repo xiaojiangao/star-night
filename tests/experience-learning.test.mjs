@@ -709,7 +709,7 @@ test('learn does not persist an empty Candidate without reusable evidence-backed
     });
     const result = await learning.learn({ episodeId });
     assert.equal(result.status, 'not_candidate');
-    assert.equal(result.reason, 'no_reusable_signal');
+    assert.equal(result.reason, 'empty_extraction');
     assert.equal(result.experienceId, null);
     assert.equal(fixture.store.list().length, before);
   } finally {
