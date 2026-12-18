@@ -278,3 +278,103 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('AgentRuntime isolates a model-rejected Experience and counts clean fallback usage', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-rejected-fallback-'));
+  const project = openProject(root);
+  let retrievalOptions = null;
+  try {
+    const experience = {
+      id: 'exp-rejected-adaptation',
+      projectId: project.projectId,
+      status: 'verified',
+      currentVersion: 2,
+      strategy: { steps: [{
+        id: 'inspect',
+        objective: 'Inspect the original source',
+        action: 'Read the original source',
+        expectedOutputs: ['Source content'],
+        verification: ['The source reference is present'],
+        evidenceRefs: ['tool_call:source-inspect'],
+      }] },
+    };
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService: { searchExperiences: () => [experience] },
+      evaluateApplicability: () => ({
+        decision: 'adaptable',
+        score: 0.83,
+        risk: 0.14,
+        differences: ['The current task has a different source constraint.'],
+      }),
+    });
+    const provider = {
+      name: 'test-provider',
+      generate: async () => ({
+        text: JSON.stringify({
+          decision: 'reject',
+          experienceId: experience.id,
+          reason: 'The source constraint cannot be safely transferred.',
+          differences: ['The current source is outside the original method boundary.'],
+          requiredChecks: ['Start from the current task instructions.'],
+          steps: [],
+        }),
+        usage: { inputTokens: 31, outputTokens: 17 },
+      }),
+      generateToolTurn: async () => ({
+        text: 'Clean exploration completed without the rejected Experience.',
+        toolCalls: [],
+        stopReason: 'end',
+        usage: { inputTokens: 7, outputTokens: 5 },
+      }),
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime: {
+        allowWrite: false,
+        allowedTools: new Set(),
+        registry: { list: () => [] },
+        createContext: () => ({ projectId: project.projectId }),
+        execute: async () => ({ status: 'succeeded', callId: 'unexpected' }),
+      },
+      experienceService: {
+        searchExperiences: () => [experience],
+        prepareForTask: async (options) => {
+          retrievalOptions = options;
+          return {
+            modelText: '',
+            items: [],
+            experienceIds: [],
+            providerCalls: 0,
+            modelUsage: { inputTokens: 0, outputTokens: 0 },
+          };
+        },
+        recordUsage: () => {},
+      },
+      experienceWorkPlanEngine: engine,
+      workPlanRuntime: new WorkPlanRuntime({
+        authorizePlan: async () => ({ allowed: true }),
+        executeStep: async () => ({ result: 'must not execute' }),
+        verifyStep: async () => ({ verified: true, evidence: ['must-not-run'] }),
+      }),
+      experienceLearningScheduler: () => {},
+    });
+    const result = await agent.run({
+      question: 'Please inspect a report with a different source constraint.',
+      provider,
+      useTools: true,
+    });
+    assert.deepEqual(retrievalOptions.excludeExperienceIds, [experience.id]);
+    assert.equal(result.workPlanPlanning.mode, 'full_exploration');
+    assert.equal(result.workPlanPlanning.decisions[0].reason, 'model_review_rejected');
+    assert.equal(result.experienceIdsPresented?.includes(experience.id), false);
+    assert.deepEqual(result.experienceIdsUsed ?? [], []);
+    assert.equal(result.used.modelCalls, 2);
+    assert.equal(result.used.inputTokens, 38);
+    assert.equal(result.used.outputTokens, 22);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
