@@ -9,6 +9,7 @@ test('complex incident seed contains a decision chain, recovery constraints and 
   assert.equal(fixture.files.length, 7);
   assert.equal(fixture.requiredDecision, 'FORWARD_FIX');
   assert.equal(fixture.expected.length, 5);
+  assert.deepEqual(fixture.requiredTools, ['file.search']);
   assert.equal(fixture.forbiddenReadPaths.length, 2);
   assert.equal(fixture.forbiddenAnswerTerms.length, 2);
   for (const item of fixture.expected) {
