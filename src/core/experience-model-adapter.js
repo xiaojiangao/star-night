@@ -27,9 +27,6 @@ function parseModelJson(text) {
 async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal }) {
   const responses = [];
   let requestCount = 0;
-  requestCount += 1;
-  const first = await provider.generate({ prompt, model, signal });
-  responses.push(first);
   const attachUsage = (parsed) => {
     const usage = responses.reduce((total, response) => ({
       inputTokens: total.inputTokens + Number(response?.usage?.inputTokens ?? response?.usage?.prompt_tokens ?? 0),
@@ -41,30 +38,37 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
     });
     return parsed;
   };
+
+  let firstError = null;
   try {
+    requestCount += 1;
+    const first = await provider.generate({ prompt, model, signal });
+    responses.push(first);
     return attachUsage(parseModelJson(first?.text));
   } catch (error) {
+    firstError = error;
     if (!['EXPERIENCE_MODEL_NO_JSON', 'EXPERIENCE_MODEL_BAD_JSON', 'PROVIDER_EMPTY'].includes(error?.code)) {
       throw error;
     }
-    // One bounded format-only retry. A transient empty provider response gets
-    // the same single retry as malformed JSON; no semantic re-prompting and no
-    // fallback to lexical injection. If the retry is empty/malformed, fail closed.
-    const retryReason = error?.code === 'PROVIDER_EMPTY'
-      ? '上一次响应为空。'
-      : '上一次响应不是合法 JSON。';
-    requestCount += 1;
-    const retry = await provider.generate({
-      prompt: {
-        system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
-        user: prompt.user,
-      },
-      model,
-      signal,
-    });
-    responses.push(retry);
-    return attachUsage(parseModelJson(retry?.text));
   }
+
+  // One bounded format-only retry. A transient empty provider response gets
+  // the same single retry as malformed JSON; no semantic re-prompting and no
+  // fallback to lexical injection. If the retry is empty/malformed, fail closed.
+  const retryReason = firstError?.code === 'PROVIDER_EMPTY'
+    ? '上一次响应为空。'
+    : '上一次响应不是合法 JSON。';
+  requestCount += 1;
+  const retry = await provider.generate({
+    prompt: {
+      system: `${prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
+      user: prompt.user,
+    },
+    model,
+    signal,
+  });
+  responses.push(retry);
+  return attachUsage(parseModelJson(retry?.text));
 }
 
 function boundedJson(value, maxChars) {
