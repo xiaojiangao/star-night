@@ -192,6 +192,31 @@ test('candidate claims without episode evidence are rejected', async () => {
   }
 });
 
+test('strategy claims require executed tool evidence, not task acceptance evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [{
+          claimType: 'strategy',
+          statement: '只凭任务验收描述推断策略已执行',
+          evidenceRefs: ['task_acceptance:a-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.claims.length, 0);
+    assert.equal(result.rejectedClaims[0].reason, 'strategy_claim_requires_executed_evidence');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('learning never writes verified or accepted directly', async () => {
   const fixture = makeFixture();
   try {
