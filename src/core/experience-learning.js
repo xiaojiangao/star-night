@@ -126,7 +126,27 @@ function stripCapabilityFields(value) {
     .filter(([key]) => !CAPABILITY_OWNED_FIELDS.has(key))
     .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
 }
-function normalizeExperienceStrategy(strategy) { return stripCapabilityFields(strategy); }
+function normalizeExperienceStrategy(strategy) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) {
+    return stripCapabilityFields(strategy);
+  }
+  // Be tolerant of a single verification string from model output. This is
+  // shape normalization only: it preserves the model's wording and never
+  // invents a verification criterion.
+  const normalized = {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)
+        || typeof step.verification !== 'string') return step;
+      const verification = step.verification.trim();
+      return {
+        ...step,
+        verification: verification ? [verification] : [],
+      };
+    }),
+  };
+  return stripCapabilityFields(normalized);
+}
 function sanitizeCandidateForPersistence(candidate) {
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return candidate;
   // methodMatch.selection.kind is semantic data, not a Capability argument.
