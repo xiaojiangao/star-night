@@ -197,7 +197,7 @@ function groundedRuntimeApplicability(value, task) {
   const runtimeMatch = {
     matchPhrases: grounded(proposed.matchPhrases),
     requiredTerms: grounded(proposed.requiredTerms),
-    excludedTerms: [],
+    excludedTerms: grounded(proposed.excludedTerms),
   };
   const rawMethodMatch = source.methodMatch && typeof source.methodMatch === 'object'
     && !Array.isArray(source.methodMatch) ? source.methodMatch : null;
