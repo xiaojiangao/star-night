@@ -32,6 +32,7 @@ const experience = {
         action: '对照明细与统计窗口并解释差额',
         expectedOutputs: ['可复核的差异诊断'],
         verification: ['结论由来源证据支持'],
+        evidenceRefs: ['tool_call:source-compare-1'],
       },
     ],
   },
