@@ -14,6 +14,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
+import { DOCUMENT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-document.js';
 import {
   ToolRuntime,
   createReadOnlyToolRuntime,
@@ -172,7 +173,16 @@ test('task access deny policy blocks direct reads and filters search/list before
   assert.equal(listing.status, 'succeeded');
   assert.equal(listing.data.content.entries.some((entry) => entry.path.toLowerCase() === 'src/forbidden.ts'), false);
 
-  const opened = await runtime.execute('document.open', { path: 'src/Forbidden.ts' }, { context: restricted });
+  const documentRuntime = customRuntime({
+    definition: structuredClone(DOCUMENT_TOOL_DEFINITIONS['document.open']),
+    handler: async () => { throw new Error('denied document.open handler must not execute'); },
+  });
+  const opened = await documentRuntime.execute('document.open', { path: 'src/Forbidden.ts' }, {
+    context: documentRuntime.createContext({
+      capabilities: ['document.read'],
+      deniedPaths: ['src/forbidden.ts'],
+    }),
+  });
   assert.equal(opened.status, 'denied');
   assert.equal(opened.error.code, 'TOOL_TASK_ACCESS_DENIED');
 
