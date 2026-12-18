@@ -118,6 +118,16 @@ test('method Experience validation rejects concrete tool parameters and accepts 
   assert.equal(result.complete, false);
   assert.ok(result.missing.some((item) => item.includes('carriesToolParam.tool')));
   assert.ok(result.missing.some((item) => item.includes('carriesToolParam.query')));
+
+  const unknownCapability = methodExperience();
+  unknownCapability.strategy.steps[0].capability = 'repository.execute_arbitrary';
+  assert.ok(evaluateMethodExperienceStructure(unknownCapability).missing
+    .some((item) => item.includes('capability.unsupported')));
+
+  const missingSelectorField = methodExperience();
+  delete missingSelectorField.applicability.methodMatch.selection.field;
+  assert.ok(evaluateMethodExperienceStructure(missingSelectorField).missing
+    .includes('applicability.methodMatch.selection.field'));
 });
 
 test('structured task semantics drive direct matching without fixed matchPhrases', () => {
