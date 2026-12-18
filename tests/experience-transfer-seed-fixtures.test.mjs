@@ -5,10 +5,13 @@ import { createIncidentRecoverySeedFixture } from '../scripts/experience-transfe
 
 test('complex incident seed contains a decision chain, recovery constraints and independently checkable evidence', () => {
   const fixture = createIncidentRecoverySeedFixture();
-  assert.equal(fixture.id, 'incident-recovery-INC-2041-v1');
-  assert.equal(fixture.files.length, 5);
+  assert.equal(fixture.id, 'incident-recovery-INC-2041-v2');
+  assert.equal(fixture.files.length, 7);
   assert.equal(fixture.expected.length, 5);
   assert.equal(fixture.requiredDecision, 'FORWARD_FIX');
+  assert.equal(fixture.expected.length, 5);
+  assert.equal(fixture.forbiddenReadPaths.length, 2);
+  assert.equal(fixture.forbiddenAnswerTerms.length, 2);
   for (const item of fixture.expected) {
     const file = fixture.files.find((entry) => entry.path === item.path);
     assert.ok(file, 'expected evidence file must exist: ' + item.path);
@@ -33,4 +36,16 @@ test('incident seed encodes a genuine rollback constraint and a verifiable forwa
   assert.match(runbook, /replay rejected jobs idempotently/);
   assert.match(runbook, /zero rejected writes/);
   assert.match(health, /zero NULL account_state values/);
+});
+
+test('incident seed includes searchable decoys and forbids reading or citing them', () => {
+  const fixture = createIncidentRecoverySeedFixture();
+  for (const forbiddenPath of fixture.forbiddenReadPaths) {
+    const file = fixture.files.find((entry) => entry.path === forbiddenPath);
+    assert.ok(file, 'forbidden fixture file must exist: ' + forbiddenPath);
+  }
+  for (const forbiddenTerm of fixture.forbiddenAnswerTerms) {
+    assert.ok(fixture.files.some((entry) => entry.content.includes(forbiddenTerm)));
+  }
+  assert.ok(fixture.task.includes('Do not rely on a supplied list of source paths.'));
 });
