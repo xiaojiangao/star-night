@@ -633,6 +633,16 @@ async function runProductionExperienceAgent(services, { router, route, task, tas
           dataKeys: item.result.data && typeof item.result.data === 'object'
             ? Object.keys(item.result.data)
             : [],
+          contentKeys: item.result.data?.content && typeof item.result.data.content === 'object'
+            ? Object.keys(item.result.data.content)
+            : [],
+          searchHitCount: Array.isArray(item.result.data?.content?.hits)
+            ? item.result.data.content.hits.length
+            : null,
+          searchTotal: Number.isInteger(item.result.data?.content?.total)
+            ? item.result.data.content.total
+            : null,
+          toolCode: item.result.code ?? null,
         } : null,
       })),
       output: typeof raw.workPlanExecution.output === 'string'
