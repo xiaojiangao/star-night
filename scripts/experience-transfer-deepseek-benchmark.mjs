@@ -2272,6 +2272,7 @@ async function main() {
             totalClaims,
             boundClaims,
             rejectedClaimDetails: rejected,
+            extractionDiagnostics: outcome.extractionDiagnostics ?? null,
             structureCompleteness: legacyStructureCompleteness,
             structureCompletenessContract: 'legacy_concrete_tool_schema_diagnostic_only',
             methodStructureCompleteness,
