@@ -281,6 +281,106 @@ test('experience learning runner resumes durable queued jobs when a provider bec
   }
 });
 
+test('workflow learning falls back to a bounded project candidate pool when task wording has no FTS overlap', async () => {
+  const fixture = makeFixture();
+  try {
+    const first = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            title: '先核对来源再汇总数据',
+            summary: '核对来源证据与字段完整性后再生成汇总报表。',
+            claims: [{
+              claimType: 'risk',
+              statement: '来源字段未核对前不应生成最终汇总',
+              evidenceRefs: ['tool_call:call-learning-1'],
+            }],
+          }) };
+        },
+      },
+    });
+    const firstResult = await first.completion;
+    const experienceId = firstResult.learned.experienceId;
+    assert.ok(experienceId);
+
+    const workflowId = 'workflow-learning-2';
+    const runId = 'run-learning-2';
+    const at = Date.now();
+    fixture.project.db.prepare(`
+      INSERT INTO root_workflows
+        (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+      VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+    `).run(workflowId, fixture.project.projectId, at, at);
+    fixture.project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer, created_at, finished_at, workflow_id)
+      VALUES (?, ?, 'query', 'done', 'success',
+        'Prepare a consolidated report after reviewing the source data',
+        'The report was prepared after reviewing the source data.', ?, ?, ?)
+    `).run(runId, fixture.project.projectId, at, at + 1, workflowId);
+    fixture.project.db.prepare(`
+      INSERT INTO tool_calls
+        (id, project_id, run_id, tool, status, policy, created_at, finished_at)
+      VALUES ('call-learning-2', ?, ?, 'file.read', 'succeeded', 'allow', ?, ?)
+    `).run(fixture.project.projectId, runId, at + 1, at + 2);
+    const secondEpisode = createEpisodeRecorder({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).recordFromRun({ agentRunId: runId });
+    const packageJson = JSON.stringify({
+      episodeRefs: [{ episodeId: secondEpisode.id }],
+      runs: [{ question: 'Prepare a consolidated report after reviewing the source data' }],
+    });
+    fixture.project.db.prepare(`
+      INSERT INTO workflow_settlements
+        (id, project_id, workflow_id, version, trigger, outcome,
+         learning_ready, positive_learning_ready, readiness_json,
+         evidence_view_json, package_json, package_hash, created_at)
+      VALUES ('settlement-learning-2', ?, ?, 1, 'test', 'success',
+        1, 1, '{}', '{}', ?, 'package-hash-learning-2', ?)
+    `).run(fixture.project.projectId, workflowId, packageJson, at);
+
+    let comparisonCalls = 0;
+    const second = scheduleExperienceLearning({
+      project: fixture.project,
+      settlementId: 'settlement-learning-2',
+      workflowId,
+      agentRunId: runId,
+      task: 'Prepare a consolidated report after reviewing the source data',
+      provider: {
+        async generate({ prompt }) {
+          comparisonCalls += 1;
+          const payload = JSON.parse(prompt.user);
+          assert.equal(payload.existingExperience.id, experienceId);
+          return { text: JSON.stringify({
+            assessments: [{
+              claimId: payload.existingExperience.claims[0].id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-learning-2'],
+            }],
+          }) };
+        },
+      },
+    });
+    const secondResult = await second.completion;
+    assert.equal(comparisonCalls, 1, 'the existing Candidate must reach claim-level reconciliation');
+    assert.equal(secondResult.operation, 'experience_reconciled');
+    assert.equal(secondResult.candidateRecall.lexicalCount, 0);
+    assert.equal(secondResult.candidateRecall.fallbackCount, 1);
+    assert.equal(secondResult.learned.experienceId, experienceId);
+    const reconciled = fixture.project.db.prepare(
+      'SELECT id FROM experiences WHERE id = ? AND project_id = ?',
+    ).get(experienceId, fixture.project.projectId);
+    assert.ok(reconciled);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('experience learning runner aborts provider work when the persisted timeout elapses', async () => {
   const fixture = makeFixture();
   let observedSignal = null;
