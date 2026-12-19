@@ -411,10 +411,20 @@ export function createExperienceModelAdapter({
           const stillMissing = expectedClaimIds.filter((claimId) => (
             !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
           ));
-          throw new ExperienceModelAdapterError(
-            'EXPERIENCE_MODEL_COMPARISON_INCOMPLETE',
-            '模型比较器重试后仍遗漏既有 Claim：' + stillMissing.join(', '),
-          );
+          // A model omission is not evidence against or support for a Claim.
+          // Preserve the reconciliation pass and fail closed for only the
+          // omitted Claims instead of aborting the whole learning workflow.
+          // Explicit provenance keeps synthetic neutral assessments auditable.
+          parsed.assessments.push(...stillMissing.map((claimId) => ({
+            claimId,
+            relation: 'not_relevant',
+            claimType: 'risk',
+            statement: '',
+            scope: null,
+            confidence: null,
+            evidenceRefs: [],
+            assessmentSource: 'runtime_missing_assessment',
+          })));
         }
       }
       return parsed;
