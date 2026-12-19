@@ -717,6 +717,23 @@ export class ExperienceLearning {
       evidenceCatalog,
       evidenceRefs: [...packageEvidence],
     };
+    const snapshotToolCalls = episodeRows.flatMap((row) => {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      return Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : [];
+    });
+    const snapshotToolCallStatuses = {};
+    for (const call of snapshotToolCalls) {
+      const status = String(call?.status ?? 'unknown').toLowerCase();
+      snapshotToolCallStatuses[status] = (snapshotToolCallStatuses[status] ?? 0) + 1;
+    }
+    const workflowEvidenceDiagnostics = {
+      episodeCount: episodeRows.length,
+      snapshotToolCallCount: snapshotToolCalls.length,
+      snapshotToolCallStatuses,
+      packageToolCallEvidenceCount: [...packageEvidence].filter((ref) => ref.startsWith('tool_call:')).length,
+      modelVisibleToolCallCount: workflowToolCalls.length,
+      stageCount: new Set(stages.map((item) => item.stage).filter((stage) => stage && stage !== 'unknown')).size,
+    };
 
     let candidate;
     try {
@@ -907,6 +924,7 @@ export class ExperienceLearning {
     ) || diagnosticSignal);
     const rawStrategySteps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
     const extractionDiagnostics = {
+      workflowEvidenceDiagnostics,
       proposedStepCount: rawStrategySteps.length,
       proposedSteps: rawStrategySteps.map((step, index) => ({
         stepId: typeof step?.id === 'string' ? step.id : `step-${index + 1}`,
