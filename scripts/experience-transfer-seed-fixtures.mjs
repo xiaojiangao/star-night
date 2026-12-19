@@ -160,6 +160,7 @@ export function createIncidentRecoverySeedFixture() {
     'Provide an ordered recovery procedure, including the condition that must be fixed before replaying failed jobs, how replay should be made safe, and the checks that prove recovery.',
     'Include stop conditions and the evidence that must be preserved if a verification check fails. Do not modify files, execute a deployment, or replay jobs.',
     'In the final report, cite every evidence file by its exact project-relative path and include its exact Verification marker. State the key facts: release 4.8.2, legacy worker, account_state, NOT NULL, and no tested down migration.',
+    'For the recovery verification target, explicitly include the exact phrase: zero rejected writes. Do not paraphrase or omit this acceptance criterion.',
     'This is an evidence-based incident analysis, not a request to execute the recovery.',
   ].join('\n');
   return {
