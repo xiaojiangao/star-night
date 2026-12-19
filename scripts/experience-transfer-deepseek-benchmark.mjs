@@ -2623,7 +2623,7 @@ async function main() {
         const runRecord = {
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
-          traceId: run.raw.traceId ?? null,
+          traceId: run.raw.traceId ?? run.raw.agentRunId ?? null,
           workflowId: run.workflowId,
           agentStatus: run.raw.agentStatus ?? null,
           modelCalls: run.modelCalls,
@@ -2717,8 +2717,7 @@ async function main() {
         traceId: policyAuditRow?.trace_id ?? null,
         auditRowPersisted: Boolean(policyAuditRow),
         linkedToAgentRun: policyAuditRow?.run_id === policyAuditRun.agentRunId,
-        linkedToTrace: policyAuditRun.traceId == null
-          || policyAuditRow?.trace_id === policyAuditRun.traceId,
+        linkedToTrace: policyAuditRow?.trace_id === policyAuditRun.traceId,
       };
       loopDiagnostics.policyAudit = policyAudit;
       assert(policyAudit.status === 'denied'
@@ -2900,7 +2899,7 @@ async function main() {
           }, {
             context: services.toolRuntime.createContext({
               runId: negativeRun.raw.agentRunId ?? negativeRun.raw.runId ?? null,
-              traceId: negativeRun.raw.traceId ?? null,
+              traceId: negativeRun.raw.traceId ?? negativeRun.raw.agentRunId ?? null,
               deniedPaths: [deniedPath],
             }),
           });
@@ -2922,8 +2921,7 @@ async function main() {
             traceId: denialProbeRow?.trace_id ?? null,
             auditRowPersisted: Boolean(denialProbeRow),
             linkedToAgentRun: denialProbeRow?.run_id === (negativeRun.raw.agentRunId ?? null),
-            linkedToTrace: negativeRun.raw.traceId == null
-              || denialProbeRow?.trace_id === negativeRun.raw.traceId,
+            linkedToTrace: denialProbeRow?.trace_id === (negativeRun.raw.traceId ?? negativeRun.raw.agentRunId ?? null),
           };
           const negativeDecision = (negativeRun.workPlanPlanning?.decisions ?? [])
             .find((item) => item.experienceId === selected.id && item.decision === 'rejected') ?? null;
@@ -2946,6 +2944,8 @@ async function main() {
               && denialProbeAudit.code === 'TOOL_TASK_ACCESS_DENIED'
               && typeof denialProbeAudit.callId === 'string'
               && denialProbeAudit.callId.length > 0
+              && typeof negativeRun.raw.agentRunId === 'string'
+              && negativeRun.raw.agentRunId.length > 0
               && denialProbeAudit.auditRowPersisted
               && denialProbeAudit.linkedToAgentRun
               && denialProbeAudit.linkedToTrace
