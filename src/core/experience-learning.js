@@ -212,7 +212,12 @@ function groundedRuntimeApplicability(value, task) {
     .map((field) => [field, rawSourceQuotes[field].trim()]));
   const hasCompleteSourceQuotes = ['operationClass', 'scope', 'selection']
     .every((field) => typeof sourceQuotes[field] === 'string');
-  const methodMatch = rawMethodMatch && hasCompleteSourceQuotes ? {
+  const selectionQuote = sourceQuotes.selection ?? '';
+  const selectionTerms = [rawSelection?.field, rawSelection?.value]
+    .filter((item) => typeof item === 'string' && item.trim());
+  const hasGroundedSelectionTerms = selectionTerms.length > 0
+    && selectionTerms.every((term) => selectionQuote.includes(term));
+  const methodMatch = rawMethodMatch && hasCompleteSourceQuotes && hasGroundedSelectionTerms ? {
     ...(typeof rawMethodMatch.operationClass === 'string' ? { operationClass: rawMethodMatch.operationClass } : {}),
     ...(typeof rawMethodMatch.scope === 'string' ? { scope: rawMethodMatch.scope } : {}),
     ...(rawSelection ? {
