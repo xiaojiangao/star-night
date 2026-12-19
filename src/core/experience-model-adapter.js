@@ -406,8 +406,6 @@ export function createExperienceModelAdapter({
             .find((claim) => String(claim?.id ?? '').trim() === claimId);
           if (!sourceClaim) continue;
           const current = comparisonPayload.currentEpisode;
-          const evidenceRefs = Array.isArray(current.evidenceRefs) ? current.evidenceRefs : [];
-          const evidenceRefSet = new Set(evidenceRefs);
           const relevantMethodEvidence = (Array.isArray(current.methodEvidence) ? current.methodEvidence : [])
             .filter((item) => String(item?.claimId ?? '').trim() === claimId)
             .map((item) => ({
@@ -417,6 +415,12 @@ export function createExperienceModelAdapter({
               observedCurrentCalls: (Array.isArray(item.observedCurrentCalls) ? item.observedCurrentCalls : [])
                 .map((call) => ({ ref: call?.ref ?? null, tool: call?.tool ?? null, status: call?.status ?? null })),
             }));
+          // Keep only current-Episode evidence explicitly mapped to this Claim.
+          // Sending every Episode ref on each retry defeats the per-Claim budget.
+          const relevantRefs = [...new Set(relevantMethodEvidence.flatMap((item) => (
+            item.observedCurrentCalls.map((call) => call.ref).filter(Boolean)
+          )))];
+          const evidenceRefSet = new Set(relevantRefs);
           const retryPayload = {
             existingExperience: {
               id: comparisonPayload.existingExperience.id,
@@ -444,7 +448,7 @@ export function createExperienceModelAdapter({
                       .map((key) => [key, item.metadata[key]]))
                     : {},
                 })),
-              evidenceRefs,
+              evidenceRefs: relevantRefs,
             },
           };
           const retryUser = JSON.stringify(retryPayload);
