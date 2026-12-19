@@ -183,7 +183,7 @@ export function createExperienceModelAdapter({
         'Candidate 不能只是 Episode 摘要。先判断这次工作是否产生了值得复用的问题理解、判断方法、解决策略、风险发现或恢复方法。',
         'problem 必须从用户任务、明确症状、约束或失败现象中重建，并给出 problemEvidenceRefs；用户任务本身可引用 agent_run 证据。若只有普通操作、没有值得记录的问题结构，problem 可以为 null。',
         'causal 只在事件、工具错误、前后状态变化、验证结果或明确纠错提供因果依据时填写，并给出 causalEvidenceRefs；不得把时间先后或模型猜测当作因果。证据不足必须为 null。',
-        'problemEvidenceRefs 与 causalEvidenceRefs 必须逐字引用 evidence 列表中的引用。strategy.steps 只写真实执行过且具有复用价值的方法步骤；每步必须有稳定 id、objective、action、dependsOn、verification、risk、failureHandling 和 evidenceRefs。步骤不得输出 tool 或 capability 字段。每一步的 evidenceRefs 必须引用直接支持该步骤的真实 tool_call:<id>；Runtime 仅根据这些不可变证据中的实际工具身份推导抽象 capability ID。一个步骤引用的所有 tool_call 必须映射到同一个已注册抽象 Capability；若涉及多种 Capability，应拆成多个有依赖关系的步骤，无法拆分时保持为不可执行的方法描述。不得由模型自行指定具体工具或发明 capability ID。',
+        'problemEvidenceRefs 与 causalEvidenceRefs 必须逐字引用 evidence 列表中的引用。strategy.steps 只写真实执行过且具有复用价值的方法步骤；每步必须有稳定 id、objective、action、dependsOn、verification、risk、failureHandling 和 evidenceRefs。步骤不得输出 tool 或 capability 字段。每一步的 evidenceRefs 必须引用直接支持该步骤的真实 tool_call:<id>。每条 claimType=strategy 的 evidenceRefs 也必须至少包含一条直接支持该方法命题的真实 tool_call:<id>，优先复用对应 strategy step 的 evidenceRefs。不得用 agent_run、task_acceptance 或 work_verification 代替方法执行证据。若方法步骤已有真实 tool_call 证据，不得仅因 Claim 证据字段漏填而改用 agent_run；无法绑定真实执行证据时省略该 strategy Claim；Runtime 仅根据这些不可变证据中的实际工具身份推导抽象 capability ID。一个步骤引用的所有 tool_call 必须映射到同一个已注册抽象 Capability；若涉及多种 Capability，应拆成多个有依赖关系的步骤，无法拆分时保持为不可执行的方法描述。不得由模型自行指定具体工具或发明 capability ID。',
         'strategy.steps 不得包含 query、glob、path、fromStep、工具参数、参数 schema 或参数绑定；这些由当前任务上下文和 Runtime Capability Binder 动态提供。applicability.methodMatch 只记录可复用的方法适用结构：operationClass、由任务原文支持的 scope、selection，以及明确的语义排除条件；不能从工具参数猜测 scope/selection。exclusions.conditions 记录跨任务的明确不适用条件；没有证据时允许空数组，不得编造。',
         '普通 file.read、open 等没有特殊判断或可迁移方法的简单只读工作，不要伪造成策略经验；如果没有可复用方法，可以输出空 steps 和空 claims，Runtime 会保留 Episode 而不创建 Candidate。',
         '不要为了填满字段编造领域规则、数值、阈值、审批要求或业务口径；必须在证据中找到对应依据。',
@@ -367,13 +367,52 @@ export function createExperienceModelAdapter({
           claims: Array.isArray(experience?.claims) ? experience.claims : [],
         },
       }, compareMaxChars);
-      const result = await provider.generate({ prompt: { system, user }, model, signal });
-      const parsed = parseModelJson(result?.text);
-      if (!Array.isArray(parsed.assessments)) {
-        throw new ExperienceModelAdapterError(
-          'EXPERIENCE_MODEL_COMPARISON_INVALID',
-          '模型比较结果缺少 assessments 数组。',
+      const expectedClaimIds = (Array.isArray(experience?.claims) ? experience.claims : [])
+        .map((claim) => String(claim?.id ?? '').trim())
+        .filter(Boolean);
+      const parseAssessments = (result) => {
+        const parsed = parseModelJson(result?.text);
+        if (!Array.isArray(parsed.assessments)) {
+          throw new ExperienceModelAdapterError(
+            'EXPERIENCE_MODEL_COMPARISON_INVALID',
+            '模型比较结果缺少 assessments 数组。',
+          );
+        }
+        return parsed;
+      };
+      const coversEveryClaim = (parsed) => {
+        const assessed = new Set(parsed.assessments
+          .map((item) => String(item?.claimId ?? '').trim())
+          .filter(Boolean));
+        return expectedClaimIds.every((claimId) => assessed.has(claimId));
+      };
+
+      let parsed = parseAssessments(
+        await provider.generate({ prompt: { system, user }, model, signal }),
+      );
+      if (!coversEveryClaim(parsed)) {
+        const missingClaimIds = expectedClaimIds.filter((claimId) => (
+          !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
+        ));
+        const retrySystem = [
+          system,
+          '上一次响应没有逐条评估所有既有 Claim。必须重试并补齐。',
+          '本次必须对以下每个 claimId 恰好返回一个 assessment：' + missingClaimIds.join(', '),
+          '每条 assessment 的 claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
+          '不得返回空 assessments，不得遗漏任何已有 claimId。只返回完整 JSON。',
+        ].join('\\n');
+        parsed = parseAssessments(
+          await provider.generate({ prompt: { system: retrySystem, user }, model, signal }),
         );
+        if (!coversEveryClaim(parsed)) {
+          const stillMissing = expectedClaimIds.filter((claimId) => (
+            !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
+          ));
+          throw new ExperienceModelAdapterError(
+            'EXPERIENCE_MODEL_COMPARISON_INCOMPLETE',
+            '模型比较器重试后仍遗漏既有 Claim：' + stillMissing.join(', '),
+          );
+        }
       }
       return parsed;
     },
