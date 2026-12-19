@@ -196,6 +196,37 @@ test('candidate claims without episode evidence are rejected', async () => {
   }
 });
 
+test('malformed model Claims are rejected individually without aborting valid extraction', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [
+          { statement: 'missing claim type', evidenceRefs: ['tool_call:call-1'] },
+          {
+            claimType: 'strategy',
+            statement: '先执行有证据支持的方法步骤',
+            evidenceRefs: ['tool_call:call-1'],
+          },
+        ],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.claims.length, 1);
+    assert.equal(result.claims[0].claimType, 'strategy');
+    assert.equal(result.rejectedClaims.length, 1);
+    assert.equal(result.rejectedClaims[0].reason, 'invalid_claim_type');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('strategy claims require executed tool evidence, not task acceptance evidence', async () => {
   const fixture = makeFixture();
   try {
