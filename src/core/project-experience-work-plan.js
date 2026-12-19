@@ -15,19 +15,21 @@ function isExplicitlyExcludedMetadataMention(task, term) {
   const value = normalized(task);
   const needle = normalized(term);
   if (!needle) return false;
+  const markers = [
+    'ignore', 'skip', 'exclude', 'omit', 'avoid',
+    'do not read', "don't read", 'must not read', 'not read', 'never read',
+    '不读取', '不要读取', '不得读取', '禁止读取', '忽略', '跳过', '排除', '不纳入',
+  ];
   let offset = 0;
   while (offset < value.length) {
     const index = value.indexOf(needle, offset);
     if (index < 0) return false;
-    const prefix = value.slice(Math.max(0, index - 48), index);
-    if (!/(?:\\b(?:ignore|skip|exclude|omit|avoid|do not read|don't read|must not read|not read|never read)\\b|(?:不读取|不要读取|不得读取|禁止读取|忽略|跳过|排除|不纳入))\\s*[:：]?\\s*$/iu.test(prefix)) {
-      return false;
-    }
+    const prefix = value.slice(Math.max(0, index - 48), index).trimEnd();
+    if (!markers.some((marker) => prefix.endsWith(marker))) return false;
     offset = index + needle.length;
   }
   return true;
 }
-
 // A task that only discusses, translates or negates a matching phrase must not
 // activate the operational Experience. Keep this guard conservative and local.
 function hasNonExecutionIntent(task) {
