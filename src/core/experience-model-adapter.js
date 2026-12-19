@@ -417,10 +417,41 @@ export function createExperienceModelAdapter({
             }));
           // Keep only current-Episode evidence explicitly mapped to this Claim.
           // Sending every Episode ref on each retry defeats the per-Claim budget.
-          const relevantRefs = [...new Set(relevantMethodEvidence.flatMap((item) => (
+          let relevantRefs = [...new Set(relevantMethodEvidence.flatMap((item) => (
             item.observedCurrentCalls.map((call) => call.ref).filter(Boolean)
           )))];
+          // Non-strategy Claims (notably risk/applicability) have no linked
+          // Strategy Step. If the first response omitted one, an empty retry
+          // context would force a false not_relevant decision. Give that
+          // Claim a bounded view of current-episode evidence instead.
+          if (!relevantRefs.length) {
+            const eligibleTypes = new Set([
+              'tool_call', 'observation', 'work_verification', 'edit_verification',
+              'edit_transaction', 'save_receipt', 'agent_tool_run',
+            ]);
+            relevantRefs = (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
+              .filter((item) => eligibleTypes.has(String(item?.sourceType ?? '')))
+              .map((item) => item.ref)
+              .filter(Boolean)
+              .slice(0, 12);
+          }
           const evidenceRefSet = new Set(relevantRefs);
+          const compactEvents = (Array.isArray(current.events) ? current.events : [])
+            .slice(-8)
+            .map((event) => {
+              if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+              const compact = {};
+              for (const key of [
+                'type', 'kind', 'name', 'tool', 'status', 'summary', 'message',
+                'content', 'description', 'stage', 'toolCallId', 'callId', 'id', 'at',
+              ]) {
+                const value = event[key];
+                if (typeof value === 'string') compact[key] = value.slice(0, 240);
+                else if (typeof value === 'number' || typeof value === 'boolean') compact[key] = value;
+              }
+              return Object.keys(compact).length ? compact : null;
+            })
+            .filter(Boolean);
           const retryPayload = {
             existingExperience: {
               id: comparisonPayload.existingExperience.id,
@@ -431,6 +462,7 @@ export function createExperienceModelAdapter({
               task: current.task,
               outcomeStatus: current.outcomeStatus,
               answer: typeof current.answer === 'string' ? current.answer.slice(0, 1600) : null,
+              events: compactEvents,
               toolCalls: (Array.isArray(current.toolCalls) ? current.toolCalls : [])
                 .filter((call) => evidenceRefSet.has('tool_call:' + String(call?.id ?? '')))
                 .map((call) => ({ id: call.id, tool: call.tool, status: call.status })),
