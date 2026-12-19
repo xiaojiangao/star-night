@@ -224,6 +224,11 @@ test('compareEpisode retries each omitted Claim with compact evidence under the 
         assert.equal(payload.existingExperience.claims.length, 1);
         assert.ok(prompt.user.length <= 2400);
         assert.equal(payload.currentEpisode.id, 'episode-compact');
+        const claimIndex = Number(payload.existingExperience.claims[0].id.split('-')[1]) - 1;
+        const expectedRef = 'tool_call:call-' + (claimIndex + 1);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, [expectedRef]);
+        assert.deepEqual(payload.currentEpisode.toolCalls.map((call) => call.id), ['call-' + (claimIndex + 1)]);
+        assert.deepEqual(payload.currentEpisode.evidenceCatalog.map((item) => item.ref), [expectedRef]);
         assert.ok(payload.currentEpisode.evidenceCatalog.every((item) => (
           item.metadata.largePayload === undefined
         )));
