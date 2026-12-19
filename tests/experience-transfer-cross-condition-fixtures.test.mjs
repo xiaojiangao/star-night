@@ -17,6 +17,8 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
     assert.ok(fixture.task.includes('Correlate the incident timeline'));
     assert.ok(fixture.task.includes('Do not assume rollback is safe'));
     assert.ok(fixture.task.includes('Do not modify files'));
+    assert.ok(fixture.task.includes('state a conditional decision rule rather than a blanket rollback prohibition'));
+    assert.ok(fixture.task.includes('whether any down migration exists and has been tested'));
     for (const item of fixture.expected) {
       const source = fixture.files.find((file) => file.path === item.path);
       assert.ok(source, 'expected evidence path must exist: ' + item.path);
@@ -58,6 +60,7 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.match(billingRunbook, /Prefer a forward fix/);
   assert.match(catalogRunbook, /application rollback is safe/);
   assert.ok(identity.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
+  assert.ok(identity.task.includes('exact phrase "no database schema migration"'));
   assert.ok(identity.task.includes('signing-key rotation and token issuance behavior'));
   assert.ok(catalog.task.includes('FORWARD_FIX or ROLLBACK'));
   assert.ok(catalog.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
