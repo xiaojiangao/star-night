@@ -41,6 +41,7 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   const identityMigration = identity.files.find((item) => item.path.endsWith('schema-migration.md')).content;
   const catalogMigration = catalog.files.find((item) => item.path.endsWith('schema-migration.md')).content;
   const identityRunbook = identity.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
+  const identityDeployment = identity.files.find((item) => item.path.endsWith('deployment-change.md')).content;
   const billingRunbook = billing.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
   const catalogRunbook = catalog.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
 
@@ -48,6 +49,8 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.match(identityMigration, /session_epoch remains nullable/);
   assert.match(identityMigration, /No database schema migration was applied/);
   assert.match(identityRunbook, /rollback to release 7.3.0 is safe/);
+  assert.match(identityDeployment, /rotate the active signing key/);
+  assert.doesNotMatch(identityDeployment, /persist token_state and session_epoch/);
   assert.match(catalogMigration, /stock_revision as nullable with a safe database default/);
   assert.match(billingMigration, /no tested down migration/);
   assert.match(identityMigration, /No schema rollback is required/);
