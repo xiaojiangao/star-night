@@ -13,7 +13,7 @@ function includesPhrase(task, phrase) {
 
 function exclusionMatchDiagnostics(task, terms = []) {
   const value = normalized(task);
-  return [...new Set(terms.map((term) => normalized(term)).filter(Boolean))].map((term) => {
+  return [...new Set(terms.map((term) => normalized(term)).filter((term) => term.length >= 5))].map((term) => {
     const occurrences = [];
     let offset = 0;
     while (offset < value.length) {
