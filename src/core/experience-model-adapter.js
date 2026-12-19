@@ -349,7 +349,10 @@ export function createExperienceModelAdapter({
           id: episode?.id ?? null,
           task: episode?.task ?? null,
           outcomeStatus: episode?.outcomeStatus ?? null,
+          answer: episode?.answer ?? null,
           events: episode?.events ?? [],
+          toolCalls: episode?.toolCalls ?? [],
+          evidenceCatalog: episode?.evidenceCatalog ?? [],
           evidenceRefs: episode?.evidenceRefs ?? [],
         },
         existingExperience: {
