@@ -411,13 +411,32 @@ export function createExperienceModelAdapter({
         retryPayload.existingExperience.claims = retryPayload.existingExperience.claims
           .filter((claim) => missingClaimIds.includes(String(claim?.id ?? '').trim()));
         const retryUser = boundedJson(retryPayload, compareMaxChars);
-        parsed = parseAssessments(
+        const retryParsed = parseAssessments(
           await provider.generate({
             prompt: { system: retrySystem, user: retryUser },
             model,
             signal,
           }),
         );
+        // The retry contains only the omitted Claims. Merge it into the first
+        // response instead of replacing the first response: otherwise valid
+        // first-pass supports/contradictions disappear and are misclassified
+        // as missing assessments.
+        const mergedByClaimId = new Map(parsed.assessments.map((item, index) => [
+          String(item?.claimId ?? '').trim() || `__first_extra_${index}`,
+          item,
+        ]));
+        for (const [index, item] of retryParsed.assessments.entries()) {
+          const claimId = String(item?.claimId ?? '').trim();
+          if (claimId && missingClaimIds.includes(claimId)) {
+            mergedByClaimId.set(claimId, item);
+          } else if (claimId && !mergedByClaimId.has(claimId)) {
+            mergedByClaimId.set(claimId, item);
+          } else if (!claimId) {
+            mergedByClaimId.set(`__retry_extra_${index}`, item);
+          }
+        }
+        parsed.assessments = [...mergedByClaimId.values()];
         if (!coversEveryClaim(parsed)) {
           const stillMissing = expectedClaimIds.filter((claimId) => (
             !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
