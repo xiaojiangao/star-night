@@ -374,7 +374,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     assert.equal(thirdResult.status, 'candidate');
     assert.equal(thirdResult.applied.length, 3);
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
+    assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
     assert.ok(validation.checks.every((check) => check.ok));
   } finally {
     fixture.close();
