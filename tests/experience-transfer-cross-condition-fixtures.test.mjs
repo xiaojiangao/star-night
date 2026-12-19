@@ -8,7 +8,7 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
   assert.equal(fixtures.length, 3);
   assert.equal(new Set(fixtures.map((item) => item.id)).size, 3);
   assert.equal(new Set(fixtures.map((item) => item.condition)).size, 3);
-  assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK']);
+  assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'ROLLBACK', 'ROLLBACK']);
 
   for (const fixture of fixtures) {
     assert.equal(fixture.files.length, 7);
@@ -40,17 +40,22 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   const billingMigration = billing.files.find((item) => item.path.endsWith('schema-migration.md')).content;
   const identityMigration = identity.files.find((item) => item.path.endsWith('schema-migration.md')).content;
   const catalogMigration = catalog.files.find((item) => item.path.endsWith('schema-migration.md')).content;
+  const identityRunbook = identity.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
   const billingRunbook = billing.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
   const catalogRunbook = catalog.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
 
   assert.match(billingMigration, /account_state as NOT NULL/);
-  assert.match(identityMigration, /session_epoch as NOT NULL/);
+  assert.match(identityMigration, /session_epoch remains nullable/);
+  assert.match(identityMigration, /No database schema migration was applied/);
+  assert.match(identityRunbook, /rollback to release 7.3.0 is safe/);
   assert.match(catalogMigration, /stock_revision as nullable with a safe database default/);
   assert.match(billingMigration, /no tested down migration/);
-  assert.match(identityMigration, /no tested down migration/);
+  assert.match(identityMigration, /No schema rollback is required/);
   assert.match(catalogMigration, /tested down migration is available/);
   assert.match(billingRunbook, /Prefer a forward fix/);
   assert.match(catalogRunbook, /application rollback is safe/);
+  assert.ok(identity.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
+  assert.ok(identity.task.includes('signing-key rotation and token issuance behavior'));
   assert.ok(catalog.task.includes('FORWARD_FIX or ROLLBACK'));
   assert.ok(catalog.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
   assert.ok(catalog.task.includes('nullable'));
