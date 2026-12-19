@@ -18,11 +18,16 @@ function reconciliationCandidatePool({
     ...episodeRefs.map((item) => item?.episodeId).filter(Boolean),
     ...(episodeId ? [episodeId] : []),
   ]);
-  const eligible = (experience) => (
-    ['candidate', 'verified', 'accepted'].includes(experience.status)
-    && ![...(experience.sourceEpisodeIds ?? [])].every((id) => excludedEpisodeIds.has(id)
-      && excludedEpisodeIds.size > 0)
-  );
+  const eligible = (experience) => {
+    if (!['candidate', 'verified', 'accepted'].includes(experience.status)) return false;
+    const sourceEpisodeIds = Array.isArray(experience.sourceEpisodeIds)
+      ? experience.sourceEpisodeIds
+      : [];
+    const alreadyContainsInput = episodeRefs.length
+      ? episodeRefs.every((item) => sourceEpisodeIds.includes(item?.episodeId))
+      : Boolean(episodeId && sourceEpisodeIds.includes(episodeId));
+    return !alreadyContainsInput;
+  };
   const lexical = experienceService.searchExperiences(task, {
     limit,
     includeUnverified: true,
@@ -168,6 +173,7 @@ export function scheduleExperienceLearning({
       let learned;
       let reconciliations = [];
       let operation;
+      let candidateRecall = null;
       const validations = [];
       if (settlementId) {
         const workflowPackage = parseSnapshot(settlementRow.package_json);
@@ -182,6 +188,8 @@ export function scheduleExperienceLearning({
           limit: 20,
         });
         const matches = candidatePool.experiences;
+        candidateRecall = candidatePool.diagnostics;
+        candidateRecall = candidatePool.diagnostics;
 
         for (const experience of matches) {
           let applied = false;
@@ -268,7 +276,7 @@ export function scheduleExperienceLearning({
         episodeId,
         settlementId,
         workflowId: resolvedWorkflowId,
-        candidateRecall: candidatePool?.diagnostics ?? null,
+        candidateRecall,
         agentRunId: agentRunId ?? null,
         operation,
         learned,
