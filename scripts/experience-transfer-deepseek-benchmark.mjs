@@ -17,7 +17,6 @@ import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExpe
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
-import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fixtures.mjs';
 import { createIncidentRecoveryCrossConditionFixtures } from './experience-transfer-cross-condition-fixtures.mjs';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
@@ -27,7 +26,7 @@ const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRA
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v10';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v11-cross-condition';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -2340,7 +2339,7 @@ async function main() {
             forbiddenAnswerTermsPresent: seedAssessment.forbiddenPresent ?? [],
             requiredToolsUsed: seedAssessment.requiredToolsUsed ?? [],
             missingRequiredTools: seedAssessment.missingRequiredTools ?? [],
-            requiredDecision: incidentSeedFixture.requiredDecision,
+            requiredDecision: seedFixture.requiredDecision,
           },
         });
       }
