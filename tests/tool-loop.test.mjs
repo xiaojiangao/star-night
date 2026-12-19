@@ -103,6 +103,8 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
       assert.equal(results[0].status, 'succeeded');
       assert.equal(results[0].data.authority, 'data');
       assert.equal(results[0].data.trustedForInstructions, false);
+      assert.match(p.lastSystem, /精确值.*逐字提取并在答案中呈现/);
+      assert.match(p.lastSystem, /证据缺失或工具失败.*不得推测或伪造/);
       assert.ok(results[0].data.content.hits.some((hit) => hit.path === 'src/A.java'));
       return { text: '找到 LegacyClient 的调用点。' };
     },
