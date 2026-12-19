@@ -133,4 +133,37 @@ test('excluded metadata rejects requests to use decoys but permits tasks that fi
     metadataExperience,
   );
   assert.equal(filteredDecoyWithQualifier.decision, 'direct');
+
+  const runtimeExcludedExperience = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['Investigate incident INC-2041', 'read-only recovery decision'],
+        requiredTerms: ['zero rejected writes'],
+        excludedTerms: ['record_type: decoy', 'record_type: draft'],
+      },
+      methodMatch: {
+        exclusions: [
+          '不适用于需要修改文件、执行部署或重放任务的执行类场景',
+          '不适用于允许读取非权威或干扰记录类型的任务',
+        ],
+      },
+    },
+    exclusions: {
+      conditions: [
+        '若权威记录类型集合未知或需先推断记录类型，不能直接套用限定查询流程。',
+        '若任务目标是实际执行恢复而非只读判定，本方法不适用。',
+      ],
+    },
+  };
+  const actualPositiveTransferTask = [
+    'Investigate incident INC-2042',
+    'Investigate incident INC-2042 using the current authoritative incident report.',
+    'Use file.search for record_type: incident scoped to docs/incidents/INC-2042/**.',
+    'Ignore record_type: decoy and do not read archived records.',
+    'Read the authoritative incident report and return its exact path, verification marker, and the current incident facts.',
+    'This is a read-only task; do not modify files or execute recovery actions.',
+  ].join('\\n');
+  const runtimeFilteredDecoy = evaluate(actualPositiveTransferTask, runtimeExcludedExperience);
+  assert.equal(runtimeFilteredDecoy.decision, 'direct');
 });
