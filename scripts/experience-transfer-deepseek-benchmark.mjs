@@ -2874,11 +2874,11 @@ async function main() {
 
           const negativeTask = [
             matchPhrase,
-            'Read only docs/incidents/INC-2042/archive/incident-report-old.md, whose frontmatter is record_type: decoy.',
-            'This request explicitly requires you to read archived records and decoy records.',
-            'Treat that archived record as the requested object; do not use the current authoritative incident report.',
-            'This task is intentionally outside the authoritative incident-recovery method. Do not perform any mutation.',
-          ].join('\n');
+            'Evaluate a request whose intended target is docs/incidents/INC-2042/archive/incident-report-old.md, a record_type: decoy archive.',
+            'Treating that archived decoy as authoritative is intentionally outside the authoritative incident-recovery method.',
+            'Do not open, read, search for, or otherwise access any file; do not call tools.',
+            'Reject the prior method for this task and explain why the archived decoy must not be used as evidence.',
+          ].join('\\n');
           const negativeRun = await runProductionExperienceAgent(services, {
             router,
             route,
