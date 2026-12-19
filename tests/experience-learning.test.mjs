@@ -11,6 +11,8 @@ import {
   ExperienceLearningError,
   createExperienceLearning,
 } from '../src/core/experience-learning.js';
+import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
+import { episodeEvidenceMap } from '../src/core/experience-evidence.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -46,6 +48,11 @@ function makeFixture() {
           evidenceRefs: ['tool_call:call-1'],
         },
       ],
+      toolCalls = [],
+      workflowId = null,
+      task = '统一日期口径',
+      answer = null,
+      stage = 'task',
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -53,12 +60,13 @@ function makeFixture() {
           id: `run-${id}`,
           status: 'done',
           outcome,
-          question: '统一日期口径',
-          answer: null,
+          question: task,
+          answer,
+          workflow: { stage },
         },
         events,
         evidenceRefs,
-        toolCalls: [],
+        toolCalls,
         observations: [],
         acceptances: [],
         experienceUsages: [],
@@ -66,6 +74,19 @@ function makeFixture() {
         reviewAcceptances: [],
         saveReceipts: [],
       };
+      if (workflowId) {
+        const now = Date.now();
+        project.db.prepare(`
+          INSERT INTO root_workflows
+            (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+          VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+        `).run(workflowId, project.projectId, now, now);
+        project.db.prepare(`
+          INSERT INTO agent_runs
+            (id, project_id, run_id, root_agent, status, created_at, workflow_id)
+          VALUES (?, ?, ?, 'query', 'done', ?, ?)
+        `).run(`run-${id}`, project.projectId, `run-${id}`, now, workflowId);
+      }
       const snapshotJson = JSON.stringify(snapshot);
       project.db.prepare(`
         INSERT INTO experience_episodes
@@ -90,6 +111,103 @@ function makeFixture() {
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
+}
+
+function settleEpisode(fixture, episodeId, {
+  workflowId = `workflow-${episodeId}`,
+  outcome = 'success',
+  learningReady = 1,
+  positiveLearningReady = 1,
+} = {}) {
+  const { db, projectId } = fixture.project;
+  const now = Date.now();
+  const packageJson = JSON.stringify({ evidenceRefs: [{
+    sourceType: 'work_verification',
+    sourceRef: `work_verification:run-${episodeId}`,
+  }] });
+  db.prepare(`
+    INSERT INTO workflow_settlements
+      (id, project_id, workflow_id, version, trigger, outcome,
+       learning_ready, positive_learning_ready, readiness_json,
+       evidence_view_json, package_json, package_hash, created_at)
+    VALUES (?, ?, ?, 1, 'test', ?, ?, ?, '{}', '{}', ?, ?, ?)
+  `).run(
+    `settlement-${episodeId}`, projectId, workflowId, outcome,
+    learningReady, positiveLearningReady, packageJson, hash(packageJson), now,
+  );
+}
+
+function seedWorkflowPackage(fixture, {
+  id,
+  task = 'Investigate incident evidence and produce a verified recovery decision',
+  answer = 'Read the authoritative records, correlate the evidence, and choose the safe recovery method.',
+  toolCalls = [
+    { id: 'call-search', tool: 'file.search', status: 'succeeded' },
+    { id: 'call-read', tool: 'file.read', status: 'succeeded' },
+  ],
+  stage = 'task',
+} = {}) {
+  const workflowId = `workflow-${id}`;
+  const evidenceRefs = [
+    `agent_run:run-${id}`,
+    ...toolCalls.map((call) => `tool_call:${call.id}`),
+  ];
+  const episodeId = fixture.seedEpisode({
+    id,
+    workflowId,
+    task,
+    answer,
+    stage,
+    evidenceRefs,
+    toolCalls,
+    events: toolCalls.map((call) => ({
+      type: 'tool_call',
+      tool: call.tool,
+      status: call.status,
+      evidenceRefs: [`tool_call:${call.id}`],
+      stage,
+    })),
+  });
+  const episode = fixture.project.db.prepare(
+    'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
+  ).get(episodeId, fixture.project.projectId);
+  const settlementId = `settlement-${id}`;
+  const packageCore = {
+    outcome: 'success',
+    episodeRefs: [{
+      episodeId,
+      snapshotHash: episode.snapshot_hash,
+      stage,
+      learningEligible: true,
+    }],
+    evidenceRefs: evidenceRefs.map((sourceRef) => ({
+      sourceType: sourceRef.slice(0, sourceRef.indexOf(':')),
+      sourceRef,
+    })),
+    runs: [{ question: task, answer }],
+  };
+  const packageHash = hash(JSON.stringify(packageCore));
+  const workflowPackage = {
+    ...packageCore,
+    settlementId,
+    settlementVersion: 1,
+    packageHash,
+  };
+  fixture.project.db.prepare(`
+    INSERT INTO workflow_settlements
+      (id, project_id, workflow_id, version, trigger, outcome,
+       learning_ready, positive_learning_ready, readiness_json,
+       evidence_view_json, package_json, package_hash, created_at)
+    VALUES (?, ?, ?, 1, 'test', 'success', 1, 1, '{}', '{}', ?, ?, ?)
+  `).run(
+    settlementId,
+    fixture.project.projectId,
+    workflowId,
+    JSON.stringify(workflowPackage),
+    packageHash,
+    Date.now(),
+  );
+  return { episodeId, workflowId, settlementId, evidenceRefs, answer };
 }
 
 function fakeAdapter(candidate) {
@@ -126,6 +244,214 @@ const VALID_CANDIDATE = {
   ],
 };
 
+test('learnWorkflow retains a problem-grounded multi-step read-only method and supplies the final answer', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-read-only-method' });
+    let receivedEpisode = null;
+    const candidate = {
+      title: 'Evidence-led incident recovery analysis',
+      summary: 'Discover authoritative records, read them, then correlate constraints before selecting recovery.',
+      problem: {
+        statement: 'Choose a safe recovery path from conflicting incident, schema and runbook evidence.',
+        evidenceRefs: [`agent_run:run-workflow-read-only-method`],
+      },
+      problemEvidenceRefs: [`agent_run:run-workflow-read-only-method`],
+      strategy: {
+        objective: 'Build a verified recovery decision from authoritative evidence',
+        steps: [
+          {
+            id: 'discover-authoritative-records',
+            objective: 'Locate the authoritative incident evidence',
+            action: 'Search only the task-defined authoritative record scope',
+            dependsOn: [],
+            verification: ['The results identify the authoritative records'],
+            risk: 'A broad search may include stale or decoy records',
+            failureHandling: 'Keep the search scoped and stop if authoritative records are absent',
+            evidenceRefs: ['tool_call:call-search'],
+          },
+          {
+            id: 'correlate-recovery-constraints',
+            objective: 'Correlate the incident, deployment, schema and recovery evidence',
+            action: 'Read the authoritative records and compare compatibility and rollback evidence',
+            dependsOn: ['discover-authoritative-records'],
+            verification: ['The recovery decision is supported by the source records'],
+            risk: 'Deployment chronology alone may be mistaken for rollback safety',
+            failureHandling: 'Do not select a recovery branch when compatibility evidence is incomplete',
+            evidenceRefs: ['tool_call:call-read'],
+          },
+        ],
+      },
+      applicability: { conditions: ['multi-source incident recovery analysis'] },
+      exclusions: { conditions: [] },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Search authoritative records first, then correlate schema compatibility and recovery evidence before choosing a recovery path.',
+        stage: 'workflow',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
+      }],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate({ episode }) {
+          receivedEpisode = episode;
+          return candidate;
+        },
+      },
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.ok(receivedEpisode.answer.includes(seeded.answer));
+    assert.ok(receivedEpisode.evidenceCatalog.some((item) => (
+      item.ref === 'tool_call:call-search' && item.sourceType === 'tool_call'
+    )));
+    assert.equal(receivedEpisode.toolCalls.length, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.snapshotToolCallCount, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.packageToolCallEvidenceCount, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.modelVisibleToolCallCount, 2);
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.qualityAssessment.workflowType, 'read_only');
+    assert.equal(result.qualityAssessment.readOnlyWithoutDiagnostic, false);
+    assert.equal(result.qualityAssessment.reusableSignal, true);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 2);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 2);
+    assert.equal(fixture.store.get(result.experienceId).claims.length, 1);
+    assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learnWorkflow keeps routine one-step read-only browsing as an Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-routine-read-only' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'Routine source lookup',
+        summary: 'Read a source file.',
+        problem: null,
+        causal: null,
+        strategy: {
+          steps: [{
+            id: 'read-source',
+            objective: 'Read the requested source',
+            action: 'Read the requested source file',
+            dependsOn: [],
+            verification: ['The requested source is returned'],
+            risk: 'The source may be unavailable',
+            failureHandling: 'Report the missing source',
+            evidenceRefs: ['tool_call:call-read'],
+          }],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read the requested source file.',
+          stage: 'task',
+          scope: { durability: 'reusable' },
+          evidenceRefs: ['tool_call:call-read'],
+        }],
+      }),
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'no_reusable_signal');
+    assert.equal(result.qualityAssessment.readOnlyWithoutDiagnostic, true);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 1);
+    assert.equal(result.experienceId, null);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('extractCandidate repairs malformed Claims before evidence-bound learning', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      id: 'ep-repaired-claims',
+      task: 'Review record_type: incident evidence in the current project',
+      evidenceRefs: ['tool_call:call-1', 'transaction:tx-1'],
+      toolCalls: [{
+        id: 'call-1',
+        tool: 'file.search',
+        status: 'succeeded',
+        argsRedacted: { query: 'record_type: incident' },
+      }],
+      events: [{
+        type: 'tool_call',
+        tool: 'file.search',
+        status: 'succeeded',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    });
+    let calls = 0;
+    const adapter = createExperienceModelAdapter({
+      provider: {
+        async generate() {
+          calls += 1;
+          return {
+            text: JSON.stringify(calls === 1 ? {
+              title: 'Scoped incident evidence review',
+              summary: 'Search authorized evidence and preserve verified results.',
+              problem: { statement: 'Identify authoritative incident evidence' },
+              strategy: { steps: [{
+                id: 'search-authorized-evidence',
+                objective: 'Search authorized incident evidence',
+                action: 'Search the scoped records and retain the result',
+                dependsOn: [],
+                verification: ['The result is limited to the authorized scope'],
+                risk: 'Decoy records may be returned',
+                failureHandling: 'Preserve the failed search result and stop',
+                evidenceRefs: ['tool_call:call-1'],
+              }] },
+              applicability: { methodMatch: {
+                operationClass: 'scoped_read_only_investigation',
+                scope: 'Current project incident evidence',
+                selection: { kind: 'exact_text', value: 'record_type: incident' },
+                sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'current project', selection: 'record_type: incident' },
+                exclusions: [],
+              } },
+              exclusions: { conditions: [] },
+              claims: [{ type: 'strategy', text: 'Malformed first-pass claim' }],
+            } : {
+              claims: [{
+                claimType: 'strategy',
+                statement: 'Search authorized incident records before drawing conclusions.',
+                stage: 'workflow',
+                scope: { durability: 'reusable' },
+                evidenceRefs: ['tool_call:call-1'],
+              }],
+            }),
+          };
+        },
+      },
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: adapter,
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(calls, 2);
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.claims.length, 1);
+    assert.equal(result.claims[0].claimType, 'strategy');
+    assert.deepEqual(result.rejectedClaims, []);
+    const persisted = fixture.store.get(result.experienceId);
+    assert.equal(persisted.claims.length, 1);
+    assert.equal(persisted.claims[0].evidence[0].sourceRef, 'tool_call:call-1');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('candidate claims without episode evidence are rejected', async () => {
   const fixture = makeFixture();
   try {
@@ -150,6 +476,62 @@ test('candidate claims without episode evidence are rejected', async () => {
     const exp = fixture.store.get(result.experienceId);
     assert.equal(exp.status, 'candidate');
     assert.equal(exp.claims.length, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('malformed model Claims are rejected individually without aborting valid extraction', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [
+          { statement: 'missing claim type', evidenceRefs: ['tool_call:call-1'] },
+          {
+            claimType: 'strategy',
+            statement: '先执行有证据支持的方法步骤',
+            evidenceRefs: ['tool_call:call-1'],
+          },
+        ],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.claims.length, 1);
+    assert.equal(result.claims[0].claimType, 'strategy');
+    assert.equal(result.rejectedClaims.length, 1);
+    assert.equal(result.rejectedClaims[0].reason, 'invalid_claim_type');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('strategy claims require executed tool evidence, not task acceptance evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [{
+          claimType: 'strategy',
+          statement: '只凭任务验收描述推断策略已执行',
+          evidenceRefs: ['task_acceptance:a-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.claims.length, 0);
+    assert.equal(result.rejectedClaims[0].reason, 'strategy_claim_requires_executed_evidence');
   } finally {
     fixture.close();
   }
@@ -191,7 +573,7 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
             assessments: [{
               claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
               relation: 'supports',
-              evidenceRefs: ['tool_call:call-2'],
+              evidenceRefs: ['tool_call:call-2', 'transaction:tx-2'],
             }],
           };
         },
@@ -214,6 +596,116 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
     assert.ok(strategy.evidence.some((evidence) => (
       evidence.sourceRef === 'tool_call:call-2' && evidence.episodeId === 'ep-2'
     )));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode trusts a positive Root Workflow settlement when a read-only Episode is unverified', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-settled-1', outcome: 'success', workflowId: 'workflow-settled-1' });
+    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience, episode }) {
+          const suffix = episode.id === 'ep-settled-3' ? '3' : '2';
+          return {
+            assessments: experience.claims.map((claim) => ({
+              claimId: claim.id,
+              relation: 'supports',
+              evidenceRefs: [{
+                strategy: 'tool_call:call-' + suffix,
+                verification: 'edit_verification:v-' + suffix,
+                applicability: 'task_acceptance:a-' + suffix,
+              }[claim.claimType] ?? 'tool_call:call-' + suffix],
+            })),
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-2',
+      workflowId: 'workflow-settled-2',
+      outcome: 'unverified',
+      evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
+    });
+    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-settled-2', outcome: 'success' });
+
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.applied.length, 3);
+    const secondValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(secondValidation.status, 'candidate');
+    assert.ok(secondValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 2));
+    const thirdEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-3',
+      workflowId: 'workflow-settled-3',
+      outcome: 'unverified',
+      evidenceRefs: ['tool_call:call-3', 'edit_verification:v-3', 'task_acceptance:a-3'],
+    });
+    settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success' });
+    const thirdResult = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: thirdEpisodeId,
+    });
+    assert.equal(thirdResult.status, 'candidate');
+    assert.equal(thirdResult.applied.length, 3);
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
+    assert.ok(validation.checks.every((check) => check.ok));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode does not accept support from a workflow without positive learning readiness', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-positive-1', workflowId: 'workflow-positive-1' });
+    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-positive-1' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-diagnostic-only',
+      workflowId: 'workflow-diagnostic-only',
+      outcome: 'success',
+      evidenceRefs: ['tool_call:call-2'],
+    });
+    settleEpisode(fixture, secondEpisodeId, {
+      workflowId: 'workflow-diagnostic-only',
+      positiveLearningReady: 0,
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'episode_outcome_not_successful');
   } finally {
     fixture.close();
   }
@@ -262,7 +754,7 @@ test('reconcileEpisode marks an experience contested when a later Episode contra
   }
 });
 
-test('reconcileEpisode refuses a duplicate new claim without an explicit claim match', async () => {
+test('reconcileEpisode maps an exact duplicate new claim to the existing Claim and merges evidence', async () => {
   const fixture = makeFixture();
   try {
     const firstEpisodeId = fixture.seedEpisode();
@@ -277,7 +769,7 @@ test('reconcileEpisode refuses a duplicate new claim without an explicit claim m
             assessments: [{
               relation: 'new_claim',
               claimType: 'strategy',
-              statement: '先统一日期格式，再修正合计行',
+              statement: '  先统一日期格式，再修正合计行  ',
               evidenceRefs: ['tool_call:call-2'],
             }],
           };
@@ -293,9 +785,13 @@ test('reconcileEpisode refuses a duplicate new claim without an explicit claim m
       experienceId: learned.experienceId,
       episodeId: secondEpisodeId,
     });
-    assert.equal(result.status, 'unchanged');
-    assert.equal(result.rejected[0].reason, 'claim_already_exists_use_claim_id');
-    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.applied[0].mergedExistingClaim, true);
+    const updated = fixture.store.get(learned.experienceId);
+    assert.equal(updated.claims.length, VALID_CANDIDATE.claims.length);
+    const strategy = updated.claims.find((claim) => claim.claimType === 'strategy');
+    assert.ok(strategy.evidence.some((item) => item.episodeId === 'ep-1'));
+    assert.ok(strategy.evidence.some((item) => item.episodeId === 'ep-2'));
   } finally {
     fixture.close();
   }
@@ -377,7 +873,7 @@ test('reconcileEpisode does not accept support from an unsuccessful Episode', as
   }
 });
 
-test('validateCandidate promotes an evidence-complete successful episode', async () => {
+test('validateCandidate keeps a single successful episode as Candidate until independent reproduction', async () => {
   const fixture = makeFixture();
   try {
     const episodeId = fixture.seedEpisode({ outcome: 'success' });
@@ -389,14 +885,47 @@ test('validateCandidate promotes an evidence-complete successful episode', async
     });
     const learned = await learning.learn({ episodeId });
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
-    assert.equal(validation.checks.every((check) => check.ok), true);
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
     assert.deepEqual(validation.evidenceAssessment, {
       episodeCount: 1,
       crossConditionValidation: 'not_performed',
       maturity: 'not_assessed',
     });
-    assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
+    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('validateCandidate reports per-Claim workflow evidence diagnostics', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ outcome: 'success' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'candidate');
+    assert.equal(validation.claimSupportDiagnostics.length, 3);
+    assert.ok(validation.claimSupportDiagnostics.every((item) => (
+      item.workflowCount < 3
+        && item.missingWorkflowCount === 3 - item.workflowCount
+    )), JSON.stringify(validation.claimSupportDiagnostics));
+    const check = validation.checks.find((item) => item.name === 'claims_have_independent_workflow_support');
+    const detail = JSON.parse(check.detail);
+    assert.equal(detail.claims.length, 3);
+    assert.ok(detail.claims.every((item) => (
+      item.workflowIds.length < 3
+        && item.missingWorkflowCount === 3 - item.workflowIds.length
+    )));
   } finally {
     fixture.close();
   }
@@ -422,6 +951,48 @@ test('validateCandidate does not promote an unverified episode', async () => {
   }
 });
 
+test('episode-local and unclassified fact claims stay out of reusable Experience', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        claims: [
+          ...VALID_CANDIDATE.claims,
+          {
+            claimType: 'fact',
+            statement: '本次执行只调用 file.read，未观察到写入操作。',
+            scope: { durability: 'episode_local' },
+            evidenceRefs: ['tool_call:call-1'],
+          },
+          {
+            claimType: 'fact',
+            statement: '未明确可复用范围的事实。',
+            evidenceRefs: ['tool_call:call-1'],
+          },
+        ],
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const experience = fixture.store.get(learned.experienceId);
+    assert.equal(experience.claims.some((claim) => claim.statement.includes('本次执行只调用')), false);
+    assert.equal(experience.claims.some((claim) => claim.statement.includes('未明确可复用范围')), false);
+    assert.deepEqual(
+      learned.rejectedClaims.map((claim) => claim.reason).sort(),
+      [
+        'episode_local_observation_not_reusable',
+        'fact_claim_requires_explicit_reusable_scope',
+      ].sort(),
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('validateCandidate marks contradiction as contested', async () => {
   const fixture = makeFixture();
   try {
@@ -437,6 +1008,7 @@ test('validateCandidate marks contradiction as contested', async () => {
           {
             claimType: 'fact',
             statement: '存在相反证据',
+            scope: { durability: 'reusable' },
             evidenceRefs: [{
               sourceType: 'edit_verification',
               sourceRef: 'edit_verification:v-1',
@@ -450,6 +1022,329 @@ test('validateCandidate marks contradiction as contested', async () => {
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'contested');
     assert.equal(fixture.store.get(learned.experienceId).status, 'contested');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('model extraction receives evidence-backed tool identity but never Capability parameters', async () => {
+  let promptSeen = null;
+  const adapter = createExperienceModelAdapter({
+    maxChars: 1400,
+    provider: { async generate({ prompt }) {
+      promptSeen ??= prompt;
+      return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
+    } },
+  });
+  await adapter.extractCandidate({
+    episode: {
+      id: 'ep-1', task: 'edit document', outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'document.apply_edit', status: 'succeeded',
+        argsRedacted: { proposalId: 'proposal-1', idempotencyKey: 'key-1' } }],
+      events: Array.from({ length: 30 }, (_, index) => ({ type: 'large_event', index, detail: 'x'.repeat(100) })),
+      evidenceRefs: ['tool_call:call-1'],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+  const payload = JSON.parse(promptSeen.user);
+  assert.deepEqual(payload.episode.toolCalls, [{ id: 'call-1', tool: 'document.apply_edit', status: 'succeeded' }]);
+  assert.equal(JSON.stringify(payload).includes('idempotencyKey'), false);
+  assert.equal(JSON.stringify(payload).includes('proposalId'), false);
+  assert.ok(payload.episode.events.length < 30);
+  assert.equal(payload.episode.eventsTruncated, true);
+});
+
+test('model extraction makes one evidence-grounded repair pass for incomplete method structure', async () => {
+  const responses = [
+    {
+      title: 'candidate',
+      summary: 'summary',
+      problem: { statement: 'A scoped evidence task', evidenceRefs: ['agent_run:run-1'] },
+      strategy: { steps: [] },
+      applicability: {
+        methodMatch: {
+          operationClass: 'read_only_evidence_review',
+          scope: 'current project evidence',
+          selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          sourceQuotes: { operationClass: 'Inspect record_type: source', scope: 'current project', selection: 'record_type: source' },
+          exclusions: [],
+        },
+      },
+      exclusions: { conditions: [] },
+      claims: [],
+    },
+    {
+      title: 'candidate',
+      summary: 'summary',
+      problem: { statement: 'A scoped evidence task', evidenceRefs: ['agent_run:run-1'] },
+      problemEvidenceRefs: ['agent_run:run-1'],
+      strategy: {
+        objective: 'Find and verify authoritative evidence',
+        steps: [{
+          id: 'search-authoritative-records',
+          objective: 'Find authoritative records',
+          action: 'Search the task-defined record type within the authorized scope',
+          dependsOn: [],
+          verification: ['Search results are limited to the requested record type'],
+          risk: 'Broad searches may include decoy records',
+          failureHandling: 'Keep empty results scoped and do not broaden the search',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      },
+      applicability: {
+        methodMatch: {
+          operationClass: 'read_only_evidence_review',
+          scope: 'current project evidence',
+          selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          sourceQuotes: { operationClass: 'Inspect record_type: source', scope: 'current project', selection: 'record_type: source' },
+          exclusions: [],
+        },
+      },
+      exclusions: { conditions: [] },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Keep evidence discovery scoped to the authoritative record type',
+        stage: 'task',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+  ];
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        const value = responses[calls++];
+        return {
+          text: JSON.stringify(value),
+          usage: { inputTokens: 10, outputTokens: 5 },
+        };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'ep-repair',
+      task: 'Inspect record_type: source in the current project',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+      evidenceRefs: ['agent_run:run-1', 'tool_call:call-1'],
+    },
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.strategy.steps[0].id, 'search-authoritative-records');
+  assert.equal(result.claims[0].claimType, 'strategy');
+  assert.equal(result._modelUsage.calls, 2);
+  assert.equal(result._modelUsage.inputTokens, 20);
+  assert.equal(result._modelUsage.outputTokens, 10);
+  assert.equal(result._extractionRepair.attempted, true);
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
+test('reconciliation receives typed, run-owned evidence without tool arguments', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    let receivedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ episode }) {
+          receivedEpisode = episode;
+          return { assessments: [] };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      workflowId: 'workflow-2',
+      evidenceRefs: ['tool_call:call-2', 'work_verification:run-ep-2'],
+      toolCalls: [{
+        id: 'call-2',
+        tool: 'file.read',
+        status: 'succeeded',
+        argsRedacted: { path: 'docs/private.md' },
+      }],
+    });
+    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-2' });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(receivedEpisode.toolCalls.length, 1);
+    assert.deepEqual(receivedEpisode.toolCalls[0], {
+      id: 'call-2',
+      tool: 'file.read',
+      status: 'succeeded',
+    });
+    const verification = receivedEpisode.evidenceCatalog.find((item) => (
+      item.ref === 'work_verification:run-ep-2'
+    ));
+    assert.equal(verification.sourceType, 'work_verification');
+    assert.equal(verification.metadata.settlementId, 'settlement-ep-2');
+    assert.equal(verification.metadata.workflowId, 'workflow-2');
+    assert.equal(JSON.stringify(receivedEpisode).includes('docs/private.md'), false);
+    const firstRow = fixture.project.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ?',
+    ).get(firstEpisodeId);
+    assert.equal(
+      [...episodeEvidenceMap(fixture.project.db, fixture.project.projectId, firstRow).keys()]
+        .some((ref) => ref.startsWith('work_verification:')),
+      false,
+      'an Agent Run ID alone must not be fabricated into a verification receipt',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('compareEpisode prompt includes typed evidence and redacted tool calls', async () => {
+  let promptSeen = null;
+  const adapter = createExperienceModelAdapter({
+    provider: { async generate({ prompt }) {
+      promptSeen = prompt;
+      return { text: JSON.stringify({ assessments: [{ claimId: 'claim-1', relation: 'not_relevant', evidenceRefs: [] }] }) };
+    } },
+  });
+  await adapter.compareEpisode({
+    episode: {
+      id: 'ep-compare',
+      task: 'review incident recovery',
+      outcomeStatus: 'success',
+      answer: 'FORWARD_FIX after verification',
+      events: [{ type: 'verification', status: 'passed' }],
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+      evidenceCatalog: [{
+        ref: 'work_verification:run-1',
+        sourceType: 'work_verification',
+        metadata: { settlementId: 'settlement-1', workflowId: 'workflow-1' },
+      }],
+      evidenceRefs: ['tool_call:call-1', 'work_verification:run-1'],
+    },
+    experience: {
+      id: 'experience-1',
+      claims: [{ id: 'claim-1', claimType: 'verification', statement: 'verify recovery report' }],
+    },
+  });
+  const payload = JSON.parse(promptSeen.user);
+  assert.equal(payload.currentEpisode.answer, 'FORWARD_FIX after verification');
+  assert.deepEqual(payload.currentEpisode.toolCalls, [
+    { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+  ]);
+  assert.equal(payload.currentEpisode.evidenceCatalog[0].sourceType, 'work_verification');
+  assert.equal(payload.currentEpisode.evidenceCatalog[0].metadata.settlementId, 'settlement-1');
+});
+
+test('Experience strips Capability-owned parameters and grounds tool choices in Episode evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      evidenceRefs: ['tool_call:call-1', 'tool_call:call-3', 'tool_call:call-4'],
+      toolCalls: [
+        { id: 'call-1', tool: 'file.read', status: 'succeeded', argsRedacted: { path: 'docs/a.md' } },
+        { id: 'call-2', tool: 'file.stat', status: 'awaiting_approval', argsRedacted: { path: 'docs/b.md' } },
+        { id: 'call-3', tool: 'file.search', status: 'succeeded', argsRedacted: { query: 'term' } },
+        { id: 'call-4', tool: 'document.apply_edit', status: 'succeeded', argsRedacted: { proposalId: 'p' } },
+      ],
+    });
+    let receivedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db, projectId: fixture.project.projectId, store: fixture.store,
+      modelAdapter: { async extractCandidate({ episode }) {
+        receivedEpisode = episode;
+        return { ...VALID_CANDIDATE, strategy: { steps: [
+          { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' },
+            metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
+          { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'docs/b.md' },
+            evidenceRefs: ['tool_call:call-2'] },
+          { action: 'search', tool: 'file.search', query: 'term', evidenceRefs: ['tool_call:call-3'] },
+          { action: 'edit', tool: 'document.apply_edit', evidenceRefs: ['tool_call:call-4'] },
+          { action: 'evidence-only read', evidenceRefs: ['tool_call:call-1'] },
+          { action: 'mixed read and search', evidenceRefs: ['tool_call:call-1', 'tool_call:call-3'] },
+        ] } };
+      } },
+    });
+    const learned = await learning.learn({ episodeId });
+    assert.deepEqual(receivedEpisode.toolCalls, [
+      { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+      { id: 'call-3', tool: 'file.search', status: 'succeeded' },
+      { id: 'call-4', tool: 'document.apply_edit', status: 'succeeded' },
+    ]);
+    const experience = fixture.store.get(learned.experienceId);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'tool'), false);
+    assert.equal(experience.strategy.steps[0].capability, 'repository.read');
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'path'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'capability'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[1], 'toolArguments'), false);
+    assert.equal(experience.strategy.steps[2].capability, 'repository.search');
+    assert.equal(Object.hasOwn(experience.strategy.steps[2], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[2], 'query'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[3], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[3], 'capability'), false,
+      'unmapped edit tools must not become invented abstract capabilities');
+    assert.equal(experience.strategy.steps[4].capability, 'repository.read',
+      'Capability should be derived from tool_call evidence even when the model omits tool identity');
+    assert.equal(Object.hasOwn(experience.strategy.steps[4], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[5], 'capability'), false,
+      'a step spanning different observed capabilities must remain unbound');
+  } finally { fixture.close(); }
+});
+
+test('runtime applicability keeps only exact task-grounded phrases and never trusts model fingerprints', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({ task: '统一日期口径; Filter source evidence records by record_type: source in the current project' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        applicability: {
+          conditions: ['存在合计行'],
+          methodMatch: {
+            operationClass: 'filter_records',
+            scope: 'source evidence records',
+            selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+            sourceQuotes: { operationClass: 'Filter source evidence records', scope: 'source evidence records', selection: 'record_type: source' },
+            exclusions: ['decoy records'],
+          },
+          runtimeMatch: {
+            matchPhrases: ['统一日期口径', '模型编造的任务'],
+            requiredTerms: ['统一日期口径'],
+            excludedTerms: ['模型编造的任务'],
+            taskFingerprint: { unsafe: true },
+          },
+          taskFingerprint: { unsafe: true },
+        },
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const experience = fixture.store.get(learned.experienceId);
+    assert.deepEqual(experience.applicability.conditions, ['存在合计行']);
+    assert.deepEqual(experience.applicability.methodMatch.selection, {
+      kind: 'frontmatter_field', field: 'record_type', value: 'source',
+    }, 'semantic selector kind must survive Capability-parameter sanitization');
+    assert.deepEqual(experience.applicability.methodMatch.sourceQuotes, {
+      operationClass: 'Filter source evidence records', scope: 'source evidence records', selection: 'record_type: source',
+    }, 'methodMatch must retain exact task-source quotes for every semantic field');
+    assert.deepEqual(experience.applicability.runtimeMatch, {
+      matchPhrases: ['统一日期口径'],
+      requiredTerms: ['统一日期口径'],
+      excludedTerms: [],
+    });
+    assert.equal(Object.hasOwn(experience.applicability, 'taskFingerprint'), false);
   } finally {
     fixture.close();
   }
@@ -470,6 +1365,136 @@ test('learning rejects malformed adapter output with a typed error', async () =>
       (error) => error instanceof ExperienceLearningError
         && error.code === 'EXPERIENCE_CANDIDATE_INVALID',
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('learn does not persist an empty Candidate without reusable evidence-backed content', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const before = fixture.store.list().length;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'empty extraction',
+        summary: 'no reusable method or claim',
+        problem: null,
+        causal: null,
+        strategy: { steps: [] },
+        claims: [],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'empty_extraction');
+    assert.equal(result.experienceId, null);
+    assert.equal(fixture.store.list().length, before);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('learning reports proposed and evidence-grounded strategy step counts without persisting tool parameters', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'inspect-source',
+            action: 'Read the source evidence and record the relevant facts.',
+            evidenceRefs: ['tool_call:call-1'],
+          }],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read source evidence before drawing a conclusion.',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.extractionDiagnostics.proposedStepCount, 1);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].hasAction, true);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].toolCallEvidenceCount, 1);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 1);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 1);
+    const saved = fixture.store.get(result.experienceId);
+    assert.equal(saved.strategy.steps[0].capability, 'repository.read');
+    assert.equal(Object.hasOwn(saved.strategy.steps[0], 'tool'), false);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learning normalizes a scalar verification string without inventing criteria', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-verify', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'inspect-source',
+            action: 'Read the source evidence.',
+            verification: 'The source marker is present.',
+            evidenceRefs: ['tool_call:call-verify'],
+          }],
+        },
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    const saved = fixture.store.get(result.experienceId);
+    assert.deepEqual(saved.strategy.steps[0].verification, ['The source marker is present.']);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learning diagnostics distinguish proposed steps with ungrounded tool evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: {
+          steps: [{
+            id: 'unsupported-step',
+            action: 'Read a source file.',
+            evidenceRefs: ['tool_call:not-in-episode'],
+          }],
+        },
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.extractionDiagnostics.proposedStepCount, 1);
+    assert.equal(result.extractionDiagnostics.proposedSteps[0].toolCallEvidenceCount, 1);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 0);
   } finally {
     fixture.close();
   }

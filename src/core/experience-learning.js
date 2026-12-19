@@ -48,9 +48,48 @@ function episodeOutcomeStatus(row, db = null, projectId = null) {
   return outcome === 'cancelled' ? 'blocked' : outcome;
 }
 
+function settledEpisodeOutcomeStatus(row, db, projectId) {
+  const run = row.agent_run_id
+    ? db.prepare(`
+      SELECT workflow_id FROM agent_runs
+      WHERE id = ? AND project_id = ?
+    `).get(row.agent_run_id, projectId)
+    : null;
+  if (!run?.workflow_id) return episodeOutcomeStatus(row, db, projectId);
+
+  // A Root Workflow may be independently verified and positively settled
+  // even when the generic Agent delivery verifier leaves its read-only
+  // Episode as unverified. Learning reconciliation must use the immutable
+  // settlement as the authority, not the lower-level delivery outcome.
+  const settlement = db.prepare(`
+    SELECT outcome, learning_ready, positive_learning_ready
+    FROM workflow_settlements
+    WHERE project_id = ? AND workflow_id = ?
+    ORDER BY version DESC LIMIT 1
+  `).get(projectId, run.workflow_id);
+  if (!settlement
+    || settlement.learning_ready !== 1
+    || settlement.positive_learning_ready !== 1) return 'unverified';
+  return settlement.outcome === 'cancelled' ? 'blocked' : settlement.outcome;
+}
+
 function episodeTask(row) {
   const snapshot = parseJson(row.snapshot_json, {}) ?? {};
   return snapshot.run?.question ?? snapshot.task ?? null;
+}
+
+function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
+  const allowed = allowedEvidenceRefs instanceof Set ? allowedEvidenceRefs
+    : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
+  return (Array.isArray(snapshot?.toolCalls) ? snapshot.toolCalls : [])
+    .filter((call) => {
+      const id = String(call?.id ?? '').trim();
+      const status = String(call?.status ?? '').toLowerCase();
+      return Boolean(id && allowed.has(`tool_call:${id}`)
+        && typeof call?.tool === 'string' && call.tool.trim()
+        && ['succeeded', 'failed'].includes(status));
+    })
+    .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
 }
 
 function evidenceBelongsToEpisode(evidence, allowedMap) {
@@ -93,8 +132,225 @@ function structuredStrategySteps(strategy) {
   if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return [];
   return strategy.steps.filter((step) => (
     step && typeof step === 'object' && !Array.isArray(step)
-    && (typeof step.action === 'string' || typeof step.tool === 'string')
+    && (typeof step.action === 'string' || typeof step.capability === 'string')
   ));
+}
+
+const CAPABILITY_OWNED_FIELDS = new Set([
+  'tool', 'toolName', 'tool_name', 'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
+  'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
+  'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
+  'argumentMapping', 'argument_mapping', 'query', 'glob', 'kind', 'maxResults',
+  'fromStep', 'path', 'pathPrefix', 'pathContains', 'excludePathContains',
+]);
+function stripCapabilityFields(value) {
+  if (Array.isArray(value)) return value.map(stripCapabilityFields);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !CAPABILITY_OWNED_FIELDS.has(key))
+    .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
+}
+function normalizeExperienceStrategy(strategy) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) {
+    return stripCapabilityFields(strategy);
+  }
+  // Be tolerant of a single verification string from model output. This is
+  // shape normalization only: it preserves the model's wording and never
+  // invents a verification criterion.
+  const normalized = {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)
+        || typeof step.verification !== 'string') return step;
+      const verification = step.verification.trim();
+      return {
+        ...step,
+        verification: verification ? [verification] : [],
+      };
+    }),
+  };
+  return stripCapabilityFields(normalized);
+}
+function sanitizeCandidateForPersistence(candidate) {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return candidate;
+  // methodMatch.selection.kind is semantic data, not a Capability argument.
+  // Preserve applicability for its dedicated allowlist normalizer; strip
+  // Capability-owned fields recursively from every other candidate dimension.
+  const { applicability, ...otherDimensions } = candidate;
+  return {
+    ...stripCapabilityFields(otherDimensions),
+    applicability,
+  };
+}
+
+function groundedRuntimeApplicability(value, task) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const conditions = Array.isArray(value) ? value : (Array.isArray(source.conditions) ? source.conditions : []);
+  const taskText = String(task ?? '').normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ');
+  const grounded = (items) => [...new Set((Array.isArray(items) ? items : [])
+    .filter((item) => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 5 && item.length <= 120)
+    .filter((item) => taskText.includes(item.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' '))))];
+  const proposed = source.runtimeMatch && typeof source.runtimeMatch === 'object' ? source.runtimeMatch : {};
+  const runtimeMatch = {
+    matchPhrases: grounded(proposed.matchPhrases),
+    requiredTerms: grounded(proposed.requiredTerms),
+    excludedTerms: grounded(proposed.excludedTerms),
+  };
+  const rawMethodMatch = source.methodMatch && typeof source.methodMatch === 'object'
+    && !Array.isArray(source.methodMatch) ? source.methodMatch : null;
+  const rawSelection = rawMethodMatch?.selection && typeof rawMethodMatch.selection === 'object'
+    && !Array.isArray(rawMethodMatch.selection) ? rawMethodMatch.selection : null;
+  const rawSourceQuotes = rawMethodMatch?.sourceQuotes && typeof rawMethodMatch.sourceQuotes === 'object'
+    && !Array.isArray(rawMethodMatch.sourceQuotes) ? rawMethodMatch.sourceQuotes : {};
+  const sourceQuotes = Object.fromEntries(['operationClass', 'scope', 'selection']
+    .filter((field) => typeof rawSourceQuotes[field] === 'string'
+      && rawSourceQuotes[field].trim()
+      && String(task ?? '').includes(rawSourceQuotes[field].trim()))
+    .map((field) => [field, rawSourceQuotes[field].trim()]));
+  const hasCompleteSourceQuotes = ['operationClass', 'scope', 'selection']
+    .every((field) => typeof sourceQuotes[field] === 'string');
+  const selectionQuote = sourceQuotes.selection ?? '';
+  const selectionTerms = [rawSelection?.field, rawSelection?.value]
+    .filter((item) => typeof item === 'string' && item.trim());
+  const hasGroundedSelectionTerms = selectionTerms.length > 0
+    && selectionTerms.every((term) => selectionQuote.includes(term));
+  const methodMatch = rawMethodMatch && hasCompleteSourceQuotes && hasGroundedSelectionTerms ? {
+    ...(typeof rawMethodMatch.operationClass === 'string' ? { operationClass: rawMethodMatch.operationClass } : {}),
+    ...(typeof rawMethodMatch.scope === 'string' ? { scope: rawMethodMatch.scope } : {}),
+    ...(rawSelection ? {
+      selection: {
+        ...(typeof rawSelection.kind === 'string' ? { kind: rawSelection.kind } : {}),
+        ...(typeof rawSelection.field === 'string' ? { field: rawSelection.field } : {}),
+        ...(typeof rawSelection.value === 'string' ? { value: rawSelection.value } : {}),
+      },
+    } : {}),
+    sourceQuotes,
+    exclusions: Array.isArray(rawMethodMatch.exclusions)
+      ? rawMethodMatch.exclusions.filter((item) => typeof item === 'string')
+      : [],
+  } : null;
+  return {
+    ...(conditions.length ? { conditions: conditions.filter((item) => typeof item === 'string') } : {}),
+    ...(methodMatch ? { methodMatch } : {}),
+    runtimeMatch,
+  };
+}
+
+function executionReadinessAssessment({ strategy, applicability } = {}) {
+  const steps = structuredStrategySteps(strategy);
+  const rules = applicability?.runtimeMatch ?? {};
+  const hasRuntimeMatch = (rules.matchPhrases?.length ?? 0) > 0 || (rules.requiredTerms?.length ?? 0) > 0;
+  return {
+    readyForDeterministicMatch: hasRuntimeMatch,
+    hasStructuredStrategy: steps.length >= 2,
+    structuredStrategyStepCount: steps.length,
+    hasGroundedRuntimeMatch: hasRuntimeMatch,
+    capabilityBinding: 'pending_runtime_catalog_resolution',
+    preflightReady: hasRuntimeMatch && steps.length >= 2,
+    executionReady: false,
+    limitations: [
+      ...(steps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+      ...(!hasRuntimeMatch ? ['no_grounded_runtime_match_rule'] : []),
+      'capability_binding_must_be_checked_by_runtime',
+    ],
+  };
+}
+function canonicalToolName(name) { return String(name ?? '').trim().replace(/_/g, '.'); }
+
+const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
+  'file.search': 'repository.search',
+  'file.read': 'repository.read',
+  'workspace.list': 'repository.list',
+  'file.stat': 'repository.stat',
+});
+
+function groundStrategyToolChoices(strategy, toolCalls = []) {
+  if (!strategy || typeof strategy !== 'object' || !Array.isArray(strategy.steps)) return strategy;
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  const callsById = new Map(calls.map((call) => [String(call.id), call]));
+  return {
+    ...strategy,
+    steps: strategy.steps.map((step) => {
+      if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
+      // Tool identity and abstract Capability are derived exclusively from
+      // immutable tool_call evidence. The model cannot nominate either one.
+      const { tool: _modelTool, capability: _modelCapability, ...methodStep } = step;
+      const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs.map(refSource) : [];
+      const toolRefs = refs.filter((ref) => ref.startsWith('tool_call:'));
+      if (!toolRefs.length) return methodStep;
+      const groundedCapabilities = [];
+      for (const ref of toolRefs) {
+        const call = callsById.get(ref.slice('tool_call:'.length));
+        if (!call || !['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase())) {
+          return methodStep;
+        }
+        const capability = OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)];
+        if (!capability) return methodStep;
+        groundedCapabilities.push(capability);
+      }
+      const uniqueCapabilities = [...new Set(groundedCapabilities)];
+      // A step spanning multiple capability types is too coarse to bind
+      // safely. Keep it as method knowledge, but do not make it executable.
+      return uniqueCapabilities.length === 1
+        ? { ...methodStep, capability: uniqueCapabilities[0] }
+        : methodStep;
+    }),
+  };
+}
+
+function strategyClaimMethodEvidence(experience, toolCalls = []) {
+  const steps = structuredStrategySteps(experience?.strategy);
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  return (Array.isArray(experience?.claims) ? experience.claims : [])
+    .filter((claim) => claim?.claimType === 'strategy')
+    .map((claim) => {
+      const claimRefs = new Set((Array.isArray(claim.evidence) ? claim.evidence : [])
+        .map((item) => refSource(item)).filter(Boolean));
+      const linkedSteps = steps.filter((step) => (
+        Array.isArray(step.evidenceRefs)
+        && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
+      ));
+      const observedCalls = linkedSteps.flatMap((step) => {
+        if (!step.capability) return [];
+        return calls.filter((call) => (
+          String(call.status ?? '').toLowerCase() === 'succeeded'
+          && OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)] === step.capability
+        )).map((call) => ({
+          ref: 'tool_call:' + String(call.id),
+          tool: String(call.tool),
+          status: String(call.status).toLowerCase(),
+          sourceStepId: step.id ?? null,
+        }));
+      });
+      return {
+        claimId: claim.id,
+        linkedSourceSteps: linkedSteps.map((step) => ({
+          id: step.id ?? null,
+          objective: step.objective ?? null,
+          action: step.action ?? null,
+          capability: step.capability ?? null,
+        })),
+        observedCurrentCalls: observedCalls,
+      };
+    });
+}
+
+function claimDurabilityIssue(claim) {
+  const durability = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+    ? claim.scope.durability
+    : null;
+  if (durability === 'episode_local') return 'episode_local_observation_not_reusable';
+  if (claim?.claimType === 'fact' && durability !== 'reusable') {
+    return 'fact_claim_requires_explicit_reusable_scope';
+  }
+  return null;
+}
+
+function normalizeClaimStatement(value) {
+  return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
 function isContradiction(evidence) {
@@ -149,8 +405,9 @@ export class ExperienceLearning {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
-      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
-      events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      events: stripCapabilityFields(Array.isArray(snapshot.events) ? snapshot.events : []),
+      toolCalls: modelVisibleToolCalls(snapshot, allowed),
       evidenceRefs: [...allowed],
     };
 
@@ -178,30 +435,77 @@ export class ExperienceLearning {
     if (!Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '经验候选缺少 claims 数组。');
     }
+    const rawStrategySteps = Array.isArray(candidate.strategy && candidate.strategy.steps) ? candidate.strategy.steps : [];
+    const proposedStrategyDiagnostics = {
+      proposedStepCount: rawStrategySteps.length,
+      proposedSteps: rawStrategySteps.map((step, index) => ({
+        stepId: typeof step?.id === 'string' ? step.id : ('step-' + (index + 1)),
+        hasAction: typeof step?.action === 'string' && Boolean(step.action.trim()),
+        evidenceRefCount: Array.isArray(step?.evidenceRefs) ? step.evidenceRefs.length : 0,
+        validEvidenceRefCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => allowed.has(refSource(ref))).length
+          : 0,
+        toolCallEvidenceCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
+          : 0,
+      })),
+    };
+    const extractionRepair = candidate._extractionRepair ?? null;
+    candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
     for (const claim of candidate.claims) {
       if (!claim || typeof claim !== 'object' || Array.isArray(claim)) {
-        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 必须是对象。');
+        rejectedClaims.push({
+          claimType: null,
+          statement: '',
+          evidenceRefs: [],
+          reason: 'claim_must_be_object',
+        });
+        continue;
       }
       if (!CLAIM_TYPES.has(claim.claimType)) {
-        throw new ExperienceLearningError(
-          'EXPERIENCE_CLAIM_INVALID',
-          `未知 claimType：${String(claim.claimType)}`,
-        );
+        rejectedClaims.push({
+          claimType: typeof claim.claimType === 'string' ? claim.claimType : null,
+          statement: typeof claim.statement === 'string' ? claim.statement : '',
+          evidenceRefs: Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [],
+          reason: 'invalid_claim_type',
+        });
+        continue;
       }
       if (typeof claim.statement !== 'string' || !claim.statement.trim()) {
-        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 缺少 statement。');
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: '',
+          evidenceRefs: Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [],
+          reason: 'claim_statement_required',
+        });
+        continue;
+      }
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: claim.evidenceRefs ?? [],
+          reason: durabilityIssue,
+        });
+        continue;
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
-      if (!validRefs.length) {
+      const claimEvidenceRefs = claim.claimType === 'strategy'
+        ? validRefs.filter((ref) => isExecutedEvidence({ sourceRef: refSource(ref) }))
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
           evidenceRefs: rawRefs,
-          reason: 'evidence_not_in_episode',
+          reason: claim.claimType === 'strategy'
+            ? 'strategy_claim_requires_executed_evidence'
+            : 'evidence_not_in_episode',
         });
         continue;
       }
@@ -210,17 +514,61 @@ export class ExperienceLearning {
         statement: claim.statement.trim(),
         scope: claim.scope ?? null,
         confidence: claim.confidence ?? null,
-        evidenceRefs: validRefs,
+        evidenceRefs: claimEvidenceRefs,
       });
+    }
+
+    const problem = groundedDimension(
+      candidate.problem,
+      candidate.problemEvidenceRefs,
+      allowedMap,
+    );
+    const causalEvidenceTypes = new Set([
+      'tool_call', 'observation', 'work_verification', 'edit_verification',
+      'save_receipt', 'edit_transaction',
+    ]);
+    const causal = groundedDimension(
+      candidate.causal,
+      candidate.causalEvidenceRefs,
+      allowedMap,
+      causalEvidenceTypes,
+    );
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      episodeView.toolCalls,
+    );
+    const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
+    const strategySteps = structuredStrategySteps(strategy);
+    const extractionDiagnostics = {
+      ...proposedStrategyDiagnostics,
+      semanticRepair: extractionRepair,
+      sanitizedStepCount: Array.isArray(strategy && strategy.steps) ? strategy.steps.length : 0,
+      structuredStepCount: strategySteps.length,
+      capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
+    };
+    // Keep the Episode even when extraction yields no reusable content, but
+    // do not persist a title/summary-only shell as an Experience Candidate.
+    const hasExtractedContent = Boolean(
+      problem || causal || strategySteps.length > 0 || candidate.claims.length > 0,
+    );
+    if (!hasExtractedContent) {
+      return {
+        experienceId: null,
+        status: 'not_candidate',
+        reason: 'empty_extraction',
+        claims: acceptedClaims,
+        rejectedClaims,
+        extractionDiagnostics,
+      };
     }
 
     const experience = this.store.create({
       title: candidate.title,
       summary: candidate.summary,
-      problem: candidate.problem ?? null,
-      causal: candidate.causal ?? null,
-      strategy: candidate.strategy ?? null,
-      applicability: candidate.applicability ?? null,
+      problem,
+      causal,
+      strategy,
+      applicability,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
@@ -234,6 +582,7 @@ export class ExperienceLearning {
       status: experience.status,
       claims: acceptedClaims,
       rejectedClaims,
+      extractionDiagnostics,
     };
   }
 
@@ -322,16 +671,19 @@ export class ExperienceLearning {
     }
 
     const events = [];
+    const workflowToolCalls = [];
     for (const row of episodeRows) {
       const snapshot = parseJson(row.snapshot_json, {}) ?? {};
       const workflow = snapshot.run?.workflow ?? {};
       for (const event of Array.isArray(snapshot.events) ? snapshot.events : []) {
         events.push({
-          ...event,
+          ...stripCapabilityFields(event),
           episodeId: row.id,
           stage: workflow.stage ?? 'unknown',
         });
       }
+      workflowToolCalls.push(...modelVisibleToolCalls(snapshot, packageEvidence)
+        .map((call) => ({ ...call, episodeId: row.id })));
     }
     events.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
     const task = workflowPackage.runs?.find((run) => run.question)?.question
@@ -342,6 +694,31 @@ export class ExperienceLearning {
       stage: reference.stage ?? 'unknown',
       learningEligible: reference.learningEligible !== false,
     }));
+    const workflowAnswers = episodeRows.map((row) => {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      const answer = typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.trim() : '';
+      if (!answer) return null;
+      return {
+        episodeId: row.id,
+        stage: episodeStageById.get(row.id) ?? 'unknown',
+        answer: answer.slice(0, 6000),
+      };
+    }).filter(Boolean);
+    const answer = workflowAnswers
+      .map((item) => `[stage=${item.stage}; episode=${item.episodeId}]\n${item.answer}`)
+      .join('\n\n')
+      .slice(0, 12000);
+    const evidenceCatalog = [...allowedMap.entries()].map(([ref, item]) => ({
+      ref,
+      sourceType: item.sourceType ?? (ref.includes(':') ? ref.slice(0, ref.indexOf(':')) : 'evidence'),
+      sourceHash: item.sourceHash ?? null,
+      metadata: item.metadata && typeof item.metadata === 'object'
+        ? Object.fromEntries(['runId', 'traceId', 'workflowId', 'status',
+          'settlementStatus', 'verificationStatus', 'settlementId']
+          .filter((key) => item.metadata[key] !== undefined)
+          .map((key) => [key, item.metadata[key]]))
+        : {},
+    }));
     const episodeView = {
       id: settlement.workflow_id,
       workflowId: settlement.workflow_id,
@@ -349,8 +726,28 @@ export class ExperienceLearning {
       outcomeStatus: workflowPackage.outcome,
       learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
       stages,
+      answer,
       events,
+      toolCalls: workflowToolCalls,
+      evidenceCatalog,
       evidenceRefs: [...packageEvidence],
+    };
+    const snapshotToolCalls = episodeRows.flatMap((row) => {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      return Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : [];
+    });
+    const snapshotToolCallStatuses = {};
+    for (const call of snapshotToolCalls) {
+      const status = String(call?.status ?? 'unknown').toLowerCase();
+      snapshotToolCallStatuses[status] = (snapshotToolCallStatuses[status] ?? 0) + 1;
+    }
+    const workflowEvidenceDiagnostics = {
+      episodeCount: episodeRows.length,
+      snapshotToolCallCount: snapshotToolCalls.length,
+      snapshotToolCallStatuses,
+      packageToolCallEvidenceCount: [...packageEvidence].filter((ref) => ref.startsWith('tool_call:')).length,
+      modelVisibleToolCallCount: workflowToolCalls.length,
+      stageCount: new Set(stages.map((item) => item.stage).filter((stage) => stage && stage !== 'unknown')).size,
     };
 
     let candidate;
@@ -372,6 +769,7 @@ export class ExperienceLearning {
       || !Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
     }
+    candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
     const rejectedClaims = [];
@@ -384,6 +782,17 @@ export class ExperienceLearning {
           claimType: claim?.claimType ?? null,
           statement: typeof claim?.statement === 'string' ? claim.statement : null,
           reason: 'claim_structure_invalid',
+        });
+        continue;
+      }
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimIndex,
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: claim.evidenceRefs ?? [],
+          reason: durabilityIssue,
         });
         continue;
       }
@@ -406,7 +815,9 @@ export class ExperienceLearning {
       // rather than allowing them to block (or falsely satisfy) validation.
       const claimEvidenceRefs = claim.claimType === 'verification'
         ? validRefs.filter((item) => isVerificationEvidence(item))
-        : validRefs;
+        : claim.claimType === 'strategy'
+          ? validRefs.filter((item) => isExecutedEvidence(item))
+          : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
@@ -414,7 +825,9 @@ export class ExperienceLearning {
           evidenceRefs: rawRefs,
           reason: claim.claimType === 'verification'
             ? 'verification_claim_requires_verification_evidence'
-            : 'evidence_not_in_workflow_package',
+            : claim.claimType === 'strategy'
+              ? 'strategy_claim_requires_executed_evidence'
+              : 'evidence_not_in_workflow_package',
         });
         continue;
       }
@@ -432,7 +845,17 @@ export class ExperienceLearning {
         });
         continue;
       }
-      if (declaredStage !== 'workflow' && !evidenceStages.includes(declaredStage)) {
+      // Models sometimes label a claim "workflow" even when every cited
+      // immutable receipt belongs to one concrete stage. Narrow that claim to
+      // its sole evidenced stage; never widen a single-stage claim to workflow.
+      const evidenceOnlyStage = evidenceStages.length === 1
+        && evidenceStages[0] !== 'unknown'
+        ? evidenceStages[0]
+        : null;
+      const normalizedStage = declaredStage === 'workflow' && evidenceOnlyStage
+        ? evidenceOnlyStage
+        : declaredStage;
+      if (normalizedStage !== 'workflow' && !evidenceStages.includes(normalizedStage)) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
@@ -443,7 +866,7 @@ export class ExperienceLearning {
         });
         continue;
       }
-      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
+      if (normalizedStage === 'workflow' && evidenceStages.length < 2) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
@@ -454,7 +877,7 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
+      const resolvedStage = normalizedStage;
       const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
         ? { ...claim.scope, stage: resolvedStage }
         : { value: claim.scope ?? null, stage: resolvedStage };
@@ -482,7 +905,11 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    const strategy = candidate.strategy ?? null;
+    const strategy = groundStrategyToolChoices(
+      normalizeExperienceStrategy(candidate.strategy ?? null),
+      workflowToolCalls,
+    );
+    const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const strategySteps = structuredStrategySteps(strategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
@@ -493,16 +920,43 @@ export class ExperienceLearning {
         && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
       )
     );
-    // Routine read-only work is an Episode, not a reusable execution method.
-    // Do not let model-invented file.read steps promote ordinary browsing.
-    // Failed/blocked investigations may still yield diagnostic experience
-    // when causal or recovery evidence supports it.
-    const readOnlyWithoutDiagnostic = workflowType === 'read_only' && !diagnosticSignal;
+    // Routine read-only browsing remains Episode-only. A successful read-only
+    // investigation may still yield reusable Experience when it demonstrates
+    // a problem-grounded, multi-step method with executed evidence-backed
+    // Strategy Claims (or a separately evidence-backed causal explanation).
+    const evidenceBackedReadOnlyMethod = Boolean(problem)
+      && strategySteps.length >= 2
+      && strategyClaimCount > 0;
+    const evidenceBackedReadOnlyCausality = Boolean(causal) && causalClaimCount > 0;
+    const readOnlyWithoutDiagnostic = workflowType === 'read_only'
+      && !diagnosticSignal
+      && !evidenceBackedReadOnlyMethod
+      && !evidenceBackedReadOnlyCausality;
     const reusableSignal = !readOnlyWithoutDiagnostic && ((
       strategySteps.length >= 2 && strategyClaimCount > 0
     ) || (
       Boolean(causal) && causalClaimCount > 0
     ) || diagnosticSignal);
+    const rawStrategySteps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
+    const extractionDiagnostics = {
+      workflowEvidenceDiagnostics,
+      proposedStepCount: rawStrategySteps.length,
+      proposedSteps: rawStrategySteps.map((step, index) => ({
+        stepId: typeof step?.id === 'string' ? step.id : `step-${index + 1}`,
+        hasAction: typeof step?.action === 'string' && Boolean(step.action.trim()),
+        evidenceRefCount: Array.isArray(step?.evidenceRefs) ? step.evidenceRefs.length : 0,
+        validEvidenceRefCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => packageEvidence.has(refSource(ref))).length
+          : 0,
+        toolCallEvidenceCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
+          : 0,
+      })),
+      semanticRepair: candidate._extractionRepair ?? null,
+      sanitizedStepCount: Array.isArray(strategy?.steps) ? strategy.steps.length : 0,
+      structuredStepCount: strategySteps.length,
+      capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
+    };
     const qualityAssessment = {
       problemEvidenceBacked: Boolean(problem),
       causalEvidenceBacked: Boolean(causal),
@@ -513,9 +967,12 @@ export class ExperienceLearning {
       applicabilityPresent: Array.isArray(candidate.applicability)
         ? candidate.applicability.length > 0
         : Boolean(candidate.applicability),
+      executionReadiness: executionReadinessAssessment({ strategy, applicability }),
       exclusionsPresent: Array.isArray(candidate.exclusions)
         ? candidate.exclusions.length > 0
         : Boolean(candidate.exclusions),
+      workflowType,
+      readOnlyWithoutDiagnostic,
       reusableSignal,
       limitations: [
         ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),
@@ -536,6 +993,7 @@ export class ExperienceLearning {
         claims: acceptedClaims,
         rejectedClaims,
         qualityAssessment,
+        extractionDiagnostics,
       };
     }
 
@@ -548,7 +1006,7 @@ export class ExperienceLearning {
       causal,
       strategy,
       qualityAssessment,
-      applicability: candidate.applicability ?? null,
+      applicability,
       exclusions: candidate.exclusions ?? null,
       scope: candidate.scope ?? 'project',
       status: 'candidate',
@@ -565,6 +1023,7 @@ export class ExperienceLearning {
       claims: acceptedClaims,
       rejectedClaims,
       qualityAssessment,
+      extractionDiagnostics,
     };
   }
 
@@ -612,12 +1071,23 @@ export class ExperienceLearning {
     const allowedMap = episodeEvidenceMap(this.db, this.projectId, episodeRow);
     const allowed = new Set(allowedMap.keys());
     const snapshot = parseJson(episodeRow.snapshot_json, {}) ?? {};
+    const toolCalls = modelVisibleToolCalls(snapshot, allowed);
+    const evidenceCatalog = [...allowedMap.entries()].map(([ref, evidence]) => ({
+      ref,
+      sourceType: evidence.sourceType ?? (ref.includes(':') ? ref.slice(0, ref.indexOf(':')) : 'evidence'),
+      sourceHash: evidence.sourceHash ?? null,
+      metadata: evidence.metadata ?? {},
+    }));
     const episodeView = {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
-      outcomeStatus: episodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      toolCalls,
+      methodEvidence: strategyClaimMethodEvidence(experience, toolCalls),
+      evidenceCatalog,
       evidenceRefs: [...allowed],
     };
 
@@ -701,6 +1171,7 @@ export class ExperienceLearning {
       }
 
       let target;
+      let resolvedClaimId = item.claimId ?? null;
       if (relation === 'new_claim' || relation === 'extends') {
         if (!CLAIM_TYPES.has(item.claimType)
           || typeof item.statement !== 'string' || !item.statement.trim()) {
@@ -708,23 +1179,42 @@ export class ExperienceLearning {
           continue;
         }
         const normalizedStatement = item.statement.trim();
-        const duplicate = currentClaims.some((claim) => (
+        const normalizedKey = normalizeClaimStatement(normalizedStatement);
+        const duplicate = currentClaims.find((claim) => (
           claim.claimType === item.claimType
-          && String(claim.statement ?? '').trim().toLocaleLowerCase()
-            === normalizedStatement.toLocaleLowerCase()
+          && normalizeClaimStatement(claim.statement) === normalizedKey
         ));
         if (duplicate) {
-          rejected.push({ relation, reason: 'claim_already_exists_use_claim_id' });
-          continue;
+          // Exact normalized duplicates are safe to reconcile to the existing
+          // Claim ID. Do not discard valid evidence merely because the model
+          // labelled an already-known proposition as new_claim/extends.
+          resolvedClaimId = duplicate.id;
+          const existing = additions.get(resolvedClaimId) ?? {
+            claimType: duplicate.claimType,
+            statement: duplicate.statement,
+            scope: duplicate.scope ?? null,
+            confidence: duplicate.confidence ?? null,
+            evidenceRefs: (duplicate.evidence ?? []).map((evidence) => ({
+              sourceType: evidence.sourceType,
+              sourceRef: evidence.sourceRef,
+              relation: evidence.relation ?? 'supports',
+              observedAt: evidence.observedAt ?? null,
+              limitations: evidence.limitations ?? null,
+              episodeId: evidence.episodeId ?? null,
+            })),
+          };
+          target = existing;
+          additions.set(resolvedClaimId, target);
+        } else {
+          target = {
+            claimType: item.claimType,
+            statement: normalizedStatement,
+            scope: item.scope ?? null,
+            confidence: item.confidence ?? null,
+            evidenceRefs: [],
+          };
+          additions.set(`new:${additions.size}`, target);
         }
-        target = {
-          claimType: item.claimType,
-          statement: normalizedStatement,
-          scope: item.scope ?? null,
-          confidence: item.confidence ?? null,
-          evidenceRefs: [],
-        };
-        additions.set(`new:${additions.size}`, target);
       } else {
         target = claimById.get(item.claimId);
         if (!target) {
@@ -749,8 +1239,29 @@ export class ExperienceLearning {
         additions.set(item.claimId, target);
       }
 
+      const claimEvidenceRefs = target.claimType === 'strategy'
+        ? validRefs.filter((ref) => {
+          const evidence = { sourceRef: refSource(ref) };
+          if (relation === 'contradicts') {
+            // A failed Episode may falsify a strategy through an independent
+            // verification receipt even when it has no successful tool call.
+            return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
+          }
+          return isExecutedEvidence(evidence);
+        })
+        : validRefs;
+      if (!claimEvidenceRefs.length) {
+        rejected.push({
+          claimId: resolvedClaimId,
+          relation,
+          reason: target.claimType === 'strategy'
+            ? 'strategy_claim_requires_executed_evidence'
+            : 'evidence_not_usable_for_claim_type',
+        });
+        continue;
+      }
       const evidenceRelation = relation === 'contradicts' ? 'contradicts' : 'supports';
-      for (const ref of validRefs) {
+      for (const ref of claimEvidenceRefs) {
         const sourceRef = refSource(ref);
         const sourceType = String(ref?.sourceType ?? ref?.source_type
           ?? (sourceRef.includes(':') ? sourceRef.slice(0, sourceRef.indexOf(':')) : 'evidence'));
@@ -768,7 +1279,7 @@ export class ExperienceLearning {
         }
       }
       if (relation === 'contradicts') hasContradiction = true;
-      applied.push({ claimId: item.claimId ?? null, relation, applied: true, evidenceCount: validRefs.length });
+      applied.push({ claimId: resolvedClaimId, relation, applied: true, evidenceCount: claimEvidenceRefs.length, mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')) });
     }
 
     if (!applied.some((item) => item.applied)) {
@@ -893,41 +1404,65 @@ export class ExperienceLearning {
       )),
       `${verificationClaims.length} 条 verification claims`,
     );
-    const workflowIds = [...new Set(episodes.map((episode) => (
-      this.db.prepare('SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?')
-        .get(episode.agent_run_id, this.projectId)?.workflow_id ?? null
-    )))];
-    const singleRootWorkflow = workflowIds.length === 1 && Boolean(workflowIds[0]);
-    const rootSettlement = singleRootWorkflow
-      ? this.db.prepare(`
-        SELECT learning_ready, positive_learning_ready, outcome
-        FROM workflow_settlements
-        WHERE project_id = ? AND workflow_id = ?
-        ORDER BY version DESC LIMIT 1
-      `).get(this.projectId, workflowIds[0])
-      : null;
-    const rootOutcomeAccepted = Boolean(
-      rootSettlement?.learning_ready === 1
-      && rootSettlement?.positive_learning_ready === 1
-      && rootSettlement?.outcome === 'success'
+    const workflowByEpisode = new Map(episodes.map((episode) => {
+      const workflowId = this.db.prepare(
+        'SELECT workflow_id FROM agent_runs WHERE id = ? AND project_id = ?',
+      ).get(episode.agent_run_id, this.projectId)?.workflow_id ?? null;
+      return [episode.id, workflowId];
+    }));
+    const workflowIds = [...new Set([...workflowByEpisode.values()].filter(Boolean))];
+    const workflowSettlements = workflowIds.map((workflowId) => this.db.prepare(`
+      SELECT learning_ready, positive_learning_ready, outcome
+      FROM workflow_settlements
+      WHERE project_id = ? AND workflow_id = ?
+      ORDER BY version DESC LIMIT 1
+    `).get(this.projectId, workflowId)).filter(Boolean);
+    const independentlyReproduced = workflowIds.length >= 3
+      && workflowSettlements.length === workflowIds.length
+      && workflowSettlements.every((settlement) => (
+        settlement.learning_ready === 1
+        && settlement.positive_learning_ready === 1
+        && settlement.outcome === 'success'
+      ));
+    const claimSupportDiagnostics = claims.map((claim) => {
+      const evidence = (claim.evidence ?? []).filter((item) => !isContradiction(item));
+      const supportingWorkflows = [...new Set(evidence
+        .map((item) => workflowByEpisode.get(item.episodeId))
+        .filter(Boolean))].sort();
+      return {
+        claimId: claim.id,
+        claimType: claim.claimType,
+        statement: claim.statement,
+        evidenceCount: evidence.length,
+        episodeIds: [...new Set(evidence.map((item) => item.episodeId).filter(Boolean))].sort(),
+        workflowIds: supportingWorkflows,
+        workflowCount: supportingWorkflows.length,
+        requiredWorkflowCount: 3,
+        missingWorkflowCount: Math.max(0, 3 - supportingWorkflows.length),
+      };
+    });
+    const claimsHaveIndependentSupport = claims.length > 0
+      && claimSupportDiagnostics.every((item) => item.workflowCount >= 3);
+    addCheck(
+      'independent_workflow_reproduction',
+      independentlyReproduced,
+      `${workflowIds.length} independent successful workflows; ${workflowSettlements.length} settled`,
+    );
+    addCheck(
+      'claims_have_independent_workflow_support',
+      claimsHaveIndependentSupport,
+      JSON.stringify({ requirement: '每条 Claim 均须获得至少三个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
-        episodeOutcomeStatus(episode, this.db, this.projectId),
+        settledEpisodeOutcomeStatus(episode, this.db, this.projectId),
       )
     ));
-    // A Verify child can be unverified because it has no edit transaction.
-    // For multi-stage experiences, the evidence-gated root settlement is the
-    // authoritative outcome; per-Episode rules remain for standalone work.
-    const outcomeAccepted = singleRootWorkflow && episodes.length > 1
-      ? rootOutcomeAccepted
-      : episodeOutcomesAccepted;
+    const outcomeAccepted = episodeOutcomesAccepted && independentlyReproduced;
     addCheck(
       'episode_outcome_ok',
       outcomeAccepted,
-      singleRootWorkflow && episodes.length > 1
-        ? `root settlement: ${rootSettlement?.outcome ?? 'missing'}, learningReady=${rootSettlement?.learning_ready === 1}, positiveLearningReady=${rootSettlement?.positive_learning_ready === 1}`
-        : `${episodes.map((episode) => episodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}`,
+      `${episodes.map((episode) => settledEpisodeOutcomeStatus(episode, this.db, this.projectId)).join(', ')}; workflows=${workflowIds.length}`,
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
@@ -946,7 +1481,7 @@ export class ExperienceLearning {
           reason: 'validateCandidate: contradictory evidence',
         });
       }
-      return { status: 'contested', checks, evidenceAssessment };
+      return { status: 'contested', checks, evidenceAssessment, claimSupportDiagnostics };
     }
     if (checks.every((check) => check.ok)) {
       if (experience.status === 'candidate') {
@@ -961,6 +1496,7 @@ export class ExperienceLearning {
       status: experience.status === 'candidate' ? 'candidate' : experience.status,
       checks,
       evidenceAssessment,
+      claimSupportDiagnostics,
     };
   }
 }

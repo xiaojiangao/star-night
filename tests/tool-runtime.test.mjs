@@ -14,6 +14,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
+import { DOCUMENT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-document.js';
 import {
   ToolRuntime,
   createReadOnlyToolRuntime,
@@ -45,6 +46,7 @@ function customRuntime({
   handler,
   maxConcurrent = 4,
   maxResultBytes = 4 * 1024 * 1024,
+  allowWrite = false,
 }) {
   const customRegistry = createToolRegistry();
   customRegistry.register(definition, { handler });
@@ -56,6 +58,7 @@ function customRuntime({
     registry: customRegistry,
     maxConcurrent,
     maxResultBytes,
+    allowWrite,
     allowedTools: [definition.name],
   });
 }
@@ -75,6 +78,9 @@ before(async () => {
   mkdirSync(path.join(root, 'src'), { recursive: true });
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x(){ LegacyClient.call(); } }\\n');
   writeFileSync(path.join(root, 'src', 'B.ts'), 'export const legacyClient = LegacyClient;\\n');
+  writeFileSync(path.join(root, 'src', 'Forbidden.ts'), 'LegacyClient must not be exposed.\\n');
+  mkdirSync(path.join(root, 'restricted-zone', 'nested'), { recursive: true });
+  writeFileSync(path.join(root, 'restricted-zone', 'nested', 'secret.md'), 'RESTRICTED-SUBTREE-CONTENT\\n');
   writeFileSync(path.join(root, 'README.md'), '# Docs\\n\\nLegacyClient is used here.\\n');
   writeFileSync(path.join(root, 'secret.key'), 'SHOULD-NOT-BE-READ\\n');
   project = openProject(root);
@@ -155,6 +161,56 @@ test('M5-06：六个只读工具真实执行，输出保留 data 可信度元数
   assert.equal(status.status, 'succeeded');
   assert.equal(status.data.content.projectId, project.projectId);
   assert.ok(status.data.content.index.files >= 1);
+});
+
+test('task access deny policy blocks direct reads and filters search/list before content is exposed', async () => {
+  const restricted = ctx({ deniedPaths: ['src/forbidden.ts'] });
+  const direct = await runtime.execute('file.read', { path: 'SRC\\\\FORBIDDEN.TS' }, { context: restricted });
+  assert.equal(direct.status, 'denied');
+  assert.equal(direct.error.code, 'TOOL_TASK_ACCESS_DENIED');
+
+  const search = await runtime.execute('file.search', { query: 'LegacyClient' }, { context: restricted });
+  assert.equal(search.status, 'succeeded');
+  assert.equal(search.data.content.hits.some((hit) => hit.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const listing = await runtime.execute('workspace.list', { path: 'src' }, { context: restricted });
+  assert.equal(listing.status, 'succeeded');
+  assert.equal(listing.data.content.entries.some((entry) => entry.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const restrictedSubtree = await runtime.execute('workspace.list', {}, {
+    context: ctx({ deniedPaths: ['restricted-zone'] }),
+  });
+  assert.equal(restrictedSubtree.status, 'succeeded');
+  assert.equal(
+    restrictedSubtree.data.content.entries.some((entry) => entry.path.startsWith('restricted-zone')),
+    false,
+  );
+
+  const documentRuntime = customRuntime({
+    definition: structuredClone(DOCUMENT_TOOL_DEFINITIONS['document.open']),
+    allowWrite: true,
+    handler: async () => { throw new Error('denied document.open handler must not execute'); },
+  });
+  const opened = await documentRuntime.execute('document.open', { path: 'src/Forbidden.ts' }, {
+    context: documentRuntime.createContext({
+      capabilities: ['document.read'],
+      deniedPaths: ['src/forbidden.ts'],
+    }),
+  });
+  assert.equal(opened.status, 'denied');
+  assert.equal(opened.error.code, 'TOOL_TASK_ACCESS_DENIED');
+
+  const knowledgeSearch = await runtime.execute('knowledge.search', { query: 'LegacyClient' }, { context: restricted });
+  assert.equal(knowledgeSearch.status, 'succeeded');
+  assert.equal(knowledgeSearch.data.content.evidence.some((item) => item.path?.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const child = await runtime.execute('file.read', { path: 'src/forbidden.ts/child.md' }, { context: restricted });
+  assert.equal(child.status, 'denied');
+  const malformed = await runtime.execute('file.read', { path: 'src/Forbidden.ts' }, {
+    context: ctx({ deniedPaths: ['../src/Forbidden.ts'] }),
+  });
+  assert.equal(malformed.status, 'denied');
+  assert.equal(malformed.error.code, 'TOOL_CONTEXT_INVALID');
 });
 
 test('M5-02：未知工具、未知版本、禁用工具均拒绝并审计', async () => {
@@ -426,4 +482,17 @@ test('M5-11：重复请求各自产生调用记录，不绕过执行限制', asy
     "SELECT COUNT(*) AS count FROM tool_calls WHERE project_id = ? AND tool = 'file.read'",
   ).get(project.projectId).count;
   assert.ok(Number(count) >= 2);
+});
+
+
+test('file.search refreshes the cached filesystem inventory before searching', async () => {
+  const marker = 'STARNIGHT-FRESH-INVENTORY-SEARCH';
+  writeFileSync(path.join(root, 'fresh-after-snapshot.md'), marker);
+
+  const result = await runtime.execute('file.search', { query: marker }, { context });
+  assert.equal(result.status, 'succeeded');
+  assert.ok(
+    result.data.content.hits.some((hit) => hit.path === 'fresh-after-snapshot.md'),
+    'search must discover files created after an earlier FileDiscovery snapshot',
+  );
 });

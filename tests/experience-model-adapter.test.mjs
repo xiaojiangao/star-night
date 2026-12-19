@@ -6,6 +6,174 @@ import {
   ExperienceModelAdapterError,
 } from '../src/core/experience-model-adapter.js';
 
+test('extractCandidate prompt matches the capability-agnostic method contract', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request ??= input;
+        return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  await adapter.extractCandidate({
+    episode: {
+      id: 'episode-method-1',
+      task: 'Review docs/evidence/source and include record_type: source.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.match(request.prompt.system, /"causal":\{"statement"/);
+  assert.match(request.prompt.system, /"methodMatch":\{"operationClass"/);
+  assert.match(request.prompt.system, /"sourceQuotes":\{"operationClass":string/);
+  assert.match(request.prompt.system, /"exclusions":\{"conditions":\[string\]\}/);
+  assert.match(request.prompt.system, /"dependsOn":\[string\]/);
+  assert.match(request.prompt.system, /"failureHandling":string/);
+  assert.match(request.prompt.system, /步骤不得输出 tool 或 capability 字段/);
+  assert.match(request.prompt.system, /不得由模型自行指定具体工具或发明 capability ID/);
+  assert.match(request.prompt.system, /输出预算必须严格控制/);
+  assert.match(request.prompt.system, /claims 最多 5 条/);
+  assert.match(request.prompt.system, /不同 Episode 中选择了不同分支，不代表方法不同/);
+  assert.match(request.prompt.system, /不得把本次单一分支的根因、风险后果或恢复动作单独提炼/);
+   assert.match(request.prompt.system, /具体事故 ID、服务名、版本号/);
+   assert.match(request.prompt.system, /必须尝试填写 applicability.methodMatch/);
+   assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
+  assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
+  assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
+  assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
+  const payload = JSON.parse(request.prompt.user);
+  assert.equal(payload.episode.id, 'episode-method-1');
+  assert.deepEqual(payload.episode.toolCalls, [
+    { id: 'call-1', tool: 'file.search', status: 'succeeded' },
+  ]);
+});
+
+test('extractCandidate keeps conditional method structure in the bounded JSON retry', async () => {
+  let calls = 0;
+  let retrySystem = '';
+  const candidate = {
+    title: 'Conditional recovery method',
+    summary: 'Inspect evidence and choose the safe branch.',
+    problem: { statement: 'Determine the safe incident recovery branch.' },
+    strategy: { steps: [{
+      id: 'inspect-and-decide',
+      objective: 'Inspect the decision predicates',
+      action: 'Check migration, compatibility and tested down-migration evidence',
+      dependsOn: [],
+      verification: ['The selected branch follows the inspected predicates'],
+      risk: 'A missing predicate may make rollback unsafe',
+      failureHandling: 'Stop and preserve evidence if a predicate cannot be verified',
+      evidenceRefs: ['tool_call:call-1'],
+    }] },
+    applicability: { methodMatch: {
+      operationClass: 'read_only_incident_recovery',
+      scope: 'Current project incident evidence',
+      selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-' },
+      sourceQuotes: { operationClass: 'Read-only incident recovery analysis', scope: 'incident recovery analysis', selection: 'frontmatter incident_id with INC- identifier prefix' },
+      exclusions: [],
+    }, runtimeMatch: { matchPhrases: [], requiredTerms: [], excludedTerms: [] } },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Inspect recovery predicates and select the corresponding safe branch.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: 'truncated response {' };
+        retrySystem = prompt.system;
+        return { text: JSON.stringify(candidate) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-conditional-retry',
+      task: 'Read-only incident recovery analysis. Select target using frontmatter incident_id with INC- identifier prefix.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.equal(calls, 2);
+  assert.match(retrySystem, /必须输出 applicability.methodMatch/);
+  assert.match(retrySystem, /统一的条件化 strategy/);
+  assert.equal(result.applicability.methodMatch.selection.kind, 'identifier_prefix');
+  assert.equal(result._extractionRepair.attempted, false);
+});
+
+test('extractCandidate replaces malformed Claim entries with valid evidence-grounded repair Claims', async () => {
+  let calls = 0;
+  const initial = {
+    title: 'Original title',
+    summary: 'Original summary',
+    problem: { statement: 'Investigate a constrained incident', evidenceRefs: ['agent_run:run-1'] },
+    strategy: { steps: [{
+      id: 'step-1', objective: 'Search evidence', action: 'Search the scoped records',
+      dependsOn: [], verification: ['Relevant records are found'], risk: 'Scope may be too broad',
+      failureHandling: 'Keep the scope unchanged', evidenceRefs: ['tool_call:call-1'],
+    }] },
+    applicability: { methodMatch: {
+      operationClass: 'scoped_read_only_investigation', scope: 'Current project evidence',
+      selection: { kind: 'exact_text', value: 'record_type: incident' },
+      sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'record_type: incident evidence', selection: 'record_type: incident' },
+      exclusions: [],
+    } },
+    exclusions: { conditions: [] },
+    claims: [{ type: 'strategy', text: 'Malformed aliases must not be persisted' }],
+  };
+  const repaired = {
+    title: 'Replacement title',
+    summary: 'Replacement summary',
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search each authorized record type independently and preserve empty results.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) {
+          assert.match(prompt.system, /不得用 type、kind、content、text 等别名替代 claimType\/statement/);
+          assert.match(prompt.system, /claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs/);
+        }
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-malformed-claims',
+      task: 'Review record_type: incident evidence',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.title, 'Original title');
+  assert.deepEqual(result.claims.map((claim) => claim.claimType), ['strategy']);
+  assert.match(result.claims[0].statement, /independently/);
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
 test('compareEpisode calls the configured provider with bounded, explicit comparison instructions', async () => {
   let request;
   const controller = new AbortController();
@@ -35,6 +203,7 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
       task: '完成报表导出',
       outcomeStatus: 'success',
       evidenceRefs: ['tool_call:call-2'],
+      methodEvidence: [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }],
       events: [{ type: 'tool', result: 'saved' }],
     },
     signal: controller.signal,
@@ -55,8 +224,15 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.equal(request.signal, controller.signal);
   assert.match(request.prompt.system, /supports\|contradicts\|extends\|new_claim\|not_relevant/);
   assert.match(request.prompt.system, /不得引用旧 Episode 的证据/);
+  assert.match(request.prompt.system, /同一可复用命题/);
+  assert.match(request.prompt.system, /strategy Claim 的正向支持证据必须至少包含/);
+  assert.match(request.prompt.system, /明确确认某条件不存在/);
+   assert.match(request.prompt.system, /不得把当前 Episode 的分支结果/);
+   assert.match(request.prompt.system, /methodEvidence 是 Runtime 根据既有 Claim/);
+  assert.match(request.prompt.system, /relation=contradicts/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.currentEpisode.id, 'episode-2');
+  assert.deepEqual(payload.currentEpisode.methodEvidence, [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }]);
   assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
 });
 
@@ -84,6 +260,189 @@ test('compareEpisode accepts fenced JSON and rejects a missing assessments array
   );
 });
 
+
+test('compareEpisode retries when the model omits an existing Claim assessment', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
+        ] }) };
+        assert.match(prompt.system, /必须只评估这一条/);
+        assert.match(prompt.system, /claim-2/);
+        const retryPayload = JSON.parse(prompt.user);
+        assert.deepEqual(retryPayload.existingExperience.claims.map((claim) => claim.id), ['claim-2'],
+          'retry payload must contain only the omitted Claim');
+        return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-2', relation: 'not_relevant', evidenceRefs: [] },
+        ] }) };
+      },
+    },
+    model: 'test-model',
+  });
+  const result = await adapter.compareEpisode({
+    episode: { id: 'episode-2', evidenceRefs: ['tool_call:call-2'] },
+    experience: { id: 'experience-1', claims: [
+      { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
+      { id: 'claim-2', claimType: 'risk', statement: 'risk B' },
+    ] },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(result.assessments.map((item) => item.claimId), ['claim-1', 'claim-2']);
+  assert.equal(result.assessments[0].relation, 'supports',
+    'the first-pass support must survive the omitted-Claim retry');
+  assert.deepEqual(result.assessments[0].evidenceRefs, ['tool_call:call-2']);
+  assert.equal(result.assessments[1].relation, 'not_relevant');
+});
+
+test('compareEpisode retries from the structured payload when the first-pass context is truncated', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [] }) };
+        }
+        const retryPayload = JSON.parse(prompt.user);
+        assert.deepEqual(retryPayload.existingExperience.claims.map((claim) => claim.id), ['claim-missing']);
+        assert.equal(retryPayload.currentEpisode.id, 'episode-large');
+        return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-missing', relation: 'not_relevant', evidenceRefs: [] },
+        ] }) };
+      },
+    },
+    model: 'test-model',
+    compareMaxChars: 1800,
+  });
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-large',
+      task: 'compare the current workflow',
+      outcomeStatus: 'success',
+      events: [{ text: 'x'.repeat(5000) }],
+      evidenceRefs: ['tool_call:current'],
+    },
+    experience: {
+      id: 'experience-large',
+      claims: [{ id: 'claim-missing', claimType: 'strategy', statement: 'Reusable method' }],
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.assessments[0].claimId, 'claim-missing');
+  assert.equal(result.assessments[0].relation, 'not_relevant');
+});
+
+test('compareEpisode retries each omitted Claim with compact evidence under the context budget', async () => {
+  const calls = [];
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls.push(prompt);
+        if (calls.length === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [
+            { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-1'] },
+          ] }) };
+        }
+        const payload = JSON.parse(prompt.user);
+        assert.equal(payload.existingExperience.claims.length, 1);
+        assert.ok(prompt.user.length <= 2400);
+        assert.equal(payload.currentEpisode.id, 'episode-compact');
+        const claimIndex = Number(payload.existingExperience.claims[0].id.split('-')[1]) - 1;
+        const expectedRef = 'tool_call:call-' + (claimIndex + 1);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, [expectedRef]);
+        assert.deepEqual(payload.currentEpisode.toolCalls.map((call) => call.id), ['call-' + (claimIndex + 1)]);
+        assert.deepEqual(payload.currentEpisode.evidenceCatalog.map((item) => item.ref), [expectedRef]);
+        assert.ok(payload.currentEpisode.evidenceCatalog.every((item) => (
+          item.metadata.largePayload === undefined
+        )));
+        return { text: JSON.stringify({ assessments: [{
+          claimId: payload.existingExperience.claims[0].id,
+          relation: 'not_relevant',
+          evidenceRefs: [],
+        }] }) };
+      },
+    },
+    model: 'test-model',
+    compareMaxChars: 2400,
+  });
+  const claims = ['claim-1', 'claim-2', 'claim-3', 'claim-4'].map((id) => ({
+    id, claimType: 'strategy', statement: 'Reusable strategy ' + id,
+  }));
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-compact',
+      task: 'compare a long workflow',
+      outcomeStatus: 'success',
+      answer: 'answer '.repeat(500),
+      events: [{ text: 'x'.repeat(12000) }],
+      toolCalls: claims.map((claim, index) => ({
+        id: 'call-' + (index + 1), tool: 'file.read', status: 'succeeded',
+        argsRedacted: { payload: 'x'.repeat(2000) },
+      })),
+      evidenceRefs: claims.map((claim, index) => 'tool_call:call-' + (index + 1)),
+      evidenceCatalog: claims.map((claim, index) => ({
+        ref: 'tool_call:call-' + (index + 1),
+        sourceType: 'tool_call',
+        sourceHash: 'hash-' + index,
+        metadata: { runId: 'run-' + index, largePayload: 'x'.repeat(4000) },
+      })),
+      methodEvidence: claims.map((claim, index) => ({
+        claimId: claim.id,
+        linkedSourceSteps: [{ objective: 'inspect', action: 'read' }],
+        observedCurrentCalls: [{ ref: 'tool_call:call-' + (index + 1), tool: 'file.read', status: 'succeeded' }],
+      })),
+    },
+    experience: { id: 'experience-compact', claims },
+  });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(result.assessments.map((item) => item.claimId), claims.map((claim) => claim.id));
+  assert.equal(result.assessments[0].relation, 'supports');
+});
+
+test('compareEpisode preserves first-pass assessments and neutralizes only claims still omitted after retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
+        ] }) };
+        return { text: '{"assessments":[]}' };
+      },
+    },
+  });
+  const result = await adapter.compareEpisode({
+    episode: { id: 'episode-2', evidenceRefs: ['tool_call:call-2'] },
+    experience: { id: 'experience-1', claims: [
+      { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
+      { id: 'claim-2', claimType: 'risk', statement: 'risk B' },
+    ] },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(result.assessments, [
+    {
+      claimId: 'claim-1',
+      relation: 'supports',
+      evidenceRefs: ['tool_call:call-2'],
+    },
+    {
+      claimId: 'claim-2',
+      relation: 'not_relevant',
+      claimType: 'risk',
+      statement: '',
+      scope: null,
+      confidence: null,
+      evidenceRefs: [],
+      assessmentSource: 'runtime_missing_assessment',
+    },
+  ]);
+});
 test('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
   const invalidJson = createExperienceModelAdapter({
     provider: { async generate() { return { text: 'not json' }; } },
@@ -156,4 +515,385 @@ test('matchExperiences stops after one malformed JSON retry', async () => {
       && error.code === 'EXPERIENCE_MODEL_NO_JSON',
   );
   assert.equal(calls, 2);
+});
+
+
+test('extractCandidate retries one transient empty provider response and records both calls', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) {
+          const error = new Error('OpenAI-compatible provider returned empty content');
+          error.code = 'PROVIDER_EMPTY';
+          throw error;
+        }
+        assert.match(prompt.system, /上一次响应为空/);
+        return {
+          text: JSON.stringify({
+            title: 'candidate',
+            summary: 'summary',
+            claims: [],
+          }),
+          usage: { inputTokens: 11, outputTokens: 7 },
+        };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: { id: 'episode-empty-retry', task: 'review the evidence' },
+    evidence: [],
+  });
+
+  assert.equal(result.title, 'candidate');
+  assert.equal(calls, 2);
+  assert.deepEqual(result._modelUsage, {
+    calls: 2,
+    inputTokens: 11,
+    outputTokens: 7,
+  });
+});
+
+test('extractCandidate fails closed after one empty provider retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        const error = new Error('empty provider response');
+        error.code = 'PROVIDER_EMPTY';
+        throw error;
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => adapter.extractCandidate({ episode: {}, evidence: [] }),
+    (error) => error.code === 'PROVIDER_EMPTY',
+  );
+  assert.equal(calls, 2);
+});
+
+test('extractCandidate exposes finish reason and token diagnostics for truncated JSON', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) {
+          assert.match(prompt.system, /采用最小字段集/);
+          assert.match(prompt.system, /每个文本字段不超过 60 字/);
+        }
+        return {
+          text: '{"title":"partial',
+          usage: { outputTokens: 8000 },
+          raw: {
+            model: 'deepseek-flash',
+            choices: [{ finish_reason: 'length' }],
+            usage: { completion_tokens: 8000 },
+          },
+        };
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => adapter.extractCandidate({ episode: { task: 'inspect evidence' }, evidence: [] }),
+    (error) => error.code === 'EXPERIENCE_MODEL_NO_JSON'
+      && /finish_reason=length/.test(error.message)
+      && /completion_tokens=8000/.test(error.message)
+      && /首次响应/.test(error.message)
+      && /重试响应/.test(error.message),
+  );
+  assert.equal(calls, 2);
+});
+
+
+test('compareEpisode gives omitted non-strategy Claims bounded current evidence on retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [] }) };
+        const payload = JSON.parse(prompt.user);
+        assert.deepEqual(payload.existingExperience.claims.map((claim) => claim.id), ['risk-claim']);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, [
+          'tool_call:current-read',
+          'observation:current-observation',
+        ]);
+        assert.equal(payload.currentEpisode.toolCalls[0].id, 'current-read');
+        assert.ok(payload.currentEpisode.events.some((event) => (
+          event.type === 'observation' && event.content === 'schema rollback path is untested'
+        )));
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'risk-claim',
+          relation: 'supports',
+          evidenceRefs: ['observation:current-observation'],
+        }] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-risk-retest',
+      task: 'Assess rollback safety after schema migration',
+      outcomeStatus: 'success',
+      answer: 'Rollback path is not tested.',
+      events: [{
+        type: 'observation',
+        content: 'schema rollback path is untested',
+        observationId: 'current-observation',
+      }],
+      toolCalls: [{ id: 'current-read', tool: 'file.read', status: 'succeeded' }],
+      methodEvidence: [],
+      evidenceRefs: ['tool_call:current-read', 'observation:current-observation'],
+      evidenceCatalog: [
+        { ref: 'tool_call:current-read', sourceType: 'tool_call', sourceHash: 'hash-1', metadata: {} },
+        { ref: 'observation:current-observation', sourceType: 'observation', sourceHash: 'hash-2', metadata: {} },
+      ],
+    },
+    experience: {
+      id: 'experience-risk',
+      claims: [{
+        id: 'risk-claim',
+        claimType: 'risk',
+        statement: 'Do not assume rollback is safe without a tested schema rollback path.',
+      }],
+    },
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.assessments[0].relation, 'supports');
+  assert.deepEqual(result.assessments[0].evidenceRefs, ['observation:current-observation']);
+});
+
+
+test('extractCandidate merges only missing repaired fields and preserves original grounded claims', async () => {
+  let calls = 0;
+  let repairPrompt = null;
+  const initial = {
+    title: 'Original title',
+    summary: 'Original summary',
+    claims: [{
+      claimType: 'risk',
+      statement: 'Preserve the original risk claim',
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+    strategy: {
+      steps: [{
+        id: 'step-search',
+        objective: 'Original objective',
+        action: 'Search the authorized scope',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+  };
+  const repair = {
+    title: 'Rewritten title must not replace original',
+    summary: 'Rewritten summary must not replace original',
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search within the authorized scope before reading',
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+    strategy: {
+      steps: [{
+        id: 'step-search',
+        objective: 'Changed objective must not replace original',
+        action: 'Changed action must not replace original',
+        dependsOn: [],
+        verification: ['Search returns scoped evidence'],
+        risk: 'Search may return unrelated records',
+        failureHandling: 'Stop and preserve the failed search evidence',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+    applicability: {
+      methodMatch: {
+        operationClass: 'read_only_evidence_search',
+        scope: 'Search only within the current project evidence scope',
+        selection: { kind: 'exact_text', value: 'record_type: source' },
+      sourceQuotes: { operationClass: 'Review docs/evidence/source', scope: 'docs/evidence/source', selection: 'record_type: source' },
+        exclusions: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    problem: { statement: 'A reusable evidence selection problem' },
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) repairPrompt = prompt;
+        return { text: JSON.stringify(calls === 1 ? initial : repair) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-repair-merge',
+      task: 'Review docs/evidence/source and include record_type: source.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.title, 'Original title');
+  assert.equal(result.summary, 'Original summary');
+  assert.equal(result.strategy.steps[0].objective, 'Original objective');
+  assert.equal(result.strategy.steps[0].action, 'Search the authorized scope');
+  assert.deepEqual(result.strategy.steps[0].verification, ['Search returns scoped evidence']);
+  assert.equal(result.applicability.methodMatch.operationClass, 'read_only_evidence_search');
+  assert.equal(result.applicability.methodMatch.selection.value, 'record_type: source');
+  assert.match(repairPrompt.system, /必须补齐 methodMatch/);
+  assert.match(repairPrompt.system, /sourceQuotes\.operationClass、sourceQuotes\.scope、sourceQuotes\.selection/);
+  assert.deepEqual(result.applicability.methodMatch.sourceQuotes, {
+    operationClass: 'Review docs/evidence/source', scope: 'docs/evidence/source', selection: 'record_type: source',
+  });
+  assert.match(repairPrompt.system, /selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text/);
+  assert.deepEqual(result.claims.map((claim) => claim.claimType), ['risk', 'strategy']);
+  assert.equal(result.claims[0].statement, 'Preserve the original risk claim');
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
+
+
+test('extractCandidate keeps the complete task and immutable tool evidence within the expanded extraction budget', async () => {
+  const toolCalls = Array.from({ length: 12 }, (_, index) => ({
+    id: `budget-call-${index + 1}`,
+    tool: index % 2 === 0 ? 'file.search' : 'file.read',
+    status: 'succeeded',
+  }));
+  const evidenceRefs = toolCalls.map((call) => `tool_call:${call.id}`);
+  const candidate = {
+    title: 'Bounded evidence method',
+    summary: 'A compact evidence-grounded method.',
+    problem: null,
+    causal: null,
+    strategy: { steps: [] },
+    applicability: null,
+    exclusions: null,
+    claims: [],
+  };
+  let receivedPayload = null;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        receivedPayload = JSON.parse(prompt.user);
+        return { text: JSON.stringify(candidate) };
+      },
+    },
+  });
+
+  const longTask = 'Investigate the authoritative incident evidence and preserve all source references. '.repeat(180);
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-expanded-budget',
+      task: longTask,
+      outcomeStatus: 'success',
+      toolCalls,
+      evidenceCatalog: evidenceRefs.map((ref) => ({ ref, sourceType: 'tool_call' })),
+      evidenceRefs,
+    },
+    evidence: evidenceRefs,
+  });
+
+  assert.equal(result.title, candidate.title);
+  assert.equal(receivedPayload.episode.task, longTask);
+  assert.equal(receivedPayload.episode.toolCalls.length, toolCalls.length);
+  assert.deepEqual(receivedPayload.episode.toolCalls.map((call) => call.id), toolCalls.map((call) => call.id));
+  assert.deepEqual(receivedPayload.evidence, evidenceRefs);
+});
+
+test('extractCandidate preserves tool-call evidence when a long answer exceeds the context budget', async () => {
+  let calls = 0;
+  const toolCalls = Array.from({ length: 12 }, (_, index) => ({
+    id: `call-${index + 1}`,
+    tool: index % 2 === 0 ? 'file.search' : 'file.read',
+    status: 'succeeded',
+  }));
+  const evidenceRefs = toolCalls.map((call) => `tool_call:${call.id}`);
+  const evidenceCatalog = evidenceRefs.map((ref) => ({
+    ref,
+    sourceType: 'tool_call',
+    sourceHash: 'a'.repeat(64),
+    metadata: { status: 'succeeded', workflowId: 'workflow-long-answer' },
+  }));
+  const initial = {
+    title: 'Evidence-led investigation',
+    summary: 'A bounded investigation method.',
+    problem: { statement: 'Select a safe recovery decision from authoritative evidence.' },
+    strategy: { steps: [] },
+    applicability: { methodMatch: {
+      operationClass: 'scoped_incident_investigation',
+      scope: 'Current incident evidence',
+      selection: { kind: 'exact_text', value: 'record_type: incident' },
+      sourceQuotes: { operationClass: 'Investigate record_type: incident', scope: 'incident recovery evidence', selection: 'record_type: incident' },
+      exclusions: [],
+    } },
+    exclusions: { conditions: [] },
+    claims: [],
+  };
+  const repaired = {
+    ...initial,
+    strategy: { steps: [{
+      id: 'search-authoritative-records',
+      objective: 'Find authoritative records',
+      action: 'Search the task-defined record scope',
+      dependsOn: [],
+      verification: ['The returned records match the authoritative scope'],
+      risk: 'The search may return decoy records',
+      failureHandling: 'Stop when authoritative evidence is unavailable',
+      evidenceRefs: ['tool_call:call-1'],
+    }] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search the authoritative record scope before drawing a recovery conclusion.',
+      stage: 'task',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        const payload = JSON.parse(prompt.user);
+        assert.equal(payload.episode.toolCalls.length, toolCalls.length);
+        assert.ok(payload.evidence.includes('tool_call:call-1'));
+        assert.ok(payload.episode.evidenceCatalog.some((item) => item.ref === 'tool_call:call-12'));
+        assert.ok((payload.episode.answer ?? '').length <= 2400);
+        if (calls === 1) return { text: JSON.stringify(initial) };
+        assert.match(prompt.system, /经验结构修复器/);
+        return { text: JSON.stringify(repaired) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-long-answer',
+      task: 'Investigate record_type: incident recovery evidence.',
+      outcomeStatus: 'success',
+      answer: 'A'.repeat(12000),
+      toolCalls,
+      evidenceCatalog,
+      evidenceRefs,
+    },
+    evidence: evidenceRefs,
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.strategy.steps.length, 1);
+  assert.deepEqual(result.strategy.steps[0].evidenceRefs, ['tool_call:call-1']);
+  assert.equal(result._extractionRepair.attempted, true);
+  assert.equal(result._extractionRepair.repaired, true);
 });

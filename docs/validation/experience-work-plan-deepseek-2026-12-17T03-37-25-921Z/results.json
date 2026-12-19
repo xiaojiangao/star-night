@@ -1,0 +1,4446 @@
+{
+  "schemaVersion": 1,
+  "runId": "work-plan-1797478645919",
+  "generatedAt": "2026-12-17T03:37:25.919Z",
+  "baselineCommit": "e84f3b8e83a1b9cf2ada8e6479f50b00590aeb79-dirty",
+  "fixtureVersion": "deepseek-curated-workplan-readonly-v2",
+  "repeats": 1,
+  "executionOrderStrategy": "alternating_per_case_repeat",
+  "cases": [
+    {
+      "id": "work-plan-d1",
+      "difficulty": "D1",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d2",
+      "difficulty": "D2",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d3",
+      "difficulty": "D3",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d4",
+      "difficulty": "D4",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "work-plan-d5",
+      "difficulty": "D5",
+      "family": "multi-file-evidence-read"
+    },
+    {
+      "id": "symbol-audit-d1",
+      "difficulty": "D1",
+      "family": "code-symbol-audit"
+    },
+    {
+      "id": "symbol-audit-d2",
+      "difficulty": "D2",
+      "family": "code-symbol-audit"
+    },
+    {
+      "id": "symbol-audit-d3",
+      "difficulty": "D3",
+      "family": "code-symbol-audit"
+    },
+    {
+      "id": "symbol-audit-d4",
+      "difficulty": "D4",
+      "family": "code-symbol-audit"
+    },
+    {
+      "id": "symbol-audit-d5",
+      "difficulty": "D5",
+      "family": "code-symbol-audit"
+    }
+  ],
+  "summaries": {
+    "C0_FULL_AGENT": {
+      "trials": 10,
+      "passed": 8,
+      "strictPassRate": 0.8,
+      "failureTypes": {
+        "incomplete_read": 2
+      },
+      "medianDurationMs": 6914.7165,
+      "meanTokens": 38915.2,
+      "meanInputTokens": 37153.4,
+      "meanOutputTokens": 1761.8,
+      "meanModelCalls": 5,
+      "meanToolCalls": 9.7,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E1_EXPERIENCE_RUNTIME": {
+      "trials": 10,
+      "passed": 10,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "medianDurationMs": 45.6755,
+      "meanTokens": 0,
+      "meanInputTokens": 0,
+      "meanOutputTokens": 0,
+      "meanModelCalls": 0,
+      "meanToolCalls": 3.5,
+      "meanRetries": 0,
+      "planUseRate": 1
+    }
+  },
+  "byDifficulty": {
+    "D1": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 5417.122,
+        "meanTokens": 17259.5,
+        "meanInputTokens": 15908,
+        "meanOutputTokens": 1351.5,
+        "meanModelCalls": 4.5,
+        "meanToolCalls": 11.5,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 28.045,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 1.5,
+        "meanRetries": 0
+      }
+    },
+    "D2": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 0.5,
+        "failureTypes": {
+          "incomplete_read": 1
+        },
+        "medianDurationMs": 7290.037,
+        "meanTokens": 28104,
+        "meanInputTokens": 26422.5,
+        "meanOutputTokens": 1681.5,
+        "meanModelCalls": 5,
+        "meanToolCalls": 8,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 37.152,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2.5,
+        "meanRetries": 0
+      }
+    },
+    "D3": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 6467.7415,
+        "meanTokens": 38173,
+        "meanInputTokens": 36585,
+        "meanOutputTokens": 1588,
+        "meanModelCalls": 5,
+        "meanToolCalls": 7.5,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 47.676500000000004,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 3.5,
+        "meanRetries": 0
+      }
+    },
+    "D4": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 7051.842000000001,
+        "meanTokens": 49715.5,
+        "meanInputTokens": 48049,
+        "meanOutputTokens": 1666.5,
+        "meanModelCalls": 5,
+        "meanToolCalls": 8.5,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 67.3675,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 4.5,
+        "meanRetries": 0
+      }
+    },
+    "D5": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 0.5,
+        "failureTypes": {
+          "incomplete_read": 1
+        },
+        "medianDurationMs": 10856.269,
+        "meanTokens": 61324,
+        "meanInputTokens": 58802.5,
+        "meanOutputTokens": 2521.5,
+        "meanModelCalls": 5.5,
+        "meanToolCalls": 13,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 534.1165,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 5.5,
+        "meanRetries": 0
+      }
+    }
+  },
+  "difficultyBenefit": {
+    "byDifficulty": [
+      {
+        "difficulty": "D1",
+        "level": 1,
+        "strictPassDelta": 0,
+        "tokenSavings": 17259.5,
+        "inputTokenSavings": 15908,
+        "outputTokenSavings": 1351.5,
+        "timeSavingsMs": 5389.077,
+        "modelCallSavings": 4.5,
+        "toolCallSavings": 10
+      },
+      {
+        "difficulty": "D2",
+        "level": 2,
+        "strictPassDelta": 0.5,
+        "tokenSavings": 28104,
+        "inputTokenSavings": 26422.5,
+        "outputTokenSavings": 1681.5,
+        "timeSavingsMs": 7252.885,
+        "modelCallSavings": 5,
+        "toolCallSavings": 5.5
+      },
+      {
+        "difficulty": "D3",
+        "level": 3,
+        "strictPassDelta": 0,
+        "tokenSavings": 38173,
+        "inputTokenSavings": 36585,
+        "outputTokenSavings": 1588,
+        "timeSavingsMs": 6420.0650000000005,
+        "modelCallSavings": 5,
+        "toolCallSavings": 4
+      },
+      {
+        "difficulty": "D4",
+        "level": 4,
+        "strictPassDelta": 0,
+        "tokenSavings": 49715.5,
+        "inputTokenSavings": 48049,
+        "outputTokenSavings": 1666.5,
+        "timeSavingsMs": 6984.4745,
+        "modelCallSavings": 5,
+        "toolCallSavings": 4
+      },
+      {
+        "difficulty": "D5",
+        "level": 5,
+        "strictPassDelta": 0.5,
+        "tokenSavings": 61324,
+        "inputTokenSavings": 58802.5,
+        "outputTokenSavings": 2521.5,
+        "timeSavingsMs": 10322.1525,
+        "modelCallSavings": 5.5,
+        "toolCallSavings": 7.5
+      }
+    ],
+    "trend": {
+      "tokenSavingsSlope": 10974.05,
+      "inputTokenSavingsSlope": 10741.55,
+      "outputTokenSavingsSlope": 232.5,
+      "timeSavingsSlopeMs": 959.77405,
+      "modelCallSavingsSlope": 0.2,
+      "toolCallSavingsSlope": -0.65
+    },
+    "savingsGrowWithDifficulty": true
+  },
+  "byFamily": {
+    "multi-file-evidence-read": {
+      "summaries": {
+        "C0_FULL_AGENT": {
+          "trials": 5,
+          "passed": 4,
+          "strictPassRate": 0.8,
+          "failureTypes": {
+            "incomplete_read": 1
+          },
+          "medianDurationMs": 6032.023,
+          "meanTokens": 44901.6,
+          "meanInputTokens": 43287.2,
+          "meanOutputTokens": 1614.4,
+          "meanModelCalls": 5.2,
+          "meanToolCalls": 10.2,
+          "meanRetries": 0,
+          "planUseRate": 0
+        },
+        "E1_EXPERIENCE_RUNTIME": {
+          "trials": 5,
+          "passed": 5,
+          "strictPassRate": 1,
+          "failureTypes": {},
+          "medianDurationMs": 32.795,
+          "meanTokens": 0,
+          "meanInputTokens": 0,
+          "meanOutputTokens": 0,
+          "meanModelCalls": 0,
+          "meanToolCalls": 3,
+          "meanRetries": 0,
+          "planUseRate": 1
+        }
+      },
+      "byDifficulty": {
+        "D1": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 5148.135,
+            "meanTokens": 15965,
+            "meanInputTokens": 14787,
+            "meanOutputTokens": 1178,
+            "meanModelCalls": 4,
+            "meanToolCalls": 15,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 24.107,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 1,
+            "meanRetries": 0
+          }
+        },
+        "D2": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 0,
+            "failureTypes": {
+              "incomplete_read": 1
+            },
+            "medianDurationMs": 7654.101,
+            "meanTokens": 30671,
+            "meanInputTokens": 28848,
+            "meanOutputTokens": 1823,
+            "meanModelCalls": 5,
+            "meanToolCalls": 8,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 31.2,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 2,
+            "meanRetries": 0
+          }
+        },
+        "D3": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 6032.023,
+            "meanTokens": 41427,
+            "meanInputTokens": 39975,
+            "meanOutputTokens": 1452,
+            "meanModelCalls": 5,
+            "meanToolCalls": 7,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 32.795,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 3,
+            "meanRetries": 0
+          }
+        },
+        "D4": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 5386.977,
+            "meanTokens": 42153,
+            "meanInputTokens": 40976,
+            "meanOutputTokens": 1177,
+            "meanModelCalls": 5,
+            "meanToolCalls": 8,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 48.699,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 4,
+            "meanRetries": 0
+          }
+        },
+        "D5": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 12449.179,
+            "meanTokens": 94292,
+            "meanInputTokens": 91850,
+            "meanOutputTokens": 2442,
+            "meanModelCalls": 7,
+            "meanToolCalls": 13,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 48.247,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 5,
+            "meanRetries": 0
+          }
+        }
+      },
+      "difficultyBenefit": {
+        "byDifficulty": [
+          {
+            "difficulty": "D1",
+            "level": 1,
+            "strictPassDelta": 0,
+            "tokenSavings": 15965,
+            "inputTokenSavings": 14787,
+            "outputTokenSavings": 1178,
+            "timeSavingsMs": 5124.028,
+            "modelCallSavings": 4,
+            "toolCallSavings": 14
+          },
+          {
+            "difficulty": "D2",
+            "level": 2,
+            "strictPassDelta": 1,
+            "tokenSavings": 30671,
+            "inputTokenSavings": 28848,
+            "outputTokenSavings": 1823,
+            "timeSavingsMs": 7622.901,
+            "modelCallSavings": 5,
+            "toolCallSavings": 6
+          },
+          {
+            "difficulty": "D3",
+            "level": 3,
+            "strictPassDelta": 0,
+            "tokenSavings": 41427,
+            "inputTokenSavings": 39975,
+            "outputTokenSavings": 1452,
+            "timeSavingsMs": 5999.228,
+            "modelCallSavings": 5,
+            "toolCallSavings": 4
+          },
+          {
+            "difficulty": "D4",
+            "level": 4,
+            "strictPassDelta": 0,
+            "tokenSavings": 42153,
+            "inputTokenSavings": 40976,
+            "outputTokenSavings": 1177,
+            "timeSavingsMs": 5338.278,
+            "modelCallSavings": 5,
+            "toolCallSavings": 4
+          },
+          {
+            "difficulty": "D5",
+            "level": 5,
+            "strictPassDelta": 0,
+            "tokenSavings": 94292,
+            "inputTokenSavings": 91850,
+            "outputTokenSavings": 2442,
+            "timeSavingsMs": 12400.932,
+            "modelCallSavings": 7,
+            "toolCallSavings": 8
+          }
+        ],
+        "trend": {
+          "tokenSavingsSlope": 16813.6,
+          "inputTokenSavingsSlope": 16625.4,
+          "outputTokenSavingsSlope": 188.2,
+          "timeSavingsSlopeMs": 1226.9185000000002,
+          "modelCallSavingsSlope": 0.6,
+          "toolCallSavingsSlope": -1.4
+        },
+        "savingsGrowWithDifficulty": true
+      },
+      "records": [
+        {
+          "caseId": "work-plan-d1",
+          "difficulty": "D1",
+          "family": "multi-file-evidence-read",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:2a46f5b4-0a5b-47c6-bb75-3d84ea3a0a26"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d1/item-01.md",
+              "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D1-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+              "toolCallId": "2a46f5b4-0a5b-47c6-bb75-3d84ea3a0a26",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 5148.135,
+          "modelCalls": 4,
+          "toolCalls": 15,
+          "inputTokens": 14787,
+          "outputTokens": 1178,
+          "totalTokens": 15965,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d1",
+          "difficulty": "D1",
+          "family": "multi-file-evidence-read",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:ecd7b245-7018-4e54-8f96-c75e68ab432e"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d1/item-01.md",
+              "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D1-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+              "toolCallId": "ecd7b245-7018-4e54-8f96-c75e68ab432e",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 24.107,
+          "modelCalls": 0,
+          "toolCalls": 1,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 1,
+          "experienceIdsUsed": [
+            "cb64a351-832e-41c7-a183-09e31e5f7be6"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d2",
+          "difficulty": "D2",
+          "family": "multi-file-evidence-read",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:7b4459ed-b071-4f63-bd24-e3a333822cfd",
+            "tool_call:11b9211a-ca98-491c-93dc-4648997020d8"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d2/item-01.md",
+              "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D2-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+              "toolCallId": "7b4459ed-b071-4f63-bd24-e3a333822cfd",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d2/item-02.md",
+              "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D2-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+              "toolCallId": "11b9211a-ca98-491c-93dc-4648997020d8",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 31.2,
+          "modelCalls": 0,
+          "toolCalls": 2,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 2,
+          "experienceIdsUsed": [
+            "94d9699f-56af-4520-b968-96b4248aebbb"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d2",
+          "difficulty": "D2",
+          "family": "multi-file-evidence-read",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 2,
+          "passed": false,
+          "failureType": "incomplete_read",
+          "failureDetails": {
+            "toolErrorCount": 0,
+            "toolErrors": [],
+            "unreadPaths": [],
+            "incompletePaths": [
+              "docs/evidence/d2/item-02.md"
+            ],
+            "answerMismatchPaths": []
+          },
+          "evidenceRefs": [
+            "tool_call:1802d2be-f9c8-4814-941d-c1c3243fdf60",
+            "tool_call:3e4e726a-0664-421b-9ba6-4c54993be974"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d2/item-01.md",
+              "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D2-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+              "toolCallId": "1802d2be-f9c8-4814-941d-c1c3243fdf60",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d2/item-02.md",
+              "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D2-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+              "toolCallId": "3e4e726a-0664-421b-9ba6-4c54993be974",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 7654.101,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 28848,
+          "outputTokens": 1823,
+          "totalTokens": 30671,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d3",
+          "difficulty": "D3",
+          "family": "multi-file-evidence-read",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:a8fa1b02-50b2-409b-9880-c13631f2f09e",
+            "tool_call:b63dc242-7629-4d18-bb99-737ac512e4dd",
+            "tool_call:a809c57d-6b16-44e2-be5d-850a384467a9"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d3/item-01.md",
+              "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+              "toolCallId": "a8fa1b02-50b2-409b-9880-c13631f2f09e",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d3/item-02.md",
+              "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+              "toolCallId": "b63dc242-7629-4d18-bb99-737ac512e4dd",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d3/item-03.md",
+              "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+              "toolCallId": "a809c57d-6b16-44e2-be5d-850a384467a9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 6032.023,
+          "modelCalls": 5,
+          "toolCalls": 7,
+          "inputTokens": 39975,
+          "outputTokens": 1452,
+          "totalTokens": 41427,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d3",
+          "difficulty": "D3",
+          "family": "multi-file-evidence-read",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:32c4d545-3812-45a2-b326-0769c845e38c",
+            "tool_call:c6bdaf27-b46f-4c67-9e11-f4a5e0704b52",
+            "tool_call:d775e809-bf85-4a4a-9715-8e2cc62f3f89"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d3/item-01.md",
+              "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+              "toolCallId": "32c4d545-3812-45a2-b326-0769c845e38c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d3/item-02.md",
+              "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+              "toolCallId": "c6bdaf27-b46f-4c67-9e11-f4a5e0704b52",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d3/item-03.md",
+              "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D3-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+              "toolCallId": "d775e809-bf85-4a4a-9715-8e2cc62f3f89",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 32.795,
+          "modelCalls": 0,
+          "toolCalls": 3,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 3,
+          "experienceIdsUsed": [
+            "a0ac3bbf-8c7d-47f1-816f-d826157c1f3d"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d4",
+          "difficulty": "D4",
+          "family": "multi-file-evidence-read",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:08607f47-0057-448d-a0d1-963ec5b9f09f",
+            "tool_call:00713552-8343-4740-a15b-e5d56e2f176e",
+            "tool_call:7655b875-068b-4d2f-9ee0-e58ffa029b59",
+            "tool_call:6c9f5c80-2bb1-4515-80bc-e586635a9b9c"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d4/item-01.md",
+              "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+              "toolCallId": "08607f47-0057-448d-a0d1-963ec5b9f09f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-02.md",
+              "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+              "toolCallId": "00713552-8343-4740-a15b-e5d56e2f176e",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-03.md",
+              "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+              "toolCallId": "7655b875-068b-4d2f-9ee0-e58ffa029b59",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-04.md",
+              "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+              "toolCallId": "6c9f5c80-2bb1-4515-80bc-e586635a9b9c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 48.699,
+          "modelCalls": 0,
+          "toolCalls": 4,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 4,
+          "experienceIdsUsed": [
+            "8c798329-1781-4de5-8ed5-bb8e89ba4449"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d4",
+          "difficulty": "D4",
+          "family": "multi-file-evidence-read",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:36b674d8-a292-4d6d-ad45-101dcf3c2b41",
+            "tool_call:e334242a-9571-4b21-99c0-2c9552591034",
+            "tool_call:cca4a695-1a62-4c36-b2a7-c3792e4e19e2",
+            "tool_call:8211af21-186e-4d9b-bc39-cdec854fe601"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d4/item-01.md",
+              "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+              "toolCallId": "36b674d8-a292-4d6d-ad45-101dcf3c2b41",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-02.md",
+              "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+              "toolCallId": "e334242a-9571-4b21-99c0-2c9552591034",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-03.md",
+              "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+              "toolCallId": "cca4a695-1a62-4c36-b2a7-c3792e4e19e2",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d4/item-04.md",
+              "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D4-SOURCE-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+              "toolCallId": "8211af21-186e-4d9b-bc39-cdec854fe601",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 5386.977,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 40976,
+          "outputTokens": 1177,
+          "totalTokens": 42153,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d5",
+          "difficulty": "D5",
+          "family": "multi-file-evidence-read",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:faaf20f6-bf07-4972-aff0-3398cbce1e30",
+            "tool_call:14982965-3b58-48df-a3d2-f71117703d9e",
+            "tool_call:8abe1e34-7000-403f-8364-90c677ba318b",
+            "tool_call:3fd16fcc-0451-4983-a3bc-c31e093c1707",
+            "tool_call:9d48f053-93dc-45a4-94e1-9d79d9f6555f"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d5/item-01.md",
+              "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+              "toolCallId": "faaf20f6-bf07-4972-aff0-3398cbce1e30",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-02.md",
+              "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+              "toolCallId": "14982965-3b58-48df-a3d2-f71117703d9e",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-03.md",
+              "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+              "toolCallId": "8abe1e34-7000-403f-8364-90c677ba318b",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-04.md",
+              "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+              "toolCallId": "3fd16fcc-0451-4983-a3bc-c31e093c1707",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-05.md",
+              "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-5-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+              "toolCallId": "9d48f053-93dc-45a4-94e1-9d79d9f6555f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 12449.179,
+          "modelCalls": 7,
+          "toolCalls": 13,
+          "inputTokens": 91850,
+          "outputTokens": 2442,
+          "totalTokens": 94292,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "work-plan-d5",
+          "difficulty": "D5",
+          "family": "multi-file-evidence-read",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:db93c144-dc5b-4dbf-a7de-fa7737141a0f",
+            "tool_call:d55a547b-6924-40be-8445-dfebb3ffd7f1",
+            "tool_call:bdf8b1e5-a166-4cbc-b8c8-521d6878d910",
+            "tool_call:2cd9aeb5-2f9f-486c-a412-fa3510b0b834",
+            "tool_call:b06e557b-127c-4dad-9267-80b274238394"
+          ],
+          "evidence": [
+            {
+              "path": "docs/evidence/d5/item-01.md",
+              "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+              "toolCallId": "db93c144-dc5b-4dbf-a7de-fa7737141a0f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-02.md",
+              "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+              "toolCallId": "d55a547b-6924-40be-8445-dfebb3ffd7f1",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-03.md",
+              "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+              "toolCallId": "bdf8b1e5-a166-4cbc-b8c8-521d6878d910",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-04.md",
+              "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+              "toolCallId": "2cd9aeb5-2f9f-486c-a412-fa3510b0b834",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "docs/evidence/d5/item-05.md",
+              "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-D5-SOURCE-5-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+              "toolCallId": "b06e557b-127c-4dad-9267-80b274238394",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 48.247,
+          "modelCalls": 0,
+          "toolCalls": 5,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 5,
+          "experienceIdsUsed": [
+            "2f9a3692-8a47-4df2-a034-bc45ea66c565"
+          ],
+          "servedModels": [],
+          "retries": 0
+        }
+      ]
+    },
+    "code-symbol-audit": {
+      "summaries": {
+        "C0_FULL_AGENT": {
+          "trials": 5,
+          "passed": 4,
+          "strictPassRate": 0.8,
+          "failureTypes": {
+            "incomplete_read": 1
+          },
+          "medianDurationMs": 6925.973,
+          "meanTokens": 32928.8,
+          "meanInputTokens": 31019.6,
+          "meanOutputTokens": 1909.2,
+          "meanModelCalls": 4.8,
+          "meanToolCalls": 9.2,
+          "meanRetries": 0,
+          "planUseRate": 0
+        },
+        "E1_EXPERIENCE_RUNTIME": {
+          "trials": 5,
+          "passed": 5,
+          "strictPassRate": 1,
+          "failureTypes": {},
+          "medianDurationMs": 62.558,
+          "meanTokens": 0,
+          "meanInputTokens": 0,
+          "meanOutputTokens": 0,
+          "meanModelCalls": 0,
+          "meanToolCalls": 4,
+          "meanRetries": 0,
+          "planUseRate": 1
+        }
+      },
+      "byDifficulty": {
+        "D1": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 5686.109,
+            "meanTokens": 18554,
+            "meanInputTokens": 17029,
+            "meanOutputTokens": 1525,
+            "meanModelCalls": 5,
+            "meanToolCalls": 8,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 31.983,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 2,
+            "meanRetries": 0
+          }
+        },
+        "D2": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 6925.973,
+            "meanTokens": 25537,
+            "meanInputTokens": 23997,
+            "meanOutputTokens": 1540,
+            "meanModelCalls": 5,
+            "meanToolCalls": 8,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 43.104,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 3,
+            "meanRetries": 0
+          }
+        },
+        "D3": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 6903.46,
+            "meanTokens": 34919,
+            "meanInputTokens": 33195,
+            "meanOutputTokens": 1724,
+            "meanModelCalls": 5,
+            "meanToolCalls": 8,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 62.558,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 4,
+            "meanRetries": 0
+          }
+        },
+        "D4": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 8716.707,
+            "meanTokens": 57278,
+            "meanInputTokens": 55122,
+            "meanOutputTokens": 2156,
+            "meanModelCalls": 5,
+            "meanToolCalls": 9,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 86.036,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 5,
+            "meanRetries": 0
+          }
+        },
+        "D5": {
+          "C0_FULL_AGENT": {
+            "trials": 1,
+            "strictPassRate": 0,
+            "failureTypes": {
+              "incomplete_read": 1
+            },
+            "medianDurationMs": 9263.359,
+            "meanTokens": 28356,
+            "meanInputTokens": 25755,
+            "meanOutputTokens": 2601,
+            "meanModelCalls": 4,
+            "meanToolCalls": 13,
+            "meanRetries": 0
+          },
+          "E1_EXPERIENCE_RUNTIME": {
+            "trials": 1,
+            "strictPassRate": 1,
+            "failureTypes": {},
+            "medianDurationMs": 1019.986,
+            "meanTokens": 0,
+            "meanInputTokens": 0,
+            "meanOutputTokens": 0,
+            "meanModelCalls": 0,
+            "meanToolCalls": 6,
+            "meanRetries": 0
+          }
+        }
+      },
+      "difficultyBenefit": {
+        "byDifficulty": [
+          {
+            "difficulty": "D1",
+            "level": 1,
+            "strictPassDelta": 0,
+            "tokenSavings": 18554,
+            "inputTokenSavings": 17029,
+            "outputTokenSavings": 1525,
+            "timeSavingsMs": 5654.126,
+            "modelCallSavings": 5,
+            "toolCallSavings": 6
+          },
+          {
+            "difficulty": "D2",
+            "level": 2,
+            "strictPassDelta": 0,
+            "tokenSavings": 25537,
+            "inputTokenSavings": 23997,
+            "outputTokenSavings": 1540,
+            "timeSavingsMs": 6882.869,
+            "modelCallSavings": 5,
+            "toolCallSavings": 5
+          },
+          {
+            "difficulty": "D3",
+            "level": 3,
+            "strictPassDelta": 0,
+            "tokenSavings": 34919,
+            "inputTokenSavings": 33195,
+            "outputTokenSavings": 1724,
+            "timeSavingsMs": 6840.902,
+            "modelCallSavings": 5,
+            "toolCallSavings": 4
+          },
+          {
+            "difficulty": "D4",
+            "level": 4,
+            "strictPassDelta": 0,
+            "tokenSavings": 57278,
+            "inputTokenSavings": 55122,
+            "outputTokenSavings": 2156,
+            "timeSavingsMs": 8630.671,
+            "modelCallSavings": 5,
+            "toolCallSavings": 4
+          },
+          {
+            "difficulty": "D5",
+            "level": 5,
+            "strictPassDelta": 1,
+            "tokenSavings": 28356,
+            "inputTokenSavings": 25755,
+            "outputTokenSavings": 2601,
+            "timeSavingsMs": 8243.373,
+            "modelCallSavings": 4,
+            "toolCallSavings": 7
+          }
+        ],
+        "trend": {
+          "tokenSavingsSlope": 5134.5,
+          "inputTokenSavingsSlope": 4857.7,
+          "outputTokenSavingsSlope": 276.8,
+          "timeSavingsSlopeMs": 692.6296,
+          "modelCallSavingsSlope": -0.2,
+          "toolCallSavingsSlope": 0.1
+        },
+        "savingsGrowWithDifficulty": true
+      },
+      "records": [
+        {
+          "caseId": "symbol-audit-d1",
+          "difficulty": "D1",
+          "family": "code-symbol-audit",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:dc203cdc-c61c-494d-a362-84c526f45ecb"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d1/flag-01.js",
+              "marker": "STARNIGHT-D1-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D1_FLAG_1",
+                "STARNIGHT-D1-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:11c6887cf6fece9e215384ba47f2f0a45ef8f4a0292cbfe780591454d1c9f982",
+              "toolCallId": "dc203cdc-c61c-494d-a362-84c526f45ecb",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 31.983,
+          "modelCalls": 0,
+          "toolCalls": 2,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 2,
+          "experienceIdsUsed": [
+            "4f76a40c-269b-46b7-b329-e9c9e328effd"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d1",
+          "difficulty": "D1",
+          "family": "code-symbol-audit",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:b8868c77-f841-46ca-9457-a7e898120e08"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d1/flag-01.js",
+              "marker": "STARNIGHT-D1-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D1_FLAG_1",
+                "STARNIGHT-D1-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:11c6887cf6fece9e215384ba47f2f0a45ef8f4a0292cbfe780591454d1c9f982",
+              "toolCallId": "b8868c77-f841-46ca-9457-a7e898120e08",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 5686.109,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 17029,
+          "outputTokens": 1525,
+          "totalTokens": 18554,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d2",
+          "difficulty": "D2",
+          "family": "code-symbol-audit",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:a7dc3a94-9f7c-424b-a955-91722e5eebcb",
+            "tool_call:b203b9b3-4745-45c1-b86e-0271fd900dd4"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d2/flag-01.js",
+              "marker": "STARNIGHT-D2-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D2_FLAG_1",
+                "STARNIGHT-D2-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e7603a45a11680c3d2d240440f03d1950059d5d52a714c21f7297fc901bb795f",
+              "toolCallId": "a7dc3a94-9f7c-424b-a955-91722e5eebcb",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d2/flag-02.js",
+              "marker": "STARNIGHT-D2-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D2_FLAG_2",
+                "STARNIGHT-D2-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:fee09befcc6af9b9b5e569a6c9079296080719b0c63f32cdf2512020916d2502",
+              "toolCallId": "b203b9b3-4745-45c1-b86e-0271fd900dd4",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 6925.973,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 23997,
+          "outputTokens": 1540,
+          "totalTokens": 25537,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d2",
+          "difficulty": "D2",
+          "family": "code-symbol-audit",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:b761cd8a-0be6-4ba6-88d6-057f05a8bc30",
+            "tool_call:6f8b04c6-9070-4881-b0c1-0815c0bbd7c7"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d2/flag-01.js",
+              "marker": "STARNIGHT-D2-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D2_FLAG_1",
+                "STARNIGHT-D2-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e7603a45a11680c3d2d240440f03d1950059d5d52a714c21f7297fc901bb795f",
+              "toolCallId": "b761cd8a-0be6-4ba6-88d6-057f05a8bc30",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d2/flag-02.js",
+              "marker": "STARNIGHT-D2-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D2_FLAG_2",
+                "STARNIGHT-D2-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:fee09befcc6af9b9b5e569a6c9079296080719b0c63f32cdf2512020916d2502",
+              "toolCallId": "6f8b04c6-9070-4881-b0c1-0815c0bbd7c7",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 43.104,
+          "modelCalls": 0,
+          "toolCalls": 3,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 3,
+          "experienceIdsUsed": [
+            "09eeba80-26d4-4f3d-b0a1-676bade4ca8f"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d3",
+          "difficulty": "D3",
+          "family": "code-symbol-audit",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:d3d94b28-015b-4487-ae46-fda94d0690d6",
+            "tool_call:a1ccc182-3ae4-41fe-b014-7fea577c4fcb",
+            "tool_call:73508ba7-b863-4192-91b3-a16d4ca46198"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d3/flag-01.js",
+              "marker": "STARNIGHT-D3-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_1",
+                "STARNIGHT-D3-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:257224e5cd1fa991a76b25cdbdf6b21b642c25423ca57be783e5d7a193110a9f",
+              "toolCallId": "d3d94b28-015b-4487-ae46-fda94d0690d6",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d3/flag-02.js",
+              "marker": "STARNIGHT-D3-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_2",
+                "STARNIGHT-D3-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cf3f77b53d463a65b85cd100c3a072421dccd1966c60d8dc7646bbd5238a494a",
+              "toolCallId": "a1ccc182-3ae4-41fe-b014-7fea577c4fcb",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d3/flag-03.js",
+              "marker": "STARNIGHT-D3-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_3",
+                "STARNIGHT-D3-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:dd09cc1025e5e8c047c37189f275fc9a9d3800485b1732443661ed99c789793d",
+              "toolCallId": "73508ba7-b863-4192-91b3-a16d4ca46198",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 62.558,
+          "modelCalls": 0,
+          "toolCalls": 4,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 4,
+          "experienceIdsUsed": [
+            "920c75a0-fb6c-4445-baf8-700a74db23dd"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d3",
+          "difficulty": "D3",
+          "family": "code-symbol-audit",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:a91a9285-7cea-4f25-8884-214647dc6b58",
+            "tool_call:b029846b-a233-4df6-b576-77077ae83f4c",
+            "tool_call:5f6c4e49-5179-4185-b3ee-54fec77ba61f"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d3/flag-01.js",
+              "marker": "STARNIGHT-D3-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_1",
+                "STARNIGHT-D3-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:257224e5cd1fa991a76b25cdbdf6b21b642c25423ca57be783e5d7a193110a9f",
+              "toolCallId": "a91a9285-7cea-4f25-8884-214647dc6b58",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d3/flag-02.js",
+              "marker": "STARNIGHT-D3-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_2",
+                "STARNIGHT-D3-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cf3f77b53d463a65b85cd100c3a072421dccd1966c60d8dc7646bbd5238a494a",
+              "toolCallId": "b029846b-a233-4df6-b576-77077ae83f4c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d3/flag-03.js",
+              "marker": "STARNIGHT-D3-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D3_FLAG_3",
+                "STARNIGHT-D3-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:dd09cc1025e5e8c047c37189f275fc9a9d3800485b1732443661ed99c789793d",
+              "toolCallId": "5f6c4e49-5179-4185-b3ee-54fec77ba61f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 6903.46,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 33195,
+          "outputTokens": 1724,
+          "totalTokens": 34919,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d4",
+          "difficulty": "D4",
+          "family": "code-symbol-audit",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:8b50fe04-673f-4736-8e31-713dde02c44a",
+            "tool_call:03621a4f-695a-4efe-8282-13ad5fa108db",
+            "tool_call:7cee612b-a68a-4ddf-8d83-51b3f98593a9",
+            "tool_call:cc82b424-62eb-4282-815b-8ee28b897f5e"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d4/flag-01.js",
+              "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_1",
+                "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+              "toolCallId": "8b50fe04-673f-4736-8e31-713dde02c44a",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-02.js",
+              "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_2",
+                "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+              "toolCallId": "03621a4f-695a-4efe-8282-13ad5fa108db",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-03.js",
+              "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_3",
+                "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+              "toolCallId": "7cee612b-a68a-4ddf-8d83-51b3f98593a9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-04.js",
+              "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_4",
+                "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+              "toolCallId": "cc82b424-62eb-4282-815b-8ee28b897f5e",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 8716.707,
+          "modelCalls": 5,
+          "toolCalls": 9,
+          "inputTokens": 55122,
+          "outputTokens": 2156,
+          "totalTokens": 57278,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d4",
+          "difficulty": "D4",
+          "family": "code-symbol-audit",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "C0_FULL_AGENT",
+            "E1_EXPERIENCE_RUNTIME"
+          ],
+          "armPosition": 2,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:ece2ccb6-db7a-4c09-8948-f211795b5990",
+            "tool_call:c2ce57c8-7816-4785-9937-c7c550b957cd",
+            "tool_call:02021049-a870-42e2-a782-5a474f83693f",
+            "tool_call:4d88ec45-2d03-471c-b72c-cf08b9823efb"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d4/flag-01.js",
+              "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_1",
+                "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+              "toolCallId": "ece2ccb6-db7a-4c09-8948-f211795b5990",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-02.js",
+              "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_2",
+                "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+              "toolCallId": "c2ce57c8-7816-4785-9937-c7c550b957cd",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-03.js",
+              "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_3",
+                "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+              "toolCallId": "02021049-a870-42e2-a782-5a474f83693f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d4/flag-04.js",
+              "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D4_FLAG_4",
+                "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+              "toolCallId": "4d88ec45-2d03-471c-b72c-cf08b9823efb",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 86.036,
+          "modelCalls": 0,
+          "toolCalls": 5,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 5,
+          "experienceIdsUsed": [
+            "d924933c-352a-4e78-b59f-4d689fbdcb75"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d5",
+          "difficulty": "D5",
+          "family": "code-symbol-audit",
+          "arm": "E1_EXPERIENCE_RUNTIME",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 1,
+          "passed": true,
+          "failureType": null,
+          "failureDetails": null,
+          "evidenceRefs": [
+            "tool_call:517e3674-c6cf-4885-b954-00b8afd6b8bf",
+            "tool_call:f08ba923-1ce7-4e67-a35f-ddad390d9d71",
+            "tool_call:a2119c02-4467-4250-a6b5-191cf627db63",
+            "tool_call:d9ab8790-2b32-4db5-876a-5b5a87f9081d",
+            "tool_call:b2524050-4b83-453a-89fc-3836d7ae1b9b"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d5/flag-01.js",
+              "marker": "STARNIGHT-D5-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_1",
+                "STARNIGHT-D5-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:b3dc387f46057128dbd72a3bc7d3cd846c70d4ffac4517665b62d78dcbcdcfd1",
+              "toolCallId": "517e3674-c6cf-4885-b954-00b8afd6b8bf",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-02.js",
+              "marker": "STARNIGHT-D5-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_2",
+                "STARNIGHT-D5-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:361e7a45d6d2517146f81e1af6175ea80a4db0d8dde4399c7a1bb526c69df2e4",
+              "toolCallId": "f08ba923-1ce7-4e67-a35f-ddad390d9d71",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-03.js",
+              "marker": "STARNIGHT-D5-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_3",
+                "STARNIGHT-D5-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:849f4a013469050575feefcfa726749da6206859f1f81f4383944248672ef29a",
+              "toolCallId": "a2119c02-4467-4250-a6b5-191cf627db63",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-04.js",
+              "marker": "STARNIGHT-D5-SYMBOL-4-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_4",
+                "STARNIGHT-D5-SYMBOL-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:deeea6590a034f02f94c27d3db9e2b516a0bfadadab5c5eaa3513b287e33a7c8",
+              "toolCallId": "d9ab8790-2b32-4db5-876a-5b5a87f9081d",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-05.js",
+              "marker": "STARNIGHT-D5-SYMBOL-5-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_5",
+                "STARNIGHT-D5-SYMBOL-5-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:32ccb76bc4296f589c4104143fb7b4ff31e2e87dc9bbbeb559da3b201cdc597b",
+              "toolCallId": "b2524050-4b83-453a-89fc-3836d7ae1b9b",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 1019.986,
+          "modelCalls": 0,
+          "toolCalls": 6,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0,
+          "planUsed": true,
+          "planSteps": 6,
+          "experienceIdsUsed": [
+            "0a038f1a-9446-42fa-a1e0-58df3042b30a"
+          ],
+          "servedModels": [],
+          "retries": 0
+        },
+        {
+          "caseId": "symbol-audit-d5",
+          "difficulty": "D5",
+          "family": "code-symbol-audit",
+          "arm": "C0_FULL_AGENT",
+          "repeat": 1,
+          "armOrder": [
+            "E1_EXPERIENCE_RUNTIME",
+            "C0_FULL_AGENT"
+          ],
+          "armPosition": 2,
+          "passed": false,
+          "failureType": "incomplete_read",
+          "failureDetails": {
+            "toolErrorCount": 0,
+            "toolErrors": [],
+            "unreadPaths": [],
+            "incompletePaths": [
+              "src/flags/d5/flag-01.js",
+              "src/flags/d5/flag-02.js",
+              "src/flags/d5/flag-03.js",
+              "src/flags/d5/flag-04.js",
+              "src/flags/d5/flag-05.js"
+            ],
+            "answerMismatchPaths": []
+          },
+          "evidenceRefs": [
+            "tool_call:81dc3857-b4db-43c0-949f-b5603bf4443d",
+            "tool_call:9e6e2546-4ae5-4ed2-8533-07c7b3990496",
+            "tool_call:048dba4c-5f52-440a-a443-e234ed0e20e1",
+            "tool_call:a6610848-92a0-449a-98e5-19b24703650d",
+            "tool_call:1a237c75-2b3b-4197-81b1-4c57b9d22fb2"
+          ],
+          "evidence": [
+            {
+              "path": "src/flags/d5/flag-01.js",
+              "marker": "STARNIGHT-D5-SYMBOL-1-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_1",
+                "STARNIGHT-D5-SYMBOL-1-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:b3dc387f46057128dbd72a3bc7d3cd846c70d4ffac4517665b62d78dcbcdcfd1",
+              "toolCallId": "81dc3857-b4db-43c0-949f-b5603bf4443d",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-02.js",
+              "marker": "STARNIGHT-D5-SYMBOL-2-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_2",
+                "STARNIGHT-D5-SYMBOL-2-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:361e7a45d6d2517146f81e1af6175ea80a4db0d8dde4399c7a1bb526c69df2e4",
+              "toolCallId": "9e6e2546-4ae5-4ed2-8533-07c7b3990496",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-03.js",
+              "marker": "STARNIGHT-D5-SYMBOL-3-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_3",
+                "STARNIGHT-D5-SYMBOL-3-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:849f4a013469050575feefcfa726749da6206859f1f81f4383944248672ef29a",
+              "toolCallId": "048dba4c-5f52-440a-a443-e234ed0e20e1",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-04.js",
+              "marker": "STARNIGHT-D5-SYMBOL-4-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_4",
+                "STARNIGHT-D5-SYMBOL-4-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:deeea6590a034f02f94c27d3db9e2b516a0bfadadab5c5eaa3513b287e33a7c8",
+              "toolCallId": "a6610848-92a0-449a-98e5-19b24703650d",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            },
+            {
+              "path": "src/flags/d5/flag-05.js",
+              "marker": "STARNIGHT-D5-SYMBOL-5-VERIFIED",
+              "requiredTerms": [
+                "ENABLED_D5_FLAG_5",
+                "STARNIGHT-D5-SYMBOL-5-VERIFIED"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": false,
+              "contentHash": "sha256:32ccb76bc4296f589c4104143fb7b4ff31e2e87dc9bbbeb559da3b201cdc597b",
+              "toolCallId": "1a237c75-2b3b-4197-81b1-4c57b9d22fb2",
+              "answerContainsMarker": true,
+              "answerContainsPath": true
+            }
+          ],
+          "durationMs": 9263.359,
+          "modelCalls": 4,
+          "toolCalls": 13,
+          "inputTokens": 25755,
+          "outputTokens": 2601,
+          "totalTokens": 28356,
+          "planUsed": false,
+          "planSteps": 0,
+          "experienceIdsUsed": [],
+          "servedModels": [
+            "deepseek-flash"
+          ],
+          "retries": 0
+        }
+      ]
+    }
+  },
+  "records": [
+    {
+      "caseId": "work-plan-d1",
+      "difficulty": "D1",
+      "family": "multi-file-evidence-read",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:2a46f5b4-0a5b-47c6-bb75-3d84ea3a0a26"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D1-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "2a46f5b4-0a5b-47c6-bb75-3d84ea3a0a26",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 5148.135,
+      "modelCalls": 4,
+      "toolCalls": 15,
+      "inputTokens": 14787,
+      "outputTokens": 1178,
+      "totalTokens": 15965,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d1",
+      "difficulty": "D1",
+      "family": "multi-file-evidence-read",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:ecd7b245-7018-4e54-8f96-c75e68ab432e"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D1-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "ecd7b245-7018-4e54-8f96-c75e68ab432e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 24.107,
+      "modelCalls": 0,
+      "toolCalls": 1,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 1,
+      "experienceIdsUsed": [
+        "cb64a351-832e-41c7-a183-09e31e5f7be6"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "difficulty": "D2",
+      "family": "multi-file-evidence-read",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:7b4459ed-b071-4f63-bd24-e3a333822cfd",
+        "tool_call:11b9211a-ca98-491c-93dc-4648997020d8"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "7b4459ed-b071-4f63-bd24-e3a333822cfd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "11b9211a-ca98-491c-93dc-4648997020d8",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 31.2,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 2,
+      "experienceIdsUsed": [
+        "94d9699f-56af-4520-b968-96b4248aebbb"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "difficulty": "D2",
+      "family": "multi-file-evidence-read",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "incomplete_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [],
+        "incompletePaths": [
+          "docs/evidence/d2/item-02.md"
+        ],
+        "answerMismatchPaths": []
+      },
+      "evidenceRefs": [
+        "tool_call:1802d2be-f9c8-4814-941d-c1c3243fdf60",
+        "tool_call:3e4e726a-0664-421b-9ba6-4c54993be974"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "1802d2be-f9c8-4814-941d-c1c3243fdf60",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "3e4e726a-0664-421b-9ba6-4c54993be974",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 7654.101,
+      "modelCalls": 5,
+      "toolCalls": 8,
+      "inputTokens": 28848,
+      "outputTokens": 1823,
+      "totalTokens": 30671,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "difficulty": "D3",
+      "family": "multi-file-evidence-read",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:a8fa1b02-50b2-409b-9880-c13631f2f09e",
+        "tool_call:b63dc242-7629-4d18-bb99-737ac512e4dd",
+        "tool_call:a809c57d-6b16-44e2-be5d-850a384467a9"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "a8fa1b02-50b2-409b-9880-c13631f2f09e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "b63dc242-7629-4d18-bb99-737ac512e4dd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "a809c57d-6b16-44e2-be5d-850a384467a9",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 6032.023,
+      "modelCalls": 5,
+      "toolCalls": 7,
+      "inputTokens": 39975,
+      "outputTokens": 1452,
+      "totalTokens": 41427,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "difficulty": "D3",
+      "family": "multi-file-evidence-read",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:32c4d545-3812-45a2-b326-0769c845e38c",
+        "tool_call:c6bdaf27-b46f-4c67-9e11-f4a5e0704b52",
+        "tool_call:d775e809-bf85-4a4a-9715-8e2cc62f3f89"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "32c4d545-3812-45a2-b326-0769c845e38c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "c6bdaf27-b46f-4c67-9e11-f4a5e0704b52",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "d775e809-bf85-4a4a-9715-8e2cc62f3f89",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 32.795,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 3,
+      "experienceIdsUsed": [
+        "a0ac3bbf-8c7d-47f1-816f-d826157c1f3d"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "difficulty": "D4",
+      "family": "multi-file-evidence-read",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:08607f47-0057-448d-a0d1-963ec5b9f09f",
+        "tool_call:00713552-8343-4740-a15b-e5d56e2f176e",
+        "tool_call:7655b875-068b-4d2f-9ee0-e58ffa029b59",
+        "tool_call:6c9f5c80-2bb1-4515-80bc-e586635a9b9c"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "08607f47-0057-448d-a0d1-963ec5b9f09f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "00713552-8343-4740-a15b-e5d56e2f176e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "7655b875-068b-4d2f-9ee0-e58ffa029b59",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "6c9f5c80-2bb1-4515-80bc-e586635a9b9c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 48.699,
+      "modelCalls": 0,
+      "toolCalls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 4,
+      "experienceIdsUsed": [
+        "8c798329-1781-4de5-8ed5-bb8e89ba4449"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "difficulty": "D4",
+      "family": "multi-file-evidence-read",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:36b674d8-a292-4d6d-ad45-101dcf3c2b41",
+        "tool_call:e334242a-9571-4b21-99c0-2c9552591034",
+        "tool_call:cca4a695-1a62-4c36-b2a7-c3792e4e19e2",
+        "tool_call:8211af21-186e-4d9b-bc39-cdec854fe601"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "36b674d8-a292-4d6d-ad45-101dcf3c2b41",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "e334242a-9571-4b21-99c0-2c9552591034",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "cca4a695-1a62-4c36-b2a7-c3792e4e19e2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "8211af21-186e-4d9b-bc39-cdec854fe601",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 5386.977,
+      "modelCalls": 5,
+      "toolCalls": 8,
+      "inputTokens": 40976,
+      "outputTokens": 1177,
+      "totalTokens": 42153,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "difficulty": "D5",
+      "family": "multi-file-evidence-read",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:faaf20f6-bf07-4972-aff0-3398cbce1e30",
+        "tool_call:14982965-3b58-48df-a3d2-f71117703d9e",
+        "tool_call:8abe1e34-7000-403f-8364-90c677ba318b",
+        "tool_call:3fd16fcc-0451-4983-a3bc-c31e093c1707",
+        "tool_call:9d48f053-93dc-45a4-94e1-9d79d9f6555f"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "faaf20f6-bf07-4972-aff0-3398cbce1e30",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "14982965-3b58-48df-a3d2-f71117703d9e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "8abe1e34-7000-403f-8364-90c677ba318b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "3fd16fcc-0451-4983-a3bc-c31e093c1707",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "9d48f053-93dc-45a4-94e1-9d79d9f6555f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 12449.179,
+      "modelCalls": 7,
+      "toolCalls": 13,
+      "inputTokens": 91850,
+      "outputTokens": 2442,
+      "totalTokens": 94292,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "difficulty": "D5",
+      "family": "multi-file-evidence-read",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:db93c144-dc5b-4dbf-a7de-fa7737141a0f",
+        "tool_call:d55a547b-6924-40be-8445-dfebb3ffd7f1",
+        "tool_call:bdf8b1e5-a166-4cbc-b8c8-521d6878d910",
+        "tool_call:2cd9aeb5-2f9f-486c-a412-fa3510b0b834",
+        "tool_call:b06e557b-127c-4dad-9267-80b274238394"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "db93c144-dc5b-4dbf-a7de-fa7737141a0f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "d55a547b-6924-40be-8445-dfebb3ffd7f1",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "bdf8b1e5-a166-4cbc-b8c8-521d6878d910",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "2cd9aeb5-2f9f-486c-a412-fa3510b0b834",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "b06e557b-127c-4dad-9267-80b274238394",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 48.247,
+      "modelCalls": 0,
+      "toolCalls": 5,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 5,
+      "experienceIdsUsed": [
+        "2f9a3692-8a47-4df2-a034-bc45ea66c565"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d1",
+      "difficulty": "D1",
+      "family": "code-symbol-audit",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:dc203cdc-c61c-494d-a362-84c526f45ecb"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d1/flag-01.js",
+          "marker": "STARNIGHT-D1-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D1_FLAG_1",
+            "STARNIGHT-D1-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:11c6887cf6fece9e215384ba47f2f0a45ef8f4a0292cbfe780591454d1c9f982",
+          "toolCallId": "dc203cdc-c61c-494d-a362-84c526f45ecb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 31.983,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 2,
+      "experienceIdsUsed": [
+        "4f76a40c-269b-46b7-b329-e9c9e328effd"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d1",
+      "difficulty": "D1",
+      "family": "code-symbol-audit",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:b8868c77-f841-46ca-9457-a7e898120e08"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d1/flag-01.js",
+          "marker": "STARNIGHT-D1-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D1_FLAG_1",
+            "STARNIGHT-D1-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:11c6887cf6fece9e215384ba47f2f0a45ef8f4a0292cbfe780591454d1c9f982",
+          "toolCallId": "b8868c77-f841-46ca-9457-a7e898120e08",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 5686.109,
+      "modelCalls": 5,
+      "toolCalls": 8,
+      "inputTokens": 17029,
+      "outputTokens": 1525,
+      "totalTokens": 18554,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d2",
+      "difficulty": "D2",
+      "family": "code-symbol-audit",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:a7dc3a94-9f7c-424b-a955-91722e5eebcb",
+        "tool_call:b203b9b3-4745-45c1-b86e-0271fd900dd4"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d2/flag-01.js",
+          "marker": "STARNIGHT-D2-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_1",
+            "STARNIGHT-D2-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e7603a45a11680c3d2d240440f03d1950059d5d52a714c21f7297fc901bb795f",
+          "toolCallId": "a7dc3a94-9f7c-424b-a955-91722e5eebcb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d2/flag-02.js",
+          "marker": "STARNIGHT-D2-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_2",
+            "STARNIGHT-D2-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fee09befcc6af9b9b5e569a6c9079296080719b0c63f32cdf2512020916d2502",
+          "toolCallId": "b203b9b3-4745-45c1-b86e-0271fd900dd4",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 6925.973,
+      "modelCalls": 5,
+      "toolCalls": 8,
+      "inputTokens": 23997,
+      "outputTokens": 1540,
+      "totalTokens": 25537,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d2",
+      "difficulty": "D2",
+      "family": "code-symbol-audit",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:b761cd8a-0be6-4ba6-88d6-057f05a8bc30",
+        "tool_call:6f8b04c6-9070-4881-b0c1-0815c0bbd7c7"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d2/flag-01.js",
+          "marker": "STARNIGHT-D2-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_1",
+            "STARNIGHT-D2-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e7603a45a11680c3d2d240440f03d1950059d5d52a714c21f7297fc901bb795f",
+          "toolCallId": "b761cd8a-0be6-4ba6-88d6-057f05a8bc30",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d2/flag-02.js",
+          "marker": "STARNIGHT-D2-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_2",
+            "STARNIGHT-D2-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fee09befcc6af9b9b5e569a6c9079296080719b0c63f32cdf2512020916d2502",
+          "toolCallId": "6f8b04c6-9070-4881-b0c1-0815c0bbd7c7",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 43.104,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 3,
+      "experienceIdsUsed": [
+        "09eeba80-26d4-4f3d-b0a1-676bade4ca8f"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d3",
+      "difficulty": "D3",
+      "family": "code-symbol-audit",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:d3d94b28-015b-4487-ae46-fda94d0690d6",
+        "tool_call:a1ccc182-3ae4-41fe-b014-7fea577c4fcb",
+        "tool_call:73508ba7-b863-4192-91b3-a16d4ca46198"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d3/flag-01.js",
+          "marker": "STARNIGHT-D3-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_1",
+            "STARNIGHT-D3-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:257224e5cd1fa991a76b25cdbdf6b21b642c25423ca57be783e5d7a193110a9f",
+          "toolCallId": "d3d94b28-015b-4487-ae46-fda94d0690d6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-02.js",
+          "marker": "STARNIGHT-D3-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_2",
+            "STARNIGHT-D3-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cf3f77b53d463a65b85cd100c3a072421dccd1966c60d8dc7646bbd5238a494a",
+          "toolCallId": "a1ccc182-3ae4-41fe-b014-7fea577c4fcb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-03.js",
+          "marker": "STARNIGHT-D3-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_3",
+            "STARNIGHT-D3-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:dd09cc1025e5e8c047c37189f275fc9a9d3800485b1732443661ed99c789793d",
+          "toolCallId": "73508ba7-b863-4192-91b3-a16d4ca46198",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 62.558,
+      "modelCalls": 0,
+      "toolCalls": 4,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 4,
+      "experienceIdsUsed": [
+        "920c75a0-fb6c-4445-baf8-700a74db23dd"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d3",
+      "difficulty": "D3",
+      "family": "code-symbol-audit",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:a91a9285-7cea-4f25-8884-214647dc6b58",
+        "tool_call:b029846b-a233-4df6-b576-77077ae83f4c",
+        "tool_call:5f6c4e49-5179-4185-b3ee-54fec77ba61f"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d3/flag-01.js",
+          "marker": "STARNIGHT-D3-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_1",
+            "STARNIGHT-D3-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:257224e5cd1fa991a76b25cdbdf6b21b642c25423ca57be783e5d7a193110a9f",
+          "toolCallId": "a91a9285-7cea-4f25-8884-214647dc6b58",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-02.js",
+          "marker": "STARNIGHT-D3-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_2",
+            "STARNIGHT-D3-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cf3f77b53d463a65b85cd100c3a072421dccd1966c60d8dc7646bbd5238a494a",
+          "toolCallId": "b029846b-a233-4df6-b576-77077ae83f4c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-03.js",
+          "marker": "STARNIGHT-D3-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_3",
+            "STARNIGHT-D3-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:dd09cc1025e5e8c047c37189f275fc9a9d3800485b1732443661ed99c789793d",
+          "toolCallId": "5f6c4e49-5179-4185-b3ee-54fec77ba61f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 6903.46,
+      "modelCalls": 5,
+      "toolCalls": 8,
+      "inputTokens": 33195,
+      "outputTokens": 1724,
+      "totalTokens": 34919,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d4",
+      "difficulty": "D4",
+      "family": "code-symbol-audit",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:8b50fe04-673f-4736-8e31-713dde02c44a",
+        "tool_call:03621a4f-695a-4efe-8282-13ad5fa108db",
+        "tool_call:7cee612b-a68a-4ddf-8d83-51b3f98593a9",
+        "tool_call:cc82b424-62eb-4282-815b-8ee28b897f5e"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d4/flag-01.js",
+          "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_1",
+            "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+          "toolCallId": "8b50fe04-673f-4736-8e31-713dde02c44a",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-02.js",
+          "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_2",
+            "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+          "toolCallId": "03621a4f-695a-4efe-8282-13ad5fa108db",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-03.js",
+          "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_3",
+            "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+          "toolCallId": "7cee612b-a68a-4ddf-8d83-51b3f98593a9",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-04.js",
+          "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_4",
+            "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+          "toolCallId": "cc82b424-62eb-4282-815b-8ee28b897f5e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 8716.707,
+      "modelCalls": 5,
+      "toolCalls": 9,
+      "inputTokens": 55122,
+      "outputTokens": 2156,
+      "totalTokens": 57278,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d4",
+      "difficulty": "D4",
+      "family": "code-symbol-audit",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "C0_FULL_AGENT",
+        "E1_EXPERIENCE_RUNTIME"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:ece2ccb6-db7a-4c09-8948-f211795b5990",
+        "tool_call:c2ce57c8-7816-4785-9937-c7c550b957cd",
+        "tool_call:02021049-a870-42e2-a782-5a474f83693f",
+        "tool_call:4d88ec45-2d03-471c-b72c-cf08b9823efb"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d4/flag-01.js",
+          "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_1",
+            "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+          "toolCallId": "ece2ccb6-db7a-4c09-8948-f211795b5990",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-02.js",
+          "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_2",
+            "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+          "toolCallId": "c2ce57c8-7816-4785-9937-c7c550b957cd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-03.js",
+          "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_3",
+            "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+          "toolCallId": "02021049-a870-42e2-a782-5a474f83693f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-04.js",
+          "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_4",
+            "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+          "toolCallId": "4d88ec45-2d03-471c-b72c-cf08b9823efb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 86.036,
+      "modelCalls": 0,
+      "toolCalls": 5,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 5,
+      "experienceIdsUsed": [
+        "d924933c-352a-4e78-b59f-4d689fbdcb75"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d5",
+      "difficulty": "D5",
+      "family": "code-symbol-audit",
+      "arm": "E1_EXPERIENCE_RUNTIME",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:517e3674-c6cf-4885-b954-00b8afd6b8bf",
+        "tool_call:f08ba923-1ce7-4e67-a35f-ddad390d9d71",
+        "tool_call:a2119c02-4467-4250-a6b5-191cf627db63",
+        "tool_call:d9ab8790-2b32-4db5-876a-5b5a87f9081d",
+        "tool_call:b2524050-4b83-453a-89fc-3836d7ae1b9b"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d5/flag-01.js",
+          "marker": "STARNIGHT-D5-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_1",
+            "STARNIGHT-D5-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:b3dc387f46057128dbd72a3bc7d3cd846c70d4ffac4517665b62d78dcbcdcfd1",
+          "toolCallId": "517e3674-c6cf-4885-b954-00b8afd6b8bf",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-02.js",
+          "marker": "STARNIGHT-D5-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_2",
+            "STARNIGHT-D5-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:361e7a45d6d2517146f81e1af6175ea80a4db0d8dde4399c7a1bb526c69df2e4",
+          "toolCallId": "f08ba923-1ce7-4e67-a35f-ddad390d9d71",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-03.js",
+          "marker": "STARNIGHT-D5-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_3",
+            "STARNIGHT-D5-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:849f4a013469050575feefcfa726749da6206859f1f81f4383944248672ef29a",
+          "toolCallId": "a2119c02-4467-4250-a6b5-191cf627db63",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-04.js",
+          "marker": "STARNIGHT-D5-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_4",
+            "STARNIGHT-D5-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:deeea6590a034f02f94c27d3db9e2b516a0bfadadab5c5eaa3513b287e33a7c8",
+          "toolCallId": "d9ab8790-2b32-4db5-876a-5b5a87f9081d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-05.js",
+          "marker": "STARNIGHT-D5-SYMBOL-5-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_5",
+            "STARNIGHT-D5-SYMBOL-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:32ccb76bc4296f589c4104143fb7b4ff31e2e87dc9bbbeb559da3b201cdc597b",
+          "toolCallId": "b2524050-4b83-453a-89fc-3836d7ae1b9b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 1019.986,
+      "modelCalls": 0,
+      "toolCalls": 6,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "planUsed": true,
+      "planSteps": 6,
+      "experienceIdsUsed": [
+        "0a038f1a-9446-42fa-a1e0-58df3042b30a"
+      ],
+      "servedModels": [],
+      "retries": 0
+    },
+    {
+      "caseId": "symbol-audit-d5",
+      "difficulty": "D5",
+      "family": "code-symbol-audit",
+      "arm": "C0_FULL_AGENT",
+      "repeat": 1,
+      "armOrder": [
+        "E1_EXPERIENCE_RUNTIME",
+        "C0_FULL_AGENT"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "incomplete_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [],
+        "incompletePaths": [
+          "src/flags/d5/flag-01.js",
+          "src/flags/d5/flag-02.js",
+          "src/flags/d5/flag-03.js",
+          "src/flags/d5/flag-04.js",
+          "src/flags/d5/flag-05.js"
+        ],
+        "answerMismatchPaths": []
+      },
+      "evidenceRefs": [
+        "tool_call:81dc3857-b4db-43c0-949f-b5603bf4443d",
+        "tool_call:9e6e2546-4ae5-4ed2-8533-07c7b3990496",
+        "tool_call:048dba4c-5f52-440a-a443-e234ed0e20e1",
+        "tool_call:a6610848-92a0-449a-98e5-19b24703650d",
+        "tool_call:1a237c75-2b3b-4197-81b1-4c57b9d22fb2"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/d5/flag-01.js",
+          "marker": "STARNIGHT-D5-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_1",
+            "STARNIGHT-D5-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:b3dc387f46057128dbd72a3bc7d3cd846c70d4ffac4517665b62d78dcbcdcfd1",
+          "toolCallId": "81dc3857-b4db-43c0-949f-b5603bf4443d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-02.js",
+          "marker": "STARNIGHT-D5-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_2",
+            "STARNIGHT-D5-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:361e7a45d6d2517146f81e1af6175ea80a4db0d8dde4399c7a1bb526c69df2e4",
+          "toolCallId": "9e6e2546-4ae5-4ed2-8533-07c7b3990496",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-03.js",
+          "marker": "STARNIGHT-D5-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_3",
+            "STARNIGHT-D5-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:849f4a013469050575feefcfa726749da6206859f1f81f4383944248672ef29a",
+          "toolCallId": "048dba4c-5f52-440a-a443-e234ed0e20e1",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-04.js",
+          "marker": "STARNIGHT-D5-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_4",
+            "STARNIGHT-D5-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:deeea6590a034f02f94c27d3db9e2b516a0bfadadab5c5eaa3513b287e33a7c8",
+          "toolCallId": "a6610848-92a0-449a-98e5-19b24703650d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-05.js",
+          "marker": "STARNIGHT-D5-SYMBOL-5-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_5",
+            "STARNIGHT-D5-SYMBOL-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": false,
+          "contentHash": "sha256:32ccb76bc4296f589c4104143fb7b4ff31e2e87dc9bbbeb559da3b201cdc597b",
+          "toolCallId": "1a237c75-2b3b-4197-81b1-4c57b9d22fb2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 9263.359,
+      "modelCalls": 4,
+      "toolCalls": 13,
+      "inputTokens": 25755,
+      "outputTokens": 2601,
+      "totalTokens": 28356,
+      "planUsed": false,
+      "planSteps": 0,
+      "experienceIdsUsed": [],
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "retries": 0
+    }
+  ],
+  "acceptance": {
+    "qualityGatePassed": true,
+    "difficultyBenefitsGrow": true,
+    "efficiencyImproved": true
+  },
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "seedEvidence": [
+    {
+      "caseId": "work-plan-d1",
+      "experienceId": "cb64a351-832e-41c7-a183-09e31e5f7be6",
+      "sourceEpisodeId": "7f7e6dde-9388-49f9-89b4-a70cd775c8a4",
+      "seedAgentRunId": "8599858e-977c-45d0-bb89-8234dcf87568",
+      "seedEvidenceRefs": [
+        "tool_call:e1d4c2f0-73b8-4fd6-81e4-e9ea73467481"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d1/item-01.md",
+          "marker": "STARNIGHT-D1-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D1-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0a80030f81742a8e6eb7817a1e1a4fef79fe9bf5c47ff50c416088ba132b4506",
+          "toolCallId": "e1d4c2f0-73b8-4fd6-81e4-e9ea73467481",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 15,
+      "seedInputTokens": 14229,
+      "seedOutputTokens": 1233,
+      "seedTokens": 15462,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d2",
+      "experienceId": "94d9699f-56af-4520-b968-96b4248aebbb",
+      "sourceEpisodeId": "dcc54c88-b7e5-4ffe-8338-aff75c041646",
+      "seedAgentRunId": "113427cf-9619-4ebe-9f88-864bedeab9b4",
+      "seedEvidenceRefs": [
+        "tool_call:7f3f1f3a-d928-4510-afa0-7734e8994524",
+        "tool_call:ce22a7b6-d5f7-4a8d-9bad-915e029e1a74"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d2/item-01.md",
+          "marker": "STARNIGHT-D2-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4a381c3c4939757027d2fd948f5c1538bb06972c9ed646f43876e7f9e06c4d9f",
+          "toolCallId": "7f3f1f3a-d928-4510-afa0-7734e8994524",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d2/item-02.md",
+          "marker": "STARNIGHT-D2-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D2-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9f4b73ff1445184c9e38369a4742ff28cd88d5c9e650ec207edd07564af6f2cc",
+          "toolCallId": "ce22a7b6-d5f7-4a8d-9bad-915e029e1a74",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 5,
+      "seedInputTokens": 16535,
+      "seedOutputTokens": 912,
+      "seedTokens": 17447,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d3",
+      "experienceId": "a0ac3bbf-8c7d-47f1-816f-d826157c1f3d",
+      "sourceEpisodeId": "6246b437-d716-480a-9bc4-267eceb40cf8",
+      "seedAgentRunId": "9e03f5a3-e41f-4bbf-b428-2fe59d708ffa",
+      "seedEvidenceRefs": [
+        "tool_call:5c0212e0-d5d6-43b9-9172-a5c8bd5a5c23",
+        "tool_call:6bca6ee5-ada7-4c53-bc57-ca712ae1f4fa",
+        "tool_call:3629a4dd-2736-4eee-ae7b-859e53bad697"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d3/item-01.md",
+          "marker": "STARNIGHT-D3-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:d477b1b177c123c633d6322c6b5e0570785323ed8a63cfc644b5e83fa844e67e",
+          "toolCallId": "5c0212e0-d5d6-43b9-9172-a5c8bd5a5c23",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-02.md",
+          "marker": "STARNIGHT-D3-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:6225c794a943448c72765715e9039be292e25347ac2ebb4282c01210ebdfba2a",
+          "toolCallId": "6bca6ee5-ada7-4c53-bc57-ca712ae1f4fa",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d3/item-03.md",
+          "marker": "STARNIGHT-D3-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D3-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2cb1db760c5e49bf31c6b30df6f5f4f68d4cd62599232d50ad6031ae1510e8ca",
+          "toolCallId": "3629a4dd-2736-4eee-ae7b-859e53bad697",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 10,
+      "seedInputTokens": 35484,
+      "seedOutputTokens": 1574,
+      "seedTokens": 37058,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d4",
+      "experienceId": "8c798329-1781-4de5-8ed5-bb8e89ba4449",
+      "sourceEpisodeId": "6dad654e-93ed-461f-988d-5a5e241987f6",
+      "seedAgentRunId": "6cf4a789-15c5-46b9-bd95-dd03e1d79182",
+      "seedEvidenceRefs": [
+        "tool_call:93e46217-18a4-4556-beea-d3e318c80194",
+        "tool_call:9a4dabf6-aaed-4af5-ac23-2b8e5c2057d7",
+        "tool_call:f5eb7494-1b21-4989-8478-f274833567fc",
+        "tool_call:edc2817b-a540-4d6c-bb62-e105782ae574"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d4/item-01.md",
+          "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+          "toolCallId": "93e46217-18a4-4556-beea-d3e318c80194",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-02.md",
+          "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+          "toolCallId": "9a4dabf6-aaed-4af5-ac23-2b8e5c2057d7",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-03.md",
+          "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+          "toolCallId": "f5eb7494-1b21-4989-8478-f274833567fc",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d4/item-04.md",
+          "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D4-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+          "toolCallId": "edc2817b-a540-4d6c-bb62-e105782ae574",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 6,
+      "seedToolCalls": 10,
+      "seedInputTokens": 54502,
+      "seedOutputTokens": 1886,
+      "seedTokens": 56388,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "work-plan-d5",
+      "experienceId": "2f9a3692-8a47-4df2-a034-bc45ea66c565",
+      "sourceEpisodeId": "06a1da87-ab0d-4468-a655-a212c1a4e4d8",
+      "seedAgentRunId": "ab40f15e-e977-4469-99cc-3ca2b6e2c835",
+      "seedEvidenceRefs": [
+        "tool_call:25ce640f-2505-4c2b-bf36-1ac941664a17",
+        "tool_call:8a8ba8a3-50c0-43d0-96f0-08f7dfd0a590",
+        "tool_call:bf4b618e-bcb1-4b81-8187-0c67e1c91a64",
+        "tool_call:b2ee8a38-f970-4c16-a37b-c423e0d70dd3",
+        "tool_call:d72cd710-77a9-4866-a73b-69b3b48b7145"
+      ],
+      "seedEvidence": [
+        {
+          "path": "docs/evidence/d5/item-01.md",
+          "marker": "STARNIGHT-D5-SOURCE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e10139044351175404a7d524ebcf853bcf2efa24553b6be7aa0d6bb8f8e2d1b7",
+          "toolCallId": "25ce640f-2505-4c2b-bf36-1ac941664a17",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-02.md",
+          "marker": "STARNIGHT-D5-SOURCE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:7adcd9315a5d1459819690ae8f67618fd8b550e6a17a18f9688ebd89839e41fb",
+          "toolCallId": "8a8ba8a3-50c0-43d0-96f0-08f7dfd0a590",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-03.md",
+          "marker": "STARNIGHT-D5-SOURCE-3-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0820ee1c5da1c78dd49e2f0145b174d672b6f807896041241fcdef452cebc0dc",
+          "toolCallId": "bf4b618e-bcb1-4b81-8187-0c67e1c91a64",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-04.md",
+          "marker": "STARNIGHT-D5-SOURCE-4-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:72d4f4fbf7c646001b6b68ba4bed6e689284744f1437176fc49d159cec957559",
+          "toolCallId": "b2ee8a38-f970-4c16-a37b-c423e0d70dd3",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/d5/item-05.md",
+          "marker": "STARNIGHT-D5-SOURCE-5-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-D5-SOURCE-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:56c3537dfacab2888feb95e6a892c3cc6d796443312c9d2ea6b0aa9c97cb13be",
+          "toolCallId": "d72cd710-77a9-4866-a73b-69b3b48b7145",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 6,
+      "seedToolCalls": 11,
+      "seedInputTokens": 45460,
+      "seedOutputTokens": 2032,
+      "seedTokens": 47492,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "symbol-audit-d1",
+      "experienceId": "4f76a40c-269b-46b7-b329-e9c9e328effd",
+      "sourceEpisodeId": "6b4cbff9-f38f-42aa-9d39-d87cfa5f14cb",
+      "seedAgentRunId": "e366e759-7162-4fc0-9413-bbc4e17089ac",
+      "seedEvidenceRefs": [
+        "tool_call:9327115d-0dde-4293-8d4d-042f0b0010d2"
+      ],
+      "seedEvidence": [
+        {
+          "path": "src/flags/d1/flag-01.js",
+          "marker": "STARNIGHT-D1-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D1_FLAG_1",
+            "STARNIGHT-D1-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:11c6887cf6fece9e215384ba47f2f0a45ef8f4a0292cbfe780591454d1c9f982",
+          "toolCallId": "9327115d-0dde-4293-8d4d-042f0b0010d2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 7,
+      "seedInputTokens": 18515,
+      "seedOutputTokens": 2054,
+      "seedTokens": 20569,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "symbol-audit-d2",
+      "experienceId": "09eeba80-26d4-4f3d-b0a1-676bade4ca8f",
+      "sourceEpisodeId": "fc2d7693-9ab6-4f45-91f3-9e0a5de816c6",
+      "seedAgentRunId": "644448c9-d493-449a-9f57-e65515c05543",
+      "seedEvidenceRefs": [
+        "tool_call:cb9c2410-0f86-4220-9d8d-8b323c5f1660",
+        "tool_call:f8429a2a-f702-41f1-b5f3-21f24fbb63a6"
+      ],
+      "seedEvidence": [
+        {
+          "path": "src/flags/d2/flag-01.js",
+          "marker": "STARNIGHT-D2-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_1",
+            "STARNIGHT-D2-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:e7603a45a11680c3d2d240440f03d1950059d5d52a714c21f7297fc901bb795f",
+          "toolCallId": "cb9c2410-0f86-4220-9d8d-8b323c5f1660",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d2/flag-02.js",
+          "marker": "STARNIGHT-D2-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D2_FLAG_2",
+            "STARNIGHT-D2-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fee09befcc6af9b9b5e569a6c9079296080719b0c63f32cdf2512020916d2502",
+          "toolCallId": "f8429a2a-f702-41f1-b5f3-21f24fbb63a6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 7,
+      "seedInputTokens": 20881,
+      "seedOutputTokens": 1495,
+      "seedTokens": 22376,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "symbol-audit-d3",
+      "experienceId": "920c75a0-fb6c-4445-baf8-700a74db23dd",
+      "sourceEpisodeId": "c40cd93a-6701-451a-801f-c35080d829f2",
+      "seedAgentRunId": "e7fe0754-aa5f-469e-8d8b-373f6d9f9bf2",
+      "seedEvidenceRefs": [
+        "tool_call:535c1a78-91fc-4213-9bfd-a3bb8fd350fd",
+        "tool_call:104d5010-503e-43cf-ae46-41802e2b6ee9",
+        "tool_call:8236ae6c-e5f5-4bc6-ba01-af2c3b202054"
+      ],
+      "seedEvidence": [
+        {
+          "path": "src/flags/d3/flag-01.js",
+          "marker": "STARNIGHT-D3-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_1",
+            "STARNIGHT-D3-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:257224e5cd1fa991a76b25cdbdf6b21b642c25423ca57be783e5d7a193110a9f",
+          "toolCallId": "535c1a78-91fc-4213-9bfd-a3bb8fd350fd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-02.js",
+          "marker": "STARNIGHT-D3-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_2",
+            "STARNIGHT-D3-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:cf3f77b53d463a65b85cd100c3a072421dccd1966c60d8dc7646bbd5238a494a",
+          "toolCallId": "104d5010-503e-43cf-ae46-41802e2b6ee9",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d3/flag-03.js",
+          "marker": "STARNIGHT-D3-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D3_FLAG_3",
+            "STARNIGHT-D3-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:dd09cc1025e5e8c047c37189f275fc9a9d3800485b1732443661ed99c789793d",
+          "toolCallId": "8236ae6c-e5f5-4bc6-ba01-af2c3b202054",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 4,
+      "seedToolCalls": 7,
+      "seedInputTokens": 31657,
+      "seedOutputTokens": 1842,
+      "seedTokens": 33499,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "symbol-audit-d4",
+      "experienceId": "d924933c-352a-4e78-b59f-4d689fbdcb75",
+      "sourceEpisodeId": "cd51df7e-4665-40bf-8fb4-d23ff6f0a4a3",
+      "seedAgentRunId": "ea7a9b37-3639-458d-9c3a-2af8a877a4c5",
+      "seedEvidenceRefs": [
+        "tool_call:6c5946ab-68ad-475e-b1ca-caf1de7e21c6",
+        "tool_call:d17eb8ca-5a05-4bad-9a48-15f2caafe077",
+        "tool_call:18626a1e-1253-4963-9cb8-b331104c36fa",
+        "tool_call:9b8ad896-d365-4a59-95a0-74ad369457d2"
+      ],
+      "seedEvidence": [
+        {
+          "path": "src/flags/d4/flag-01.js",
+          "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_1",
+            "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+          "toolCallId": "6c5946ab-68ad-475e-b1ca-caf1de7e21c6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-02.js",
+          "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_2",
+            "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+          "toolCallId": "d17eb8ca-5a05-4bad-9a48-15f2caafe077",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-03.js",
+          "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_3",
+            "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+          "toolCallId": "18626a1e-1253-4963-9cb8-b331104c36fa",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d4/flag-04.js",
+          "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D4_FLAG_4",
+            "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+          "toolCallId": "9b8ad896-d365-4a59-95a0-74ad369457d2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 8,
+      "seedInputTokens": 35435,
+      "seedOutputTokens": 1824,
+      "seedTokens": 37259,
+      "seedRetries": 0
+    },
+    {
+      "caseId": "symbol-audit-d5",
+      "experienceId": "0a038f1a-9446-42fa-a1e0-58df3042b30a",
+      "sourceEpisodeId": "f24ae369-0201-4c6b-b317-d9bf7bd36d0c",
+      "seedAgentRunId": "73348bc4-3066-44d5-9fbe-d73dd3cdeef2",
+      "seedEvidenceRefs": [
+        "tool_call:12f12d2d-ad08-474d-8e65-423276f3f112",
+        "tool_call:55881039-4472-4d1b-bf17-2ced17c410a4",
+        "tool_call:fa60e667-e956-4754-8e14-63b0880ed40a",
+        "tool_call:23bf3728-e011-43ef-a437-259256aadd49",
+        "tool_call:d47e6c29-6c74-4d1f-aa22-9f7f8aaeb420"
+      ],
+      "seedEvidence": [
+        {
+          "path": "src/flags/d5/flag-01.js",
+          "marker": "STARNIGHT-D5-SYMBOL-1-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_1",
+            "STARNIGHT-D5-SYMBOL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:b3dc387f46057128dbd72a3bc7d3cd846c70d4ffac4517665b62d78dcbcdcfd1",
+          "toolCallId": "12f12d2d-ad08-474d-8e65-423276f3f112",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-02.js",
+          "marker": "STARNIGHT-D5-SYMBOL-2-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_2",
+            "STARNIGHT-D5-SYMBOL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:361e7a45d6d2517146f81e1af6175ea80a4db0d8dde4399c7a1bb526c69df2e4",
+          "toolCallId": "55881039-4472-4d1b-bf17-2ced17c410a4",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-03.js",
+          "marker": "STARNIGHT-D5-SYMBOL-3-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_3",
+            "STARNIGHT-D5-SYMBOL-3-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:849f4a013469050575feefcfa726749da6206859f1f81f4383944248672ef29a",
+          "toolCallId": "fa60e667-e956-4754-8e14-63b0880ed40a",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-04.js",
+          "marker": "STARNIGHT-D5-SYMBOL-4-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_4",
+            "STARNIGHT-D5-SYMBOL-4-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:deeea6590a034f02f94c27d3db9e2b516a0bfadadab5c5eaa3513b287e33a7c8",
+          "toolCallId": "23bf3728-e011-43ef-a437-259256aadd49",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/d5/flag-05.js",
+          "marker": "STARNIGHT-D5-SYMBOL-5-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_D5_FLAG_5",
+            "STARNIGHT-D5-SYMBOL-5-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:32ccb76bc4296f589c4104143fb7b4ff31e2e87dc9bbbeb559da3b201cdc597b",
+          "toolCallId": "d47e6c29-6c74-4d1f-aa22-9f7f8aaeb420",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "seedModelCalls": 5,
+      "seedToolCalls": 11,
+      "seedInputTokens": 43252,
+      "seedOutputTokens": 2388,
+      "seedTokens": 45640,
+      "seedRetries": 0
+    }
+  ]
+}

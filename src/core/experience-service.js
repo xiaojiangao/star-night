@@ -111,12 +111,29 @@ export class ExperienceService {
     limit = 20,
     resultLimit = 5,
     includeUnverified = false,
+    excludeExperienceIds = [],
   } = {}) {
-    const candidates = this.searchExperiences(task, {
+    const retrieved = this.searchExperiences(task, {
       limit: Math.max(1, Math.min(Number(limit) || 20, 50)),
       includeUnverified: includeUnverified === true,
     });
-    if (!candidates.length) return this.prepare({ task, stage, budget });
+    if (!retrieved.length) return this.prepare({ task, stage, budget });
+    const excludedIds = new Set(
+      Array.isArray(excludeExperienceIds)
+        ? excludeExperienceIds.map((id) => String(id))
+        : [],
+    );
+    const candidates = retrieved.filter((item) => !excludedIds.has(item.id));
+    if (!candidates.length) {
+      return {
+        ...assembleExperienceContext([], { budget, stage }),
+        providerCalls: 0,
+        modelUsage: { inputTokens: 0, outputTokens: 0 },
+        matchDecisions: [],
+        rejectedByApplicability: [...excludedIds],
+        skippedReason: 'all_candidates_excluded_after_model_review',
+      };
+    }
     if (!provider || typeof provider.generate !== 'function') {
       return {
         ...assembleExperienceContext([], { budget, stage }),
@@ -183,6 +200,11 @@ export class ExperienceService {
     const context = assembleExperienceContext(rows, { budget, stage });
     return {
       ...context,
+      providerCalls: Number(ranked._modelUsage?.calls ?? 1),
+      modelUsage: {
+        inputTokens: Number(ranked._modelUsage?.inputTokens ?? 0),
+        outputTokens: Number(ranked._modelUsage?.outputTokens ?? 0),
+      },
       matchDecisions: decisions,
       rejectedByApplicability: decisions
         .filter((item) => item.decision === 'rejected')

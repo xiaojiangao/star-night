@@ -1,0 +1,237 @@
+import { performance } from 'node:perf_hooks';
+
+export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4', 'E5']);
+const DEFAULT_TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2']);
+export const TRANSFER_CATEGORIES = Object.freeze([
+  'direct_reuse',
+  'adapt_transfer',
+  'same_kind_variant',
+  'cross_scenario_transfer',
+  'negative_transfer_trap',
+  'recovery',
+]);
+
+function integer(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : 0;
+}
+
+function mean(values) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function summarizeRows(rows, arms) {
+  const summaries = {};
+  for (const arm of arms) {
+    const armRows = rows.filter((item) => item.arm === arm);
+    const failureTypes = {};
+    const experienceDecisions = {};
+    const decisions = {};
+    for (const item of armRows) {
+      if (!item.passed) {
+        const key = item.failureType || 'unclassified';
+        failureTypes[key] = (failureTypes[key] || 0) + 1;
+      }
+      const decision = item.experienceDecision || 'none';
+      experienceDecisions[decision] = (experienceDecisions[decision] || 0) + 1;
+      if (typeof item.decision === 'string' && item.decision) {
+        decisions[item.decision] = (decisions[item.decision] || 0) + 1;
+      }
+    }
+    const judgedRows = armRows.filter((item) => item.decisionCorrect != null);
+    const decisionAccuracy = judgedRows.length
+      ? judgedRows.filter((item) => item.decisionCorrect === true).length / judgedRows.length
+      : null;
+    summaries[arm] = {
+      trials: armRows.length,
+      passed: armRows.filter((item) => item.passed).length,
+      strictPassRate: armRows.length
+        ? armRows.filter((item) => item.passed).length / armRows.length
+        : 0,
+      failureTypes,
+      experienceDecisions,
+      decisions,
+      decisionAccuracy,
+      medianDurationMs: median(armRows.map((item) => item.durationMs)),
+      meanTokens: mean(armRows.map((item) => item.totalTokens)),
+      meanInputTokens: mean(armRows.map((item) => item.inputTokens)),
+      meanOutputTokens: mean(armRows.map((item) => item.outputTokens)),
+      meanModelCalls: mean(armRows.map((item) => item.modelCalls)),
+      meanToolCalls: mean(armRows.map((item) => item.toolCalls)),
+      meanRetries: mean(armRows.map((item) => item.retries)),
+      planUseRate: armRows.length
+        ? armRows.filter((item) => item.planUsed).length / armRows.length
+        : 0,
+    };
+  }
+  return summaries;
+}
+
+export async function runExperienceTransferBenchmark({
+  cases,
+  runners,
+  arms = DEFAULT_TRANSFER_ARMS,
+  repeats = 3,
+  baselineCommit,
+  fixtureVersion,
+  runId,
+  now = () => new Date().toISOString(),
+} = {}) {
+  if (!Array.isArray(cases) || !cases.length) throw new Error('TRANSFER_CASES_REQUIRED');
+  const selectedArms = Array.isArray(arms) ? [...new Set(arms)] : [];
+  if (!selectedArms.length || selectedArms.some((arm) => !TRANSFER_ARMS.includes(arm))
+    || !runners || selectedArms.some((arm) => typeof runners[arm] !== 'function')) {
+    throw new Error('TRANSFER_RUNNERS_REQUIRED');
+  }
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 20) {
+    throw new Error('TRANSFER_REPEATS_INVALID');
+  }
+  const ids = new Set();
+  for (const item of cases) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id)) {
+      throw new Error('TRANSFER_CASE_ID_INVALID');
+    }
+    ids.add(item.id);
+    if (!TRANSFER_CATEGORIES.includes(item.category) || typeof item.verify !== 'function') {
+      throw new Error(`TRANSFER_CASE_INVALID:${item.id}`);
+    }
+  }
+  const records = [];
+  for (const [caseIndex, item] of cases.entries()) {
+    for (let repeat = 1; repeat <= repeats; repeat += 1) {
+      const offset = (caseIndex * repeats + (repeat - 1)) % selectedArms.length;
+      const orderedArms = [
+        ...selectedArms.slice(offset),
+        ...selectedArms.slice(0, offset),
+      ];
+      for (const [armPositionIndex, arm] of orderedArms.entries()) {
+        const started = performance.now();
+        const result = await runners[arm]({ testCase: item, repeat, arm });
+        const durationMs = Number((performance.now() - started).toFixed(3));
+        if (!result || typeof result !== 'object') throw new Error('TRANSFER_RESULT_INVALID');
+        const verificationStarted = performance.now();
+        const verification = await item.verify({ arm, result, repeat, testCase: item });
+        const verificationDurationMs = Number((performance.now() - verificationStarted).toFixed(3));
+        if (!verification || typeof verification.passed !== 'boolean'
+          || !Array.isArray(verification.evidenceRefs)
+          || (verification.passed && !verification.evidenceRefs.length)) {
+          throw new Error('TRANSFER_INDEPENDENT_VERIFIER_INVALID');
+        }
+        const servedModels = Array.isArray(result.servedModels)
+          ? result.servedModels.filter((value) => typeof value === 'string' && value.trim())
+          : [];
+        const inputTokens = integer(result.usage?.inputTokens);
+        const outputTokens = integer(result.usage?.outputTokens);
+        const zeroPhase = () => ({
+          durationMs: 0, modelCalls: 0, toolCalls: 0,
+          inputTokens: 0, outputTokens: 0, totalTokens: 0,
+        });
+        const providedPhases = result.phaseMetrics && typeof result.phaseMetrics === 'object'
+          ? result.phaseMetrics
+          : {};
+        const phaseMetrics = {
+          decision: providedPhases.decision ?? zeroPhase(),
+          planning: providedPhases.planning ?? zeroPhase(),
+          execution: providedPhases.execution ?? {
+            durationMs,
+            modelCalls: integer(result.modelCalls),
+            toolCalls: integer(result.toolCalls),
+            inputTokens,
+            outputTokens,
+            totalTokens: inputTokens + outputTokens,
+          },
+          verification: {
+            durationMs: verificationDurationMs,
+            modelCalls: 0,
+            toolCalls: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+          },
+        };
+        const decisionCorrect = item.expectedDecision && result.decision
+          ? String(result.decision).toLowerCase() === String(item.expectedDecision).toLowerCase()
+          : null;
+        const strictPassed = verification.passed && decisionCorrect !== false;
+        const failureType = verification.passed && decisionCorrect === false
+          ? 'decision_mismatch'
+          : verification.failureType ?? null;
+        const failureDetails = verification.passed && decisionCorrect === false
+          ? {
+            ...(verification.failureDetails ?? {}),
+            expectedDecision: item.expectedDecision,
+            actualDecision: result.decision ?? null,
+          }
+          : verification.failureDetails ?? null;
+        records.push({
+          caseId: item.id,
+          category: item.category,
+          arm,
+          repeat,
+          armOrder: [...orderedArms],
+          armPosition: armPositionIndex + 1,
+          passed: strictPassed,
+          failureType,
+          failureDetails,
+          evidenceRefs: verification.evidenceRefs,
+          evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
+          deniedAccessAttempts: Array.isArray(verification.deniedAccessAttempts)
+            ? verification.deniedAccessAttempts
+            : [],
+          durationMs,
+          modelCalls: integer(result.modelCalls),
+          toolCalls: integer(result.toolCalls),
+          inputTokens,
+          outputTokens,
+          totalTokens: integer(result.usage?.totalTokens) || inputTokens + outputTokens,
+          servedModels,
+          expectedDecision: item.expectedDecision ?? null,
+          decision: result.decision ?? null,
+          decisionCorrect,
+          planUsed: result.planUsed === true,
+          planSteps: integer(result.planSteps),
+          plannedSteps: Array.isArray(result.plannedSteps) ? result.plannedSteps : [],
+          methodBindings: result.methodBindings ?? null,
+          bindingValidation: result.bindingValidation ?? null,
+          recoveryContext: result.recoveryContext ?? null,
+          decisionRationale: result.decisionRationale ?? null,
+          retries: integer(result.retries),
+          experienceDecision: result.experienceDecision ?? null,
+          adaptationDifferences: Array.isArray(result.adaptationDifferences)
+            ? result.adaptationDifferences
+            : [],
+          executionStatus: result.executionStatus ?? null,
+          executionError: result.executionError ?? null,
+          planExecution: result.planExecution ?? null,
+          phaseMetrics,
+        });
+      }
+    }
+  }
+  const summaries = summarizeRows(records, selectedArms);
+  const byCategory = {};
+  for (const category of TRANSFER_CATEGORIES) {
+    const rows = records.filter((item) => item.category === category);
+    if (rows.length) byCategory[category] = summarizeRows(rows, selectedArms);
+  }
+  return {
+    schemaVersion: 1,
+    runId: runId ?? `transfer-${Date.now()}`,
+    generatedAt: now(),
+    baselineCommit: baselineCommit ?? null,
+    fixtureVersion: fixtureVersion ?? null,
+    repeats,
+    arms: [...selectedArms],
+    executionOrderStrategy: 'rotating_per_case_repeat',
+    summaries,
+    byCategory,
+    records,
+  };
+}

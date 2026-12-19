@@ -21,6 +21,13 @@ function add(map, sourceType, sourceRef, sourceHash = null, metadata = {}) {
   if (!ref) return;
   if (!map.has(ref)) {
     map.set(ref, { sourceType, sourceRef: String(sourceRef), sourceHash, metadata });
+  } else if (sourceHash || (metadata && Object.keys(metadata).length)) {
+    const existing = map.get(ref);
+    map.set(ref, {
+      ...existing,
+      sourceHash: sourceHash ?? existing.sourceHash ?? null,
+      metadata: { ...(existing.metadata ?? {}), ...(metadata ?? {}) },
+    });
   }
   if (sourceType === 'acceptance') {
     const alias = makeRef('task_acceptance', sourceRef);
@@ -80,7 +87,41 @@ export function episodeEvidenceMap(db, projectId, episodeRow) {
     const sourceRef = at > 0 ? ref.slice(at + 1) : ref;
     add(map, sourceType, sourceRef);
   }
-  if (agentRunId) add(map, 'work_verification', agentRunId);
+  if (agentRunId) {
+    const workflowId = db.prepare(`
+      SELECT workflow_id FROM agent_runs
+      WHERE id = ? AND project_id = ?
+    `).get(agentRunId, projectId)?.workflow_id ?? null;
+    if (workflowId) {
+      const settlement = db.prepare(`
+        SELECT id, outcome, learning_ready, positive_learning_ready, package_hash, package_json
+        FROM workflow_settlements
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY version DESC LIMIT 1
+      `).get(projectId, workflowId);
+      const workflowPackage = parseJson(settlement?.package_json, {}) ?? {};
+      const verificationRef = `work_verification:${agentRunId}`;
+      const packageContainsVerification = (workflowPackage.evidenceRefs ?? []).some((item) => (
+        (typeof item === 'string' ? item : item?.sourceRef) === verificationRef
+      ));
+      // A run ID alone is not a verification receipt. Expose this evidence
+      // only when a successful, learning-ready Root Workflow settlement
+      // explicitly includes the corresponding verification reference.
+      if (settlement
+        && settlement.outcome === 'success'
+        && settlement.learning_ready === 1
+        && settlement.positive_learning_ready === 1
+        && packageContainsVerification) {
+        add(map, 'work_verification', agentRunId, settlement.package_hash ?? null, {
+          settlementId: settlement.id,
+          workflowId,
+          outcome: settlement.outcome,
+          learningReady: true,
+          positiveLearningReady: true,
+        });
+      }
+    }
+  }
 
   if (agentRunId) {
     for (const row of db.prepare(`

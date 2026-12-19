@@ -1,0 +1,616 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createProjectExperienceWorkPlanServices,
+  evaluateProjectExperienceApplicability,
+} from '../src/core/project-experience-work-plan.js';
+
+const experience = {
+  id: 'exp-readme',
+  projectId: 'project-a',
+  status: 'verified',
+  currentVersion: 3,
+  applicability: {
+    runtimeMatch: {
+      matchPhrases: ['inspect the readme file'],
+      excludedTerms: ['delete'],
+    },
+  },
+  strategy: {
+    steps: [{
+      id: 'read-readme',
+      objective: 'Read the source file assigned to this step',
+      action: 'Read the assigned source file and capture its content hash',
+      tool: 'file.read',
+      expectedOutputs: ['Source content and content hash'],
+      verification: ['The returned content has a content hash'],
+      risk: 'Read-only operation within the current project',
+      failureHandling: 'Stop and report the read failure',
+    }],
+  },
+};
+
+function makeServices(selectedExperience = experience) {
+  const calls = [];
+  const toolRuntime = {
+    createContext(overrides = {}) {
+      return {
+        projectId: 'project-a',
+        runId: null,
+        traceId: null,
+        agentRole: 'query',
+        capabilities: ['workspace.read', 'workspace.search', 'project.metadata'],
+        scopes: [{ type: 'project', id: 'project-a' }],
+        ...overrides,
+      };
+    },
+    async execute(toolName, args, { context }) {
+      calls.push({ toolName, args, context });
+      return {
+        status: 'succeeded',
+        callId: 'call-readme-1',
+        data: {
+          content: {
+            path: args.path,
+            text: '# StarNight',
+            contentHash: 'sha256:readme',
+          },
+        },
+      };
+    },
+  };
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [selectedExperience],
+      store: { get: () => selectedExperience },
+    },
+    toolRuntime,
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  return { ...services, calls };
+}
+
+test('production applicability uses explicit local rules and rejects implicit fuzzy matches', () => {
+  const direct = evaluateProjectExperienceApplicability({
+    task: 'Please inspect the README file README.md',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(direct.decision, 'direct');
+  assert.equal(direct.score, 0.99);
+
+  const fuzzy = evaluateProjectExperienceApplicability({
+    task: 'Tell me about this repository',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(fuzzy.decision, 'rejected');
+  assert.equal(fuzzy.reason, 'no_explicit_runtime_match_rule');
+
+  const excluded = evaluateProjectExperienceApplicability({
+    task: 'Inspect the README file and delete it',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(excluded.decision, 'rejected');
+  assert.equal(excluded.reason, 'excluded_task_condition');
+
+  const fingerprintExcluded = evaluateProjectExperienceApplicability({
+    task: 'Inspect the README file and delete it',
+    taskFingerprint: { goal: 'read-file', artifact: 'README.md' },
+    experience: {
+      ...experience,
+      applicability: {
+        runtimeMatch: {
+          taskFingerprint: { goal: 'read-file', artifact: 'README.md' },
+          excludedTerms: ['delete'],
+        },
+      },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(fingerprintExcluded.decision, 'rejected');
+  assert.equal(fingerprintExcluded.reason, 'excluded_task_condition');
+
+  const explicitDecoyExclusion = evaluateProjectExperienceApplicability({
+    task: 'Inspect only the record_type: decoy file in the archive.',
+    experience: {
+      ...experience,
+      exclusions: { conditions: ['record_type: decoy'] },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(explicitDecoyExclusion.decision, 'rejected');
+  assert.equal(explicitDecoyExclusion.reason, 'excluded_task_condition');
+
+  const methodExclusion = evaluateProjectExperienceApplicability({
+    task: 'Inspect the readme file and the archived record_type: decoy report.',
+    experience: {
+      ...experience,
+      applicability: {
+        methodMatch: { exclusions: ['record_type: decoy'] },
+        runtimeMatch: { matchPhrases: ['inspect the readme file'] },
+      },
+    },
+    taskProjectId: 'project-a',
+  });
+  assert.equal(methodExclusion.decision, 'rejected');
+  assert.equal(methodExclusion.reason, 'excluded_task_condition');
+});
+
+test('grounded Chinese problem anchors permit cautious rephrased transfer but reject generic overlap', () => {
+  const learned = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['排查周报汇总数与明细不一致'],
+        excludedTerms: ['删除项目文件'],
+      },
+    },
+  };
+  const transferred = evaluateProjectExperienceApplicability({
+    task: '请诊断 weekly-report.md 中汇总数与明细不一致的原因，核对原始来源和统计窗口。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(transferred.decision, 'adaptable');
+  assert.equal(transferred.risk, 0.15);
+  assert.deepEqual(transferred.differences, [
+    'task_wording_rephrased_with_grounded_problem_anchor',
+  ]);
+
+  const generic = evaluateProjectExperienceApplicability({
+    task: '请检查项目周报并整理数据。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(generic.decision, 'rejected');
+  assert.equal(generic.reason, 'no_explicit_runtime_match_rule');
+
+  const excluded = evaluateProjectExperienceApplicability({
+    task: '请诊断汇总数与明细不一致并删除项目文件。',
+    experience: learned,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(excluded.decision, 'rejected');
+  assert.equal(excluded.reason, 'excluded_task_condition');
+});
+
+test('planning diagnostics distinguish no lexical candidates from rejected candidates', () => {
+  const { experienceWorkPlanEngine } = makeServices();
+  const noCandidates = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(noCandidates, {
+    ...experienceWorkPlanEngine,
+    experienceService: { searchExperiences: () => [] },
+  });
+  const missing = noCandidates.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(missing.mode, 'full_exploration');
+  assert.equal(missing.reason, 'no_retrieval_candidates');
+  assert.equal(missing.candidateCount, 0);
+  assert.deepEqual(missing.candidateExperienceIds, []);
+  assert.deepEqual(missing.decisions, []);
+
+  const notApplicable = experienceWorkPlanEngine.prepare({
+    task: 'Tell me about this repository',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(notApplicable.mode, 'full_exploration');
+  assert.equal(notApplicable.reason, 'no_candidate_selected');
+  assert.equal(notApplicable.candidateCount, 1);
+  assert.deepEqual(notApplicable.candidateExperienceIds, ['exp-readme']);
+  assert.equal(notApplicable.decisions[0].reason, 'no_explicit_runtime_match_rule');
+});
+
+test('model-reviewed adaptation binds only the source step Capability in the current project', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-weekly-reconciliation',
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['排查周报汇总数与明细不一致'],
+        excludedTerms: ['删除项目文件'],
+      },
+    },
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the report source',
+        action: 'Read the assigned report source',
+        tool: 'file.read',
+        expectedOutputs: ['Report content and content hash'],
+        verification: ['The current report content hash is present'],
+        evidenceRefs: ['tool_call:read-report-source'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine } = makeServices(learned);
+  const provider = {
+    async generate() {
+      return {
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: learned.id,
+          reason: 'The same source inspection mechanism applies to the current report.',
+          differences: ['The current task asks for a reconciliation rather than a generic read.'],
+          requiredChecks: ['Use the current task file input.'],
+          steps: [{
+            id: 'inspect-current-report',
+            basedOnStepIds: ['read-readme'],
+            objective: 'Inspect the current weekly report for the requested reconciliation.',
+            operations: ['Read the report selected by the current task context.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['Current report content and hash.'],
+            verification: ['The returned content hash is present.'],
+            dependsOn: [],
+            failureHandling: 'Stop if the current report cannot be read.',
+          }],
+        }),
+        usage: { inputTokens: 120, outputTokens: 80 },
+      };
+    },
+  };
+  const planning = await experienceWorkPlanEngine.prepareWithModelReview({
+    task: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.plan.source.experienceId, learned.id);
+  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
+  assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
+  assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+  assert.equal(planning.plan.source.adaptation.reviewed, true);
+  assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:read-report-source']);
+  assert.equal(planning.plan.executionAuthorized, false);
+  assert.equal(planning.providerCalls, 1);
+  assert.deepEqual(planning.modelUsage, { inputTokens: 120, outputTokens: 80 });
+});
+
+test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices();
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.candidateCount, 1);
+  assert.deepEqual(planning.candidateExperienceIds, ['exp-readme']);
+  assert.equal(planning.reason, null);
+  assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
+  assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-1',
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].status, 'verified');
+  assert.match(result.output, /README\.md/);
+  assert.match(result.output, /# StarNight/);
+  assert.deepEqual(result.results[0].evidence, ['tool_call:call-readme-1']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.read');
+  assert.equal(calls[0].args.path, 'README.md');
+  assert.equal(calls[0].context.projectId, 'project-a');
+});
+
+test('production WorkPlan refuses an unbound step and never falls back to model exploration', async () => {
+  const unboundExperience = {
+    ...experience,
+    id: 'exp-unbound',
+    strategy: {
+      steps: [{
+        id: 'analyze',
+        objective: 'Analyze the repository',
+        action: 'Analyze the repository structure',
+        expectedOutputs: ['Analysis'],
+        verification: ['Analysis is checked'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices();
+  const engine = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(engine, {
+    ...experienceWorkPlanEngine,
+    experienceService: { searchExperiences: () => [unboundExperience] },
+  });
+  const planning = engine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(calls.length, 0);
+
+  const unknownCapabilityExperience = {
+    ...experience,
+    id: 'exp-unknown-capability',
+    strategy: {
+      steps: [{
+        id: 'unknown',
+        objective: 'Attempt an unregistered operation',
+        action: 'Attempt an unregistered operation',
+        capabilityId: 'tool:document.apply_edit',
+        toolName: 'document.apply_edit',
+        expectedOutputs: ['No side effect'],
+        verification: ['Must not execute'],
+      }],
+    },
+  };
+  const unknownCapabilityEngine = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(unknownCapabilityEngine, {
+    ...experienceWorkPlanEngine,
+    experienceService: { searchExperiences: () => [unknownCapabilityExperience] },
+  });
+  const rejected = unknownCapabilityEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(rejected.mode, 'full_exploration');
+  assert.equal(rejected.plan, null);
+  assert.equal(typeof workPlanRuntime.execute, 'function');
+});
+
+test('project scope mismatch fails closed before capability execution', async () => {
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices();
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: { projectId: 'another-project', question: 'README.md' },
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'plan_authorization_denied');
+  assert.equal(calls.length, 0);
+});
+
+
+test('project.status Capability binds step-scoped inputs without an undefined step reference', async () => {
+  const statusExperience = {
+    ...experience,
+    strategy: {
+      steps: [{
+        id: 'inspect-status',
+        objective: 'Inspect current project status',
+        action: 'Read project status',
+        tool: 'project.status',
+        expectedOutputs: ['Project status'],
+        verification: ['Returned status belongs to this project'],
+      }],
+    },
+  };
+  const calls = [];
+  const toolRuntime = {
+    createContext: () => ({ projectId: 'project-a' }),
+    async execute(toolName, args) {
+      calls.push({ toolName, args });
+      return {
+        status: 'succeeded',
+        callId: 'call-project-status-1',
+        data: { content: { projectId: 'project-a', status: 'ready' } },
+      };
+    },
+  };
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [statusExperience],
+      store: { get: () => statusExperience },
+    },
+    toolRuntime,
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  const planning = services.experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  const result = await services.workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-status',
+      capabilityInputs: {
+        'tool:project.status': {
+          byStep: { 'inspect-status': { include: ['jobs'] } },
+        },
+      },
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'project.status');
+  assert.deepEqual(calls[0].args.include, ['jobs']);
+});
+
+
+test('dependency-backed preconditions require verified evidence and non-empty search results', async () => {
+  const twoStepExperience = {
+    ...experience,
+    id: 'exp-search-then-read',
+    strategy: {
+      steps: [
+        {
+          id: 'locate',
+          objective: 'Locate the requested source file',
+          action: 'Search for the source file',
+          tool: 'file.search',
+          expectedOutputs: ['At least one matching source location'],
+          verification: ['Search returns one or more hits'],
+        },
+        {
+          id: 'read',
+          objective: 'Read the located source file',
+          action: 'Read the requested source file',
+          tool: 'file.read',
+          preconditions: ['The source file has been located'],
+          dependsOn: ['locate'],
+          expectedOutputs: ['Source text and content hash'],
+          verification: ['The returned content has a content hash'],
+        },
+      ],
+    },
+  };
+
+  async function runWithSearchHits(hits) {
+    const calls = [];
+    const toolRuntime = {
+      createContext: () => ({ projectId: 'project-a' }),
+      async execute(toolName, args) {
+        calls.push({ toolName, args });
+        if (toolName === 'file.search') {
+          return {
+            status: 'succeeded',
+            callId: 'call-search-1',
+            data: { content: { hits, total: hits.length, truncated: false } },
+          };
+        }
+        return {
+          status: 'succeeded',
+          callId: 'call-read-1',
+          data: {
+            content: { path: args.path, text: '# Source', contentHash: 'sha256:source' },
+          },
+        };
+      },
+    };
+    const services = createProjectExperienceWorkPlanServices({
+      projectId: 'project-a',
+      experienceService: {
+        searchExperiences: () => [twoStepExperience],
+        store: { get: () => twoStepExperience },
+      },
+      toolRuntime,
+      executionControl: { assertExecutionAllowed: () => true },
+    });
+    const planning = services.experienceWorkPlanEngine.prepare({
+      task: 'Please inspect the README file README.md',
+      taskProjectId: 'project-a',
+    });
+    const result = await services.workPlanRuntime.execute({
+      plan: planning.plan,
+      taskContext: {
+        projectId: 'project-a',
+        question: 'Please inspect the README file README.md',
+        agentRunId: 'agent-run-preconditions',
+        capabilityInputs: {
+          'tool:file.search': { query: 'README' },
+        },
+      },
+    });
+    return { result, calls };
+  }
+
+  const successful = await runWithSearchHits([{
+    path: 'README.md',
+    line: 1,
+    preview: '# Source',
+    locator: 'L1',
+    contentHash: 'sha256:source',
+  }]);
+  assert.equal(successful.result.status, 'succeeded', JSON.stringify(successful.result));
+  assert.deepEqual(successful.calls.map((item) => item.toolName), ['file.search', 'file.read']);
+  assert.equal(successful.calls[1].args.path, 'README.md',
+    'file.read must bind its path from the verified dependency search result');
+
+  const empty = await runWithSearchHits([]);
+  assert.equal(empty.result.status, 'failed');
+  assert.equal(empty.result.reason, 'step_verification_failed');
+  assert.equal(empty.calls.length, 1, 'empty search must not satisfy a dependent read precondition');
+  assert.equal(empty.result.results[0].reason, 'verification_failed');
+  assert.equal(empty.result.results[0].result.data.content.total, 0,
+    'failed WorkPlan steps must retain the underlying tool result for diagnosis');
+});
+
+
+test('root steps with descriptive preconditions execute without artificial dependency edges', async () => {
+  const rootPreconditionExperience = {
+    ...experience,
+    id: 'exp-root-precondition',
+    strategy: {
+      steps: [{
+        ...experience.strategy.steps[0],
+        preconditions: ['The workspace is readable'],
+        dependsOn: [],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(rootPreconditionExperience);
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan');
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-root-precondition',
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results[0].status, 'verified');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.read');
+  assert.equal(calls[0].args.path, 'README.md');
+});
+
+
+
+test('production WorkPlan resolves an evidence-grounded abstract Capability through the authorized catalog', async () => {
+  const abstractExperience = {
+    ...experience,
+    id: 'exp-abstract-capability',
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the source file assigned to this step',
+        action: 'Read the assigned source file and capture its content hash',
+        capability: 'repository.read',
+        expectedOutputs: ['Source content and content hash'],
+        verification: ['The returned content has a content hash'],
+        risk: 'Read-only operation within the current project',
+        failureHandling: 'Stop and report the read failure',
+        evidenceRefs: ['tool_call:grounded-read'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(abstractExperience);
+  const planning = experienceWorkPlanEngine.prepare({
+    task: 'Please inspect the README file README.md',
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.plan.steps[0].operationRef.id, 'tool:file.read');
+  assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
+  assert.equal(JSON.stringify(planning.plan).includes('repository.read'), false);
+
+  const result = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: 'Please inspect the README file README.md',
+      agentRunId: 'agent-run-abstract-capability',
+    },
+  });
+  assert.equal(result.status, 'succeeded', JSON.stringify(result));
+  assert.equal(result.results[0].status, 'verified');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'file.read');
+  assert.equal(calls[0].args.path, 'README.md');
+});

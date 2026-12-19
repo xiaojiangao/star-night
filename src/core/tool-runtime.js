@@ -12,6 +12,7 @@
  * Provider tool-calling and the Agent loop live outside this module.
  */
 import { createHash } from 'node:crypto';
+import { isTaskPathDenied, normalizeDeniedPaths } from './task-access-policy.js';
 
 import {
   READ_ONLY_TOOL_DEFINITIONS,
@@ -240,6 +241,7 @@ export class ToolRuntime {
       toolVersion: null,
       waitId: null,
       toolHooks: null,
+      deniedPaths: [],
       ...this.contextDefaults,
       ...overrides,
     };
@@ -351,6 +353,16 @@ export class ToolRuntime {
         definition,
         code: 'TOOL_SCOPE_DENIED',
         message: '当前 ToolContext scope 不允许该操作。',
+      });
+    }
+
+    if (typeof args.path === 'string'
+      && ['document.open', 'file.stat', 'file.read', 'workspace.list'].includes(name)
+      && isTaskPathDenied(args.path, ctx.value.deniedPaths)) {
+      return this._deny({
+        name, args, ctx: ctx.value, definition,
+        code: 'TOOL_TASK_ACCESS_DENIED',
+        message: '任务级访问策略禁止读取该路径。',
       });
     }
 
@@ -856,6 +868,12 @@ export class ToolRuntime {
     if (context.toolHooks != null && !isPlainObject(context.toolHooks)) {
       return { ok: false, message: 'toolHooks 必须是对象或 null。' };
     }
+    let deniedPaths;
+    try {
+      deniedPaths = normalizeDeniedPaths(context.deniedPaths ?? []);
+    } catch (error) {
+      return { ok: false, message: error?.message ?? 'deniedPaths 不合法。' };
+    }
     let approvalGrant = null;
     if (context.approvalGrant != null) {
       approvalGrant = validateApprovalGrant(context.approvalGrant);
@@ -883,6 +901,7 @@ export class ToolRuntime {
         toolVersion: context.toolVersion ?? null,
         waitId: context.waitId ?? null,
         toolHooks: context.toolHooks ?? null,
+        deniedPaths: Object.freeze(deniedPaths),
       }),
     };
   }

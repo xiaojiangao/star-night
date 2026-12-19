@@ -275,3 +275,23 @@ test('M4：DeepSeek Anthropic 兼容端点使用 Bearer，模型自动归一', a
   assert.equal(info.configured, true);
   assert.match(info.label, /DeepSeek/);
 });
+
+
+test('OpenAI-compatible empty response errors retain safe completion diagnostics', async () => {
+  const transport = new OpenAICompatibleTransport({
+    model: 'deepseek-flash',
+    fetchImpl: async () => jsonResponse({
+      model: 'deepseek-flash',
+      choices: [{ message: { content: '' }, finish_reason: 'length' }],
+      usage: { prompt_tokens: 1200, completion_tokens: 8000 },
+    }),
+  });
+
+  await assert.rejects(
+    () => transport.generate({ prompt }),
+    (error) => error.code === 'PROVIDER_EMPTY'
+      && /model=deepseek-flash/.test(error.message)
+      && /finish_reason=length/.test(error.message)
+      && /completion_tokens=8000/.test(error.message),
+  );
+});

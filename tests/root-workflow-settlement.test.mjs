@@ -46,6 +46,78 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
     JSON.stringify(snapshot), `hash-${id}`);
 }
 
+
+test('Candidate requires independent successful workflow reproduction before production promotion', async (t) => {
+  const project = fixture(t);
+  const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+
+  workflows.create({ workflowId: 'workflow-independent-a', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-a', workflowId: 'workflow-independent-a' });
+  workflows.settle({ workflowId: 'workflow-independent-a', outcome: 'success' });
+
+  const experience = store.create({
+    title: '可复用的独立验证经验',
+    summary: '先执行，再检查结果。',
+    status: 'candidate',
+    claims: [{
+      claimType: 'strategy',
+      statement: '执行后必须检查实际结果',
+      evidenceRefs: ['tool_call:run-independent-a'],
+    }],
+    sourceEpisodeIds: ['episode-run-independent-a'],
+  });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() { throw new Error('not used'); },
+      async compareEpisode({ experience: current, episode }) {
+        const runId = String(episode.id).replace(/^episode-/, '');
+        return {
+          assessments: [{
+            claimId: current.claims[0].id,
+            relation: 'supports',
+            evidenceRefs: ['tool_call:' + runId],
+          }],
+        };
+      },
+    },
+  });
+
+  const first = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(first.status, 'candidate');
+  assert.ok(first.checks.some((check) => check.name === 'independent_workflow_reproduction' && !check.ok));
+
+  workflows.create({ workflowId: 'workflow-independent-b', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-b', workflowId: 'workflow-independent-b' });
+  workflows.settle({ workflowId: 'workflow-independent-b', outcome: 'success' });
+  const reconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-b',
+  });
+  assert.ok(reconciled.applied.some((item) => item.applied));
+
+  const second = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(second.status, 'candidate');
+  assert.equal(store.get(experience.id).status, 'candidate');
+  assert.equal(second.claimSupportDiagnostics[0].workflowCount, 2);
+
+  workflows.create({ workflowId: 'workflow-independent-c', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-c', workflowId: 'workflow-independent-c' });
+  workflows.settle({ workflowId: 'workflow-independent-c', outcome: 'success' });
+  const thirdReconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-c',
+  });
+  assert.ok(thirdReconciled.applied.some((item) => item.applied));
+  const third = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(third.status, 'verified');
+  assert.equal(store.get(experience.id).status, 'verified');
+  assert.ok(third.checks.every((check) => check.ok));
+});
+
 test('Root Workflow settlement stores an immutable package over all Episodes', (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
@@ -249,6 +321,7 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段存在对应工具执行证据',
               stage: 'save',
               evidenceRefs: ['tool_call:run-stage-save'],
@@ -356,6 +429,7 @@ test('workflow verification Claims require independent verification evidence, no
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段调用了保存工具',
               stage: 'save',
               evidenceRefs: ['tool_call:run-vf-save'],
@@ -374,8 +448,13 @@ test('workflow verification Claims require independent verification evidence, no
     'verification_claim_requires_verification_evidence',
   );
   const validation = learning.validateCandidate({ experienceId: result.experienceId });
-  assert.equal(validation.status, 'verified');
-  assert.equal(validation.checks.every((check) => check.ok), true);
+  assert.equal(validation.status, 'candidate');
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'independent_workflow_reproduction' && !check.ok
+  )));
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'claims_have_independent_workflow_support' && !check.ok
+  )));
 });
 
 test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {

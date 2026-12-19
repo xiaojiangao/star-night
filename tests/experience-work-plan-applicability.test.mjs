@@ -1,0 +1,431 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
+import { evaluateProjectExperienceApplicability } from '../src/core/project-experience-work-plan.js';
+import { compileExperienceWorkPlan } from '../src/core/experience-work-plan.js';
+
+const experience = {
+  id: 'exp-weekly-report-diagnosis',
+  projectId: 'project-a',
+  status: 'verified',
+  currentVersion: 2,
+  applicability: {
+    runtimeMatch: {
+      matchPhrases: ['排查周报汇总数与明细不一致'],
+      excludedTerms: ['删除项目文件'],
+    },
+  },
+  strategy: {
+    steps: [
+      {
+        id: 'locate-sources',
+        objective: '定位周报汇总和原始来源',
+        action: '定位周报汇总和原始来源',
+        expectedOutputs: ['来源清单'],
+        verification: ['来源均可追溯'],
+        evidenceRefs: ['tool_call:source-locate-1'],
+      },
+      {
+        id: 'compare-details',
+        objective: '对照明细与统计窗口并解释差额',
+        action: '对照明细与统计窗口并解释差额',
+        expectedOutputs: ['可复核的差异诊断'],
+        verification: ['结论由来源证据支持'],
+        evidenceRefs: ['tool_call:source-compare-1'],
+      },
+    ],
+  },
+};
+
+const task = '请诊断 weekly-report.md 中汇总数与明细不一致的原因，核对原始来源和统计窗口。';
+
+test('an adaptable match is not executed without model-mediated comparison and revalidation', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task,
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.deepEqual(
+    { decision: applicability.decision, score: applicability.score, risk: applicability.risk },
+    { decision: 'adaptable', score: 0.82, risk: 0.15 },
+  );
+
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = engine.prepare({ task, taskProjectId: 'project-a' });
+
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.experienceIds.length, 0);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'adaptation_requires_model_review');
+});
+
+
+test('an exact grounded runtime phrase remains eligible for deterministic direct reuse', () => {
+  const exactTask = '请排查周报汇总数与明细不一致。';
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = engine.prepare({ task: exactTask, taskProjectId: 'project-a' });
+
+  assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.decisions[0].decision, 'selected');
+  assert.equal(planning.plan.source.applicability.decision, 'direct');
+  assert.equal(planning.plan.steps.length, 2);
+});
+
+test('model review builds a task-specific plan only from grounded source steps', async () => {
+  const generated = {
+    decision: 'adapt',
+    experienceId: experience.id,
+    reason: 'The same reconciliation mechanism applies, with the current task requiring an explicit window comparison.',
+    differences: ['The current artifact is weekly-report.md rather than the original report.'],
+    requiredChecks: ['Confirm the current report and ledger share the same reporting window.'],
+    steps: [
+      {
+        id: 'inspect-current-sources',
+        basedOnStepIds: ['locate-sources'],
+        objective: 'Locate the current weekly report and its authoritative ledger.',
+        operations: ['Resolve the current report source and the corresponding raw ledger.'],
+        preconditions: ['The current project scope is authorized.'],
+        expectedOutputs: ['Current report and ledger references.'],
+        verification: ['Both references resolve within the current project.'],
+        dependsOn: [],
+        failureHandling: 'Stop if either source is missing or outside the project.',
+      },
+      {
+        id: 'reconcile-current-window',
+        basedOnStepIds: ['compare-details'],
+        objective: 'Reconcile the current report details using the same reporting window.',
+        operations: ['Compare each detail total and explain the measured difference.'],
+        preconditions: ['The report and ledger references have been verified.'],
+        expectedOutputs: ['A task-specific reconciliation with a quantified difference.'],
+        verification: ['Every comparison is supported by current source evidence.'],
+        dependsOn: ['inspect-current-sources'],
+        failureHandling: 'Do not infer a cause when the source evidence is incomplete.',
+      },
+    ],
+  };
+  const calls = [];
+  const provider = {
+    async generate(request) {
+      calls.push(request);
+      return { text: JSON.stringify(generated) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(planning.mode, 'experience_plan');
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.providerCalls, 1);
+  assert.equal(planning.plan.source.applicability.decision, 'adaptable');
+  assert.deepEqual(planning.plan.steps.map((step) => step.id), [
+    'inspect-current-sources',
+    'reconcile-current-window',
+  ]);
+  assert.match(planning.plan.steps[0].objective, /current weekly report/);
+  assert.notEqual(planning.plan.steps[0].objective, experience.strategy.steps[0].objective);
+  assert.deepEqual(planning.plan.steps[1].dependsOn, ['inspect-current-sources']);
+  assert.equal(planning.plan.executionAuthorized, false);
+  assert.equal(planning.decisions[0].selection, 'model_reviewed_adaptation');
+  assert.equal(planning.plan.source.adaptation.reviewed, true);
+  assert.equal(planning.plan.source.adaptation.stepMappings.length, 2);
+  assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:source-locate-1']);
+});
+
+test('model adaptation rejects natural-language branch conditions unsupported by the production runtime', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'Conditional branch cannot be evaluated by the production host.',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'conditional',
+          basedOnStepIds: ['locate-sources'],
+          objective: 'Inspect the current source.',
+          operations: ['Read the current source.'],
+          expectedOutputs: ['Current source content.'],
+          verification: ['Source content is evidenced.'],
+          dependsOn: [],
+          branchConditions: ['Only continue if the report is current.'],
+          failureHandling: 'Stop when the report is stale.',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_FIELDS_INVALID');
+});
+
+test('model review cannot invent source steps, tools, or capability bindings', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'attempted tool injection',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'injected',
+          basedOnStepIds: ['not-a-real-source-step'],
+          objective: 'Run an invented operation',
+          operations: ['Run it'],
+          expectedOutputs: ['Done'],
+          verification: ['Check it'],
+          dependsOn: [],
+          failureHandling: 'Stop',
+          toolName: 'filesystem.delete',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].decision, 'rejected');
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_FIELDS_INVALID');
+});
+
+test('model rejection or missing model provider keeps adaptable Experience out of execution', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'reject',
+        experienceId: experience.id,
+        reason: 'The current task constraints differ materially.',
+        differences: ['The source window cannot be reconciled.'],
+        requiredChecks: [],
+        steps: [],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const rejected = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(rejected.mode, 'full_exploration');
+  assert.equal(rejected.plan, null);
+  assert.equal(rejected.decisions[0].reason, 'model_review_rejected');
+
+  const unavailable = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(unavailable.mode, 'full_exploration');
+  assert.equal(unavailable.decisions[0].reason, 'adaptation_requires_model_review');
+});
+
+test('model review work is bounded when multiple adaptable Experiences are retrieved', async () => {
+  const candidates = [0, 1, 2].map((index) => ({
+    ...experience,
+    id: `exp-adaptable-${index}`,
+  }));
+  let calls = 0;
+  const provider = {
+    async generate() {
+      calls += 1;
+      return {
+        text: JSON.stringify({
+          decision: 'reject',
+          experienceId: candidates[calls - 1].id,
+          reason: 'Not sufficiently transferable.',
+          differences: [],
+          requiredChecks: [],
+          steps: [],
+        }),
+      };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => candidates },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+    maxModelReviews: 2,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(calls, 2);
+  assert.equal(planning.providerCalls, 2);
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.decisions.filter((item) => item.reason === 'model_review_rejected').length, 2);
+  assert.equal(planning.decisions.filter((item) => item.reason === 'adaptation_requires_model_review').length, 1);
+});
+
+test('model adaptation rejects source steps without persisted evidence references', async () => {
+  const ungrounded = {
+    ...experience,
+    strategy: {
+      steps: experience.strategy.steps.map(({ evidenceRefs, ...step }) => step),
+    },
+  };
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: ungrounded.id,
+        reason: 'The strategy appears reusable.',
+        differences: [],
+        requiredChecks: [],
+        steps: [{
+          id: 'adapted-step',
+          basedOnStepIds: ['locate-sources'],
+          objective: 'Inspect current report sources.',
+          operations: ['Locate the current report sources.'],
+          expectedOutputs: ['Current source references.'],
+          verification: ['Every current source has a reference.'],
+          dependsOn: [],
+          failureHandling: 'Stop if a source is missing.',
+        }],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [ungrounded] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_SOURCE_EVIDENCE_MISSING');
+});
+
+test('model adaptation cannot expand beyond a bounded multiple of grounded source steps', async () => {
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: experience.id,
+        reason: 'Attempted oversized expansion.',
+        differences: [],
+        requiredChecks: [],
+        steps: Array.from({ length: 5 }, (_, index) => ({
+          id: `adapted-${index + 1}`,
+          basedOnStepIds: [index % 2 ? 'compare-details' : 'locate-sources'],
+          objective: `Current task step ${index + 1}`,
+          operations: ['Inspect current task evidence.'],
+          expectedOutputs: ['Current task output.'],
+          verification: ['Output is grounded.'],
+          dependsOn: [],
+          failureHandling: 'Stop on missing evidence.',
+        })),
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.plan, null);
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_STEP_LIMIT');
+});
+
+test('adaptable compilation still rejects scores below its floor and excessive risk', () => {
+  const base = {
+    experience,
+    task,
+    taskProjectId: 'project-a',
+  };
+  assert.throws(() => compileExperienceWorkPlan({
+    ...base,
+    applicability: { decision: 'adaptable', score: 0.79, risk: 0.15 },
+  }), (error) => error.code === 'WORK_PLAN_NOT_APPLICABLE');
+
+  assert.throws(() => compileExperienceWorkPlan({
+    ...base,
+    applicability: { decision: 'adaptable', score: 0.82, risk: 0.21 },
+  }), (error) => error.code === 'WORK_PLAN_NOT_APPLICABLE');
+});
+
+test('adaptable transfer remains excluded when an explicit exclusion condition matches', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task: '请诊断汇总数与明细不一致并删除项目文件。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(applicability.decision, 'rejected');
+  assert.equal(applicability.reason, 'excluded_task_condition');
+});
+
+
+test('quoted Experience phrases in translation or explanation requests do not activate execution', () => {
+  const translation = evaluateProjectExperienceApplicability({
+    task: '请把“排查周报汇总数与明细不一致”这句话翻译成英文，不要执行排查。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(translation.decision, 'rejected');
+  assert.equal(translation.reason, 'non_execution_task_intent');
+
+  const explanation = evaluateProjectExperienceApplicability({
+    task: '请解释这句话“排查周报汇总数与明细不一致”的含义。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(explanation.decision, 'rejected');
+  assert.equal(explanation.reason, 'non_execution_task_intent');
+});
+
+test('explicitly negated operational requests do not activate an Experience', () => {
+  const applicability = evaluateProjectExperienceApplicability({
+    task: '不要排查周报汇总数与明细不一致，只记录这句话。',
+    experience,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(applicability.decision, 'rejected');
+  assert.equal(applicability.reason, 'non_execution_task_intent');
+});

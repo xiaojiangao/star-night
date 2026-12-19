@@ -1,0 +1,17 @@
+
+> startnight@0.1.0 test:experience-work-plan-verifier
+> node --no-warnings --test tests/experience-work-plan-verifier.test.mjs
+
+✔ keeps a complete read when a later partial reread omits the marker (1.6291ms)
+✔ allows required terms to be established by multiple reads of the same version (0.2758ms)
+✔ rejects evidence assembled from different content versions (0.2138ms)
+✔ does not accept an answer marker that was never present in read evidence (0.8361ms)
+✔ does not accept a marker that appears only in the answer without a file read (0.2419ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 87.2665

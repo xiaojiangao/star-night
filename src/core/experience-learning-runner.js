@@ -6,6 +6,48 @@ import { createExperienceStore } from './experience-store.js';
 
 const ACTIVE_JOBS = new Set();
 
+function reconciliationCandidatePool({
+  experienceService,
+  store,
+  task,
+  episodeRefs = [],
+  episodeId = null,
+  limit = 20,
+} = {}) {
+  const eligible = (experience) => {
+    if (!['candidate', 'verified', 'accepted'].includes(experience.status)) return false;
+    const sourceEpisodeIds = Array.isArray(experience.sourceEpisodeIds)
+      ? experience.sourceEpisodeIds
+      : [];
+    const alreadyContainsInput = episodeRefs.length
+      ? episodeRefs.every((item) => sourceEpisodeIds.includes(item?.episodeId))
+      : Boolean(episodeId && sourceEpisodeIds.includes(episodeId));
+    return !alreadyContainsInput;
+  };
+  const lexical = experienceService.searchExperiences(task, {
+    limit,
+    includeUnverified: true,
+  }).filter(eligible);
+  // Learning recall is intentionally broader than production retrieval:
+  // FTS is a high-precision first pass, while a bounded project-local recent
+  // pool prevents paraphrased/multilingual Episodes from creating duplicate
+  // Candidates without ever bypassing claim-level model reconciliation.
+  const lexicalIds = new Set(lexical.map((item) => item.id));
+  const fallback = store.list({ limit: 1000 })
+    .filter(eligible)
+    .filter((item) => !lexicalIds.has(item.id));
+  const experiences = [...lexical, ...fallback].slice(0, limit);
+  return {
+    experiences,
+    diagnostics: {
+      lexicalCount: lexical.length,
+      fallbackCount: experiences.filter((item) => !lexicalIds.has(item.id)).length,
+      candidateCount: experiences.length,
+      limit,
+    },
+  };
+}
+
 /**
  * Persist and schedule learning after a user-facing Agent Run has already
  * completed. The learning job is project-scoped, idempotent and isolated on
@@ -126,13 +168,74 @@ export function scheduleExperienceLearning({
     try {
       let learned;
       let reconciliations = [];
+      let operation;
+      let candidateRecall = null;
+      const validations = [];
       if (settlementId) {
-        learned = await learning.learnWorkflow({ settlementId, signal: timeoutSignal });
+        const workflowPackage = parseSnapshot(settlementRow.package_json);
+        const episodeRefs = Array.isArray(workflowPackage.episodeRefs)
+          ? workflowPackage.episodeRefs
+          : [];
+        const candidatePool = reconciliationCandidatePool({
+          experienceService,
+          store,
+          task: resolvedTask,
+          episodeRefs,
+          limit: 20,
+        });
+        const matches = candidatePool.experiences;
+        candidateRecall = candidatePool.diagnostics;
+
+        for (const experience of matches) {
+          let applied = false;
+          for (const reference of episodeRefs) {
+            if (experience.sourceEpisodeIds?.includes(reference.episodeId)) continue;
+            const reconciliation = await learning.reconcileEpisode({
+              experienceId: experience.id,
+              episodeId: reference.episodeId,
+              signal: timeoutSignal,
+            });
+            reconciliations.push({ experienceId: experience.id, ...reconciliation });
+            applied = applied || reconciliation.applied?.some((item) => item.applied) === true;
+          }
+          if (applied) {
+            const validation = learning.validateCandidate({ experienceId: experience.id });
+            validations.push({ experienceId: experience.id, ...validation });
+          }
+        }
+
+        const reconciled = reconciliations.some((item) => (
+          item.applied?.some((assessment) => assessment.applied)
+        ));
+        if (reconciled) {
+          const latestValidation = validations.at(-1) ?? null;
+          learned = {
+            experienceId: latestValidation?.experienceId ?? null,
+            status: latestValidation?.status ?? 'candidate',
+            validation: latestValidation,
+          };
+          operation = 'experience_reconciled';
+        } else {
+          learned = await learning.learnWorkflow({ settlementId, signal: timeoutSignal });
+          if (learned?.experienceId) {
+            const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+            validations.push({ experienceId: learned.experienceId, ...validation });
+            learned = { ...learned, validation };
+          }
+          operation = learned?.status === 'not_candidate'
+            ? 'episode_retained'
+            : 'candidate_created';
+        }
       } else {
-        const matches = experienceService.searchExperiences(resolvedTask, {
+        const candidatePool = reconciliationCandidatePool({
+          experienceService,
+          store,
+          task: resolvedTask,
+          episodeId,
           limit: 5,
-          includeUnverified: true,
-        }).filter((experience) => !experience.sourceEpisodeIds?.includes(episodeId));
+        });
+        const matches = candidatePool.experiences;
+        candidateRecall = candidatePool.diagnostics;
         for (const experience of matches) {
           reconciliations.push(await learning.reconcileEpisode({
             experienceId: experience.id,
@@ -140,20 +243,41 @@ export function scheduleExperienceLearning({
             signal: timeoutSignal,
           }));
         }
-        learned = reconciliations.some((item) => (
+        const reconciled = reconciliations.some((item) => (
           item.applied?.some((assessment) => assessment.applied)
-        )) ? null : await learning.learn({ episodeId, signal: timeoutSignal });
+        ));
+        if (reconciled) {
+          operation = 'experience_reconciled';
+          for (const item of reconciliations.filter((entry) => (
+            entry.applied?.some((assessment) => assessment.applied)
+          ))) {
+            validations.push({
+              experienceId: item.experienceId,
+              ...learning.validateCandidate({ experienceId: item.experienceId }),
+            });
+          }
+        } else {
+          learned = await learning.learn({ episodeId, signal: timeoutSignal });
+          if (learned?.experienceId) {
+            const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+            validations.push({ experienceId: learned.experienceId, ...validation });
+            learned = { ...learned, validation };
+          }
+          operation = learned?.status === 'not_candidate'
+            ? 'episode_retained'
+            : 'candidate_created';
+        }
       }
       const result = {
         episodeId,
         settlementId,
         workflowId: resolvedWorkflowId,
+        candidateRecall,
         agentRunId: agentRunId ?? null,
-        operation: learned?.status === 'not_candidate'
-          ? 'episode_retained'
-          : learned ? 'candidate_created' : 'experience_reconciled',
+        operation,
         learned,
         reconciliations,
+        validations,
       };
       jobs.complete(job.id, {
         result,

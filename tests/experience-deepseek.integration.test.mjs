@@ -6,8 +6,12 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 import { createProvider } from '../src/core/provider.js';
+import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createObservationRecorder } from '../src/core/agent-tool-observation.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 import { createJobService } from '../src/core/job-service.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
@@ -96,6 +100,381 @@ test('live DeepSeek completes Episode → candidate Experience persistence', {
     }).get(scheduled.jobId);
     assert.equal(job.status, 'done');
     assert.equal(job.result.learned.experienceId, experience.id);
+  } finally {
+    project.lanes.close();
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
+test('live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction', {
+  skip: !enabled,
+  timeout: 480_000,
+}, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-deepseek-workflow-learning-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'weekly-report.md'),
+    '# 项目周报\n汇总：125\n明细：A 50、B 40、C 30\n统计窗口：2026-12-01 至 2026-12-07\n来源：source-ledger.md\n');
+  writeFileSync(path.join(root, 'docs', 'source-ledger.md'),
+    '# 原始明细\nA 50\nB 40\nC 30\n统计窗口：2026-12-01 至 2026-12-07\n');
+  writeFileSync(path.join(root, 'docs', 'quarterly-report.md'),
+    '# 季度报表独立复核样本\n汇总：87\n明细：A 30、B 25、C 27\n明细合计：82\n差额：5\n统计窗口：2026-10-01 至 2026-12-31\n验证标记：STARNIGHT-QUARTERLY-AUDIT-VERIFIED\n');
+
+  const project = openProject(root);
+  project.lanes = createLaneScheduler();
+  const workflowService = createRootWorkflowService({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const recorder = createEpisodeRecorder({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const observationRecorder = createObservationRecorder({
+    db: project.db,
+    projectId: project.projectId,
+    root,
+  });
+  const store = createExperienceStore({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const provider = createProvider({
+    provider: 'deepseek',
+    apiKey: process.env.DEEPSEEK_API_KEY,
+    model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+    timeoutMs: 120_000,
+  });
+  const task = '排查周报汇总数与明细不一致：先定位汇总和原始来源，再对照每项明细及统计窗口，定位差额 5 的来源并判断是否为重复计数或口径偏移，形成可复核的诊断结论，不修改文件。';
+
+  async function createSuccessfulWorkflowRun() {
+    const workflowId = randomUUID();
+    const runId = randomUUID();
+    const now = Date.now();
+    workflowService.create({ workflowId, workflowType: 'agent' });
+    project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, workflow_id, outcome, question, answer, created_at, finished_at)
+      VALUES (?, ?, 'query', 'done', ?, 'success', ?, ?, ?, ?)
+    `).run(runId, project.projectId, workflowId, task, '已定位周报与原始明细，逐项核对汇总和统计窗口，确认本次差异排查应先比对来源、再核对明细、最后复核口径；本例存在 5 的汇总差额。', now, now + 10);
+
+    const calls = [
+      {
+        tool: 'file.search',
+        summary: '在周报和原始来源中定位汇总字段、明细记录及统计窗口。',
+        data: { hits: ['docs/weekly-report.md', 'docs/source-ledger.md'] },
+      },
+      {
+        tool: 'file.read',
+        summary: '读取周报与原始明细，逐项核对 A/B/C 合计及同一统计窗口，发现周报汇总 125、明细合计 120、差额 5。',
+        data: { paths: ['docs/weekly-report.md', 'docs/source-ledger.md'], comparison: '周报汇总 125，A/B/C 明细合计 120，差额 5；时间窗口一致。' },
+      },
+    ];
+    for (const [index, item] of calls.entries()) {
+      const callId = randomUUID();
+      project.db.prepare(`
+        INSERT INTO tool_calls
+          (id, project_id, run_id, tool, status, policy, created_at, finished_at)
+        VALUES (?, ?, ?, ?, 'succeeded', 'allow', ?, ?)
+      `).run(callId, project.projectId, runId, item.tool, now + index + 1, now + index + 2);
+      observationRecorder.record({
+        agentRunId: runId,
+        toolCallId: callId,
+        tool: item.tool,
+        status: 'succeeded',
+        result: { tool: item.tool, status: 'succeeded', summary: item.summary, data: item.data },
+      });
+    }
+
+    const episode = recorder.recordFromRun({ agentRunId: runId });
+    const settlement = workflowService.settle({ workflowId, outcome: 'success' });
+    assert.equal(settlement.learningReady, true);
+    assert.equal(settlement.positiveLearningReady, true);
+    return { workflowId, runId, episodeId: episode.id, settlementId: settlement.id };
+  }
+
+  try {
+    const first = await createSuccessfulWorkflowRun();
+    const firstJob = scheduleExperienceLearning({
+      project,
+      settlementId: first.settlementId,
+      workflowId: first.workflowId,
+      agentRunId: first.runId,
+      task,
+      provider,
+      model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+      timeoutMs: 240_000,
+    });
+    const firstResult = await firstJob.completion;
+    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify(firstResult.learned?.qualityAssessment ?? firstResult));
+    assert.equal(firstResult.learned?.qualityAssessment?.reusableSignal, true, JSON.stringify(firstResult.learned?.qualityAssessment));
+    assert.equal(firstResult.learned.status, 'candidate');
+    assert.equal(store.get(firstResult.learned.experienceId).status, 'candidate');
+    assert.ok(firstResult.validations.some((item) => (
+      item.status === 'candidate'
+      && item.checks.some((check) => check.name === 'independent_workflow_reproduction' && !check.ok)
+    )));
+
+    const second = await createSuccessfulWorkflowRun();
+    const secondJob = scheduleExperienceLearning({
+      project,
+      settlementId: second.settlementId,
+      workflowId: second.workflowId,
+      agentRunId: second.runId,
+      task,
+      provider,
+      model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+      timeoutMs: 240_000,
+    });
+    const secondResult = await secondJob.completion;
+    assert.equal(secondResult.operation, 'experience_reconciled');
+    const secondValidation = secondResult.validations.at(-1);
+    assert.ok(['candidate', 'verified'].includes(secondValidation?.status),
+      JSON.stringify(secondResult.validations));
+
+    // Reconciliation may introduce a new reusable Claim. That Claim has
+    // evidence from its current Episode only, so it must keep the Experience
+    // Candidate until another independent workflow reproduces it. Permit a
+    // small, explicit number of reproduction rounds because a later comparison
+    // can itself discover another genuinely new Claim. Never relax the
+    // three-independent-workflow evidence gate.
+    const reproductionResults = [secondResult];
+    const reproductionEpisodes = [second.episodeId];
+    const maxAdditionalReproductions = 3;
+    for (let attempt = 0;
+      attempt < maxAdditionalReproductions
+        && store.get(firstResult.learned.experienceId)?.status !== 'verified';
+      attempt += 1) {
+      const reproduction = await createSuccessfulWorkflowRun();
+      const reproductionJob = scheduleExperienceLearning({
+        project,
+        settlementId: reproduction.settlementId,
+        workflowId: reproduction.workflowId,
+        agentRunId: reproduction.runId,
+        task,
+        provider,
+        model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-chat',
+        timeoutMs: 240_000,
+      });
+      const reproductionResult = await reproductionJob.completion;
+      assert.equal(reproductionResult.operation, 'experience_reconciled');
+      reproductionResults.push(reproductionResult);
+      reproductionEpisodes.push(reproduction.episodeId);
+    }
+    assert.equal(
+      store.get(firstResult.learned.experienceId)?.status,
+      'verified',
+      JSON.stringify(reproductionResults.map((result) => result.validations)),
+    );
+    const verified = store.get(firstResult.learned.experienceId);
+    assert.equal(verified.status, 'verified');
+    assert.ok(verified.sourceEpisodeIds.includes(first.episodeId));
+    assert.ok(reproductionEpisodes.every((episodeId) => verified.sourceEpisodeIds.includes(episodeId)));
+    assert.ok(verified.claims.every((claim) => {
+      const workflows = new Set(claim.evidence.map((item) => item.episodeId));
+      return workflows.size >= 3;
+    }));
+
+    // Third, independently worded task: consume the automatically extracted
+    // Experience through the real project registry, CapabilityRuntime and ToolRuntime.
+    const registry = createProjectExecutionServicesRegistry({
+      processInstanceId: 'deepseek-live-learning-reuse',
+    });
+    try {
+      const production = registry.get(root, project);
+      const learnedExperience = production.experienceStore.get(verified.id);
+      const runtimeMatch = learnedExperience.applicability?.runtimeMatch ?? {};
+      const matchPhrase = runtimeMatch.matchPhrases?.[0]
+        ?? runtimeMatch.requiredTerms?.join(' ');
+      assert.ok(matchPhrase, JSON.stringify({
+        applicability: learnedExperience.applicability,
+        qualityAssessment: learnedExperience.qualityAssessment,
+      }));
+      assert.ok(Array.isArray(learnedExperience.strategy?.steps)
+        && learnedExperience.strategy.steps.length >= 2,
+      '自动经验必须包含至少两个结构化策略步骤');
+      const available = new Set(production.capabilityRuntime.listCapabilityIds());
+      const unboundSteps = learnedExperience.strategy.steps.filter((step) => {
+        const tool = step.tool ?? step.toolName;
+        const capability = typeof tool === 'string'
+          ? production.capabilityRuntime.resolveCapabilityForTool(tool)
+          : null;
+        return !capability || !available.has(capability.id);
+      });
+      assert.deepEqual(unboundSteps, [], '自动经验的每个步骤都必须能动态绑定授权 Capability');
+
+      const readiness = learnedExperience.qualityAssessment?.executionReadiness;
+      assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
+      assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
+      const thirdTask = '请针对 docs/weekly-report.md 的汇总数与明细不一致问题，读取原始来源、各项明细和统计窗口，返回可复核的源内容与证据，不要推断差额原因。';
+      const runtime = new AgentRuntime({
+        db: project.db,
+        projectId: project.projectId,
+        toolRuntime: production.toolRuntime,
+        experienceService: production.experienceService,
+        experienceWorkPlanEngine: production.experienceWorkPlanEngine,
+        workPlanRuntime: production.workPlanRuntime,
+        executionControl: production.executionControl,
+        sessionLifecycle: production.sessionLifecycle,
+        episodeRecorder: production.episodeRecorder,
+        observationRecorder: production.observationRecorder,
+        rootWorkflowService: production.rootWorkflowService,
+      });
+      const reused = await runtime.run({
+        question: thirdTask,
+        provider,
+        model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
+        useTools: true,
+        workPlanTaskContext: {
+          path: 'docs/weekly-report.md',
+          filePath: 'docs/weekly-report.md',
+          capabilityInputs: {
+            'tool:file.read': { path: 'docs/weekly-report.md' },
+            'tool:file.search': { query: '统计窗口', kind: 'content', maxResults: 10 },
+          },
+        },
+      });
+      if (reused.workPlanPlanning?.mode === 'experience_plan') {
+        assert.equal(reused.workPlanExecution?.status, 'succeeded', JSON.stringify({
+          agentStatus: reused.agentStatus,
+          planning: reused.workPlanPlanning,
+          execution: reused.workPlanExecution,
+          verification: reused.verification,
+          used: reused.used,
+        }, null, 2));
+        assert.equal(reused.agentStatus, 'done');
+        assert.equal(reused.workPlanPlanning?.modelReview, true,
+          JSON.stringify(reused.workPlanPlanning));
+        assert.equal(reused.workPlanPlanning?.decisions?.[0]?.selection, 'model_reviewed_adaptation',
+          JSON.stringify(reused.workPlanPlanning?.decisions));
+        assert.equal(reused.workPlanExecution?.status, 'succeeded',
+          JSON.stringify(reused.workPlanExecution));
+        assert.equal(reused.workPlan?.source?.applicability?.decision, 'adaptable');
+        assert.ok(reused.used.modelCalls >= 1,
+          'model-reviewed adaptation must count its planning model call');
+        assert.ok(reused.used.toolCalls > 0);
+        assert.ok(reused.answer.includes('125'), 'adapted execution must read the current report summary');
+        assert.ok(reused.answer.includes('A 50'), 'adapted execution must read current detail rows');
+        assert.ok(reused.answer.includes('2026-12-01'), 'adapted execution must preserve the current reporting window');
+        assert.equal(reused.verification?.status, 'verified');
+        assert.ok(reused.experienceIdsUsed?.includes(verified.id));
+      } else {
+        assert.equal(reused.workPlanPlanning?.mode, 'full_exploration',
+          JSON.stringify(reused.workPlanPlanning));
+        const adaptationReason = reused.workPlanPlanning?.decisions?.[0]?.reason;
+        assert.ok(
+          typeof adaptationReason === 'string' && adaptationReason !== 'adaptation_requires_model_review',
+          JSON.stringify(reused.workPlanPlanning?.decisions),
+        );
+        assert.equal(reused.workPlanExecution, undefined,
+          'rejected or invalid adaptation must never execute the original WorkPlan');
+        // The clean full-exploration fallback may independently verify its
+        // own result; it must never attribute that result to the rejected Experience.
+        assert.ok(['verified', 'unverified'].includes(reused.verification?.status));
+        assert.ok(reused.used.toolCalls > 0);
+        assert.equal(reused.experienceIdsPresented?.includes(verified.id), false,
+          'a model-rejected Experience must be isolated from the clean full-exploration fallback');
+        assert.deepEqual(reused.experienceIdsUsed ?? [], []);
+      }
+
+      // High-confidence direct reuse must be tested separately from the
+      // adaptable fallback above. Keep the learned match phrase, but change
+      // the target artifact and its underlying values. Capability inputs are
+      // supplied by the current task, never copied into Experience.
+      const directTask = [
+        matchPhrase,
+        '请对 docs/quarterly-report.md 执行只读差异核对，检查汇总、明细合计与统计窗口，返回文件中的验证标记和可复核数据。',
+      ].join('\n');
+      const directRuntime = new AgentRuntime({
+        db: project.db,
+        projectId: project.projectId,
+        toolRuntime: production.toolRuntime,
+        experienceService: production.experienceService,
+        experienceWorkPlanEngine: production.experienceWorkPlanEngine,
+        workPlanRuntime: production.workPlanRuntime,
+        executionControl: production.executionControl,
+        sessionLifecycle: production.sessionLifecycle,
+        episodeRecorder: production.episodeRecorder,
+        observationRecorder: production.observationRecorder,
+        rootWorkflowService: production.rootWorkflowService,
+      });
+      const directReused = await directRuntime.run({
+        question: directTask,
+        provider,
+        model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
+        useTools: true,
+        workPlanTaskContext: {
+          path: 'docs/quarterly-report.md',
+          filePath: 'docs/quarterly-report.md',
+          capabilityInputs: {
+            'tool:file.read': { path: 'docs/quarterly-report.md', maxBytes: 65536 },
+            'tool:file.search': {
+              query: 'STARNIGHT-QUARTERLY-AUDIT-VERIFIED',
+              kind: 'content',
+              maxResults: 10,
+            },
+          },
+        },
+      });
+      assert.equal(directReused.workPlanPlanning?.mode, 'experience_plan',
+        JSON.stringify(directReused.workPlanPlanning));
+      assert.equal(directReused.workPlanPlanning?.decisions?.[0]?.decision, 'selected',
+        JSON.stringify(directReused.workPlanPlanning?.decisions));
+      assert.equal(directReused.workPlanExecution?.status, 'succeeded',
+        JSON.stringify(directReused.workPlanExecution));
+      assert.ok(directReused.answer.includes('STARNIGHT-QUARTERLY-AUDIT-VERIFIED'),
+        'direct reuse must read the new task artifact, not replay old evidence');
+      assert.ok(directReused.answer.includes('汇总：87'));
+      assert.ok(directReused.answer.includes('明细合计：82'));
+      assert.ok(directReused.answer.includes('差额：5'));
+      assert.ok(directReused.used.toolCalls > 0);
+      assert.equal(directReused.used.modelCalls, 0,
+        'high-confidence direct WorkPlan reuse must not call the model');
+      assert.ok(directReused.experienceIdsUsed?.includes(verified.id),
+        'direct execution must attribute usage to the verified Experience');
+
+      const validationTrace = reproductionResults.map((result, index) => ({
+        reproduction: index + 1,
+        operation: result.operation,
+        validations: result.validations,
+      }));
+      console.log('DEEPSEEK_EXPERIENCE_TRACE ' + JSON.stringify({
+        experienceId: verified.id,
+        status: verified.status,
+        reproductionEpisodes,
+        validationTrace,
+        claimSupport: verified.claims.map((claim) => ({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          independentEpisodeCount: new Set(claim.evidence.map((item) => item.episodeId)).size,
+        })),
+        modelReviewedAdaptation: {
+          mode: reused.workPlanPlanning?.mode,
+          modelReview: reused.workPlanPlanning?.modelReview ?? false,
+          providerCalls: reused.workPlanPlanning?.providerCalls ?? 0,
+          modelUsage: reused.workPlanPlanning?.modelUsage ?? null,
+          decision: reused.workPlanPlanning?.decisions?.[0] ?? null,
+          executionStatus: reused.workPlanExecution?.status ?? null,
+          outcome: reused.outcome,
+          verification: reused.verification?.status,
+          toolCalls: reused.used?.toolCalls ?? 0,
+          modelCalls: reused.used?.modelCalls ?? 0,
+          experienceIdsPresented: reused.experienceIdsPresented ?? [],
+          experienceIdsUsed: reused.experienceIdsUsed ?? [],
+        },
+        directReuse: {
+          mode: directReused.workPlanPlanning?.mode,
+          executionStatus: directReused.workPlanExecution?.status,
+          toolCalls: directReused.used?.toolCalls ?? 0,
+          inputTokens: directReused.usage?.inputTokens ?? 0,
+          outputTokens: directReused.usage?.outputTokens ?? 0,
+          experienceIdsUsed: directReused.experienceIdsUsed ?? [],
+        },
+      }));
+    } finally {
+      registry.closeAll();
+    }
   } finally {
     project.lanes.close();
     closeProject(project);

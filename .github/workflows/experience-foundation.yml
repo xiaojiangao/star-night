@@ -11,6 +11,11 @@ on:
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
       - fix/round2-real-deepseek-followups
+      - feat/experience-driven-runtime-v1
+      - fix/work-plan-runtime-safety-gates
+      - feat/work-plan-production-wiring
+      - feat/experience-driven-runtime-v1-integrated
+      - feat/experience-runtime-first-v7
   pull_request:
     branches:
       - main
@@ -21,6 +26,8 @@ on:
       - fix/root-workflow-settlement-followups
       - feat/experience-quality-hybrid-retrieval
       - integration/experience-foundation-v1
+      - feat/experience-driven-runtime-v1
+      - fix/work-plan-runtime-safety-gates
 
 permissions:
   contents: read
@@ -72,8 +79,10 @@ jobs:
           tests/outbox.test.mjs
           tests/migrations.test.mjs
           tests/security.test.mjs
+          tests/tool-runtime.test.mjs
           tests/architecture.test.mjs
 
+      # Candidate promotion is gated by independent successful workflow evidence; task-level file deny enforcement and blocked-attempt accounting are covered by this benchmark and ToolRuntime tests; live three-workflow DeepSeek test is opt-in.
       - name: Test Experience-driven WorkPlan
         if: ${{ hashFiles('tests/experience-work-plan.test.mjs') != '' }}
         run: >-
@@ -82,3 +91,33 @@ jobs:
           tests/experience-work-plan-runtime.test.mjs
           tests/agent-runtime-work-plan.test.mjs
           tests/experience-work-plan-benchmark.test.mjs
+          tests/experience-work-plan-verifier.test.mjs
+          tests/experience-work-plan-applicability.test.mjs
+
+      - name: Test production WorkPlan integration
+        if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
+        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
+
+      - name: Syntax-check live WorkPlan DeepSeek benchmark
+        if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
+        run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
+
+      - name: Test Experience transfer fixtures and benchmark
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/experience-transfer-seed-fixtures.test.mjs
+          tests/experience-transfer-cross-condition-fixtures.test.mjs
+          tests/experience-transfer-benchmark.test.mjs
+
+      - name: Syntax-check Experience transfer seed fixtures
+        run: node --check scripts/experience-transfer-seed-fixtures.mjs
+
+      - name: Syntax-check cross-condition transfer fixtures
+        run: node --check scripts/experience-transfer-cross-condition-fixtures.mjs
+
+      - name: Syntax-check Experience transfer DeepSeek benchmark
+        if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
+        run: node --check scripts/experience-transfer-deepseek-benchmark.mjs
+
+      - name: Syntax-check safe-storage transfer retest launcher
+        run: node --check docs/validation/experience-transfer-retest-2026-12-19/launch-safe-storage.cjs

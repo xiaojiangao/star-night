@@ -87,6 +87,7 @@ export class AgentToolService {
     provider,
     model = null,
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
+    workPlanTaskContext = {},
     identity = this.identity,
     deviceId = this.deviceId,
     originRunId = null,
@@ -97,8 +98,19 @@ export class AgentToolService {
     requiredString(requestId, 'requestId');
     requiredString(question, 'question');
     if (!provider) fail('AGENT_TOOL_PROVIDER_REQUIRED', '缺少 Provider。');
+    if (!workPlanTaskContext || typeof workPlanTaskContext !== 'object' || Array.isArray(workPlanTaskContext)) {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是对象。');
+    }
+    let taskContextJson;
+    try { taskContextJson = JSON.stringify(workPlanTaskContext); } catch {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是可序列化对象。');
+    }
+    if (taskContextJson.length > 32768) {
+      fail('WORK_PLAN_TASK_CONTEXT_TOO_LARGE', 'workPlanTaskContext 超过 32 KB 限制。');
+    }
+    const normalizedWorkPlanTaskContext = JSON.parse(taskContextJson);
     const paramsHash = toolArgsHash({
-      question, role, model, toolBudget, root: this.root,
+      question, role, model, toolBudget, workPlanTaskContext: normalizedWorkPlanTaskContext, root: this.root,
       originRunId, proposalId, transactionId,
     });
     const existing = this._operation(requestId);
@@ -196,6 +208,7 @@ export class AgentToolService {
         provider,
         model,
         toolBudget,
+        workPlanTaskContext: normalizedWorkPlanTaskContext,
         identity,
         deviceId,
         controller,
@@ -639,6 +652,7 @@ export class AgentToolService {
     provider,
     model,
     toolBudget,
+    workPlanTaskContext = {},
     identity,
     deviceId,
     controller,
@@ -672,6 +686,8 @@ export class AgentToolService {
           observationRecorder: this.services.observationRecorder ?? null,
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
+          experienceWorkPlanEngine: this.services.experienceWorkPlanEngine ?? null,
+          workPlanRuntime: this.services.workPlanRuntime ?? null,
           experienceLearningScheduler: this.experienceLearningScheduler,
           agentToolRunId: runId,
           workflowParentRunId,
@@ -687,6 +703,7 @@ export class AgentToolService {
         role,
         useTools: true,
         toolBudget,
+        workPlanTaskContext,
         signal: controller?.signal ?? null,
       });
       const status = result.agentStatus === 'waiting_approval'
@@ -703,6 +720,23 @@ export class AgentToolService {
           waitId: result.waitId ?? null,
           proposalId: result.wait?.proposalId ?? null,
           answer: typeof result.answer === 'string' ? result.answer : null,
+          experienceIdsUsed: Array.isArray(result.experienceIdsUsed) ? result.experienceIdsUsed : [],
+          workPlan: result.workPlan ? {
+            planId: result.workPlan.planId ?? null,
+            experienceId: result.workPlan.source?.experienceId ?? result.experienceIdsUsed?.[0] ?? null,
+            stepCount: Array.isArray(result.workPlan.steps) ? result.workPlan.steps.length : 0,
+          } : null,
+          workPlanExecution: result.workPlanExecution ? {
+            status: result.workPlanExecution.status ?? null,
+            reason: result.workPlanExecution.reason ?? null,
+            steps: (result.workPlanExecution.steps ?? []).map((step) => ({
+              stepId: step.stepId,
+              status: step.status,
+              reason: step.reason ?? null,
+              evidence: Array.isArray(step.evidence) ? step.evidence : [],
+            })),
+          } : null,
+          used: result.used ?? null,
         },
         cleanup: result.sessionCleanup ?? null,
       });

@@ -2201,6 +2201,7 @@ async function handleAgentToolRun(url, req, res, context) {
       provider,
       model,
       toolBudget: body.toolBudget ?? { maxSteps: 12, maxToolCalls: 20 },
+      workPlanTaskContext: body.workPlanTaskContext ?? {},
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
       originRunId: body.originRunId ?? null,

@@ -27,8 +27,10 @@ const RULES = [
   {
     name: 'tool-no-direct-tool',
     pattern: /\bexecute\(\s*['\"](?:file|net)\./,
-    allow: ['src/core/tool-gateway.js'],
-    message: 'AGT-05：工具之间不能直接调用，必须由编排器经 ToolGateway 组合。',
+    // The transfer benchmark is itself the top-level test orchestrator;
+    // it calls ToolRuntime directly only to probe a denied-path policy branch.
+    allow: ['src/core/tool-gateway.js', 'scripts/experience-transfer-deepseek-benchmark.mjs'],
+    message: 'AGT-05：产品工具之间不能直接调用，必须由编排器经 ToolGateway 组合。',
   },
   {
     name: 'plugin-boundary',
@@ -76,6 +78,8 @@ const RULES = [
       // Transparent concurrency/retry decorator: the ToolAdapter remains
       // the only caller at the Agent boundary; this wrapper only delegates.
       'src/core/provider-limiter.js',
+      // Benchmark instrumentation is a transparent provider decorator; AgentRuntime still invokes it only through ToolAdapter.
+      'scripts/experience-work-plan-deepseek-benchmark.mjs',
     ],
     message: 'M5.3-A：Provider tool turn 只能经 ToolAdapter 调用，避免绕过名称映射与结果归一化。',
   },

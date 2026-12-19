@@ -27,11 +27,11 @@ function guidanceFromStrategy(strategy) {
     for (const step of strategy.steps) {
       if (typeof step === 'string') parts.push(clip(step));
       else if (step && typeof step === 'object') {
-        parts.push(clip(step.description ?? step.action ?? JSON.stringify(step)));
+        parts.push(clip(step.description ?? step.action ?? ''));
       }
     }
   }
-  if (!parts.length) return clip(JSON.stringify(strategy));
+  if (!parts.length) return clip(strategy.objective ?? '');
   return clip(parts.join('；'), 600);
 }
 
@@ -75,9 +75,24 @@ function verificationFrom(row, strategy, claims) {
   return clip(parts.join('；'), 500);
 }
 
+const CAPABILITY_OWNED_FIELDS = new Set([
+  'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
+  'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
+  'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
+  'argumentMapping', 'argument_mapping',
+]);
+function stripCapabilityFields(value) {
+  if (Array.isArray(value)) return value.map(stripCapabilityFields);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !CAPABILITY_OWNED_FIELDS.has(key))
+    .map(([key, nested]) => [key, stripCapabilityFields(nested)]));
+}
+
 function experienceView(row) {
   const problem = row.problem ?? parseJson(row.problem_json, null);
-  const strategy = row.strategy ?? parseJson(row.strategy_json, null);
+  const strategy = stripCapabilityFields(row.strategy ?? parseJson(row.strategy_json, null));
   const applicability = row.applicability ?? parseJson(row.applicability_json, null);
   const exclusions = row.exclusions ?? parseJson(row.exclusions_json, null);
   const claims = row.claims ?? [];
@@ -93,6 +108,12 @@ function buildItem(row, label) {
   if (Array.isArray(applicability) && applicability.length) {
     backgroundParts.push(`适用：${clip(applicability.join('；'), 240)}`);
   }
+  const strategyTools = [...new Set((Array.isArray(strategy?.steps) ? strategy.steps : [])
+    .filter((step) => step && typeof step === 'object' && !Array.isArray(step)
+      && typeof step.tool === 'string' && step.tool.trim()
+      && Array.isArray(step.evidenceRefs)
+      && step.evidenceRefs.some((ref) => String(ref?.sourceRef ?? ref ?? '').startsWith('tool_call:')))
+    .map((step) => step.tool.trim()))].slice(0, 8);
   return {
     id: row.id,
     version: row.currentVersion ?? row.current_version ?? null,
@@ -114,12 +135,15 @@ function buildItem(row, label) {
       ? row.retrievalChecks.slice(0, 3).map((item) => clip(item, 100)) : [],
     status: row.status,
     scope: row.scope,
+    strategyTools,
   };
 }
 
 function formatItem(item) {
   const lines = [`[经验 ${item.label}] ${item.title}`];
+  if (item.id) lines.push(`经验 ID：${item.id}`);
   if (item.background) lines.push(`背景：${item.background}`);
+  if (item.strategyTools?.length) lines.push(`经验中的工具选择：${item.strategyTools.join('、')}`);
   if (item.guidance) {
     if (item.retrievalDecision === 'direct') lines.push(`建议：${item.guidance}`);
     else if (item.retrievalDecision === 'adaptable') lines.push(`需按当前差异调整后参考：${item.guidance}`);
@@ -144,10 +168,12 @@ export function formatExperienceBlock(context) {
     : Array.isArray(context.items) ? context.items : [];
   if (!items.length) return '';
   const body = items.map((item) => formatItem({
+    id: item.id ?? item.experienceId ?? null,
     label: item.label ?? item.id ?? 'E?',
     title: item.title ?? '',
     background: item.background ?? '',
     guidance: item.guidance ?? '',
+    strategyTools: item.strategyTools ?? [],
     warnings: item.warnings ?? '',
     verification: item.verification ?? '',
     retrievalDecision: item.retrievalDecision ?? null,

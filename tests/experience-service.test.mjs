@@ -88,6 +88,29 @@ function createCandidate(store, overrides = {}) {
   });
 }
 
+
+test('experience context exposes evidence-backed tool choices without legacy Capability parameters', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, { strategy: { steps: [
+      { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' },
+        description: '读取指定文件', evidenceRefs: ['tool_call:call-1'],
+        metadata: { parameterSchema: { path: 'string' } } },
+      { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'README.md' },
+        evidenceRefs: ['tool_call:call-2'] },
+    ] } });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
+    const item = ctx.items.find((candidate) => candidate.id === verified.id);
+    assert.deepEqual(item.strategyTools, ['file.read', 'file.stat']);
+    assert.equal(JSON.stringify(item).includes('toolArguments'), false);
+    assert.equal(ctx.modelText.includes('README.md'), false);
+    assert.equal(ctx.modelText.includes('parameterSchema'), false);
+    assert.match(ctx.modelText, /经验中的工具选择：file.read、file.stat/);
+    assert.ok(ctx.modelText.includes(`经验 ID：${verified.id}`));
+  } finally { fixture.close(); }
+});
+
 test('only verified/accepted experiences are retrieved, candidates are not', () => {
   const fixture = makeFixture();
   try {
@@ -317,6 +340,8 @@ test('production prepareForTask semantically gates lexical candidates by applica
     assert.deepEqual(context.experienceIds, [applicable.id]);
     assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
     assert.equal(context.matchDecisions.length, 2);
+    assert.equal(context.providerCalls, 1);
+    assert.deepEqual(context.modelUsage, { inputTokens: 0, outputTokens: 0 });
   } finally {
     fixture.close();
   }
@@ -388,6 +413,36 @@ test('production prepareForTask fails closed when no semantic matcher is availab
     const context = await fixture.service.prepareForTask({ task: '统一日期口径' });
     assert.deepEqual(context.experienceIds, []);
     assert.equal(context.skippedReason, 'semantic_matcher_unavailable');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('model-rejected Experiences are isolated from subsequent full-exploration context', async () => {
+  const fixture = makeFixture();
+  try {
+    const rejected = createCandidate(fixture.store, {
+      title: '统一日期口径（模型审查拒绝）',
+      summary: '统一日期口径经验不得在干净回退时再次注入',
+    });
+    fixture.store.setStatus(rejected.id, 'verified', { reason: 'evidence complete' });
+    let providerCalls = 0;
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径',
+      excludeExperienceIds: [rejected.id],
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          return { text: JSON.stringify({ matches: [] }) };
+        },
+      },
+    });
+    assert.equal(providerCalls, 0);
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.skippedReason, 'all_candidates_excluded_after_model_review');
+    assert.ok(context.rejectedByApplicability.includes(rejected.id));
   } finally {
     fixture.close();
   }
