@@ -1317,7 +1317,7 @@ export class ExperienceLearning {
       WHERE project_id = ? AND workflow_id = ?
       ORDER BY version DESC LIMIT 1
     `).get(this.projectId, workflowId)).filter(Boolean);
-    const independentlyReproduced = workflowIds.length >= 2
+    const independentlyReproduced = workflowIds.length >= 3
       && workflowSettlements.length === workflowIds.length
       && workflowSettlements.every((settlement) => (
         settlement.learning_ready === 1
@@ -1337,12 +1337,12 @@ export class ExperienceLearning {
         episodeIds: [...new Set(evidence.map((item) => item.episodeId).filter(Boolean))].sort(),
         workflowIds: supportingWorkflows,
         workflowCount: supportingWorkflows.length,
-        requiredWorkflowCount: 2,
-        missingWorkflowCount: Math.max(0, 2 - supportingWorkflows.length),
+        requiredWorkflowCount: 3,
+        missingWorkflowCount: Math.max(0, 3 - supportingWorkflows.length),
       };
     });
     const claimsHaveIndependentSupport = claims.length > 0
-      && claimSupportDiagnostics.every((item) => item.workflowCount >= 2);
+      && claimSupportDiagnostics.every((item) => item.workflowCount >= 3);
     addCheck(
       'independent_workflow_reproduction',
       independentlyReproduced,
@@ -1351,7 +1351,7 @@ export class ExperienceLearning {
     addCheck(
       'claims_have_independent_workflow_support',
       claimsHaveIndependentSupport,
-      JSON.stringify({ requirement: '每条 Claim 均须获得至少两个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
+      JSON.stringify({ requirement: '每条 Claim 均须获得至少三个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
