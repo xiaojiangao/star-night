@@ -50,6 +50,9 @@ function makeFixture() {
       ],
       toolCalls = [],
       workflowId = null,
+      task = '统一日期口径',
+      answer = null,
+      stage = 'task',
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -57,8 +60,9 @@ function makeFixture() {
           id: `run-${id}`,
           status: 'done',
           outcome,
-          question: '统一日期口径',
-          answer: null,
+          question: task,
+          answer,
+          workflow: { stage },
         },
         events,
         evidenceRefs,
@@ -133,6 +137,79 @@ function settleEpisode(fixture, episodeId, {
   );
 }
 
+function seedWorkflowPackage(fixture, {
+  id,
+  task = 'Investigate incident evidence and produce a verified recovery decision',
+  answer = 'Read the authoritative records, correlate the evidence, and choose the safe recovery method.',
+  toolCalls = [
+    { id: 'call-search', tool: 'file.search', status: 'succeeded' },
+    { id: 'call-read', tool: 'file.read', status: 'succeeded' },
+  ],
+  stage = 'task',
+} = {}) {
+  const workflowId = `workflow-${id}`;
+  const evidenceRefs = [
+    `agent_run:run-${id}`,
+    ...toolCalls.map((call) => `tool_call:${call.id}`),
+  ];
+  const episodeId = fixture.seedEpisode({
+    id,
+    workflowId,
+    task,
+    answer,
+    stage,
+    evidenceRefs,
+    toolCalls,
+    events: toolCalls.map((call) => ({
+      type: 'tool_call',
+      tool: call.tool,
+      status: call.status,
+      evidenceRefs: [`tool_call:${call.id}`],
+      stage,
+    })),
+  });
+  const episode = fixture.project.db.prepare(
+    'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
+  ).get(episodeId, fixture.project.projectId);
+  const settlementId = `settlement-${id}`;
+  const packageCore = {
+    outcome: 'success',
+    episodeRefs: [{
+      episodeId,
+      snapshotHash: episode.snapshot_hash,
+      stage,
+      learningEligible: true,
+    }],
+    evidenceRefs: evidenceRefs.map((sourceRef) => ({
+      sourceType: sourceRef.slice(0, sourceRef.indexOf(':')),
+      sourceRef,
+    })),
+    runs: [{ question: task, answer }],
+  };
+  const packageHash = hash(JSON.stringify(packageCore));
+  const workflowPackage = {
+    ...packageCore,
+    settlementId,
+    settlementVersion: 1,
+    packageHash,
+  };
+  fixture.project.db.prepare(`
+    INSERT INTO workflow_settlements
+      (id, project_id, workflow_id, version, trigger, outcome,
+       learning_ready, positive_learning_ready, readiness_json,
+       evidence_view_json, package_json, package_hash, created_at)
+    VALUES (?, ?, ?, 1, 'test', 'success', 1, 1, '{}', '{}', ?, ?, ?)
+  `).run(
+    settlementId,
+    fixture.project.projectId,
+    workflowId,
+    JSON.stringify(workflowPackage),
+    packageHash,
+    Date.now(),
+  );
+  return { episodeId, workflowId, settlementId, evidenceRefs, answer };
+}
+
 function fakeAdapter(candidate) {
   return {
     async extractCandidate() {
@@ -166,6 +243,127 @@ const VALID_CANDIDATE = {
     },
   ],
 };
+
+test('learnWorkflow retains a problem-grounded multi-step read-only method and supplies the final answer', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-read-only-method' });
+    let receivedEpisode = null;
+    const candidate = {
+      title: 'Evidence-led incident recovery analysis',
+      summary: 'Discover authoritative records, read them, then correlate constraints before selecting recovery.',
+      problem: {
+        statement: 'Choose a safe recovery path from conflicting incident, schema and runbook evidence.',
+        evidenceRefs: [`agent_run:run-workflow-read-only-method`],
+      },
+      problemEvidenceRefs: [`agent_run:run-workflow-read-only-method`],
+      strategy: {
+        objective: 'Build a verified recovery decision from authoritative evidence',
+        steps: [
+          {
+            id: 'discover-authoritative-records',
+            objective: 'Locate the authoritative incident evidence',
+            action: 'Search only the task-defined authoritative record scope',
+            dependsOn: [],
+            verification: ['The results identify the authoritative records'],
+            risk: 'A broad search may include stale or decoy records',
+            failureHandling: 'Keep the search scoped and stop if authoritative records are absent',
+            evidenceRefs: ['tool_call:call-search'],
+          },
+          {
+            id: 'correlate-recovery-constraints',
+            objective: 'Correlate the incident, deployment, schema and recovery evidence',
+            action: 'Read the authoritative records and compare compatibility and rollback evidence',
+            dependsOn: ['discover-authoritative-records'],
+            verification: ['The recovery decision is supported by the source records'],
+            risk: 'Deployment chronology alone may be mistaken for rollback safety',
+            failureHandling: 'Do not select a recovery branch when compatibility evidence is incomplete',
+            evidenceRefs: ['tool_call:call-read'],
+          },
+        ],
+      },
+      applicability: { conditions: ['multi-source incident recovery analysis'] },
+      exclusions: { conditions: [] },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Search authoritative records first, then correlate schema compatibility and recovery evidence before choosing a recovery path.',
+        stage: 'task',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
+      }],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate({ episode }) {
+          receivedEpisode = episode;
+          return candidate;
+        },
+      },
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(receivedEpisode.answer, seeded.answer);
+    assert.ok(receivedEpisode.evidenceCatalog.some((item) => (
+      item.ref === 'tool_call:call-search' && item.sourceType === 'tool_call'
+    )));
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.qualityAssessment.workflowType, 'read_only');
+    assert.equal(result.qualityAssessment.readOnlyWithoutDiagnostic, false);
+    assert.equal(result.qualityAssessment.reusableSignal, true);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 2);
+    assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 2);
+    assert.equal(fixture.store.get(result.experienceId).claims.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('learnWorkflow keeps routine one-step read-only browsing as an Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-routine-read-only' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'Routine source lookup',
+        summary: 'Read a source file.',
+        problem: null,
+        causal: null,
+        strategy: {
+          steps: [{
+            id: 'read-source',
+            objective: 'Read the requested source',
+            action: 'Read the requested source file',
+            dependsOn: [],
+            verification: ['The requested source is returned'],
+            risk: 'The source may be unavailable',
+            failureHandling: 'Report the missing source',
+            evidenceRefs: ['tool_call:call-read'],
+          }],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read the requested source file.',
+          stage: 'task',
+          scope: { durability: 'reusable' },
+          evidenceRefs: ['tool_call:call-read'],
+        }],
+      }),
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'no_reusable_signal');
+    assert.equal(result.qualityAssessment.readOnlyWithoutDiagnostic, true);
+    assert.equal(result.extractionDiagnostics.structuredStepCount, 1);
+    assert.equal(result.experienceId, null);
+  } finally {
+    fixture.close();
+  }
+});
 
 test('extractCandidate repairs malformed Claims before evidence-bound learning', async () => {
   const fixture = makeFixture();
