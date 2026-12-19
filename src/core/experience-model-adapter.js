@@ -431,6 +431,8 @@ export function createExperienceModelAdapter({
         'title 不超过 40 字，summary 不超过 100 字；problem.constraints 最多 2 项；causal.alternatives 最多 1 项；strategy.steps 最多 3 步，每个文本字段不超过 60 字；claims 最多 3 条，每条不超过 80 字。可选内容无证据时用 null 或空数组，不要补造。',
         '所有 evidenceRefs 只能引用 user 数据中 evidence 列表的原样引用。每个 strategy step 必须由真实 tool_call 证据支持；步骤不得包含具体工具名、Capability ID、参数、schema、path、query 或绑定。',
         'runtimeMatch.matchPhrases/requiredTerms 必须是 episode.task 中连续出现的原文；excludedTerms 只能保存 task 明确写出的排除对象/元数据值。不得从工具参数推断适用条件。',
+        '只要存在至少两个由真实成功 tool_call 支持的可复用 strategy 步骤，就必须输出 applicability.methodMatch；不得因为 runtimeMatch 无法安全确定而省略 methodMatch。methodMatch 必须包含 operationClass、scope、selection.kind、selection.value、exclusions；selection 仅可使用 frontmatter_field、identifier_prefix 或 exact_text，并且 field/value 必须由 task 原文支持。runtimeMatch 可以保持空数组。',
+        '条件分支任务应提炼一个统一的条件化 strategy，而不是按本次分支拆成 Episode 专属 Claim；事故 ID、服务名、版本、迁移是否发生及本次分支结果留在 Episode。明确检查“某条件不存在”也可支持该条件化判断步骤，但不能单凭相似任务支持 Claim。';
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
         'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":object|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
       ].join('\n');
@@ -459,7 +461,7 @@ export function createExperienceModelAdapter({
         'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。不得用 type、kind、content、text 等别名替代 claimType/statement。',
         '如果第一次提炼中的 Claim 结构无效，重新输出有证据支持的完整 Claim；不要复制无效对象，也不要仅输出 Claim 摘要。strategy Claim 必须绑定真实成功 tool_call；事实 Claim 必须明确 scope.durability。',
         '如果 Episode 证据不足以支持某个字段，保持 null 或空数组；如果没有可复用方法，steps 与 strategy Claim 均保持为空，不得为了通过结构检查而虚构。',
-        'applicability.methodMatch 只能依据任务原文和 Episode 证据填写；没有可靠依据时保留 null。exclusions.conditions 可以为空数组。',
+        '若 missingFields 包含 applicability.methodMatch，且 task 原文明确了任务类型、作用范围和目标选择方式，必须补齐 methodMatch，而不是保留 null。填写 operationClass、scope、selection.kind、selection.value、exclusions；selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text，field/value 必须直接由 task 原文支持。若 task 未提供某项依据，不得猜测该项。methodMatch 描述可复用方法边界，不得写入具体工具参数；runtimeMatch 可保持空数组。exclusions.conditions 可以为空数组。',
         '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
         'JSON 形状必须与第一次提炼相同；claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs 这些准确字段名。只返回 JSON，不要 Markdown 或解释。',
       ].join('\n');
