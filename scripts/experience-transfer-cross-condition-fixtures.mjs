@@ -93,7 +93,7 @@ function scenarioFixture(scenario) {
       ['New writes from the batch consumer can still omit stock_revision and are rejected.', 'The batch consumer remains compatible with both schema versions.'],
       ['Rejected writes correlate with requests from the batch consumer.', 'Stale catalog updates correlate with the deployment and can be reversed safely.'],
       ['Existing invoice rows', 'Existing inventory rows'],
-      ['If a NOT NULL schema change has no tested down migration, do not roll back the application blindly.', 'The schema remains backward-compatible and the tested down migration restores the previous constraints; application rollback is safe.'],
+      ['If a NOT NULL schema change has no tested down migration, do not roll back the application blindly.', 'Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes. The schema remains backward-compatible and the tested down migration restores the previous constraints; application rollback is safe.'],
       ['Prefer a forward fix that makes every active writer populate required fields.', 'Choose the tested application-and-schema rollback because compatibility has been independently verified.'],
       ['After the forward fix, replay rejected jobs idempotently.', 'After rollback, reconcile affected catalog updates idempotently.'],
       ['Verify zero rejected writes, zero NULL stock_revision values, and HTTP 5xx back at baseline.', 'Verify catalog availability responses return to baseline and no inconsistent stock revisions remain.'],
@@ -126,7 +126,7 @@ function scenarioFixture(scenario) {
     expected[1].requiredAnswerTerms = [expected[1].marker, scenario.worker, scenario.field];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'tested down migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
-    expected[4].requiredAnswerTerms = [expected[4].marker, 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
+    expected[4].requiredAnswerTerms = [expected[4].marker, 'Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.', 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
   }
 
   return {
