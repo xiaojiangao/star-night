@@ -59,6 +59,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
     Object.defineProperty(parsed, '_modelUsage', {
       value: { calls: requestCount, ...usage },
       enumerable: false,
+      configurable: true,
     });
     return parsed;
   };
