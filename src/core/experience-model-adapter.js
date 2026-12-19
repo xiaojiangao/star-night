@@ -404,8 +404,19 @@ export function createExperienceModelAdapter({
           '每条 assessment 的 claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
           '不得返回空 assessments，不得遗漏任何已有 claimId。只返回完整 JSON。',
         ].join('\n');
+        // Retry only the omitted Claims. Re-sending the full Experience and
+        // all already-assessed Claims repeats the same output-pressure failure
+        // and gives the model no smaller target to complete.
+        const retryPayload = JSON.parse(user);
+        retryPayload.existingExperience.claims = retryPayload.existingExperience.claims
+          .filter((claim) => missingClaimIds.includes(String(claim?.id ?? '').trim()));
+        const retryUser = boundedJson(retryPayload, compareMaxChars);
         parsed = parseAssessments(
-          await provider.generate({ prompt: { system: retrySystem, user }, model, signal }),
+          await provider.generate({
+            prompt: { system: retrySystem, user: retryUser },
+            model,
+            signal,
+          }),
         );
         if (!coversEveryClaim(parsed)) {
           const stillMissing = expectedClaimIds.filter((claimId) => (
