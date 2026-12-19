@@ -161,6 +161,10 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
     .filter((call) => call?.id && call?.status === 'succeeded')
     .map((call) => `tool_call:${call.id}`)
     .filter((ref) => allowed.has(ref)));
+  // Without successful, Episode-owned tool receipts there is no grounded
+  // execution method to repair. Keep this path extraction-only and avoid
+  // spending an extra model call trying to manufacture one.
+  if (!calls.size) return [];
   if (!candidate || typeof candidate !== 'object') return ['candidate'];
   if (!candidate.problem || typeof candidate.problem !== 'object'
     || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim()) {
