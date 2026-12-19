@@ -354,6 +354,7 @@ export function createExperienceModelAdapter({
           answer: episode?.answer ?? null,
           events: episode?.events ?? [],
           toolCalls: episode?.toolCalls ?? [],
+          methodEvidence: episode?.methodEvidence ?? [],
           evidenceCatalog: episode?.evidenceCatalog ?? [],
           evidenceRefs: episode?.evidenceRefs ?? [],
         },
