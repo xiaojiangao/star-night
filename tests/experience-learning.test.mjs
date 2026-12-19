@@ -753,6 +753,93 @@ test('model extraction receives evidence-backed tool identity but never Capabili
   assert.equal(payload.episode.eventsTruncated, true);
 });
 
+test('model extraction makes one evidence-grounded repair pass for incomplete method structure', async () => {
+  const responses = [
+    {
+      title: 'candidate',
+      summary: 'summary',
+      problem: { statement: 'A scoped evidence task', evidenceRefs: ['agent_run:run-1'] },
+      strategy: { steps: [] },
+      applicability: {
+        methodMatch: {
+          operationClass: 'read_only_evidence_review',
+          scope: 'current project evidence',
+          selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          exclusions: [],
+        },
+      },
+      exclusions: { conditions: [] },
+      claims: [],
+    },
+    {
+      title: 'candidate',
+      summary: 'summary',
+      problem: { statement: 'A scoped evidence task', evidenceRefs: ['agent_run:run-1'] },
+      problemEvidenceRefs: ['agent_run:run-1'],
+      strategy: {
+        objective: 'Find and verify authoritative evidence',
+        steps: [{
+          id: 'search-authoritative-records',
+          objective: 'Find authoritative records',
+          action: 'Search the task-defined record type within the authorized scope',
+          dependsOn: [],
+          verification: ['Search results are limited to the requested record type'],
+          risk: 'Broad searches may include decoy records',
+          failureHandling: 'Keep empty results scoped and do not broaden the search',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      },
+      applicability: {
+        methodMatch: {
+          operationClass: 'read_only_evidence_review',
+          scope: 'current project evidence',
+          selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          exclusions: [],
+        },
+      },
+      exclusions: { conditions: [] },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Keep evidence discovery scoped to the authoritative record type',
+        stage: 'task',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+  ];
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        const value = responses[calls++];
+        return {
+          text: JSON.stringify(value),
+          usage: { inputTokens: 10, outputTokens: 5 },
+        };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'ep-repair',
+      task: 'Inspect record_type: source in the current project',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+      evidenceRefs: ['agent_run:run-1', 'tool_call:call-1'],
+    },
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.strategy.steps[0].id, 'search-authoritative-records');
+  assert.equal(result.claims[0].claimType, 'strategy');
+  assert.equal(result._modelUsage.calls, 2);
+  assert.equal(result._modelUsage.inputTokens, 20);
+  assert.equal(result._modelUsage.outputTokens, 10);
+  assert.equal(result._extractionRepair.attempted, true);
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
 test('reconciliation receives typed, run-owned evidence without tool arguments', async () => {
   const fixture = makeFixture();
   try {
