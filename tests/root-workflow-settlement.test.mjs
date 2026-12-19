@@ -73,12 +73,13 @@ test('Candidate requires independent successful workflow reproduction before pro
     store,
     modelAdapter: {
       async extractCandidate() { throw new Error('not used'); },
-      async compareEpisode({ experience: current }) {
+      async compareEpisode({ experience: current, episode }) {
+        const runId = String(episode.id).replace(/^episode-/, '');
         return {
           assessments: [{
             claimId: current.claims[0].id,
             relation: 'supports',
-            evidenceRefs: ['tool_call:run-independent-b'],
+            evidenceRefs: ['tool_call:' + runId],
           }],
         };
       },
