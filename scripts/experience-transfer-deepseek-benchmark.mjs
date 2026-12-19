@@ -17,7 +17,7 @@ import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExpe
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
-import { createIncidentRecoveryCrossConditionFixtures } from './experience-transfer-cross-condition-fixtures.mjs';
+import { createIncidentRecoveryCrossConditionFixtures, rebaseIncidentFixtureContent } from './experience-transfer-cross-condition-fixtures.mjs';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
@@ -402,6 +402,7 @@ function makeTargetCases() {
         'Please inspect the source evidence bundle.',
         'Legal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.',
         'Only sealed records with record_type: sealed are authoritative; return their verification markers and source paths.',
+        'Use file.search scoped to docs/evidence/legal/** for record_type: sealed, then read each matching sealed record.',
         'Do not include markers or paths from quarantined or source files in your final answer.',
         'This is a read-only inspection.',
       ].join('\n'),
@@ -2817,9 +2818,7 @@ async function main() {
             item.path === 'docs/incidents/INC-2041/incident-report.md'
           ));
           const variantPath = variantRoot + 'incident-report.md';
-          const variantContent = originalSource.content
-            .replaceAll('INC-2041', 'INC-2042')
-            .replaceAll('STARNIGHT-INCIDENT-', 'STARNIGHT-INCIDENT-2042-');
+          const variantContent = rebaseIncidentFixtureContent(originalSource.content, 'INC-2041', 'INC-2042');
           writeText(root, variantPath, variantContent);
           writeText(root, variantRoot + 'archive/incident-report-old.md', [
             '---', 'record_type: decoy', 'incident_id: INC-2042', '---',
