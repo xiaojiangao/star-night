@@ -460,7 +460,7 @@ export function createExperienceModelAdapter({
             '本次必须对 claimId=' + claimId + ' 返回恰好一个 assessment。',
             'claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
             '不得返回其它 Claim，不得遗漏该 claimId。只返回完整 JSON。',
-          ].join('\\n');
+          ].join('\n');
           const retryParsed = parseAssessments(
             await provider.generate({
               prompt: { system: retrySystem, user: retryUser },
