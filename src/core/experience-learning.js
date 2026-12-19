@@ -203,7 +203,16 @@ function groundedRuntimeApplicability(value, task) {
     && !Array.isArray(source.methodMatch) ? source.methodMatch : null;
   const rawSelection = rawMethodMatch?.selection && typeof rawMethodMatch.selection === 'object'
     && !Array.isArray(rawMethodMatch.selection) ? rawMethodMatch.selection : null;
-  const methodMatch = rawMethodMatch ? {
+  const rawSourceQuotes = rawMethodMatch?.sourceQuotes && typeof rawMethodMatch.sourceQuotes === 'object'
+    && !Array.isArray(rawMethodMatch.sourceQuotes) ? rawMethodMatch.sourceQuotes : {};
+  const sourceQuotes = Object.fromEntries(['operationClass', 'scope', 'selection']
+    .filter((field) => typeof rawSourceQuotes[field] === 'string'
+      && rawSourceQuotes[field].trim()
+      && String(task ?? '').includes(rawSourceQuotes[field].trim()))
+    .map((field) => [field, rawSourceQuotes[field].trim()]));
+  const hasCompleteSourceQuotes = ['operationClass', 'scope', 'selection']
+    .every((field) => typeof sourceQuotes[field] === 'string');
+  const methodMatch = rawMethodMatch && hasCompleteSourceQuotes ? {
     ...(typeof rawMethodMatch.operationClass === 'string' ? { operationClass: rawMethodMatch.operationClass } : {}),
     ...(typeof rawMethodMatch.scope === 'string' ? { scope: rawMethodMatch.scope } : {}),
     ...(rawSelection ? {
@@ -213,6 +222,7 @@ function groundedRuntimeApplicability(value, task) {
         ...(typeof rawSelection.value === 'string' ? { value: rawSelection.value } : {}),
       },
     } : {}),
+    sourceQuotes,
     exclusions: Array.isArray(rawMethodMatch.exclusions)
       ? rawMethodMatch.exclusions.filter((item) => typeof item === 'string')
       : [],
