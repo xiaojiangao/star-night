@@ -12,6 +12,7 @@ import {
   createExperienceLearning,
 } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
+import { episodeEvidenceMap } from '../src/core/experience-evidence.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -116,7 +117,10 @@ function settleEpisode(fixture, episodeId, {
 } = {}) {
   const { db, projectId } = fixture.project;
   const now = Date.now();
-  const packageJson = '{}';
+  const packageJson = JSON.stringify({ evidenceRefs: [{
+    sourceType: 'work_verification',
+    sourceRef: `work_verification:run-${episodeId}`,
+  }] });
   db.prepare(`
     INSERT INTO workflow_settlements
       (id, project_id, workflow_id, version, trigger, outcome,
@@ -716,6 +720,68 @@ test('model extraction receives evidence-backed tool identity but never Capabili
   assert.equal(JSON.stringify(payload).includes('proposalId'), false);
   assert.ok(payload.episode.events.length < 30);
   assert.equal(payload.episode.eventsTruncated, true);
+});
+
+test('reconciliation receives typed, run-owned evidence without tool arguments', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    let receivedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ episode }) {
+          receivedEpisode = episode;
+          return { assessments: [] };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-2',
+      workflowId: 'workflow-2',
+      evidenceRefs: ['tool_call:call-2'],
+      toolCalls: [{
+        id: 'call-2',
+        tool: 'file.read',
+        status: 'succeeded',
+        argsRedacted: { path: 'docs/private.md' },
+      }],
+    });
+    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-2' });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(receivedEpisode.toolCalls.length, 1);
+    assert.deepEqual(receivedEpisode.toolCalls[0], {
+      id: 'call-2',
+      tool: 'file.read',
+      status: 'succeeded',
+    });
+    const verification = receivedEpisode.evidenceCatalog.find((item) => (
+      item.ref === 'work_verification:run-ep-2'
+    ));
+    assert.equal(verification.sourceType, 'work_verification');
+    assert.equal(verification.metadata.settlementId, 'settlement-ep-2');
+    assert.equal(verification.metadata.workflowId, 'workflow-2');
+    assert.equal(JSON.stringify(receivedEpisode).includes('docs/private.md'), false);
+    const firstRow = fixture.project.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ?',
+    ).get(firstEpisodeId);
+    assert.equal(
+      [...episodeEvidenceMap(fixture.project.db, fixture.project.projectId, firstRow).keys()]
+        .some((ref) => ref.startsWith('work_verification:')),
+      false,
+      'an Agent Run ID alone must not be fabricated into a verification receipt',
+    );
+  } finally {
+    fixture.close();
+  }
 });
 
 test('Experience strips Capability-owned parameters and grounds tool choices in Episode evidence', async () => {
