@@ -2703,7 +2703,7 @@ async function main() {
       // loop run, even when Experience remains Candidate and the later
       // negative-transfer arm is correctly blocked from execution.
       const policyAuditRun = loopRuns.at(-1);
-      const policyAuditPath = incidentSeedFixture.files[0]?.path ?? null;
+      const policyAuditPath = incidentSeedFixtures.at(-1)?.files[0]?.path ?? null;
       assert(policyAuditRun?.agentRunId && policyAuditPath,
         'policy denial audit requires a real Agent Run and a fixture path');
       const policyAuditResult = await services.toolRuntime.execute('file.read', {
