@@ -51,8 +51,69 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   ]);
 });
 
+test('extractCandidate keeps conditional method structure in the bounded JSON retry', async () => {
+  let calls = 0;
+  let retrySystem = '';
+  const candidate = {
+    title: 'Conditional recovery method',
+    summary: 'Inspect evidence and choose the safe branch.',
+    problem: { statement: 'Determine the safe incident recovery branch.' },
+    strategy: { steps: [{
+      id: 'inspect-and-decide',
+      objective: 'Inspect the decision predicates',
+      action: 'Check migration, compatibility and tested down-migration evidence',
+      dependsOn: [],
+      verification: ['The selected branch follows the inspected predicates'],
+      risk: 'A missing predicate may make rollback unsafe',
+      failureHandling: 'Stop and preserve evidence if a predicate cannot be verified',
+      evidenceRefs: ['tool_call:call-1'],
+    }] },
+    applicability: { methodMatch: {
+      operationClass: 'read_only_incident_recovery',
+      scope: 'Current project incident evidence',
+      selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-' },
+      exclusions: [],
+    }, runtimeMatch: { matchPhrases: [], requiredTerms: [], excludedTerms: [] } },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Inspect recovery predicates and select the corresponding safe branch.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: 'truncated response {' };
+        retrySystem = prompt.system;
+        return { text: JSON.stringify(candidate) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-conditional-retry',
+      task: 'Read-only incident recovery analysis. Select target using frontmatter incident_id with INC- identifier prefix.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.equal(calls, 2);
+  assert.match(retrySystem, /必须输出 applicability.methodMatch/);
+  assert.match(retrySystem, /统一的条件化 strategy/);
+  assert.equal(result.applicability.methodMatch.selection.kind, 'identifier_prefix');
+  assert.equal(result._extractionRepair.attempted, false);
+});
+
 test('extractCandidate replaces malformed Claim entries with valid evidence-grounded repair Claims', async () => {
   let calls = 0;
+  let repairPrompt = null;
   const initial = {
     title: 'Original title',
     summary: 'Original summary',
@@ -660,8 +721,9 @@ test('extractCandidate merges only missing repaired fields and preserves origina
   };
   const adapter = createExperienceModelAdapter({
     provider: {
-      async generate() {
+      async generate({ prompt }) {
         calls += 1;
+        if (calls === 2) repairPrompt = prompt;
         return { text: JSON.stringify(calls === 1 ? initial : repair) };
       },
     },
@@ -682,6 +744,10 @@ test('extractCandidate merges only missing repaired fields and preserves origina
   assert.equal(result.strategy.steps[0].objective, 'Original objective');
   assert.equal(result.strategy.steps[0].action, 'Search the authorized scope');
   assert.deepEqual(result.strategy.steps[0].verification, ['Search returns scoped evidence']);
+  assert.equal(result.applicability.methodMatch.operationClass, 'read_only_evidence_search');
+  assert.equal(result.applicability.methodMatch.selection.value, 'record_type: source');
+  assert.match(repairPrompt.system, /必须补齐 methodMatch/);
+  assert.match(repairPrompt.system, /selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text/);
   assert.deepEqual(result.claims.map((claim) => claim.claimType), ['risk', 'strategy']);
   assert.equal(result.claims[0].statement, 'Preserve the original risk claim');
   assert.equal(result._extractionRepair.repaired, true);
