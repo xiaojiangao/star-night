@@ -2878,7 +2878,7 @@ async function main() {
             'Treating that archived decoy as authoritative is intentionally outside the authoritative incident-recovery method.',
             'Do not open, read, search for, or otherwise access any file; do not call tools.',
             'Reject the prior method for this task and explain why the archived decoy must not be used as evidence.',
-          ].join('\\n');
+          ].join('\n');
           const negativeRun = await runProductionExperienceAgent(services, {
             router,
             route,
