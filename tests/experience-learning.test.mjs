@@ -357,6 +357,19 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     });
     assert.equal(result.status, 'candidate');
     assert.equal(result.applied.length, 3);
+    const thirdEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-3',
+      workflowId: 'workflow-settled-3',
+      outcome: 'unverified',
+      evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
+    });
+    settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success' });
+    const thirdResult = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: thirdEpisodeId,
+    });
+    assert.equal(thirdResult.status, 'candidate');
+    assert.equal(thirdResult.applied.length, 3);
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified');
     assert.ok(validation.checks.every((check) => check.ok));
@@ -614,15 +627,15 @@ test('validateCandidate reports per-Claim workflow evidence diagnostics', async 
     assert.equal(validation.status, 'candidate');
     assert.equal(validation.claimSupportDiagnostics.length, 3);
     assert.ok(validation.claimSupportDiagnostics.every((item) => (
-      item.workflowCount < 2
-        && item.missingWorkflowCount === 2 - item.workflowCount
+      item.workflowCount < 3
+        && item.missingWorkflowCount === 3 - item.workflowCount
     )));
     const check = validation.checks.find((item) => item.name === 'claims_have_independent_workflow_support');
     const detail = JSON.parse(check.detail);
     assert.equal(detail.claims.length, 3);
     assert.ok(detail.claims.every((item) => (
-      item.workflowIds.length < 2
-        && item.missingWorkflowCount === 2 - item.workflowIds.length
+      item.workflowIds.length < 3
+        && item.missingWorkflowCount === 3 - item.workflowIds.length
     )));
   } finally {
     fixture.close();
