@@ -77,6 +77,7 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
       task: '完成报表导出',
       outcomeStatus: 'success',
       evidenceRefs: ['tool_call:call-2'],
+      methodEvidence: [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }],
       events: [{ type: 'tool', result: 'saved' }],
     },
     signal: controller.signal,
@@ -99,9 +100,11 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.match(request.prompt.system, /不得引用旧 Episode 的证据/);
   assert.match(request.prompt.system, /同一可复用命题/);
   assert.match(request.prompt.system, /strategy Claim 的正向支持证据必须至少包含/);
+  assert.match(request.prompt.system, /methodEvidence 是 Runtime 根据既有 Claim/);
   assert.match(request.prompt.system, /relation=contradicts/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.currentEpisode.id, 'episode-2');
+  assert.deepEqual(payload.currentEpisode.methodEvidence, [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }]);
   assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
 });
 
