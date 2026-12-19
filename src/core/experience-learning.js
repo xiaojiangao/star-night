@@ -690,8 +690,8 @@ export class ExperienceLearning {
       };
     }).filter(Boolean);
     const answer = workflowAnswers
-      .map((item) => `[stage=${item.stage}; episode=${item.episodeId}]\\n${item.answer}`)
-      .join('\\n\\n')
+      .map((item) => `[stage=${item.stage}; episode=${item.episodeId}]\n${item.answer}`)
+      .join('\n\n')
       .slice(0, 12000);
     const evidenceCatalog = [...allowedMap.entries()].map(([ref, item]) => ({
       ref,
