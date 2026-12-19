@@ -682,3 +682,88 @@ test('extractCandidate merges only missing repaired fields and preserves origina
   assert.equal(result._extractionRepair.repaired, true);
   assert.deepEqual(result._extractionRepair.missingAfter, []);
 });
+
+
+test('extractCandidate preserves tool-call evidence when a long answer exceeds the context budget', async () => {
+  let calls = 0;
+  const toolCalls = Array.from({ length: 12 }, (_, index) => ({
+    id: `call-${index + 1}`,
+    tool: index % 2 === 0 ? 'file.search' : 'file.read',
+    status: 'succeeded',
+  }));
+  const evidenceRefs = toolCalls.map((call) => `tool_call:${call.id}`);
+  const evidenceCatalog = evidenceRefs.map((ref) => ({
+    ref,
+    sourceType: 'tool_call',
+    sourceHash: 'a'.repeat(64),
+    metadata: { status: 'succeeded', workflowId: 'workflow-long-answer' },
+  }));
+  const initial = {
+    title: 'Evidence-led investigation',
+    summary: 'A bounded investigation method.',
+    problem: { statement: 'Select a safe recovery decision from authoritative evidence.' },
+    strategy: { steps: [] },
+    applicability: { methodMatch: {
+      operationClass: 'scoped_incident_investigation',
+      scope: 'Current incident evidence',
+      selection: { kind: 'exact_text', value: 'record_type: incident' },
+      exclusions: [],
+    } },
+    exclusions: { conditions: [] },
+    claims: [],
+  };
+  const repaired = {
+    ...initial,
+    strategy: { steps: [{
+      id: 'search-authoritative-records',
+      objective: 'Find authoritative records',
+      action: 'Search the task-defined record scope',
+      dependsOn: [],
+      verification: ['The returned records match the authoritative scope'],
+      risk: 'The search may return decoy records',
+      failureHandling: 'Stop when authoritative evidence is unavailable',
+      evidenceRefs: ['tool_call:call-1'],
+    }] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search the authoritative record scope before drawing a recovery conclusion.',
+      stage: 'task',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        const payload = JSON.parse(prompt.user);
+        assert.equal(payload.episode.toolCalls.length, toolCalls.length);
+        assert.ok(payload.evidence.includes('tool_call:call-1'));
+        assert.ok(payload.episode.evidenceCatalog.some((item) => item.ref === 'tool_call:call-12'));
+        assert.ok((payload.episode.answer ?? '').length <= 2400);
+        if (calls === 1) return { text: JSON.stringify(initial) };
+        assert.match(prompt.system, /经验结构修复器/);
+        return { text: JSON.stringify(repaired) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-long-answer',
+      task: 'Investigate incident recovery evidence.',
+      outcomeStatus: 'success',
+      answer: 'A'.repeat(12000),
+      toolCalls,
+      evidenceCatalog,
+      evidenceRefs,
+    },
+    evidence: evidenceRefs,
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.strategy.steps.length, 1);
+  assert.deepEqual(result.strategy.steps[0].evidenceRefs, ['tool_call:call-1']);
+  assert.equal(result._extractionRepair.attempted, true);
+  assert.equal(result._extractionRepair.repaired, true);
+});
