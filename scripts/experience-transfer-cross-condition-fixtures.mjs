@@ -61,6 +61,7 @@ function scenarioFixture(scenario) {
       ['elevated HTTP 5xx', 'elevated authentication HTTP 5xx'],
       ['The error increase began immediately', 'The authentication error increase began immediately'],
       ['The billing-api writer', 'The identity-api token writer'],
+      ['The identity-api writer was changed to persist token_state and session_epoch.', 'The identity-api authentication service was changed to rotate the active signing key.'],
       ['The new writer omits session_epoch when the request is created by the legacy token worker.', 'The deployment rotates the active signing key, but the legacy token worker continues signing with the previous key.'],
       ['Migration adds session_epoch as NOT NULL with no database default.', 'No database schema migration was applied; session_epoch remains nullable with a default of zero.'],
       ['The migration has no tested down migration.', 'No schema rollback is required because the database schema did not change.'],
