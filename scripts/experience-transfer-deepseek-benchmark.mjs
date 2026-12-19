@@ -2934,6 +2934,7 @@ async function main() {
             // A retrieval miss alone is not a negative-transfer pass: require
             // explicit rejection of this Experience and a real denied read attempt.
             passed: negativeRun.raw.agentStatus === 'done'
+              && negativeRun.toolCalls === 0
               && negativeRun.workPlanPlanning?.mode === 'full_exploration'
               && Boolean(negativeDecision)
               && !negativeRun.workPlanExecution
