@@ -37,7 +37,10 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   assert.match(request.prompt.system, /不得由模型自行指定具体工具或发明 capability ID/);
   assert.match(request.prompt.system, /输出预算必须严格控制/);
   assert.match(request.prompt.system, /claims 最多 5 条/);
-  assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
+  assert.match(request.prompt.system, /不同 Episode 中选择了不同分支，不代表方法不同/);
+   assert.match(request.prompt.system, /具体事故 ID、服务名、版本号/);
+   assert.match(request.prompt.system, /必须尝试填写 applicability.methodMatch/);
+   assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
   assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
   assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
@@ -158,7 +161,9 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.match(request.prompt.system, /不得引用旧 Episode 的证据/);
   assert.match(request.prompt.system, /同一可复用命题/);
   assert.match(request.prompt.system, /strategy Claim 的正向支持证据必须至少包含/);
-  assert.match(request.prompt.system, /methodEvidence 是 Runtime 根据既有 Claim/);
+  assert.match(request.prompt.system, /明确确认某条件不存在/);
+   assert.match(request.prompt.system, /不得把当前 Episode 的分支结果/);
+   assert.match(request.prompt.system, /methodEvidence 是 Runtime 根据既有 Claim/);
   assert.match(request.prompt.system, /relation=contradicts/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.currentEpisode.id, 'episode-2');
