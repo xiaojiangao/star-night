@@ -287,7 +287,7 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
       claims: [{
         claimType: 'strategy',
         statement: 'Search authoritative records first, then correlate schema compatibility and recovery evidence before choosing a recovery path.',
-        stage: 'task',
+        stage: 'workflow',
         scope: { durability: 'reusable' },
         evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
       }],
@@ -315,6 +315,7 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
     assert.equal(result.extractionDiagnostics.structuredStepCount, 2);
     assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 2);
     assert.equal(fixture.store.get(result.experienceId).claims.length, 1);
+    assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
   } finally {
     fixture.close();
   }
