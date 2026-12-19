@@ -19,9 +19,9 @@ const SCENARIOS = [
     field: 'session_epoch',
     worker: 'legacy token worker',
     migration: '2026-12-19-add-session-epoch',
-    decision: 'FORWARD_FIX',
-    requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
-    condition: 'legacy-writer-omits-required-session-field',
+    decision: 'ROLLBACK',
+    requiredDecisionTerms: ['ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key'],
+    condition: 'signing-key-rotation-with-backward-compatible-token-validation',
   },
   {
     id: 'INC-4112',
@@ -61,9 +61,19 @@ function scenarioFixture(scenario) {
       ['elevated HTTP 5xx', 'elevated authentication HTTP 5xx'],
       ['The error increase began immediately', 'The authentication error increase began immediately'],
       ['The billing-api writer', 'The identity-api token writer'],
-      ['The new writer omits session_epoch when the request is created by the legacy token worker.', 'The new token writer omits session_epoch when the request is created by the legacy token worker.'],
-      ['Existing invoice rows', 'Existing identity rows'],
-      ['Rejected writes correlate with requests from the legacy token worker.', 'Rejected writes correlate with token renewal requests from the legacy token worker.'],
+      ['The new writer omits session_epoch when the request is created by the legacy token worker.', 'The deployment rotates the active signing key, but the legacy token worker continues signing with the previous key.'],
+      ['Migration adds session_epoch as NOT NULL with no database default.', 'No database schema migration was applied; session_epoch remains nullable with a default of zero.'],
+      ['The migration has no tested down migration.', 'No schema rollback is required because the database schema did not change.'],
+      ['New writes from the legacy token worker can still omit session_epoch and are rejected.', 'Database writes are accepted; authentication failures correlate with tokens signed by the previous key.'],
+      ['Existing invoice rows', 'Existing identity records'],
+      ['Rejected writes correlate with requests from the legacy token worker.', 'Authentication failures correlate with tokens signed by the previous key.'],
+      ['If a NOT NULL schema change has no tested down migration, do not roll back the application blindly.', 'The previous signing key remains accepted during the rollback window; rollback to release 7.3.0 is safe after verifying key compatibility.'],
+      ['Prefer a forward fix that makes every active writer populate required fields.', 'Rollback to the previous signer configuration and invalidate tokens created under the incompatible key.'],
+      ['After the forward fix, replay rejected jobs idempotently.', 'After rollback, reissue affected tokens and verify authentication success.'],
+      ['Verify zero rejected writes, zero NULL session_epoch values, and HTTP 5xx back at baseline.', 'Verify token renewal success returns to baseline and no tokens remain signed with the incompatible key.'],
+      ['writer/schema changes', 'signing-key rotation and token issuance behavior'],
+      ['NOT NULL', 'nullable'],
+      ['no tested down migration', 'no schema change'],
     );
   }
 
@@ -101,6 +111,13 @@ function scenarioFixture(scenario) {
     requiredTerms: (item.requiredTerms ?? []).map(transform),
     requiredAnswerTerms: (item.requiredAnswerTerms ?? []).map(transform),
   }));
+
+  if (scenario.id === 'INC-3077') {
+    expected[1].requiredAnswerTerms = [expected[1].marker, 'previous signing key', scenario.worker];
+    expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'no database schema migration'];
+    expected[3].requiredAnswerTerms = [expected[3].marker, 'database writes are accepted', 'previous key'];
+    expected[4].requiredAnswerTerms = [expected[4].marker, 'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success'];
+  }
 
   if (scenario.id === 'INC-4112') {
     expected[1].requiredAnswerTerms = [expected[1].marker, scenario.worker, scenario.field];
