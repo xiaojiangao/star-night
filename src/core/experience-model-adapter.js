@@ -219,6 +219,50 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   return [...new Set(gaps)];
 }
 
+function mergeMissingExtractionFields(initial, repaired, episode, evidence = []) {
+  const fill = (original, proposal) => {
+    if (original == null || (typeof original === 'string' && !original.trim())
+      || (Array.isArray(original) && original.length === 0)) return proposal ?? original;
+    if (Array.isArray(original) && Array.isArray(proposal)) {
+      return original.map((item, index) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const match = typeof item.id === 'string'
+          ? proposal.find((candidate) => candidate?.id === item.id)
+          : proposal[index];
+        return match && typeof match === 'object' && !Array.isArray(match) ? fill(item, match) : item;
+      });
+    }
+    if (original && proposal && typeof original === 'object' && typeof proposal === 'object'
+      && !Array.isArray(original) && !Array.isArray(proposal)) {
+      const merged = { ...original };
+      for (const [key, value] of Object.entries(proposal)) {
+        merged[key] = Object.prototype.hasOwnProperty.call(original, key) ? fill(original[key], value) : value;
+      }
+      return merged;
+    }
+    return original;
+  };
+  const merged = fill(initial, repaired);
+  const successfulRefs = new Set((Array.isArray(episode?.toolCalls) ? episode.toolCalls : [])
+    .filter((call) => call?.id && call?.status === 'succeeded')
+    .map((call) => `tool_call:${call.id}`)
+    .filter((ref) => evidence.includes(ref)));
+  const claims = Array.isArray(merged.claims) ? [...merged.claims] : [];
+  if (!claims.some((claim) => claim?.claimType === 'strategy')) {
+    for (const claim of Array.isArray(repaired?.claims) ? repaired.claims : []) {
+      if (claim?.claimType !== 'strategy' || typeof claim.statement !== 'string' || !claim.statement.trim()
+        || !Array.isArray(claim.evidenceRefs)
+        || !claim.evidenceRefs.some((ref) => successfulRefs.has(typeof ref === 'string' ? ref : ref?.sourceRef))) continue;
+      if (claims.some((item) => item?.claimType === 'strategy'
+        && String(item.statement ?? '').trim().toLocaleLowerCase() === claim.statement.trim().toLocaleLowerCase())) continue;
+      claims.push(claim);
+      break;
+    }
+  }
+  merged.claims = claims;
+  return merged;
+}
+
 function attachExtractionUsage(candidate, usages, repairDiagnostics) {
   const usage = (usages ?? []).reduce((total, item) => ({
     calls: total.calls + Number(item?.calls ?? 0),
@@ -351,8 +395,9 @@ export function createExperienceModelAdapter({
           signal,
           retrySystem: repairSystem,
         });
-        const missingAfter = candidateMethodStructureGaps(repaired, episode, evidence);
-        const selected = missingAfter.length < missingBefore.length ? repaired : initial;
+        const merged = mergeMissingExtractionFields(initial, repaired, episode, evidence);
+        const missingAfter = candidateMethodStructureGaps(merged, episode, evidence);
+        const selected = missingAfter.length < missingBefore.length ? merged : initial;
         const usages = [initial._modelUsage, repaired._modelUsage];
         return attachExtractionUsage(selected, usages, {
           attempted: true,
