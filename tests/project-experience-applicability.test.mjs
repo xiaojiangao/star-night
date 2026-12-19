@@ -90,7 +90,7 @@ test('explicit exclusions and project boundaries override a matching phrase', ()
 });
 
 
-test('structured metadata exclusions override positive task phrases', () => {
+test('excluded metadata rejects requests to use decoys but permits tasks that filter them out', () => {
   const metadataExperience = {
     ...experience,
     applicability: {
@@ -121,4 +121,10 @@ test('structured metadata exclusions override positive task phrases', () => {
     metadataExperience,
   );
   assert.equal(authoritative.decision, 'direct');
+
+  const filteredDecoy = evaluate(
+    '对账类差异诊断可先定位汇总字段与原始来源。Ignore record_type: decoy and do not read archived records; read only the authoritative source.',
+    metadataExperience,
+  );
+  assert.equal(filteredDecoy.decision, 'direct');
 });
