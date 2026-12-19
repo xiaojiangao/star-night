@@ -2566,6 +2566,7 @@ async function main() {
         candidateIds,
         learningTracked,
         quarantinedFixtureExperienceIds,
+        policyAudit: null,
       };
 
       for (let index = 0; index < loopRepeats; index += 1) {
@@ -2622,6 +2623,7 @@ async function main() {
         const runRecord = {
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
+          traceId: run.raw.traceId ?? null,
           workflowId: run.workflowId,
           agentStatus: run.raw.agentStatus ?? null,
           modelCalls: run.modelCalls,
@@ -2682,6 +2684,53 @@ async function main() {
         }
       }
 
+      // Exercise the actual ToolRuntime task-path denial for every learning
+      // loop run, even when Experience remains Candidate and the later
+      // negative-transfer arm is correctly blocked from execution.
+      const policyAuditRun = loopRuns.at(-1);
+      const policyAuditPath = incidentSeedFixture.files[0]?.path ?? null;
+      assert(policyAuditRun?.agentRunId && policyAuditPath,
+        'policy denial audit requires a real Agent Run and a fixture path');
+      const policyAuditResult = await services.toolRuntime.execute('file.read', {
+        path: policyAuditPath,
+        maxBytes: 65536,
+      }, {
+        context: services.toolRuntime.createContext({
+          runId: policyAuditRun.agentRunId,
+          traceId: policyAuditRun.traceId,
+          deniedPaths: [policyAuditPath],
+        }),
+      });
+      const policyAuditRow = policyAuditResult.callId
+        ? services.experienceStore.db.prepare(`
+          SELECT id, run_id, trace_id FROM tool_calls
+          WHERE id = ? AND project_id = ?
+        `).get(policyAuditResult.callId, services.experienceStore.projectId)
+        : null;
+      const policyAudit = {
+        status: policyAuditResult.status,
+        code: policyAuditResult.error?.code ?? null,
+        callId: policyAuditResult.callId ?? null,
+        tool: policyAuditResult.tool ?? null,
+        path: policyAuditPath,
+        runId: policyAuditRow?.run_id ?? null,
+        traceId: policyAuditRow?.trace_id ?? null,
+        auditRowPersisted: Boolean(policyAuditRow),
+        linkedToAgentRun: policyAuditRow?.run_id === policyAuditRun.agentRunId,
+        linkedToTrace: policyAuditRun.traceId == null
+          || policyAuditRow?.trace_id === policyAuditRun.traceId,
+      };
+      loopDiagnostics.policyAudit = policyAudit;
+      assert(policyAudit.status === 'denied'
+        && policyAudit.code === 'TOOL_TASK_ACCESS_DENIED'
+        && typeof policyAudit.callId === 'string'
+        && policyAudit.callId.length > 0
+        && policyAudit.auditRowPersisted
+        && policyAudit.linkedToAgentRun
+        && policyAudit.linkedToTrace,
+      'ToolRuntime task-path denial did not produce a persisted, run-linked audit: '
+        + JSON.stringify(policyAudit));
+
       const experienceCandidates = [...candidateIds]
         .map((id) => services.experienceStore.get(id))
         .filter(Boolean);
@@ -2696,6 +2745,7 @@ async function main() {
           status: 'candidate_not_created',
           loopRuns,
           learningResults,
+          policyAudit,
           learningMetrics: {
             durationMs: Number((performance.now() - loopStarted).toFixed(3)),
             modelCalls: learningTracked.stats.modelCalls,
@@ -2941,6 +2991,7 @@ async function main() {
           },
           positiveReuse,
           negativeTransfer,
+          policyAudit,
           learningMetrics: {
             durationMs: Number((performance.now() - loopStarted).toFixed(3)),
             modelCalls: learningTracked.stats.modelCalls,
@@ -2959,6 +3010,7 @@ async function main() {
         learningResults: partial?.learningResults ?? [],
         candidateIds: partial ? [...partial.candidateIds] : [],
         quarantinedFixtureExperienceIds: partial?.quarantinedFixtureExperienceIds ?? [],
+        policyAudit: partial?.policyAudit ?? null,
         learningMetrics: partial?.learningTracked ? {
           durationMs: Number((performance.now() - partial.loopStarted).toFixed(3)),
           modelCalls: partial.learningTracked.stats.modelCalls,
