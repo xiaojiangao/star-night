@@ -18,7 +18,9 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
     assert.ok(fixture.task.includes('Do not assume rollback is safe'));
     assert.ok(fixture.task.includes('Do not modify files'));
     assert.ok(fixture.task.includes('state a conditional decision rule rather than a blanket rollback prohibition'));
-    assert.ok(fixture.task.includes('whether any down migration exists and has been tested'));
+    assert.ok(fixture.task.includes('Reusable method applicability: read-only incident recovery analysis'));
+     assert.ok(fixture.files.find((file) => file.path.endsWith('/recovery-runbook.md')).content.includes("Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes."));
+     assert.ok(fixture.task.includes('whether any down migration exists and has been tested'));
     for (const item of fixture.expected) {
       const source = fixture.files.find((file) => file.path === item.path);
       assert.ok(source, 'expected evidence path must exist: ' + item.path);
@@ -63,7 +65,11 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.match(catalogMigration, /tested down migration is available/);
   assert.match(billingRunbook, /Prefer a forward fix/);
   assert.match(catalogRunbook, /application rollback is safe/);
-  assert.match(catalogRunbook, /Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes/);
+  for (const fixture of [billing, identity, catalog]) {
+     const runbook = fixture.files.find((item) => item.path.endsWith('/recovery-runbook.md')).content;
+     assert.match(runbook, /Before selecting an application rollback, verify whether a schema migration occurred/);
+   }
+   assert.match(catalogRunbook, /Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes/);
   assert.ok(catalog.task.includes('Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.'));
   assert.ok(identity.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
   assert.ok(identity.task.includes('exact phrase "no database schema migration"'));
