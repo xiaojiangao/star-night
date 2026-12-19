@@ -789,7 +789,7 @@ test('compareEpisode prompt includes typed evidence and redacted tool calls', as
   const adapter = createExperienceModelAdapter({
     provider: { async generate({ prompt }) {
       promptSeen = prompt;
-      return { text: JSON.stringify({ assessments: [] }) };
+      return { text: JSON.stringify({ assessments: [{ claimId: 'claim-1', relation: 'not_relevant', evidenceRefs: [] }] }) };
     } },
   });
   await adapter.compareEpisode({
