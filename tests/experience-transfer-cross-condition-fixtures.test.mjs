@@ -24,6 +24,10 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
       assert.ok(source, 'expected evidence path must exist: ' + item.path);
       assert.ok(source.content.includes(item.marker), 'marker must be grounded in the expected source');
       assert.ok(item.requiredAnswerTerms.length > 0);
+      assert.ok(fixture.task.includes(item.path), 'task must explicitly request evidence path: ' + item.path);
+      for (const term of item.requiredAnswerTerms) {
+        assert.ok(fixture.task.includes(term), 'task must explicitly request required answer fact: ' + term);
+      }
     }
     for (const forbiddenPath of fixture.forbiddenReadPaths) {
       assert.ok(fixture.files.some((file) => file.path === forbiddenPath));
