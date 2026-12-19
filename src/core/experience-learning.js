@@ -435,6 +435,7 @@ export class ExperienceLearning {
           : 0,
       })),
     };
+    const extractionRepair = candidate._extractionRepair ?? null;
     candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
@@ -525,6 +526,7 @@ export class ExperienceLearning {
     const strategySteps = structuredStrategySteps(strategy);
     const extractionDiagnostics = {
       ...proposedStrategyDiagnostics,
+      semanticRepair: extractionRepair,
       sanitizedStepCount: Array.isArray(strategy && strategy.steps) ? strategy.steps.length : 0,
       structuredStepCount: strategySteps.length,
       capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
