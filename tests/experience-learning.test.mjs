@@ -375,6 +375,7 @@ test('extractCandidate repairs malformed Claims before evidence-bound learning',
   try {
     const episodeId = fixture.seedEpisode({
       id: 'ep-repaired-claims',
+      task: 'Review record_type: incident evidence in the current project',
       evidenceRefs: ['tool_call:call-1', 'transaction:tx-1'],
       toolCalls: [{
         id: 'call-1',
@@ -413,6 +414,7 @@ test('extractCandidate repairs malformed Claims before evidence-bound learning',
                 operationClass: 'scoped_read_only_investigation',
                 scope: 'Current project incident evidence',
                 selection: { kind: 'exact_text', value: 'record_type: incident' },
+                sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'current project', selection: 'record_type: incident' },
                 exclusions: [],
               } },
               exclusions: { conditions: [] },
@@ -1065,6 +1067,7 @@ test('model extraction makes one evidence-grounded repair pass for incomplete me
           operationClass: 'read_only_evidence_review',
           scope: 'current project evidence',
           selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          sourceQuotes: { operationClass: 'Inspect record_type: source', scope: 'current project', selection: 'record_type: source' },
           exclusions: [],
         },
       },
@@ -1300,7 +1303,7 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
 test('runtime applicability keeps only exact task-grounded phrases and never trusts model fingerprints', async () => {
   const fixture = makeFixture();
   try {
-    const episodeId = fixture.seedEpisode();
+    const episodeId = fixture.seedEpisode({ task: 'Filter source evidence records by record_type: source in the current project' });
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
@@ -1313,6 +1316,7 @@ test('runtime applicability keeps only exact task-grounded phrases and never tru
             operationClass: 'filter_records',
             scope: 'source evidence records',
             selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+            sourceQuotes: { operationClass: 'Filter source evidence records', scope: 'source evidence records', selection: 'record_type: source' },
             exclusions: ['decoy records'],
           },
           runtimeMatch: {
@@ -1331,6 +1335,9 @@ test('runtime applicability keeps only exact task-grounded phrases and never tru
     assert.deepEqual(experience.applicability.methodMatch.selection, {
       kind: 'frontmatter_field', field: 'record_type', value: 'source',
     }, 'semantic selector kind must survive Capability-parameter sanitization');
+    assert.deepEqual(experience.applicability.methodMatch.sourceQuotes, {
+      operationClass: 'Filter source evidence records', scope: 'source evidence records', selection: 'record_type: source',
+    }, 'methodMatch must retain exact task-source quotes for every semantic field');
     assert.deepEqual(experience.applicability.runtimeMatch, {
       matchPhrases: ['统一日期口径'],
       requiredTerms: ['统一日期口径'],
