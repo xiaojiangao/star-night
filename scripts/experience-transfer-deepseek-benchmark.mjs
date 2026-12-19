@@ -2988,18 +2988,34 @@ async function main() {
           };
         }
 
-                const crossConditionValidation = {
+                const workflowByEpisode = new Map(loopRuns.map((item) => [item.episodeId, item.workflowId]));
+        const claimEvidenceSupport = (selected.claims ?? []).map((claim) => {
+          const supportingWorkflowIds = [...new Set((claim.evidence ?? [])
+            .map((item) => workflowByEpisode.get(item.episodeId))
+            .filter(Boolean))];
+          return {
+            claimId: claim.id,
+            claimType: claim.claimType,
+            supportingWorkflowIds,
+            independentWorkflowCount: supportingWorkflowIds.length,
+          };
+        });
+        const crossConditionValidation = {
           requiredDistinctConditions: incidentSeedFixtures.length,
           observedDistinctConditions: [...new Set(loopRuns.map((item) => item.condition).filter(Boolean))].length,
           requiredDistinctWorkflows: incidentSeedFixtures.length,
           observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
           sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
+          requiredIndependentWorkflowsPerClaim: incidentSeedFixtures.length,
+          claimEvidenceSupport,
           fixtureRuns: loopRuns.map((item) => ({ fixtureId: item.fixtureId, condition: item.condition, workflowId: item.workflowId, seedPassed: item.seedVerification?.passed === true })),
           passed: new Set(loopRuns.map((item) => item.condition).filter(Boolean)).size >= incidentSeedFixtures.length
             && new Set(loopRuns.map((item) => item.workflowId).filter(Boolean)).size >= incidentSeedFixtures.length
             && loopRuns.every((item) => item.seedVerification?.passed === true)
             && Array.isArray(selected.sourceEpisodeIds)
-            && selected.sourceEpisodeIds.length >= incidentSeedFixtures.length,
+            && selected.sourceEpisodeIds.length >= incidentSeedFixtures.length
+            && claimEvidenceSupport.length > 0
+            && claimEvidenceSupport.every((item) => item.independentWorkflowCount >= incidentSeedFixtures.length),
         };
         automaticLearningLoop = {
           ok: selected.status === 'verified' && structure.complete && capabilityReady
