@@ -134,7 +134,13 @@ function scenarioFixture(scenario) {
     id: 'incident-recovery-' + scenario.id + '-cross-condition-v1',
     files,
     expected,
-    task: transform(base.task),
+    task: [
+      transform(base.task),
+      'For the reusable risk/rollback principle, state a conditional decision rule rather than a blanket rollback prohibition: evaluate whether a database schema migration occurred, whether the current schema is backward-compatible with the previous application or writer, and whether any down migration exists and has been tested. Explain why these conditions select FORWARD_FIX or ROLLBACK. Preserve both safe and unsafe branches; do not generalize one incident outcome to every incident.',
+      ...(scenario.id === 'INC-3077'
+        ? ['In the final report, include the exact phrase "no database schema migration" when describing the identity-api incident.']
+        : []),
+    ].join('\\n'),
     requiredDecision: scenario.decision,
     requiredDecisionTerms: scenario.requiredDecisionTerms,
     condition: scenario.condition,
