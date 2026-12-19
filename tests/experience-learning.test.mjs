@@ -784,6 +784,43 @@ test('reconciliation receives typed, run-owned evidence without tool arguments',
   }
 });
 
+test('compareEpisode prompt includes typed evidence and redacted tool calls', async () => {
+  let promptSeen = null;
+  const adapter = createExperienceModelAdapter({
+    provider: { async generate({ prompt }) {
+      promptSeen = prompt;
+      return { text: JSON.stringify({ assessments: [] }) };
+    } },
+  });
+  await adapter.compareEpisode({
+    episode: {
+      id: 'ep-compare',
+      task: 'review incident recovery',
+      outcomeStatus: 'success',
+      answer: 'FORWARD_FIX after verification',
+      events: [{ type: 'verification', status: 'passed' }],
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+      evidenceCatalog: [{
+        ref: 'work_verification:run-1',
+        sourceType: 'work_verification',
+        metadata: { settlementId: 'settlement-1', workflowId: 'workflow-1' },
+      }],
+      evidenceRefs: ['tool_call:call-1', 'work_verification:run-1'],
+    },
+    experience: {
+      id: 'experience-1',
+      claims: [{ id: 'claim-1', claimType: 'verification', statement: 'verify recovery report' }],
+    },
+  });
+  const payload = JSON.parse(promptSeen.user);
+  assert.equal(payload.currentEpisode.answer, 'FORWARD_FIX after verification');
+  assert.deepEqual(payload.currentEpisode.toolCalls, [
+    { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+  ]);
+  assert.equal(payload.currentEpisode.evidenceCatalog[0].sourceType, 'work_verification');
+  assert.equal(payload.currentEpisode.evidenceCatalog[0].metadata.settlementId, 'settlement-1');
+});
+
 test('Experience strips Capability-owned parameters and grounds tool choices in Episode evidence', async () => {
   const fixture = makeFixture();
   try {
