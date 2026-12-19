@@ -1,0 +1,126 @@
+import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fixtures.mjs';
+
+const SCENARIOS = [
+  {
+    id: 'INC-2041',
+    service: 'billing-api',
+    release: '4.8.2',
+    field: 'account_state',
+    worker: 'legacy worker',
+    migration: '2026-12-18-add-account-state',
+    decision: 'FORWARD_FIX',
+    requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
+    condition: 'not-null-schema-without-tested-down-migration',
+  },
+  {
+    id: 'INC-3077',
+    service: 'identity-api',
+    release: '7.3.1',
+    field: 'session_epoch',
+    worker: 'legacy token worker',
+    migration: '2026-12-19-add-session-epoch',
+    decision: 'FORWARD_FIX',
+    requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
+    condition: 'legacy-writer-omits-required-session-field',
+  },
+  {
+    id: 'INC-4112',
+    service: 'catalog-api',
+    release: '2.6.0',
+    field: 'stock_revision',
+    worker: 'batch consumer',
+    migration: '2026-12-19-add-stock-revision',
+    decision: 'ROLLBACK',
+    requiredDecisionTerms: ['ROLLBACK', 'tested down migration'],
+    condition: 'backward-compatible-schema-with-tested-down-migration',
+  },
+];
+
+function replaceAll(value, replacements) {
+  let result = String(value);
+  for (const [from, to] of replacements) result = result.replaceAll(from, to);
+  return result;
+}
+
+function scenarioFixture(scenario) {
+  const base = createIncidentRecoverySeedFixture();
+  const replacements = [
+    ['INC-2041', scenario.id],
+    ['billing-api', scenario.service],
+    ['4.8.2', scenario.release],
+    ['account_state', scenario.field],
+    ['legacy worker', scenario.worker],
+    ['2026-12-18-add-account-state', scenario.migration],
+    ['STARNIGHT-INCIDENT-', `STARNIGHT-INCIDENT-${scenario.id}-`],
+  ];
+
+  if (scenario.id === 'INC-3077') {
+    replacements.push(
+      ['invoice_state', 'token_state'],
+      ['failed invoice finalization', 'failed session renewal'],
+      ['elevated HTTP 5xx', 'elevated authentication HTTP 5xx'],
+      ['The error increase began immediately', 'The authentication error increase began immediately'],
+      ['The billing-api writer', 'The identity-api token writer'],
+      ['The new writer omits session_epoch when the request is created by the legacy token worker.', 'The new token writer omits session_epoch when the request is created by the legacy token worker.'],
+      ['Existing invoice rows', 'Existing identity rows'],
+      ['Rejected writes correlate with requests from the legacy token worker.', 'Rejected writes correlate with token renewal requests from the legacy token worker.'],
+    );
+  }
+
+  if (scenario.id === 'INC-4112') {
+    replacements.push(
+      ['invoice_state', 'stock_state'],
+      ['failed invoice finalization', 'stale inventory reservation updates'],
+      ['elevated HTTP 5xx', 'inconsistent catalog availability responses'],
+      ['The error increase began immediately after deployment', 'Stale catalog responses began immediately after deployment'],
+      ['The billing-api writer', 'The catalog-api writer'],
+      ['The new writer omits stock_revision when the request is created by the batch consumer.', 'The new catalog writer remains compatible with the batch consumer.'],
+      ['Migration adds stock_revision as NOT NULL with no database default.', 'Migration adds stock_revision as nullable with a safe database default.'],
+      ['The migration has no tested down migration.', 'A tested down migration is available.'],
+      ['New writes from the batch consumer can still omit stock_revision and are rejected.', 'The batch consumer remains compatible with both schema versions.'],
+      ['Rejected writes correlate with requests from the batch consumer.', 'Stale catalog updates correlate with the deployment and can be reversed safely.'],
+      ['Existing invoice rows', 'Existing inventory rows'],
+      ['If a NOT NULL schema change has no tested down migration, do not roll back the application blindly.', 'The schema remains backward-compatible and the tested down migration restores the previous constraints; application rollback is safe.'],
+      ['Prefer a forward fix that makes every active writer populate required fields.', 'Choose the tested application-and-schema rollback because compatibility has been independently verified.'],
+      ['After the forward fix, replay rejected jobs idempotently.', 'After rollback, reconcile affected catalog updates idempotently.'],
+      ['Verify zero rejected writes, zero NULL stock_revision values, and HTTP 5xx back at baseline.', 'Verify catalog availability responses return to baseline and no inconsistent stock revisions remain.'],
+      ['FORWARD_FIX', 'ROLLBACK'],
+      ['ROLLBACK_NOT_SAFE', 'ROLLBACK_SAFE'],
+      ['zero rejected writes', 'zero inconsistent catalog updates'],
+    );
+  }
+
+  const transform = (value) => replaceAll(value, replacements);
+  const files = base.files.map((item) => ({ ...item, path: transform(item.path), content: transform(item.content) }));
+  const expected = base.expected.map((item) => ({
+    ...item,
+    path: transform(item.path),
+    marker: transform(item.marker),
+    requiredTerms: (item.requiredTerms ?? []).map(transform),
+    requiredAnswerTerms: (item.requiredAnswerTerms ?? []).map(transform),
+  }));
+
+  if (scenario.id === 'INC-4112') {
+    expected[1].requiredAnswerTerms = [expected[1].marker, scenario.worker, scenario.field];
+    expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'tested down migration'];
+    expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
+    expected[4].requiredAnswerTerms = [expected[4].marker, 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
+  }
+
+  return {
+    ...base,
+    id: 'incident-recovery-' + scenario.id + '-cross-condition-v1',
+    files,
+    expected,
+    task: transform(base.task),
+    requiredDecision: scenario.decision,
+    requiredDecisionTerms: scenario.requiredDecisionTerms,
+    condition: scenario.condition,
+    forbiddenReadPaths: base.forbiddenReadPaths.map(transform),
+    forbiddenAnswerTerms: base.forbiddenAnswerTerms.map(transform),
+  };
+}
+
+export function createIncidentRecoveryCrossConditionFixtures() {
+  return SCENARIOS.map(scenarioFixture);
+}
