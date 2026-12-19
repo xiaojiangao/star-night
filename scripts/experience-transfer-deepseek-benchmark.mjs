@@ -18,6 +18,7 @@ import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceModelAdapter } from '../src/core/experience-model-adapter.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
 import { createIncidentRecoverySeedFixture } from './experience-transfer-seed-fixtures.mjs';
+import { createIncidentRecoveryCrossConditionFixtures } from './experience-transfer-cross-condition-fixtures.mjs';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
@@ -1188,8 +1189,12 @@ async function main() {
   const registry = createProjectExecutionServicesRegistry();
   try {
     writeTransferWorkspace(root);
-    const incidentSeedFixture = createIncidentRecoverySeedFixture();
-    for (const item of incidentSeedFixture.files) writeText(root, item.path, item.content);
+    const incidentSeedFixtures = createIncidentRecoveryCrossConditionFixtures();
+    assert(incidentSeedFixtures.length >= 3, 'cross-condition validation requires at least three distinct fixtures.');
+    const incidentSeedFixture = incidentSeedFixtures[0];
+    for (const fixture of incidentSeedFixtures) {
+      for (const item of fixture.files) writeText(root, item.path, item.content);
+    }
     const services = registry.get(root, project);
     services.toolRuntime.allowWrite = false;
     services.toolRuntime.allowedTools = new Set(Object.keys(READ_ONLY_TOOL_DEFINITIONS));
@@ -2285,26 +2290,29 @@ async function main() {
       const learningStarted = performance.now();
       const sourceEpisodes = [];
       for (let index = 0; index < LEARNING_EXTRACTION_REPEATS; index += 1) {
+        const seedFixture = incidentSeedFixtures[index % incidentSeedFixtures.length];
         const complexSeed = await runModelAgent(services, {
           router,
           route,
-          task: incidentSeedFixture.task,
+          task: seedFixture.task,
         });
         if (!complexSeed.raw.episodeId) {
           throw new Error('complex automatic-learning seed did not create an Episode');
         }
         const seedAssessment = assessmentBase({
           result: complexSeed,
-          expected: incidentSeedFixture.expected,
-          forbiddenReadPaths: incidentSeedFixture.forbiddenReadPaths ?? [],
-          forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
-          requiredTools: incidentSeedFixture.requiredTools ?? [],
+          expected: seedFixture.expected,
+          forbiddenReadPaths: seedFixture.forbiddenReadPaths ?? [],
+          forbiddenAnswerTerms: seedFixture.forbiddenAnswerTerms ?? [],
+          requiredTools: seedFixture.requiredTools ?? [],
         });
-        if (!seedAssessment.passed
-          || !complexSeed.answer.includes(incidentSeedFixture.requiredDecision)
-          || !complexSeed.answer.includes('ROLLBACK_NOT_SAFE')) {
+        const missingDecisionTerms = (seedFixture.requiredDecisionTerms ?? [seedFixture.requiredDecision])
+          .filter((term) => !complexSeed.answer.toLocaleLowerCase().includes(term.toLocaleLowerCase()));
+        if (!seedAssessment.passed || missingDecisionTerms.length > 0) {
           throw new Error('complex incident seed failed independent evidence/decision verification: ' + JSON.stringify({
-            fixtureId: incidentSeedFixture.id,
+            fixtureId: seedFixture.id,
+            condition: seedFixture.condition,
+            missingDecisionTerms,
             failureType: seedAssessment.failureType,
             failureDetails: seedAssessment.failureDetails,
             missingAnswerTerms: (seedAssessment.evidence ?? [])
@@ -2316,6 +2324,9 @@ async function main() {
           }, null, 2));
         }
         sourceEpisodes.push({
+          fixtureId: seedFixture.id,
+          condition: seedFixture.condition,
+          requiredDecision: seedFixture.requiredDecision,
           episodeId: complexSeed.raw.episodeId,
           seedAgentRunId: complexSeed.raw.agentRunId,
           seedModelCalls: complexSeed.modelCalls,
@@ -2459,14 +2470,15 @@ async function main() {
       const rate = (count, total) => (total > 0 ? Number((count / total).toFixed(4)) : 0);
       automaticLearningTrack = {
         ok: successfulAttempts.length === totalAttempts && totalAttempts > 0,
-        seedFixture: {
-          id: incidentSeedFixture.id,
-          task: incidentSeedFixture.task,
-          expectedEvidenceFiles: incidentSeedFixture.expected.map((item) => item.path),
-          requiredDecision: incidentSeedFixture.requiredDecision,
-          learningExtractionRepeats: LEARNING_EXTRACTION_REPEATS,
-          independentlyVerifiedSeeds: sourceEpisodes.filter((item) => item.seedVerification?.passed === true).length,
-        },
+        seedFixtures: incidentSeedFixtures.map((fixture) => ({
+          id: fixture.id,
+          condition: fixture.condition,
+          requiredDecision: fixture.requiredDecision,
+          expectedEvidenceFiles: fixture.expected.map((item) => item.path),
+        })),
+        learningExtractionRepeats: LEARNING_EXTRACTION_REPEATS,
+        independentlyVerifiedSeeds: sourceEpisodes.filter((item) => item.seedVerification?.passed === true).length,
+        distinctSeedConditions: [...new Set(sourceEpisodes.map((item) => item.condition))],
         sourceEpisodes,
         attempts,
         metrics: {
@@ -2534,8 +2546,8 @@ async function main() {
     try {
       const loopStarted = performance.now();
       const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
-      assert(Number.isInteger(loopRepeats) && loopRepeats >= 2 && loopRepeats <= 4,
-        'STARTNIGHT_LEARNING_LOOP_REPEATS must be 2..4.');
+      assert(Number.isInteger(loopRepeats) && loopRepeats >= incidentSeedFixtures.length && loopRepeats <= 4,
+        'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (3) and at most 4.');
       // Keep the production scheduler from reconciling against the curated
       // benchmark Experiences or the extraction-only diagnostic Candidates.
       // They belong to other experimental arms and are deliberately quarantined.
@@ -2570,6 +2582,7 @@ async function main() {
       };
 
       for (let index = 0; index < loopRepeats; index += 1) {
+        const learningFixture = incidentSeedFixtures[index % incidentSeedFixtures.length];
         // A read-only task has no edit transaction, so the generic delivery
         // verifier correctly leaves it unverified. Defer Root Workflow settlement
         // until this benchmark's independent evidence/answer verifier has passed;
@@ -2577,15 +2590,15 @@ async function main() {
         const run = await runModelAgent(services, {
           router,
           route,
-          task: incidentSeedFixture.task,
+          task: learningFixture.task,
           settlementMode: 'manual',
         });
         const assessment = assessmentBase({
           result: run,
-          expected: incidentSeedFixture.expected,
-          forbiddenReadPaths: incidentSeedFixture.forbiddenReadPaths ?? [],
-          forbiddenAnswerTerms: incidentSeedFixture.forbiddenAnswerTerms ?? [],
-          requiredTools: incidentSeedFixture.requiredTools ?? [],
+          expected: learningFixture.expected,
+          forbiddenReadPaths: learningFixture.forbiddenReadPaths ?? [],
+          forbiddenAnswerTerms: learningFixture.forbiddenAnswerTerms ?? [],
+          requiredTools: learningFixture.requiredTools ?? [],
         });
         if (!run.raw.episodeId || run.raw.agentStatus !== 'done' || !assessment.passed) {
           throw new Error('read-only seed failed independent verification; refusing positive settlement: '
@@ -2621,6 +2634,9 @@ async function main() {
           ORDER BY version DESC LIMIT 1
         `).get(services.experienceStore.projectId, run.workflowId);
         const runRecord = {
+          fixtureId: learningFixture.id,
+          condition: learningFixture.condition,
+          requiredDecision: learningFixture.requiredDecision,
           episodeId: run.raw.episodeId ?? null,
           agentRunId: run.raw.agentRunId ?? null,
           traceId: run.raw.traceId ?? run.raw.agentRunId ?? null,
@@ -2659,7 +2675,7 @@ async function main() {
           settlementId: settlement.id,
           workflowId: run.workflowId,
           agentRunId: run.raw.agentRunId,
-          task: incidentSeedFixture.task,
+          task: learningFixture.task,
           provider: learningTracked.provider,
           model: route.model,
           timeoutMs: 240_000,
@@ -2973,13 +2989,28 @@ async function main() {
           };
         }
 
+                const crossConditionValidation = {
+          requiredDistinctConditions: incidentSeedFixtures.length,
+          observedDistinctConditions: [...new Set(loopRuns.map((item) => item.condition).filter(Boolean))].length,
+          requiredDistinctWorkflows: incidentSeedFixtures.length,
+          observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
+          sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
+          fixtureRuns: loopRuns.map((item) => ({ fixtureId: item.fixtureId, condition: item.condition, workflowId: item.workflowId, seedPassed: item.seedVerification?.passed === true })),
+          passed: new Set(loopRuns.map((item) => item.condition).filter(Boolean)).size >= incidentSeedFixtures.length
+            && new Set(loopRuns.map((item) => item.workflowId).filter(Boolean)).size >= incidentSeedFixtures.length
+            && loopRuns.every((item) => item.seedVerification?.passed === true)
+            && Array.isArray(selected.sourceEpisodeIds)
+            && selected.sourceEpisodeIds.length >= incidentSeedFixtures.length,
+        };
         automaticLearningLoop = {
           ok: selected.status === 'verified' && structure.complete && capabilityReady
+            && crossConditionValidation.passed
             && positiveReuse?.passed === true && negativeTransfer?.passed === true,
           status: selected.status,
           experienceId: selected.id,
           sourceEpisodeIds: selected.sourceEpisodeIds,
           sourceWorkflowIds: [...new Set(loopRuns.map((item) => item.workflowId))],
+          crossConditionValidation,
           loopRuns,
           learningResults,
           quarantinedFixtureExperienceIds,
