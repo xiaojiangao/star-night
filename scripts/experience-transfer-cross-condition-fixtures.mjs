@@ -85,6 +85,8 @@ function scenarioFixture(scenario) {
       ['After the forward fix, replay rejected jobs idempotently.', 'After rollback, reconcile affected catalog updates idempotently.'],
       ['Verify zero rejected writes, zero NULL stock_revision values, and HTTP 5xx back at baseline.', 'Verify catalog availability responses return to baseline and no inconsistent stock revisions remain.'],
       ['If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.', 'If rollback is safe, state ROLLBACK_SAFE and explain the evidence.'],
+      ['NOT NULL', 'nullable'],
+      ['no tested down migration', 'a tested down migration is available'],
       ['ROLLBACK_NOT_SAFE', 'ROLLBACK_SAFE'],
       ['zero rejected writes', 'zero inconsistent catalog updates'],
     );
