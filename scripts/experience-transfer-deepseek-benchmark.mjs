@@ -2849,6 +2849,9 @@ async function main() {
             requiredTools: ['file.search'],
           });
           positiveReuse = {
+            taskPreview: positiveTask.slice(0, 2000),
+            experienceId: selected.id,
+            applicabilityRules: selected.applicability?.runtimeMatch ?? null,
             passed: positiveRun.raw.agentStatus === 'done'
               && positiveRun.workPlanExecution?.status === 'succeeded'
               && positiveRun.verification?.status === 'verified'
