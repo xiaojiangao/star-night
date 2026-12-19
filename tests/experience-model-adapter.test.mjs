@@ -169,6 +169,45 @@ test('compareEpisode retries when the model omits an existing Claim assessment',
   assert.equal(result.assessments[1].relation, 'not_relevant');
 });
 
+test('compareEpisode retries from the structured payload when the first-pass context is truncated', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [] }) };
+        }
+        const retryPayload = JSON.parse(prompt.user);
+        assert.deepEqual(retryPayload.existingExperience.claims.map((claim) => claim.id), ['claim-missing']);
+        assert.equal(retryPayload.currentEpisode.id, 'episode-large');
+        return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-missing', relation: 'not_relevant', evidenceRefs: [] },
+        ] }) };
+      },
+    },
+    model: 'test-model',
+    compareMaxChars: 1800,
+  });
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-large',
+      task: 'compare the current workflow',
+      outcomeStatus: 'success',
+      events: [{ text: 'x'.repeat(5000) }],
+      evidenceRefs: ['tool_call:current'],
+    },
+    experience: {
+      id: 'experience-large',
+      claims: [{ id: 'claim-missing', claimType: 'strategy', statement: 'Reusable method' }],
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.assessments[0].claimId, 'claim-missing');
+  assert.equal(result.assessments[0].relation, 'not_relevant');
+});
+
 test('compareEpisode preserves first-pass assessments and neutralizes only claims still omitted after retry', async () => {
   let calls = 0;
   const adapter = createExperienceModelAdapter({
