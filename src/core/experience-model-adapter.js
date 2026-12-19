@@ -283,6 +283,14 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
         gaps.push(`applicability.methodMatch.sourceQuotes.${field}`);
       }
     }
+    const selectionQuote = typeof sourceQuotes?.selection === 'string' ? sourceQuotes.selection : '';
+    const selectionTerms = [
+      methodMatch.selection?.field,
+      methodMatch.selection?.value,
+    ].filter((item) => typeof item === 'string' && item.trim());
+    if (!selectionTerms.length || !selectionTerms.every((term) => selectionQuote.includes(term))) {
+      gaps.push('applicability.methodMatch.sourceQuotes.selection_terms');
+    }
   }
   if (!Array.isArray(candidate.exclusions?.conditions)) gaps.push('exclusions.conditions');
   const claims = Array.isArray(candidate.claims) ? candidate.claims : [];
