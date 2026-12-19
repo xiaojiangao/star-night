@@ -146,7 +146,7 @@ function scenarioFixture(scenario) {
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'tested down migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
     expected[4].requiredAnswerTerms = [
-      expected[4].marker, 'schema migration', 'backward-compatible', 'tested down migration',
+      expected[4].marker, 'schema migration', 'backward-compatible', 'down migration', 'tested down migration',
       'incompatible constraints', 'reject writes',
       'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates',
     ];
