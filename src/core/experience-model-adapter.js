@@ -217,7 +217,7 @@ export function createExperienceModelAdapter({
         'runtimeMatch.matchPhrases/requiredTerms 必须是 episode.task 中连续出现的原文；excludedTerms 只能保存 task 明确写出的排除对象/元数据值。不得从工具参数推断适用条件。',
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
         'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":object|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
-      ].join('\\n');
+      ].join('\n');
       return generateJsonWithSingleFormatRetry(provider, {
         prompt: { system, user },
         model,
