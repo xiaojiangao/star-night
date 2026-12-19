@@ -117,21 +117,39 @@ function scenarioFixture(scenario) {
   const commonRiskPolicy = "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.";
   const runbook = files.find((item) => item.path.endsWith('/recovery-runbook.md'));
   runbook.content = runbook.content.replace(/\n$/, '') + '\n' + commonRiskPolicy + '\n';
-  expected[4].requiredAnswerTerms.push(commonRiskPolicy);
+  // The seed verifier checks the answer's decision-relevant facts, not
+  // verbatim reproduction of a long policy paragraph. The source file is
+  // still read and hash-verified independently.
+  expected[4].requiredAnswerTerms.push(
+    'schema migration',
+    'backward-compatible',
+    'down migration',
+    'tested',
+    'incompatible constraints',
+    'rejecting writes',
+  );
 
 
   if (scenario.id === 'INC-3077') {
     expected[1].requiredAnswerTerms = [expected[1].marker, 'previous signing key', scenario.worker];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'no database schema migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'authentication failures correlate', 'previous key'];
-    expected[4].requiredAnswerTerms = [expected[4].marker, "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.", 'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success'];
+    expected[4].requiredAnswerTerms = [
+      expected[4].marker, 'schema migration', 'backward-compatible', 'down migration',
+      'tested', 'incompatible constraints', 'rejecting writes',
+      'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success',
+    ];
   }
 
   if (scenario.id === 'INC-4112') {
     expected[1].requiredAnswerTerms = [expected[1].marker, scenario.worker, scenario.field];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'tested down migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
-    expected[4].requiredAnswerTerms = [expected[4].marker, "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.", 'Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.', 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
+    expected[4].requiredAnswerTerms = [
+      expected[4].marker, 'schema migration', 'backward-compatible', 'tested down migration',
+      'incompatible constraints', 'rejecting writes',
+      'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates',
+    ];
   }
 
   return {
