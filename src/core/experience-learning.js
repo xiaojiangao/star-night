@@ -286,6 +286,43 @@ function groundStrategyToolChoices(strategy, toolCalls = []) {
   };
 }
 
+function strategyClaimMethodEvidence(experience, toolCalls = []) {
+  const steps = structuredStrategySteps(experience?.strategy);
+  const calls = Array.isArray(toolCalls) ? toolCalls : [];
+  return (Array.isArray(experience?.claims) ? experience.claims : [])
+    .filter((claim) => claim?.claimType === 'strategy')
+    .map((claim) => {
+      const claimRefs = new Set((Array.isArray(claim.evidence) ? claim.evidence : [])
+        .map((item) => refSource(item)).filter(Boolean));
+      const linkedSteps = steps.filter((step) => (
+        Array.isArray(step.evidenceRefs)
+        && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
+      ));
+      const observedCalls = linkedSteps.flatMap((step) => {
+        if (!step.capability) return [];
+        return calls.filter((call) => (
+          String(call.status ?? '').toLowerCase() === 'succeeded'
+          && OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)] === step.capability
+        )).map((call) => ({
+          ref: 'tool_call:' + String(call.id),
+          tool: String(call.tool),
+          status: String(call.status).toLowerCase(),
+          sourceStepId: step.id ?? null,
+        }));
+      });
+      return {
+        claimId: claim.id,
+        linkedSourceSteps: linkedSteps.map((step) => ({
+          id: step.id ?? null,
+          objective: step.objective ?? null,
+          action: step.action ?? null,
+          capability: step.capability ?? null,
+        })),
+        observedCurrentCalls: observedCalls,
+      };
+    });
+}
+
 function claimDurabilityIssue(claim) {
   const durability = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
     ? claim.scope.durability
@@ -932,6 +969,7 @@ export class ExperienceLearning {
       answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
       toolCalls,
+      methodEvidence: strategyClaimMethodEvidence(experience, toolCalls),
       evidenceCatalog,
       evidenceRefs: [...allowed],
     };
