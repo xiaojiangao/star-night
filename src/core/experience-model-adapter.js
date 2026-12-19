@@ -404,7 +404,7 @@ export function createExperienceModelAdapter({
         const usages = [initial._modelUsage, repaired._modelUsage];
         return attachExtractionUsage(selected, usages, {
           attempted: true,
-          repaired: selected === repaired,
+          repaired: selected === merged,
           missingBefore,
           missingAfter,
         });
