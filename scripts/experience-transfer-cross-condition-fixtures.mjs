@@ -117,7 +117,7 @@ function scenarioFixture(scenario) {
   if (scenario.id === 'INC-3077') {
     expected[1].requiredAnswerTerms = [expected[1].marker, 'previous signing key', scenario.worker];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'no database schema migration'];
-    expected[3].requiredAnswerTerms = [expected[3].marker, 'database writes are accepted', 'previous key'];
+    expected[3].requiredAnswerTerms = [expected[3].marker, 'authentication failures correlate', 'previous key'];
     expected[4].requiredAnswerTerms = [expected[4].marker, 'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success'];
   }
 
