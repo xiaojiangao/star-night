@@ -26,7 +26,7 @@ const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRA
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v9';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v10';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
