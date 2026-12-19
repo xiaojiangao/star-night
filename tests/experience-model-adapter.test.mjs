@@ -113,7 +113,6 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
 
 test('extractCandidate replaces malformed Claim entries with valid evidence-grounded repair Claims', async () => {
   let calls = 0;
-  let repairPrompt = null;
   const initial = {
     title: 'Original title',
     summary: 'Original summary',
@@ -671,6 +670,7 @@ test('compareEpisode gives omitted non-strategy Claims bounded current evidence 
 
 test('extractCandidate merges only missing repaired fields and preserves original grounded claims', async () => {
   let calls = 0;
+  let repairPrompt = null;
   const initial = {
     title: 'Original title',
     summary: 'Original summary',
