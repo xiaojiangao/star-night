@@ -42,6 +42,13 @@ function replaceAll(value, replacements) {
   return result;
 }
 
+export function rebaseIncidentFixtureContent(content, sourceIncidentId, targetIncidentId) {
+  if (!/^INC-\\d+$/.test(sourceIncidentId) || !/^INC-\\d+$/.test(targetIncidentId)) {
+    throw new TypeError('Incident identifiers must use the INC-NNNN form.');
+  }
+  return String(content).replaceAll(sourceIncidentId, targetIncidentId);
+}
+
 function scenarioFixture(scenario) {
   const base = createIncidentRecoverySeedFixture();
   const replacements = [
