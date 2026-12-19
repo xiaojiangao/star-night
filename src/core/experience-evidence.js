@@ -21,6 +21,13 @@ function add(map, sourceType, sourceRef, sourceHash = null, metadata = {}) {
   if (!ref) return;
   if (!map.has(ref)) {
     map.set(ref, { sourceType, sourceRef: String(sourceRef), sourceHash, metadata });
+  } else if (sourceHash || (metadata && Object.keys(metadata).length)) {
+    const existing = map.get(ref);
+    map.set(ref, {
+      ...existing,
+      sourceHash: sourceHash ?? existing.sourceHash ?? null,
+      metadata: { ...(existing.metadata ?? {}), ...(metadata ?? {}) },
+    });
   }
   if (sourceType === 'acceptance') {
     const alias = makeRef('task_acceptance', sourceRef);
