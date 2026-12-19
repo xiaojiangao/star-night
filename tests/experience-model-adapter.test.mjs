@@ -48,6 +48,64 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   ]);
 });
 
+test('extractCandidate replaces malformed Claim entries with valid evidence-grounded repair Claims', async () => {
+  let calls = 0;
+  const initial = {
+    title: 'Original title',
+    summary: 'Original summary',
+    problem: { statement: 'Investigate a constrained incident', evidenceRefs: ['agent_run:run-1'] },
+    strategy: { steps: [{
+      id: 'step-1', objective: 'Search evidence', action: 'Search the scoped records',
+      dependsOn: [], verification: ['Relevant records are found'], risk: 'Scope may be too broad',
+      failureHandling: 'Keep the scope unchanged', evidenceRefs: ['tool_call:call-1'],
+    }] },
+    applicability: { methodMatch: {
+      operationClass: 'scoped_read_only_investigation', scope: 'Current project evidence',
+      selection: { kind: 'exact_text', value: 'record_type: incident' }, exclusions: [],
+    } },
+    exclusions: { conditions: [] },
+    claims: [{ type: 'strategy', text: 'Malformed aliases must not be persisted' }],
+  };
+  const repaired = {
+    title: 'Replacement title',
+    summary: 'Replacement summary',
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search each authorized record type independently and preserve empty results.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) {
+          assert.match(prompt.system, /不得用 type、kind、content、text 等别名替代 claimType\/statement/);
+          assert.match(prompt.system, /claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs/);
+        }
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-malformed-claims',
+      task: 'Review record_type: incident evidence',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.title, 'Original title');
+  assert.deepEqual(result.claims.map((claim) => claim.claimType), ['strategy']);
+  assert.match(result.claims[0].statement, /independently/);
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
 test('compareEpisode calls the configured provider with bounded, explicit comparison instructions', async () => {
   let request;
   const controller = new AbortController();
