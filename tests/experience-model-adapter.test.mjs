@@ -163,15 +163,27 @@ test('compareEpisode retries when the model omits an existing Claim assessment',
   });
   assert.equal(calls, 2);
   assert.deepEqual(result.assessments.map((item) => item.claimId), ['claim-1', 'claim-2']);
+  assert.equal(result.assessments[0].relation, 'supports',
+    'the first-pass support must survive the omitted-Claim retry');
+  assert.deepEqual(result.assessments[0].evidenceRefs, ['tool_call:call-2']);
+  assert.equal(result.assessments[1].relation, 'not_relevant');
 });
 
-test('compareEpisode keeps reconciliation alive and marks claims omitted after retry as neutral', async () => {
+test('compareEpisode preserves first-pass assessments and neutralizes only claims still omitted after retry', async () => {
   let calls = 0;
   const adapter = createExperienceModelAdapter({
-    provider: { async generate() { calls += 1; return { text: '{"assessments":[]}' }; } },
+    provider: {
+      async generate() {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
+        ] }) };
+        return { text: '{"assessments":[]}' };
+      },
+    },
   });
   const result = await adapter.compareEpisode({
-    episode: { id: 'episode-2' },
+    episode: { id: 'episode-2', evidenceRefs: ['tool_call:call-2'] },
     experience: { id: 'experience-1', claims: [
       { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
       { id: 'claim-2', claimType: 'risk', statement: 'risk B' },
@@ -181,13 +193,8 @@ test('compareEpisode keeps reconciliation alive and marks claims omitted after r
   assert.deepEqual(result.assessments, [
     {
       claimId: 'claim-1',
-      relation: 'not_relevant',
-      claimType: 'risk',
-      statement: '',
-      scope: null,
-      confidence: null,
-      evidenceRefs: [],
-      assessmentSource: 'runtime_missing_assessment',
+      relation: 'supports',
+      evidenceRefs: ['tool_call:call-2'],
     },
     {
       claimId: 'claim-2',
