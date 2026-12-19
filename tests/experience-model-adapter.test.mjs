@@ -127,8 +127,8 @@ test('extractCandidate replaces malformed Claim entries with valid evidence-grou
     applicability: { methodMatch: {
       operationClass: 'scoped_read_only_investigation', scope: 'Current project evidence',
       selection: { kind: 'exact_text', value: 'record_type: incident' },
-      sourceQuotes: { operationClass: 'Investigate record_type: incident', scope: 'incident recovery evidence', selection: 'record_type: incident' },
-      sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'record_type: incident evidence', selection: 'record_type: incident' }, exclusions: [],
+      sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'record_type: incident evidence', selection: 'record_type: incident' },
+      exclusions: [],
     } },
     exclusions: { conditions: [] },
     claims: [{ type: 'strategy', text: 'Malformed aliases must not be persisted' }],
@@ -787,6 +787,7 @@ test('extractCandidate preserves tool-call evidence when a long answer exceeds t
       operationClass: 'scoped_incident_investigation',
       scope: 'Current incident evidence',
       selection: { kind: 'exact_text', value: 'record_type: incident' },
+      sourceQuotes: { operationClass: 'Investigate record_type: incident', scope: 'incident recovery evidence', selection: 'record_type: incident' },
       exclusions: [],
     } },
     exclusions: { conditions: [] },
