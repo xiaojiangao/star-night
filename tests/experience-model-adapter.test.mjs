@@ -543,3 +543,84 @@ test('compareEpisode gives omitted non-strategy Claims bounded current evidence 
   assert.equal(result.assessments[0].relation, 'supports');
   assert.deepEqual(result.assessments[0].evidenceRefs, ['observation:current-observation']);
 });
+
+
+test('extractCandidate merges only missing repaired fields and preserves original grounded claims', async () => {
+  let calls = 0;
+  const initial = {
+    title: 'Original title',
+    summary: 'Original summary',
+    claims: [{
+      claimType: 'risk',
+      statement: 'Preserve the original risk claim',
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+    strategy: {
+      steps: [{
+        id: 'step-search',
+        objective: 'Original objective',
+        action: 'Search the authorized scope',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+  };
+  const repair = {
+    title: 'Rewritten title must not replace original',
+    summary: 'Rewritten summary must not replace original',
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Search within the authorized scope before reading',
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+    strategy: {
+      steps: [{
+        id: 'step-search',
+        objective: 'Changed objective must not replace original',
+        action: 'Changed action must not replace original',
+        dependsOn: [],
+        verification: ['Search returns scoped evidence'],
+        risk: 'Search may return unrelated records',
+        failureHandling: 'Stop and preserve the failed search evidence',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    },
+    applicability: {
+      methodMatch: {
+        operationClass: 'read_only_evidence_search',
+        scope: 'Search only within the current project evidence scope',
+        selection: { kind: 'exact_text', value: 'record_type: source' },
+        exclusions: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    problem: { statement: 'A reusable evidence selection problem' },
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify(calls === 1 ? initial : repair) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-repair-merge',
+      task: 'Review docs/evidence/source and include record_type: source.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-1'],
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.title, 'Original title');
+  assert.equal(result.summary, 'Original summary');
+  assert.equal(result.strategy.steps[0].objective, 'Original objective');
+  assert.equal(result.strategy.steps[0].action, 'Search the authorized scope');
+  assert.deepEqual(result.strategy.steps[0].verification, ['Search returns scoped evidence']);
+  assert.deepEqual(result.claims.map((claim) => claim.claimType), ['risk', 'strategy']);
+  assert.equal(result.claims[0].statement, 'Preserve the original risk claim');
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
