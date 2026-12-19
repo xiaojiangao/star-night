@@ -1,9 +1,8 @@
 /**
  * Electron `WebContentsView` embedded browser tab manager.
  * Implements the `browserController` contract consumed by `src/core/tools/browser-adapter.js`,
- * so the same live view supports both Agent automation and manual user login/captcha takeover.
- *
- * Uses dynamic import/require safety — instantiating outside Electron will not crash import.
+ * supporting DOM automation, visual screenshot capture, coordinate clicks, and manual
+ * user login/captcha takeover inside the exact same live tab.
  */
 
 const LOGIN_OR_CAPTCHA_RE = /(login|signin|sign-in|auth|captcha|verify|2fa|mfa|登录|验证码)/i;
@@ -95,6 +94,38 @@ export class EmbeddedBrowserManager {
       title,
       ...(mode === 'links' ? { links: extracted } : mode === 'table' ? { tables: extracted } : { text: extracted }),
     };
+  }
+
+  async captureScreenshot({ tabId = this._activeTabId || 'browser-1' } = {}) {
+    const { view } = await this._ensureView(tabId);
+    const image = await view.webContents.capturePage();
+    const pngBuffer = image.toPNG();
+    const size = image.getSize?.() || { width: 0, height: 0 };
+    return {
+      tabId,
+      url: view.webContents.getURL(),
+      title: view.webContents.getTitle(),
+      mimeType: 'image/png',
+      width: size.width,
+      height: size.height,
+      base64: pngBuffer.toString('base64'),
+    };
+  }
+
+  async clickAt({ tabId = this._activeTabId || 'browser-1', x, y } = {}) {
+    const { view } = await this._ensureView(tabId);
+    const url = view.webContents.getURL();
+    const title = view.webContents.getTitle();
+    if (detectTakeoverNeeded({ url, title })) {
+      return { url, clicked: false, requiresUserTakeover: true };
+    }
+
+    const px = Math.round(Number(x) || 0);
+    const py = Math.round(Number(y) || 0);
+    view.webContents.sendInputEvent({ type: 'mouseMove', x: px, y: py });
+    view.webContents.sendInputEvent({ type: 'mouseDown', x: px, y: py, button: 'left', clickCount: 1 });
+    view.webContents.sendInputEvent({ type: 'mouseUp', x: px, y: py, button: 'left', clickCount: 1 });
+    return { url, clicked: true, x: px, y: py, requiresUserTakeover: false };
   }
 
   async click({ tabId = this._activeTabId || 'browser-1', selector, text } = {}) {

@@ -1,7 +1,6 @@
 /**
  * Browser tool adapter designed for Electron `WebContentsView` + CDP (`playwright-core`).
- * Delegates actual page operations to an injected `ctx.browserController` so the same
- * live tab supports both Agent automation and manual user login/captcha takeover.
+ * Includes DOM actions, visual screenshot capture, and coordinate clicks.
  */
 
 import { ERROR_CODES, RISK_LEVELS, errResult, okResult } from './contract.js';
@@ -43,6 +42,42 @@ export function registerBrowserTools(registry) {
         mode: input.mode || 'text',
         selector: input.selector,
       });
+      return okResult({ capability, data: res });
+    },
+  });
+
+  registry.register({
+    capability: 'browser.screenshot',
+    riskLevel: RISK_LEVELS.L0,
+    description: '截取当前内嵌浏览器标签页面图片（base64 PNG），用于多模态视觉定位与自检',
+    async run(input, ctx) {
+      const capability = 'browser.screenshot';
+      if (!ctx.browserController?.captureScreenshot) return missingController(capability);
+      const res = await ctx.browserController.captureScreenshot({ tabId: input.tabId });
+      return okResult({ capability, data: res });
+    },
+  });
+
+  registry.register({
+    capability: 'browser.click_at',
+    riskLevel: RISK_LEVELS.L1,
+    description: '按页面坐标 (x, y) 点击（适用于无稳定 CSS 选择器的动态按钮或 Canvas）',
+    async run(input, ctx) {
+      const capability = 'browser.click_at';
+      if (!ctx.browserController?.clickAt) return missingController(capability);
+      const res = await ctx.browserController.clickAt({
+        tabId: input.tabId,
+        x: input.x,
+        y: input.y,
+      });
+      if (res?.requiresUserTakeover) {
+        return errResult({
+          capability,
+          code: ERROR_CODES.E_USER_TAKEOVER,
+          message: '检测到登录页或验证码，请在内嵌浏览器标签中手动接管完成验证后继续',
+          verifyHints: [res.url ? `当前页面：${res.url}` : '等待手动接管'].filter(Boolean),
+        });
+      }
       return okResult({ capability, data: res });
     },
   });

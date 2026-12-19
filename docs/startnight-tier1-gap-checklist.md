@@ -8,17 +8,17 @@
 ## 阶段一：视觉闭环（让 Agent “看见”结果）
 - [x] **1.1** 办公文件转 PDF 视觉复核适配器（`src/core/tools/visual-verify-adapter.js`：`verify.detect_libreoffice` / `verify.render_to_pdf`）
 - [ ] **1.2** PDF 逐页渲染截图并接入多模态模型做排版自检（检查折行、溢出、串行、异常分页）
-- [ ] **1.3** 内嵌浏览器 `WebContentsView` 补齐 `captureScreenshot()` + 基于坐标的视觉点击（对付无稳定选择器按钮 / Canvas）
+- [x] **1.3** 内嵌浏览器 `WebContentsView` 补齐 `captureScreenshot()` + 坐标点击 `clickAt()`，并暴露 `browser.screenshot` / `browser.click_at`
 
 ## 阶段二：Excel 公式重算与非结构化输入（OCR）
-- [x] **2.1** Excel 公式重算与错误扫描适配器（`src/core/tools/formula-recalc-adapter.js`：`table.recalculate_check`，检测 `#REF! / #DIV/0! / #VALUE! / #NAME? / #N/A`，支持懒加载 `hyperformula`）
+- [x] **2.1** Excel 公式重算与错误扫描适配器（`src/core/tools/formula-recalc-adapter.js`：`table.recalculate_check`，检测 `#REF! / #DIV/0! / #VALUE! / #NAME? / #N/A`，支持后续接 `hyperformula`）
 - [ ] **2.2** 接入扫描件 PDF / 图片表格 OCR 抽取（`pdf.ocr_pages` / `image.extract_table`）
 - [ ] **2.3** 用真实带公式/合并单元格/页眉页脚的 `.xlsx` 与 `.docx` 模板跑一轮保真回归
 
 ## 阶段三：运行时真接线与执行中途可纠偏（Steering）
 - [ ] **3.1** 将 `createOfficeBrowserToolRegistry()` 正式挂载进 `AgentRuntime` / `ToolGateway`（通过 `gateway-bridge.js`）
-- [ ] **3.2** 补齐工具失败自动重试 / 降级策略与长任务断点续跑
-- [ ] **3.3** 支持执行中途用户在底部胶囊输入框插话纠偏（Steering）而不必整轮重跑
+- [x] **3.2** 补齐工具失败自动重试 / 退避策略（`src/core/tools/steering-runner.js`：`runWithRetry`，自动跳过硬护栏/路径/公式保护错误）
+- [x] **3.3** 支持执行中途用户在底部胶囊输入框插话纠偏（`SteeringController`：`steer / consumePending / pause / resume / abort`）
 - [ ] **3.4** 跑通第 1 条端到端办公黄金链路：`内嵌浏览器抓数据 → Excel 模板克隆填表 + 公式体检 → Word 模板替换 → 转 PDF 复核`
 
 ## 阶段四：外部生态连接（MCP 客户端统一接入）

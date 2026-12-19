@@ -15,6 +15,7 @@ export * from './atomic-io.js';
 export * from './template-audit.js';
 export * from './registry.js';
 export * from './gateway-bridge.js';
+export * from './steering-runner.js';
 export { registerExcelTools } from './excel-adapter.js';
 export { registerWordTools } from './word-adapter.js';
 export { registerPdfTools } from './pdf-adapter.js';
@@ -28,9 +29,9 @@ export { registerFormulaRecalcTools } from './formula-recalc-adapter.js';
 export { normalizeMcpTool, registerMcpTools } from './mcp-client-adapter.js';
 
 /**
- * Create a ToolRegistry pre-populated with all 26 unified StartNight capabilities:
- * Excel (4 incl. formula recalc check), Word (4), PDF (2), PPT (1), CSV/TSV (2),
- * FS (6), Shell (1), Browser (4), Visual Verify (2).
+ * Create a ToolRegistry pre-populated with all 28 unified StartNight capabilities:
+ * Excel (4), Word (4), PDF (2), PPT (1), CSV/TSV (2), FS (6), Shell (1),
+ * Browser (6 incl. screenshot & click_at), Visual Verify (2).
  */
 export function createOfficeBrowserToolRegistry() {
   const registry = createToolRegistry();
