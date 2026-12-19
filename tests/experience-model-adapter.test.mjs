@@ -481,3 +481,65 @@ test('extractCandidate exposes finish reason and token diagnostics for truncated
   );
   assert.equal(calls, 2);
 });
+
+
+test('compareEpisode gives omitted non-strategy Claims bounded current evidence on retry', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [] }) };
+        const payload = JSON.parse(prompt.user);
+        assert.deepEqual(payload.existingExperience.claims.map((claim) => claim.id), ['risk-claim']);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, [
+          'tool_call:current-read',
+          'observation:current-observation',
+        ]);
+        assert.equal(payload.currentEpisode.toolCalls[0].id, 'current-read');
+        assert.ok(payload.currentEpisode.events.some((event) => (
+          event.type === 'observation' && event.content === 'schema rollback path is untested'
+        )));
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'risk-claim',
+          relation: 'supports',
+          evidenceRefs: ['observation:current-observation'],
+        }] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-risk-retest',
+      task: 'Assess rollback safety after schema migration',
+      outcomeStatus: 'success',
+      answer: 'Rollback path is not tested.',
+      events: [{
+        type: 'observation',
+        content: 'schema rollback path is untested',
+        observationId: 'current-observation',
+      }],
+      toolCalls: [{ id: 'current-read', tool: 'file.read', status: 'succeeded' }],
+      methodEvidence: [],
+      evidenceRefs: ['tool_call:current-read', 'observation:current-observation'],
+      evidenceCatalog: [
+        { ref: 'tool_call:current-read', sourceType: 'tool_call', sourceHash: 'hash-1', metadata: {} },
+        { ref: 'observation:current-observation', sourceType: 'observation', sourceHash: 'hash-2', metadata: {} },
+      ],
+    },
+    experience: {
+      id: 'experience-risk',
+      claims: [{
+        id: 'risk-claim',
+        claimType: 'risk',
+        statement: 'Do not assume rollback is safe without a tested schema rollback path.',
+      }],
+    },
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.assessments[0].relation, 'supports');
+  assert.deepEqual(result.assessments[0].evidenceRefs, ['observation:current-observation']);
+});
