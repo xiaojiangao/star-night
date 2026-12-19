@@ -206,6 +206,7 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   if (!Array.isArray(candidate.exclusions?.conditions)) gaps.push('exclusions.conditions');
   const strategyClaims = (Array.isArray(candidate.claims) ? candidate.claims : []).filter((claim) => (
     claim?.claimType === 'strategy'
+    && typeof claim.statement === 'string' && claim.statement.trim()
     && Array.isArray(claim.evidenceRefs)
     && claim.evidenceRefs.some((ref) => calls.has(typeof ref === 'string' ? ref : ref?.sourceRef))
   ));
@@ -318,7 +319,7 @@ export function createExperienceModelAdapter({
         'applicability.methodMatch 只能依据任务原文和 Episode 证据填写；没有可靠依据时保留 null。exclusions.conditions 可以为空数组。',
         '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
         'JSON 形状必须与第一次提炼相同。只返回 JSON，不要 Markdown 或解释。',
-      ].join('\\n');
+      ].join('\n');
       const repairUser = boundedExtractionJson({
         episode: {
           id: episode?.id ?? null,
