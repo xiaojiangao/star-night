@@ -6,6 +6,47 @@ import { createExperienceStore } from './experience-store.js';
 
 const ACTIVE_JOBS = new Set();
 
+function reconciliationCandidatePool({
+  experienceService,
+  store,
+  task,
+  episodeRefs = [],
+  episodeId = null,
+  limit = 20,
+} = {}) {
+  const excludedEpisodeIds = new Set([
+    ...episodeRefs.map((item) => item?.episodeId).filter(Boolean),
+    ...(episodeId ? [episodeId] : []),
+  ]);
+  const eligible = (experience) => (
+    ['candidate', 'verified', 'accepted'].includes(experience.status)
+    && ![...(experience.sourceEpisodeIds ?? [])].every((id) => excludedEpisodeIds.has(id)
+      && excludedEpisodeIds.size > 0)
+  );
+  const lexical = experienceService.searchExperiences(task, {
+    limit,
+    includeUnverified: true,
+  }).filter(eligible);
+  // Learning recall is intentionally broader than production retrieval:
+  // FTS is a high-precision first pass, while a bounded project-local recent
+  // pool prevents paraphrased/multilingual Episodes from creating duplicate
+  // Candidates without ever bypassing claim-level model reconciliation.
+  const lexicalIds = new Set(lexical.map((item) => item.id));
+  const fallback = store.list({ limit: 1000 })
+    .filter(eligible)
+    .filter((item) => !lexicalIds.has(item.id));
+  const experiences = [...lexical, ...fallback].slice(0, limit);
+  return {
+    experiences,
+    diagnostics: {
+      lexicalCount: lexical.length,
+      fallbackCount: experiences.filter((item) => !lexicalIds.has(item.id)).length,
+      candidateCount: experiences.length,
+      limit,
+    },
+  };
+}
+
 /**
  * Persist and schedule learning after a user-facing Agent Run has already
  * completed. The learning job is project-scoped, idempotent and isolated on
@@ -133,16 +174,14 @@ export function scheduleExperienceLearning({
         const episodeRefs = Array.isArray(workflowPackage.episodeRefs)
           ? workflowPackage.episodeRefs
           : [];
-        const matches = experienceService.searchExperiences(resolvedTask, {
-          // Reconciliation is a separate, project-scoped candidate-recall path:
-          // retain a wider lexical pool so one paraphrased extraction does not
-          // hide an earlier Candidate before claim-level model comparison.
+        const candidatePool = reconciliationCandidatePool({
+          experienceService,
+          store,
+          task: resolvedTask,
+          episodeRefs,
           limit: 20,
-          includeUnverified: true,
-        }).filter((experience) => (
-          ['candidate', 'verified', 'accepted'].includes(experience.status)
-          && !episodeRefs.every((item) => experience.sourceEpisodeIds?.includes(item.episodeId))
-        ));
+        });
+        const matches = candidatePool.experiences;
 
         for (const experience of matches) {
           let applied = false;
@@ -185,10 +224,14 @@ export function scheduleExperienceLearning({
             : 'candidate_created';
         }
       } else {
-        const matches = experienceService.searchExperiences(resolvedTask, {
+        const candidatePool = reconciliationCandidatePool({
+          experienceService,
+          store,
+          task: resolvedTask,
+          episodeId,
           limit: 5,
-          includeUnverified: true,
-        }).filter((experience) => !experience.sourceEpisodeIds?.includes(episodeId));
+        });
+        const matches = candidatePool.experiences;
         for (const experience of matches) {
           reconciliations.push(await learning.reconcileEpisode({
             experienceId: experience.id,
@@ -225,6 +268,7 @@ export function scheduleExperienceLearning({
         episodeId,
         settlementId,
         workflowId: resolvedWorkflowId,
+        candidateRecall: candidatePool?.diagnostics ?? null,
         agentRunId: agentRunId ?? null,
         operation,
         learned,
