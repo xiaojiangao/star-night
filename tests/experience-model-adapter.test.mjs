@@ -208,6 +208,69 @@ test('compareEpisode retries from the structured payload when the first-pass con
   assert.equal(result.assessments[0].relation, 'not_relevant');
 });
 
+test('compareEpisode retries each omitted Claim with compact evidence under the context budget', async () => {
+  const calls = [];
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls.push(prompt);
+        if (calls.length === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [
+            { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-1'] },
+          ] }) };
+        }
+        const payload = JSON.parse(prompt.user);
+        assert.equal(payload.existingExperience.claims.length, 1);
+        assert.ok(prompt.user.length <= 2400);
+        assert.equal(payload.currentEpisode.id, 'episode-compact');
+        assert.ok(payload.currentEpisode.evidenceCatalog.every((item) => (
+          item.metadata.largePayload === undefined
+        )));
+        return { text: JSON.stringify({ assessments: [{
+          claimId: payload.existingExperience.claims[0].id,
+          relation: 'not_relevant',
+          evidenceRefs: [],
+        }] }) };
+      },
+    },
+    model: 'test-model',
+    compareMaxChars: 2400,
+  });
+  const claims = ['claim-1', 'claim-2', 'claim-3', 'claim-4'].map((id) => ({
+    id, claimType: 'strategy', statement: 'Reusable strategy ' + id,
+  }));
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-compact',
+      task: 'compare a long workflow',
+      outcomeStatus: 'success',
+      answer: 'answer '.repeat(500),
+      events: [{ text: 'x'.repeat(12000) }],
+      toolCalls: claims.map((claim, index) => ({
+        id: 'call-' + (index + 1), tool: 'file.read', status: 'succeeded',
+        argsRedacted: { payload: 'x'.repeat(2000) },
+      })),
+      evidenceRefs: claims.map((claim, index) => 'tool_call:call-' + (index + 1)),
+      evidenceCatalog: claims.map((claim, index) => ({
+        ref: 'tool_call:call-' + (index + 1),
+        sourceType: 'tool_call',
+        sourceHash: 'hash-' + index,
+        metadata: { runId: 'run-' + index, largePayload: 'x'.repeat(4000) },
+      })),
+      methodEvidence: claims.map((claim, index) => ({
+        claimId: claim.id,
+        linkedSourceSteps: [{ objective: 'inspect', action: 'read' }],
+        observedCurrentCalls: [{ ref: 'tool_call:call-' + (index + 1), tool: 'file.read', status: 'succeeded' }],
+      })),
+    },
+    experience: { id: 'experience-compact', claims },
+  });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(result.assessments.map((item) => item.claimId), claims.map((claim) => claim.id));
+  assert.equal(result.assessments[0].relation, 'supports');
+});
+
 test('compareEpisode preserves first-pass assessments and neutralizes only claims still omitted after retry', async () => {
   let calls = 0;
   const adapter = createExperienceModelAdapter({
