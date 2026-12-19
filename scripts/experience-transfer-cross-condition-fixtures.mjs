@@ -114,19 +114,24 @@ function scenarioFixture(scenario) {
     requiredTerms: (item.requiredTerms ?? []).map(transform),
     requiredAnswerTerms: (item.requiredAnswerTerms ?? []).map(transform),
   }));
+  const commonRiskPolicy = "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.";
+  const runbook = files.find((item) => item.path.endsWith('/recovery-runbook.md'));
+  runbook.content = runbook.content.replace(/\n$/, '') + '\n' + commonRiskPolicy + '\n';
+  expected[4].requiredAnswerTerms.push(commonRiskPolicy);
+
 
   if (scenario.id === 'INC-3077') {
     expected[1].requiredAnswerTerms = [expected[1].marker, 'previous signing key', scenario.worker];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'no database schema migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'authentication failures correlate', 'previous key'];
-    expected[4].requiredAnswerTerms = [expected[4].marker, 'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success'];
+    expected[4].requiredAnswerTerms = [expected[4].marker, "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.", 'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success'];
   }
 
   if (scenario.id === 'INC-4112') {
     expected[1].requiredAnswerTerms = [expected[1].marker, scenario.worker, scenario.field];
     expected[2].requiredAnswerTerms = [expected[2].marker, 'nullable', 'tested down migration'];
     expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
-    expected[4].requiredAnswerTerms = [expected[4].marker, 'Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.', 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
+    expected[4].requiredAnswerTerms = [expected[4].marker, "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.", 'Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.', 'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates'];
   }
 
   return {
@@ -135,6 +140,7 @@ function scenarioFixture(scenario) {
     files,
     expected,
     task: [
+      'Reusable method applicability: read-only incident recovery analysis within the current project. Select the incident using its frontmatter incident_id with the INC- identifier prefix; exclude record_type: decoy and record_type: draft.',
       transform(base.task),
       'For the reusable risk/rollback principle, state a conditional decision rule rather than a blanket rollback prohibition: evaluate whether a database schema migration occurred, whether the current schema is backward-compatible with the previous application or writer, and whether any down migration exists and has been tested. Explain why these conditions select FORWARD_FIX or ROLLBACK. Preserve both safe and unsafe branches; do not generalize one incident outcome to every incident.',
       ...(scenario.id === 'INC-3077'
