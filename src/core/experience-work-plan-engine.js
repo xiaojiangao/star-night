@@ -105,6 +105,9 @@ export class ExperienceWorkPlanEngine {
           decision: 'rejected',
           reason: applicability?.reason ?? 'not_applicable',
           score: Number(applicability?.score ?? 0),
+          ...(Array.isArray(applicability?.exclusionDiagnostics)
+            ? { exclusionDiagnostics: applicability.exclusionDiagnostics }
+            : {}),
         });
         continue;
       }
