@@ -228,7 +228,10 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
         const match = typeof item.id === 'string'
           ? proposal.find((candidate) => candidate?.id === item.id)
-          : proposal[index];
+          : (item.claimType && typeof item.statement === 'string'
+            ? proposal.find((candidate) => candidate?.claimType === item.claimType
+              && candidate?.statement === item.statement)
+            : proposal[index]);
         return match && typeof match === 'object' && !Array.isArray(match) ? fill(item, match) : item;
       });
     }
