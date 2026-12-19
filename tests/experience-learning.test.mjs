@@ -632,7 +632,7 @@ test('validateCandidate reports per-Claim workflow evidence diagnostics', async 
     assert.ok(validation.claimSupportDiagnostics.every((item) => (
       item.workflowCount < 3
         && item.missingWorkflowCount === 3 - item.workflowCount
-    )));
+    )), JSON.stringify(validation.claimSupportDiagnostics));
     const check = validation.checks.find((item) => item.name === 'claims_have_independent_workflow_support');
     const detail = JSON.parse(check.detail);
     assert.equal(detail.claims.length, 3);
