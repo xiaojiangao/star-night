@@ -154,6 +154,8 @@ function boundedExtractionJson(value, maxChars) {
   return JSON.stringify(payload);
 }
 
+const VALID_CLAIM_TYPES = new Set(['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification']);
+
 function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   const gaps = [];
   const allowed = new Set(Array.isArray(evidence) ? evidence : []);
@@ -209,7 +211,13 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
     if (!Array.isArray(methodMatch.exclusions)) gaps.push('applicability.methodMatch.exclusions');
   }
   if (!Array.isArray(candidate.exclusions?.conditions)) gaps.push('exclusions.conditions');
-  const strategyClaims = (Array.isArray(candidate.claims) ? candidate.claims : []).filter((claim) => (
+  const claims = Array.isArray(candidate.claims) ? candidate.claims : [];
+  if (claims.some((claim) => (
+    !claim || typeof claim !== 'object' || Array.isArray(claim)
+    || !VALID_CLAIM_TYPES.has(claim.claimType)
+    || typeof claim.statement !== 'string' || !claim.statement.trim()
+  ))) gaps.push('claims.structure');
+  const strategyClaims = claims.filter((claim) => (
     claim?.claimType === 'strategy'
     && typeof claim.statement === 'string' && claim.statement.trim()
     && Array.isArray(claim.evidenceRefs)
@@ -250,7 +258,22 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
     .filter((call) => call?.id && call?.status === 'succeeded')
     .map((call) => `tool_call:${call.id}`)
     .filter((ref) => evidence.includes(ref)));
-  const claims = Array.isArray(merged.claims) ? [...merged.claims] : [];
+  // Preserve only structurally valid first-pass Claims. A malformed model
+  // object must not occupy an array slot and block a valid repaired Claim.
+  // Repaired Claims are proposals only; ExperienceLearning still verifies
+  // evidence ownership, stage, durability and lifecycle eligibility.
+  const originalClaims = Array.isArray(initial?.claims) ? initial.claims : [];
+  const repairedClaims = Array.isArray(repaired?.claims) ? repaired.claims : [];
+  const isValidClaim = (claim) => Boolean(claim && typeof claim === 'object'
+    && !Array.isArray(claim) && VALID_CLAIM_TYPES.has(claim.claimType)
+    && typeof claim.statement === 'string' && claim.statement.trim());
+  const claims = originalClaims.filter(isValidClaim).map((claim) => ({ ...claim }));
+  for (const claim of repairedClaims.filter(isValidClaim)) {
+    const duplicate = claims.some((item) => item.claimType === claim.claimType
+      && item.statement.trim().toLocaleLowerCase() === claim.statement.trim().toLocaleLowerCase());
+    if (!duplicate) claims.push(claim);
+  }
+  merged.claims = claims;
   if (!claims.some((claim) => claim?.claimType === 'strategy')) {
     for (const claim of Array.isArray(repaired?.claims) ? repaired.claims : []) {
       if (claim?.claimType !== 'strategy' || typeof claim.statement !== 'string' || !claim.statement.trim()
@@ -367,10 +390,12 @@ export function createExperienceModelAdapter({
         '只修复缺失字段；保留已有且有证据支持的内容，不得编造问题、因果、步骤、适用条件、排除条件或 Claim。',
         '每个策略步骤必须是 Episode 中真实执行过且可复用的方法；每一步都必须引用当前 Episode 中真实成功 tool_call 的原样 evidenceRef。',
         '步骤必须完整包含 id、objective、action、dependsOn、verification、risk、failureHandling、evidenceRefs。Capability 不由模型输出，Runtime 会根据证据中的实际工具身份推导。',
+        'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。不得用 type、kind、content、text 等别名替代 claimType/statement。',
+        '如果第一次提炼中的 Claim 结构无效，重新输出有证据支持的完整 Claim；不要复制无效对象，也不要仅输出 Claim 摘要。strategy Claim 必须绑定真实成功 tool_call；事实 Claim 必须明确 scope.durability。',
         '如果 Episode 证据不足以支持某个字段，保持 null 或空数组；如果没有可复用方法，steps 与 strategy Claim 均保持为空，不得为了通过结构检查而虚构。',
         'applicability.methodMatch 只能依据任务原文和 Episode 证据填写；没有可靠依据时保留 null。exclusions.conditions 可以为空数组。',
         '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
-        'JSON 形状必须与第一次提炼相同。只返回 JSON，不要 Markdown 或解释。',
+        'JSON 形状必须与第一次提炼相同；claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs 这些准确字段名。只返回 JSON，不要 Markdown 或解释。',
       ].join('\n');
       const repairUser = boundedExtractionJson({
         episode: {
