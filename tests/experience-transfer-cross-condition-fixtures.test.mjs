@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createIncidentRecoveryCrossConditionFixtures } from '../scripts/experience-transfer-cross-condition-fixtures.mjs';
+
+test('cross-condition fixtures vary facts, evidence paths and recovery constraints while retaining a reusable investigation method', () => {
+  const fixtures = createIncidentRecoveryCrossConditionFixtures();
+  assert.equal(fixtures.length, 3);
+  assert.equal(new Set(fixtures.map((item) => item.id)).size, 3);
+  assert.equal(new Set(fixtures.map((item) => item.condition)).size, 3);
+  assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK']);
+
+  for (const fixture of fixtures) {
+    assert.equal(fixture.files.length, 7);
+    assert.equal(fixture.expected.length, 5);
+    assert.ok(fixture.task.includes('separate scoped file.search content queries'));
+    assert.ok(fixture.task.includes('Correlate the incident timeline'));
+    assert.ok(fixture.task.includes('Do not assume rollback is safe'));
+    assert.ok(fixture.task.includes('Do not modify files'));
+    for (const item of fixture.expected) {
+      const source = fixture.files.find((file) => file.path === item.path);
+      assert.ok(source, 'expected evidence path must exist: ' + item.path);
+      assert.ok(source.content.includes(item.marker), 'marker must be grounded in the expected source');
+      assert.ok(item.requiredAnswerTerms.length > 0);
+    }
+    for (const forbiddenPath of fixture.forbiddenReadPaths) {
+      assert.ok(fixture.files.some((file) => file.path === forbiddenPath));
+    }
+  }
+
+  assert.notEqual(fixtures[0].expected[0].path, fixtures[1].expected[0].path);
+  assert.notEqual(fixtures[0].expected[0].marker, fixtures[1].expected[0].marker);
+  assert.match(fixtures[0].task, /billing-api/);
+  assert.match(fixtures[1].task, /identity-api/);
+  assert.match(fixtures[2].task, /catalog-api/);
+});
+
+test('cross-condition fixtures encode distinct causal and rollback facts, not relabelled copies', () => {
+  const [billing, identity, catalog] = createIncidentRecoveryCrossConditionFixtures();
+  const billingMigration = billing.files.find((item) => item.path.endsWith('schema-migration.md')).content;
+  const identityMigration = identity.files.find((item) => item.path.endsWith('schema-migration.md')).content;
+  const catalogMigration = catalog.files.find((item) => item.path.endsWith('schema-migration.md')).content;
+  const billingRunbook = billing.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
+  const catalogRunbook = catalog.files.find((item) => item.path.endsWith('recovery-runbook.md')).content;
+
+  assert.match(billingMigration, /account_state as NOT NULL/);
+  assert.match(identityMigration, /session_epoch as NOT NULL/);
+  assert.match(catalogMigration, /stock_revision as nullable with a safe database default/);
+  assert.match(billingMigration, /no tested down migration/);
+  assert.match(identityMigration, /no tested down migration/);
+  assert.match(catalogMigration, /tested down migration is available/);
+  assert.match(billingRunbook, /Prefer a forward fix/);
+  assert.match(catalogRunbook, /application rollback is safe/);
+  assert.ok(catalog.task.includes('ROLLBACK or ROLLBACK'));
+  assert.ok(catalog.task.includes('ROLLBACK_SAFE'));
+});
