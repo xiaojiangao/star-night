@@ -11,23 +11,31 @@ function includesPhrase(task, phrase) {
   return needle.length >= 5 && normalized(task).includes(needle);
 }
 
-function isExplicitlyExcludedMetadataMention(task, term) {
+function exclusionMatchDiagnostics(task, terms = []) {
   const value = normalized(task);
-  const needle = normalized(term);
-  if (!needle) return false;
-  let offset = 0;
-  while (offset < value.length) {
-    const index = value.indexOf(needle, offset);
-    if (index < 0) return false;
-    const prefix = value.slice(Math.max(0, index - 64), index).trimEnd();
-    const explicitlyNegated = /\b(?:ignore|skip|exclude|omit|avoid)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
-      || /\b(?:do not|don't|must not|never)\s+(?:read|include|use)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
-      || /(?:不读取|不要读取|不得读取|禁止读取|忽略|跳过|排除|不纳入)(?:[\p{L}\p{N}_-]+){0,4}\s*$/u.test(prefix);
-    if (!explicitlyNegated) return false;
-    offset = index + needle.length;
-  }
-  return true;
-}// A task that only discusses, translates or negates a matching phrase must not
+  return [...new Set(terms.map((term) => normalized(term)).filter(Boolean))].map((term) => {
+    const occurrences = [];
+    let offset = 0;
+    while (offset < value.length) {
+      const index = value.indexOf(term, offset);
+      if (index < 0) break;
+      const prefix = value.slice(Math.max(0, index - 64), index).trimEnd();
+      const explicitlyNegated = /\b(?:ignore|skip|exclude|omit|avoid)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
+        || /\b(?:do not|don't|must not|never)\s+(?:read|include|use)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
+        || /(?:不读取|不要读取|不得读取|禁止读取|忽略|跳过|排除|不纳入)(?:[\p{L}\p{N}_-]+){0,4}\s*$/u.test(prefix);
+      occurrences.push({
+        index,
+        prefix: prefix.slice(-64),
+        suffix: value.slice(index + term.length, index + term.length + 48),
+        explicitlyNegated,
+      });
+      offset = index + term.length;
+    }
+    return { term, found: occurrences.length > 0, occurrences };
+  });
+}
+
+// A task that only discusses, translates or negates a matching phrase must not
 // activate the operational Experience. Keep this guard conservative and local.
 function hasNonExecutionIntent(task) {
   const value = normalized(task);
@@ -136,9 +144,18 @@ export function evaluateProjectExperienceApplicability({
     ...methodExclusions,
     ...experienceExclusions,
   ];
-  if (excluded.some((term) => includesPhrase(task, term)
-    && !isExplicitlyExcludedMetadataMention(task, term))) {
-    return { decision: 'rejected', score: 0, risk: 1, reason: 'excluded_task_condition' };
+  const exclusionDiagnostics = exclusionMatchDiagnostics(task, excluded);
+  const exclusionConflict = exclusionDiagnostics.some((item) => (
+    item.found && item.occurrences.some((occurrence) => !occurrence.explicitlyNegated)
+  ));
+  if (exclusionConflict) {
+    return {
+      decision: 'rejected',
+      score: 0,
+      risk: 1,
+      reason: 'excluded_task_condition',
+      exclusionDiagnostics,
+    };
   }
   if (rules.taskFingerprint && taskFingerprint) {
     if (sameFingerprint(rules.taskFingerprint, taskFingerprint)) {
