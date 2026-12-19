@@ -400,7 +400,7 @@ export function createExperienceModelAdapter({
           '本次必须对以下每个 claimId 恰好返回一个 assessment：' + missingClaimIds.join(', '),
           '每条 assessment 的 claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
           '不得返回空 assessments，不得遗漏任何已有 claimId。只返回完整 JSON。',
-        ].join('\\n');
+        ].join('\n');
         parsed = parseAssessments(
           await provider.generate({ prompt: { system: retrySystem, user }, model, signal }),
         );
