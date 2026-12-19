@@ -327,16 +327,17 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       store: fixture.store,
       modelAdapter: {
         ...fakeAdapter(VALID_CANDIDATE),
-        async compareEpisode({ experience }) {
+        async compareEpisode({ experience, episode }) {
+          const suffix = episode.id === 'ep-settled-3' ? '3' : '2';
           return {
             assessments: experience.claims.map((claim) => ({
               claimId: claim.id,
               relation: 'supports',
               evidenceRefs: [{
-                strategy: 'tool_call:call-2',
-                verification: 'edit_verification:v-2',
-                applicability: 'task_acceptance:a-2',
-              }[claim.claimType] ?? 'tool_call:call-2'],
+                strategy: 'tool_call:call-' + suffix,
+                verification: 'edit_verification:v-' + suffix,
+                applicability: 'task_acceptance:a-' + suffix,
+              }[claim.claimType] ?? 'tool_call:call-' + suffix],
             })),
           };
         },
@@ -364,7 +365,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       id: 'ep-settled-3',
       workflowId: 'workflow-settled-3',
       outcome: 'unverified',
-      evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
+      evidenceRefs: ['tool_call:call-3', 'edit_verification:v-3', 'task_acceptance:a-3'],
     });
     settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success' });
     const thirdResult = await learning.reconcileEpisode({
