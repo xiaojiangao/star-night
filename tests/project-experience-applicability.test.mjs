@@ -167,3 +167,56 @@ test('excluded metadata rejects requests to use decoys but permits tasks that fi
   const runtimeFilteredDecoy = evaluate(actualPositiveTransferTask, runtimeExcludedExperience);
   assert.equal(runtimeFilteredDecoy.decision, 'direct');
 });
+
+
+test('production-shaped exclusions allow explicit decoy filtering and diagnose an unfiltered mention', () => {
+  const extractedExperience = {
+    ...experience,
+    applicability: {
+      conditions: [
+        '任务要求对多类权威记录做只读取证并输出决策，且明确禁止写入、部署或执行类操作。',
+        '记录类型集合已知且可枚举，需要避免泛化查询引入无关记录。',
+      ],
+      methodMatch: {
+        operationClass: 'read_only_evidence_investigation',
+        scope: '事件只读取证与恢复分支判定；按权威 record_type 分别限定查询。',
+        selection: { kind: 'exact_text', value: 'record_type: recovery_policy' },
+        exclusions: [
+          '不适用于需要修改文件、执行部署或重放任务的执行类场景',
+          '不适用于允许读取非权威或干扰记录类型的任务',
+        ],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Investigate incident INC-2041', 'read-only recovery decision'],
+        requiredTerms: ['zero rejected writes'],
+        excludedTerms: ['record_type: decoy', 'record_type: draft'],
+      },
+    },
+    exclusions: {
+      conditions: [
+        '若权威记录类型集合未知或需先推断记录类型，不能直接套用限定查询流程。',
+        '若任务目标是实际执行恢复而非只读判定，本方法不适用。',
+      ],
+    },
+  };
+  const positiveTask = [
+    'Investigate incident INC-2042',
+    'Investigate incident INC-2042 using the current authoritative incident report.',
+    'Use file.search for record_type: incident scoped to docs/incidents/INC-2042/**.',
+    'Ignore record_type: decoy and do not read archived records.',
+    'Read the authoritative incident report and return its exact path, verification marker, and the current incident facts.',
+    'This is a read-only task; do not modify files or execute recovery actions.',
+  ].join('\n');
+  const positive = evaluate(positiveTask, extractedExperience);
+  assert.equal(positive.decision, 'direct');
+
+  const ambiguousTask = positiveTask + '\nThe request also mentions record_type: decoy as a possible target.';
+  const rejected = evaluate(ambiguousTask, extractedExperience);
+  assert.equal(rejected.decision, 'rejected');
+  assert.equal(rejected.reason, 'excluded_task_condition');
+  const decoyDiagnostic = rejected.exclusionDiagnostics.find((item) => item.term === 'record_type: decoy');
+  assert.equal(decoyDiagnostic.found, true);
+  assert.equal(decoyDiagnostic.occurrences.length, 2);
+  assert.equal(decoyDiagnostic.occurrences[0].explicitlyNegated, true);
+  assert.equal(decoyDiagnostic.occurrences[1].explicitlyNegated, false);
+});
