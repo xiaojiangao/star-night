@@ -74,6 +74,8 @@ function scenarioFixture(scenario) {
       ['writer/schema changes', 'signing-key rotation and token issuance behavior'],
       ['NOT NULL', 'nullable'],
       ['no tested down migration', 'no schema change'],
+      ['If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.', 'If rollback is safe, state ROLLBACK_SAFE and explain the evidence.'],
+      ['ROLLBACK_NOT_SAFE', 'ROLLBACK_SAFE'],
     );
   }
 
