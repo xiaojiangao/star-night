@@ -437,6 +437,20 @@ export function createExperienceModelAdapter({
             assessmentSource: 'runtime_missing_assessment',
           })));
         }
+        // Keep the public result deterministic in the same order as the
+        // existing Experience Claims, regardless of model/retry response order.
+        const expectedOrder = new Map(expectedClaimIds.map((claimId, index) => [claimId, index]));
+        parsed.assessments = parsed.assessments
+          .map((assessment, index) => ({ assessment, index }))
+          .sort((left, right) => {
+            const leftOrder = expectedOrder.get(String(left.assessment?.claimId ?? '').trim());
+            const rightOrder = expectedOrder.get(String(right.assessment?.claimId ?? '').trim());
+            if (leftOrder === undefined && rightOrder === undefined) return left.index - right.index;
+            if (leftOrder === undefined) return 1;
+            if (rightOrder === undefined) return -1;
+            return leftOrder - rightOrder || left.index - right.index;
+          })
+          .map(({ assessment }) => assessment);
       }
       return parsed;
     },
