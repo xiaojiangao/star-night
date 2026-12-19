@@ -106,10 +106,17 @@ jobs:
         run: >-
           node --no-warnings --test --test-concurrency=1
           tests/experience-transfer-seed-fixtures.test.mjs
+          tests/experience-transfer-cross-condition-fixtures.test.mjs
           tests/experience-transfer-benchmark.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs
+
+      - name: Syntax-check cross-condition transfer fixtures
+        run: node --check scripts/experience-transfer-cross-condition-fixtures.mjs
+
+      - name: Syntax-check cross-condition DeepSeek benchmark fixtures
+        run: node --check scripts/experience-transfer-cross-condition-fixtures.mjs
 
       - name: Syntax-check Experience transfer DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
