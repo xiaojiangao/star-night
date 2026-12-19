@@ -216,7 +216,7 @@ function boundedExtractionJson(value, maxChars) {
 
   throw new ExperienceModelAdapterError(
     'EXPERIENCE_EXTRACTION_CONTEXT_TOO_LARGE',
-    'Episode 的不可变工具证据超过经验提炼上下文预算；为避免丢弃执行证据，已停止提炼。',
+    `Episode 的不可变工具证据超过经验提炼上下文预算（${serialized.length}/${maxChars} chars；toolCalls=${toolCalls.length}；evidenceRefs=${allEvidenceRefs.length}；catalog=${compactCatalog.length}；taskChars=${String(episode.task ?? '').length}）；为避免丢弃执行证据，已停止提炼。`,
   );
 }
 
@@ -392,7 +392,7 @@ function attachExtractionUsage(candidate, usages, repairDiagnostics) {
 export function createExperienceModelAdapter({
   provider,
   model = null,
-  maxChars = 12000,
+  maxChars = 18000,
   compareMaxChars = 16000,
 } = {}) {
   if (!provider || typeof provider.generate !== 'function') {
