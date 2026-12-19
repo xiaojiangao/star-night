@@ -731,7 +731,7 @@ test('model extraction receives evidence-backed tool identity but never Capabili
   const adapter = createExperienceModelAdapter({
     maxChars: 1400,
     provider: { async generate({ prompt }) {
-      promptSeen = prompt;
+      promptSeen ??= prompt;
       return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
     } },
   });
