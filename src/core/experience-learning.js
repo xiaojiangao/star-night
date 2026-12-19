@@ -813,7 +813,17 @@ export class ExperienceLearning {
         });
         continue;
       }
-      if (declaredStage !== 'workflow' && !evidenceStages.includes(declaredStage)) {
+      // Models sometimes label a claim "workflow" even when every cited
+      // immutable receipt belongs to one concrete stage. Narrow that claim to
+      // its sole evidenced stage; never widen a single-stage claim to workflow.
+      const evidenceOnlyStage = evidenceStages.length === 1
+        && evidenceStages[0] !== 'unknown'
+        ? evidenceStages[0]
+        : null;
+      const normalizedStage = declaredStage === 'workflow' && evidenceOnlyStage
+        ? evidenceOnlyStage
+        : declaredStage;
+      if (normalizedStage !== 'workflow' && !evidenceStages.includes(normalizedStage)) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
@@ -824,7 +834,7 @@ export class ExperienceLearning {
         });
         continue;
       }
-      if (declaredStage === 'workflow' && evidenceStages.length < 2) {
+      if (normalizedStage === 'workflow' && evidenceStages.length < 2) {
         rejectedClaims.push({
           claimType: claim.claimType,
           statement: claim.statement,
@@ -835,7 +845,7 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const resolvedStage = declaredStage ?? (evidenceStages.length === 1 ? evidenceStages[0] : 'workflow');
+      const resolvedStage = normalizedStage;
       const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
         ? { ...claim.scope, stage: resolvedStage }
         : { value: claim.scope ?? null, stage: resolvedStage };
