@@ -337,7 +337,7 @@ export function createExperienceModelAdapter({
         '逐条先比较已有 Claim：若当前 Episode 表达的是同一可复用命题，即使措辞、例子或表述粒度不同，也必须对该既有 claimId 返回 supports；不得仅因改写、补充例子或换一种说法而创建 new_claim/extends。只有语义上确实不同、可独立复用且有当前 Episode 直接证据的新命题，才允许 new_claim/extends；单次任务细节留在 Episode。',
         'strategy Claim 的正向支持证据必须至少包含一个当前 Episode 的真实 tool_call、transaction 或 observation 执行证据；agent_run、task_acceptance 等任务描述/验收证据不能证明方法步骤实际执行。没有执行证据时不得提出正向 strategy Claim。',
         'verification Claim 只能由 evidenceCatalog 中 sourceType 为 work_verification 或 edit_verification 的当前 Episode 证据支持；work_verification 必须带有正向 Root Workflow settlement 元数据。普通 tool_call、agent_run、answer 文本和 task_acceptance 不能证明独立验证。',
-        'risk Claim 需要当前 Episode 中与风险命题直接相关的执行、观察或独立验证证据；如果只看到相同任务描述而没有相关事实，必须 not_relevant。'
+        'risk Claim 需要当前 Episode 中与风险命题直接相关的执行、观察或独立验证证据；如果只看到相同任务描述而没有相关事实，必须 not_relevant。',
         '但当 relation=contradicts 时，独立 edit_verification/work_verification 证据可以反驳 strategy Claim；不得因该 Episode 失败或没有成功 tool_call 而丢弃有效反例。',
         '如果证据不足、结构不匹配或无法判断，返回 not_relevant 或空 assessments，不要猜测。',
         '只比较可跨工作流复用的问题理解、方法、因果、风险和验证规则。单次 Episode 的工具调用清单、某次执行是否调用写入工具、未观察到某类操作等审计事实不是可复用 Claim；对这类已有 Claim 必须返回 not_relevant，不得为它补造跨工作流支持，也不得将其作为 new_claim/extends 添加。',
