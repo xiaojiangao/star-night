@@ -115,9 +115,6 @@ jobs:
       - name: Syntax-check cross-condition transfer fixtures
         run: node --check scripts/experience-transfer-cross-condition-fixtures.mjs
 
-      - name: Syntax-check cross-condition DeepSeek benchmark fixtures
-        run: node --check scripts/experience-transfer-cross-condition-fixtures.mjs
-
       - name: Syntax-check Experience transfer DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-transfer-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-transfer-deepseek-benchmark.mjs
