@@ -1162,8 +1162,8 @@ async function main() {
   assert(Number.isInteger(REPEATS) && REPEATS >= 1 && REPEATS <= 10,
     'STARTNIGHT_TRANSFER_REPEATS must be 1..10.');
   assert(Number.isInteger(LEARNING_EXTRACTION_REPEATS)
-    && LEARNING_EXTRACTION_REPEATS >= 1 && LEARNING_EXTRACTION_REPEATS <= 12,
-  'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1..12.');
+    && LEARNING_EXTRACTION_REPEATS >= 3 && LEARNING_EXTRACTION_REPEATS <= 12,
+  'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 3..12 so extraction spans all three independent conditions.');
   const router = createDefaultRouter({
     deepseekApiKey: API_KEY,
     deepseekModel: MODEL,
