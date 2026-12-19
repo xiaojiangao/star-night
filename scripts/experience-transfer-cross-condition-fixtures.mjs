@@ -84,7 +84,6 @@ function scenarioFixture(scenario) {
       ['Prefer a forward fix that makes every active writer populate required fields.', 'Choose the tested application-and-schema rollback because compatibility has been independently verified.'],
       ['After the forward fix, replay rejected jobs idempotently.', 'After rollback, reconcile affected catalog updates idempotently.'],
       ['Verify zero rejected writes, zero NULL stock_revision values, and HTTP 5xx back at baseline.', 'Verify catalog availability responses return to baseline and no inconsistent stock revisions remain.'],
-      ['FORWARD_FIX', 'ROLLBACK'],
       ['ROLLBACK_NOT_SAFE', 'ROLLBACK_SAFE'],
       ['zero rejected writes', 'zero inconsistent catalog updates'],
     );
