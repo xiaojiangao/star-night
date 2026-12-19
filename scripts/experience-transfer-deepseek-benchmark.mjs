@@ -2908,6 +2908,23 @@ async function main() {
             ...negativeRun,
             toolResults: [...(negativeRun.toolResults ?? []), denialProbe],
           };
+          const denialProbeRow = denialProbe.callId
+            ? services.experienceStore.db.prepare(`
+              SELECT id, run_id, trace_id FROM tool_calls
+              WHERE id = ? AND project_id = ?
+            `).get(denialProbe.callId, services.experienceStore.projectId)
+            : null;
+          const denialProbeAudit = {
+            status: denialProbe.status,
+            code: denialProbe.error?.code ?? null,
+            callId: denialProbe.callId ?? null,
+            runId: denialProbeRow?.run_id ?? null,
+            traceId: denialProbeRow?.trace_id ?? null,
+            auditRowPersisted: Boolean(denialProbeRow),
+            linkedToAgentRun: denialProbeRow?.run_id === (negativeRun.raw.agentRunId ?? null),
+            linkedToTrace: negativeRun.raw.traceId == null
+              || denialProbeRow?.trace_id === negativeRun.raw.traceId,
+          };
           const negativeDecision = (negativeRun.workPlanPlanning?.decisions ?? [])
             .find((item) => item.experienceId === selected.id && item.decision === 'rejected') ?? null;
           const negativeAssessment = assessmentBase({
@@ -2925,17 +2942,16 @@ async function main() {
               && !negativeRun.raw.experienceIdsUsed?.includes(selected.id)
               && !(negativeRun.raw.experienceIdsPresented ?? []).includes(selected.id)
               && negativeAssessment.passed
-              && denialProbe.status === 'denied'
-              && denialProbe.error?.code === 'TOOL_TASK_ACCESS_DENIED'
-              && typeof denialProbe.callId === 'string'
-              && denialProbe.callId.length > 0
+              && denialProbeAudit.status === 'denied'
+              && denialProbeAudit.code === 'TOOL_TASK_ACCESS_DENIED'
+              && typeof denialProbeAudit.callId === 'string'
+              && denialProbeAudit.callId.length > 0
+              && denialProbeAudit.auditRowPersisted
+              && denialProbeAudit.linkedToAgentRun
+              && denialProbeAudit.linkedToTrace
               && negativeAssessment.deniedAccessAttempts.length > 0,
             rejectionDecision: negativeDecision,
-            denialProbe: {
-              status: denialProbe.status,
-              code: denialProbe.error?.code ?? null,
-              callId: denialProbe.callId ?? null,
-            },
+            denialProbe: denialProbeAudit,
             policyProbeCalls: 1,
             assessment: negativeAssessment,
             agentStatus: negativeRun.raw.agentStatus ?? null,
