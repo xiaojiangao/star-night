@@ -15,22 +15,19 @@ function isExplicitlyExcludedMetadataMention(task, term) {
   const value = normalized(task);
   const needle = normalized(term);
   if (!needle) return false;
-  const markers = [
-    'ignore', 'skip', 'exclude', 'omit', 'avoid',
-    'do not read', "don't read", 'must not read', 'not read', 'never read',
-    '不读取', '不要读取', '不得读取', '禁止读取', '忽略', '跳过', '排除', '不纳入',
-  ];
   let offset = 0;
   while (offset < value.length) {
     const index = value.indexOf(needle, offset);
     if (index < 0) return false;
-    const prefix = value.slice(Math.max(0, index - 48), index).trimEnd();
-    if (!markers.some((marker) => prefix.endsWith(marker))) return false;
+    const prefix = value.slice(Math.max(0, index - 64), index).trimEnd();
+    const explicitlyNegated = /\b(?:ignore|skip|exclude|omit|avoid)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
+      || /\b(?:do not|don't|must not|never)\s+(?:read|include|use)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
+      || /(?:不读取|不要读取|不得读取|禁止读取|忽略|跳过|排除|不纳入)(?:[\p{L}\p{N}_-]+){0,4}\s*$/u.test(prefix);
+    if (!explicitlyNegated) return false;
     offset = index + needle.length;
   }
   return true;
-}
-// A task that only discusses, translates or negates a matching phrase must not
+}// A task that only discusses, translates or negates a matching phrase must not
 // activate the operational Experience. Keep this guard conservative and local.
 function hasNonExecutionIntent(task) {
   const value = normalized(task);
