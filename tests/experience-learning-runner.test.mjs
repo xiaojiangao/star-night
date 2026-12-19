@@ -373,9 +373,16 @@ test('workflow learning falls back to a bounded project candidate pool when task
     assert.equal(secondResult.candidateRecall.fallbackCount, 1);
     assert.equal(secondResult.learned.experienceId, experienceId);
     const reconciled = fixture.project.db.prepare(
-      'SELECT id FROM experiences WHERE id = ? AND project_id = ?',
+      'SELECT id, current_version FROM experiences WHERE id = ? AND project_id = ?',
     ).get(experienceId, fixture.project.projectId);
     assert.ok(reconciled);
+    assert.equal(reconciled.current_version, 2);
+    const supportingEvidence = fixture.project.db.prepare(`
+      SELECT source_ref, episode_id FROM experience_evidence
+      WHERE experience_id = ? AND project_id = ? AND source_ref = ?
+    `).get(experienceId, fixture.project.projectId, 'tool_call:call-learning-2');
+    assert.equal(supportingEvidence?.episode_id, secondEpisode.id,
+      'the second Workflow evidence must be persisted against its owning Episode');
   } finally {
     fixture.close();
   }
