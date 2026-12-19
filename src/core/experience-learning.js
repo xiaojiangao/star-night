@@ -441,16 +441,31 @@ export class ExperienceLearning {
     const rejectedClaims = [];
     for (const claim of candidate.claims) {
       if (!claim || typeof claim !== 'object' || Array.isArray(claim)) {
-        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 必须是对象。');
+        rejectedClaims.push({
+          claimType: null,
+          statement: '',
+          evidenceRefs: [],
+          reason: 'claim_must_be_object',
+        });
+        continue;
       }
       if (!CLAIM_TYPES.has(claim.claimType)) {
-        throw new ExperienceLearningError(
-          'EXPERIENCE_CLAIM_INVALID',
-          `未知 claimType：${String(claim.claimType)}`,
-        );
+        rejectedClaims.push({
+          claimType: typeof claim.claimType === 'string' ? claim.claimType : null,
+          statement: typeof claim.statement === 'string' ? claim.statement : '',
+          evidenceRefs: Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [],
+          reason: 'invalid_claim_type',
+        });
+        continue;
       }
       if (typeof claim.statement !== 'string' || !claim.statement.trim()) {
-        throw new ExperienceLearningError('EXPERIENCE_CLAIM_INVALID', 'claim 缺少 statement。');
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: '',
+          evidenceRefs: Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [],
+          reason: 'claim_statement_required',
+        });
+        continue;
       }
       const durabilityIssue = claimDurabilityIssue(claim);
       if (durabilityIssue) {
