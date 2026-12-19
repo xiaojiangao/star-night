@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createIncidentRecoveryCrossConditionFixtures } from '../scripts/experience-transfer-cross-condition-fixtures.mjs';
+import { createIncidentRecoveryCrossConditionFixtures, rebaseIncidentFixtureContent } from '../scripts/experience-transfer-cross-condition-fixtures.mjs';
 
 test('cross-condition fixtures vary facts, evidence paths and recovery constraints while retaining a reusable investigation method', () => {
   const fixtures = createIncidentRecoveryCrossConditionFixtures();
@@ -91,3 +91,18 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.ok(!catalog.task.includes('NOT NULL'));
   assert.ok(!catalog.task.includes('If rollback is unsafe, state ROLLBACK_SAFE'));
 });
+
+test('incident variant rebasing updates the identifier once without duplicating marker prefixes', () => {
+  const source = [
+    'incident_id: INC-2041',
+    'Verification marker: STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED',
+  ].join('\\n');
+  const variant = rebaseIncidentFixtureContent(source, 'INC-2041', 'INC-2042');
+
+  assert.equal(variant, [
+    'incident_id: INC-2042',
+    'Verification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED',
+  ].join('\\n'));
+  assert.doesNotMatch(variant, /INC-2042-INC-2042/);
+});
+
