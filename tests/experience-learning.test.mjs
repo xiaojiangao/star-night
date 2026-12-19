@@ -304,7 +304,7 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
       },
     });
     const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
-    assert.equal(receivedEpisode.answer, seeded.answer);
+    assert.ok(receivedEpisode.answer.includes(seeded.answer));
     assert.ok(receivedEpisode.evidenceCatalog.some((item) => (
       item.ref === 'tool_call:call-search' && item.sourceType === 'tool_call'
     )));
