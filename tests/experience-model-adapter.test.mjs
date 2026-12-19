@@ -30,6 +30,7 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
 
   assert.match(request.prompt.system, /"causal":\{"statement"/);
   assert.match(request.prompt.system, /"methodMatch":\{"operationClass"/);
+  assert.match(request.prompt.system, /"sourceQuotes":\{"operationClass":string/);
   assert.match(request.prompt.system, /"exclusions":\{"conditions":\[string\]\}/);
   assert.match(request.prompt.system, /"dependsOn":\[string\]/);
   assert.match(request.prompt.system, /"failureHandling":string/);
@@ -72,6 +73,7 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
       operationClass: 'read_only_incident_recovery',
       scope: 'Current project incident evidence',
       selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-' },
+      sourceQuotes: { operationClass: 'Read-only incident recovery analysis', scope: 'incident recovery analysis', selection: 'frontmatter incident_id with INC- identifier prefix' },
       exclusions: [],
     }, runtimeMatch: { matchPhrases: [], requiredTerms: [], excludedTerms: [] } },
     exclusions: { conditions: [] },
@@ -124,7 +126,9 @@ test('extractCandidate replaces malformed Claim entries with valid evidence-grou
     }] },
     applicability: { methodMatch: {
       operationClass: 'scoped_read_only_investigation', scope: 'Current project evidence',
-      selection: { kind: 'exact_text', value: 'record_type: incident' }, exclusions: [],
+      selection: { kind: 'exact_text', value: 'record_type: incident' },
+      sourceQuotes: { operationClass: 'Investigate record_type: incident', scope: 'incident recovery evidence', selection: 'record_type: incident' },
+      sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'record_type: incident evidence', selection: 'record_type: incident' }, exclusions: [],
     } },
     exclusions: { conditions: [] },
     claims: [{ type: 'strategy', text: 'Malformed aliases must not be persisted' }],
@@ -713,6 +717,7 @@ test('extractCandidate merges only missing repaired fields and preserves origina
         operationClass: 'read_only_evidence_search',
         scope: 'Search only within the current project evidence scope',
         selection: { kind: 'exact_text', value: 'record_type: source' },
+      sourceQuotes: { operationClass: 'Review docs/evidence/source', scope: 'docs/evidence/source', selection: 'record_type: source' },
         exclusions: [],
       },
     },
@@ -747,6 +752,10 @@ test('extractCandidate merges only missing repaired fields and preserves origina
   assert.equal(result.applicability.methodMatch.operationClass, 'read_only_evidence_search');
   assert.equal(result.applicability.methodMatch.selection.value, 'record_type: source');
   assert.match(repairPrompt.system, /必须补齐 methodMatch/);
+  assert.match(repairPrompt.system, /sourceQuotes\.operationClass、sourceQuotes\.scope、sourceQuotes\.selection/);
+  assert.deepEqual(result.applicability.methodMatch.sourceQuotes, {
+    operationClass: 'Review docs/evidence/source', scope: 'docs/evidence/source', selection: 'record_type: source',
+  });
   assert.match(repairPrompt.system, /selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text/);
   assert.deepEqual(result.claims.map((claim) => claim.claimType), ['risk', 'strategy']);
   assert.equal(result.claims[0].statement, 'Preserve the original risk claim');
@@ -822,7 +831,7 @@ test('extractCandidate preserves tool-call evidence when a long answer exceeds t
   const result = await adapter.extractCandidate({
     episode: {
       id: 'episode-long-answer',
-      task: 'Investigate incident recovery evidence.',
+      task: 'Investigate record_type: incident recovery evidence.',
       outcomeStatus: 'success',
       answer: 'A'.repeat(12000),
       toolCalls,
