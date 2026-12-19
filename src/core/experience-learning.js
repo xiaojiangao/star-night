@@ -917,12 +917,22 @@ export class ExperienceLearning {
     const allowedMap = episodeEvidenceMap(this.db, this.projectId, episodeRow);
     const allowed = new Set(allowedMap.keys());
     const snapshot = parseJson(episodeRow.snapshot_json, {}) ?? {};
+    const toolCalls = modelVisibleToolCalls(snapshot, allowed);
+    const evidenceCatalog = [...allowedMap.entries()].map(([ref, evidence]) => ({
+      ref,
+      sourceType: evidence.sourceType ?? (ref.includes(':') ? ref.slice(0, ref.indexOf(':')) : 'evidence'),
+      sourceHash: evidence.sourceHash ?? null,
+      metadata: evidence.metadata ?? {},
+    }));
     const episodeView = {
       id: episodeRow.id,
       agentRunId: episodeRow.agent_run_id,
       task: episodeTask(episodeRow),
       outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
+      answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
+      toolCalls,
+      evidenceCatalog,
       evidenceRefs: [...allowed],
     };
 
