@@ -308,6 +308,10 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
     assert.ok(receivedEpisode.evidenceCatalog.some((item) => (
       item.ref === 'tool_call:call-search' && item.sourceType === 'tool_call'
     )));
+    assert.equal(receivedEpisode.toolCalls.length, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.snapshotToolCallCount, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.packageToolCallEvidenceCount, 2);
+    assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.modelVisibleToolCallCount, 2);
     assert.equal(result.status, 'candidate');
     assert.equal(result.qualityAssessment.workflowType, 'read_only');
     assert.equal(result.qualityAssessment.readOnlyWithoutDiagnostic, false);
