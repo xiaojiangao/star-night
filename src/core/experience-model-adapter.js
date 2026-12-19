@@ -149,6 +149,7 @@ function boundedExtractionJson(value, maxChars) {
     ...episode,
     answer: compactAnswer,
     events: [],
+    ...(originalEvents.length ? { eventsTruncated: true } : {}),
     toolCalls,
     evidenceCatalog: compactCatalog,
     evidenceRefs: allEvidenceRefs,
