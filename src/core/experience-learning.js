@@ -679,6 +679,31 @@ export class ExperienceLearning {
       stage: reference.stage ?? 'unknown',
       learningEligible: reference.learningEligible !== false,
     }));
+    const workflowAnswers = episodeRows.map((row) => {
+      const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+      const answer = typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.trim() : '';
+      if (!answer) return null;
+      return {
+        episodeId: row.id,
+        stage: episodeStageById.get(row.id) ?? 'unknown',
+        answer: answer.slice(0, 6000),
+      };
+    }).filter(Boolean);
+    const answer = workflowAnswers
+      .map((item) => `[stage=${item.stage}; episode=${item.episodeId}]\\n${item.answer}`)
+      .join('\\n\\n')
+      .slice(0, 12000);
+    const evidenceCatalog = [...allowedMap.entries()].map(([ref, item]) => ({
+      ref,
+      sourceType: item.sourceType ?? (ref.includes(':') ? ref.slice(0, ref.indexOf(':')) : 'evidence'),
+      sourceHash: item.sourceHash ?? null,
+      metadata: item.metadata && typeof item.metadata === 'object'
+        ? Object.fromEntries(['runId', 'traceId', 'workflowId', 'status',
+          'settlementStatus', 'verificationStatus', 'settlementId']
+          .filter((key) => item.metadata[key] !== undefined)
+          .map((key) => [key, item.metadata[key]]))
+        : {},
+    }));
     const episodeView = {
       id: settlement.workflow_id,
       workflowId: settlement.workflow_id,
@@ -686,8 +711,10 @@ export class ExperienceLearning {
       outcomeStatus: workflowPackage.outcome,
       learningMode: settlement.positive_learning_ready === 1 ? 'positive_and_diagnostic' : 'diagnostic_only',
       stages,
+      answer,
       events,
       toolCalls: workflowToolCalls,
+      evidenceCatalog,
       evidenceRefs: [...packageEvidence],
     };
 
@@ -851,16 +878,42 @@ export class ExperienceLearning {
         && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
       )
     );
-    // Routine read-only work is an Episode, not a reusable execution method.
-    // Do not let model-invented file.read steps promote ordinary browsing.
-    // Failed/blocked investigations may still yield diagnostic experience
-    // when causal or recovery evidence supports it.
-    const readOnlyWithoutDiagnostic = workflowType === 'read_only' && !diagnosticSignal;
+    // Routine read-only browsing remains Episode-only. A successful read-only
+    // investigation may still yield reusable Experience when it demonstrates
+    // a problem-grounded, multi-step method with executed evidence-backed
+    // Strategy Claims (or a separately evidence-backed causal explanation).
+    const evidenceBackedReadOnlyMethod = Boolean(problem)
+      && strategySteps.length >= 2
+      && strategyClaimCount > 0;
+    const evidenceBackedReadOnlyCausality = Boolean(causal) && causalClaimCount > 0;
+    const readOnlyWithoutDiagnostic = workflowType === 'read_only'
+      && !diagnosticSignal
+      && !evidenceBackedReadOnlyMethod
+      && !evidenceBackedReadOnlyCausality;
     const reusableSignal = !readOnlyWithoutDiagnostic && ((
       strategySteps.length >= 2 && strategyClaimCount > 0
     ) || (
       Boolean(causal) && causalClaimCount > 0
     ) || diagnosticSignal);
+    const rawStrategySteps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
+    const extractionDiagnostics = {
+      proposedStepCount: rawStrategySteps.length,
+      proposedSteps: rawStrategySteps.map((step, index) => ({
+        stepId: typeof step?.id === 'string' ? step.id : `step-${index + 1}`,
+        hasAction: typeof step?.action === 'string' && Boolean(step.action.trim()),
+        evidenceRefCount: Array.isArray(step?.evidenceRefs) ? step.evidenceRefs.length : 0,
+        validEvidenceRefCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => packageEvidence.has(refSource(ref))).length
+          : 0,
+        toolCallEvidenceCount: Array.isArray(step?.evidenceRefs)
+          ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
+          : 0,
+      })),
+      semanticRepair: candidate._extractionRepair ?? null,
+      sanitizedStepCount: Array.isArray(strategy?.steps) ? strategy.steps.length : 0,
+      structuredStepCount: strategySteps.length,
+      capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
+    };
     const qualityAssessment = {
       problemEvidenceBacked: Boolean(problem),
       causalEvidenceBacked: Boolean(causal),
@@ -875,6 +928,8 @@ export class ExperienceLearning {
       exclusionsPresent: Array.isArray(candidate.exclusions)
         ? candidate.exclusions.length > 0
         : Boolean(candidate.exclusions),
+      workflowType,
+      readOnlyWithoutDiagnostic,
       reusableSignal,
       limitations: [
         ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),
@@ -895,6 +950,7 @@ export class ExperienceLearning {
         claims: acceptedClaims,
         rejectedClaims,
         qualityAssessment,
+        extractionDiagnostics,
       };
     }
 
@@ -924,6 +980,7 @@ export class ExperienceLearning {
       claims: acceptedClaims,
       rejectedClaims,
       qualityAssessment,
+      extractionDiagnostics,
     };
   }
 
