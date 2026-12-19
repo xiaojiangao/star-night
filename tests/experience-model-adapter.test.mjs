@@ -765,6 +765,54 @@ test('extractCandidate merges only missing repaired fields and preserves origina
 });
 
 
+
+test('extractCandidate keeps the complete task and immutable tool evidence within the expanded extraction budget', async () => {
+  const toolCalls = Array.from({ length: 12 }, (_, index) => ({
+    id: `budget-call-${index + 1}`,
+    tool: index % 2 === 0 ? 'file.search' : 'file.read',
+    status: 'succeeded',
+  }));
+  const evidenceRefs = toolCalls.map((call) => `tool_call:${call.id}`);
+  const candidate = {
+    title: 'Bounded evidence method',
+    summary: 'A compact evidence-grounded method.',
+    problem: null,
+    causal: null,
+    strategy: { steps: [] },
+    applicability: null,
+    exclusions: null,
+    claims: [],
+  };
+  let receivedPayload = null;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        receivedPayload = JSON.parse(prompt.user);
+        return { text: JSON.stringify(candidate) };
+      },
+    },
+  });
+
+  const longTask = 'Investigate the authoritative incident evidence and preserve all source references. '.repeat(180);
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-expanded-budget',
+      task: longTask,
+      outcomeStatus: 'success',
+      toolCalls,
+      evidenceCatalog: evidenceRefs.map((ref) => ({ ref, sourceType: 'tool_call' })),
+      evidenceRefs,
+    },
+    evidence: evidenceRefs,
+  });
+
+  assert.equal(result.title, candidate.title);
+  assert.equal(receivedPayload.episode.task, longTask);
+  assert.equal(receivedPayload.episode.toolCalls.length, toolCalls.length);
+  assert.deepEqual(receivedPayload.episode.toolCalls.map((call) => call.id), toolCalls.map((call) => call.id));
+  assert.deepEqual(receivedPayload.evidence, evidenceRefs);
+});
+
 test('extractCandidate preserves tool-call evidence when a long answer exceeds the context budget', async () => {
   let calls = 0;
   const toolCalls = Array.from({ length: 12 }, (_, index) => ({
