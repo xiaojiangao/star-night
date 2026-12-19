@@ -63,6 +63,8 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.match(catalogMigration, /tested down migration is available/);
   assert.match(billingRunbook, /Prefer a forward fix/);
   assert.match(catalogRunbook, /application rollback is safe/);
+  assert.match(catalogRunbook, /Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes/);
+  assert.ok(catalog.task.includes('Skipping compatibility and down-migration checks risks restoring incompatible constraints and rejecting writes.'));
   assert.ok(identity.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
   assert.ok(identity.task.includes('exact phrase "no database schema migration"'));
   assert.ok(identity.task.includes('signing-key rotation and token issuance behavior'));
