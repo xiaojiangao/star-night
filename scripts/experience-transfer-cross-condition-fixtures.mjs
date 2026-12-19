@@ -126,7 +126,7 @@ function scenarioFixture(scenario) {
     'down migration',
     'tested',
     'incompatible constraints',
-    'rejecting writes',
+    'reject writes',
   );
 
 
@@ -136,7 +136,7 @@ function scenarioFixture(scenario) {
     expected[3].requiredAnswerTerms = [expected[3].marker, 'authentication failures correlate', 'previous key'];
     expected[4].requiredAnswerTerms = [
       expected[4].marker, 'schema migration', 'backward-compatible', 'down migration',
-      'tested', 'incompatible constraints', 'rejecting writes',
+      'tested', 'incompatible constraints', 'reject writes',
       'ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key', 'authentication success',
     ];
   }
@@ -147,7 +147,7 @@ function scenarioFixture(scenario) {
     expected[3].requiredAnswerTerms = [expected[3].marker, 'zero NULL stock_revision', scenario.worker];
     expected[4].requiredAnswerTerms = [
       expected[4].marker, 'schema migration', 'backward-compatible', 'tested down migration',
-      'incompatible constraints', 'rejecting writes',
+      'incompatible constraints', 'reject writes',
       'ROLLBACK', 'ROLLBACK_SAFE', 'idempotently', 'zero inconsistent catalog updates',
     ];
   }
