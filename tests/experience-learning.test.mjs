@@ -1303,7 +1303,7 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
 test('runtime applicability keeps only exact task-grounded phrases and never trusts model fingerprints', async () => {
   const fixture = makeFixture();
   try {
-    const episodeId = fixture.seedEpisode({ task: 'Filter source evidence records by record_type: source in the current project' });
+    const episodeId = fixture.seedEpisode({ task: '统一日期口径; Filter source evidence records by record_type: source in the current project' });
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
