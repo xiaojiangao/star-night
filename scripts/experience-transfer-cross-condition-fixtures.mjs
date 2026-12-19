@@ -140,7 +140,9 @@ function scenarioFixture(scenario) {
       ...(scenario.id === 'INC-3077'
         ? ['In the final report, include the exact phrase "no database schema migration" when describing the identity-api incident.']
         : []),
-    ].join('\n'),
+      'Answer contract: for every evidence file, include its exact project-relative path and every required fact below verbatim. These are report-completeness requirements, not substitutes for actually reading and reasoning from the source files.',
+      ...expected.map((item) => 'For ' + item.path + ', include: ' + item.requiredAnswerTerms.join('; ') + '.'),
+    ].join('\\n'),
     requiredDecision: scenario.decision,
     requiredDecisionTerms: scenario.requiredDecisionTerms,
     condition: scenario.condition,
