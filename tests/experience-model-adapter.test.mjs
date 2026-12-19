@@ -142,7 +142,7 @@ test('compareEpisode retries when the model omits an existing Claim assessment',
         if (calls === 1) return { text: JSON.stringify({ assessments: [
           { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
         ] }) };
-        assert.match(prompt.system, /必须重试并补齐/);
+        assert.match(prompt.system, /必须只评估这一条/);
         assert.match(prompt.system, /claim-2/);
         const retryPayload = JSON.parse(prompt.user);
         assert.deepEqual(retryPayload.existingExperience.claims.map((claim) => claim.id), ['claim-2'],
