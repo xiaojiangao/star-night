@@ -163,22 +163,41 @@ test('compareEpisode retries when the model omits an existing Claim assessment',
   assert.deepEqual(result.assessments.map((item) => item.claimId), ['claim-1', 'claim-2']);
 });
 
-test('compareEpisode fails closed when a retry still omits existing Claims', async () => {
+test('compareEpisode keeps reconciliation alive and marks claims omitted after retry as neutral', async () => {
   let calls = 0;
   const adapter = createExperienceModelAdapter({
     provider: { async generate() { calls += 1; return { text: '{"assessments":[]}' }; } },
   });
-  await assert.rejects(
-    () => adapter.compareEpisode({
-      episode: { id: 'episode-2' },
-      experience: { id: 'experience-1', claims: [
-        { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
-      ] },
-    }),
-    (error) => error instanceof ExperienceModelAdapterError
-      && error.code === 'EXPERIENCE_MODEL_COMPARISON_INCOMPLETE',
-  );
+  const result = await adapter.compareEpisode({
+    episode: { id: 'episode-2' },
+    experience: { id: 'experience-1', claims: [
+      { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
+      { id: 'claim-2', claimType: 'risk', statement: 'risk B' },
+    ] },
+  });
   assert.equal(calls, 2);
+  assert.deepEqual(result.assessments, [
+    {
+      claimId: 'claim-1',
+      relation: 'not_relevant',
+      claimType: 'risk',
+      statement: '',
+      scope: null,
+      confidence: null,
+      evidenceRefs: [],
+      assessmentSource: 'runtime_missing_assessment',
+    },
+    {
+      claimId: 'claim-2',
+      relation: 'not_relevant',
+      claimType: 'risk',
+      statement: '',
+      scope: null,
+      confidence: null,
+      evidenceRefs: [],
+      assessmentSource: 'runtime_missing_assessment',
+    },
+  ]);
 });
 test('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
   const invalidJson = createExperienceModelAdapter({
