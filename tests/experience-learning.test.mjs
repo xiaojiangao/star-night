@@ -743,7 +743,7 @@ test('reconciliation receives typed, run-owned evidence without tool arguments',
     const secondEpisodeId = fixture.seedEpisode({
       id: 'ep-2',
       workflowId: 'workflow-2',
-      evidenceRefs: ['tool_call:call-2'],
+      evidenceRefs: ['tool_call:call-2', 'work_verification:run-ep-2'],
       toolCalls: [{
         id: 'call-2',
         tool: 'file.read',
