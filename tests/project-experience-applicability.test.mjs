@@ -163,7 +163,7 @@ test('excluded metadata rejects requests to use decoys but permits tasks that fi
     'Ignore record_type: decoy and do not read archived records.',
     'Read the authoritative incident report and return its exact path, verification marker, and the current incident facts.',
     'This is a read-only task; do not modify files or execute recovery actions.',
-  ].join('\\n');
+  ].join('\n');
   const runtimeFilteredDecoy = evaluate(actualPositiveTransferTask, runtimeExcludedExperience);
   assert.equal(runtimeFilteredDecoy.decision, 'direct');
 });
