@@ -177,7 +177,7 @@ test('compareEpisode fails closed when a retry still omits existing Claims', asy
   );
   assert.equal(calls, 2);
 });
-\ntest('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
+test('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
   const invalidJson = createExperienceModelAdapter({
     provider: { async generate() { return { text: 'not json' }; } },
   });
