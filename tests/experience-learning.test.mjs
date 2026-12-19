@@ -1097,6 +1097,7 @@ test('model extraction makes one evidence-grounded repair pass for incomplete me
           operationClass: 'read_only_evidence_review',
           scope: 'current project evidence',
           selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+          sourceQuotes: { operationClass: 'Inspect record_type: source', scope: 'current project', selection: 'record_type: source' },
           exclusions: [],
         },
       },
