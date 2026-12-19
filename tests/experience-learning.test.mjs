@@ -167,6 +167,86 @@ const VALID_CANDIDATE = {
   ],
 };
 
+test('extractCandidate repairs malformed Claims before evidence-bound learning', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      id: 'ep-repaired-claims',
+      evidenceRefs: ['tool_call:call-1', 'transaction:tx-1'],
+      toolCalls: [{
+        id: 'call-1',
+        tool: 'file.search',
+        status: 'succeeded',
+        argsRedacted: { query: 'record_type: incident' },
+      }],
+      events: [{
+        type: 'tool_call',
+        tool: 'file.search',
+        status: 'succeeded',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    });
+    let calls = 0;
+    const adapter = createExperienceModelAdapter({
+      provider: {
+        async generate() {
+          calls += 1;
+          return {
+            text: JSON.stringify(calls === 1 ? {
+              title: 'Scoped incident evidence review',
+              summary: 'Search authorized evidence and preserve verified results.',
+              problem: { statement: 'Identify authoritative incident evidence' },
+              strategy: { steps: [{
+                id: 'search-authorized-evidence',
+                objective: 'Search authorized incident evidence',
+                action: 'Search the scoped records and retain the result',
+                dependsOn: [],
+                verification: ['The result is limited to the authorized scope'],
+                risk: 'Decoy records may be returned',
+                failureHandling: 'Preserve the failed search result and stop',
+                evidenceRefs: ['tool_call:call-1'],
+              }] },
+              applicability: { methodMatch: {
+                operationClass: 'scoped_read_only_investigation',
+                scope: 'Current project incident evidence',
+                selection: { kind: 'exact_text', value: 'record_type: incident' },
+                exclusions: [],
+              } },
+              exclusions: { conditions: [] },
+              claims: [{ type: 'strategy', text: 'Malformed first-pass claim' }],
+            } : {
+              claims: [{
+                claimType: 'strategy',
+                statement: 'Search authorized incident records before drawing conclusions.',
+                stage: 'workflow',
+                scope: { durability: 'reusable' },
+                evidenceRefs: ['tool_call:call-1'],
+              }],
+            }),
+          };
+        },
+      },
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: adapter,
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(calls, 2);
+    assert.equal(result.status, 'candidate');
+    assert.equal(result.claims.length, 1);
+    assert.equal(result.claims[0].claimType, 'strategy');
+    assert.deepEqual(result.rejectedClaims, []);
+    const persisted = fixture.store.get(result.experienceId);
+    assert.equal(persisted.claims.length, 1);
+    assert.equal(persisted.claims[0].evidence[0].sourceRef, 'tool_call:call-1');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('candidate claims without episode evidence are rejected', async () => {
   const fixture = makeFixture();
   try {
