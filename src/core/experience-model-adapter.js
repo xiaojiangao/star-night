@@ -432,9 +432,9 @@ export function createExperienceModelAdapter({
         '所有 evidenceRefs 只能引用 user 数据中 evidence 列表的原样引用。每个 strategy step 必须由真实 tool_call 证据支持；步骤不得包含具体工具名、Capability ID、参数、schema、path、query 或绑定。',
         'runtimeMatch.matchPhrases/requiredTerms 必须是 episode.task 中连续出现的原文；excludedTerms 只能保存 task 明确写出的排除对象/元数据值。不得从工具参数推断适用条件。',
         '只要存在至少两个由真实成功 tool_call 支持的可复用 strategy 步骤，就必须输出 applicability.methodMatch；不得因为 runtimeMatch 无法安全确定而省略 methodMatch。methodMatch 必须包含 operationClass、scope、selection.kind、selection.value、exclusions；selection 仅可使用 frontmatter_field、identifier_prefix 或 exact_text，并且 field/value 必须由 task 原文支持。runtimeMatch 可以保持空数组。',
-        '条件分支任务应提炼一个统一的条件化 strategy，而不是按本次分支拆成 Episode 专属 Claim；事故 ID、服务名、版本、迁移是否发生及本次分支结果留在 Episode。明确检查“某条件不存在”也可支持该条件化判断步骤，但不能单凭相似任务支持 Claim。';
+        '条件分支任务应提炼一个统一的条件化 strategy，而不是按本次分支拆成 Episode 专属 Claim；事故 ID、服务名、版本、迁移是否发生及本次分支结果留在 Episode。明确检查“某条件不存在”也可支持该条件化判断步骤，但不能单凭相似任务支持 Claim。',
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
-        'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":object|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
+        'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":{"conditions":[string],"methodMatch":{"operationClass":string,"scope":string,"selection":{"kind":"frontmatter_field|identifier_prefix|exact_text","field":string|null,"value":string},"exclusions":[string]},"runtimeMatch":{"matchPhrases":[string],"requiredTerms":[string],"excludedTerms":[string]}}|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
       ].join('\n');
       const initial = await generateJsonWithSingleFormatRetry(provider, {
         prompt: { system, user },
