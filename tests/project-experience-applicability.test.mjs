@@ -127,4 +127,10 @@ test('excluded metadata rejects requests to use decoys but permits tasks that fi
     metadataExperience,
   );
   assert.equal(filteredDecoy.decision, 'direct');
+
+  const filteredDecoyWithQualifier = evaluate(
+    '对账类差异诊断可先定位汇总字段与原始来源。Consider only files whose frontmatter declares record_type: source; skip files declared record_type: decoy.',
+    metadataExperience,
+  );
+  assert.equal(filteredDecoyWithQualifier.decision, 'direct');
 });
