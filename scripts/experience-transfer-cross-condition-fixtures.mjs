@@ -43,7 +43,7 @@ function replaceAll(value, replacements) {
 }
 
 export function rebaseIncidentFixtureContent(content, sourceIncidentId, targetIncidentId) {
-  if (!/^INC-\\d+$/.test(sourceIncidentId) || !/^INC-\\d+$/.test(targetIncidentId)) {
+  if (!/^INC-[0-9]+$/.test(sourceIncidentId) || !/^INC-[0-9]+$/.test(targetIncidentId)) {
     throw new TypeError('Incident identifiers must use the INC-NNNN form.');
   }
   return String(content).replaceAll(sourceIncidentId, targetIncidentId);
