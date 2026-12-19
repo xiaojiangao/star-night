@@ -398,51 +398,80 @@ export function createExperienceModelAdapter({
         const missingClaimIds = expectedClaimIds.filter((claimId) => (
           !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
         ));
-        const retrySystem = [
-          system,
-          '上一次响应没有逐条评估所有既有 Claim。必须重试并补齐。',
-          '本次必须对以下每个 claimId 恰好返回一个 assessment：' + missingClaimIds.join(', '),
-          '每条 assessment 的 claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
-          '不得返回空 assessments，不得遗漏任何已有 claimId。只返回完整 JSON。',
-        ].join('\n');
-        // Retry only the omitted Claims. Re-sending the full Experience and
-        // all already-assessed Claims repeats the same output-pressure failure
-        // and gives the model no smaller target to complete.
-        const retryClaims = comparisonPayload.existingExperience.claims
-          .filter((claim) => missingClaimIds.includes(String(claim?.id ?? '').trim()));
-        const retryPayload = {
-          // Keep the required Claim data structurally intact even when the
-          // original first-pass prompt was replaced by boundedJson's truncation
-          // envelope. Retry omits bulky event history, not claim identities.
-          existingExperience: {
-            id: comparisonPayload.existingExperience.id,
-            claims: retryClaims,
-          },
-          currentEpisode: {
-            id: comparisonPayload.currentEpisode.id,
-            task: comparisonPayload.currentEpisode.task,
-            outcomeStatus: comparisonPayload.currentEpisode.outcomeStatus,
-            answer: comparisonPayload.currentEpisode.answer,
-            toolCalls: comparisonPayload.currentEpisode.toolCalls,
-            methodEvidence: comparisonPayload.currentEpisode.methodEvidence,
-            evidenceCatalog: comparisonPayload.currentEpisode.evidenceCatalog,
-            evidenceRefs: comparisonPayload.currentEpisode.evidenceRefs,
-          },
-        };
-        const retryUser = JSON.stringify(retryPayload);
-        if (retryUser.length > compareMaxChars) {
-          throw new ExperienceModelAdapterError(
-            'EXPERIENCE_COMPARISON_RETRY_CONTEXT_TOO_LARGE',
-            '跨 Episode 比较补漏上下文仍超过预算；未发送被截断的 Claim 数据。',
+        const retryAssessments = [];
+        // Retry one omitted Claim at a time. A batch of omitted Claims plus
+        // the full evidence catalog can exceed the bounded context budget.
+        for (const claimId of missingClaimIds) {
+          const sourceClaim = comparisonPayload.existingExperience.claims
+            .find((claim) => String(claim?.id ?? '').trim() === claimId);
+          if (!sourceClaim) continue;
+          const current = comparisonPayload.currentEpisode;
+          const evidenceRefs = Array.isArray(current.evidenceRefs) ? current.evidenceRefs : [];
+          const evidenceRefSet = new Set(evidenceRefs);
+          const relevantMethodEvidence = (Array.isArray(current.methodEvidence) ? current.methodEvidence : [])
+            .filter((item) => String(item?.claimId ?? '').trim() === claimId)
+            .map((item) => ({
+              claimId: item.claimId,
+              linkedSourceSteps: (Array.isArray(item.linkedSourceSteps) ? item.linkedSourceSteps : [])
+                .map((step) => ({ objective: step?.objective ?? null, action: step?.action ?? null })),
+              observedCurrentCalls: (Array.isArray(item.observedCurrentCalls) ? item.observedCurrentCalls : [])
+                .map((call) => ({ ref: call?.ref ?? null, tool: call?.tool ?? null, status: call?.status ?? null })),
+            }));
+          const retryPayload = {
+            existingExperience: {
+              id: comparisonPayload.existingExperience.id,
+              claims: [sourceClaim],
+            },
+            currentEpisode: {
+              id: current.id,
+              task: current.task,
+              outcomeStatus: current.outcomeStatus,
+              answer: typeof current.answer === 'string' ? current.answer.slice(0, 1600) : null,
+              toolCalls: (Array.isArray(current.toolCalls) ? current.toolCalls : [])
+                .filter((call) => evidenceRefSet.has('tool_call:' + String(call?.id ?? '')))
+                .map((call) => ({ id: call.id, tool: call.tool, status: call.status })),
+              methodEvidence: relevantMethodEvidence,
+              evidenceCatalog: (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
+                .filter((item) => evidenceRefSet.has(item?.ref))
+                .map((item) => ({
+                  ref: item.ref,
+                  sourceType: item.sourceType,
+                  sourceHash: item.sourceHash ?? null,
+                  metadata: item.metadata && typeof item.metadata === 'object'
+                    ? Object.fromEntries(['runId', 'traceId', 'workflowId', 'status',
+                      'settlementStatus', 'verificationStatus']
+                      .filter((key) => item.metadata[key] !== undefined)
+                      .map((key) => [key, item.metadata[key]]))
+                    : {},
+                })),
+              evidenceRefs,
+            },
+          };
+          const retryUser = JSON.stringify(retryPayload);
+          if (retryUser.length > compareMaxChars) {
+            throw new ExperienceModelAdapterError(
+              'EXPERIENCE_COMPARISON_RETRY_CONTEXT_TOO_LARGE',
+              '单条 Claim 的最小证据上下文仍超过预算；未发送被截断的 Claim 数据。',
+            );
+          }
+          const retrySystem = [
+            system,
+            '上一次响应没有评估以下既有 Claim。必须只评估这一条。',
+            '本次必须对 claimId=' + claimId + ' 返回恰好一个 assessment。',
+            'claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
+            '不得返回其它 Claim，不得遗漏该 claimId。只返回完整 JSON。',
+          ].join('\\n');
+          const retryParsed = parseAssessments(
+            await provider.generate({
+              prompt: { system: retrySystem, user: retryUser },
+              model,
+              signal,
+            }),
           );
+          retryAssessments.push(...retryParsed.assessments.filter((item) => (
+            String(item?.claimId ?? '').trim() === claimId
+          )));
         }
-        const retryParsed = parseAssessments(
-          await provider.generate({
-            prompt: { system: retrySystem, user: retryUser },
-            model,
-            signal,
-          }),
-        );
         // The retry contains only the omitted Claims. Merge it into the first
         // response instead of replacing the first response: otherwise valid
         // first-pass supports/contradictions disappear and are misclassified
@@ -451,7 +480,7 @@ export function createExperienceModelAdapter({
           String(item?.claimId ?? '').trim() || `__first_extra_${index}`,
           item,
         ]));
-        for (const [index, item] of retryParsed.assessments.entries()) {
+        for (const [index, item] of retryAssessments.entries()) {
           const claimId = String(item?.claimId ?? '').trim();
           if (claimId && missingClaimIds.includes(claimId)) {
             mergedByClaimId.set(claimId, item);
