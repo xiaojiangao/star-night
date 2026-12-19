@@ -257,7 +257,7 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
             assessments: [{
               claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
               relation: 'supports',
-              evidenceRefs: ['tool_call:call-2', 'work_verification:run-ep-2'],
+              evidenceRefs: ['tool_call:call-2', 'transaction:tx-2'],
             }],
           };
         },
