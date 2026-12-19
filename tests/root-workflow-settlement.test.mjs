@@ -99,9 +99,22 @@ test('Candidate requires independent successful workflow reproduction before pro
   assert.ok(reconciled.applied.some((item) => item.applied));
 
   const second = learning.validateCandidate({ experienceId: experience.id });
-  assert.equal(second.status, 'verified');
+  assert.equal(second.status, 'candidate');
+  assert.equal(store.get(experience.id).status, 'candidate');
+  assert.equal(second.claimSupportDiagnostics[0].workflowCount, 2);
+
+  workflows.create({ workflowId: 'workflow-independent-c', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-c', workflowId: 'workflow-independent-c' });
+  workflows.settle({ workflowId: 'workflow-independent-c', outcome: 'success' });
+  const thirdReconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-c',
+  });
+  assert.ok(thirdReconciled.applied.some((item) => item.applied));
+  const third = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(third.status, 'verified');
   assert.equal(store.get(experience.id).status, 'verified');
-  assert.ok(second.checks.every((check) => check.ok));
+  assert.ok(third.checks.every((check) => check.ok));
 });
 
 test('Root Workflow settlement stores an immutable package over all Episodes', (t) => {
