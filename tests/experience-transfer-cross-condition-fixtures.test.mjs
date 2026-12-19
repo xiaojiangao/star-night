@@ -53,4 +53,8 @@ test('cross-condition fixtures encode distinct causal and rollback facts, not re
   assert.match(catalogRunbook, /application rollback is safe/);
   assert.ok(catalog.task.includes('FORWARD_FIX or ROLLBACK'));
   assert.ok(catalog.task.includes('If rollback is safe, state ROLLBACK_SAFE'));
+  assert.ok(catalog.task.includes('nullable'));
+  assert.ok(catalog.task.includes('a tested down migration is available'));
+  assert.ok(!catalog.task.includes('NOT NULL'));
+  assert.ok(!catalog.task.includes('If rollback is unsafe, state ROLLBACK_SAFE'));
 });
