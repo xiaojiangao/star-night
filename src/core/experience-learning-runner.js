@@ -14,10 +14,6 @@ function reconciliationCandidatePool({
   episodeId = null,
   limit = 20,
 } = {}) {
-  const excludedEpisodeIds = new Set([
-    ...episodeRefs.map((item) => item?.episodeId).filter(Boolean),
-    ...(episodeId ? [episodeId] : []),
-  ]);
   const eligible = (experience) => {
     if (!['candidate', 'verified', 'accepted'].includes(experience.status)) return false;
     const sourceEpisodeIds = Array.isArray(experience.sourceEpisodeIds)
@@ -189,7 +185,6 @@ export function scheduleExperienceLearning({
         });
         const matches = candidatePool.experiences;
         candidateRecall = candidatePool.diagnostics;
-        candidateRecall = candidatePool.diagnostics;
 
         for (const experience of matches) {
           let applied = false;
@@ -240,6 +235,7 @@ export function scheduleExperienceLearning({
           limit: 5,
         });
         const matches = candidatePool.experiences;
+        candidateRecall = candidatePool.diagnostics;
         for (const experience of matches) {
           reconciliations.push(await learning.reconcileEpisode({
             experienceId: experience.id,
