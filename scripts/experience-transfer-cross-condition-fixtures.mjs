@@ -31,7 +31,7 @@ const SCENARIOS = [
     worker: 'batch consumer',
     migration: '2026-12-19-add-stock-revision',
     decision: 'ROLLBACK',
-    requiredDecisionTerms: ['ROLLBACK', 'tested down migration'],
+    requiredDecisionTerms: ['ROLLBACK', 'ROLLBACK_SAFE', 'tested down migration'],
     condition: 'backward-compatible-schema-with-tested-down-migration',
   },
 ];
