@@ -37,6 +37,7 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   assert.match(request.prompt.system, /不得由模型自行指定具体工具或发明 capability ID/);
   assert.match(request.prompt.system, /输出预算必须严格控制/);
   assert.match(request.prompt.system, /claims 最多 5 条/);
+  assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
   assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
   assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
@@ -128,7 +129,55 @@ test('compareEpisode accepts fenced JSON and rejects a missing assessments array
   );
 });
 
-test('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
+
+test('compareEpisode retries when the model omits an existing Claim assessment', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 1) return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
+        ] }) };
+        assert.match(prompt.system, /必须重试并补齐/);
+        assert.match(prompt.system, /claim-2/);
+        return { text: JSON.stringify({ assessments: [
+          { claimId: 'claim-1', relation: 'supports', evidenceRefs: ['tool_call:call-2'] },
+          { claimId: 'claim-2', relation: 'not_relevant', evidenceRefs: [] },
+        ] }) };
+      },
+    },
+    model: 'test-model',
+  });
+  const result = await adapter.compareEpisode({
+    episode: { id: 'episode-2', evidenceRefs: ['tool_call:call-2'] },
+    experience: { id: 'experience-1', claims: [
+      { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
+      { id: 'claim-2', claimType: 'risk', statement: 'risk B' },
+    ] },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(result.assessments.map((item) => item.claimId), ['claim-1', 'claim-2']);
+});
+
+test('compareEpisode fails closed when a retry still omits existing Claims', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: { async generate() { calls += 1; return { text: '{"assessments":[]}' }; } },
+  });
+  await assert.rejects(
+    () => adapter.compareEpisode({
+      episode: { id: 'episode-2' },
+      experience: { id: 'experience-1', claims: [
+        { id: 'claim-1', claimType: 'strategy', statement: 'method A' },
+      ] },
+    }),
+    (error) => error instanceof ExperienceModelAdapterError
+      && error.code === 'EXPERIENCE_MODEL_COMPARISON_INCOMPLETE',
+  );
+  assert.equal(calls, 2);
+});
+\ntest('compareEpisode rejects invalid JSON and propagates provider failures', async () => {
   const invalidJson = createExperienceModelAdapter({
     provider: { async generate() { return { text: 'not json' }; } },
   });
