@@ -153,6 +153,79 @@ function boundedExtractionJson(value, maxChars) {
   return JSON.stringify(payload);
 }
 
+function candidateMethodStructureGaps(candidate, episode, evidence = []) {
+  const gaps = [];
+  const allowed = new Set(Array.isArray(evidence) ? evidence : []);
+  const calls = new Set((Array.isArray(episode?.toolCalls) ? episode.toolCalls : [])
+    .filter((call) => call?.id && call?.status === 'succeeded')
+    .map((call) => `tool_call:${call.id}`)
+    .filter((ref) => allowed.has(ref)));
+  if (!candidate || typeof candidate !== 'object') return ['candidate'];
+  if (!candidate.problem || typeof candidate.problem !== 'object'
+    || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim()) {
+    gaps.push('problem.statement');
+  }
+  const steps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
+  if (!steps.length) gaps.push('strategy.steps');
+  steps.forEach((step, index) => {
+    const prefix = `strategy.steps[${index}]`;
+    if (!step || typeof step !== 'object' || Array.isArray(step)) {
+      gaps.push(prefix);
+      return;
+    }
+    for (const field of ['id', 'objective', 'action', 'risk', 'failureHandling']) {
+      if (typeof step[field] !== 'string' || !step[field].trim()) gaps.push(`${prefix}.${field}`);
+    }
+    if (!Array.isArray(step.dependsOn)) gaps.push(`${prefix}.dependsOn`);
+    if (!Array.isArray(step.verification) || !step.verification.some((item) => (
+      typeof item === 'string' && item.trim()
+    ))) gaps.push(`${prefix}.verification`);
+    const refs = Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [];
+    if (!refs.some((ref) => calls.has(typeof ref === 'string' ? ref : ref?.sourceRef))) {
+      gaps.push(`${prefix}.evidenceRefs`);
+    }
+  });
+  const methodMatch = candidate.applicability?.methodMatch;
+  if (!methodMatch || typeof methodMatch !== 'object') {
+    gaps.push('applicability.methodMatch');
+  } else {
+    if (typeof methodMatch.operationClass !== 'string' || !methodMatch.operationClass.trim()) {
+      gaps.push('applicability.methodMatch.operationClass');
+    }
+    if (typeof methodMatch.scope !== 'string' || !methodMatch.scope.trim()) {
+      gaps.push('applicability.methodMatch.scope');
+    }
+    if (!methodMatch.selection || typeof methodMatch.selection.kind !== 'string'
+      || !methodMatch.selection.kind.trim()
+      || typeof methodMatch.selection.value !== 'string'
+      || !methodMatch.selection.value.trim()) {
+      gaps.push('applicability.methodMatch.selection');
+    }
+    if (!Array.isArray(methodMatch.exclusions)) gaps.push('applicability.methodMatch.exclusions');
+  }
+  if (!Array.isArray(candidate.exclusions?.conditions)) gaps.push('exclusions.conditions');
+  const strategyClaims = (Array.isArray(candidate.claims) ? candidate.claims : []).filter((claim) => (
+    claim?.claimType === 'strategy'
+    && Array.isArray(claim.evidenceRefs)
+    && claim.evidenceRefs.some((ref) => calls.has(typeof ref === 'string' ? ref : ref?.sourceRef))
+  ));
+  if (!strategyClaims.length) gaps.push('claims.strategyEvidence');
+  return [...new Set(gaps)];
+}
+
+function attachExtractionUsage(candidate, usages, repairDiagnostics) {
+  const usage = (usages ?? []).reduce((total, item) => ({
+    calls: total.calls + Number(item?.calls ?? 0),
+    inputTokens: total.inputTokens + Number(item?.inputTokens ?? 0),
+    outputTokens: total.outputTokens + Number(item?.outputTokens ?? 0),
+  }), { calls: 0, inputTokens: 0, outputTokens: 0 });
+  Object.defineProperty(candidate, '_modelUsage', { value: usage, enumerable: false, configurable: true });
+  Object.defineProperty(candidate, '_extractionRepair', {
+    value: repairDiagnostics, enumerable: false, configurable: true,
+  });
+  return candidate;
+}
+
 /**
  * The model proposes candidate knowledge and cross-Episode relationships.
  * ExperienceLearning remains the authority for evidence ownership, outcomes,
@@ -219,12 +292,77 @@ export function createExperienceModelAdapter({
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
         'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":object|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
       ].join('\n');
-      return generateJsonWithSingleFormatRetry(provider, {
+      const initial = await generateJsonWithSingleFormatRetry(provider, {
         prompt: { system, user },
         model,
         signal,
         retrySystem: compactRetrySystem,
       });
+      const missingBefore = candidateMethodStructureGaps(initial, episode, evidence);
+      if (!missingBefore.length) {
+        return attachExtractionUsage(initial, [initial._modelUsage], {
+          attempted: false, repaired: false, missingBefore: [], missingAfter: [],
+        });
+      }
+
+      // A bounded semantic repair is distinct from the JSON-format retry above.
+      // It may fill only evidence-grounded method structure; ExperienceLearning
+      // still owns evidence validation, Capability derivation and persistence.
+      const repairSystem = [
+        '你是 StarNight 的经验结构修复器。只返回一个完整 JSON 对象。',
+        '输入包含原始 Episode、原始证据目录、第一次提炼结果和缺失字段清单。',
+        '只修复缺失字段；保留已有且有证据支持的内容，不得编造问题、因果、步骤、适用条件、排除条件或 Claim。',
+        '每个策略步骤必须是 Episode 中真实执行过且可复用的方法；每一步都必须引用当前 Episode 中真实成功 tool_call 的原样 evidenceRef。',
+        '步骤必须完整包含 id、objective、action、dependsOn、verification、risk、failureHandling、evidenceRefs。Capability 不由模型输出，Runtime 会根据证据中的实际工具身份推导。',
+        '如果 Episode 证据不足以支持某个字段，保持 null 或空数组；如果没有可复用方法，steps 与 strategy Claim 均保持为空，不得为了通过结构检查而虚构。',
+        'applicability.methodMatch 只能依据任务原文和 Episode 证据填写；没有可靠依据时保留 null。exclusions.conditions 可以为空数组。',
+        '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
+        'JSON 形状必须与第一次提炼相同。只返回 JSON，不要 Markdown 或解释。',
+      ].join('\\n');
+      const repairUser = boundedExtractionJson({
+        episode: {
+          id: episode?.id ?? null,
+          workflowId: episode?.workflowId ?? null,
+          task: episode?.task ?? null,
+          outcomeStatus: episode?.outcomeStatus ?? null,
+          answer: episode?.answer ?? null,
+          toolCalls: episode?.toolCalls ?? [],
+          methodEvidence: episode?.methodEvidence ?? [],
+          evidenceCatalog: episode?.evidenceCatalog ?? [],
+          learningMode: episode?.learningMode ?? null,
+          stages: episode?.stages ?? [],
+          events: episode?.events ?? [],
+          evidenceRefs: episode?.evidenceRefs ?? [],
+        },
+        evidence,
+        firstCandidate: initial,
+        missingFields: missingBefore,
+      }, maxChars);
+      try {
+        const repaired = await generateJsonWithSingleFormatRetry(provider, {
+          prompt: { system: repairSystem, user: repairUser },
+          model,
+          signal,
+          retrySystem: repairSystem,
+        });
+        const missingAfter = candidateMethodStructureGaps(repaired, episode, evidence);
+        const selected = missingAfter.length < missingBefore.length ? repaired : initial;
+        const usages = [initial._modelUsage, repaired._modelUsage];
+        return attachExtractionUsage(selected, usages, {
+          attempted: true,
+          repaired: selected === repaired,
+          missingBefore,
+          missingAfter,
+        });
+      } catch (error) {
+        return attachExtractionUsage(initial, [initial._modelUsage], {
+          attempted: true,
+          repaired: false,
+          missingBefore,
+          missingAfter: missingBefore,
+          repairError: String(error?.message ?? error).slice(0, 300),
+        });
+      }
     },
 
     async matchExperiences({ task, candidates = [], signal = null } = {}) {
