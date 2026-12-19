@@ -11,7 +11,7 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   const adapter = createExperienceModelAdapter({
     provider: {
       async generate(input) {
-        request = input;
+        request ??= input;
         return { text: JSON.stringify({ title: 'candidate', summary: 'summary', claims: [] }) };
       },
     },
