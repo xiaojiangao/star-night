@@ -26,6 +26,14 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
       assert.ok(source, 'expected evidence path must exist: ' + item.path);
       assert.ok(source.content.includes(item.marker), 'marker must be grounded in the expected source');
       assert.ok(item.requiredAnswerTerms.length > 0);
+      assert.ok(!item.requiredAnswerTerms.some((term) => term.length > 180),
+        'answer verification must not require verbatim reproduction of a long policy paragraph');
+      if (item.path.endsWith('/recovery-runbook.md')) {
+        for (const term of ['backward-compatible', 'down migration', 'incompatible constraints', 'reject writes']) {
+          assert.ok(item.requiredAnswerTerms.includes(term),
+            'runbook answer contract must preserve decision-relevant risk fact: ' + term);
+        }
+      }
       assert.ok(fixture.task.includes(item.path), 'task must explicitly request evidence path: ' + item.path);
       for (const term of item.requiredAnswerTerms) {
         assert.ok(fixture.task.includes(term), 'task must explicitly request required answer fact: ' + term);
