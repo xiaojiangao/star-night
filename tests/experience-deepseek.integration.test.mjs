@@ -238,7 +238,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     // Candidate until another independent workflow reproduces it. Permit a
     // small, explicit number of reproduction rounds because a later comparison
     // can itself discover another genuinely new Claim. Never relax the
-    // two-independent-workflow evidence gate.
+    // three-independent-workflow evidence gate.
     const reproductionResults = [secondResult];
     const reproductionEpisodes = [second.episodeId];
     const maxAdditionalReproductions = 3;
@@ -273,7 +273,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
     assert.ok(reproductionEpisodes.every((episodeId) => verified.sourceEpisodeIds.includes(episodeId)));
     assert.ok(verified.claims.every((claim) => {
       const workflows = new Set(claim.evidence.map((item) => item.episodeId));
-      return workflows.size >= 2;
+      return workflows.size >= 3;
     }));
 
     // Third, independently worded task: consume the automatically extracted
