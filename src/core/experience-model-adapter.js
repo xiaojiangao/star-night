@@ -123,35 +123,100 @@ function boundedJson(value, maxChars) {
 function boundedExtractionJson(value, maxChars) {
   const episode = value?.episode ?? {};
   const originalEvents = Array.isArray(episode.events) ? episode.events : [];
-  const toolCalls = (Array.isArray(episode.toolCalls) ? episode.toolCalls : []).map((call) => ({
-    id: String(call?.id ?? ''), tool: String(call?.tool ?? ''), status: String(call?.status ?? '').toLowerCase(),
-  })).filter((call) => call.id && call.tool && ['succeeded', 'failed'].includes(call.status));
+  const toolCalls = (Array.isArray(episode.toolCalls) ? episode.toolCalls : [])
+    .map((call) => ({
+      id: String(call?.id ?? ''),
+      tool: String(call?.tool ?? ''),
+      status: String(call?.status ?? '').toLowerCase(),
+    }))
+    .filter((call) => call.id && call.tool && ['succeeded', 'failed'].includes(call.status));
   const toolCallRefs = new Set(toolCalls.map((call) => `tool_call:${call.id}`));
-  let payload = { ...value, episode: { ...episode, events: [], toolCalls } };
+  const allEvidenceRefs = [...new Set([
+    ...(Array.isArray(episode.evidenceRefs) ? episode.evidenceRefs : []),
+    ...(Array.isArray(value?.evidence) ? value.evidence : []),
+  ].filter((ref) => typeof ref === 'string' && ref.trim()))];
+  const compactCatalog = (Array.isArray(episode.evidenceCatalog) ? episode.evidenceCatalog : [])
+    .filter((item) => item && typeof item.ref === 'string')
+    .map((item) => ({
+      ref: item.ref,
+      sourceType: String(item.sourceType ?? 'evidence'),
+      ...(typeof item.sourceHash === 'string' && item.sourceHash ? { sourceHash: item.sourceHash } : {}),
+    }));
+  const compactAnswer = typeof episode.answer === 'string'
+    ? episode.answer.slice(0, Math.min(2400, Math.max(600, Math.floor(maxChars * 0.2))))
+    : episode.answer ?? null;
+  const baseEpisode = {
+    ...episode,
+    answer: compactAnswer,
+    events: [],
+    toolCalls,
+    evidenceCatalog: compactCatalog,
+    evidenceRefs: allEvidenceRefs,
+  };
+  let payload = { ...value, episode: baseEpisode, evidence: allEvidenceRefs };
   let serialized = JSON.stringify(payload);
-  if (serialized.length > maxChars) {
-    payload = { ...value, evidence: [], episode: { ...episode, events: [], toolCalls,
-      evidenceRefs: (Array.isArray(episode.evidenceRefs) ? episode.evidenceRefs : [])
-        .filter((ref) => toolCallRefs.has(ref)) } };
+  if (serialized.length <= maxChars) return serialized;
+
+  // Preserve immutable execution receipts and their evidence references.
+  // Large answers and event histories are contextual; they must not evict
+  // the tool-call evidence needed for grounded method extraction and repair.
+  const answerLimits = [1200, 600, 0];
+  for (const limit of answerLimits) {
+    payload = {
+      ...payload,
+      episode: {
+        ...baseEpisode,
+        answer: typeof episode.answer === 'string' ? episode.answer.slice(0, limit) : episode.answer ?? null,
+      },
+    };
     serialized = JSON.stringify(payload);
+    if (serialized.length <= maxChars) return serialized;
   }
-  if (serialized.length > maxChars) {
-    payload = { ...value, evidence: [], episode: { ...episode, events: [], toolCalls: [],
-      evidenceRefs: [], toolCallsOmitted: true } };
-    serialized = JSON.stringify(payload);
-    return serialized.length <= maxChars ? serialized : boundedJson(payload, maxChars);
-  }
-  for (const event of originalEvents) {
-    const nextPayload = { ...payload, episode: { ...payload.episode, events: [...payload.episode.events, event] } };
-    const nextSerialized = JSON.stringify(nextPayload);
-    if (nextSerialized.length > maxChars) break;
-    payload = nextPayload;
-    serialized = nextSerialized;
-  }
-  if (payload.episode.events.length < originalEvents.length) {
-    payload = { ...payload, episode: { ...payload.episode, eventsTruncated: true } };
-  }
-  return JSON.stringify(payload);
+
+  const essentialRefs = allEvidenceRefs.filter((ref) => (
+    toolCallRefs.has(ref) || /^(agent_run|work_verification|edit_verification|transaction|observation):/.test(ref)
+  ));
+  const essentialCatalog = compactCatalog.filter((item) => (
+    toolCallRefs.has(item.ref) || /^(agent_run|work_verification|edit_verification|transaction|observation):/.test(item.ref)
+  ));
+  payload = {
+    ...payload,
+    evidence: essentialRefs,
+    episode: {
+      ...baseEpisode,
+      answer: null,
+      evidenceRefs: essentialRefs,
+      evidenceCatalog: essentialCatalog,
+    },
+  };
+  serialized = JSON.stringify(payload);
+  if (serialized.length <= maxChars) return serialized;
+
+  // The model must still see the complete set of eligible tool receipts.
+  // If the evidence catalog itself is unusually large, retain the compact
+  // tool-call catalog and the task/run anchor rather than dropping calls.
+  const compactRefs = allEvidenceRefs.filter((ref) => (
+    toolCallRefs.has(ref) || ref.startsWith('agent_run:')
+  ));
+  payload = {
+    ...payload,
+    evidence: compactRefs,
+    episode: {
+      ...baseEpisode,
+      answer: null,
+      evidenceRefs: compactRefs,
+      evidenceCatalog: essentialCatalog.filter((item) => (
+        toolCallRefs.has(item.ref) || item.ref.startsWith('agent_run:')
+      )),
+    },
+  };
+  serialized = JSON.stringify(payload);
+  if (serialized.length <= maxChars) return serialized;
+
+  throw new ExperienceModelAdapterError(
+    'EXPERIENCE_EXTRACTION_CONTEXT_TOO_LARGE',
+    'Episode 的不可变工具证据超过经验提炼上下文预算；为避免丢弃执行证据，已停止提炼。',
+  );
 }
 
 const VALID_CLAIM_TYPES = new Set(['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification']);
