@@ -140,7 +140,7 @@ function scenarioFixture(scenario) {
       ...(scenario.id === 'INC-3077'
         ? ['In the final report, include the exact phrase "no database schema migration" when describing the identity-api incident.']
         : []),
-    ].join('\\n'),
+    ].join('\n'),
     requiredDecision: scenario.decision,
     requiredDecisionTerms: scenario.requiredDecisionTerms,
     condition: scenario.condition,
