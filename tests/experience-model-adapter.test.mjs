@@ -1261,3 +1261,78 @@ test('extractCandidate repairs a problem whose statement exists but has no Episo
   assert.deepEqual(result.problem.evidenceRefs, ['agent_run:run-problem']);
   assert.deepEqual(result._extractionRepair.missingAfter, []);
 });
+
+
+test('extractCandidate replaces a non-empty but ungrounded selector with a task-grounded repaired methodMatch', async () => {
+  let calls = 0;
+  const task = 'Read-only incident recovery analysis within the current project. Select the incident using incident_id: INC-2042.';
+  const initial = {
+    title: 'Conditional incident recovery',
+    summary: 'Inspect incident evidence and choose a safe recovery branch.',
+    problem: { statement: 'Determine the safe recovery branch.', evidenceRefs: ['agent_run:run-selector'] },
+    problemEvidenceRefs: ['agent_run:run-selector'],
+    strategy: { steps: [{
+      id: 'inspect', objective: 'Inspect evidence', action: 'Read scoped incident evidence',
+      dependsOn: [], verification: ['Evidence supports the selected branch'],
+      risk: 'A stale selector may target another incident',
+      failureHandling: 'Stop when the selector cannot be grounded',
+      evidenceRefs: ['tool_call:call-selector'],
+    }] },
+    applicability: {
+      methodMatch: {
+        operationClass: 'Read-only incident recovery analysis',
+        scope: 'within the current project',
+        selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-2041' },
+        sourceQuotes: {
+          operationClass: 'Read-only incident recovery analysis',
+          scope: 'within the current project',
+          selection: 'incident_id: INC-2042',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: { matchPhrases: ['Read-only incident recovery analysis'], requiredTerms: [], excludedTerms: [] },
+    },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Inspect scoped incident evidence before selecting a recovery branch.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-selector'],
+    }],
+  };
+  const repairedMethodMatch = {
+    operationClass: 'Read-only incident recovery analysis',
+    scope: 'within the current project',
+    selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-2042' },
+    sourceQuotes: {
+      operationClass: 'Read-only incident recovery analysis',
+      scope: 'within the current project',
+      selection: 'incident_id: INC-2042',
+    },
+    exclusions: [],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify(calls === 1
+          ? initial
+          : { applicability: { methodMatch: repairedMethodMatch } }) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-selector-repair',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-selector', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-selector', 'tool_call:call-selector'],
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.applicability.methodMatch.selection.value, 'INC-2042');
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+  assert.equal(result._extractionRepair.repaired, true);
+});
