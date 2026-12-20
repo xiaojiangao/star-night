@@ -23,6 +23,7 @@ const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS || 3);
+const LEARNING_DIAGNOSTIC_ONLY = process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true';
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
@@ -1163,8 +1164,12 @@ async function main() {
   assert(Number.isInteger(REPEATS) && REPEATS >= 1 && REPEATS <= 10,
     'STARTNIGHT_TRANSFER_REPEATS must be 1..10.');
   assert(Number.isInteger(LEARNING_EXTRACTION_REPEATS)
-    && LEARNING_EXTRACTION_REPEATS >= 3 && LEARNING_EXTRACTION_REPEATS <= 12,
-  'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 3..12 so extraction spans all three independent conditions.');
+    && (LEARNING_DIAGNOSTIC_ONLY
+      ? LEARNING_EXTRACTION_REPEATS === 0
+      : LEARNING_EXTRACTION_REPEATS >= 3 && LEARNING_EXTRACTION_REPEATS <= 12),
+  LEARNING_DIAGNOSTIC_ONLY
+    ? 'Diagnostic-only mode requires STARTNIGHT_LEARNING_EXTRACTION_REPEATS=0.'
+    : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 3..12 so extraction spans all three independent conditions.');
   const router = createDefaultRouter({
     deepseekApiKey: API_KEY,
     deepseekModel: MODEL,
@@ -1261,10 +1266,13 @@ async function main() {
     assert(methodVerified.status === 'verified', 'method Experience was not verified');
     const methodExperience = services.experienceStore.get(methodVerified.id);
     const allTargetCases = makeTargetCases();
-    const targetCases = CATEGORY_FILTER.size
-      ? allTargetCases.filter((item) => CATEGORY_FILTER.has(item.category))
-      : allTargetCases;
-    assert(targetCases.length > 0, 'STARTNIGHT_TRANSFER_CATEGORIES selected no benchmark cases.');
+    const targetCases = LEARNING_DIAGNOSTIC_ONLY
+      ? []
+      : (CATEGORY_FILTER.size
+        ? allTargetCases.filter((item) => CATEGORY_FILTER.has(item.category))
+        : allTargetCases);
+    assert(LEARNING_DIAGNOSTIC_ONLY || targetCases.length > 0,
+      'STARTNIGHT_TRANSFER_CATEGORIES selected no benchmark cases.');
     const authorizedTools = authorizedToolsForPlanner(services);
     const safeSourceExperience = sanitizeSourceExperience(sourceExperience);
     const manualStructure = evaluateExperienceStructure(sourceExperience);
@@ -2243,14 +2251,21 @@ async function main() {
       },
     }));
 
-    const benchmark = await runExperienceTransferBenchmark({
-      cases: benchmarkCases,
-      runners,
-      arms: ['C0', 'E4', 'E5'],
-      repeats: REPEATS,
-      baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
-      fixtureVersion: FIXTURE_VERSION,
-    });
+    const benchmark = LEARNING_DIAGNOSTIC_ONLY
+      ? {
+        fixtureVersion: FIXTURE_VERSION,
+        records: [],
+        summaries: [],
+        byCategory: {},
+      }
+      : await runExperienceTransferBenchmark({
+        cases: benchmarkCases,
+        runners,
+        arms: ['C0', 'E4', 'E5'],
+        repeats: REPEATS,
+        baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
+        fixtureVersion: FIXTURE_VERSION,
+      });
     benchmark.provider = {
       requestedProvider: route.provider,
       requestedModel: route.model,
@@ -2275,7 +2290,13 @@ async function main() {
     };
 
     let automaticLearningTrack;
-    try {
+    if (LEARNING_DIAGNOSTIC_ONLY) {
+      automaticLearningTrack = {
+        ok: true,
+        skipped: true,
+        reason: 'diagnostic_only_mode_runs_one_production_workflow_without_extraction_or_transfer_benchmarks',
+      };
+    } else try {
       const learningTracked = createTrackedProvider(router, route);
       const learningAdapter = createExperienceModelAdapter({
         provider: learningTracked.provider,
@@ -2545,9 +2566,12 @@ async function main() {
     let loopDiagnostics = null;
     try {
       const loopStarted = performance.now();
-      const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || 3);
-      assert(Number.isInteger(loopRepeats) && loopRepeats >= incidentSeedFixtures.length && loopRepeats <= 4,
-        'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (3) and at most 4.');
+      const minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY ? 1 : incidentSeedFixtures.length;
+      const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || minimumLoopRepeats);
+      assert(Number.isInteger(loopRepeats) && loopRepeats >= minimumLoopRepeats && loopRepeats <= 4,
+        LEARNING_DIAGNOSTIC_ONLY
+          ? 'Diagnostic-only mode requires at least one production workflow and allows at most 4.'
+          : 'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (3) and at most 4.');
       // Keep the production scheduler from reconciling against the curated
       // benchmark Experiences or the extraction-only diagnostic Candidates.
       // They belong to other experimental arms and are deliberately quarantined.
