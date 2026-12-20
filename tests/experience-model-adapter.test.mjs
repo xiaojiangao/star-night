@@ -59,7 +59,11 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
   const candidate = {
     title: 'Conditional recovery method',
     summary: 'Inspect evidence and choose the safe branch.',
-    problem: { statement: 'Determine the safe incident recovery branch.' },
+    problem: {
+      statement: 'Determine the safe incident recovery branch.',
+      evidenceRefs: ['agent_run:run-conditional-retry'],
+    },
+    problemEvidenceRefs: ['agent_run:run-conditional-retry'],
     strategy: { steps: [{
       id: 'inspect-and-decide',
       objective: 'Inspect the decision predicates',
@@ -104,7 +108,7 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
       outcomeStatus: 'success',
       toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
     },
-    evidence: ['tool_call:call-1'],
+    evidence: ['agent_run:run-conditional-retry', 'tool_call:call-1'],
   });
 
   assert.equal(calls, 2);
@@ -808,7 +812,11 @@ test('extractCandidate merges only missing repaired fields and preserves origina
       runtimeMatch: { matchPhrases: ['Review docs/evidence/source and include record_type: source.'], requiredTerms: [], excludedTerms: [] },
     },
     exclusions: { conditions: [] },
-    problem: { statement: 'A reusable evidence selection problem' },
+    problem: {
+      statement: 'A reusable evidence selection problem',
+      evidenceRefs: ['agent_run:run-1'],
+    },
+    problemEvidenceRefs: ['agent_run:run-1'],
   };
   const adapter = createExperienceModelAdapter({
     provider: {
@@ -826,7 +834,7 @@ test('extractCandidate merges only missing repaired fields and preserves origina
       outcomeStatus: 'success',
       toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
     },
-    evidence: ['tool_call:call-1'],
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
   });
 
   assert.equal(calls, 2);
