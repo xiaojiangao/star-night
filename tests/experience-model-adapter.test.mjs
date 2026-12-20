@@ -6,6 +6,31 @@ import {
   ExperienceModelAdapterError,
 } from '../src/core/experience-model-adapter.js';
 
+test('extractCandidate normalizes explicit legacy Claim aliases without an extra model call', async () => {
+  let calls = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify({
+          title: 'Candidate',
+          summary: 'Summary',
+          claims: [{ type: 'strategy', text: 'Inspect the evidence before choosing a branch.' }],
+        }) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: { id: 'episode-claim-alias', task: 'Review evidence', toolCalls: [] },
+    evidence: [],
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.claims, [{
+    claimType: 'strategy',
+    statement: 'Inspect the evidence before choosing a branch.',
+  }]);
+});
+
 test('extractCandidate prompt matches the capability-agnostic method contract', async () => {
   let request;
   const adapter = createExperienceModelAdapter({
