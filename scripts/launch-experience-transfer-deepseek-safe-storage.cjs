@@ -69,10 +69,13 @@ app.whenReady().then(() => {
         ...process.env,
         DEEPSEEK_API_KEY: apiKey.trim(),
         STARTNIGHT_DEEPSEEK_MODEL: 'deepseek-flash',
-        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: '6',
-        STARTNIGHT_LEARNING_LOOP_REPEATS: '3',
+        STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? 'true' : 'false',
+        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '0' : '6',
+        STARTNIGHT_LEARNING_LOOP_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '1' : '3',
         STARTNIGHT_TRANSFER_REPEATS: '1',
-        STARTNIGHT_TRANSFER_CATEGORIES: 'adapt_transfer,negative_transfer_trap',
+        STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
+          ? 'diagnostic-only'
+          : 'adapt_transfer,negative_transfer_trap',
         STARTNIGHT_TRANSFER_BASELINE_COMMIT: BASELINE_COMMIT,
       },
       stdio: 'inherit',
