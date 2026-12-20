@@ -288,7 +288,11 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
       methodMatch.selection?.field,
       methodMatch.selection?.value,
     ].filter((item) => typeof item === 'string' && item.trim());
-    if (!selectionTerms.length || !selectionTerms.every((term) => selectionQuote.includes(term))) {
+    // Selection metadata may be grounded by separate task fragments (for
+    // example, a field name and its selected value). The quote itself must be
+    // verbatim task text; requiring both fragments inside one quote rejects
+    // valid structured selectors without improving provenance.
+    if (!selectionTerms.length || !selectionTerms.every((term) => taskText.includes(term))) {
       gaps.push('applicability.methodMatch.sourceQuotes.selection_terms');
     }
   }
