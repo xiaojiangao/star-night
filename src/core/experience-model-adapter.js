@@ -235,9 +235,16 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   if (!calls.size) return [];
   if (!candidate || typeof candidate !== 'object') return ['candidate'];
   const steps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
-  if (steps.length && (!candidate.problem || typeof candidate.problem !== 'object'
-    || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim())) {
-    gaps.push('problem.statement');
+  if (steps.length) {
+    if (!candidate.problem || typeof candidate.problem !== 'object'
+      || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim()) {
+      gaps.push('problem.statement');
+    }
+    const problemRefs = [
+      ...(Array.isArray(candidate.problemEvidenceRefs) ? candidate.problemEvidenceRefs : []),
+      ...(Array.isArray(candidate.problem?.evidenceRefs) ? candidate.problem.evidenceRefs : []),
+    ].map((ref) => typeof ref === 'string' ? ref : ref?.sourceRef).filter(Boolean);
+    if (!problemRefs.some((ref) => allowed.has(ref))) gaps.push('problem.evidenceRefs');
   }
   if (!steps.length) gaps.push('strategy.steps');
   steps.forEach((step, index) => {
@@ -335,7 +342,7 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
   const fill = (original, proposal, key = '') => {
     if (original == null || (typeof original === 'string' && !original.trim())) return proposal ?? original;
     if (Array.isArray(original) && Array.isArray(proposal)) {
-      if (key === 'evidenceRefs') {
+      if (key === 'evidenceRefs' || key === 'problemEvidenceRefs' || key === 'causalEvidenceRefs') {
         const refs = [...original, ...proposal]
           .filter((item) => allowedRefs.has(refKey(item)))
           .filter((item, index, all) => all.findIndex((candidate) => refKey(candidate) === refKey(item)) === index);
