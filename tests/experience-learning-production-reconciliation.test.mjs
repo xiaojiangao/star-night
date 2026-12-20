@@ -174,7 +174,7 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
       experienceId,
       episodeId: repeatedEpisode.episodeId,
     });
-    assert.equal(repeated.status, 'unchanged');
+    assert.equal(repeated.status, 'candidate');
     assert.equal(repeated.applied.length, 1);
     const repeatedValidation = learning.validateCandidate({ experienceId });
     assert.equal(repeatedValidation.claimSupportDiagnostics[0].workflowCount, 1);
