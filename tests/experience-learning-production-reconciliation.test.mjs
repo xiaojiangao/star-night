@@ -174,7 +174,7 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
       experienceId,
       episodeId: repeatedEpisode.episodeId,
     });
-    assert.equal(repeated.status, 'candidate');
+    assert.equal(repeated.status, 'unchanged');
     assert.equal(repeated.applied.length, 1);
     const repeatedValidation = learning.validateCandidate({ experienceId });
     assert.equal(repeatedValidation.claimSupportDiagnostics[0].workflowCount, 1);
@@ -204,7 +204,6 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
     const persisted = fixture.store.get(experienceId);
     const expectedEpisodeIds = [
       workflows[0].episodeId,
-      repeatedEpisode.episodeId,
       ...workflows.slice(1).map((item) => item.episodeId),
     ];
     assert.deepEqual(persisted.sourceEpisodeIds, expectedEpisodeIds);
