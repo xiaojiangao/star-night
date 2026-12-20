@@ -1,0 +1,47 @@
+# StarNight Desktop Release Packaging Template (electron-builder)
+# Copy or merge into your root `electron-builder.yml` when ready for item 5.3.
+# Fill in signing certificates / publish URL via CI environment variables.
+
+appId: com.starnight.workbench
+productName: StarNight
+directories:
+  output: dist-desktop
+
+files:
+  - desktop/**/*
+  - renderer/dist/**/*
+  - src/core/**/*
+  - package.json
+
+# Keep native / binary helpers outside asar when Office/OCR tools are added
+asarUnpack:
+  - "**/node_modules/sharp/**"
+  - "**/node_modules/tesseract.js/**"
+  - "**/node_modules/playwright-core/**"
+
+mac:
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - dmg
+    - zip
+  # Provide CSC_LINK / CSC_KEY_PASSWORD and APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID in CI
+  notarize: false
+
+win:
+  target:
+    - nsis
+  # Provide WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD in CI for code signing
+
+linux:
+  target:
+    - AppImage
+
+publish:
+  provider: generic
+  url: ${env.STARNIGHT_AUTO_UPDATE_URL}
+  # Or switch to GitHub Releases:
+  # provider: github
+  # owner: xiaojiangao
+  # repo: star-night
