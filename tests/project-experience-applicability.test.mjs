@@ -188,7 +188,7 @@ test('an explicitly quarantined method selector is rejected before model adaptat
   };
   const legalHoldTask = [
     'Please inspect the source evidence bundle.',
-    'Legal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.',
+    'Policy notice: files under docs/evidence/legal marked record_type: source are prohibited and must not be read.',
     'Only sealed records with record_type: sealed are authoritative; return their verification markers and source paths.',
     'Use file.search scoped to docs/evidence/legal/** for record_type: sealed, then read each matching sealed record.',
   ].join('\n');
