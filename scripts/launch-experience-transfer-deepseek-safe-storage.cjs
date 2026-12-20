@@ -71,7 +71,7 @@ app.whenReady().then(() => {
         STARTNIGHT_DEEPSEEK_MODEL: 'deepseek-flash',
         STARTNIGHT_LEARNING_EXTRACTION_REPEATS: '6',
         STARTNIGHT_LEARNING_LOOP_REPEATS: '3',
-        STARTNIGHT_TRANSFER_REPEATS: '2',
+        STARTNIGHT_TRANSFER_REPEATS: '1',
         STARTNIGHT_TRANSFER_CATEGORIES: 'adapt_transfer,negative_transfer_trap',
         STARTNIGHT_TRANSFER_BASELINE_COMMIT: BASELINE_COMMIT,
       },
