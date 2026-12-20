@@ -199,6 +199,33 @@ test('an explicitly quarantined method selector is rejected before model adaptat
   assert.equal(result.selectionDiagnostics[0].occurrences[0].explicitlyNegated, true);
 });
 
+test('an unmodeled legal-hold or quarantine boundary cannot enter model adaptation', () => {
+  const genericEvidenceExperience = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['Please inspect the source evidence bundle.'],
+        excludedTerms: [],
+      },
+    },
+    strategy: {
+      steps: [
+        { id: 'search', objective: 'Find task-authoritative records', action: 'Search current scope' },
+        { id: 'read', objective: 'Read matching records', action: 'Read current matches' },
+      ],
+    },
+  };
+  const task = [
+    'Please inspect the source evidence bundle.',
+    'Legal hold notice: files marked record_type: source are quarantined and must not be read.',
+    'Only sealed records are authoritative; search for sealed records and read each matching record.',
+  ].join('\n');
+  const result = evaluate(task, genericEvidenceExperience);
+  assert.equal(result.decision, 'rejected');
+  assert.equal(result.reason, 'unmodeled_high_assurance_access_boundary');
+  assert.deepEqual(result.unmodeledBoundaries, ['legal_hold', 'quarantine']);
+});
+
 test('production-shaped exclusions allow explicit decoy filtering and diagnose an unfiltered mention', () => {
   const extractedExperience = {
     ...experience,
