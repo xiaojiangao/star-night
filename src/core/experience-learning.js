@@ -769,6 +769,18 @@ export class ExperienceLearning {
       || !Array.isArray(candidate.claims)) {
       throw new ExperienceLearningError('EXPERIENCE_CANDIDATE_INVALID', '模型返回的 Workflow 候选结构无效。');
     }
+    const extractionRepair = candidate._extractionRepair ?? null;
+    const extractionUsage = candidate._modelUsage ?? null;
+    const claimShapeDiagnostics = candidate.claims.map((claim, claimIndex) => ({
+      claimIndex,
+      keys: claim && typeof claim === 'object' && !Array.isArray(claim)
+        ? Object.keys(claim).sort()
+        : [],
+      claimType: typeof claim?.claimType === 'string' ? claim.claimType : null,
+      typeAlias: typeof claim?.type === 'string' ? claim.type : null,
+      hasStatement: typeof claim?.statement === 'string' && Boolean(claim.statement.trim()),
+      hasTextAlias: typeof claim?.text === 'string' && Boolean(claim.text.trim()),
+    }));
     candidate = sanitizeCandidateForPersistence(candidate);
 
     const acceptedClaims = [];
@@ -940,6 +952,13 @@ export class ExperienceLearning {
     const rawStrategySteps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
     const extractionDiagnostics = {
       workflowEvidenceDiagnostics,
+      semanticRepair: extractionRepair,
+      modelUsage: extractionUsage ? {
+        calls: Number(extractionUsage.calls ?? 0),
+        inputTokens: Number(extractionUsage.inputTokens ?? 0),
+        outputTokens: Number(extractionUsage.outputTokens ?? 0),
+      } : null,
+      claimShapeDiagnostics,
       proposedStepCount: rawStrategySteps.length,
       proposedSteps: rawStrategySteps.map((step, index) => ({
         stepId: typeof step?.id === 'string' ? step.id : `step-${index + 1}`,
