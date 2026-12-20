@@ -3,14 +3,13 @@
 // the benchmark child process. Never prints or persists the plaintext key.
 const { app, safeStorage } = require('electron');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
 const EXPECTED_HEAD = process.env.STARTNIGHT_TRANSFER_EXPECTED_HEAD;
 const BASELINE_COMMIT = 'a9232a47dd654e4f22a5c07f80400eddc5921137';
-const USER_DATA = path.join(os.homedir(), '.startnight');
+const USER_DATA = path.join(app.getPath('appData'), 'startnight');
 
 app.disableHardwareAcceleration();
 app.setPath('userData', USER_DATA);
@@ -39,7 +38,7 @@ app.whenReady().then(() => {
       throw new Error('Expected HEAD ' + EXPECTED_HEAD + '; actual HEAD is ' + currentHead + '.');
     }
 
-    const providersPath = path.join(os.homedir(), '.startnight', 'providers.json');
+    const providersPath = path.join(USER_DATA, 'providers.json');
     const config = JSON.parse(fs.readFileSync(providersPath, 'utf8'));
     const profiles = Array.isArray(config.profiles) ? config.profiles : [];
     const profile = profiles.find((item) => item.id === config.defaultProfileId && item.provider === 'deepseek')
