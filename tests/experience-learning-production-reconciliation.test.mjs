@@ -167,12 +167,14 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
       assert.equal(reconciled.status, 'candidate');
       assert.equal(reconciled.applied.length, 1);
       const validation = learning.validateCandidate({ experienceId });
-      assert.equal(fixture.store.get(experienceId).status, 'candidate');
       if (workflow === workflows[1]) {
         assert.equal(validation.claimSupportDiagnostics[0].workflowCount, 2);
+        assert.equal(validation.status, 'candidate');
+        assert.equal(fixture.store.get(experienceId).status, 'candidate');
       } else {
         assert.equal(validation.claimSupportDiagnostics[0].workflowCount, 3);
         assert.equal(validation.status, 'verified');
+        assert.equal(fixture.store.get(experienceId).status, 'verified');
         assert.ok(validation.checks.every((check) => check.ok), JSON.stringify(validation.checks));
       }
     }
