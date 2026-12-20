@@ -20,8 +20,8 @@ function makeFixture() {
   const project = openProject(root);
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
 
-  function seedWorkflow({ id, condition, task }) {
-    const workflowId = `workflow-${id}`;
+  function seedWorkflow({ id, condition, task, existingWorkflowId = null, createSettlement = true }) {
+    const workflowId = existingWorkflowId ?? `workflow-${id}`;
     const episodeId = `episode-${id}`;
     const runId = `run-${id}`;
     const toolCalls = [
@@ -47,11 +47,13 @@ function makeFixture() {
     };
     const snapshotJson = JSON.stringify(snapshot);
     const now = Date.now();
-    project.db.prepare(`
-      INSERT INTO root_workflows
-        (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
-      VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
-    `).run(workflowId, project.projectId, now, now);
+    if (!existingWorkflowId) {
+      project.db.prepare(`
+        INSERT INTO root_workflows
+          (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+        VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+      `).run(workflowId, project.projectId, now, now);
+    }
     project.db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, run_id, root_agent, status, created_at, workflow_id)
@@ -81,13 +83,15 @@ function makeFixture() {
     const workflowPackage = {
       ...packageCore, settlementId, settlementVersion: 1, packageHash,
     };
-    project.db.prepare(`
-      INSERT INTO workflow_settlements
-        (id, project_id, workflow_id, version, trigger, outcome,
-         learning_ready, positive_learning_ready, readiness_json,
-         evidence_view_json, package_json, package_hash, created_at)
-      VALUES (?, ?, ?, 1, 'test', 'success', 1, 1, '{}', '{}', ?, ?, ?)
-    `).run(settlementId, project.projectId, workflowId, JSON.stringify(workflowPackage), packageHash, now);
+    if (createSettlement) {
+      project.db.prepare(`
+        INSERT INTO workflow_settlements
+          (id, project_id, workflow_id, version, trigger, outcome,
+           learning_ready, positive_learning_ready, readiness_json,
+           evidence_view_json, package_json, package_hash, created_at)
+        VALUES (?, ?, ?, 1, 'test', 'success', 1, 1, '{}', '{}', ?, ?, ?)
+      `).run(settlementId, project.projectId, workflowId, JSON.stringify(workflowPackage), packageHash, now);
+    }
 
     return { episodeId, workflowId, settlementId, toolCalls };
   }
@@ -159,6 +163,24 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
     assert.equal(first.claims.length, 1);
     const experienceId = first.experienceId;
 
+    const repeatedEpisode = fixture.seedWorkflow({
+      id: 'billing-repeat',
+      condition: 'billing write-contract incompatibility',
+      task: 'Recheck the billing write-contract incompatibility using the same incident workflow.',
+      existingWorkflowId: workflows[0].workflowId,
+      createSettlement: false,
+    });
+    const repeated = await learning.reconcileEpisode({
+      experienceId,
+      episodeId: repeatedEpisode.episodeId,
+    });
+    assert.equal(repeated.status, 'candidate');
+    assert.equal(repeated.applied.length, 1);
+    const repeatedValidation = learning.validateCandidate({ experienceId });
+    assert.equal(repeatedValidation.claimSupportDiagnostics[0].workflowCount, 1);
+    assert.equal(repeatedValidation.status, 'candidate');
+    assert.equal(fixture.store.get(experienceId).status, 'candidate');
+
     for (const workflow of workflows.slice(1)) {
       const reconciled = await learning.reconcileEpisode({
         experienceId,
@@ -180,11 +202,16 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
     }
 
     const persisted = fixture.store.get(experienceId);
-    assert.deepEqual(persisted.sourceEpisodeIds, workflows.map((item) => item.episodeId));
+    const expectedEpisodeIds = [
+      workflows[0].episodeId,
+      repeatedEpisode.episodeId,
+      ...workflows.slice(1).map((item) => item.episodeId),
+    ];
+    assert.deepEqual(persisted.sourceEpisodeIds, expectedEpisodeIds);
     assert.equal(persisted.claims.length, 1);
     assert.deepEqual(
       [...new Set(persisted.claims[0].evidence.map((item) => item.episodeId))].sort(),
-      workflows.map((item) => item.episodeId).sort(),
+      expectedEpisodeIds.sort(),
     );
   } finally {
     fixture.close();
