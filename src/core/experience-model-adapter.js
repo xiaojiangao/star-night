@@ -381,6 +381,36 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
     return original;
   };
   const merged = fill(initial, repaired);
+  // A non-empty first-pass selector can still be semantically invalid (for
+  // example, a stale incident ID). Generic missing-field merging preserves
+  // such values, so replace the whole methodMatch only when the repair is
+  // complete and every provenance anchor is verbatim task text.
+  const isGroundedMethodMatch = (value) => {
+    const taskText = typeof episode?.task === 'string' ? episode.task : '';
+    const selection = value?.selection;
+    const quotes = value?.sourceQuotes;
+    return Boolean(value && typeof value === 'object'
+      && typeof value.operationClass === 'string' && value.operationClass.trim()
+      && typeof value.scope === 'string' && value.scope.trim()
+      && ['frontmatter_field', 'identifier_prefix', 'exact_text'].includes(selection?.kind)
+      && typeof selection.value === 'string' && selection.value.trim()
+      && taskText.includes(selection.value)
+      && (!selection.field || (typeof selection.field === 'string' && taskText.includes(selection.field)))
+      && Array.isArray(value.exclusions)
+      && ['operationClass', 'scope', 'selection'].every((field) => (
+        typeof quotes?.[field] === 'string'
+        && quotes[field].trim()
+        && taskText.includes(quotes[field].trim())
+      )));
+  };
+  const originalMethodMatch = initial?.applicability?.methodMatch;
+  const repairedMethodMatch = repaired?.applicability?.methodMatch;
+  if (!isGroundedMethodMatch(originalMethodMatch) && isGroundedMethodMatch(repairedMethodMatch)) {
+    merged.applicability = {
+      ...(merged.applicability && typeof merged.applicability === 'object' ? merged.applicability : {}),
+      methodMatch: repairedMethodMatch,
+    };
+  }
   // Preserve structurally valid first-pass Claims, but let a repaired duplicate
   // fill missing evidence/fields instead of being discarded as a duplicate.
   // ExperienceLearning remains authoritative for evidence ownership and policy.
