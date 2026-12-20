@@ -1173,3 +1173,79 @@ test('extractCandidate grounds selector field and value independently in the ori
   assert.deepEqual(result._extractionRepair.missingBefore, []);
   assert.equal(result._extractionRepair.attempted, false);
 });
+
+
+
+test('extractCandidate repairs a problem whose statement exists but has no Episode-owned evidence', async () => {
+  let calls = 0;
+  const task = 'Investigate the incident records and determine a safe recovery path.';
+  const initial = {
+    title: 'Recovery decision method',
+    summary: 'Inspect evidence before choosing a recovery path.',
+    problem: { statement: 'Determine a safe recovery path from the incident evidence.' },
+    strategy: { steps: [{
+      id: 'inspect',
+      objective: 'Inspect authoritative incident records',
+      action: 'Search and read the incident evidence',
+      dependsOn: [],
+      verification: ['The required evidence is collected'],
+      risk: 'Incomplete evidence may lead to an unsafe decision',
+      failureHandling: 'Stop if authoritative evidence is missing',
+      evidenceRefs: ['tool_call:call-problem'],
+    }] },
+    applicability: {
+      methodMatch: {
+        operationClass: 'incident recovery analysis',
+        scope: 'incident records',
+        selection: { kind: 'exact_text', value: 'incident records' },
+        sourceQuotes: {
+          operationClass: 'Investigate the incident records',
+          scope: 'incident records',
+          selection: 'incident records',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Investigate the incident records'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Inspect authoritative incident evidence before choosing recovery.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-problem'],
+    }],
+  };
+  const repaired = {
+    problemEvidenceRefs: ['agent_run:run-problem'],
+    problem: {
+      evidenceRefs: ['agent_run:run-problem'],
+    },
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) assert.match(prompt.system, /problem\.evidenceRefs/);
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-problem-evidence',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-problem', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-problem', 'tool_call:call-problem'],
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(result.problemEvidenceRefs, ['agent_run:run-problem']);
+  assert.deepEqual(result.problem.evidenceRefs, ['agent_run:run-problem']);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
