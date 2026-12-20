@@ -35,6 +35,8 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
         }
       }
       assert.ok(fixture.task.includes(item.path), 'task must explicitly request evidence path: ' + item.path);
+    assert.ok(fixture.task.includes('exact two-word phrase "reject writes"'),
+      'task must explicitly call out the exact required wording to avoid an inflection mismatch');
       for (const term of item.requiredAnswerTerms) {
         assert.ok(fixture.task.includes(term), 'task must explicitly request required answer fact: ' + term);
       }
