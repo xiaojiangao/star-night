@@ -805,6 +805,7 @@ test('extractCandidate merges only missing repaired fields and preserves origina
       sourceQuotes: { operationClass: 'Review docs/evidence/source', scope: 'docs/evidence/source', selection: 'record_type: source' },
         exclusions: [],
       },
+      runtimeMatch: { matchPhrases: ['Review docs/evidence/source and include record_type: source.'], requiredTerms: [], excludedTerms: [] },
     },
     exclusions: { conditions: [] },
     problem: { statement: 'A reusable evidence selection problem' },
@@ -938,6 +939,10 @@ test('extractCandidate preserves tool-call evidence when a long answer exceeds t
       failureHandling: 'Stop when authoritative evidence is unavailable',
       evidenceRefs: ['tool_call:call-1'],
     }] },
+    applicability: {
+      ...initial.applicability,
+      runtimeMatch: { matchPhrases: ['Investigate record_type: incident recovery evidence.'], requiredTerms: [], excludedTerms: [] },
+    },
     claims: [{
       claimType: 'strategy',
       statement: 'Search the authoritative record scope before drawing a recovery conclusion.',
