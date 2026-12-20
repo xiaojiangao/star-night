@@ -300,6 +300,54 @@ export interface DockSession {
   expiresAt?: number | null;
 }
 
+export interface RegistryEntryView {
+  id: string;
+  kind: 'tool' | 'peer-agent' | 'worker-node';
+  name: string;
+  group?: string;
+  version?: string;
+  protocol: 'mcp-stdio' | 'mcp-http' | 'a2a' | 'local-worker' | string;
+  endpoint?: string | null;
+  tags: string[];
+  dataKeys: string[];
+  trust: 'unverified' | 'verified' | 'trusted' | 'blocked' | string;
+  status: 'online' | 'degraded' | 'offline';
+  latencyMs?: number | null;
+  activeTaskCount?: number;
+  lastHeartbeatAt?: number | null;
+  lastError?: string | null;
+}
+
+export interface DiagnosticIssueView {
+  code: string;
+  owner: 'local' | 'peer';
+  endpoint?: string | null;
+  schemaPath?: string | null;
+  expected?: string | null;
+  actual?: string | null;
+}
+
+export interface ContractSessionView {
+  id: string;
+  localSystem: string;
+  peerAgentId: string;
+  contractDigest: string;
+  state:
+    | 'draft'
+    | 'negotiating'
+    | 'testing'
+    | 'fixing_local'
+    | 'retesting'
+    | 'passed'
+    | 'conflict_escalated';
+  round: number;
+  maxRounds: number;
+  frozen: boolean;
+  pendingIssues: DiagnosticIssueView[];
+  escalationReason?: string | null;
+  updatedAt: number;
+}
+
 export interface ProviderProfile {
   id: string;
   name: string;
