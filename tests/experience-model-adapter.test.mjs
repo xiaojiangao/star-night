@@ -1145,7 +1145,7 @@ test('extractCandidate grounds selector field and value independently in the ori
         sourceQuotes: {
           operationClass: 'Review incident records',
           scope: 'incident INC-9002',
-          selection: 'record_type: sealed',
+          selection: 'record_type is sealed',
         },
         exclusions: [],
       },
