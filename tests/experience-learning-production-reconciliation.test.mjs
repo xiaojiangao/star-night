@@ -146,12 +146,12 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
       modelAdapter: {
         async extractCandidate() { return candidate; },
         async compareEpisode({ episode, experience }) {
-          const suffix = episode.id.split('-').at(-1);
+          const evidenceRefs = episode.toolCalls.map((call) => `tool_call:${call.id}`);
           return {
             assessments: experience.claims.map((claim) => ({
               claimId: claim.id,
               relation: 'supports',
-              evidenceRefs: [`tool_call:search-${suffix}`, `tool_call:read-${suffix}`],
+              evidenceRefs,
             })),
           };
         },
