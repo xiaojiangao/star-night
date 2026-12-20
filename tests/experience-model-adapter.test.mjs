@@ -1114,7 +1114,11 @@ test('extractCandidate grounds selector field and value independently in the ori
   const candidate = {
     title: 'Scoped selection',
     summary: 'Select the requested record type.',
-    problem: { statement: 'Select the authoritative record type.' },
+    problem: {
+      statement: 'Select the authoritative record type.',
+      evidenceRefs: ['agent_run:run-selector'],
+    },
+    problemEvidenceRefs: ['agent_run:run-selector'],
     strategy: { steps: [{
       id: 'select-record',
       objective: 'Select the requested record',
@@ -1167,7 +1171,7 @@ test('extractCandidate grounds selector field and value independently in the ori
       outcomeStatus: 'success',
       toolCalls: [{ id: 'call-selector', tool: 'file.search', status: 'succeeded' }],
     },
-    evidence: ['tool_call:call-selector'],
+    evidence: ['agent_run:run-selector', 'tool_call:call-selector'],
   });
   assert.equal(calls, 1);
   assert.deepEqual(result._extractionRepair.missingBefore, []);
