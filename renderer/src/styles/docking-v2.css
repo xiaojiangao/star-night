@@ -172,3 +172,59 @@
   opacity: 0.85;
   word-break: break-all;
 }
+
+/* Cluster Dashboard Tab (Scenario 2 & 3 observability) */
+.sn-cluster-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sn-cluster-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.sn-kpi-card {
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.sn-kpi-card strong {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.sn-cluster-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sn-cluster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.sn-node-card {
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sn-cluster-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}

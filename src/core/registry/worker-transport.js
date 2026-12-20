@@ -139,6 +139,23 @@ export function createCoordinatorServer({
       const { pathname } = url;
       const method = (req.method || 'GET').toUpperCase();
 
+      // --- Unified cluster snapshot for dashboard UI ---
+      if (method === 'GET' && pathname === '/cluster/snapshot') {
+        registry.sweepExpired();
+        coordinator.reclaimExpiredLeases();
+        const entries = registry.query({ excludeBlocked: false });
+        const tasks = [...coordinator.tasks.values()].map((t) => ({
+          ...t,
+          artifacts: [...(t.artifacts || [])],
+        }));
+        const leases = [...coordinator.leases.entries()].map(([resourceKey, lease]) => ({
+          resourceKey,
+          ...lease,
+        }));
+        sendJson(res, 200, { ok: true, entries, tasks, leases });
+        return;
+      }
+
       // --- Registry endpoints ---
       if (method === 'POST' && pathname === '/registry/register') {
         const body = await readJsonBody(req);

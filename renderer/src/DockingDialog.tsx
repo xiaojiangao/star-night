@@ -6,10 +6,11 @@ import type {
   DockSession,
   RegistryEntryView,
 } from './api';
+import ClusterDashboardTab from './ClusterDashboardTab';
 import './styles/docking-v2.css';
 
 type DockProtocol = 'mcp-stdio' | 'mcp-http' | 'a2a' | 'local-worker' | 'service';
-type RegistryTab = 'registry' | 'contracts';
+type RegistryTab = 'registry' | 'contracts' | 'cluster';
 
 type DockForm = {
   kind: string;
@@ -351,11 +352,22 @@ export default function DockingDialog({
           >
             联调会话（对等契约） · {contracts.length}
           </button>
+          <button
+            className={`sn-dock-tab${activeTab === 'cluster' ? ' active' : ''}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'cluster'}
+            onClick={() => setActiveTab('cluster')}
+          >
+            多机协同（调度看板）
+          </button>
         </div>
 
         {hint && <p className="sn-note">{hint}</p>}
 
-        {activeTab === 'registry' ? (
+        {activeTab === 'cluster' ? (
+          <ClusterDashboardTab />
+        ) : activeTab === 'registry' ? (
           <>
             <div className="sn-dock-filters">
               <input
