@@ -234,11 +234,11 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   // spending an extra model call trying to manufacture one.
   if (!calls.size) return [];
   if (!candidate || typeof candidate !== 'object') return ['candidate'];
-  if (!candidate.problem || typeof candidate.problem !== 'object'
-    || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim()) {
+  const steps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
+  if (steps.length && (!candidate.problem || typeof candidate.problem !== 'object'
+    || typeof candidate.problem.statement !== 'string' || !candidate.problem.statement.trim())) {
     gaps.push('problem.statement');
   }
-  const steps = Array.isArray(candidate.strategy?.steps) ? candidate.strategy.steps : [];
   if (!steps.length) gaps.push('strategy.steps');
   steps.forEach((step, index) => {
     const prefix = `strategy.steps[${index}]`;
@@ -291,6 +291,16 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
     if (!selectionTerms.length || !selectionTerms.every((term) => selectionQuote.includes(term))) {
       gaps.push('applicability.methodMatch.sourceQuotes.selection_terms');
     }
+  }
+  if (steps.length) {
+    const runtimeMatch = candidate.applicability?.runtimeMatch ?? {};
+    const taskText = typeof episode?.task === 'string' ? episode.task : '';
+    const runtimeAnchors = [
+      ...(Array.isArray(runtimeMatch.matchPhrases) ? runtimeMatch.matchPhrases : []),
+      ...(Array.isArray(runtimeMatch.requiredTerms) ? runtimeMatch.requiredTerms : []),
+    ].filter((term) => typeof term === 'string' && term.trim().length >= 5
+      && taskText.includes(term.trim()));
+    if (!runtimeAnchors.length) gaps.push('applicability.runtimeMatch');
   }
   if (!Array.isArray(candidate.exclusions?.conditions)) gaps.push('exclusions.conditions');
   const claims = Array.isArray(candidate.claims) ? candidate.claims : [];
@@ -477,7 +487,10 @@ export function createExperienceModelAdapter({
         'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。不得用 type、kind、content、text 等别名替代 claimType/statement。',
         '如果第一次提炼中的 Claim 结构无效，重新输出有证据支持的完整 Claim；不要复制无效对象，也不要仅输出 Claim 摘要。strategy Claim 必须绑定真实成功 tool_call；事实 Claim 必须明确 scope.durability。',
         '如果 Episode 证据不足以支持某个字段，保持 null 或空数组；如果没有可复用方法，steps 与 strategy Claim 均保持为空，不得为了通过结构检查而虚构。',
-        '若 missingFields 包含 applicability.methodMatch，且 task 原文明确了任务类型、作用范围和目标选择方式，必须补齐 methodMatch，而不是保留 null。填写 operationClass、scope、selection.kind、selection.value、sourceQuotes.operationClass、sourceQuotes.scope、sourceQuotes.selection、exclusions；三个 sourceQuotes 必须逐字引用 task 原文中支持对应字段的连续片段；selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text，field/value 必须直接由 task 原文支持。若 task 未提供某项依据，不得猜测该项。methodMatch 描述可复用方法边界，不得写入具体工具参数；runtimeMatch 可保持空数组。exclusions.conditions 可以为空数组。',
+        '若 missingFields 包含 problem.statement，且 Episode 的 task、症状、约束或失败现象足以说明本次工作的核心问题，必须用简洁的一句话补齐 problem.statement，并在 problem.evidenceRefs 与 problemEvidenceRefs 中只引用直接支持该问题的原始 evidence 编号；任务目标本身可由 agent_run 证据支持。不得把事故结果、未经证实的根因或泛化领域知识写成问题。若本次只是没有问题结构的普通操作，problem 保持 null。',
+        '若 missingFields 包含 applicability.methodMatch，且 task 原文明确了任务类型、作用范围和目标选择方式，必须补齐 methodMatch，而不是保留 null。填写 operationClass、scope、selection.kind、selection.value、sourceQuotes.operationClass、sourceQuotes.scope、sourceQuotes.selection、exclusions；三个 sourceQuotes 必须逐字引用 task 原文中支持对应字段的连续片段；selection.kind 仅可为 frontmatter_field、identifier_prefix 或 exact_text，field/value 必须直接由 task 原文支持。若 task 未提供某项依据，不得猜测该项。methodMatch 描述可复用方法边界，不得写入具体工具参数。',
+        '若 missingFields 包含 applicability.runtimeMatch，且 task 原文存在稳定、具体、可区分的任务短语，必须从 episode.task 逐字摘录至少一个连续短语填入 runtimeMatch.matchPhrases 或 requiredTerms（每个至少 5 个字符，不得改写、概括、补词或从工具参数推断）；matchPhrases 为任一命中，requiredTerms 为全部命中。excludedTerms 只能摘录 task 原文明确写出的排除对象或元数据值。若 task 原文确实没有稳定的精确匹配锚点，runtimeMatch 保持空数组，不得编造。',
+        'exclusions.conditions 可以为空数组。',
         '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
         'JSON 形状必须与第一次提炼相同；claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs 这些准确字段名。只返回 JSON，不要 Markdown 或解释。',
       ].join('\n');
