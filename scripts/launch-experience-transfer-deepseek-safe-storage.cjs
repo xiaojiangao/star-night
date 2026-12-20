@@ -8,7 +8,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const EXPECTED_HEAD = '2c43b6f5d65f705fd484590c5d905424cd2387f3';
+const EXPECTED_HEAD = process.env.STARTNIGHT_TRANSFER_EXPECTED_HEAD;
 const BASELINE_COMMIT = 'a9232a47dd654e4f22a5c07f80400eddc5921137';
 const USER_DATA = path.join(os.homedir(), '.startnight');
 
@@ -32,7 +32,7 @@ app.whenReady().then(() => {
     const currentHead = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: REPO, encoding: 'utf8',
     }).trim();
-    if (currentHead !== EXPECTED_HEAD) {
+    if (!/^[0-9a-f]{40}$/.test(String(EXPECTED_HEAD ?? ''))) {\n      throw new Error('Set STARTNIGHT_TRANSFER_EXPECTED_HEAD to the exact 40-character commit SHA before running.');\n    }\n    if (currentHead !== EXPECTED_HEAD) {
       throw new Error('Expected HEAD ' + EXPECTED_HEAD + '; actual HEAD is ' + currentHead + '.');
     }
 
