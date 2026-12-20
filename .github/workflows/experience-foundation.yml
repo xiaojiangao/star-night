@@ -54,6 +54,7 @@ jobs:
           tests/experience-store.test.mjs
           tests/experience-episode.test.mjs
           tests/experience-learning.test.mjs
+          tests/experience-learning-production-reconciliation.test.mjs
           tests/experience-model-adapter.test.mjs
           tests/experience-learning-runner.test.mjs
           tests/provider-limiter-tool-turn.test.mjs
