@@ -204,6 +204,7 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
     const persisted = fixture.store.get(experienceId);
     const expectedEpisodeIds = [
       workflows[0].episodeId,
+      repeatedEpisode.episodeId,
       ...workflows.slice(1).map((item) => item.episodeId),
     ];
     assert.deepEqual(persisted.sourceEpisodeIds, expectedEpisodeIds);
