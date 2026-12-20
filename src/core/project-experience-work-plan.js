@@ -136,6 +136,33 @@ export function evaluateProjectExperienceApplicability({
   // defines the Experience's method, it is a hard incompatibility. Do not let
   // a model-reviewed adaptation reinterpret a prohibited source class as a
   // harmless change of folder or metadata.
+  // High-assurance access boundaries (for example legal hold or quarantine)
+  // are not ordinary task differences. They may be crossed only when the
+  // mature Experience itself explicitly models the same boundary.
+  const experienceBoundaryContext = normalized(JSON.stringify({
+    problem: experience.problem ?? null,
+    applicability: experience.applicability ?? null,
+    exclusions: experience.exclusions ?? null,
+    claims: experience.claims ?? [],
+  }));
+  const highAssuranceBoundaries = [
+    { label: 'legal_hold', pattern: /\blegal\s+hold\b/iu },
+    { label: 'quarantine', pattern: /\bquarantin(?:e|ed|ing)\b/iu },
+    { label: 'confidential_access', pattern: /\bconfidential(?:ity)?\s+(?:access|record|file|data)\b/iu },
+    { label: 'privileged_access', pattern: /\bprivileged\s+(?:access|record|file|data)\b/iu },
+  ];
+  const unmodeledBoundaries = highAssuranceBoundaries
+    .filter(({ pattern }) => pattern.test(String(task ?? '')) && !pattern.test(experienceBoundaryContext))
+    .map(({ label }) => label);
+  if (unmodeledBoundaries.length) {
+    return {
+      decision: 'rejected',
+      score: 0,
+      risk: 1,
+      reason: 'unmodeled_high_assurance_access_boundary',
+      unmodeledBoundaries,
+    };
+  }
   const methodSelection = applicability.methodMatch?.selection;
   const selectionTerms = [
     methodSelection?.kind === 'frontmatter_field'
