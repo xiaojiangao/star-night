@@ -292,6 +292,14 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
         evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
       }],
     };
+    Object.defineProperty(candidate, '_extractionRepair', {
+      value: { attempted: true, repaired: true, missingBefore: ['claims.structure'], missingAfter: [] },
+      enumerable: false,
+    });
+    Object.defineProperty(candidate, '_modelUsage', {
+      value: { calls: 2, inputTokens: 30, outputTokens: 12 },
+      enumerable: false,
+    });
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
@@ -318,6 +326,20 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
     assert.equal(result.qualityAssessment.reusableSignal, true);
     assert.equal(result.extractionDiagnostics.structuredStepCount, 2);
     assert.equal(result.extractionDiagnostics.capabilityGroundedStepCount, 2);
+    assert.deepEqual(result.extractionDiagnostics.semanticRepair, {
+      attempted: true, repaired: true, missingBefore: ['claims.structure'], missingAfter: [],
+    });
+    assert.deepEqual(result.extractionDiagnostics.modelUsage, {
+      calls: 2, inputTokens: 30, outputTokens: 12,
+    });
+    assert.deepEqual(result.extractionDiagnostics.claimShapeDiagnostics, [{
+      claimIndex: 0,
+      keys: ['claimType', 'evidenceRefs', 'scope', 'stage', 'statement'],
+      claimType: 'strategy',
+      typeAlias: null,
+      hasStatement: true,
+      hasTextAlias: false,
+    }]);
     assert.equal(fixture.store.get(result.experienceId).claims.length, 1);
     assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
   } finally {
