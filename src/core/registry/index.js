@@ -7,6 +7,7 @@ export {
 } from './artifact-ref.js';
 
 export { LocalRegistryStore } from './registry-store.js';
+export { FileRegistryStore } from './file-registry-store.js';
 
 export {
   CONTRACT_STATES,

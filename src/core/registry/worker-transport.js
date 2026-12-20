@@ -4,10 +4,13 @@
  * Designed for LAN / Tailscale deployments with zero external dependencies:
  *   - Control plane: register, heartbeat, query nodes, claim/renew/complete tasks
  *   - Data plane: immutable SHA-256 Content-Addressable Artifact upload/download
+ *     (supports optional disk-backed `artifactDir` for persistence across restarts)
  *   - Security: optional Bearer token, payload size cap, strict SHA-256 verification
  */
 
+import fs from 'node:fs/promises';
 import http from 'node:http';
+import path from 'node:path';
 import {
   createArtifactRef,
   sha256Hex,
@@ -60,11 +63,13 @@ function checkAuth(req, authToken) {
 
 /**
  * Starts a lightweight Coordinator HTTP server backed by `registry` and `coordinator`.
+ * When `artifactDir` is provided, immutable artifacts are persisted to disk.
  */
 export function createCoordinatorServer({
   registry,
   coordinator,
   authToken = null,
+  artifactDir = null,
   maxArtifactBytes = DEFAULT_MAX_ARTIFACT_BYTES,
 }) {
   if (!registry || !coordinator) {
@@ -73,6 +78,55 @@ export function createCoordinatorServer({
 
   /** @type {Map<string, { buf: Buffer, mediaType: string, createdAt: number }>} */
   const artifactStore = new Map();
+
+  async function putArtifact(hash, buf, mediaType) {
+    if (artifactDir) {
+      await fs.mkdir(artifactDir, { recursive: true });
+      const dataPath = path.join(artifactDir, hash);
+      const metaPath = path.join(artifactDir, `${hash}.meta.json`);
+      try {
+        await fs.access(dataPath);
+        return; // Immutable CAS: already stored.
+      } catch {
+        // Proceed to write.
+      }
+      const tmpData = `${dataPath}.${process.pid}.${Date.now()}.tmp`;
+      await fs.writeFile(tmpData, buf);
+      await fs.rename(tmpData, dataPath);
+      await fs.writeFile(
+        metaPath,
+        JSON.stringify({ sha256: hash, sizeBytes: buf.byteLength, mediaType, createdAt: Date.now() }),
+        'utf8',
+      );
+      return;
+    }
+
+    if (!artifactStore.has(hash)) {
+      artifactStore.set(hash, { buf, mediaType, createdAt: Date.now() });
+    }
+  }
+
+  async function getArtifact(hash) {
+    if (artifactDir) {
+      const dataPath = path.join(artifactDir, hash);
+      const metaPath = path.join(artifactDir, `${hash}.meta.json`);
+      try {
+        const buf = await fs.readFile(dataPath);
+        let mediaType = 'application/octet-stream';
+        try {
+          const meta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+          if (meta?.mediaType) mediaType = String(meta.mediaType);
+        } catch {
+          // Optional metadata fallback.
+        }
+        return { buf, mediaType };
+      } catch (err) {
+        if (err?.code === 'ENOENT') return null;
+        throw err;
+      }
+    }
+    return artifactStore.get(hash) ?? null;
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -128,9 +182,7 @@ export function createCoordinatorServer({
             return;
           }
           const mediaType = String(req.headers['content-type'] || 'application/octet-stream');
-          if (!artifactStore.has(hash)) {
-            artifactStore.set(hash, { buf, mediaType, createdAt: Date.now() });
-          }
+          await putArtifact(hash, buf, mediaType);
           const ref = createArtifactRef({
             uri: `artifact://${hash}`,
             sha256: hash,
@@ -141,7 +193,7 @@ export function createCoordinatorServer({
           return;
         }
         if (method === 'GET') {
-          const stored = artifactStore.get(hash);
+          const stored = await getArtifact(hash);
           if (!stored) {
             sendJson(res, 404, { ok: false, error: 'artifact_not_found' });
             return;
@@ -216,6 +268,7 @@ export function createCoordinatorServer({
   return {
     server,
     artifactStore,
+    artifactDir,
     async listen(port = 0, host = '127.0.0.1') {
       await new Promise((resolve) => server.listen(port, host, resolve));
       const addr = server.address();
@@ -249,8 +302,8 @@ export function createWorkerClient({
     return h;
   };
 
-  async function postJson(path, body) {
-    const res = await fetch(`${root}${path}`, {
+  async function postJson(reqPath, body) {
+    const res = await fetch(`${root}${reqPath}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...baseHeaders() },
       body: JSON.stringify(body),
