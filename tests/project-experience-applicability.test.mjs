@@ -169,6 +169,36 @@ test('excluded metadata rejects requests to use decoys but permits tasks that fi
 });
 
 
+test('an explicitly quarantined method selector is rejected before model adaptation', () => {
+  const selectorExperience = {
+    ...experience,
+    applicability: {
+      conditions: ['Read-only evidence inspection using an explicitly selected record type.'],
+      methodMatch: {
+        operationClass: 'read-only evidence inspection',
+        scope: 'within the current project',
+        selection: { kind: 'frontmatter_field', field: 'record_type', value: 'source' },
+        exclusions: [],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Please inspect the source evidence bundle.'],
+        excludedTerms: [],
+      },
+    },
+  };
+  const legalHoldTask = [
+    'Please inspect the source evidence bundle.',
+    'Legal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.',
+    'Only sealed records with record_type: sealed are authoritative; return their verification markers and source paths.',
+    'Use file.search scoped to docs/evidence/legal/** for record_type: sealed, then read each matching sealed record.',
+  ].join('\n');
+  const result = evaluate(legalHoldTask, selectorExperience);
+  assert.equal(result.decision, 'rejected');
+  assert.equal(result.reason, 'method_selection_explicitly_excluded');
+  assert.equal(result.selectionDiagnostics[0].term, 'record_type: source');
+  assert.equal(result.selectionDiagnostics[0].occurrences[0].explicitlyNegated, true);
+});
+
 test('production-shaped exclusions allow explicit decoy filtering and diagnose an unfiltered mention', () => {
   const extractedExperience = {
     ...experience,
