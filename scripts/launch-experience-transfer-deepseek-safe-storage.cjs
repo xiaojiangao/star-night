@@ -4,6 +4,7 @@
 const { app, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { execFileSync, spawn } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
@@ -38,7 +39,15 @@ app.whenReady().then(() => {
       throw new Error('Expected HEAD ' + EXPECTED_HEAD + '; actual HEAD is ' + currentHead + '.');
     }
 
-    const providersPath = path.join(USER_DATA, 'providers.json');
+    // Provider configuration may still live in the legacy ~/.startnight directory;
+    // safeStorage must nevertheless use the desktop app's current userData path.
+    const providersPath = [
+      path.join(USER_DATA, 'providers.json'),
+      path.join(os.homedir(), '.startnight', 'providers.json'),
+    ].find((candidate) => fs.existsSync(candidate));
+    if (!providersPath) {
+      throw new Error('No providers.json found in the StarNight appData/startnight or legacy ~/.startnight directory.');
+    }
     const config = JSON.parse(fs.readFileSync(providersPath, 'utf8'));
     const profiles = Array.isArray(config.profiles) ? config.profiles : [];
     const profile = profiles.find((item) => item.id === config.defaultProfileId && item.provider === 'deepseek')
@@ -70,7 +79,7 @@ app.whenReady().then(() => {
         STARTNIGHT_DEEPSEEK_MODEL: 'deepseek-flash',
         STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? 'true' : 'false',
         STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '0' : '6',
-        STARTNIGHT_LEARNING_LOOP_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '1' : '3',
+        STARTNIGHT_LEARNING_LOOP_REPEATS: '3',
         STARTNIGHT_TRANSFER_REPEATS: '1',
         STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
           ? 'diagnostic-only'
