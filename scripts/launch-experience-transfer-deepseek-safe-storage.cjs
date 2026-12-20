@@ -34,7 +34,8 @@ app.whenReady().then(() => {
     }).trim();
     if (!/^[0-9a-f]{40}$/.test(String(EXPECTED_HEAD ?? ''))) {
       throw new Error('Set STARTNIGHT_TRANSFER_EXPECTED_HEAD to the exact 40-character commit SHA before running.');
-    }\n    if (currentHead !== EXPECTED_HEAD) {
+    }
+    if (currentHead !== EXPECTED_HEAD) {
       throw new Error('Expected HEAD ' + EXPECTED_HEAD + '; actual HEAD is ' + currentHead + '.');
     }
 
