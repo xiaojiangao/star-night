@@ -222,6 +222,27 @@ function boundedExtractionJson(value, maxChars) {
 
 const VALID_CLAIM_TYPES = new Set(['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification']);
 
+function normalizeClaimShape(candidate) {
+  if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.claims)) return candidate;
+  candidate.claims = candidate.claims.map((claim) => {
+    if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return claim;
+    const normalized = { ...claim };
+    if (!VALID_CLAIM_TYPES.has(normalized.claimType)
+      && (normalized.claimType == null || normalized.claimType === '')
+      && VALID_CLAIM_TYPES.has(normalized.type)) {
+      normalized.claimType = normalized.type;
+      delete normalized.type;
+    }
+    if ((typeof normalized.statement !== 'string' || !normalized.statement.trim())
+      && typeof normalized.text === 'string' && normalized.text.trim()) {
+      normalized.statement = normalized.text.trim();
+      delete normalized.text;
+    }
+    return normalized;
+  });
+  return candidate;
+}
+
 function candidateMethodStructureGaps(candidate, episode, evidence = []) {
   const gaps = [];
   const allowed = new Set(Array.isArray(evidence) ? evidence : []);
@@ -523,12 +544,12 @@ export function createExperienceModelAdapter({
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
         'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":{"conditions":[string],"methodMatch":{"operationClass":string,"scope":string,"selection":{"kind":"frontmatter_field|identifier_prefix|exact_text","field":string|null,"value":string},"sourceQuotes":{"operationClass":string,"scope":string,"selection":string},"exclusions":[string]},"runtimeMatch":{"matchPhrases":[string],"requiredTerms":[string],"excludedTerms":[string]}}|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
       ].join('\n');
-      const initial = await generateJsonWithSingleFormatRetry(provider, {
+      const initial = normalizeClaimShape(await generateJsonWithSingleFormatRetry(provider, {
         prompt: { system, user },
         model,
         signal,
         retrySystem: compactRetrySystem,
-      });
+      }));
       const missingBefore = candidateMethodStructureGaps(initial, episode, evidence);
       if (!missingBefore.length) {
         return attachExtractionUsage(initial, [initial._modelUsage], {
@@ -576,12 +597,12 @@ export function createExperienceModelAdapter({
         missingFields: missingBefore,
       }, maxChars);
       try {
-        const repaired = await generateJsonWithSingleFormatRetry(provider, {
+        const repaired = normalizeClaimShape(await generateJsonWithSingleFormatRetry(provider, {
           prompt: { system: repairSystem, user: repairUser },
           model,
           signal,
           retrySystem: repairSystem,
-        });
+        }));
         const merged = mergeMissingExtractionFields(initial, repaired, episode, evidence);
         const missingAfter = candidateMethodStructureGaps(merged, episode, evidence);
         const selected = missingAfter.length < missingBefore.length ? merged : initial;
