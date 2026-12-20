@@ -114,6 +114,90 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
   assert.equal(result._extractionRepair.attempted, false);
 });
 
+test('extractCandidate repairs missing problem statement and exact runtime match anchors', async () => {
+  let calls = 0;
+  let repairSystem = '';
+  const task = 'Inspect migration state for incident INC-2042. Select the incident using incident_id: INC-2042.';
+  const initial = {
+    title: 'Conditional incident investigation',
+    summary: 'Inspect migration evidence and select the safe branch.',
+    strategy: { steps: [{
+      id: 'inspect-migration',
+      objective: 'Inspect migration evidence',
+      action: 'Check migration state and compatibility evidence',
+      dependsOn: [],
+      verification: ['The selected branch is supported by inspected evidence'],
+      risk: 'Missing migration evidence can make the decision unsafe',
+      failureHandling: 'Stop and preserve evidence when a predicate is unknown',
+      evidenceRefs: ['tool_call:call-1'],
+    }] },
+    applicability: {
+      methodMatch: {
+        operationClass: 'read_only_incident_investigation',
+        scope: 'Current incident migration evidence',
+        selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-' },
+        sourceQuotes: {
+          operationClass: 'Inspect migration state for incident INC-2042',
+          scope: 'migration state for incident INC-2042',
+          selection: 'incident_id: INC-2042',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: { matchPhrases: [], requiredTerms: [], excludedTerms: [] },
+    },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Inspect migration predicates before selecting a recovery branch.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-1'],
+    }],
+  };
+  const repaired = {
+    problem: {
+      statement: 'Determine the safe incident recovery branch from current migration evidence.',
+      evidenceRefs: ['agent_run:run-1'],
+    },
+    problemEvidenceRefs: ['agent_run:run-1'],
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['Inspect migration state for incident INC-2042'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) {
+          repairSystem = prompt.system;
+          assert.match(prompt.system, /missingFields 包含 problem\.statement/);
+          assert.match(prompt.system, /missingFields 包含 applicability\.runtimeMatch/);
+        }
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-problem-runtime-repair',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-1', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-1', 'tool_call:call-1'],
+  });
+  assert.equal(calls, 2);
+  assert.match(repairSystem, /逐字摘录至少一个连续短语/);
+  assert.equal(result.problem.statement, repaired.problem.statement);
+  assert.deepEqual(result.applicability.runtimeMatch.matchPhrases, repaired.applicability.runtimeMatch.matchPhrases);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+  assert.equal(result._extractionRepair.repaired, true);
+});
+
 test('extractCandidate replaces malformed Claim entries with valid evidence-grounded repair Claims', async () => {
   let calls = 0;
   const initial = {
