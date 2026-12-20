@@ -1100,6 +1100,11 @@ test('model extraction makes one evidence-grounded repair pass for incomplete me
           sourceQuotes: { operationClass: 'Inspect record_type: source', scope: 'current project', selection: 'record_type: source' },
           exclusions: [],
         },
+        runtimeMatch: {
+          matchPhrases: ['Inspect record_type: source in the current project'],
+          requiredTerms: [],
+          excludedTerms: [],
+        },
       },
       exclusions: { conditions: [] },
       claims: [{
