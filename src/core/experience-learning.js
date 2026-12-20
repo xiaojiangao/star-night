@@ -1508,7 +1508,7 @@ export class ExperienceLearning {
           evidenceRefs: [...allowedMap.keys()],
         });
       }
-      return { status: 'verified', checks, evidenceAssessment };
+      return { status: 'verified', checks, evidenceAssessment, claimSupportDiagnostics };
     }
     return {
       status: experience.status === 'candidate' ? 'candidate' : experience.status,
