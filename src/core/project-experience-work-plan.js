@@ -20,13 +20,16 @@ function exclusionMatchDiagnostics(task, terms = []) {
       const index = value.indexOf(term, offset);
       if (index < 0) break;
       const prefix = value.slice(Math.max(0, index - 64), index).trimEnd();
-      const explicitlyNegated = /\b(?:ignore|skip|exclude|omit|avoid)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
+      const suffix = value.slice(index + term.length, index + term.length + 80);
+      const explicitlyNegatedBefore = /\b(?:ignore|skip|exclude|omit|avoid)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
         || /\b(?:do not|don't|must not|never)\s+(?:read|include|use)(?:\s+[\w-]+){0,4}\s*$/iu.test(prefix)
         || /(?:不读取|不要读取|不得读取|禁止读取|忽略|跳过|排除|不纳入)(?:[\p{L}\p{N}_-]+){0,4}\s*$/u.test(prefix);
+      const explicitlyNegatedAfter = /^\s*(?:(?:are|is|remain|must be|should be)\s+)?(?:quarantined|prohibited|forbidden|excluded|ignored|deprecated|out of scope|not allowed|must not be read)\b/iu.test(suffix);
+      const explicitlyNegated = explicitlyNegatedBefore || explicitlyNegatedAfter;
       occurrences.push({
         index,
         prefix: prefix.slice(-64),
-        suffix: value.slice(index + term.length, index + term.length + 48),
+        suffix: suffix.slice(0, 48),
         explicitlyNegated,
       });
       offset = index + term.length;
@@ -129,6 +132,32 @@ export function evaluateProjectExperienceApplicability({
   }
   const applicability = experience.applicability ?? {};
   const rules = applicability.runtimeMatch ?? applicability;
+  // If the current task explicitly quarantines/forbids the exact selector that
+  // defines the Experience's method, it is a hard incompatibility. Do not let
+  // a model-reviewed adaptation reinterpret a prohibited source class as a
+  // harmless change of folder or metadata.
+  const methodSelection = applicability.methodMatch?.selection;
+  const selectionTerms = [
+    methodSelection?.kind === 'frontmatter_field'
+      && typeof methodSelection.field === 'string'
+      && typeof methodSelection.value === 'string'
+      ? methodSelection.field + ': ' + methodSelection.value
+      : null,
+    typeof methodSelection?.value === 'string' ? methodSelection.value : null,
+  ].filter((term) => typeof term === 'string' && term.trim().length >= 5);
+  const selectionDiagnostics = exclusionMatchDiagnostics(task, selectionTerms);
+  const prohibitedSelection = selectionDiagnostics.find((item) => (
+    item.found && item.occurrences.some((occurrence) => occurrence.explicitlyNegated)
+  ));
+  if (prohibitedSelection) {
+    return {
+      decision: 'rejected',
+      score: 0,
+      risk: 1,
+      reason: 'method_selection_explicitly_excluded',
+      selectionDiagnostics,
+    };
+  }
   // Exclusions are stored separately from positive runtime match phrases.
   // They must be evaluated first, otherwise an exact positive phrase can
   // override an explicit negative condition in the same task.
