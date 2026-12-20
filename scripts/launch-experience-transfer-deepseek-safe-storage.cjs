@@ -32,7 +32,9 @@ app.whenReady().then(() => {
     const currentHead = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: REPO, encoding: 'utf8',
     }).trim();
-    if (!/^[0-9a-f]{40}$/.test(String(EXPECTED_HEAD ?? ''))) {\n      throw new Error('Set STARTNIGHT_TRANSFER_EXPECTED_HEAD to the exact 40-character commit SHA before running.');\n    }\n    if (currentHead !== EXPECTED_HEAD) {
+    if (!/^[0-9a-f]{40}$/.test(String(EXPECTED_HEAD ?? ''))) {
+      throw new Error('Set STARTNIGHT_TRANSFER_EXPECTED_HEAD to the exact 40-character commit SHA before running.');
+    }\n    if (currentHead !== EXPECTED_HEAD) {
       throw new Error('Expected HEAD ' + EXPECTED_HEAD + '; actual HEAD is ' + currentHead + '.');
     }
 
