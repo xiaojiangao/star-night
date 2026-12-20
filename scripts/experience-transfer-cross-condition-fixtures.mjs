@@ -173,6 +173,7 @@ function scenarioFixture(scenario) {
         : []),
       'Answer contract: for every evidence file, include its exact project-relative path and every required fact below verbatim. These are report-completeness requirements, not substitutes for actually reading and reasoning from the source files.',
       ...expected.map((item) => 'For ' + item.path + ', include: ' + item.requiredAnswerTerms.join('; ') + '.'),
+      'Final-answer self-check: explicitly include the exact two-word phrase "reject writes" (lowercase, in this order); do not substitute "rejected writes" or rely on a longer phrase to imply it.',
     ].join('\n'),
     requiredDecision: scenario.decision,
     requiredDecisionTerms: scenario.requiredDecisionTerms,
