@@ -2266,6 +2266,9 @@ async function main() {
         baselineCommit: process.env.STARTNIGHT_TRANSFER_BASELINE_COMMIT ?? null,
         fixtureVersion: FIXTURE_VERSION,
       });
+    benchmark.executionMode = LEARNING_DIAGNOSTIC_ONLY
+      ? 'production_learning_claim_repair_diagnostic'
+      : 'full_cross_condition_transfer_benchmark';
     benchmark.provider = {
       requestedProvider: route.provider,
       requestedModel: route.model,
