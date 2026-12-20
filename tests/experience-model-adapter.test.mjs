@@ -986,3 +986,190 @@ test('extractCandidate preserves tool-call evidence when a long answer exceeds t
   assert.equal(result._extractionRepair.attempted, true);
   assert.equal(result._extractionRepair.repaired, true);
 });
+
+
+
+test('extractCandidate replaces malformed placeholders and merges repaired evidence into duplicate claims', async () => {
+  let calls = 0;
+  const task = 'Review incident record_type: sealed for incident INC-9001 and verify the recovery decision.';
+  const initial = {
+    title: 'Incident evidence method',
+    summary: 'Use authoritative records to make a recovery decision.',
+    problem: { statement: '', evidenceRefs: [] },
+    strategy: {
+      steps: [
+        null,
+        {
+          id: 'read-records',
+          objective: '',
+          action: '',
+          dependsOn: [],
+          verification: [''],
+          risk: '',
+          failureHandling: '',
+          evidenceRefs: ['tool_call:not-owned'],
+        },
+      ],
+    },
+    applicability: {
+      methodMatch: {
+        operationClass: 'incident evidence review',
+        scope: 'incident INC-9001',
+        selection: { kind: 'frontmatter_field', field: 'record_type', value: 'sealed' },
+        sourceQuotes: {
+          operationClass: 'Review incident record_type: sealed',
+          scope: 'incident INC-9001',
+          selection: 'record_type: sealed',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Review incident record_type: sealed'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Read authoritative incident records before deciding recovery.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:not-owned'],
+    }],
+  };
+  const repaired = {
+    problem: {
+      statement: 'Determine the safe recovery decision from authoritative incident records.',
+      evidenceRefs: ['agent_run:run-9001'],
+    },
+    problemEvidenceRefs: ['agent_run:run-9001'],
+    strategy: {
+      steps: [
+        {
+          id: 'locate-records',
+          objective: 'Locate authoritative records',
+          action: 'Search the task-defined incident record scope',
+          dependsOn: [],
+          verification: ['At least one authoritative record is found'],
+          risk: 'Search may include non-authoritative records',
+          failureHandling: 'Stop if no authoritative record is found',
+          evidenceRefs: ['tool_call:call-9001'],
+        },
+        {
+          id: 'read-records',
+          objective: 'Read the selected records',
+          action: 'Read the authoritative records and capture their contents',
+          dependsOn: ['locate-records'],
+          verification: ['The selected records are read successfully'],
+          risk: 'A selected record may be unavailable',
+          failureHandling: 'Stop and retain the read failure evidence',
+          evidenceRefs: ['tool_call:call-9001'],
+        },
+      ],
+    },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Read authoritative incident records before deciding recovery.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-9001'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-malformed-placeholders',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-9001', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['agent_run:run-9001', 'tool_call:call-9001'],
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.problem.statement, repaired.problem.statement);
+  assert.equal(result.strategy.steps.length, 2);
+  assert.equal(result.strategy.steps[0].id, 'locate-records');
+  assert.deepEqual(result.strategy.steps[1].verification, [
+    'The selected records are read successfully',
+  ]);
+  assert.deepEqual(result.strategy.steps[1].evidenceRefs, ['tool_call:call-9001']);
+  assert.deepEqual(result.claims[0].evidenceRefs, ['tool_call:call-9001']);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+  assert.equal(result._extractionRepair.repaired, true);
+});
+
+
+test('extractCandidate grounds selector field and value independently in the original task', async () => {
+  let calls = 0;
+  const candidate = {
+    title: 'Scoped selection',
+    summary: 'Select the requested record type.',
+    problem: { statement: 'Select the authoritative record type.' },
+    strategy: { steps: [{
+      id: 'select-record',
+      objective: 'Select the requested record',
+      action: 'Search by the task-specified record type',
+      dependsOn: [],
+      verification: ['The selected record has the requested type'],
+      risk: 'Other record types may be returned',
+      failureHandling: 'Stop if the requested record type is unavailable',
+      evidenceRefs: ['tool_call:call-selector'],
+    }] },
+    applicability: {
+      methodMatch: {
+        operationClass: 'incident record review',
+        scope: 'incident INC-9002',
+        selection: { kind: 'frontmatter_field', field: 'record_type', value: 'sealed' },
+        sourceQuotes: {
+          operationClass: 'Review incident records',
+          scope: 'incident INC-9002',
+          selection: 'record_type: sealed',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Review incident records for incident INC-9002'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Select records using the explicit record_type field.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-selector'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify(candidate) };
+      },
+    },
+  });
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-selector-fragments',
+      task: 'Review incident records for incident INC-9002; select where record_type is sealed.',
+      outcomeStatus: 'success',
+      toolCalls: [{ id: 'call-selector', tool: 'file.search', status: 'succeeded' }],
+    },
+    evidence: ['tool_call:call-selector'],
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result._extractionRepair.missingBefore, []);
+  assert.equal(result._extractionRepair.attempted, false);
+});
