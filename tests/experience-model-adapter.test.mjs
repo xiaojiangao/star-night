@@ -76,7 +76,7 @@ test('extractCandidate keeps conditional method structure in the bounded JSON re
       selection: { kind: 'identifier_prefix', field: 'incident_id', value: 'INC-' },
       sourceQuotes: { operationClass: 'Read-only incident recovery analysis', scope: 'incident recovery analysis', selection: 'frontmatter incident_id with INC- identifier prefix' },
       exclusions: [],
-    }, runtimeMatch: { matchPhrases: [], requiredTerms: [], excludedTerms: [] } },
+    }, runtimeMatch: { matchPhrases: ['Read-only incident recovery analysis'], requiredTerms: [], excludedTerms: [] } },
     exclusions: { conditions: [] },
     claims: [{
       claimType: 'strategy',
@@ -214,7 +214,7 @@ test('extractCandidate replaces malformed Claim entries with valid evidence-grou
       selection: { kind: 'exact_text', value: 'record_type: incident' },
       sourceQuotes: { operationClass: 'Review record_type: incident evidence', scope: 'record_type: incident evidence', selection: 'record_type: incident' },
       exclusions: [],
-    } },
+    }, runtimeMatch: { matchPhrases: ['Review record_type: incident evidence'], requiredTerms: [], excludedTerms: [] } },
     exclusions: { conditions: [] },
     claims: [{ type: 'strategy', text: 'Malformed aliases must not be persisted' }],
   };
