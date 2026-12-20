@@ -320,40 +320,59 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
 }
 
 function mergeMissingExtractionFields(initial, repaired, episode, evidence = []) {
-  const fill = (original, proposal) => {
-    if (original == null || (typeof original === 'string' && !original.trim())
-      || (Array.isArray(original) && original.length === 0)) return proposal ?? original;
+  const allowedRefs = new Set(Array.isArray(evidence) ? evidence : []);
+  const successfulRefs = new Set((Array.isArray(episode?.toolCalls) ? episode.toolCalls : [])
+    .filter((call) => call?.id && call?.status === 'succeeded')
+    .map((call) => `tool_call:${call.id}`)
+    .filter((ref) => allowedRefs.has(ref)));
+  const refKey = (value) => typeof value === 'string'
+    ? value
+    : (typeof value?.sourceRef === 'string' ? value.sourceRef : '');
+  const fill = (original, proposal, key = '') => {
+    if (original == null || (typeof original === 'string' && !original.trim())) return proposal ?? original;
     if (Array.isArray(original) && Array.isArray(proposal)) {
+      if (key === 'evidenceRefs') {
+        const refs = [...original, ...proposal]
+          .filter((item) => allowedRefs.has(refKey(item)))
+          .filter((item, index, all) => all.findIndex((candidate) => refKey(candidate) === refKey(item)) === index);
+        return refs.length ? refs : original;
+      }
+      if (original.length === 0) return proposal;
+      if (original.every((item) => typeof item === 'string' && !item.trim())) {
+        const useful = proposal.filter((item) => typeof item === 'string' && item.trim());
+        return useful.length ? useful : original;
+      }
       return original.map((item, index) => {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-        const match = typeof item.id === 'string'
+        const match = typeof item?.id === 'string'
           ? proposal.find((candidate) => candidate?.id === item.id)
-          : (item.claimType && typeof item.statement === 'string'
+          : (item?.claimType && typeof item?.statement === 'string'
             ? proposal.find((candidate) => candidate?.claimType === item.claimType
               && candidate?.statement === item.statement)
             : proposal[index]);
-        return match && typeof match === 'object' && !Array.isArray(match) ? fill(item, match) : item;
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return match && typeof match === 'object' && !Array.isArray(match) ? match : item;
+        }
+        return match && typeof match === 'object' && !Array.isArray(match)
+          ? fill(item, match)
+          : item;
       });
     }
     if (original && proposal && typeof original === 'object' && typeof proposal === 'object'
       && !Array.isArray(original) && !Array.isArray(proposal)) {
       const merged = { ...original };
-      for (const [key, value] of Object.entries(proposal)) {
-        merged[key] = Object.prototype.hasOwnProperty.call(original, key) ? fill(original[key], value) : value;
+      for (const [field, value] of Object.entries(proposal)) {
+        merged[field] = Object.prototype.hasOwnProperty.call(original, field)
+          ? fill(original[field], value, field)
+          : value;
       }
       return merged;
     }
     return original;
   };
   const merged = fill(initial, repaired);
-  const successfulRefs = new Set((Array.isArray(episode?.toolCalls) ? episode.toolCalls : [])
-    .filter((call) => call?.id && call?.status === 'succeeded')
-    .map((call) => `tool_call:${call.id}`)
-    .filter((ref) => evidence.includes(ref)));
-  // Preserve only structurally valid first-pass Claims. A malformed model
-  // object must not occupy an array slot and block a valid repaired Claim.
-  // Repaired Claims are proposals only; ExperienceLearning still verifies
-  // evidence ownership, stage, durability and lifecycle eligibility.
+  // Preserve structurally valid first-pass Claims, but let a repaired duplicate
+  // fill missing evidence/fields instead of being discarded as a duplicate.
+  // ExperienceLearning remains authoritative for evidence ownership and policy.
   const originalClaims = Array.isArray(initial?.claims) ? initial.claims : [];
   const repairedClaims = Array.isArray(repaired?.claims) ? repaired.claims : [];
   const isValidClaim = (claim) => Boolean(claim && typeof claim === 'object'
@@ -361,16 +380,17 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
     && typeof claim.statement === 'string' && claim.statement.trim());
   const claims = originalClaims.filter(isValidClaim).map((claim) => ({ ...claim }));
   for (const claim of repairedClaims.filter(isValidClaim)) {
-    const duplicate = claims.some((item) => item.claimType === claim.claimType
+    const duplicateIndex = claims.findIndex((item) => item.claimType === claim.claimType
       && item.statement.trim().toLocaleLowerCase() === claim.statement.trim().toLocaleLowerCase());
-    if (!duplicate) claims.push(claim);
+    if (duplicateIndex < 0) claims.push(claim);
+    else claims[duplicateIndex] = fill(claims[duplicateIndex], claim);
   }
   merged.claims = claims;
   if (!claims.some((claim) => claim?.claimType === 'strategy')) {
-    for (const claim of Array.isArray(repaired?.claims) ? repaired.claims : []) {
+    for (const claim of repairedClaims) {
       if (claim?.claimType !== 'strategy' || typeof claim.statement !== 'string' || !claim.statement.trim()
         || !Array.isArray(claim.evidenceRefs)
-        || !claim.evidenceRefs.some((ref) => successfulRefs.has(typeof ref === 'string' ? ref : ref?.sourceRef))) continue;
+        || !claim.evidenceRefs.some((ref) => successfulRefs.has(refKey(ref)))) continue;
       if (claims.some((item) => item?.claimType === 'strategy'
         && String(item.statement ?? '').trim().toLocaleLowerCase() === claim.statement.trim().toLocaleLowerCase())) continue;
       claims.push(claim);
