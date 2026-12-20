@@ -121,3 +121,6 @@ jobs:
 
       - name: Syntax-check safe-storage transfer retest launcher
         run: node --check docs/validation/experience-transfer-retest-2026-12-19/launch-safe-storage.cjs
+
+      - name: Syntax-check StarNight safe-storage cross-condition launcher
+        run: node --check scripts/launch-experience-transfer-deepseek-safe-storage.cjs
