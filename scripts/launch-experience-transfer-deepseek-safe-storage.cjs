@@ -78,7 +78,10 @@ app.whenReady().then(() => {
         DEEPSEEK_API_KEY: apiKey.trim(),
         STARTNIGHT_DEEPSEEK_MODEL: 'deepseek-flash',
         STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? 'true' : 'false',
-        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '0' : '6',
+        // Three distinct conditions are the minimum cross-condition extraction sample.
+        // Prior six-run extraction already established basic extraction consistency;
+        // keep this promotion/transfer retest bounded to one seed per condition.
+        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '0' : '3',
         STARTNIGHT_LEARNING_LOOP_REPEATS: '3',
         STARTNIGHT_TRANSFER_REPEATS: '1',
         STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
