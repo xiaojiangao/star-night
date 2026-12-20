@@ -971,7 +971,6 @@ export class ExperienceLearning {
           ? step.evidenceRefs.filter((ref) => refSource(ref).startsWith('tool_call:')).length
           : 0,
       })),
-      semanticRepair: candidate._extractionRepair ?? null,
       sanitizedStepCount: Array.isArray(strategy?.steps) ? strategy.steps.length : 0,
       structuredStepCount: strategySteps.length,
       capabilityGroundedStepCount: strategySteps.filter((step) => typeof step.capability === 'string').length,
