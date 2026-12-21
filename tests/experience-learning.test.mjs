@@ -1398,6 +1398,41 @@ test('learning rejects malformed adapter output with a typed error', async () =>
 });
 
 
+test('learn does not persist a Candidate when every proposed Claim is rejected', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode();
+    const before = fixture.store.list().length;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'episode-local tool trace',
+        summary: 'This run used one tool call.',
+        problem: null,
+        causal: null,
+        strategy: { steps: [] },
+        claims: [{
+          claimType: 'fact',
+          statement: 'This run used file.read once.',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'empty_extraction');
+    assert.equal(result.experienceId, null);
+    assert.deepEqual(result.rejectedClaims.map((item) => item.reason), [
+      'fact_claim_requires_explicit_reusable_scope',
+    ]);
+    assert.equal(fixture.store.list().length, before);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('learn does not persist an empty Candidate without reusable evidence-backed content', async () => {
   const fixture = makeFixture();
   try {
