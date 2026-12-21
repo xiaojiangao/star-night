@@ -669,8 +669,9 @@ test('extractCandidate exposes finish reason and token diagnostics for truncated
   let calls = 0;
   const adapter = createExperienceModelAdapter({
     provider: {
-      async generate({ prompt }) {
+      async generate({ prompt, maxTokens }) {
         calls += 1;
+        assert.equal(maxTokens, 16000);
         if (calls === 2) {
           assert.match(prompt.system, /采用最小字段集/);
           assert.match(prompt.system, /每个文本字段不超过 60 字/);
