@@ -27,8 +27,10 @@ const LEARNING_DIAGNOSTIC_ONLY = process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
+// Claim support stays at three independent successful Workflows even when
+// the fixture suite includes more than three distinct conditions.
 const MIN_CLAIM_SUPPORT_WORKFLOWS = 3;
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v11-cross-condition';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v12-risk-support';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
