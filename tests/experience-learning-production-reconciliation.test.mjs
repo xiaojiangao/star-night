@@ -236,6 +236,11 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
       condition: 'catalog compatibility evidence incomplete',
       task: 'Investigate catalog compatibility with incomplete evidence.',
     });
+    const unknown = fixture.seedWorkflow({
+      id: 'unknown-relation',
+      condition: 'unknown assessment relation',
+      task: 'Investigate an unknown assessment relation.',
+    });
     const candidate = {
       title: 'Evidence-led recovery method',
       summary: 'Inspect authoritative records and verify the recovery decision.',
@@ -289,10 +294,10 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
         async compareEpisode({ episode, experience }) {
           const relation = episode.task.includes('identity')
             ? 'not_applicable'
-            : 'insufficient_evidence';
+            : (episode.task.includes('unknown') ? 'unsupported_relation' : 'insufficient_evidence');
           const runId = episode.task.includes('identity')
             ? 'run-identity-not-applicable'
-            : 'run-catalog-insufficient';
+            : (episode.task.includes('unknown') ? 'run-unknown-relation' : 'run-catalog-insufficient');
           return {
             assessments: experience.claims.map((claim) => ({
               claimId: claim.id,
@@ -334,6 +339,15 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
     assert.equal(support.workflowCount, 1);
     assert.equal(support.notApplicableWorkflowCount, 1);
     assert.equal(support.insufficientEvidenceWorkflowCount, 1);
+
+    const unsupported = await learning.reconcileEpisode({
+      experienceId,
+      episodeId: unknown.episodeId,
+    });
+    assert.equal(unsupported.status, 'unchanged');
+    assert.equal(unsupported.applied.length, 0);
+    assert.equal(unsupported.rejected[0].reason, 'relation_invalid');
+    assert.equal(learning.validateCandidate({ experienceId }).claimSupportDiagnostics[0].workflowCount, 1);
     assert.equal(validation.status, 'candidate');
   } finally {
     fixture.close();
