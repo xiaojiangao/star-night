@@ -373,6 +373,19 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
 });
 
 
+test('experience context keeps legacy applicability arrays readable', () => {
+  const context = assembleExperienceContext([{
+    id: 'legacy-applicability',
+    title: 'Legacy method',
+    summary: 'Legacy applicability remains visible.',
+    status: 'verified',
+    applicability: ['only when source metadata is present'],
+    strategy: { steps: [{ action: 'Compare source records' }] },
+    claims: [],
+  }]);
+  assert.match(context.modelText, /适用范围：only when source metadata is present/);
+});
+
 test('experience context preserves structured applicability and strategy claim scope boundaries', () => {
   const context = assembleExperienceContext([{
     id: 'conditional-method',
