@@ -1343,25 +1343,38 @@ export class ExperienceLearning {
         additions.set(item.claimId, target);
       }
 
-      const claimEvidenceRefs = target.claimType === 'strategy'
-        && !['not_applicable', 'insufficient_evidence'].includes(relation)
-        ? validRefs.filter((ref) => {
-          const evidence = { sourceRef: refSource(ref) };
-          if (relation === 'contradicts') {
-            // A failed Episode may falsify a strategy through an independent
-            // verification receipt even when it has no successful tool call.
-            return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
-          }
-          return isExecutedEvidence(evidence);
-        })
-        : validRefs;
+      const assessmentOnly = ['not_applicable', 'insufficient_evidence'].includes(relation);
+      const claimEvidenceRefs = assessmentOnly
+        ? validRefs
+        : target.claimType === 'strategy'
+          ? validRefs.filter((ref) => {
+            const evidence = { sourceRef: refSource(ref) };
+            if (relation === 'contradicts') {
+              // A failed Episode may falsify a strategy through an independent
+              // verification receipt even when it has no successful tool call.
+              return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
+            }
+            return isExecutedEvidence(evidence);
+          })
+          : target.claimType === 'verification'
+            ? validRefs.filter((ref) => isVerificationEvidence({ sourceRef: refSource(ref) }))
+            : target.claimType === 'risk'
+              ? validRefs.filter((ref) => {
+                const evidence = { sourceRef: refSource(ref) };
+                return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
+              })
+              : validRefs;
       if (!claimEvidenceRefs.length) {
         rejected.push({
           claimId: resolvedClaimId,
           relation,
           reason: target.claimType === 'strategy'
             ? 'strategy_claim_requires_executed_evidence'
-            : 'evidence_not_usable_for_claim_type',
+            : target.claimType === 'verification'
+              ? 'verification_claim_requires_verification_evidence'
+              : target.claimType === 'risk'
+                ? 'risk_claim_requires_direct_evidence'
+                : 'evidence_not_usable_for_claim_type',
         });
         continue;
       }
