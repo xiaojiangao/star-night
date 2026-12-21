@@ -6,8 +6,8 @@ import { createIncidentRecoveryCrossConditionFixtures, rebaseIncidentFixtureCont
 test('cross-condition fixtures vary facts, evidence paths and recovery constraints while retaining a reusable investigation method', () => {
   const fixtures = createIncidentRecoveryCrossConditionFixtures();
   assert.equal(fixtures.length, 5);
-  assert.equal(new Set(fixtures.map((item) => item.id)).size, 3);
-  assert.equal(new Set(fixtures.map((item) => item.condition)).size, 3);
+  assert.equal(new Set(fixtures.map((item) => item.id)).size, 5);
+  assert.equal(new Set(fixtures.map((item) => item.condition)).size, 5);
   assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK', 'ROLLBACK']);
 
   for (const fixture of fixtures) {
@@ -49,7 +49,7 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
   assert.notEqual(fixtures[0].expected[0].path, fixtures[1].expected[0].path);
   assert.notEqual(fixtures[0].expected[0].marker, fixtures[1].expected[0].marker);
   assert.match(fixtures[0].task, /billing-api/);
-  assert.match(fixtures[1].task, /identity-api/);
+  assert.equal(fixtures.slice(0, 3).filter((item) => item.requiredDecision === 'FORWARD_FIX').length, 3);
   assert.match(fixtures[1].task, /payment-api/);
   assert.match(fixtures[2].task, /fulfillment-api/);
   assert.match(fixtures[3].task, /identity-api/);
