@@ -86,7 +86,8 @@ app.whenReady().then(() => {
         STARTNIGHT_TRANSFER_REPEATS: '1',
         STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
           ? 'diagnostic-only'
-          : 'adapt_transfer,negative_transfer_trap',
+          : (String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '').trim()
+            || 'adapt_transfer,negative_transfer_trap'),
         STARTNIGHT_TRANSFER_BASELINE_COMMIT: BASELINE_COMMIT,
       },
       stdio: 'inherit',
