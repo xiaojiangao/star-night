@@ -321,9 +321,9 @@ export class AnthropicProvider {
     this.model = this.transport.model;
   }
 
-  async generate({ question, evidence, model, prompt, signal, maxTokens }) {
+  async generate({ question, evidence, model, prompt, signal }) {
     const built = prompt ?? buildPrompt({ question, evidence });
-    return this.transport.generate({ prompt: built, model, signal, maxTokens });
+    return this.transport.generate({ prompt: built, model, signal });
   }
 
   async generateToolTurn(options) {
@@ -344,9 +344,9 @@ export class OpenAICompatibleProvider {
     this.model = this.transport.model;
   }
 
-  async generate({ question, evidence, model, prompt, signal }) {
+  async generate({ question, evidence, model, prompt, signal, maxTokens }) {
     const built = prompt ?? buildPrompt({ question, evidence });
-    return this.transport.generate({ prompt: built, model, signal });
+    return this.transport.generate({ prompt: built, model, signal, maxTokens });
   }
 
   async generateToolTurn(options) {
