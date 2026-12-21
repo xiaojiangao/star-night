@@ -405,6 +405,13 @@ test('reconcileEpisode rejects new fact and risk Claims without reusable scope',
               statement: 'Reconciling before checking source integrity can propagate incorrect values.',
               evidenceRefs: ['tool_call:read-new-claim-scope-followup'],
             },
+            {
+              relation: 'new_claim',
+              claimType: 'verification',
+              statement: 'Verify the reconciled result against an independent receipt.',
+              scope: { durability: 'reusable' },
+              evidenceRefs: ['tool_call:read-new-claim-scope-followup'],
+            },
           ] };
         },
       },
@@ -418,6 +425,7 @@ test('reconcileEpisode rejects new fact and risk Claims without reusable scope',
     assert.deepEqual(result.rejected.map((item) => item.reason).sort(), [
       'fact_claim_requires_explicit_reusable_scope',
       'risk_claim_requires_explicit_reusable_scope',
+      'verification_claim_requires_verification_evidence',
     ].sort());
     assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
     assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
