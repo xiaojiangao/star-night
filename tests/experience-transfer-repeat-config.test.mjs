@@ -24,4 +24,9 @@ test('production learning loop supports all distinct fixtures with a dynamic min
   assert.match(benchmark, /loopRepeats >= minimumLoopRepeats && loopRepeats <= maximumLoopRepeats/);
   assert.match(benchmark, /incidentSeedFixtures\.length \+ '\) and at most '/);
   assert.doesNotMatch(benchmark, /loopRepeats <= 4/);
+  const mainStart = benchmark.indexOf('async function main()');
+  const repeatPreflight = benchmark.indexOf('const loopRepeats = Number(', mainStart);
+  const providerSetup = benchmark.indexOf('const router = createDefaultRouter(', mainStart);
+  assert.ok(repeatPreflight >= 0 && providerSetup > repeatPreflight,
+    'repeat configuration must fail before provider setup and any model calls');
 });
