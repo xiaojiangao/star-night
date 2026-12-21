@@ -1338,7 +1338,9 @@ async function main() {
       const planCall = await callPlanner({
         router,
         route,
-        maxTokens: 1400,
+        // Migration plans can contain several evidence-bound steps; 1400 tokens
+        // can truncate DeepSeek Flash before it emits any visible JSON content.
+        maxTokens: 4096,
         system: [
           'You are an Experience migration step planner.',
           'Using only the source Experience, current task description, authorized tools, and stated differences, organize executable migrated steps and dependencies.',
