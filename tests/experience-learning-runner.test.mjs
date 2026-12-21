@@ -297,6 +297,10 @@ test('workflow learning falls back to a bounded project candidate pool when task
             claims: [{
               claimType: 'risk',
               statement: '来源字段未核对前不应生成最终汇总',
+              scope: {
+                durability: 'reusable',
+                conditions: ['source fields have not been verified'],
+              },
               evidenceRefs: ['tool_call:call-learning-1'],
             }],
           }) };
