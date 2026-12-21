@@ -362,8 +362,17 @@ function claimDurabilityIssue(claim) {
   if (claim?.claimType === 'fact' && durability !== 'reusable') {
     return 'fact_claim_requires_explicit_reusable_scope';
   }
-  if (['risk', 'verification'].includes(claim?.claimType) && durability !== 'reusable') {
-    return claim.claimType + '_claim_requires_explicit_reusable_scope';
+  if (claim?.claimType === 'risk' && durability !== 'reusable') {
+    return 'risk_claim_requires_explicit_reusable_scope';
+  }
+  // Older Experiences may omit verification scope entirely. Preserve those
+  // legacy claims when their evidence is valid, but honor an explicit
+  // episode-local/null declaration as a decision not to generalize.
+  const verificationScopeDeclared = Object.prototype.hasOwnProperty.call(scope, 'durability')
+    || Object.prototype.hasOwnProperty.call(scope, 'value');
+  if (claim?.claimType === 'verification'
+    && verificationScopeDeclared && durability !== 'reusable') {
+    return 'verification_claim_requires_explicit_reusable_scope';
   }
   if (claim?.claimType === 'risk') {
     const conditions = Array.isArray(scope.conditions) ? scope.conditions
