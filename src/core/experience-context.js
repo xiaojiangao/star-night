@@ -77,10 +77,16 @@ function applicabilityGuidanceFrom(applicability, claims) {
   for (const claim of claims ?? []) {
     if (claim?.claimType !== 'strategy') continue;
     const scope = claim.scope && typeof claim.scope === 'object' ? claim.scope : {};
-    for (const value of Array.isArray(scope.conditions) ? scope.conditions : []) {
+    const claimApplicability = scope.applicability && typeof scope.applicability === 'object'
+      ? scope.applicability : {};
+    const claimConditions = Array.isArray(scope.conditions) ? scope.conditions
+      : Array.isArray(claimApplicability.conditions) ? claimApplicability.conditions : [];
+    const claimExclusions = Array.isArray(scope.exclusions) ? scope.exclusions
+      : Array.isArray(claimApplicability.exclusions) ? claimApplicability.exclusions : [];
+    for (const value of claimConditions) {
       if (typeof value === 'string' && value.trim()) parts.push(value.trim());
     }
-    for (const value of Array.isArray(scope.exclusions) ? scope.exclusions : []) {
+    for (const value of claimExclusions) {
       if (typeof value === 'string' && value.trim()) parts.push(`排除：${value.trim()}`);
     }
   }
@@ -137,7 +143,6 @@ function buildItem(row, label) {
   if (problem?.goal) backgroundParts.push(`目标：${clip(problem.goal, 180)}`);
   const applicability = row.applicability ?? parseJson(row.applicability_json, null);
   const applicabilityGuidance = applicabilityGuidanceFrom(applicability, claims);
-  if (applicabilityGuidance) backgroundParts.push(`适用范围：${applicabilityGuidance}`);
   const strategyTools = [...new Set((Array.isArray(strategy?.steps) ? strategy.steps : [])
     .filter((step) => step && typeof step === 'object' && !Array.isArray(step)
       && typeof step.tool === 'string' && step.tool.trim()
