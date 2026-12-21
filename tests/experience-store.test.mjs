@@ -357,6 +357,39 @@ test('experience store persists claims, evidence, relations and usage', () => {
 });
 
 
+test('experience store preserves conditional Claim scope across version copies', () => {
+  const fixture = makeFixture();
+  try {
+    const scope = {
+      durability: 'reusable',
+      conditions: ['the primary source record is present'],
+      exclusions: ['decoy records are quarantined'],
+    };
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Compare primary source records only after checking metadata.',
+        scope,
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-1',
+          relation: 'supports',
+        }],
+      }],
+    }));
+    assert.deepEqual(exp.claims[0].scope, scope);
+    const updated = fixture.store.addVersion(exp.id, {
+      summary: 'Refined summary without changing the Claim.',
+    }, { reason: 'summary refinement' });
+    assert.deepEqual(updated.claims[0].scope, scope);
+    const stored = fixture.project.db.prepare(
+      'SELECT content_json FROM experience_claims WHERE experience_version_id = ?',
+    ).get(updated.version.id);
+    assert.deepEqual(JSON.parse(stored.content_json).scope, scope);
+  } finally {
+    fixture.close();
+  }
+});
 test('experience versions preserve evidence provenance across source episodes', () => {
   const fixture = makeFixture();
   try {
