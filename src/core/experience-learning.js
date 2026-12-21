@@ -1280,7 +1280,7 @@ export class ExperienceLearning {
       }
 
       const claimEvidenceRefs = target.claimType === 'strategy'
-        && ['supports', 'contradicts'].includes(relation)
+        && !['not_applicable', 'insufficient_evidence'].includes(relation)
         ? validRefs.filter((ref) => {
           const evidence = { sourceRef: refSource(ref) };
           if (relation === 'contradicts') {
@@ -1301,7 +1301,9 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const evidenceRelation = relation;
+      const evidenceRelation = ['contradicts', 'not_applicable', 'insufficient_evidence'].includes(relation)
+        ? relation
+        : 'supports';
       for (const ref of claimEvidenceRefs) {
         const sourceRef = refSource(ref);
         const sourceType = String(ref?.sourceType ?? ref?.source_type
