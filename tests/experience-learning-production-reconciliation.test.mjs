@@ -354,6 +354,77 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
   }
 });
 
+test('reconcileEpisode rejects new fact and risk Claims without reusable scope', async () => {
+  const fixture = makeFixture();
+  try {
+    const first = fixture.seedWorkflow({
+      id: 'new-claim-scope-origin',
+      condition: 'source reconciliation',
+      task: 'Investigate source records and reconcile conflicting values.',
+    });
+    const second = fixture.seedWorkflow({
+      id: 'new-claim-scope-followup',
+      condition: 'source reconciliation follow-up',
+      task: 'Recheck source records and verify the reconciliation boundary.',
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate() {
+          return {
+            title: 'Evidence-led source reconciliation',
+            summary: 'Discover and compare authoritative source records before deciding.',
+            problem: { statement: 'Resolve conflicting source records.', evidenceRefs: ['agent_run:run-new-claim-scope-origin'] },
+            problemEvidenceRefs: ['agent_run:run-new-claim-scope-origin'],
+            strategy: { steps: [
+              { id: 'discover', action: 'Search authoritative records', evidenceRefs: ['tool_call:search-new-claim-scope-origin'] },
+              { id: 'compare', action: 'Read and compare records', evidenceRefs: ['tool_call:read-new-claim-scope-origin'] },
+            ] },
+            claims: [{
+              claimType: 'strategy',
+              statement: 'Search authoritative records, then compare their values before deciding.',
+              scope: { durability: 'reusable' },
+              evidenceRefs: ['tool_call:search-new-claim-scope-origin', 'tool_call:read-new-claim-scope-origin'],
+            }],
+          };
+        },
+        async compareEpisode() {
+          return { assessments: [
+            {
+              relation: 'new_claim',
+              claimType: 'fact',
+              statement: 'Source records always contain a stable identifier.',
+              evidenceRefs: ['tool_call:search-new-claim-scope-followup'],
+            },
+            {
+              relation: 'new_claim',
+              claimType: 'risk',
+              statement: 'Reconciling before checking source integrity can propagate incorrect values.',
+              evidenceRefs: ['tool_call:read-new-claim-scope-followup'],
+            },
+          ] };
+        },
+      },
+    });
+    const learned = await learning.learnWorkflow({ settlementId: first.settlementId });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: second.episodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.deepEqual(result.rejected.map((item) => item.reason).sort(), [
+      'fact_claim_requires_explicit_reusable_scope',
+      'risk_claim_requires_explicit_reusable_scope',
+    ].sort());
+    assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
+    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('production extraction keeps task-local verification and unscoped risk claims out of reusable Experience', async () => {
   const fixture = makeFixture();
   try {
