@@ -414,6 +414,20 @@ test('production extraction keeps task-local verification and unscoped risk clai
           evidenceRefs: ['tool_call:read-claim-scope-quality'],
         },
         {
+          claimType: 'risk',
+          statement: '当 schema 已迁移、旧 writer 不兼容且无已验证 down migration 时，回滚会导致写入失败。',
+          stage: 'task',
+          scope: {
+            durability: 'reusable',
+            conditions: [
+              'schema migration has occurred',
+              'old writer is incompatible',
+              'no verified down migration exists',
+            ],
+          },
+          evidenceRefs: ['tool_call:read-claim-scope-quality'],
+        },
+        {
           claimType: 'verification',
           statement: '本次报告必须包含精确验收短语。',
           stage: 'task',
@@ -433,9 +447,11 @@ test('production extraction keeps task-local verification and unscoped risk clai
     });
     const learned = await learning.learnWorkflow({ settlementId: workflow.settlementId });
     assert.equal(learned.status, 'candidate');
-    assert.equal(learned.claims.length, 1);
-    assert.equal(learned.claims[0].claimType, 'strategy');
+    assert.equal(learned.claims.length, 2);
+    assert.deepEqual(learned.claims.map((claim) => claim.claimType), ['strategy', 'risk']);
     assert.equal(learned.claims[0].scope.durability, 'reusable');
+    assert.equal(learned.claims[1].scope.durability, 'reusable');
+    assert.equal(learned.claims[1].scope.conditions.length, 3);
     assert.deepEqual(
       learned.rejectedClaims.map((claim) => claim.reason).sort(),
       [
@@ -443,7 +459,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
         'verification_claim_requires_verification_evidence',
       ].sort(),
     );
-    assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
+    assert.equal(fixture.store.get(learned.experienceId).claims.length, 2);
   } finally {
     fixture.close();
   }
