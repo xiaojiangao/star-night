@@ -336,6 +336,11 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
       modelAdapter: adapterFrom(() => ({
         title: '不能验证的经验',
         summary: 'Episode 未验证，不应晋升',
+        problem: {
+          statement: '本次任务缺少足够的完成验证。',
+          evidenceRefs: ['agent_run:run-unverified'],
+        },
+        problemEvidenceRefs: ['agent_run:run-unverified'],
         claims: [{
           claimType: 'fact',
           statement: '这次任务没有足够验证',
