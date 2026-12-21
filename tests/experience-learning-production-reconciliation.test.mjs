@@ -217,3 +217,126 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
     fixture.close();
   }
 });
+
+test('production reconciliation persists not-applicable and insufficient-evidence assessments without counting them as support', async () => {
+  const fixture = makeFixture();
+  try {
+    const billing = fixture.seedWorkflow({
+      id: 'billing-assessment-source',
+      condition: 'billing write-contract incompatibility',
+      task: 'Investigate billing schema write-contract incompatibility and choose a safe forward fix.',
+    });
+    const identity = fixture.seedWorkflow({
+      id: 'identity-not-applicable',
+      condition: 'identity signing-key rotation',
+      task: 'Investigate identity signing-key rotation without a schema migration.',
+    });
+    const catalog = fixture.seedWorkflow({
+      id: 'catalog-insufficient',
+      condition: 'catalog compatibility evidence incomplete',
+      task: 'Investigate catalog compatibility with incomplete evidence.',
+    });
+    const candidate = {
+      title: 'Evidence-led recovery method',
+      summary: 'Inspect authoritative records and verify the recovery decision.',
+      problem: {
+        statement: 'Choose a safe recovery path from authoritative evidence.',
+        evidenceRefs: ['agent_run:run-billing-assessment-source'],
+      },
+      problemEvidenceRefs: ['agent_run:run-billing-assessment-source'],
+      strategy: {
+        objective: 'Build a recovery decision from evidence',
+        steps: [
+          {
+            id: 'discover',
+            objective: 'Discover authoritative records',
+            action: 'Search the current incident scope',
+            dependsOn: [],
+            verification: ['Records match the current incident'],
+            risk: 'Search may return decoys',
+            failureHandling: 'Stop when authoritative records are missing',
+            evidenceRefs: ['tool_call:search-billing-assessment-source'],
+          },
+          {
+            id: 'verify',
+            objective: 'Verify the recovery decision',
+            action: 'Read and compare authoritative records',
+            dependsOn: ['discover'],
+            verification: ['The decision is supported by evidence'],
+            risk: 'Incomplete compatibility evidence',
+            failureHandling: 'Do not decide when evidence is incomplete',
+            evidenceRefs: ['tool_call:read-billing-assessment-source'],
+          },
+        ],
+      },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Inspect authoritative records and verify compatibility before choosing a recovery path.',
+        stage: 'task',
+        scope: { durability: 'reusable' },
+        evidenceRefs: [
+          'tool_call:search-billing-assessment-source',
+          'tool_call:read-billing-assessment-source',
+        ],
+      }],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate() { return candidate; },
+        async compareEpisode({ episode, experience }) {
+          const relation = episode.task.includes('identity')
+            ? 'not_applicable'
+            : 'insufficient_evidence';
+          const runId = episode.task.includes('identity')
+            ? 'run-identity-not-applicable'
+            : 'run-catalog-insufficient';
+          return {
+            assessments: experience.claims.map((claim) => ({
+              claimId: claim.id,
+              relation,
+              evidenceRefs: [`agent_run:${runId}`],
+            })),
+          };
+        },
+      },
+    });
+
+    const learned = await learning.learnWorkflow({ settlementId: billing.settlementId });
+    assert.equal(learned.status, 'candidate');
+    const experienceId = learned.experienceId;
+
+    const notApplicable = await learning.reconcileEpisode({
+      experienceId,
+      episodeId: identity.episodeId,
+    });
+    assert.equal(notApplicable.status, 'candidate');
+    assert.equal(notApplicable.applied[0].relation, 'not_applicable');
+    assert.equal(notApplicable.applied[0].assessmentOnly, true);
+
+    const insufficient = await learning.reconcileEpisode({
+      experienceId,
+      episodeId: catalog.episodeId,
+    });
+    assert.equal(insufficient.status, 'candidate');
+    assert.equal(insufficient.applied[0].relation, 'insufficient_evidence');
+    assert.equal(insufficient.applied[0].assessmentOnly, true);
+
+    const persisted = fixture.store.get(experienceId);
+    const validation = learning.validateCandidate({ experienceId });
+    const support = validation.claimSupportDiagnostics[0];
+    assert.equal(persisted.claims[0].evidence.filter((item) => item.relation === 'supports').length, 1);
+    assert.deepEqual(support.workflowIds, [billing.workflowId]);
+    assert.deepEqual(support.notApplicableWorkflowIds, [identity.workflowId]);
+    assert.deepEqual(support.insufficientEvidenceWorkflowIds, [catalog.workflowId]);
+    assert.equal(support.workflowCount, 1);
+    assert.equal(support.notApplicableWorkflowCount, 1);
+    assert.equal(support.insufficientEvidenceWorkflowCount, 1);
+    assert.equal(validation.status, 'candidate');
+  } finally {
+    fixture.close();
+  }
+});
+
