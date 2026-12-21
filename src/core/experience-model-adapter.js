@@ -48,7 +48,7 @@ function formatResponseDiagnostics(diagnostics) {
   ].join(', ');
 }
 
-async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal, retrySystem = null }) {
+async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal, retrySystem = null, maxTokens = null }) {
   const responses = [];
   let requestCount = 0;
   const attachUsage = (parsed) => {
@@ -67,7 +67,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
   let firstError = null;
   try {
     requestCount += 1;
-    const first = await provider.generate({ prompt, model, signal });
+    const first = await provider.generate({ prompt, model, signal, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}) });
     responses.push(first);
     try {
       return attachUsage(parseModelJson(first?.text));
@@ -98,6 +98,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
       },
       model,
       signal,
+      ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}),
     });
     responses.push(retry);
     return attachUsage(parseModelJson(retry?.text));
@@ -530,6 +531,7 @@ export function createExperienceModelAdapter({
         model,
         signal,
         retrySystem: compactRetrySystem,
+        maxTokens: 16000,
       });
       const missingBefore = candidateMethodStructureGaps(initial, episode, evidence);
       if (!missingBefore.length) {
@@ -583,6 +585,7 @@ export function createExperienceModelAdapter({
           model,
           signal,
           retrySystem: repairSystem,
+          maxTokens: 16000,
         });
         const merged = mergeMissingExtractionFields(initial, repaired, episode, evidence);
         const missingAfter = candidateMethodStructureGaps(merged, episode, evidence);
