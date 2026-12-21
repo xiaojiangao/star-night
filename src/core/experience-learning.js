@@ -1053,8 +1053,10 @@ export class ExperienceLearning {
    *
    * compareEpisode returns { assessments: [{ claimId, relation, evidenceRefs,
    * claimType?, statement?, scope?, confidence? }] }. Relations are supports,
-   * contradicts, extends, new_claim or not_relevant. New/extended claims are
-   * additive; changing an existing Claim requires an explicit claimId.
+   * contradicts, extends, new_claim, not_applicable or insufficient_evidence.
+   * Legacy not_relevant is conservatively treated as insufficient_evidence.
+   * Non-support assessments are stored as evidence relations but never count
+   * toward Claim support or lifecycle promotion.
    */
   async reconcileEpisode({ experienceId, episodeId, signal = null } = {}) {
     if (typeof experienceId !== 'string' || !experienceId) {
@@ -1173,6 +1175,17 @@ export class ExperienceLearning {
         continue;
       }
       const refs = Array.isArray(item.evidenceRefs) ? item.evidenceRefs : [];
+      if (relation === 'insufficient_evidence' && refs.length === 0) {
+        // A model omission or an evidence gap can be reported, but cannot be
+        // persisted as a sourced assessment without an Episode-owned receipt.
+        applied.push({
+          claimId: item.claimId ?? null,
+          relation,
+          applied: false,
+          reason: 'assessment_has_no_episode_evidence',
+        });
+        continue;
+      }
       const validRefs = refs.filter((ref) => allowed.has(refSource(ref)));
       if (!validRefs.length || validRefs.length !== refs.length) {
         rejected.push({
