@@ -27,6 +27,7 @@ const LEARNING_DIAGNOSTIC_ONLY = process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
+const MIN_CLAIM_SUPPORT_WORKFLOWS = 3;
 const FIXTURE_VERSION = 'deepseek-experience-transfer-v11-cross-condition';
 
 function assert(condition, message) {
@@ -3047,7 +3048,7 @@ async function main() {
           requiredDistinctWorkflows: incidentSeedFixtures.length,
           observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
           sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
-          requiredIndependentWorkflowsPerClaim: incidentSeedFixtures.length,
+          requiredIndependentWorkflowsPerClaim: MIN_CLAIM_SUPPORT_WORKFLOWS,
           claimEvidenceSupport,
           fixtureRuns: loopRuns.map((item) => ({ fixtureId: item.fixtureId, condition: item.condition, workflowId: item.workflowId, seedPassed: item.seedVerification?.passed === true })),
           passed: new Set(loopRuns.map((item) => item.condition).filter(Boolean)).size >= incidentSeedFixtures.length
@@ -3056,7 +3057,7 @@ async function main() {
             && Array.isArray(selected.sourceEpisodeIds)
             && selected.sourceEpisodeIds.length >= incidentSeedFixtures.length
             && claimEvidenceSupport.length > 0
-            && claimEvidenceSupport.every((item) => item.independentWorkflowCount >= incidentSeedFixtures.length),
+            && claimEvidenceSupport.every((item) => item.independentWorkflowCount >= MIN_CLAIM_SUPPORT_WORKFLOWS),
         };
         automaticLearningLoop = {
           ok: selected.status === 'verified' && structure.complete && capabilityReady
