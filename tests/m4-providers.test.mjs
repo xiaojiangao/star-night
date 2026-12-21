@@ -217,12 +217,14 @@ test('M4：DeepSeek 使用 OpenAI 兼容协议，默认 deepseek-chat', async ()
   const result = await provider.generate({
     prompt,
     evidence: [],
+    maxTokens: 16000,
   });
   assert.equal(result.text, 'DeepSeek 回答。');
   assert.equal(result.usage.provider, 'deepseek');
   assert.equal(captured.url, 'https://api.deepseek.com/chat/completions');
   assert.equal(captured.init.headers.authorization, 'Bearer ds-key');
   assert.equal(JSON.parse(captured.init.body).model, 'deepseek-chat');
+  assert.equal(JSON.parse(captured.init.body).max_tokens, 16000);
 
   const router = new ModelRouter({ deepseekApiKey: 'ds-key', localOnly: false });
   const route = router.route({ provider: 'deepseek', confirmed: true });
