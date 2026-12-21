@@ -710,8 +710,8 @@ export function createExperienceModelAdapter({
         '区分相似与相同：只有当前 Episode 的证据确实支持某条 claim 时才能 supports；发现反例时用 contradicts。',
         '必须逐条评估 existingExperience.claims 中的每一条 Claim；不得因默认保守而漏掉已有 Claim。对每条 Claim 返回一个 assessment，并明确区分 supports、contradicts、not_applicable 与 insufficient_evidence。',
         '先阅读当前 Episode 的 task、answer、toolCalls、events 和 evidenceCatalog，再与每条 Claim 的 statement/scope/evidence 对照。evidenceCatalog 是当前 Episode 的证据目录：只能引用其中逐字出现的 ref；sourceType 与 metadata 用于判断证据性质，不得把 agent_run 或任务描述当作执行/验证收据。',
-        '当当前 Episode 与既有 Claim 的适用条件相同，且当前执行、观察或独立验证证据确实覆盖该命题时，应支持该既有 claimId。对条件化决策方法，当前 Episode 通过权威证据检查了分支谓词并按结果选择分支，即使本次走的是不同分支，仍然支持同一条条件化 strategy Claim。明确确认某条件不存在（例如没有 schema migration）也是对该谓词的有效检查证据，不得仅因本次不需要执行该条件对应的回滚动作而 not_relevant。不得把当前 Episode 的分支结果、单一事故事实或更具体的步骤描述作为 new_claim/extends，若它只是既有条件化方法在当前条件下的实例。只有语义上独立、可跨多个任务复用且不能归入已有条件化方法的命题，才允许新增 Claim。不能只因当前 Episode 没有复述 Claim 原句就返回 insufficient_evidence；也不能仅凭任务相同而支持，必须有当前 Episode 的证据。',
-        'methodEvidence 是 Runtime 根据既有 Claim 与其来源 Strategy Step 的证据引用、以及当前 Episode 成功 tool_call 的抽象 Capability 对齐生成的辅助证据索引；它不授予支持结论。逐条检查 linkedSourceSteps 的 objective/action 是否与当前 task/events 对应，并检查 observedCurrentCalls 是否提供了当前 Episode 的真实执行证据。适用条件和方法动作均匹配时，应把这些当前 tool_call ref 用于 supports；不得仅因措辞不同而返回 insufficient_evidence。Capability 对齐本身不足以支持结论，若当前事件与步骤动作不符或证据缺失仍须 not_relevant。',
+        '当当前 Episode 与既有 Claim 的适用条件相同，且当前执行、观察或独立验证证据确实覆盖该命题时，应支持该既有 claimId。对条件化决策方法，当前 Episode 通过权威证据检查了分支谓词并按结果选择分支，即使本次走的是不同分支，仍然支持同一条条件化 strategy Claim。明确确认某条件不存在（例如没有 schema migration）也是对该谓词的有效检查证据，不得仅因本次不需要执行该条件对应的回滚动作而返回 insufficient_evidence。不得把当前 Episode 的分支结果、单一事故事实或更具体的步骤描述作为 new_claim/extends，若它只是既有条件化方法在当前条件下的实例。只有语义上独立、可跨多个任务复用且不能归入已有条件化方法的命题，才允许新增 Claim。不能只因当前 Episode 没有复述 Claim 原句就返回 insufficient_evidence；也不能仅凭任务相同而支持，必须有当前 Episode 的证据。',
+        'methodEvidence 是 Runtime 根据既有 Claim 与其来源 Strategy Step 的证据引用、以及当前 Episode 成功 tool_call 的抽象 Capability 对齐生成的辅助证据索引；它不授予支持结论。逐条检查 linkedSourceSteps 的 objective/action 是否与当前 task/events 对应，并检查 observedCurrentCalls 是否提供了当前 Episode 的真实执行证据。适用条件和方法动作均匹配时，应把这些当前 tool_call ref 用于 supports；不得仅因措辞不同而返回 insufficient_evidence。Capability 对齐本身不足以支持结论，若当前事件与步骤动作不符或证据缺失仍须 insufficient_evidence。',
         '逐条先比较已有 Claim：若当前 Episode 表达的是同一可复用命题，即使措辞、例子或表述粒度不同，也必须对该既有 claimId 返回 supports；不得仅因改写、补充例子或换一种说法而创建 new_claim/extends。只有语义上确实不同、可独立复用且有当前 Episode 直接证据的新命题，才允许 new_claim/extends；单次任务细节留在 Episode。',
         'strategy Claim 的正向支持证据必须至少包含一个当前 Episode 的真实 tool_call、transaction 或 observation 执行证据；agent_run、task_acceptance 等任务描述/验收证据不能证明方法步骤实际执行。没有执行证据时不得提出正向 strategy Claim。',
         'verification Claim 只能由 evidenceCatalog 中 sourceType 为 work_verification 或 edit_verification 的当前 Episode 证据支持；work_verification 必须带有正向 Root Workflow settlement 元数据。普通 tool_call、agent_run、answer 文本和 task_acceptance 不能证明独立验证。',
@@ -870,7 +870,7 @@ export function createExperienceModelAdapter({
             system,
             '上一次响应没有评估以下既有 Claim。必须只评估这一条。',
             '本次必须对 claimId=' + claimId + ' 返回恰好一个 assessment。',
-            'claimId 必须与输入完全一致；证据不足时 relation 使用 not_relevant，evidenceRefs 使用空数组。',
+            'claimId 必须与输入完全一致；证据不足时 relation 使用 insufficient_evidence；若没有可引用的当前 Episode 证据，evidenceRefs 使用空数组。',
             '不得返回其它 Claim，不得遗漏该 claimId。只返回完整 JSON。',
           ].join('\n');
           const retryParsed = parseAssessments(
@@ -913,7 +913,7 @@ export function createExperienceModelAdapter({
           // Explicit provenance keeps synthetic neutral assessments auditable.
           parsed.assessments.push(...stillMissing.map((claimId) => ({
             claimId,
-            relation: 'not_relevant',
+            relation: 'insufficient_evidence',
             claimType: 'risk',
             statement: '',
             scope: null,
