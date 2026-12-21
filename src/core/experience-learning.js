@@ -1295,10 +1295,25 @@ export class ExperienceLearning {
           target = existing;
           additions.set(resolvedClaimId, target);
         } else {
+          const proposedScope = normalizeClaimScope(item.scope);
+          const durabilityIssue = claimDurabilityIssue({
+            claimType: item.claimType,
+            scope: proposedScope,
+          }) ?? (item.claimType === 'verification' && proposedScope?.durability !== 'reusable'
+            ? 'verification_claim_requires_explicit_reusable_scope'
+            : null);
+          if (durabilityIssue) {
+            rejected.push({
+              relation,
+              claimType: item.claimType,
+              reason: durabilityIssue,
+            });
+            continue;
+          }
           target = {
             claimType: item.claimType,
             statement: normalizedStatement,
-            scope: item.scope ?? null,
+            scope: proposedScope,
             confidence: item.confidence ?? null,
             evidenceRefs: [],
           };
