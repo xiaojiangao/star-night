@@ -211,6 +211,7 @@ test('first experience slice keeps one successful Episode as Candidate and exclu
             {
               claimType: 'verification',
               statement: '保存后必须重新验证',
+              scope: { durability: 'reusable' },
               evidenceRefs: [verification].filter(Boolean),
             },
             {
