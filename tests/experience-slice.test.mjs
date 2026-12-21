@@ -12,6 +12,7 @@ import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceService } from '../src/core/experience-service.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
+import { assembleExperienceContext } from '../src/core/experience-context.js';
 
 function makeFixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-slice-'));
@@ -369,4 +370,39 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
   } finally {
     fixture.close();
   }
+});
+
+
+test('experience context preserves structured applicability and strategy claim scope boundaries', () => {
+  const context = assembleExperienceContext([{
+    id: 'conditional-method',
+    title: 'Conditional source reconciliation',
+    summary: 'Use the reconciliation method only for matching source classes.',
+    status: 'verified',
+    applicability: {
+      conditions: ['source metadata has been validated'],
+      methodMatch: {
+        operationClass: 'source reconciliation',
+        scope: 'authoritative source records',
+        selection: { kind: 'frontmatter_field', field: 'record_type', value: 'primary' },
+        exclusions: ['record_type: decoy'],
+      },
+      runtimeMatch: { matchPhrases: ['source reconciliation'] },
+    },
+    strategy: { steps: [{ action: 'Compare authoritative records' }] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Compare authoritative records only after validating source metadata.',
+      scope: {
+        durability: 'reusable',
+        conditions: ['the primary source record is present'],
+        exclusions: ['decoy records are quarantined'],
+      },
+    }],
+  }]);
+  assert.match(context.modelText, /适用范围：/);
+  assert.match(context.modelText, /source metadata has been validated/);
+  assert.match(context.modelText, /the primary source record is present/);
+  assert.match(context.modelText, /排除：record_type: decoy/);
+  assert.match(context.modelText, /排除：decoy records are quarantined/);
 });
