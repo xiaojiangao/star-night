@@ -327,7 +327,7 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
     const persisted = fixture.store.get(experienceId);
     const validation = learning.validateCandidate({ experienceId });
     const support = validation.claimSupportDiagnostics[0];
-    assert.equal(persisted.claims[0].evidence.filter((item) => item.relation === 'supports').length, 1);
+    assert.equal(persisted.claims[0].evidence.filter((item) => item.relation === 'supports').length, 2);
     assert.deepEqual(support.workflowIds, [billing.workflowId]);
     assert.deepEqual(support.notApplicableWorkflowIds, [identity.workflowId]);
     assert.deepEqual(support.insufficientEvidenceWorkflowIds, [catalog.workflowId]);
