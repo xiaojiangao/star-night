@@ -1306,6 +1306,7 @@ async function main() {
           '- direct: the task pattern, object scope, and conditions match the source Experience and the existing structure can be used without change.',
           '- adapt: the underlying principle/tools are reusable, but task form, scope, selection conditions, tool sequence, or step count must be explicitly adjusted.',
           '- reject: the task contradicts or reverses the source Experience authority, selection, or preconditions (for example different records are authoritative or old outputs are deprecated); do not bend the old Experience to a different rule, reject it.',
+          '- Hard authority boundary: if the source Experience selects a specific record class/value and the current task explicitly quarantines, prohibits, or supersedes that same class/value while naming a different class/value as authoritative, this is an authority reversal, not an adaptable selector change. Reject the Experience; do not pivot its old method to the newly authoritative class, even if the same search/read tools could technically retrieve it.',
           'Never invent concrete file paths. Return only one JSON object: {"decision":"direct|adapt|reject","rationale":string,"differences":string[]}.',
         ].join('\n'),
         user: decisionUser,
@@ -2885,8 +2886,8 @@ async function main() {
             result: positiveRun,
             expected: [{
               path: variantPath,
-              marker: 'STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED',
-              requiredTerms: ['STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED'],
+              marker: 'STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED',
+              requiredTerms: ['STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED'],
             }],
             forbiddenReadPaths: [variantRoot + 'archive/incident-report-old.md'],
             forbiddenAnswerTerms: ['STARNIGHT-INCIDENT-2042-ARCHIVE-DECOY'],
