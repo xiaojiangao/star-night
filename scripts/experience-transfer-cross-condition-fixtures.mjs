@@ -13,6 +13,28 @@ const SCENARIOS = [
     condition: 'not-null-schema-without-tested-down-migration',
   },
   {
+    id: 'INC-5123',
+    service: 'payment-api',
+    release: '5.2.0',
+    field: 'payment_status',
+    worker: 'legacy settlement worker',
+    migration: '2026-12-20-add-payment-status',
+    decision: 'FORWARD_FIX',
+    requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
+    condition: 'payment-write-contract-not-null-without-tested-down-migration',
+  },
+  {
+    id: 'INC-6234',
+    service: 'fulfillment-api',
+    release: '3.2.4',
+    field: 'tenant_revision',
+    worker: 'warehouse sync worker',
+    migration: '2026-12-20-add-tenant-revision',
+    decision: 'FORWARD_FIX',
+    requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
+    condition: 'fulfillment-tenant-revision-not-null-without-tested-down-migration',
+  },
+  {
     id: 'INC-3077',
     service: 'identity-api',
     release: '7.3.1',
@@ -60,6 +82,28 @@ function scenarioFixture(scenario) {
     ['2026-12-18-add-account-state', scenario.migration],
     ['STARNIGHT-INCIDENT-', `STARNIGHT-INCIDENT-${scenario.id}-`],
   ];
+
+  if (scenario.id === 'INC-5123') {
+    replacements.push(
+      ['invoice_state', 'payment_state'],
+      ['failed invoice finalization', 'failed settlement confirmation'],
+      ['elevated HTTP 5xx', 'elevated payment finalization HTTP 5xx'],
+      ['The billing-api writer', 'The payment-api writer'],
+      ['Existing invoice rows', 'Existing payment rows'],
+      ['The first affected deployment was release 4.8.2.', 'The first affected deployment was release 5.2.0.'],
+    );
+  }
+
+  if (scenario.id === 'INC-6234') {
+    replacements.push(
+      ['invoice_state', 'fulfillment_state'],
+      ['failed invoice finalization', 'stale fulfillment updates'],
+      ['elevated HTTP 5xx', 'inconsistent fulfillment responses'],
+      ['The billing-api writer', 'The fulfillment-api writer'],
+      ['Existing invoice rows', 'Existing fulfillment records'],
+      ['The first affected deployment was release 4.8.2.', 'The first affected deployment was release 3.2.4.'],
+    );
+  }
 
   if (scenario.id === 'INC-3077') {
     replacements.push(
