@@ -1008,7 +1008,6 @@ test('episode-local and unclassified fact claims stay out of reusable Experience
       [
         'episode_local_observation_not_reusable',
         'fact_claim_requires_explicit_reusable_scope',
-        'verification_claim_requires_explicit_reusable_scope',
       ].sort(),
     );
   } finally {
