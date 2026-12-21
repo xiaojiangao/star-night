@@ -58,7 +58,9 @@ function warningsFrom(row, strategy, exclusions) {
 
 function applicabilityGuidanceFrom(applicability, claims) {
   const parts = [];
-  const conditions = Array.isArray(applicability?.conditions) ? applicability.conditions : [];
+  const conditions = Array.isArray(applicability)
+    ? applicability
+    : Array.isArray(applicability?.conditions) ? applicability.conditions : [];
   for (const item of conditions) {
     if (typeof item === 'string' && item.trim()) parts.push(item.trim());
   }
