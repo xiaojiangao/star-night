@@ -583,8 +583,11 @@ export class ExperienceLearning {
     };
     // Keep the Episode even when extraction yields no reusable content, but
     // do not persist a title/summary-only shell as an Experience Candidate.
+    // Rejected model proposals are diagnostics, not reusable content. Do not
+    // persist a title/summary shell when every proposed Claim failed evidence
+    // or durability validation and no grounded problem, cause or method remains.
     const hasExtractedContent = Boolean(
-      problem || causal || strategySteps.length > 0 || candidate.claims.length > 0,
+      problem || causal || strategySteps.length > 0 || acceptedClaims.length > 0,
     );
     if (!hasExtractedContent) {
       return {
@@ -1116,6 +1119,19 @@ export class ExperienceLearning {
         experienceId,
         episodeId,
         reason: 'episode_already_in_experience',
+        applied: [],
+        rejected: [],
+      };
+    }
+    // Claim-level reconciliation has no meaningful operation when the
+    // persisted Experience contains no Claims. Keep legacy/empty records out
+    // of the model path instead of asking it to compare an empty claim set.
+    if (!Array.isArray(experience.claims) || experience.claims.length === 0) {
+      return {
+        status: 'unchanged',
+        experienceId,
+        episodeId,
+        reason: 'no_claims_to_reconcile',
         applied: [],
         rejected: [],
       };
