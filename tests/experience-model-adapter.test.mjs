@@ -521,7 +521,7 @@ test('compareEpisode preserves first-pass assessments and neutralizes only claim
     },
     {
       claimId: 'claim-2',
-      relation: 'not_relevant',
+      relation: 'insufficient_evidence',
       claimType: 'risk',
       statement: '',
       scope: null,
