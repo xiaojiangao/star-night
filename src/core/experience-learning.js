@@ -338,6 +338,19 @@ function strategyClaimMethodEvidence(experience, toolCalls = []) {
     });
 }
 
+function normalizeClaimScope(value, stage = null) {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? { ...value }
+    : value == null ? null : { value };
+  if (!source) return null;
+  const durability = source.durability ?? source.value ?? null;
+  return {
+    ...source,
+    ...(durability === 'reusable' || durability === 'episode_local' ? { durability } : {}),
+    ...(stage ? { stage } : {}),
+  };
+}
+
 function claimDurabilityIssue(claim) {
   const scope = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
     ? claim.scope
@@ -496,16 +509,6 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const durabilityIssue = claimDurabilityIssue(claim);
-      if (durabilityIssue) {
-        rejectedClaims.push({
-          claimType: claim.claimType,
-          statement: claim.statement,
-          evidenceRefs: claim.evidenceRefs ?? [],
-          reason: durabilityIssue,
-        });
-        continue;
-      }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
       const claimEvidenceRefs = claim.claimType === 'strategy'
@@ -522,10 +525,20 @@ export class ExperienceLearning {
         });
         continue;
       }
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          reason: durabilityIssue,
+        });
+        continue;
+      }
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
-        scope: claim.scope ?? null,
+        scope: normalizeClaimScope(claim.scope),
         confidence: claim.confidence ?? null,
         evidenceRefs: claimEvidenceRefs,
       });
@@ -810,17 +823,6 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const durabilityIssue = claimDurabilityIssue(claim);
-      if (durabilityIssue) {
-        rejectedClaims.push({
-          claimIndex,
-          claimType: claim.claimType,
-          statement: claim.statement,
-          evidenceRefs: claim.evidenceRefs ?? [],
-          reason: durabilityIssue,
-        });
-        continue;
-      }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs
         .map(refSource)
@@ -903,17 +905,18 @@ export class ExperienceLearning {
         continue;
       }
       const resolvedStage = normalizedStage;
-      const rawScope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
-        ? claim.scope
-        : { value: claim.scope ?? null };
-      const declaredDurability = rawScope.durability ?? rawScope.value ?? null;
-      const scope = {
-        ...rawScope,
-        ...(declaredDurability === 'reusable' || declaredDurability === 'episode_local'
-          ? { durability: declaredDurability }
-          : {}),
-        stage: resolvedStage,
-      };
+      const durabilityIssue = claimDurabilityIssue(claim);
+      if (durabilityIssue) {
+        rejectedClaims.push({
+          claimIndex,
+          claimType: claim.claimType,
+          statement: claim.statement,
+          evidenceRefs: rawRefs,
+          reason: durabilityIssue,
+        });
+        continue;
+      }
+      const scope = normalizeClaimScope(claim.scope, resolvedStage);
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
