@@ -354,3 +354,98 @@ test('production reconciliation persists not-applicable and insufficient-evidenc
   }
 });
 
+test('production extraction keeps task-local verification and unscoped risk claims out of reusable Experience', async () => {
+  const fixture = makeFixture();
+  try {
+    const workflow = fixture.seedWorkflow({
+      id: 'claim-scope-quality',
+      condition: 'billing write-contract incompatibility',
+      task: 'Investigate billing schema write-contract incompatibility and choose a safe forward fix.',
+    });
+    const candidate = {
+      title: 'Evidence-led recovery method',
+      summary: 'Inspect authoritative records and verify the recovery decision.',
+      problem: {
+        statement: 'Choose a safe recovery path from authoritative evidence.',
+        evidenceRefs: ['agent_run:run-claim-scope-quality'],
+      },
+      problemEvidenceRefs: ['agent_run:run-claim-scope-quality'],
+      strategy: {
+        objective: 'Build a recovery decision from evidence',
+        steps: [
+          {
+            id: 'discover',
+            objective: 'Discover authoritative records',
+            action: 'Search the current incident scope',
+            dependsOn: [],
+            verification: ['Records match the current incident'],
+            risk: 'Search may return decoys',
+            failureHandling: 'Stop when authoritative records are missing',
+            evidenceRefs: ['tool_call:search-claim-scope-quality'],
+          },
+          {
+            id: 'verify',
+            objective: 'Verify the recovery decision',
+            action: 'Read and compare authoritative records',
+            dependsOn: ['discover'],
+            verification: ['The decision is supported by evidence'],
+            risk: 'Incomplete compatibility evidence',
+            failureHandling: 'Do not decide when evidence is incomplete',
+            evidenceRefs: ['tool_call:read-claim-scope-quality'],
+          },
+        ],
+      },
+      claims: [
+        {
+          claimType: 'strategy',
+          statement: 'Inspect authoritative records and verify compatibility before choosing a recovery path.',
+          stage: 'task',
+          scope: { value: 'reusable' },
+          evidenceRefs: [
+            'tool_call:search-claim-scope-quality',
+            'tool_call:read-claim-scope-quality',
+          ],
+        },
+        {
+          claimType: 'risk',
+          statement: '当 schema 已迁移且旧 writer 不兼容时，回滚会导致写入失败。',
+          stage: 'task',
+          scope: { value: 'reusable' },
+          evidenceRefs: ['tool_call:read-claim-scope-quality'],
+        },
+        {
+          claimType: 'verification',
+          statement: '本次报告必须包含精确验收短语。',
+          stage: 'task',
+          scope: { value: null },
+          evidenceRefs: ['agent_run:run-claim-scope-quality'],
+        },
+      ],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate() { return candidate; },
+        async compareEpisode() { return { assessments: [] }; },
+      },
+    });
+    const learned = await learning.learnWorkflow({ settlementId: workflow.settlementId });
+    assert.equal(learned.status, 'candidate');
+    assert.equal(learned.claims.length, 1);
+    assert.equal(learned.claims[0].claimType, 'strategy');
+    assert.equal(learned.claims[0].scope.durability, 'reusable');
+    assert.deepEqual(
+      learned.rejectedClaims.map((claim) => claim.reason).sort(),
+      [
+        'risk_claim_requires_explicit_applicability_conditions',
+        'verification_claim_requires_explicit_reusable_scope',
+      ].sort(),
+    );
+    assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
