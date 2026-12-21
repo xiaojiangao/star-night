@@ -1159,13 +1159,17 @@ export class ExperienceLearning {
         rejected.push({ reason: 'assessment_invalid' });
         continue;
       }
-      const relation = String(item.relation ?? '');
-      if (!['supports', 'contradicts', 'extends', 'new_claim', 'not_relevant'].includes(relation)) {
+      const proposedRelation = String(item.relation ?? '');
+      // Legacy not_relevant was ambiguous: it could mean either out of scope
+      // or simply lacking evidence. Preserve it conservatively as
+      // insufficient_evidence; only explicit, evidence-backed
+      // not_applicable assessments may establish an applicability boundary.
+      const relation = proposedRelation === 'not_relevant'
+        ? 'insufficient_evidence'
+        : proposedRelation;
+      if (!['supports', 'contradicts', 'extends', 'new_claim',
+        'not_applicable', 'insufficient_evidence'].includes(relation)) {
         rejected.push({ claimId: item.claimId ?? null, reason: 'relation_invalid' });
-        continue;
-      }
-      if (relation === 'not_relevant') {
-        applied.push({ claimId: item.claimId ?? null, relation, applied: false });
         continue;
       }
       const refs = Array.isArray(item.evidenceRefs) ? item.evidenceRefs : [];
@@ -1190,6 +1194,11 @@ export class ExperienceLearning {
 
       let target;
       let resolvedClaimId = item.claimId ?? null;
+      if (['not_applicable', 'insufficient_evidence'].includes(relation)
+        && (!resolvedClaimId || !claimById.has(resolvedClaimId))) {
+        rejected.push({ claimId: resolvedClaimId, relation, reason: 'assessment_claim_not_found' });
+        continue;
+      }
       if (relation === 'new_claim' || relation === 'extends') {
         if (!CLAIM_TYPES.has(item.claimType)
           || typeof item.statement !== 'string' || !item.statement.trim()) {
@@ -1258,6 +1267,7 @@ export class ExperienceLearning {
       }
 
       const claimEvidenceRefs = target.claimType === 'strategy'
+        && ['supports', 'contradicts'].includes(relation)
         ? validRefs.filter((ref) => {
           const evidence = { sourceRef: refSource(ref) };
           if (relation === 'contradicts') {
@@ -1278,7 +1288,7 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const evidenceRelation = relation === 'contradicts' ? 'contradicts' : 'supports';
+      const evidenceRelation = relation;
       for (const ref of claimEvidenceRefs) {
         const sourceRef = refSource(ref);
         const sourceType = String(ref?.sourceType ?? ref?.source_type
@@ -1297,7 +1307,14 @@ export class ExperienceLearning {
         }
       }
       if (relation === 'contradicts') hasContradiction = true;
-      applied.push({ claimId: resolvedClaimId, relation, applied: true, evidenceCount: claimEvidenceRefs.length, mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')) });
+      applied.push({
+        claimId: resolvedClaimId,
+        relation,
+        applied: true,
+        assessmentOnly: ['not_applicable', 'insufficient_evidence'].includes(relation),
+        evidenceCount: claimEvidenceRefs.length,
+        mergedExistingClaim: Boolean(resolvedClaimId && (relation === 'new_claim' || relation === 'extends')),
+      });
     }
 
     if (!applied.some((item) => item.applied)) {
@@ -1397,7 +1414,8 @@ export class ExperienceLearning {
       'claims_have_episode_evidence',
       claims.length > 0 && claims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          evidenceBelongsToEpisode(evidence, allowedMap) && !isContradiction(evidence)
+          evidenceBelongsToEpisode(evidence, allowedMap)
+          && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
       '每条 claim 至少有一条 Episode 内证据',
@@ -1407,7 +1425,8 @@ export class ExperienceLearning {
       'strategy_has_executed_evidence',
       strategyClaims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          isExecutedEvidence(evidence) && !isContradiction(evidence)
+          isExecutedEvidence(evidence)
+          && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
       `${strategyClaims.length} 条 strategy claims`,
@@ -1417,7 +1436,8 @@ export class ExperienceLearning {
       'verification_maps_work_verification',
       verificationClaims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          isVerificationEvidence(evidence) && !isContradiction(evidence)
+          isVerificationEvidence(evidence)
+          && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
       `${verificationClaims.length} 条 verification claims`,
@@ -1443,18 +1463,31 @@ export class ExperienceLearning {
         && settlement.outcome === 'success'
       ));
     const claimSupportDiagnostics = claims.map((claim) => {
-      const evidence = (claim.evidence ?? []).filter((item) => !isContradiction(item));
-      const supportingWorkflows = [...new Set(evidence
+      const allEvidence = claim.evidence ?? [];
+      const supportingEvidence = allEvidence.filter((item) => (
+        String(item.relation ?? 'supports') === 'supports'
+      ));
+      const assessmentWorkflows = (relation) => [...new Set(allEvidence
+        .filter((item) => String(item.relation ?? 'supports') === relation)
         .map((item) => workflowByEpisode.get(item.episodeId))
         .filter(Boolean))].sort();
+      const supportingWorkflows = [...new Set(supportingEvidence
+        .map((item) => workflowByEpisode.get(item.episodeId))
+        .filter(Boolean))].sort();
+      const notApplicableWorkflows = assessmentWorkflows('not_applicable');
+      const insufficientEvidenceWorkflows = assessmentWorkflows('insufficient_evidence');
       return {
         claimId: claim.id,
         claimType: claim.claimType,
         statement: claim.statement,
-        evidenceCount: evidence.length,
-        episodeIds: [...new Set(evidence.map((item) => item.episodeId).filter(Boolean))].sort(),
+        evidenceCount: supportingEvidence.length,
+        episodeIds: [...new Set(supportingEvidence.map((item) => item.episodeId).filter(Boolean))].sort(),
         workflowIds: supportingWorkflows,
         workflowCount: supportingWorkflows.length,
+        notApplicableWorkflowIds: notApplicableWorkflows,
+        notApplicableWorkflowCount: notApplicableWorkflows.length,
+        insufficientEvidenceWorkflowIds: insufficientEvidenceWorkflows,
+        insufficientEvidenceWorkflowCount: insufficientEvidenceWorkflows.length,
         requiredWorkflowCount: 3,
         missingWorkflowCount: Math.max(0, 3 - supportingWorkflows.length),
       };
