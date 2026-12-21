@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const launcher = readFileSync(new URL('../scripts/launch-experience-transfer-deepseek-safe-storage.cjs', import.meta.url), 'utf8');
+const benchmark = readFileSync(new URL('../scripts/experience-transfer-deepseek-benchmark.mjs', import.meta.url), 'utf8');
+
+test('safe-storage launcher preserves caller extraction and workflow repeat overrides', () => {
+  assert.match(launcher, /STARTNIGHT_LEARNING_EXTRACTION_REPEATS:\s*process\.env\.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'[\s\S]*?process\.env\.STARTNIGHT_LEARNING_EXTRACTION_REPEATS/);
+  assert.match(launcher, /STARTNIGHT_LEARNING_LOOP_REPEATS:\s*String\(process\.env\.STARTNIGHT_LEARNING_LOOP_REPEATS \?\? '5'\)/);
+  assert.doesNotMatch(launcher, /STARTNIGHT_LEARNING_LOOP_REPEATS:\s*'3'/);
+  assert.doesNotMatch(launcher, /STARTNIGHT_LEARNING_EXTRACTION_REPEATS:[^\n]*\? '0' : '3'/);
+});
+
+test('learning extraction accepts a bounded single extraction while retaining diagnostic-only zero', () => {
+  assert.match(benchmark, /LEARNING_EXTRACTION_REPEATS >= 1 && LEARNING_EXTRACTION_REPEATS <= 12/);
+  assert.match(benchmark, /LEARNING_EXTRACTION_REPEATS === 0/);
+  assert.match(benchmark, /STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1\.\.12/);
+});
+
+test('production learning loop supports all distinct fixtures with a dynamic minimum', () => {
+  assert.match(benchmark, /minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY \? 1 : incidentSeedFixtures\.length/);
+  assert.match(benchmark, /maximumLoopRepeats = 10/);
+  assert.match(benchmark, /loopRepeats >= minimumLoopRepeats && loopRepeats <= maximumLoopRepeats/);
+  assert.match(benchmark, /incidentSeedFixtures\.length \+ '\) and at most '/);
+  assert.doesNotMatch(benchmark, /loopRepeats <= 4/);
+});
