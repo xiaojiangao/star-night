@@ -2553,6 +2553,7 @@ async function main() {
           inputTokens: learningTracked.stats.inputTokens,
           outputTokens: learningTracked.stats.outputTokens,
           totalTokens: learningTracked.stats.inputTokens + learningTracked.stats.outputTokens,
+          servedModels: [...learningTracked.stats.servedModels],
         },
       };
     } catch (error) {
@@ -3100,6 +3101,7 @@ async function main() {
             modelCalls: learningTracked.stats.modelCalls,
             inputTokens: learningTracked.stats.inputTokens,
             outputTokens: learningTracked.stats.outputTokens,
+            servedModels: [...learningTracked.stats.servedModels],
           },
         };
       }
@@ -3119,6 +3121,7 @@ async function main() {
           modelCalls: partial.learningTracked.stats.modelCalls,
           inputTokens: partial.learningTracked.stats.inputTokens,
           outputTokens: partial.learningTracked.stats.outputTokens,
+          servedModels: [...partial.learningTracked.stats.servedModels],
         } : null,
       };
     }
