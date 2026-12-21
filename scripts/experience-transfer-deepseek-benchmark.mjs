@@ -2794,6 +2794,7 @@ async function main() {
             modelCalls: learningTracked.stats.modelCalls,
             inputTokens: learningTracked.stats.inputTokens,
             outputTokens: learningTracked.stats.outputTokens,
+            servedModels: [...learningTracked.stats.servedModels],
           },
         };
       } else {
@@ -3017,14 +3018,23 @@ async function main() {
 
                 const workflowByEpisode = new Map(loopRuns.map((item) => [item.episodeId, item.workflowId]));
         const claimEvidenceSupport = (selected.claims ?? []).map((claim) => {
-          const supportingWorkflowIds = [...new Set((claim.evidence ?? [])
+          const evidence = claim.evidence ?? [];
+          const workflowIdsFor = (relation) => [...new Set(evidence
+            .filter((item) => String(item.relation ?? 'supports') === relation)
             .map((item) => workflowByEpisode.get(item.episodeId))
             .filter(Boolean))];
+          const supportingWorkflowIds = workflowIdsFor('supports');
+          const notApplicableWorkflowIds = workflowIdsFor('not_applicable');
+          const insufficientEvidenceWorkflowIds = workflowIdsFor('insufficient_evidence');
           return {
             claimId: claim.id,
             claimType: claim.claimType,
             supportingWorkflowIds,
             independentWorkflowCount: supportingWorkflowIds.length,
+            notApplicableWorkflowIds,
+            notApplicableWorkflowCount: notApplicableWorkflowIds.length,
+            insufficientEvidenceWorkflowIds,
+            insufficientEvidenceWorkflowCount: insufficientEvidenceWorkflowIds.length,
           };
         });
         const crossConditionValidation = {
@@ -3113,6 +3123,10 @@ async function main() {
       };
     }
     benchmark.automaticLearningLoop = automaticLearningLoop;
+    benchmark.provider.servedModels = [...new Set([
+      ...(benchmark.provider.servedModels ?? []),
+      ...(automaticLearningLoop.learningMetrics?.servedModels ?? []),
+    ])];
 
     const outputDir = path.join(
       process.cwd(),
