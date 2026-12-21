@@ -339,12 +339,25 @@ function strategyClaimMethodEvidence(experience, toolCalls = []) {
 }
 
 function claimDurabilityIssue(claim) {
-  const durability = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
-    ? claim.scope.durability
-    : null;
+  const scope = claim?.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+    ? claim.scope
+    : {};
+  // Accept the legacy value=reusable shape as an input alias, then persist
+  // the normalized durability field for future comparisons.
+  const durability = scope.durability ?? scope.value ?? null;
   if (durability === 'episode_local') return 'episode_local_observation_not_reusable';
   if (claim?.claimType === 'fact' && durability !== 'reusable') {
     return 'fact_claim_requires_explicit_reusable_scope';
+  }
+  if (['risk', 'verification'].includes(claim?.claimType) && durability !== 'reusable') {
+    return claim.claimType + '_claim_requires_explicit_reusable_scope';
+  }
+  if (claim?.claimType === 'risk') {
+    const conditions = Array.isArray(scope.conditions) ? scope.conditions
+      : Array.isArray(scope.applicability?.conditions) ? scope.applicability.conditions : [];
+    if (!conditions.some((item) => typeof item === 'string' && item.trim())) {
+      return 'risk_claim_requires_explicit_applicability_conditions';
+    }
   }
   return null;
 }
@@ -890,9 +903,17 @@ export class ExperienceLearning {
         continue;
       }
       const resolvedStage = normalizedStage;
-      const scope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
-        ? { ...claim.scope, stage: resolvedStage }
-        : { value: claim.scope ?? null, stage: resolvedStage };
+      const rawScope = claim.scope && typeof claim.scope === 'object' && !Array.isArray(claim.scope)
+        ? claim.scope
+        : { value: claim.scope ?? null };
+      const declaredDurability = rawScope.durability ?? rawScope.value ?? null;
+      const scope = {
+        ...rawScope,
+        ...(declaredDurability === 'reusable' || declaredDurability === 'episode_local'
+          ? { durability: declaredDurability }
+          : {}),
+        stage: resolvedStage,
+      };
       acceptedClaims.push({
         claimType: claim.claimType,
         statement: claim.statement.trim(),
