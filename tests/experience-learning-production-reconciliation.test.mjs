@@ -385,6 +385,7 @@ test('reconcileEpisode rejects new fact and risk Claims without reusable scope',
             claims: [{
               claimType: 'strategy',
               statement: 'Search authoritative records, then compare their values before deciding.',
+              stage: 'task',
               scope: { durability: 'reusable' },
               evidenceRefs: ['tool_call:search-new-claim-scope-origin', 'tool_call:read-new-claim-scope-origin'],
             }],
