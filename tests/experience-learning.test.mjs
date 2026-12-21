@@ -580,6 +580,43 @@ test('learning never writes verified or accepted directly', async () => {
   }
 });
 
+test('reconcileEpisode skips model comparison for legacy Experiences without Claims', async () => {
+  const fixture = makeFixture();
+  try {
+    const sourceEpisodeId = fixture.seedEpisode({ id: 'ep-empty-claims-source' });
+    const nextEpisodeId = fixture.seedEpisode({ id: 'ep-empty-claims-next' });
+    const experience = fixture.store.create({
+      title: 'Legacy empty Experience',
+      summary: 'A historical record without persisted Claims.',
+      sourceEpisodeIds: [sourceEpisodeId],
+      claims: [],
+    });
+    let comparisonCalls = 0;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode() {
+          comparisonCalls += 1;
+          return { assessments: [] };
+        },
+      },
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: experience.id,
+      episodeId: nextEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.reason, 'no_claims_to_reconcile');
+    assert.equal(comparisonCalls, 0);
+    assert.equal(fixture.store.get(experience.id).currentVersion, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('reconcileEpisode adds supporting evidence from a second successful Episode', async () => {
   const fixture = makeFixture();
   try {
