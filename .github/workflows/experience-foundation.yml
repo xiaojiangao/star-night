@@ -109,6 +109,7 @@ jobs:
           tests/experience-transfer-seed-fixtures.test.mjs
           tests/experience-transfer-cross-condition-fixtures.test.mjs
           tests/experience-transfer-benchmark.test.mjs
+          tests/experience-transfer-repeat-config.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs
