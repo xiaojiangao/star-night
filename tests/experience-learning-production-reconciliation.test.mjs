@@ -440,7 +440,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
       learned.rejectedClaims.map((claim) => claim.reason).sort(),
       [
         'risk_claim_requires_explicit_applicability_conditions',
-        'verification_claim_requires_explicit_reusable_scope',
+        'verification_claim_requires_verification_evidence',
       ].sort(),
     );
     assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
