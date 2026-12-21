@@ -81,9 +81,11 @@ app.whenReady().then(() => {
         // Three distinct conditions are the minimum cross-condition extraction sample.
         // Prior six-run extraction already established basic extraction consistency;
         // keep this promotion/transfer retest bounded to one seed per condition.
-        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true' ? '0' : '3',
-        STARTNIGHT_LEARNING_LOOP_REPEATS: '3',
-        STARTNIGHT_TRANSFER_REPEATS: '1',
+        STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
+          ? '0'
+          : (String(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS ?? '').trim() || '3'),
+        STARTNIGHT_LEARNING_LOOP_REPEATS: String(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS ?? '5').trim(),
+        STARTNIGHT_TRANSFER_REPEATS: String(process.env.STARTNIGHT_TRANSFER_REPEATS ?? '1').trim(),
         STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
           ? 'diagnostic-only'
           : (String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '').trim()
