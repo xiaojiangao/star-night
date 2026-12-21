@@ -1173,6 +1173,15 @@ async function main() {
   LEARNING_DIAGNOSTIC_ONLY
     ? 'Diagnostic-only mode requires STARTNIGHT_LEARNING_EXTRACTION_REPEATS=0.'
     : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1..12; use at least the number of distinct conditions for a full extraction sample.');
+  const incidentSeedFixtures = createIncidentRecoveryCrossConditionFixtures();
+  assert(incidentSeedFixtures.length >= 3, 'cross-condition validation requires at least three distinct fixtures.');
+  const minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY ? 1 : incidentSeedFixtures.length;
+  const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || minimumLoopRepeats);
+  const maximumLoopRepeats = 10;
+  assert(Number.isInteger(loopRepeats) && loopRepeats >= minimumLoopRepeats && loopRepeats <= maximumLoopRepeats,
+    LEARNING_DIAGNOSTIC_ONLY
+      ? 'Diagnostic-only mode requires at least one production workflow and allows at most 10.'
+      : 'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (' + incidentSeedFixtures.length + ') and at most ' + maximumLoopRepeats + '.');
   const router = createDefaultRouter({
     deepseekApiKey: API_KEY,
     deepseekModel: MODEL,
@@ -1197,8 +1206,6 @@ async function main() {
   const registry = createProjectExecutionServicesRegistry();
   try {
     writeTransferWorkspace(root);
-    const incidentSeedFixtures = createIncidentRecoveryCrossConditionFixtures();
-    assert(incidentSeedFixtures.length >= 3, 'cross-condition validation requires at least three distinct fixtures.');
     const incidentSeedFixture = incidentSeedFixtures[0];
     for (const fixture of incidentSeedFixtures) {
       for (const item of fixture.files) writeText(root, item.path, item.content);
@@ -2576,13 +2583,7 @@ async function main() {
     let loopDiagnostics = null;
     try {
       const loopStarted = performance.now();
-      const minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY ? 1 : incidentSeedFixtures.length;
-      const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || minimumLoopRepeats);
-      const maximumLoopRepeats = 10;
-      assert(Number.isInteger(loopRepeats) && loopRepeats >= minimumLoopRepeats && loopRepeats <= maximumLoopRepeats,
-        LEARNING_DIAGNOSTIC_ONLY
-          ? 'Diagnostic-only mode requires at least one production workflow and allows at most 10.'
-          : 'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (' + incidentSeedFixtures.length + ') and at most ' + maximumLoopRepeats + '.');
+      // Repeat configuration was validated before any provider calls.
       // Keep the production scheduler from reconciling against the curated
       // benchmark Experiences or the extraction-only diagnostic Candidates.
       // They belong to other experimental arms and are deliberately quarantined.
