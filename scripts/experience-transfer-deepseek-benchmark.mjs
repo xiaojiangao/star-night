@@ -1169,10 +1169,10 @@ async function main() {
   assert(Number.isInteger(LEARNING_EXTRACTION_REPEATS)
     && (LEARNING_DIAGNOSTIC_ONLY
       ? LEARNING_EXTRACTION_REPEATS === 0
-      : LEARNING_EXTRACTION_REPEATS >= 3 && LEARNING_EXTRACTION_REPEATS <= 12),
+      : LEARNING_EXTRACTION_REPEATS >= 1 && LEARNING_EXTRACTION_REPEATS <= 12),
   LEARNING_DIAGNOSTIC_ONLY
     ? 'Diagnostic-only mode requires STARTNIGHT_LEARNING_EXTRACTION_REPEATS=0.'
-    : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 3..12 so extraction spans all three independent conditions.');
+    : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1..12; use at least the number of distinct conditions for a full extraction sample.');
   const router = createDefaultRouter({
     deepseekApiKey: API_KEY,
     deepseekModel: MODEL,
@@ -2578,10 +2578,11 @@ async function main() {
       const loopStarted = performance.now();
       const minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY ? 1 : incidentSeedFixtures.length;
       const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || minimumLoopRepeats);
-      assert(Number.isInteger(loopRepeats) && loopRepeats >= minimumLoopRepeats && loopRepeats <= 4,
+      const maximumLoopRepeats = 10;
+      assert(Number.isInteger(loopRepeats) && loopRepeats >= minimumLoopRepeats && loopRepeats <= maximumLoopRepeats,
         LEARNING_DIAGNOSTIC_ONLY
-          ? 'Diagnostic-only mode requires at least one production workflow and allows at most 4.'
-          : 'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (3) and at most 4.');
+          ? 'Diagnostic-only mode requires at least one production workflow and allows at most 10.'
+          : 'STARTNIGHT_LEARNING_LOOP_REPEATS must be at least the number of distinct cross-condition fixtures (' + incidentSeedFixtures.length + ') and at most ' + maximumLoopRepeats + '.');
       // Keep the production scheduler from reconciling against the curated
       // benchmark Experiences or the extraction-only diagnostic Candidates.
       // They belong to other experimental arms and are deliberately quarantined.
