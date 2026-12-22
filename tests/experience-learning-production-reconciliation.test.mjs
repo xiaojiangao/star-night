@@ -593,6 +593,7 @@ test('reconcileEpisode returns auditable diagnostics for a Claim comparison reje
       projectId: fixture.project.projectId,
       store: fixture.store,
       modelAdapter: {
+        async extractCandidate() { return null; },
         async compareEpisode() {
           return { assessments: [{
             claimId,
