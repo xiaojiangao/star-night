@@ -20,7 +20,7 @@ import { createExperienceStore } from '../src/core/experience-store.js';
 const enabled = process.env.STARNIGHT_RUN_LIVE_DEEPSEEK_TESTS === '1'
   && Boolean(process.env.DEEPSEEK_API_KEY);
 
-test('live DeepSeek completes Episode → candidate Experience persistence', {
+test('live DeepSeek retains a routine single-read Episode without creating a Candidate shell', {
   skip: !enabled,
   timeout: 180_000,
 }, async () => {
@@ -82,24 +82,24 @@ test('live DeepSeek completes Episode → candidate Experience persistence', {
     });
 
     const result = await scheduled.completion;
-    assert.equal(result.operation, 'candidate_created');
-    assert.ok(result.learned?.experienceId);
-    assert.equal(result.learned.status, 'candidate');
-
-    const experience = createExperienceStore({
-      db: project.db,
-      projectId: project.projectId,
-    }).get(result.learned.experienceId);
-    assert.ok(experience);
-    assert.equal(experience.status, 'candidate');
-    assert.ok(experience.sourceEpisodeIds.includes(episode.id));
+    // This fixture has only one generic document.read receipt and no
+    // observation/result evidence. It must remain an Episode, not be promoted
+    // into a title/summary-only Candidate.
+    assert.equal(result.operation, 'episode_retained', JSON.stringify(result, null, 2));
+    assert.equal(result.learned?.status, 'not_candidate');
+    assert.equal(result.learned?.reason, 'empty_extraction');
+    assert.equal(result.learned?.experienceId, null);
+    assert.ok(fixture.project.db.prepare(
+      'SELECT id FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(episode.id, project.projectId));
 
     const job = createJobService({
       db: project.db,
       projectId: project.projectId,
     }).get(scheduled.jobId);
     assert.equal(job.status, 'done');
-    assert.equal(job.result.learned.experienceId, experience.id);
+    assert.equal(job.result.operation, 'episode_retained');
+    assert.equal(job.result.learned.reason, 'empty_extraction');
   } finally {
     project.lanes.close();
     closeProject(project);
@@ -207,7 +207,12 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       timeoutMs: 240_000,
     });
     const firstResult = await firstJob.completion;
-    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify(firstResult.learned?.qualityAssessment ?? firstResult));
+    assert.equal(firstResult.operation, 'candidate_created', JSON.stringify({
+      qualityAssessment: firstResult.learned?.qualityAssessment ?? null,
+      extractionDiagnostics: firstResult.learned?.extractionDiagnostics ?? null,
+      rejectedClaims: firstResult.learned?.rejectedClaims ?? [],
+      workflowEvidenceDiagnostics: firstResult.learned?.extractionDiagnostics?.workflowEvidenceDiagnostics ?? null,
+    }, null, 2));
     assert.equal(firstResult.learned?.qualityAssessment?.reusableSignal, true, JSON.stringify(firstResult.learned?.qualityAssessment));
     assert.equal(firstResult.learned.status, 'candidate');
     assert.equal(store.get(firstResult.learned.experienceId).status, 'candidate');
