@@ -111,6 +111,9 @@ jobs:
       - name: Syntax-check adaptation safe-storage launcher
         run: node --check scripts/launch-experience-adaptation-deepseek-safe-storage.cjs
 
+      - name: Syntax-check production learning/adaptation safe-storage launcher
+        run: node --check scripts/launch-experience-learning-deepseek-safe-storage.cjs
+
       - name: Syntax-check live WorkPlan DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
