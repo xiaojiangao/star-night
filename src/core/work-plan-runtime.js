@@ -16,6 +16,7 @@ export class WorkPlanRuntime {
     executeCapabilityStep = null,
     resolveModelStep = null,
     formatResult = null,
+    verifyAdaptation = null,
     now = Date.now,
   } = {}) {
     if (typeof executeStep !== 'function') throw new TypeError('WorkPlanRuntime requires executeStep.');
@@ -28,6 +29,7 @@ export class WorkPlanRuntime {
       executeCapabilityStep,
       resolveModelStep,
       formatResult,
+      verifyAdaptation,
     })) {
       if (handler != null && typeof handler !== 'function') {
         throw new TypeError(`${name} must be a function when provided.`);
@@ -42,6 +44,7 @@ export class WorkPlanRuntime {
     this.executeCapabilityStep = executeCapabilityStep;
     this.resolveModelStep = resolveModelStep;
     this.formatResult = formatResult;
+    this.verifyAdaptation = verifyAdaptation;
     this.now = now;
   }
 
@@ -55,6 +58,28 @@ export class WorkPlanRuntime {
     }
     if (!authorization || authorization.allowed !== true) {
       return { ...controller.snapshot(), status: 'blocked', reason: 'plan_authorization_denied', results: [] };
+    }
+    const adaptation = plan?.source?.adaptation;
+    const isAdaptedPlan = adaptation?.reviewed === true;
+    if (isAdaptedPlan) {
+      const requiredChecks = adaptation.requiredChecks;
+      if (!Array.isArray(requiredChecks) || !requiredChecks.length
+        || requiredChecks.some((item) => typeof item !== 'string' || !item.trim())) {
+        return {
+          ...controller.snapshot(),
+          status: 'blocked',
+          reason: 'adaptation_required_checks_invalid',
+          results: [],
+        };
+      }
+      if (!this.verifyAdaptation) {
+        return {
+          ...controller.snapshot(),
+          status: 'blocked',
+          reason: 'adaptation_verifier_unavailable',
+          results: [],
+        };
+      }
     }
     const results = [];
     while (true) {
@@ -184,6 +209,40 @@ export class WorkPlanRuntime {
         output: null,
       };
     }
+    let adaptationVerification = null;
+    if (isAdaptedPlan) {
+      try {
+        adaptationVerification = await this.verifyAdaptation({
+          plan,
+          requiredChecks: [...adaptation.requiredChecks],
+          results: [...results],
+          taskContext,
+          signal,
+        });
+      } catch (error) {
+        return {
+          ...snapshot,
+          status: 'failed',
+          reason: 'adaptation_verification_error',
+          results,
+          adaptationVerification: null,
+          verificationError: error?.message ?? String(error),
+          output: null,
+        };
+      }
+      if (adaptationVerification?.passed !== true
+        || !Array.isArray(adaptationVerification.evidence)
+        || adaptationVerification.evidence.length === 0) {
+        return {
+          ...snapshot,
+          status: 'failed',
+          reason: 'adaptation_verification_failed',
+          results,
+          adaptationVerification: adaptationVerification ?? null,
+          output: null,
+        };
+      }
+    }
     let output = null;
     if (this.formatResult) {
       try {
@@ -213,6 +272,7 @@ export class WorkPlanRuntime {
       status: 'succeeded',
       reason: 'all_steps_verified',
       results,
+      ...(isAdaptedPlan ? { adaptationVerification } : {}),
       output,
     };
   }
