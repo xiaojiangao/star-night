@@ -102,6 +102,12 @@ jobs:
       - name: Syntax-check focused DeepSeek adaptation tests
         run: node --check tests/experience-adaptation-deepseek.integration.test.mjs
 
+      - name: Test safe-storage decryption fallback
+        run: node --no-warnings --test tests/safe-storage-decryption.test.cjs
+
+      - name: Syntax-check adaptation safe-storage launcher
+        run: node --check scripts/launch-experience-adaptation-deepseek-safe-storage.cjs
+
       - name: Syntax-check live WorkPlan DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
