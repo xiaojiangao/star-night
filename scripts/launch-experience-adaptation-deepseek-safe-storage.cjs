@@ -58,11 +58,11 @@ app.whenReady().then(() => {
       || typeof encrypted.data !== 'string') {
       throw new Error('Expected electron-safe-storage encrypted apiKeyEnc (v2).');
     }
-    if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('Electron safeStorage is not encryption-available under the StarNight userData directory.');
+    if (!await safeStorage.isAsyncEncryptionAvailable()) {
+      throw new Error('Electron safeStorage async encryption is not available under the StarNight userData directory.');
     }
 
-    const apiKey = safeStorage.decryptString(Buffer.from(encrypted.data, 'base64'));
+    const apiKey = await safeStorage.decryptStringAsync(Buffer.from(encrypted.data, 'base64'));
     if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('Decrypted key is empty.');
 
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting focused adaptation test.');
