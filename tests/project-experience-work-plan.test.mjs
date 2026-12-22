@@ -228,7 +228,7 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
       }],
     },
   };
-  const { experienceWorkPlanEngine } = makeServices(learned);
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(learned);
   const provider = {
     async generate() {
       return {
