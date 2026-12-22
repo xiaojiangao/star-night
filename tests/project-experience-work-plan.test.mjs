@@ -741,7 +741,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
   };
   const { experienceWorkPlanEngine } = makeServices(learned);
 
-  async function review({ omitDependencyFor = null } = {}) {
+  async function review({ omitDependencyFor = null, omitSourceStep = false } = {}) {
     const provider = {
       async generate() {
         const readDependencies = omitDependencyFor === 'explicit'
@@ -755,7 +755,11 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
             experienceId: learned.id,
             reason: 'The same inspect-locate-read mechanism applies, but the current report and reconciliation objective must be rebound.',
             differences: ['The current task requires inspecting its project, locating and validating its own weekly report, and reading that report before reconciliation.'],
-            requiredChecks: [{
+            requiredChecks: omitSourceStep ? [{
+              type: 'step_verified_with_evidence',
+              stepId: 'read-current-report',
+              reason: 'Verify that the adapted search step has execution evidence.',
+            }] : [{
               type: 'file_read_current_task_input',
               stepId: 'read-current-report',
               reason: 'Verify that the adapted read step consumed the report selected by the current task.',
@@ -796,13 +800,13 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
               },
               {
                 id: 'read-current-report',
-                basedOnStepIds: ['read-source'],
+                basedOnStepIds: [omitSourceStep ? 'locate-source' : 'read-source'],
                 objective: 'Read the report located and validated for the current task.',
                 operations: ['Read the current report selected by the task context.'],
                 preconditions: ['The current report has been located and validated.'],
                 expectedOutputs: ['Current report content and content hash.'],
                 verification: ['The returned report path and content hash are verified.'],
-                dependsOn: readDependencies,
+                dependsOn: omitSourceStep ? ['inspect-current-project'] : readDependencies,
                 failureHandling: 'Stop if the current report cannot be read or verified.',
               },
             ],
@@ -858,6 +862,12 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
     assert.deepEqual(rejected.experienceIds, []);
     assert.deepEqual(rejected.rejectedExperienceIds, [learned.id]);
   }
+
+  const incomplete = await review({ omitSourceStep: true });
+  assert.equal(incomplete.mode, 'full_exploration');
+  assert.equal(incomplete.decisions[0].reason, 'WORK_PLAN_ADAPTATION_SOURCE_STEP_COVERAGE_INVALID');
+  assert.deepEqual(incomplete.experienceIds, []);
+  assert.deepEqual(incomplete.rejectedExperienceIds, [learned.id]);
 });
 
 
