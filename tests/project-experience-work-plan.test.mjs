@@ -614,3 +614,61 @@ test('production WorkPlan resolves an evidence-grounded abstract Capability thro
   assert.equal(calls[0].toolName, 'file.read');
   assert.equal(calls[0].args.path, 'README.md');
 });
+
+
+test('model-reviewed adaptation fails closed when rationale or task-specific checks are missing', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-weekly-reconciliation-incomplete-review',
+    applicability: {
+      runtimeMatch: { matchPhrases: ['排查周报汇总数与明细不一致'] },
+    },
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the report source',
+        action: 'Read the assigned report source',
+        tool: 'file.read',
+        expectedOutputs: ['Report content and content hash'],
+        verification: ['The current report content hash is present'],
+        evidenceRefs: ['tool_call:read-report-source'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine } = makeServices(learned);
+  const provider = {
+    async generate() {
+      return {
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: learned.id,
+          reason: 'The task wording differs.',
+          differences: ['The current task requests reconciliation.'],
+          requiredChecks: [],
+          steps: [{
+            id: 'inspect-current-report',
+            basedOnStepIds: ['read-readme'],
+            objective: 'Inspect the current weekly report for reconciliation.',
+            operations: ['Read the current report selected by task context.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['Current report content and hash.'],
+            verification: ['The returned content hash is present.'],
+            dependsOn: [],
+            failureHandling: 'Stop if the current report cannot be read.',
+          }],
+        }),
+      };
+    },
+  };
+  const planning = await experienceWorkPlanEngine.prepareWithModelReview({
+    task: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.providerCalls, 1);
+  assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_REVIEW_INCOMPLETE');
+  assert.deepEqual(planning.experienceIds, []);
+  assert.deepEqual(planning.rejectedExperienceIds, [learned.id]);
+});
