@@ -545,3 +545,101 @@ test('production extraction keeps task-local verification and unscoped risk clai
   }
 });
 
+
+
+test('reconcileEpisode returns auditable diagnostics for a Claim comparison rejected by the context budget', async () => {
+  const fixture = makeFixture();
+  try {
+    const origin = fixture.seedWorkflow({
+      id: 'comparison-budget-origin',
+      condition: 'comparison budget origin',
+      task: 'Inspect authoritative records before choosing a recovery path.',
+    });
+    const followup = fixture.seedWorkflow({
+      id: 'comparison-budget-followup',
+      condition: 'comparison budget followup',
+      task: 'Reassess the recovery path with the available execution evidence.',
+      existingWorkflowId: origin.workflowId,
+      createSettlement: false,
+    });
+    const candidate = {
+      title: 'Evidence-led recovery',
+      summary: 'Inspect authoritative records before deciding.',
+      strategy: {
+        objective: 'Ground the decision in source evidence',
+        steps: [{
+          id: 'inspect',
+          objective: 'Inspect authoritative records',
+          action: 'Read the selected source records',
+          dependsOn: [],
+          verification: ['The selected records support the decision'],
+          risk: 'A stale record may mislead the decision',
+          failureHandling: 'Stop when source evidence is incomplete',
+          evidenceRefs: ['tool_call:search-comparison-budget-origin'],
+        }],
+      },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Inspect authoritative records before choosing a recovery path.',
+        stage: 'task',
+        scope: { durability: 'reusable', conditions: ['Authoritative records are available'] },
+        evidenceRefs: ['tool_call:search-comparison-budget-origin'],
+      }],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async extractCandidate() { return candidate; },
+        async compareEpisode() {
+          return { assessments: [{
+            claimId: 'claim-placeholder',
+            relation: 'insufficient_evidence',
+            evidenceRefs: [],
+            assessmentSource: 'runtime_retry_context_too_large',
+            assessmentReason: '完整 Claim 与映射证据超过比较预算；未发送截断数据。',
+            contextChars: 17001,
+            contextBudgetChars: 16000,
+          }] };
+        },
+      },
+    });
+    const learned = await learning.learnWorkflow({ settlementId: origin.settlementId });
+    assert.equal(learned.status, 'candidate');
+    const experience = fixture.store.get(learned.experienceId);
+    const claimId = experience.claims[0].id;
+    const reconciler = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        async compareEpisode() {
+          return { assessments: [{
+            claimId,
+            relation: 'insufficient_evidence',
+            evidenceRefs: [],
+            assessmentSource: 'runtime_retry_context_too_large',
+            assessmentReason: '完整 Claim 与映射证据超过比较预算；未发送截断数据。',
+            contextChars: 17001,
+            contextBudgetChars: 16000,
+          }] };
+        },
+      },
+    });
+    const result = await reconciler.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: followup.episodeId,
+    });
+    assert.equal(result.applied.length, 1);
+    assert.equal(result.applied[0].applied, false);
+    assert.equal(result.applied[0].reason, 'assessment_has_no_episode_evidence');
+    assert.equal(result.applied[0].assessmentSource, 'runtime_retry_context_too_large');
+    assert.equal(result.applied[0].assessmentReason, '完整 Claim 与映射证据超过比较预算；未发送截断数据。');
+    assert.equal(result.applied[0].contextChars, 17001);
+    assert.equal(result.applied[0].contextBudgetChars, 16000);
+    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+  } finally {
+    fixture.close();
+  }
+});
