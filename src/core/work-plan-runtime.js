@@ -63,8 +63,21 @@ export class WorkPlanRuntime {
     const isAdaptedPlan = adaptation?.reviewed === true;
     if (isAdaptedPlan) {
       const requiredChecks = adaptation.requiredChecks;
+      const supportedCheckTypes = new Set([
+        'step_verified_with_evidence',
+        'file_read_current_task_input',
+        'file_search_nonempty',
+        'project_status_matches_current_project',
+      ]);
       if (!Array.isArray(requiredChecks) || !requiredChecks.length
-        || requiredChecks.some((item) => typeof item !== 'string' || !item.trim())) {
+        || requiredChecks.some((check) => (
+          !check || typeof check !== 'object' || Array.isArray(check)
+          || Object.keys(check).some((key) => !['type', 'stepId', 'reason'].includes(key))
+          || !supportedCheckTypes.has(check.type)
+          || typeof check.stepId !== 'string'
+          || !plan.steps.some((step) => step.id === check.stepId)
+          || typeof check.reason !== 'string' || !check.reason.trim()
+        ))) {
         return {
           ...controller.snapshot(),
           status: 'blocked',
