@@ -461,7 +461,7 @@ test('extractCandidate repairs malformed Claims before evidence-bound learning',
       modelAdapter: adapter,
     });
     const result = await learning.learn({ episodeId });
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.equal(result.status, 'candidate');
     assert.equal(result.claims.length, 1);
     assert.equal(result.claims[0].claimType, 'strategy');
