@@ -1486,14 +1486,22 @@ test('compareEpisode preserves every Claim-mapped evidence reference beyond the 
 });
 
 
-test('compareEpisode marks an irreducibly oversized Claim insufficient without sending truncated context or aborting reconciliation', async () => {
+test('compareEpisode fails closed for an irreducibly oversized Claim and continues retrying later Claims', async () => {
   let requests = 0;
   const adapter = createExperienceModelAdapter({
     provider: {
       async generate({ prompt }) {
         requests += 1;
-        assert.match(prompt.user, /"truncated":true/);
-        return { text: JSON.stringify({ assessments: [] }) };
+        if (requests === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [] }) };
+        }
+        assert.match(prompt.user, /claim-small/);
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'claim-small',
+          relation: 'insufficient_evidence',
+          evidenceRefs: [],
+        }] }) };
       },
     },
     compareMaxChars: 16000,
@@ -1502,29 +1510,41 @@ test('compareEpisode marks an irreducibly oversized Claim insufficient without s
   const result = await adapter.compareEpisode({
     episode: {
       id: 'episode-oversized-claim',
-      task: 'Assess the reusable claim against this workflow.',
+      task: 'Assess the reusable claims against this workflow.',
       outcomeStatus: 'success',
       events: [],
       evidenceRefs: [],
     },
     experience: {
       id: 'experience-oversized-claim',
-      claims: [{
-        id: 'claim-irreducible',
-        claimType: 'strategy',
-        statement: 'x'.repeat(17000),
-        stage: 'workflow',
-        scope: { durability: 'reusable', conditions: ['condition'] },
-        evidenceRefs: [],
-      }],
+      claims: [
+        {
+          id: 'claim-irreducible',
+          claimType: 'strategy',
+          statement: 'x'.repeat(17000),
+          stage: 'workflow',
+          scope: { durability: 'reusable', conditions: ['condition'] },
+          evidenceRefs: [],
+        },
+        {
+          id: 'claim-small',
+          claimType: 'strategy',
+          statement: 'Inspect authoritative records before deciding.',
+          stage: 'workflow',
+          scope: { durability: 'reusable', conditions: ['condition'] },
+          evidenceRefs: [],
+        },
+      ],
     },
   });
 
-  assert.equal(requests, 1, 'the over-budget retry must not be sent to the provider');
-  assert.equal(result.assessments.length, 1);
+  assert.equal(requests, 2, 'the oversized Claim retry is skipped but the next Claim is still assessed');
+  assert.equal(result.assessments.length, 2);
   assert.equal(result.assessments[0].claimId, 'claim-irreducible');
   assert.equal(result.assessments[0].relation, 'insufficient_evidence');
   assert.equal(result.assessments[0].assessmentSource, 'runtime_retry_context_too_large');
   assert.ok(result.assessments[0].contextChars > 16000);
   assert.equal(result.assessments[0].contextBudgetChars, 16000);
+  assert.equal(result.assessments[1].claimId, 'claim-small');
+  assert.equal(result.assessments[1].relation, 'insufficient_evidence');
 });
