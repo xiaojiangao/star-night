@@ -1408,3 +1408,79 @@ test('extractCandidate replaces a non-empty but ungrounded selector with a task-
   assert.deepEqual(result._extractionRepair.missingAfter, []);
   assert.equal(result._extractionRepair.repaired, true);
 });
+
+
+test('compareEpisode preserves every Claim-mapped evidence reference beyond the former 12-item retry cap', async () => {
+  const count = 15;
+  const refs = Array.from({ length: count }, (_, index) => 'tool_call:call-' + (index + 1));
+  const calls = refs.map((ref, index) => ({
+    id: 'call-' + (index + 1),
+    tool: index % 2 ? 'file.read' : 'file.search',
+    status: 'succeeded',
+  }));
+  const observedCurrentCalls = calls.map((call) => ({
+    ref: 'tool_call:' + call.id,
+    tool: call.tool,
+    status: call.status,
+  }));
+  let requests = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        requests += 1;
+        if (requests === 1) {
+          assert.match(prompt.user, /"truncated":true/);
+          return { text: JSON.stringify({ assessments: [] }) };
+        }
+        const payload = JSON.parse(prompt.user);
+        assert.deepEqual(payload.existingExperience.claims[0].evidenceRefs, refs);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, refs);
+        assert.deepEqual(payload.currentEpisode.toolCalls.map((call) => call.id), calls.map((call) => call.id));
+        assert.deepEqual(payload.currentEpisode.evidenceCatalog.map((item) => item.ref), refs);
+        assert.deepEqual(payload.currentEpisode.methodEvidence[0].observedCurrentCalls.map((call) => call.ref), refs);
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'claim-many-evidence',
+          relation: 'supports',
+          evidenceRefs: refs,
+        }] }) };
+      },
+    },
+    compareMaxChars: 16000,
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-many-evidence',
+      task: 'Compare every mapped execution receipt.',
+      outcomeStatus: 'success',
+      events: [{ summary: 'x'.repeat(20000) }],
+      toolCalls: calls,
+      evidenceRefs: refs,
+      evidenceCatalog: refs.map((ref) => ({
+        ref,
+        sourceType: 'tool_call',
+        sourceHash: 'hash-' + ref,
+        metadata: { status: 'succeeded' },
+      })),
+      methodEvidence: [{
+        claimId: 'claim-many-evidence',
+        linkedSourceSteps: [{ objective: 'Inspect each receipt', action: 'Read the mapped evidence' }],
+        observedCurrentCalls,
+      }],
+    },
+    experience: {
+      id: 'experience-many-evidence',
+      claims: [{
+        id: 'claim-many-evidence',
+        claimType: 'strategy',
+        statement: 'Use all mapped execution receipts when assessing the method.',
+        stage: 'workflow',
+        scope: { durability: 'reusable', conditions: ['Evidence mapping is explicit'] },
+        evidenceRefs: refs,
+      }],
+    },
+  });
+
+  assert.equal(requests, 2);
+  assert.deepEqual(result.assessments[0].evidenceRefs, refs);
+});
