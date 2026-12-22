@@ -121,7 +121,8 @@
     "experience:transfer:deepseek": "node --no-warnings scripts/experience-transfer-deepseek-benchmark.mjs",
     "test:experience-work-plan-verifier": "node --no-warnings --test tests/experience-work-plan-verifier.test.mjs",
     "experience:transfer:deepseek:safe-storage": "electron scripts/launch-experience-transfer-deepseek-safe-storage.cjs",
-    "experience:adaptation:deepseek:safe-storage": "electron scripts/launch-experience-adaptation-deepseek-safe-storage.cjs"
+    "experience:adaptation:deepseek:safe-storage": "electron scripts/launch-experience-adaptation-deepseek-safe-storage.cjs",
+    "experience:learning:deepseek:safe-storage": "electron scripts/launch-experience-learning-deepseek-safe-storage.cjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
