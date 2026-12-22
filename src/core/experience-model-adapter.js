@@ -898,10 +898,24 @@ export function createExperienceModelAdapter({
           };
           const retryUser = JSON.stringify(retryPayload);
           if (retryUser.length > compareMaxChars) {
-            throw new ExperienceModelAdapterError(
-              'EXPERIENCE_COMPARISON_RETRY_CONTEXT_TOO_LARGE',
-              '单条 Claim 的有界证据上下文仍超过预算；未发送超预算或被静默截断的数据（' + retryUser.length + '/' + compareMaxChars + ' chars）。',
-            );
+            // An irreducible Claim/evidence context must never be truncated or
+            // sent over budget. Keep reconciliation alive, but make the missing
+            // assessment explicitly neutral so it cannot verify or contradict
+            // this Claim. The provenance and size are retained for audit.
+            retryAssessments.push({
+              claimId,
+              relation: 'insufficient_evidence',
+              claimType: sourceClaim.claimType ?? 'risk',
+              statement: '',
+              scope: null,
+              confidence: null,
+              evidenceRefs: [],
+              assessmentSource: 'runtime_retry_context_too_large',
+              assessmentReason: '完整 Claim 与映射证据超过比较预算；未发送截断数据。',
+              contextChars: retryUser.length,
+              contextBudgetChars: compareMaxChars,
+            });
+            continue;
           }
           const retrySystem = [
             system,
