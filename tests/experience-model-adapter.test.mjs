@@ -496,6 +496,9 @@ test('compareEpisode retries each omitted Claim with compact evidence under the 
 
 test('compareEpisode bounds oversized Claim and Episode fields before the per-Claim retry', async () => {
   const prompts = [];
+  const expectedClaimStatement = 'Reusable claim '.repeat(100);
+  const expectedClaimScope = { durability: 'reusable', conditions: ['condition '.repeat(50)] };
+  const expectedClaimEvidenceRefs = ['tool_call:old-evidence', ...Array.from({ length: 14 }, (_, i) => 'episode:evidence-' + i)];
   const adapter = createExperienceModelAdapter({
     provider: {
       async generate({ prompt }) {
@@ -505,7 +508,10 @@ test('compareEpisode bounds oversized Claim and Episode fields before the per-Cl
         assert.ok(prompt.user.length <= 6000);
         assert.equal(payload.existingExperience.claims.length, 1);
         assert.equal(payload.existingExperience.claims[0].id, 'claim-oversized');
-        assert.ok(payload.existingExperience.claims[0].statement.length <= 1200);
+        assert.equal(payload.existingExperience.claims[0].statement, expectedClaimStatement);
+        assert.deepEqual(payload.existingExperience.claims[0].scope, expectedClaimScope);
+        assert.deepEqual(payload.existingExperience.claims[0].evidenceRefs, expectedClaimEvidenceRefs);
+        assert.equal(payload.existingExperience.claims[0].internalLargeField, undefined);
         assert.ok(payload.currentEpisode.task.length <= 1200);
         assert.ok(payload.currentEpisode.answer.length <= 1200);
         assert.ok(payload.currentEpisode.methodEvidence[0].linkedSourceSteps[0].objective.length <= 180);
@@ -545,10 +551,10 @@ test('compareEpisode bounds oversized Claim and Episode fields before the per-Cl
       claims: [{
         id: 'claim-oversized',
         claimType: 'strategy',
-        statement: 'Reusable claim '.repeat(2000),
+        statement: expectedClaimStatement,
         stage: 'workflow',
-        scope: { durability: 'reusable', conditions: ['condition '.repeat(300)] },
-        evidenceRefs: ['tool_call:old-evidence'],
+        scope: expectedClaimScope,
+        evidenceRefs: expectedClaimEvidenceRefs,
         internalLargeField: 'must not be forwarded '.repeat(1000),
       }],
     },
