@@ -297,7 +297,8 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       executeStep: async ({ step }) => ({ result: { objective: step.objective } }),
       verifyStep: async ({ step }) => ({ verified: true, evidence: [`adapted-step:${step.id}`] }),
       verifyAdaptation: async ({ requiredChecks, results }) => ({
-        passed: requiredChecks.includes('Verify the current source reference.')
+        passed: requiredChecks.some((check) => check.type === 'step_verified_with_evidence'
+          && check.stepId === 'inspect-current-report')
           && results.some((item) => item.status === 'verified' && item.evidence.length > 0),
         evidence: ['adaptation-check:current-source-reference'],
       }),
@@ -316,7 +317,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
           experienceId: experience.id,
           reason: 'The same source inspection mechanism applies after adapting the current task steps.',
           differences: ['The current task needs its own source inspection objective.'],
-          requiredChecks: ['Verify the current source reference.'],
+          requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'inspect-current-report', reason: 'Verify the current source reference.' }],
           steps: [{
             id: 'inspect-current-report',
             basedOnStepIds: ['inspect-source'],
