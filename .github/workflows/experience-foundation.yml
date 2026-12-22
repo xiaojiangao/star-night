@@ -99,6 +99,9 @@ jobs:
         if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
         run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
 
+      - name: Syntax-check focused DeepSeek adaptation tests
+        run: node --check tests/experience-adaptation-deepseek.integration.test.mjs
+
       - name: Syntax-check live WorkPlan DeepSeek benchmark
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
