@@ -1548,3 +1548,109 @@ test('compareEpisode fails closed for an irreducibly oversized Claim and continu
   assert.equal(result.assessments[1].claimId, 'claim-small');
   assert.equal(result.assessments[1].relation, 'insufficient_evidence');
 });
+
+test('extractCandidate completes a partially repaired strategy in one bounded follow-up pass', async () => {
+  let calls = 0;
+  const task = 'Investigate the report discrepancy and verify the source records.';
+  const initial = {
+    title: 'Report discrepancy method',
+    summary: 'Inspect source records before concluding.',
+    problem: {
+      statement: 'Determine why the report values differ from source records.',
+      evidenceRefs: ['agent_run:run-progress'],
+    },
+    problemEvidenceRefs: ['agent_run:run-progress'],
+    strategy: { steps: [] },
+    applicability: {},
+    exclusions: { conditions: [] },
+    claims: [],
+  };
+  const partial = {
+    strategy: { steps: [
+      {
+        id: 'inspect-report', objective: 'Inspect the report values',
+        action: 'Read the report and identify the differing values',
+        dependsOn: [], verification: [], risk: 'The report may omit source context',
+        failureHandling: 'Stop if the report cannot be read',
+        evidenceRefs: ['tool_call:call-progress-1'],
+      },
+      {
+        id: 'inspect-source', objective: 'Inspect the source records',
+        action: 'Read the authoritative source records and compare their values',
+        dependsOn: ['inspect-report'], verification: [], risk: 'The source records may be incomplete',
+        failureHandling: 'Preserve the discrepancy and report missing evidence',
+        evidenceRefs: ['tool_call:call-progress-2'],
+      },
+    ] },
+    applicability: {
+      methodMatch: {
+        operationClass: 'report discrepancy investigation',
+        scope: 'Current report and its source records',
+        selection: { kind: 'exact_text', value: 'report discrepancy' },
+        sourceQuotes: {
+          operationClass: 'Investigate the report discrepancy',
+          scope: 'report discrepancy and verify the source records',
+          selection: 'report discrepancy',
+        },
+      },
+    },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Compare report values against authoritative source records before concluding.',
+      stage: 'workflow',
+      scope: { durability: 'reusable', conditions: ['A report and its source records are available'] },
+      evidenceRefs: ['tool_call:call-progress-1', 'tool_call:call-progress-2'],
+    }],
+  };
+  const completion = {
+    strategy: { steps: [
+      { id: 'inspect-report', verification: ['The differing report values are identified'] },
+      { id: 'inspect-source', verification: ['The source values are compared with the report'] },
+    ] },
+    applicability: {
+      methodMatch: { exclusions: [] },
+      runtimeMatch: {
+        matchPhrases: ['Investigate the report discrepancy'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate() {
+        calls += 1;
+        return { text: JSON.stringify(calls === 1 ? initial : calls === 2 ? partial : completion) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-repair-progress',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [
+        { id: 'call-progress-1', tool: 'file.read', status: 'succeeded' },
+        { id: 'call-progress-2', tool: 'file.read', status: 'succeeded' },
+      ],
+    },
+    evidence: [
+      'agent_run:run-progress',
+      'tool_call:call-progress-1',
+      'tool_call:call-progress-2',
+    ],
+  });
+
+  assert.equal(calls, 3);
+  assert.equal(result.strategy.steps.length, 2);
+  assert.ok(result.strategy.steps.every((step) => step.verification.length > 0));
+  assert.deepEqual(result.applicability.methodMatch.exclusions, []);
+  assert.deepEqual(result.applicability.runtimeMatch.matchPhrases, [
+    'Investigate the report discrepancy',
+  ]);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+  assert.equal(result._extractionRepair.repaired, true);
+  assert.equal(result._extractionRepair.repairAttempts, 2);
+  assert.equal(result._modelUsage.calls, 3);
+});
