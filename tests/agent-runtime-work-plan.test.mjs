@@ -296,6 +296,11 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       checkPreconditions: async () => ({ passed: true }),
       executeStep: async ({ step }) => ({ result: { objective: step.objective } }),
       verifyStep: async ({ step }) => ({ verified: true, evidence: [`adapted-step:${step.id}`] }),
+      verifyAdaptation: async ({ requiredChecks, results }) => ({
+        passed: requiredChecks.includes('Verify the current source reference.')
+          && results.some((item) => item.status === 'verified' && item.evidence.length > 0),
+        evidence: ['adaptation-check:current-source-reference'],
+      }),
     });
     const provider = {
       name: 'test-provider',
