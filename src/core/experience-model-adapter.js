@@ -598,13 +598,19 @@ export function createExperienceModelAdapter({
         // precise child-field gaps. Permit one bounded completion pass, but
         // retain only candidates whose weighted structural gaps decrease.
         for (let attempt = 0; attempt < 2 && selectedGaps.length; attempt += 1) {
-          const repaired = await generateJsonWithSingleFormatRetry(provider, {
-            prompt: { system: repairSystem, user: buildRepairUser(selected, selectedGaps) },
-            model,
-            signal,
-            retrySystem: repairSystem,
-            maxTokens: 16000,
-          });
+          let repaired;
+          try {
+            repaired = await generateJsonWithSingleFormatRetry(provider, {
+              prompt: { system: repairSystem, user: buildRepairUser(selected, selectedGaps) },
+              model,
+              signal,
+              retrySystem: repairSystem,
+              maxTokens: 16000,
+            });
+          } catch (error) {
+            repairError = String(error?.message ?? error).slice(0, 300);
+            break;
+          }
           repairAttempts += 1;
           usages.push(repaired._modelUsage);
           const merged = mergeMissingExtractionFields(selected, repaired, episode, evidence);
