@@ -31,7 +31,7 @@ const experience = {
   },
 };
 
-function makeServices(selectedExperience = experience) {
+function makeServices(selectedExperience = experience, { toolResultFactory = null } = {}) {
   const calls = [];
   const toolRuntime = {
     createContext(overrides = {}) {
@@ -47,6 +47,7 @@ function makeServices(selectedExperience = experience) {
     },
     async execute(toolName, args, { context }) {
       calls.push({ toolName, args, context });
+      if (toolResultFactory) return toolResultFactory({ toolName, args, context });
       return {
         status: 'succeeded',
         callId: 'call-readme-1',
@@ -694,4 +695,94 @@ test('model-reviewed adaptation fails closed when rationale or task-specific che
   assert.equal(planning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_REVIEW_INCOMPLETE');
   assert.deepEqual(planning.experienceIds, []);
   assert.deepEqual(planning.rejectedExperienceIds, [learned.id]);
+});
+
+
+test('production adaptation rejects a file.read result whose path differs from the current task input', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-weekly-reconciliation-path-mismatch',
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['排查周报汇总数与明细不一致'],
+        excludedTerms: ['删除项目文件'],
+      },
+    },
+    strategy: {
+      steps: [{
+        id: 'read-readme',
+        objective: 'Read the report source',
+        action: 'Read the assigned report source',
+        tool: 'file.read',
+        expectedOutputs: ['Report content and content hash'],
+        verification: ['The current report content hash is present'],
+        evidenceRefs: ['tool_call:read-report-source'],
+      }],
+    },
+  };
+  const { experienceWorkPlanEngine, workPlanRuntime, calls } = makeServices(learned, {
+    toolResultFactory: ({ args }) => ({
+      status: 'succeeded',
+      callId: 'call-wrong-path',
+      data: {
+        content: {
+          path: 'docs/another-project-report.md',
+          text: '# Wrong report',
+          contentHash: 'sha256:wrong-report',
+        },
+      },
+    }),
+  });
+  const provider = {
+    async generate() {
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: learned.id,
+        reason: 'The current task uses a different report source.',
+        differences: ['The source report differs from the original task.'],
+        requiredChecks: [{
+          type: 'file_read_current_task_input',
+          stepId: 'inspect-current-report',
+          reason: 'Verify that the file returned is the file selected by the current task.',
+        }],
+        steps: [{
+          id: 'inspect-current-report',
+          basedOnStepIds: ['read-readme'],
+          objective: 'Inspect the current weekly report.',
+          operations: ['Read the report selected by the current task context.'],
+          preconditions: ['The current project scope is authorized.'],
+          expectedOutputs: ['Current report content and hash.'],
+          verification: ['The returned content hash is present.'],
+          dependsOn: [],
+          failureHandling: 'Stop if the current report cannot be read.',
+        }],
+      }) };
+    },
+  };
+  const planning = await experienceWorkPlanEngine.prepareWithModelReview({
+    task: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+
+  const execution = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+      agentRunId: 'agent-run-adaptation-mismatch',
+      capabilityInputs: {
+        'tool:file.read': {
+          byStep: { 'inspect-current-report': { path: 'docs/weekly-report.md' } },
+        },
+      },
+    },
+  });
+  assert.equal(execution.status, 'failed');
+  assert.equal(execution.reason, 'adaptation_verification_failed');
+  assert.equal(execution.adaptationVerification.passed, false);
+  assert.equal(execution.adaptationVerification.failures[0].type, 'file_read_current_task_input');
+  assert.equal(calls[0].args.path, 'docs/weekly-report.md');
 });
