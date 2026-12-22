@@ -559,6 +559,57 @@ export function createProjectExperienceWorkPlanServices({
       return { passed: true };
     },
     formatResult: formatVerifiedReadResults,
+    verifyAdaptation: async ({ plan, requiredChecks, results, taskContext }) => {
+      const evidence = [];
+      const failures = [];
+      for (const check of requiredChecks) {
+        const step = plan.steps.find((item) => item.id === check.stepId);
+        const result = results.find((item) => item.stepId === check.stepId);
+        const content = contentOf(result?.result);
+        const hasEvidence = result?.status === 'verified'
+          && Array.isArray(result.evidence) && result.evidence.length > 0;
+        let passed = false;
+        if (check.type === 'step_verified_with_evidence') {
+          passed = hasEvidence;
+        } else if (check.type === 'file_read_current_task_input') {
+          const expectedPath = inputFor(taskContext, 'tool:file.read', step).path
+            ?? taskPath(taskContext, step);
+          passed = step?.operationRef?.toolName === 'file.read'
+            && typeof expectedPath === 'string' && expectedPath.trim().length > 0
+            && content?.path === expectedPath
+            && typeof content?.text === 'string'
+            && typeof content?.contentHash === 'string'
+            && content.contentHash.trim().length > 0
+            && hasEvidence;
+        } else if (check.type === 'file_search_nonempty') {
+          passed = step?.operationRef?.toolName === 'file.search'
+            && Array.isArray(content?.hits) && content.hits.length > 0
+            && Number.isInteger(content?.total) && content.total > 0
+            && hasEvidence;
+        } else if (check.type === 'project_status_matches_current_project') {
+          passed = step?.operationRef?.toolName === 'project.status'
+            && taskContext?.projectId === projectId
+            && content?.projectId === projectId
+            && hasEvidence;
+        }
+        if (passed) {
+          evidence.push(...result.evidence.map((ref) => (
+            'adaptation_check:' + check.type + ':' + check.stepId + ':' + ref
+          )));
+        } else {
+          failures.push({
+            type: check.type,
+            stepId: check.stepId,
+            reason: check.reason,
+          });
+        }
+      }
+      return {
+        passed: failures.length === 0 && evidence.length > 0,
+        evidence,
+        failures,
+      };
+    },
     verifyStep: async ({ operation }) => ({
       verified: operation?.verification?.verified === true,
       evidence: operation?.verification?.evidence ?? [],
