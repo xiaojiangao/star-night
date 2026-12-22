@@ -827,7 +827,9 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
   ]);
   assert.deepEqual(accepted.plan.steps[1].dependsOn, ['inspect-current-project'],
     'an omitted source dependsOn must retain the compiler\'s implicit sequential edge');
-  assert.deepEqual(accepted.plan.steps[2].dependsOn, ['locate-current-report']);
+  assert.deepEqual(accepted.plan.steps[2].dependsOn, [
+    'inspect-current-project', 'locate-current-report',
+  ], 'every adapted split step must retain the source step prerequisites');
   assert.deepEqual(accepted.plan.steps[3].dependsOn, [
     'locate-current-report', 'validate-current-report',
   ], 'a dependent step must wait for every adapted step mapped from its source prerequisite');
