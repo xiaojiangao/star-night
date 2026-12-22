@@ -493,6 +493,70 @@ test('compareEpisode retries each omitted Claim with compact evidence under the 
   assert.equal(result.assessments[0].relation, 'supports');
 });
 
+
+test('compareEpisode bounds oversized Claim and Episode fields before the per-Claim retry', async () => {
+  const prompts = [];
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        prompts.push(prompt);
+        if (prompts.length === 1) return { text: JSON.stringify({ assessments: [] }) };
+        const payload = JSON.parse(prompt.user);
+        assert.ok(prompt.user.length <= 3200);
+        assert.equal(payload.existingExperience.claims.length, 1);
+        assert.equal(payload.existingExperience.claims[0].id, 'claim-oversized');
+        assert.ok(payload.existingExperience.claims[0].statement.length <= 1200);
+        assert.ok(payload.currentEpisode.task.length <= 1200);
+        assert.ok(payload.currentEpisode.answer.length <= 1200);
+        assert.ok(payload.currentEpisode.methodEvidence[0].linkedSourceSteps[0].objective.length <= 180);
+        assert.deepEqual(payload.currentEpisode.evidenceRefs, ['tool_call:call-oversized']);
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'claim-oversized',
+          relation: 'supports',
+          evidenceRefs: ['tool_call:call-oversized'],
+        }] }) };
+      },
+    },
+    compareMaxChars: 3200,
+  });
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-oversized',
+      task: 'Task '.repeat(2000),
+      outcomeStatus: 'success',
+      answer: 'Answer '.repeat(2000),
+      events: [{ summary: 'event '.repeat(1000), content: 'content '.repeat(1000) }],
+      toolCalls: [{ id: 'call-oversized', tool: 'file.read', status: 'succeeded' }],
+      methodEvidence: [{
+        claimId: 'claim-oversized',
+        linkedSourceSteps: [{ objective: 'objective '.repeat(200), action: 'action '.repeat(200) }],
+        observedCurrentCalls: [{ ref: 'tool_call:call-oversized', tool: 'file.read', status: 'succeeded' }],
+      }],
+      evidenceCatalog: [{
+        ref: 'tool_call:call-oversized',
+        sourceType: 'tool_call',
+        sourceHash: 'hash',
+        metadata: { workflowId: 'workflow-oversized', status: 'succeeded' },
+      }],
+      evidenceRefs: ['tool_call:call-oversized'],
+    },
+    experience: {
+      id: 'experience-oversized',
+      claims: [{
+        id: 'claim-oversized',
+        claimType: 'strategy',
+        statement: 'Reusable claim '.repeat(2000),
+        stage: 'workflow',
+        scope: { durability: 'reusable', conditions: ['condition '.repeat(300)] },
+        evidenceRefs: ['tool_call:old-evidence'],
+        internalLargeField: 'must not be forwarded '.repeat(1000),
+      }],
+    },
+  });
+  assert.equal(prompts.length, 2);
+  assert.equal(result.assessments[0].relation, 'supports');
+});
+
 test('compareEpisode preserves first-pass assessments and neutralizes only claims still omitted after retry', async () => {
   let calls = 0;
   const adapter = createExperienceModelAdapter({
