@@ -833,42 +833,78 @@ export function createExperienceModelAdapter({
               return Object.keys(compact).length ? compact : null;
             })
             .filter(Boolean);
+          const compactText = (value, limit) => (
+            typeof value === 'string' ? value.slice(0, limit) : value ?? null
+          );
+          const compactClaim = {
+            id: sourceClaim.id,
+            claimType: sourceClaim.claimType ?? null,
+            statement: compactText(sourceClaim.statement, 1200),
+            stage: compactText(sourceClaim.stage, 80),
+            scope: sourceClaim.scope && typeof sourceClaim.scope === 'object'
+              ? {
+                durability: sourceClaim.scope.durability ?? null,
+                conditions: (Array.isArray(sourceClaim.scope.conditions)
+                  ? sourceClaim.scope.conditions : []).slice(0, 8).map((item) => compactText(item, 180)),
+              }
+              : compactText(sourceClaim.scope, 600),
+            evidenceRefs: (Array.isArray(sourceClaim.evidenceRefs) ? sourceClaim.evidenceRefs : [])
+              .slice(0, 12).map((ref) => compactText(ref, 180)),
+          };
+          const compactMethodEvidence = relevantMethodEvidence.slice(0, 4).map((item) => ({
+            claimId: compactText(item.claimId, 160),
+            linkedSourceSteps: item.linkedSourceSteps.slice(0, 4).map((step) => ({
+              objective: compactText(step.objective, 180),
+              action: compactText(step.action, 180),
+            })),
+            observedCurrentCalls: item.observedCurrentCalls.slice(0, 12).map((call) => ({
+              ref: compactText(call.ref, 180),
+              tool: compactText(call.tool, 100),
+              status: compactText(call.status, 40),
+            })),
+          }));
           const retryPayload = {
             existingExperience: {
-              id: comparisonPayload.existingExperience.id,
-              claims: [sourceClaim],
+              id: compactText(comparisonPayload.existingExperience.id, 160),
+              claims: [compactClaim],
             },
             currentEpisode: {
-              id: current.id,
-              task: current.task,
-              outcomeStatus: current.outcomeStatus,
-              answer: typeof current.answer === 'string' ? current.answer.slice(0, 1600) : null,
-              events: compactEvents,
+              id: compactText(current.id, 160),
+              task: compactText(current.task, 1200),
+              outcomeStatus: compactText(current.outcomeStatus, 40),
+              answer: compactText(current.answer, 1200),
+              events: compactEvents.slice(-6),
               toolCalls: (Array.isArray(current.toolCalls) ? current.toolCalls : [])
                 .filter((call) => evidenceRefSet.has('tool_call:' + String(call?.id ?? '')))
-                .map((call) => ({ id: call.id, tool: call.tool, status: call.status })),
-              methodEvidence: relevantMethodEvidence,
+                .slice(0, 12)
+                .map((call) => ({
+                  id: compactText(call.id, 160),
+                  tool: compactText(call.tool, 100),
+                  status: compactText(call.status, 40),
+                })),
+              methodEvidence: compactMethodEvidence,
               evidenceCatalog: (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
                 .filter((item) => evidenceRefSet.has(item?.ref))
+                .slice(0, 12)
                 .map((item) => ({
-                  ref: item.ref,
-                  sourceType: item.sourceType,
-                  sourceHash: item.sourceHash ?? null,
+                  ref: compactText(item.ref, 180),
+                  sourceType: compactText(item.sourceType, 60),
+                  sourceHash: compactText(item.sourceHash, 160),
                   metadata: item.metadata && typeof item.metadata === 'object'
                     ? Object.fromEntries(['runId', 'traceId', 'workflowId', 'status',
                       'settlementStatus', 'verificationStatus']
                       .filter((key) => item.metadata[key] !== undefined)
-                      .map((key) => [key, item.metadata[key]]))
+                      .map((key) => [key, compactText(item.metadata[key], 120)]))
                     : {},
                 })),
-              evidenceRefs: relevantRefs,
+              evidenceRefs: relevantRefs.slice(0, 12).map((ref) => compactText(ref, 180)),
             },
           };
           const retryUser = JSON.stringify(retryPayload);
           if (retryUser.length > compareMaxChars) {
             throw new ExperienceModelAdapterError(
               'EXPERIENCE_COMPARISON_RETRY_CONTEXT_TOO_LARGE',
-              '单条 Claim 的最小证据上下文仍超过预算；未发送被截断的 Claim 数据。',
+              '单条 Claim 的有界证据上下文仍超过预算；未发送超预算或被静默截断的数据（' + retryUser.length + '/' + compareMaxChars + ' chars）。',
             );
           }
           const retrySystem = [
