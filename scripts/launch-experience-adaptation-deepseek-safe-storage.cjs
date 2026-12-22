@@ -14,7 +14,7 @@ const USER_DATA = path.join(app.getPath('appData'), 'startnight');
 app.disableHardwareAcceleration();
 app.setPath('userData', USER_DATA);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   try {
     const branch = execFileSync('git', ['branch', '--show-current'], {
       cwd: REPO, encoding: 'utf8',
