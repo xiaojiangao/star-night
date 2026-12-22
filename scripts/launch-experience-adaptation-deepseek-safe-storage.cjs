@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawn } = require('node:child_process');
+const { decryptSafeStorageKey } = require('./decrypt-safe-storage-key.cjs');
 
 const REPO = path.resolve(__dirname, '..');
 const EXPECTED_HEAD = process.env.STARTNIGHT_ADAPTATION_EXPECTED_HEAD;
@@ -63,30 +64,7 @@ app.whenReady().then(async () => {
     }
 
     const encryptedData = Buffer.from(encrypted.data, 'base64');
-    let apiKey = '';
-    let asyncDecryptError = null;
-    try {
-      apiKey = await safeStorage.decryptStringAsync(encryptedData);
-    } catch (error) {
-      asyncDecryptError = error;
-    }
-
-    // Electron 45.3.2 may report async encryption availability while returning
-    // an empty string for credentials encrypted by the existing desktop flow.
-    // Preserve the async path, but fall back to the known-compatible sync API.
-    if (typeof apiKey !== 'string' || !apiKey.trim()) {
-      if (typeof safeStorage.decryptString === 'function') {
-        try {
-          apiKey = safeStorage.decryptString(encryptedData);
-        } catch {
-          apiKey = '';
-        }
-      }
-    }
-    if (typeof apiKey !== 'string' || !apiKey.trim()) {
-      const detail = asyncDecryptError ? ' (async decrypt failed)' : '';
-      throw new Error('Decrypted key is empty after async and sync safeStorage attempts.' + detail);
-    }
+    const apiKey = await decryptSafeStorageKey(safeStorage, encryptedData);
 
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting focused adaptation test.');
     const child = spawn('node', [
