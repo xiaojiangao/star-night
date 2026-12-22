@@ -9,18 +9,21 @@
 
 ## What this validates
 
-The opt-in test `tests/experience-adaptation-deepseek.integration.test.mjs` creates a temporary project and a Verified, evidence-backed source Experience containing a read-only `file.read` method. The current task changes the wording from “排查” to “核查” and supplies a current report path and task-specific values.
+The opt-in test file `tests/experience-adaptation-deepseek.integration.test.mjs` contains two live DeepSeek cases. Both create temporary projects and use Verified, evidence-backed source Experiences:
 
-The test requires all of the following:
+- A single-step read method adapts to a reworded report-check task and verifies the current task file.
+- A multi-step search-then-read method adapts to the current report task. It requires the generated read step to depend on every adapted step mapped from the source search prerequisite.
+
+Both cases require:
 
 1. Experience planning selects `experience_plan` through a model-reviewed adaptation (`model_reviewed_adaptation`).
 2. The adaptation is marked reviewed and includes a task-bound `file_read_current_task_input` required check.
 3. The adapted WorkPlan executes successfully and its adaptation verification passes with evidence.
-4. The final AgentRun is `done` with `verification.status=verified`.
+4. Every executed step is verified, and the final AgentRun is `done` with `verification.status=verified`.
 5. The answer contains the temporary report's unique marker, summary, detail and date-window values.
 6. The AgentRuntime technical verification includes a successful `work_plan_adaptation` check.
 
-The temporary project is removed by the test. No existing project files are changed. The API credential is not printed or committed.
+The multi-step case additionally checks source-step mappings and dependency preservation in the live model output. The temporary projects are removed by the tests. No existing project files are changed. The API credential is not printed or committed.
 
 ## Evidence
 
@@ -32,6 +35,6 @@ The production WorkPlan regression suite separately exercises multi-step model-r
 
 ## Limits — do not overgeneralize
 
-This is one focused live-model case for adapting a single read method to a reworded report-check task and verifying the current task file. It does **not** establish broad semantic generalization, multi-step method adaptation, diagnosis correctness, cross-condition maturity, or safe adaptation for write-capable tools. It also does not replace the separate positive/negative transfer benchmark or the three-independent-Root-Workflow Verified promotion gate.
+These are two focused live-model cases for read-only adaptation: one single-step read and one search-then-read sequence. They do **not** establish broad semantic generalization, complex multi-branch method adaptation, diagnosis correctness, cross-condition maturity, or safe adaptation for write-capable tools. They also do not replace the separate positive/negative transfer benchmark or the three-independent-Root-Workflow Verified promotion gate.
 
 The deterministic CI workflows validate regression coverage and syntax; the live DeepSeek test was run locally and is not claimed as a CI execution.
