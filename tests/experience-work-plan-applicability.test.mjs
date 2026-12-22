@@ -85,7 +85,7 @@ test('model review builds a task-specific plan only from grounded source steps',
     experienceId: experience.id,
     reason: 'The same reconciliation mechanism applies, with the current task requiring an explicit window comparison.',
     differences: ['The current artifact is weekly-report.md rather than the original report.'],
-    requiredChecks: ['Confirm the current report and ledger share the same reporting window.'],
+    requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'inspect-current-sources', reason: 'Confirm current report and ledger sources were verified.' }],
     steps: [
       {
         id: 'inspect-current-sources',
@@ -155,7 +155,7 @@ test('model adaptation rejects natural-language branch conditions unsupported by
         experienceId: experience.id,
         reason: 'Conditional branch cannot be evaluated by the production host.',
         differences: ['The current task wording and evidence scope differ from the source task.'],
-        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
+        requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'conditional', reason: 'Verify the conditional source step.' }],
         steps: [{
           id: 'conditional',
           basedOnStepIds: ['locate-sources'],
@@ -193,7 +193,7 @@ test('model review cannot invent source steps, tools, or capability bindings', a
         experienceId: experience.id,
         reason: 'attempted tool injection',
         differences: ['The current task wording and evidence scope differ from the source task.'],
-        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
+        requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'injected', reason: 'Verify the injected step.' }],
         steps: [{
           id: 'injected',
           basedOnStepIds: ['not-a-real-source-step'],
@@ -310,7 +310,7 @@ test('model adaptation rejects source steps without persisted evidence reference
         experienceId: ungrounded.id,
         reason: 'The strategy appears reusable.',
         differences: ['The current task wording and evidence scope differ from the source task.'],
-        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
+        requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'adapted-step', reason: 'Verify grounded current source evidence.' }],
         steps: [{
           id: 'adapted-step',
           basedOnStepIds: ['locate-sources'],
@@ -346,7 +346,7 @@ test('model adaptation cannot expand beyond a bounded multiple of grounded sourc
         experienceId: experience.id,
         reason: 'Attempted oversized expansion.',
         differences: ['The current task wording and evidence scope differ from the source task.'],
-        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
+        requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'adapted-1', reason: 'Verify the first adapted step.' }],
         steps: Array.from({ length: 5 }, (_, index) => ({
           id: `adapted-${index + 1}`,
           basedOnStepIds: [index % 2 ? 'compare-details' : 'locate-sources'],
