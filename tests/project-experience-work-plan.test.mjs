@@ -708,13 +708,22 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
     strategy: {
       steps: [
         {
+          id: 'inspect-project',
+          objective: 'Inspect the current project context',
+          action: 'Read the current project status',
+          tool: 'project.status',
+          expectedOutputs: ['Current project status'],
+          verification: ['The status belongs to the current project'],
+          dependsOn: [],
+          evidenceRefs: ['tool_call:source-status'],
+        },
+        {
           id: 'locate-source',
           objective: 'Locate the current report source',
           action: 'Search for the report source in the current project',
           tool: 'file.search',
           expectedOutputs: ['A verified report location'],
           verification: ['The search result contains a matching report'],
-          dependsOn: [],
           evidenceRefs: ['tool_call:source-search'],
         },
         {
@@ -732,15 +741,15 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
   };
   const { experienceWorkPlanEngine } = makeServices(learned);
 
-  async function review({ preserveDependency }) {
+  async function review({ omitDependencyFor = null } = {}) {
     const provider = {
       async generate() {
         return {
           text: JSON.stringify({
             decision: 'adapt',
             experienceId: learned.id,
-            reason: 'The same locate-then-read mechanism applies, but the current report and reconciliation objective must be rebound.',
-            differences: ['The current task requires locating and reading its own weekly report before reconciliation.'],
+            reason: 'The same inspect-locate-read mechanism applies, but the current report and reconciliation objective must be rebound.',
+            differences: ['The current task requires inspecting its project, locating its own weekly report, and reading that report before reconciliation.'],
             requiredChecks: [{
               type: 'file_read_current_task_input',
               stepId: 'read-current-report',
@@ -748,14 +757,25 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
             }],
             steps: [
               {
+                id: 'inspect-current-project',
+                basedOnStepIds: ['inspect-project'],
+                objective: 'Inspect the project that owns the current weekly report.',
+                operations: ['Read the current project status.'],
+                preconditions: ['The current project scope is authorized.'],
+                expectedOutputs: ['Current project status.'],
+                verification: ['The status belongs to the current project.'],
+                dependsOn: [],
+                failureHandling: 'Stop if the current project context cannot be verified.',
+              },
+              {
                 id: 'locate-current-report',
                 basedOnStepIds: ['locate-source'],
                 objective: 'Locate the weekly report selected by the current task.',
                 operations: ['Search the current project for the report described by the task.'],
-                preconditions: ['The current project scope is authorized.'],
+                preconditions: ['The current project context has been verified.'],
                 expectedOutputs: ['A current report location.'],
                 verification: ['The search returns a non-empty result.'],
-                dependsOn: [],
+                dependsOn: omitDependencyFor === 'implicit' ? [] : ['inspect-current-project'],
                 failureHandling: 'Stop if the current report cannot be located.',
               },
               {
@@ -766,7 +786,7 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
                 preconditions: ['The current report has been located.'],
                 expectedOutputs: ['Current report content and content hash.'],
                 verification: ['The returned report path and content hash are verified.'],
-                dependsOn: preserveDependency ? ['locate-current-report'] : [],
+                dependsOn: omitDependencyFor === 'explicit' ? [] : ['locate-current-report'],
                 failureHandling: 'Stop if the current report cannot be read or verified.',
               },
             ],
@@ -783,18 +803,23 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
     });
   }
 
-  const accepted = await review({ preserveDependency: true });
+  const accepted = await review();
   assert.equal(accepted.mode, 'experience_plan', JSON.stringify(accepted.decisions));
-  assert.equal(accepted.plan.steps.length, 2);
-  assert.equal(accepted.plan.steps[0].operationRef.toolName, 'file.search');
-  assert.equal(accepted.plan.steps[1].operationRef.toolName, 'file.read');
-  assert.deepEqual(accepted.plan.steps[1].dependsOn, ['locate-current-report']);
+  assert.equal(accepted.plan.steps.length, 3);
+  assert.deepEqual(accepted.plan.steps.map((step) => step.operationRef.toolName), [
+    'project.status', 'file.search', 'file.read',
+  ]);
+  assert.deepEqual(accepted.plan.steps[1].dependsOn, ['inspect-current-project'],
+    'an omitted source dependsOn must retain the compiler\'s implicit sequential edge');
+  assert.deepEqual(accepted.plan.steps[2].dependsOn, ['locate-current-report'],
+    'an explicit source dependency must remain attached to the adapted step');
   assert.deepEqual(
     accepted.plan.source.adaptation.stepMappings.map(({ adaptedStepId, sourceStepId }) => ({
       adaptedStepId,
       sourceStepId,
     })),
     [
+      { adaptedStepId: 'inspect-current-project', sourceStepId: 'inspect-project' },
       { adaptedStepId: 'locate-current-report', sourceStepId: 'locate-source' },
       { adaptedStepId: 'read-current-report', sourceStepId: 'read-source' },
     ],
@@ -805,11 +830,13 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
     reason: 'Verify that the adapted read step consumed the report selected by the current task.',
   }]);
 
-  const rejected = await review({ preserveDependency: false });
-  assert.equal(rejected.mode, 'full_exploration');
-  assert.equal(rejected.decisions[0].reason, 'WORK_PLAN_ADAPTATION_DEPENDENCY_PRESERVATION_INVALID');
-  assert.deepEqual(rejected.experienceIds, []);
-  assert.deepEqual(rejected.rejectedExperienceIds, [learned.id]);
+  for (const omitted of ['implicit', 'explicit']) {
+    const rejected = await review({ omitDependencyFor: omitted });
+    assert.equal(rejected.mode, 'full_exploration');
+    assert.equal(rejected.decisions[0].reason, 'WORK_PLAN_ADAPTATION_DEPENDENCY_PRESERVATION_INVALID');
+    assert.deepEqual(rejected.experienceIds, []);
+    assert.deepEqual(rejected.rejectedExperienceIds, [learned.id]);
+  }
 });
 
 
