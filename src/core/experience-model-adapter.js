@@ -839,20 +839,16 @@ export function createExperienceModelAdapter({
             if (typeof value === 'number' || typeof value === 'boolean') return value;
             return JSON.stringify(value).slice(0, limit);
           };
+          // Keep every semantic Claim field and evidence reference intact. Only
+          // omit non-contract/internal fields; if the irreducible Claim plus its
+          // selected evidence exceeds the prompt budget, fail closed below.
           const compactClaim = {
             id: sourceClaim.id,
             claimType: sourceClaim.claimType ?? null,
-            statement: compactText(sourceClaim.statement, 1200),
-            stage: compactText(sourceClaim.stage, 80),
-            scope: sourceClaim.scope && typeof sourceClaim.scope === 'object'
-              ? {
-                durability: sourceClaim.scope.durability ?? null,
-                conditions: (Array.isArray(sourceClaim.scope.conditions)
-                  ? sourceClaim.scope.conditions : []).slice(0, 8).map((item) => compactText(item, 180)),
-              }
-              : compactText(sourceClaim.scope, 600),
-            evidenceRefs: (Array.isArray(sourceClaim.evidenceRefs) ? sourceClaim.evidenceRefs : [])
-              .slice(0, 12).map((ref) => compactText(ref, 180)),
+            statement: sourceClaim.statement ?? '',
+            stage: sourceClaim.stage ?? null,
+            scope: sourceClaim.scope ?? null,
+            evidenceRefs: Array.isArray(sourceClaim.evidenceRefs) ? sourceClaim.evidenceRefs : [],
           };
           const compactMethodEvidence = relevantMethodEvidence.slice(0, 4).map((item) => ({
             claimId: compactText(item.claimId, 160),
