@@ -237,7 +237,7 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
           experienceId: learned.id,
           reason: 'The same source inspection mechanism applies to the current report.',
           differences: ['The current task asks for a reconciliation rather than a generic read.'],
-          requiredChecks: ['Use the current task file input.'],
+          requiredChecks: [{ type: 'file_read_current_task_input', stepId: 'inspect-current-report', reason: 'Use the file path bound from the current task context.' }],
           steps: [{
             id: 'inspect-current-report',
             basedOnStepIds: ['read-readme'],
