@@ -698,6 +698,121 @@ test('model-reviewed adaptation fails closed when rationale or task-specific che
 });
 
 
+test('model-reviewed multi-step adaptation preserves explicit and implicit source dependencies', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-multi-step-reconciliation',
+    applicability: {
+      runtimeMatch: { matchPhrases: ['排查周报汇总数与明细不一致'] },
+    },
+    strategy: {
+      steps: [
+        {
+          id: 'locate-source',
+          objective: 'Locate the current report source',
+          action: 'Search for the report source in the current project',
+          tool: 'file.search',
+          expectedOutputs: ['A verified report location'],
+          verification: ['The search result contains a matching report'],
+          dependsOn: [],
+          evidenceRefs: ['tool_call:source-search'],
+        },
+        {
+          id: 'read-source',
+          objective: 'Read the located report',
+          action: 'Read the report returned by the verified search',
+          tool: 'file.read',
+          expectedOutputs: ['Report content and content hash'],
+          verification: ['The report content hash is present'],
+          dependsOn: ['locate-source'],
+          evidenceRefs: ['tool_call:source-read'],
+        },
+      ],
+    },
+  };
+  const { experienceWorkPlanEngine } = makeServices(learned);
+
+  async function review({ preserveDependency }) {
+    const provider = {
+      async generate() {
+        return {
+          text: JSON.stringify({
+            decision: 'adapt',
+            experienceId: learned.id,
+            reason: 'The same locate-then-read mechanism applies, but the current report and reconciliation objective must be rebound.',
+            differences: ['The current task requires locating and reading its own weekly report before reconciliation.'],
+            requiredChecks: [{
+              type: 'file_read_current_task_input',
+              stepId: 'read-current-report',
+              reason: 'Verify that the adapted read step consumed the report selected by the current task.',
+            }],
+            steps: [
+              {
+                id: 'locate-current-report',
+                basedOnStepIds: ['locate-source'],
+                objective: 'Locate the weekly report selected by the current task.',
+                operations: ['Search the current project for the report described by the task.'],
+                preconditions: ['The current project scope is authorized.'],
+                expectedOutputs: ['A current report location.'],
+                verification: ['The search returns a non-empty result.'],
+                dependsOn: [],
+                failureHandling: 'Stop if the current report cannot be located.',
+              },
+              {
+                id: 'read-current-report',
+                basedOnStepIds: ['read-source'],
+                objective: 'Read the report located for the current task.',
+                operations: ['Read the current report selected by the task context.'],
+                preconditions: ['The current report has been located.'],
+                expectedOutputs: ['Current report content and content hash.'],
+                verification: ['The returned report path and content hash are verified.'],
+                dependsOn: preserveDependency ? ['locate-current-report'] : [],
+                failureHandling: 'Stop if the current report cannot be read or verified.',
+              },
+            ],
+          }),
+          usage: { inputTokens: 90, outputTokens: 70 },
+        };
+      },
+    };
+    return experienceWorkPlanEngine.prepareWithModelReview({
+      task: '请核查本周周报汇总数与明细不一致的差异，并追溯原始来源。',
+      taskProjectId: 'project-a',
+      provider,
+      model: 'test-model',
+    });
+  }
+
+  const accepted = await review({ preserveDependency: true });
+  assert.equal(accepted.mode, 'experience_plan', JSON.stringify(accepted.decisions));
+  assert.equal(accepted.plan.steps.length, 2);
+  assert.equal(accepted.plan.steps[0].operationRef.toolName, 'file.search');
+  assert.equal(accepted.plan.steps[1].operationRef.toolName, 'file.read');
+  assert.deepEqual(accepted.plan.steps[1].dependsOn, ['locate-current-report']);
+  assert.deepEqual(
+    accepted.plan.source.adaptation.stepMappings.map(({ adaptedStepId, sourceStepId }) => ({
+      adaptedStepId,
+      sourceStepId,
+    })),
+    [
+      { adaptedStepId: 'locate-current-report', sourceStepId: 'locate-source' },
+      { adaptedStepId: 'read-current-report', sourceStepId: 'read-source' },
+    ],
+  );
+  assert.deepEqual(accepted.plan.source.adaptation.requiredChecks, [{
+    type: 'file_read_current_task_input',
+    stepId: 'read-current-report',
+    reason: 'Verify that the adapted read step consumed the report selected by the current task.',
+  }]);
+
+  const rejected = await review({ preserveDependency: false });
+  assert.equal(rejected.mode, 'full_exploration');
+  assert.equal(rejected.decisions[0].reason, 'WORK_PLAN_ADAPTATION_DEPENDENCY_PRESERVATION_INVALID');
+  assert.deepEqual(rejected.experienceIds, []);
+  assert.deepEqual(rejected.rejectedExperienceIds, [learned.id]);
+});
+
+
 test('production adaptation rejects a file.read result whose path differs from the current task input', async () => {
   const learned = {
     ...experience,
