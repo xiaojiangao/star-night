@@ -154,8 +154,8 @@ test('model adaptation rejects natural-language branch conditions unsupported by
         decision: 'adapt',
         experienceId: experience.id,
         reason: 'Conditional branch cannot be evaluated by the production host.',
-        differences: [],
-        requiredChecks: [],
+        differences: ['The current task wording and evidence scope differ from the source task.'],
+        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
         steps: [{
           id: 'conditional',
           basedOnStepIds: ['locate-sources'],
@@ -192,8 +192,8 @@ test('model review cannot invent source steps, tools, or capability bindings', a
         decision: 'adapt',
         experienceId: experience.id,
         reason: 'attempted tool injection',
-        differences: [],
-        requiredChecks: [],
+        differences: ['The current task wording and evidence scope differ from the source task.'],
+        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
         steps: [{
           id: 'injected',
           basedOnStepIds: ['not-a-real-source-step'],
@@ -309,8 +309,8 @@ test('model adaptation rejects source steps without persisted evidence reference
         decision: 'adapt',
         experienceId: ungrounded.id,
         reason: 'The strategy appears reusable.',
-        differences: [],
-        requiredChecks: [],
+        differences: ['The current task wording and evidence scope differ from the source task.'],
+        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
         steps: [{
           id: 'adapted-step',
           basedOnStepIds: ['locate-sources'],
@@ -345,8 +345,8 @@ test('model adaptation cannot expand beyond a bounded multiple of grounded sourc
         decision: 'adapt',
         experienceId: experience.id,
         reason: 'Attempted oversized expansion.',
-        differences: [],
-        requiredChecks: [],
+        differences: ['The current task wording and evidence scope differ from the source task.'],
+        requiredChecks: ['Revalidate current task scope and verify each adapted output against current evidence.'],
         steps: Array.from({ length: 5 }, (_, index) => ({
           id: `adapted-${index + 1}`,
           basedOnStepIds: [index % 2 ? 'compare-details' : 'locate-sources'],
