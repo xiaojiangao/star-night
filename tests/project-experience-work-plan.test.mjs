@@ -698,7 +698,7 @@ test('model-reviewed adaptation fails closed when rationale or task-specific che
 });
 
 
-test('model-reviewed multi-step adaptation preserves explicit and implicit source dependencies', async () => {
+test('model-reviewed multi-step adaptation preserves explicit, implicit and split-step dependencies', async () => {
   const learned = {
     ...experience,
     id: 'exp-multi-step-reconciliation',
@@ -744,12 +744,17 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
   async function review({ omitDependencyFor = null } = {}) {
     const provider = {
       async generate() {
+        const readDependencies = omitDependencyFor === 'explicit'
+          ? []
+          : omitDependencyFor === 'split'
+            ? ['locate-current-report']
+            : ['locate-current-report', 'validate-current-report'];
         return {
           text: JSON.stringify({
             decision: 'adapt',
             experienceId: learned.id,
             reason: 'The same inspect-locate-read mechanism applies, but the current report and reconciliation objective must be rebound.',
-            differences: ['The current task requires inspecting its project, locating its own weekly report, and reading that report before reconciliation.'],
+            differences: ['The current task requires inspecting its project, locating and validating its own weekly report, and reading that report before reconciliation.'],
             requiredChecks: [{
               type: 'file_read_current_task_input',
               stepId: 'read-current-report',
@@ -779,14 +784,25 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
                 failureHandling: 'Stop if the current report cannot be located.',
               },
               {
+                id: 'validate-current-report',
+                basedOnStepIds: ['locate-source'],
+                objective: 'Validate the located report candidate against the current task.',
+                operations: ['Confirm that the located report candidate matches the requested reporting period.'],
+                preconditions: ['A report candidate has been located.'],
+                expectedOutputs: ['A report candidate matching the requested period.'],
+                verification: ['The selected candidate is the report required by the current task.'],
+                dependsOn: ['locate-current-report'],
+                failureHandling: 'Stop if the located report cannot be tied to the requested period.',
+              },
+              {
                 id: 'read-current-report',
                 basedOnStepIds: ['read-source'],
-                objective: 'Read the report located for the current task.',
+                objective: 'Read the report located and validated for the current task.',
                 operations: ['Read the current report selected by the task context.'],
-                preconditions: ['The current report has been located.'],
+                preconditions: ['The current report has been located and validated.'],
                 expectedOutputs: ['Current report content and content hash.'],
                 verification: ['The returned report path and content hash are verified.'],
-                dependsOn: omitDependencyFor === 'explicit' ? [] : ['locate-current-report'],
+                dependsOn: readDependencies,
                 failureHandling: 'Stop if the current report cannot be read or verified.',
               },
             ],
@@ -805,14 +821,16 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
 
   const accepted = await review();
   assert.equal(accepted.mode, 'experience_plan', JSON.stringify(accepted.decisions));
-  assert.equal(accepted.plan.steps.length, 3);
+  assert.equal(accepted.plan.steps.length, 4);
   assert.deepEqual(accepted.plan.steps.map((step) => step.operationRef.toolName), [
-    'project.status', 'file.search', 'file.read',
+    'project.status', 'file.search', 'file.search', 'file.read',
   ]);
   assert.deepEqual(accepted.plan.steps[1].dependsOn, ['inspect-current-project'],
     'an omitted source dependsOn must retain the compiler\'s implicit sequential edge');
-  assert.deepEqual(accepted.plan.steps[2].dependsOn, ['locate-current-report'],
-    'an explicit source dependency must remain attached to the adapted step');
+  assert.deepEqual(accepted.plan.steps[2].dependsOn, ['locate-current-report']);
+  assert.deepEqual(accepted.plan.steps[3].dependsOn, [
+    'locate-current-report', 'validate-current-report',
+  ], 'a dependent step must wait for every adapted step mapped from its source prerequisite');
   assert.deepEqual(
     accepted.plan.source.adaptation.stepMappings.map(({ adaptedStepId, sourceStepId }) => ({
       adaptedStepId,
@@ -821,6 +839,7 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
     [
       { adaptedStepId: 'inspect-current-project', sourceStepId: 'inspect-project' },
       { adaptedStepId: 'locate-current-report', sourceStepId: 'locate-source' },
+      { adaptedStepId: 'validate-current-report', sourceStepId: 'locate-source' },
       { adaptedStepId: 'read-current-report', sourceStepId: 'read-source' },
     ],
   );
@@ -830,7 +849,7 @@ test('model-reviewed multi-step adaptation preserves explicit and implicit sourc
     reason: 'Verify that the adapted read step consumed the report selected by the current task.',
   }]);
 
-  for (const omitted of ['implicit', 'explicit']) {
+  for (const omitted of ['implicit', 'explicit', 'split']) {
     const rejected = await review({ omitDependencyFor: omitted });
     assert.equal(rejected.mode, 'full_exploration');
     assert.equal(rejected.decisions[0].reason, 'WORK_PLAN_ADAPTATION_DEPENDENCY_PRESERVATION_INVALID');
