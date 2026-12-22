@@ -62,8 +62,31 @@ app.whenReady().then(async () => {
       throw new Error('Electron safeStorage async encryption is not available under the StarNight userData directory.');
     }
 
-    const apiKey = await safeStorage.decryptStringAsync(Buffer.from(encrypted.data, 'base64'));
-    if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('Decrypted key is empty.');
+    const encryptedData = Buffer.from(encrypted.data, 'base64');
+    let apiKey = '';
+    let asyncDecryptError = null;
+    try {
+      apiKey = await safeStorage.decryptStringAsync(encryptedData);
+    } catch (error) {
+      asyncDecryptError = error;
+    }
+
+    // Electron 45.3.2 may report async encryption availability while returning
+    // an empty string for credentials encrypted by the existing desktop flow.
+    // Preserve the async path, but fall back to the known-compatible sync API.
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      if (typeof safeStorage.decryptString === 'function') {
+        try {
+          apiKey = safeStorage.decryptString(encryptedData);
+        } catch {
+          apiKey = '';
+        }
+      }
+    }
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      const detail = asyncDecryptError ? ' (async decrypt failed)' : '';
+      throw new Error('Decrypted key is empty after async and sync safeStorage attempts.' + detail);
+    }
 
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting focused adaptation test.');
     const child = spawn('node', [
