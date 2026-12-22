@@ -791,7 +791,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
                 preconditions: ['A report candidate has been located.'],
                 expectedOutputs: ['A report candidate matching the requested period.'],
                 verification: ['The selected candidate is the report required by the current task.'],
-                dependsOn: ['locate-current-report'],
+                dependsOn: ['inspect-current-project', 'locate-current-report'],
                 failureHandling: 'Stop if the located report cannot be tied to the requested period.',
               },
               {
