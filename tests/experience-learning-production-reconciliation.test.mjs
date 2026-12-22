@@ -562,7 +562,10 @@ test('reconcileEpisode returns auditable diagnostics for a Claim comparison reje
       existingWorkflowId: origin.workflowId,
       createSettlement: false,
     });
-    const candidate = {
+    // Seed a valid Candidate directly: this test targets reconciliation's
+    // over-budget comparison handling, not the extractor's candidate-quality gate.
+    const experience = fixture.store.create({
+      originEpisodeId: origin.episodeId,
       title: 'Evidence-led recovery',
       summary: 'Inspect authoritative records before deciding.',
       strategy: {
@@ -575,39 +578,15 @@ test('reconcileEpisode returns auditable diagnostics for a Claim comparison reje
           verification: ['The selected records support the decision'],
           risk: 'A stale record may mislead the decision',
           failureHandling: 'Stop when source evidence is incomplete',
-          evidenceRefs: ['tool_call:search-comparison-budget-origin'],
         }],
       },
       claims: [{
         claimType: 'strategy',
         statement: 'Inspect authoritative records before choosing a recovery path.',
-        stage: 'task',
         scope: { durability: 'reusable', conditions: ['Authoritative records are available'] },
         evidenceRefs: ['tool_call:search-comparison-budget-origin'],
       }],
-    };
-    const learning = createExperienceLearning({
-      db: fixture.project.db,
-      projectId: fixture.project.projectId,
-      store: fixture.store,
-      modelAdapter: {
-        async extractCandidate() { return candidate; },
-        async compareEpisode() {
-          return { assessments: [{
-            claimId: 'claim-placeholder',
-            relation: 'insufficient_evidence',
-            evidenceRefs: [],
-            assessmentSource: 'runtime_retry_context_too_large',
-            assessmentReason: '完整 Claim 与映射证据超过比较预算；未发送截断数据。',
-            contextChars: 17001,
-            contextBudgetChars: 16000,
-          }] };
-        },
-      },
     });
-    const learned = await learning.learnWorkflow({ settlementId: origin.settlementId });
-    assert.equal(learned.status, 'candidate');
-    const experience = fixture.store.get(learned.experienceId);
     const claimId = experience.claims[0].id;
     const reconciler = createExperienceLearning({
       db: fixture.project.db,
@@ -628,7 +607,7 @@ test('reconcileEpisode returns auditable diagnostics for a Claim comparison reje
       },
     });
     const result = await reconciler.reconcileEpisode({
-      experienceId: learned.experienceId,
+      experienceId: experience.id,
       episodeId: followup.episodeId,
     });
     assert.equal(result.applied.length, 1);
@@ -638,7 +617,7 @@ test('reconcileEpisode returns auditable diagnostics for a Claim comparison reje
     assert.equal(result.applied[0].assessmentReason, '完整 Claim 与映射证据超过比较预算；未发送截断数据。');
     assert.equal(result.applied[0].contextChars, 17001);
     assert.equal(result.applied[0].contextBudgetChars, 16000);
-    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+    assert.equal(fixture.store.get(experience.id).status, 'candidate');
   } finally {
     fixture.close();
   }
