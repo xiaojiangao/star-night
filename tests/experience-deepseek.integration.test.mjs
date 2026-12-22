@@ -89,7 +89,7 @@ test('live DeepSeek retains a routine single-read Episode without creating a Can
     assert.equal(result.learned?.status, 'not_candidate');
     assert.equal(result.learned?.reason, 'empty_extraction');
     assert.equal(result.learned?.experienceId, null);
-    assert.ok(fixture.project.db.prepare(
+    assert.ok(project.db.prepare(
       'SELECT id FROM experience_episodes WHERE id = ? AND project_id = ?',
     ).get(episode.id, project.projectId));
 
