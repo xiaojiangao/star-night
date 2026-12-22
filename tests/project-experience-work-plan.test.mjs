@@ -268,9 +268,32 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
   assert.equal(planning.plan.steps[0].operationRef.toolName, 'file.read');
   assert.equal(planning.plan.source.adaptation.reviewed, true);
   assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:read-report-source']);
+  assert.deepEqual(planning.plan.source.adaptation.requiredChecks, [{
+    type: 'file_read_current_task_input',
+    stepId: 'inspect-current-report',
+    reason: 'Use the file path bound from the current task context.',
+  }]);
   assert.equal(planning.plan.executionAuthorized, false);
   assert.equal(planning.providerCalls, 1);
   assert.deepEqual(planning.modelUsage, { inputTokens: 120, outputTokens: 80 });
+
+  const execution = await workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: '请核查周报汇总数与明细不一致的差异并追溯来源。',
+      agentRunId: 'agent-run-adaptation',
+      capabilityInputs: {
+        'tool:file.read': {
+          byStep: { 'inspect-current-report': { path: 'docs/weekly-report.md' } },
+        },
+      },
+    },
+  });
+  assert.equal(execution.status, 'succeeded', JSON.stringify(execution));
+  assert.equal(execution.adaptationVerification.passed, true);
+  assert.equal(execution.adaptationVerification.evidence.length, 1);
+  assert.equal(calls[0].args.path, 'docs/weekly-report.md');
 });
 
 test('production WorkPlan executes a bound read-only Capability through the existing ToolRuntime', async () => {
