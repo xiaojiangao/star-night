@@ -196,7 +196,7 @@ function adaptedPlan() {
       ...base.source,
       adaptation: {
         reviewed: true,
-        requiredChecks: ['Verify the current task source was used.'],
+        requiredChecks: [{ type: 'step_verified_with_evidence', stepId: 'a', reason: 'Verify the current task source was used.' }],
       },
     },
   };
@@ -217,7 +217,7 @@ test('adapted plans fail closed before execution when no executable adaptation v
 test('adapted plans fail when the adaptation verifier does not prove required checks', async () => {
   const runtime = makeRuntime({
     verifyAdaptation: async ({ requiredChecks, results }) => {
-      assert.deepEqual(requiredChecks, ['Verify the current task source was used.']);
+      assert.deepEqual(requiredChecks, [{ type: 'step_verified_with_evidence', stepId: 'a', reason: 'Verify the current task source was used.' }]);
       assert.equal(results.length, 2);
       return { passed: false, evidence: [] };
     },
