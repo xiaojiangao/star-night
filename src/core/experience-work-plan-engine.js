@@ -252,6 +252,22 @@ export class ExperienceWorkPlanEngine {
           };
           continue;
         }
+        const reviewReason = typeof reviewed.reason === 'string' ? reviewed.reason.trim() : '';
+        const differences = Array.isArray(reviewed.differences)
+          ? reviewed.differences.filter((item) => typeof item === 'string' && item.trim()).slice(0, 8)
+          : [];
+        const requiredChecks = Array.isArray(reviewed.requiredChecks)
+          ? reviewed.requiredChecks.filter((item) => typeof item === 'string' && item.trim()).slice(0, 8)
+          : [];
+        // An "adapt" decision is not actionable unless the reviewer explains
+        // what changed and names task-specific checks that will verify the
+        // adaptation. Otherwise the model could approve a paraphrase-only
+        // replay with no auditable account of the transfer boundary.
+        if (!reviewReason || !differences.length || !requiredChecks.length) {
+          throw Object.assign(new Error('Adaptation review must explain task differences and required checks.'), {
+            code: 'WORK_PLAN_ADAPTATION_REVIEW_INCOMPLETE',
+          });
+        }
         const sourceSteps = Array.isArray(experience.strategy?.steps)
           ? experience.strategy.steps
           : experience.strategy?.executionPlan?.steps ?? [];
@@ -349,9 +365,9 @@ export class ExperienceWorkPlanEngine {
             ...compiledPlan.source,
             adaptation: Object.freeze({
               reviewed: true,
-              reason: String(reviewed.reason ?? '').slice(0, 500),
-              differences: Object.freeze(Array.isArray(reviewed.differences) ? reviewed.differences.slice(0, 8) : []),
-              requiredChecks: Object.freeze(Array.isArray(reviewed.requiredChecks) ? reviewed.requiredChecks.slice(0, 8) : []),
+              reason: reviewReason.slice(0, 500),
+              differences: Object.freeze(differences),
+              requiredChecks: Object.freeze(requiredChecks),
               stepMappings: Object.freeze(adaptationMappings.map((mapping) => Object.freeze({
                 ...mapping,
                 evidenceRefs: Object.freeze([...mapping.evidenceRefs]),
@@ -365,9 +381,9 @@ export class ExperienceWorkPlanEngine {
           selection: 'model_reviewed_adaptation',
           score: Number(applicability.score),
           risk: Number(applicability.risk ?? 0),
-          differences: Array.isArray(reviewed.differences) ? reviewed.differences.slice(0, 8) : [],
-          requiredChecks: Array.isArray(reviewed.requiredChecks) ? reviewed.requiredChecks.slice(0, 8) : [],
-          reviewReason: String(reviewed.reason ?? '').slice(0, 500),
+          differences,
+          requiredChecks,
+          reviewReason: reviewReason.slice(0, 500),
           plan,
         };
       } catch (error) {
