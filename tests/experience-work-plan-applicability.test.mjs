@@ -465,6 +465,15 @@ test('model adaptation rejects unsupported and Capability-mismatched executable 
             verification: ['Current source evidence is present.'],
             dependsOn: [],
             failureHandling: 'Stop if current source evidence is missing.',
+          }, {
+            id: 'adapted-compare-step',
+            basedOnStepIds: ['compare-details'],
+            objective: 'Compare current source details.',
+            operations: ['Compare the current report and ledger values.'],
+            expectedOutputs: ['A source-backed comparison.'],
+            verification: ['The comparison is supported by current evidence.'],
+            dependsOn: ['adapted-step'],
+            failureHandling: 'Stop if the source comparison cannot be verified.',
           }],
         }) };
       },
