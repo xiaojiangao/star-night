@@ -833,9 +833,12 @@ export function createExperienceModelAdapter({
               return Object.keys(compact).length ? compact : null;
             })
             .filter(Boolean);
-          const compactText = (value, limit) => (
-            typeof value === 'string' ? value.slice(0, limit) : value ?? null
-          );
+          const compactText = (value, limit) => {
+            if (value == null) return null;
+            if (typeof value === 'string') return value.slice(0, limit);
+            if (typeof value === 'number' || typeof value === 'boolean') return value;
+            return JSON.stringify(value).slice(0, limit);
+          };
           const compactClaim = {
             id: sourceClaim.id,
             claimType: sourceClaim.claimType ?? null,
