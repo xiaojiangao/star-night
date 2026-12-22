@@ -502,7 +502,7 @@ test('compareEpisode bounds oversized Claim and Episode fields before the per-Cl
         prompts.push(prompt);
         if (prompts.length === 1) return { text: JSON.stringify({ assessments: [] }) };
         const payload = JSON.parse(prompt.user);
-        assert.ok(prompt.user.length <= 3200);
+        assert.ok(prompt.user.length <= 6000);
         assert.equal(payload.existingExperience.claims.length, 1);
         assert.equal(payload.existingExperience.claims[0].id, 'claim-oversized');
         assert.ok(payload.existingExperience.claims[0].statement.length <= 1200);
@@ -517,7 +517,7 @@ test('compareEpisode bounds oversized Claim and Episode fields before the per-Cl
         }] }) };
       },
     },
-    compareMaxChars: 3200,
+    compareMaxChars: 6000,
   });
   const result = await adapter.compareEpisode({
     episode: {
