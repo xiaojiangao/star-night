@@ -257,13 +257,14 @@ export class ExperienceWorkPlanEngine {
           ? reviewed.differences.filter((item) => typeof item === 'string' && item.trim()).slice(0, 8)
           : [];
         const requiredChecks = Array.isArray(reviewed.requiredChecks)
-          ? reviewed.requiredChecks.filter((item) => typeof item === 'string' && item.trim()).slice(0, 8)
+          ? reviewed.requiredChecks.slice(0, 8)
           : [];
         // An "adapt" decision is not actionable unless the reviewer explains
         // what changed and names task-specific checks that will verify the
         // adaptation. Otherwise the model could approve a paraphrase-only
         // replay with no auditable account of the transfer boundary.
-        if (!reviewReason || !differences.length || !requiredChecks.length) {
+        if (!reviewReason || !differences.length || !requiredChecks.length
+          || reviewed.requiredChecks.length > 8) {
           throw Object.assign(new Error('Adaptation review must explain task differences and required checks.'), {
             code: 'WORK_PLAN_ADAPTATION_REVIEW_INCOMPLETE',
           });
@@ -351,6 +352,29 @@ export class ExperienceWorkPlanEngine {
             });
           }
         }
+        const allowedCheckTypes = new Set([
+          'step_verified_with_evidence',
+          'file_read_current_task_input',
+          'file_search_nonempty',
+          'project_status_matches_current_project',
+        ]);
+        if (requiredChecks.some((check) => (
+          !check || typeof check !== 'object' || Array.isArray(check)
+          || Object.keys(check).some((key) => !['type', 'stepId', 'reason'].includes(key))
+          || !allowedCheckTypes.has(check.type)
+          || typeof check.stepId !== 'string' || !generatedIds.has(check.stepId)
+          || typeof check.reason !== 'string' || !check.reason.trim()
+        ))) {
+          throw Object.assign(new Error('Adaptation requiredChecks must use supported executable check types and adapted step IDs.'), {
+            code: 'WORK_PLAN_ADAPTATION_CHECKS_INVALID',
+          });
+        }
+        if (this.requireCapabilities
+          && !requiredChecks.some((check) => check.type !== 'step_verified_with_evidence')) {
+          throw Object.assign(new Error('Production adaptation requires at least one task-specific executable check.'), {
+            code: 'WORK_PLAN_ADAPTATION_CHECKS_NOT_TASK_SPECIFIC',
+          });
+        }
         const compiledPlan = this._bindAndCompile({
           experience,
           steps: adaptedSteps,
@@ -359,6 +383,21 @@ export class ExperienceWorkPlanEngine {
           applicability,
           now,
         });
+        const expectedToolByCheckType = {
+          file_read_current_task_input: 'file.read',
+          file_search_nonempty: 'file.search',
+          project_status_matches_current_project: 'project.status',
+        };
+        for (const check of requiredChecks) {
+          const step = compiledPlan.steps.find((item) => item.id === check.stepId);
+          const expectedTool = expectedToolByCheckType[check.type];
+          if (!step || (expectedTool && step.operationRef?.toolName !== expectedTool)) {
+            throw Object.assign(new Error('Adaptation check does not match its bound Capability step.'), {
+              code: 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID',
+            });
+          }
+        }
+        const frozenRequiredChecks = requiredChecks.map((check) => Object.freeze({ ...check }));
         const plan = Object.freeze({
           ...compiledPlan,
           source: Object.freeze({
@@ -367,7 +406,7 @@ export class ExperienceWorkPlanEngine {
               reviewed: true,
               reason: reviewReason.slice(0, 500),
               differences: Object.freeze(differences),
-              requiredChecks: Object.freeze(requiredChecks),
+              requiredChecks: Object.freeze(frozenRequiredChecks),
               stepMappings: Object.freeze(adaptationMappings.map((mapping) => Object.freeze({
                 ...mapping,
                 evidenceRefs: Object.freeze([...mapping.evidenceRefs]),
@@ -382,7 +421,7 @@ export class ExperienceWorkPlanEngine {
           score: Number(applicability.score),
           risk: Number(applicability.risk ?? 0),
           differences,
-          requiredChecks,
+          requiredChecks: frozenRequiredChecks,
           reviewReason: reviewReason.slice(0, 500),
           plan,
         };
