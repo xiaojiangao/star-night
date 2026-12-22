@@ -357,7 +357,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       useTools: true,
     });
     const stored = project.db.prepare(
-      'SELECT used, outcome FROM agent_runs WHERE id = ?',
+      'SELECT status, used, outcome, technical_verification, verification FROM agent_runs WHERE id = ?',
     ).get(result.agentRunId);
     const persistedUsage = JSON.parse(stored.used);
     assert.equal(result.workPlanPlanning.mode, 'experience_plan', JSON.stringify(result.workPlanPlanning));
@@ -369,10 +369,56 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     assert.equal(persistedUsage.modelCalls, 1);
     assert.equal(persistedUsage.inputTokens, 37);
     assert.equal(persistedUsage.outputTokens, 19);
+    assert.equal(stored.status, 'done');
     assert.equal(stored.outcome, 'success');
+    const successfulTechnical = JSON.parse(stored.technical_verification);
+    const successfulAdaptationCheck = successfulTechnical.checks.find(
+      (check) => check.name === 'work_plan_adaptation',
+    );
+    assert.equal(successfulAdaptationCheck.ok, true);
+    assert.ok(successfulTechnical.evidenceRefs.includes('adaptation-check:current-source-reference'));
     const retrievedUsage = usageEvents.find((event) => event.stage === 'retrieved');
     assert.equal(retrievedUsage.detail.adaptation.reviewed, true);
     assert.equal(retrievedUsage.detail.adaptation.stepMappings.length, 1);
+    const successOutcomeUsage = usageEvents.find((event) => (
+      event.stage === 'outcome' && event.outcome === 'success'
+    ));
+    assert.equal(successOutcomeUsage.detail.adaptationVerification.passed, true);
+
+    workPlanRuntime.verifyAdaptation = async ({ requiredChecks }) => ({
+      passed: false,
+      evidence: [],
+      failures: requiredChecks.map((check) => ({
+        type: check.type,
+        stepId: check.stepId,
+        reason: 'The current task source did not satisfy the adaptation check.',
+      })),
+    });
+    const failedResult = await agent.run({
+      question: 'Please inspect the current report using the same reconciliation method.',
+      provider,
+      useTools: true,
+    });
+    const failedStored = project.db.prepare(
+      'SELECT status, outcome, technical_verification, verification FROM agent_runs WHERE id = ?',
+    ).get(failedResult.agentRunId);
+    assert.equal(failedResult.agentStatus, 'failed');
+    assert.equal(failedResult.workPlanExecution.reason, 'adaptation_verification_failed');
+    assert.equal(failedStored.status, 'failed');
+    assert.equal(failedStored.outcome, 'failure');
+    const failedTechnical = JSON.parse(failedStored.technical_verification);
+    const failedAdaptationCheck = failedTechnical.checks.find(
+      (check) => check.name === 'work_plan_adaptation',
+    );
+    assert.equal(failedAdaptationCheck.ok, false);
+    assert.equal(failedAdaptationCheck.reason, 'adaptation_verification_failed');
+    assert.equal(failedAdaptationCheck.failures[0].type, 'step_verified_with_evidence');
+    const failedOutcomeUsage = usageEvents.find((event) => (
+      event.agentRunId === failedResult.agentRunId && event.stage === 'outcome'
+    ));
+    assert.equal(failedOutcomeUsage.outcome, 'failure');
+    assert.equal(failedOutcomeUsage.detail.adaptationVerification.passed, false);
+    assert.equal(failedOutcomeUsage.detail.adaptationVerification.failures.length, 1);
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
