@@ -813,8 +813,7 @@ export function createExperienceModelAdapter({
             relevantRefs = (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
               .filter((item) => eligibleTypes.has(String(item?.sourceType ?? '')))
               .map((item) => item.ref)
-              .filter(Boolean)
-              .slice(0, 12);
+              .filter(Boolean);
           }
           const evidenceRefSet = new Set(relevantRefs);
           const compactEvents = (Array.isArray(current.events) ? current.events : [])
