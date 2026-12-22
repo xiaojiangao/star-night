@@ -1,6 +1,5 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-
+const test = require('node:test');
+const assert = require('node:assert/strict');
 const { decryptSafeStorageKey } = require('../scripts/decrypt-safe-storage-key.cjs');
 
 test('safeStorage decryption prefers a non-empty async result', async () => {
