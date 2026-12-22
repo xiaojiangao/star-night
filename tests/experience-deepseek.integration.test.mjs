@@ -351,6 +351,15 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         assert.equal(reused.workPlanExecution?.status, 'succeeded',
           JSON.stringify(reused.workPlanExecution));
         assert.equal(reused.workPlan?.source?.applicability?.decision, 'adaptable');
+        const requiredChecks = reused.workPlan?.source?.adaptation?.requiredChecks;
+        assert.ok(Array.isArray(requiredChecks) && requiredChecks.length > 0);
+        assert.ok(requiredChecks.every((check) => (
+          typeof check.type === 'string'
+          && typeof check.stepId === 'string'
+          && typeof check.reason === 'string'
+        )));
+        assert.equal(reused.workPlanExecution?.adaptationVerification?.passed, true);
+        assert.ok(reused.workPlanExecution?.adaptationVerification?.evidence?.length > 0);
         assert.ok(reused.used.modelCalls >= 1,
           'model-reviewed adaptation must count its planning model call');
         assert.ok(reused.used.toolCalls > 0);
@@ -455,7 +464,9 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           providerCalls: reused.workPlanPlanning?.providerCalls ?? 0,
           modelUsage: reused.workPlanPlanning?.modelUsage ?? null,
           decision: reused.workPlanPlanning?.decisions?.[0] ?? null,
+          requiredChecks: reused.workPlan?.source?.adaptation?.requiredChecks ?? [],
           executionStatus: reused.workPlanExecution?.status ?? null,
+          adaptationVerification: reused.workPlanExecution?.adaptationVerification ?? null,
           outcome: reused.outcome,
           verification: reused.verification?.status,
           toolCalls: reused.used?.toolCalls ?? 0,
