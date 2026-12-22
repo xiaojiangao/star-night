@@ -288,9 +288,13 @@ export class AgentRuntime {
             const blocked = execution.status === 'blocked';
             const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
             const outcome = successful ? 'success' : canceled ? 'cancelled' : 'failure';
-            const evidenceRefs = (execution.results ?? [])
-              .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : [])
-              .filter((item) => typeof item === 'string' && item.trim());
+            const adaptationVerification = execution.adaptationVerification ?? null;
+            const evidenceRefs = [
+              ...(execution.results ?? [])
+                .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : []),
+              ...(Array.isArray(adaptationVerification?.evidence)
+                ? adaptationVerification.evidence : []),
+            ].filter((item) => typeof item === 'string' && item.trim());
             const answer = successful
               ? (typeof execution.output === 'string' && execution.output.trim()
                 ? execution.output
@@ -301,11 +305,22 @@ export class AgentRuntime {
               outcome,
               technical: {
                 status: successful ? 'verified' : canceled ? 'cancelled' : blocked ? 'blocked' : 'failed',
-                checks: (execution.results ?? []).map((item) => ({
-                  name: `work_plan_step:${item.stepId}`,
-                  ok: item.status === 'verified',
-                  reason: item.reason ?? null,
-                })),
+                checks: [
+                  ...(execution.results ?? []).map((item) => ({
+                    name: `work_plan_step:${item.stepId}`,
+                    ok: item.status === 'verified',
+                    reason: item.reason ?? null,
+                  })),
+                  ...(planning.plan.source.adaptation?.reviewed === true ? [{
+                    name: 'work_plan_adaptation',
+                    ok: adaptationVerification?.passed === true,
+                    reason: adaptationVerification?.passed === true
+                      ? null
+                      : execution.reason ?? 'adaptation_verification_failed',
+                    failures: Array.isArray(adaptationVerification?.failures)
+                      ? adaptationVerification.failures : [],
+                  }] : []),
+                ],
                 evidenceRefs,
                 verifiedAt: Date.now(),
               },
@@ -338,7 +353,17 @@ export class AgentRuntime {
             this._recordExperienceStage(experience, agentRunId, {
               stage: 'outcome',
               outcome,
-              detail: { planId: planning.plan.planId, verificationStatus: verification.status },
+              detail: {
+                planId: planning.plan.planId,
+                verificationStatus: verification.status,
+                adaptationVerification: planning.plan.source.adaptation?.reviewed === true
+                  ? {
+                    passed: adaptationVerification?.passed === true,
+                    evidence: adaptationVerification?.evidence ?? [],
+                    failures: adaptationVerification?.failures ?? [],
+                  }
+                  : null,
+              },
             });
             let episode = null;
             try {
