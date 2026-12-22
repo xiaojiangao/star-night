@@ -183,3 +183,61 @@ test('runtime converts thrown policy handlers into fail-closed blocked results',
   assert.equal(preconditionFailure.reason, 'precondition_evaluation_failed');
   assert.equal(preconditionFailure.steps[0].status, 'blocked');
 });
+
+
+function adaptedPlan() {
+  const base = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: () => ({ decision: 'direct', score: 0.99, risk: 0 }),
+  }).prepare({ task: 'Do the work', taskProjectId: 'p1' }).plan;
+  return {
+    ...base,
+    source: {
+      ...base.source,
+      adaptation: {
+        reviewed: true,
+        requiredChecks: ['Verify the current task source was used.'],
+      },
+    },
+  };
+}
+
+test('adapted plans fail closed before execution when no executable adaptation verifier is configured', async () => {
+  let executions = 0;
+  const runtime = makeRuntime({
+    executeStep: async () => { executions += 1; return {}; },
+  });
+  const result = await runtime.execute({ plan: adaptedPlan() });
+
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.reason, 'adaptation_verifier_unavailable');
+  assert.equal(executions, 0);
+});
+
+test('adapted plans fail when the adaptation verifier does not prove required checks', async () => {
+  const runtime = makeRuntime({
+    verifyAdaptation: async ({ requiredChecks, results }) => {
+      assert.deepEqual(requiredChecks, ['Verify the current task source was used.']);
+      assert.equal(results.length, 2);
+      return { passed: false, evidence: [] };
+    },
+  });
+  const result = await runtime.execute({ plan: adaptedPlan() });
+
+  assert.equal(result.status, 'failed');
+  assert.equal(result.reason, 'adaptation_verification_failed');
+  assert.equal(result.adaptationVerification.passed, false);
+});
+
+test('adapted plans succeed only with positive adaptation verification and evidence', async () => {
+  const runtime = makeRuntime({
+    verifyAdaptation: async ({ requiredChecks, results }) => ({
+      passed: requiredChecks.length === 1 && results.length === 2,
+      evidence: ['adaptation-check:current-task-source'],
+    }),
+  });
+  const result = await runtime.execute({ plan: adaptedPlan() });
+
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(result.adaptationVerification.evidence, ['adaptation-check:current-task-source']);
+});
