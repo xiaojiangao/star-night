@@ -850,13 +850,13 @@ export function createExperienceModelAdapter({
             scope: sourceClaim.scope ?? null,
             evidenceRefs: Array.isArray(sourceClaim.evidenceRefs) ? sourceClaim.evidenceRefs : [],
           };
-          const compactMethodEvidence = relevantMethodEvidence.slice(0, 4).map((item) => ({
+          const compactMethodEvidence = relevantMethodEvidence.map((item) => ({
             claimId: compactText(item.claimId, 160),
-            linkedSourceSteps: item.linkedSourceSteps.slice(0, 4).map((step) => ({
+            linkedSourceSteps: item.linkedSourceSteps.map((step) => ({
               objective: compactText(step.objective, 180),
               action: compactText(step.action, 180),
             })),
-            observedCurrentCalls: item.observedCurrentCalls.slice(0, 12).map((call) => ({
+            observedCurrentCalls: item.observedCurrentCalls.map((call) => ({
               ref: compactText(call.ref, 180),
               tool: compactText(call.tool, 100),
               status: compactText(call.status, 40),
@@ -875,7 +875,6 @@ export function createExperienceModelAdapter({
               events: compactEvents.slice(-6),
               toolCalls: (Array.isArray(current.toolCalls) ? current.toolCalls : [])
                 .filter((call) => evidenceRefSet.has('tool_call:' + String(call?.id ?? '')))
-                .slice(0, 12)
                 .map((call) => ({
                   id: compactText(call.id, 160),
                   tool: compactText(call.tool, 100),
@@ -884,7 +883,6 @@ export function createExperienceModelAdapter({
               methodEvidence: compactMethodEvidence,
               evidenceCatalog: (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
                 .filter((item) => evidenceRefSet.has(item?.ref))
-                .slice(0, 12)
                 .map((item) => ({
                   ref: compactText(item.ref, 180),
                   sourceType: compactText(item.sourceType, 60),
@@ -896,7 +894,7 @@ export function createExperienceModelAdapter({
                       .map((key) => [key, compactText(item.metadata[key], 120)]))
                     : {},
                 })),
-              evidenceRefs: relevantRefs.slice(0, 12).map((ref) => compactText(ref, 180)),
+              evidenceRefs: relevantRefs,
             },
           };
           const retryUser = JSON.stringify(retryPayload);
