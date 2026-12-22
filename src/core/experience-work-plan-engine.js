@@ -272,9 +272,31 @@ export class ExperienceWorkPlanEngine {
         const sourceSteps = Array.isArray(experience.strategy?.steps)
           ? experience.strategy.steps
           : experience.strategy?.executionPlan?.steps ?? [];
-        const sourceById = new Map(sourceSteps.map((step, index) => [
-          String(step?.id ?? `step-${index + 1}`), step,
-        ]));
+        const sourceIds = sourceSteps.map((step, index) => String(step?.id ?? `step-${index + 1}`));
+        const sourceById = new Map(sourceSteps.map((step, index) => [sourceIds[index], step]));
+        if (new Set(sourceIds).size !== sourceIds.length) {
+          throw Object.assign(new Error('Adaptation source steps contain duplicate IDs.'), {
+            code: 'WORK_PLAN_ADAPTATION_SOURCE_STEP_IDS_INVALID',
+          });
+        }
+        // Preserve the source WorkPlan's effective dependency graph. The
+        // compiler treats an omitted dependsOn on non-root steps as a
+        // sequential dependency on the preceding step, so adaptation must
+        // preserve that implicit edge as well as explicit edges.
+        const sourceDependenciesById = new Map(sourceSteps.map((step, index) => {
+          const rawDependencies = step?.dependsOn ?? (index > 0 ? [sourceIds[index - 1]] : []);
+          const dependencies = typeof rawDependencies === 'string'
+            ? [rawDependencies]
+            : rawDependencies;
+          if (!Array.isArray(dependencies) || dependencies.some((dependency) => (
+            typeof dependency !== 'string' || !dependency.trim() || !sourceById.has(dependency.trim())
+          ))) {
+            throw Object.assign(new Error('Adaptation source step contains an invalid dependency.'), {
+              code: 'WORK_PLAN_ADAPTATION_SOURCE_DEPENDENCY_INVALID',
+            });
+          }
+          return [sourceIds[index], dependencies.map((dependency) => dependency.trim())];
+        }));
         const generatedIds = new Set();
         const allowedKeys = new Set([
           'id', 'basedOnStepIds', 'objective', 'operations', 'preconditions',
@@ -345,11 +367,30 @@ export class ExperienceWorkPlanEngine {
           else if (typeof source?.capability === 'string' && source.capability.trim()) normalized._sourceCapability = source.capability.trim();
           return normalized;
         });
+        const adaptedIdsBySourceId = new Map();
+        const sourceIdByAdaptedId = new Map();
+        for (const mapping of adaptationMappings) {
+          const mapped = adaptedIdsBySourceId.get(mapping.sourceStepId) ?? [];
+          mapped.push(mapping.adaptedStepId);
+          adaptedIdsBySourceId.set(mapping.sourceStepId, mapped);
+          sourceIdByAdaptedId.set(mapping.adaptedStepId, mapping.sourceStepId);
+        }
         for (const step of adaptedSteps) {
-          if (step.dependsOn.some((dependency) => !generatedIds.has(dependency))) {
-            throw Object.assign(new Error('Adapted WorkPlan contains an unknown dependency.'), {
+          if (!Array.isArray(step.dependsOn)
+            || step.dependsOn.some((dependency) => typeof dependency !== 'string' || !generatedIds.has(dependency))) {
+            throw Object.assign(new Error('Adapted WorkPlan contains an unknown or invalid dependency.'), {
               code: 'WORK_PLAN_ADAPTATION_DEPENDENCY_INVALID',
             });
+          }
+          const sourceId = sourceIdByAdaptedId.get(step.id);
+          for (const sourceDependencyId of sourceDependenciesById.get(sourceId) ?? []) {
+            const requiredAdaptedDependencies = adaptedIdsBySourceId.get(sourceDependencyId) ?? [];
+            if (!requiredAdaptedDependencies.length
+              || requiredAdaptedDependencies.some((dependencyId) => !step.dependsOn.includes(dependencyId))) {
+              throw Object.assign(new Error('Adapted WorkPlan must preserve every source-step dependency, including all adapted steps mapped from its prerequisites.'), {
+                code: 'WORK_PLAN_ADAPTATION_DEPENDENCY_PRESERVATION_INVALID',
+              });
+            }
           }
         }
         const allowedCheckTypes = new Set([
