@@ -1232,6 +1232,10 @@ export class ExperienceLearning {
           relation,
           applied: false,
           reason: 'assessment_has_no_episode_evidence',
+          assessmentSource: item.assessmentSource ?? null,
+          assessmentReason: item.assessmentReason ?? null,
+          contextChars: Number.isFinite(item.contextChars) ? item.contextChars : null,
+          contextBudgetChars: Number.isFinite(item.contextBudgetChars) ? item.contextBudgetChars : null,
         });
         continue;
       }
