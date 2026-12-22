@@ -375,6 +375,14 @@ export class ExperienceWorkPlanEngine {
           adaptedIdsBySourceId.set(mapping.sourceStepId, mapped);
           sourceIdByAdaptedId.set(mapping.adaptedStepId, mapping.sourceStepId);
         }
+        const unmappedSourceStepIds = sourceIds.filter((sourceId) => (
+          !adaptedIdsBySourceId.has(sourceId)
+        ));
+        if (unmappedSourceStepIds.length) {
+          throw Object.assign(new Error('Adapted WorkPlan must account for every grounded source step.'), {
+            code: 'WORK_PLAN_ADAPTATION_SOURCE_STEP_COVERAGE_INVALID',
+          });
+        }
         for (const step of adaptedSteps) {
           if (!Array.isArray(step.dependsOn)
             || step.dependsOn.some((dependency) => typeof dependency !== 'string' || !generatedIds.has(dependency))) {
