@@ -259,7 +259,7 @@ test('live DeepSeek adapts a search-then-read method and preserves task-specific
         path: 'docs/current-report.md',
         filePath: 'docs/current-report.md',
         capabilityInputs: {
-          'tool:file.search': { query: 'current-report.md' },
+          'tool:file.search': { query: 'current-report.md', kind: 'name', glob: 'docs/*.md' },
           'tool:file.read': { path: 'docs/current-report.md' },
         },
       },
