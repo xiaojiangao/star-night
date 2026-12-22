@@ -1060,7 +1060,7 @@ test('extractCandidate preserves tool-call evidence when a long answer exceeds t
     evidence: evidenceRefs,
   });
 
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   assert.equal(result.strategy.steps.length, 1);
   assert.deepEqual(result.strategy.steps[0].evidenceRefs, ['tool_call:call-1']);
   assert.equal(result._extractionRepair.attempted, true);
