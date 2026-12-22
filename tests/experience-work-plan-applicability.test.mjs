@@ -429,3 +429,59 @@ test('explicitly negated operational requests do not activate an Experience', ()
   assert.equal(applicability.decision, 'rejected');
   assert.equal(applicability.reason, 'non_execution_task_intent');
 });
+
+
+test('model adaptation rejects unsupported and Capability-mismatched executable checks', async () => {
+  const cases = [
+    {
+      check: { type: 'invented_runtime_check', stepId: 'adapted-step', reason: 'Unregistered check.' },
+      reason: 'WORK_PLAN_ADAPTATION_CHECKS_INVALID',
+    },
+    {
+      check: {
+        type: 'file_read_current_task_input',
+        stepId: 'adapted-step',
+        reason: 'Require the current task file input.',
+      },
+      reason: 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID',
+    },
+  ];
+
+  for (const item of cases) {
+    const provider = {
+      async generate() {
+        return { text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: experience.id,
+          reason: 'The method can transfer only with an executable current-task check.',
+          differences: ['The current source differs from the original source.'],
+          requiredChecks: [item.check],
+          steps: [{
+            id: 'adapted-step',
+            basedOnStepIds: ['locate-sources'],
+            objective: 'Inspect the current source.',
+            operations: ['Read the current task source.'],
+            expectedOutputs: ['Current source content.'],
+            verification: ['Current source evidence is present.'],
+            dependsOn: [],
+            failureHandling: 'Stop if current source evidence is missing.',
+          }],
+        }) };
+      },
+    };
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService: { searchExperiences: () => [experience] },
+      evaluateApplicability: evaluateProjectExperienceApplicability,
+    });
+    const planning = await engine.prepareWithModelReview({
+      task,
+      taskProjectId: 'project-a',
+      provider,
+    });
+
+    assert.equal(planning.mode, 'full_exploration');
+    assert.equal(planning.plan, null);
+    assert.equal(planning.decisions[0].reason, item.reason);
+    assert.deepEqual(planning.rejectedExperienceIds, [experience.id]);
+  }
+});
