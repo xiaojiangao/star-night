@@ -1484,3 +1484,47 @@ test('compareEpisode preserves every Claim-mapped evidence reference beyond the 
   assert.equal(requests, 2);
   assert.deepEqual(result.assessments[0].evidenceRefs, refs);
 });
+
+
+test('compareEpisode marks an irreducibly oversized Claim insufficient without sending truncated context or aborting reconciliation', async () => {
+  let requests = 0;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        requests += 1;
+        assert.match(prompt.user, /"truncated":true/);
+        return { text: JSON.stringify({ assessments: [] }) };
+      },
+    },
+    compareMaxChars: 16000,
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-oversized-claim',
+      task: 'Assess the reusable claim against this workflow.',
+      outcomeStatus: 'success',
+      events: [],
+      evidenceRefs: [],
+    },
+    experience: {
+      id: 'experience-oversized-claim',
+      claims: [{
+        id: 'claim-irreducible',
+        claimType: 'strategy',
+        statement: 'x'.repeat(17000),
+        stage: 'workflow',
+        scope: { durability: 'reusable', conditions: ['condition'] },
+        evidenceRefs: [],
+      }],
+    },
+  });
+
+  assert.equal(requests, 1, 'the over-budget retry must not be sent to the provider');
+  assert.equal(result.assessments.length, 1);
+  assert.equal(result.assessments[0].claimId, 'claim-irreducible');
+  assert.equal(result.assessments[0].relation, 'insufficient_evidence');
+  assert.equal(result.assessments[0].assessmentSource, 'runtime_retry_context_too_large');
+  assert.ok(result.assessments[0].contextChars > 16000);
+  assert.equal(result.assessments[0].contextBudgetChars, 16000);
+});
