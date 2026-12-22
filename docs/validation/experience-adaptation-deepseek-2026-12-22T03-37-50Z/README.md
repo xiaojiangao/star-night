@@ -26,6 +26,10 @@ The temporary project is removed by the test. No existing project files are chan
 
 See [run-output.log](./run-output.log) for the complete terminal output.
 
+## Deterministic multi-step regression coverage
+
+The production WorkPlan regression suite separately exercises multi-step model-reviewed adaptation. It verifies preservation of explicit dependencies, the compiler's implicit sequential dependencies, and all adapted steps when one source prerequisite is split into multiple task-specific steps. Removing any required edge causes fail-closed fallback to full exploration. These are deterministic fixture tests, not claims that the live DeepSeek case above generated a multi-step plan.
+
 ## Limits — do not overgeneralize
 
 This is one focused live-model case for adapting a single read method to a reworded report-check task and verifying the current task file. It does **not** establish broad semantic generalization, multi-step method adaptation, diagnosis correctness, cross-condition maturity, or safe adaptation for write-capable tools. It also does not replace the separate positive/negative transfer benchmark or the three-independent-Root-Workflow Verified promotion gate.
