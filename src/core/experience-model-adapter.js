@@ -560,7 +560,12 @@ export function createExperienceModelAdapter({
         '不得输出具体工具名、Capability ID、路径、query、glob、参数、schema 或参数绑定。不得输出 Candidate/Verified 等生命周期状态。',
         'JSON 形状必须与第一次提炼相同；claims 每项必须使用 claimType、statement、stage、scope、evidenceRefs 这些准确字段名。只返回 JSON，不要 Markdown 或解释。',
       ].join('\n');
-      const repairUser = boundedExtractionJson({
+      const repairScore = (gaps) => gaps.reduce((score, gap) => (
+        score + (gap === 'strategy.steps' ? 10
+          : ['applicability.methodMatch', 'claims.strategyEvidence'].includes(gap) ? 4
+            : gap === 'problem.statement' ? 2 : 1)
+      ), 0);
+      const buildRepairUser = (candidate, gaps) => boundedExtractionJson({
         episode: {
           id: episode?.id ?? null,
           workflowId: episode?.workflowId ?? null,
@@ -576,31 +581,53 @@ export function createExperienceModelAdapter({
           evidenceRefs: episode?.evidenceRefs ?? [],
         },
         evidence,
-        firstCandidate: initial,
-        missingFields: missingBefore,
+        firstCandidate: candidate,
+        missingFields: gaps,
       }, maxChars);
       try {
-        const repaired = await generateJsonWithSingleFormatRetry(provider, {
-          prompt: { system: repairSystem, user: repairUser },
-          model,
-          signal,
-          retrySystem: repairSystem,
-          maxTokens: 16000,
-        });
-        const merged = mergeMissingExtractionFields(initial, repaired, episode, evidence);
-        const missingAfter = candidateMethodStructureGaps(merged, episode, evidence);
-        const selected = missingAfter.length < missingBefore.length ? merged : initial;
-        const usages = [initial._modelUsage, repaired._modelUsage];
+        let selected = initial;
+        let selectedGaps = missingBefore;
+        let selectedScore = repairScore(missingBefore);
+        const usages = [initial._modelUsage];
+        let repairAttempts = 0;
+        let repairError = null;
+        // A first semantic repair can make real structural progress (for
+        // example, propose grounded steps) while still omitting per-step
+        // verification. A raw gap-count comparison incorrectly discarded
+        // that progress because one missing parent field became several
+        // precise child-field gaps. Permit one bounded completion pass, but
+        // retain only candidates whose weighted structural gaps decrease.
+        for (let attempt = 0; attempt < 2 && selectedGaps.length; attempt += 1) {
+          const repaired = await generateJsonWithSingleFormatRetry(provider, {
+            prompt: { system: repairSystem, user: buildRepairUser(selected, selectedGaps) },
+            model,
+            signal,
+            retrySystem: repairSystem,
+            maxTokens: 16000,
+          });
+          repairAttempts += 1;
+          usages.push(repaired._modelUsage);
+          const merged = mergeMissingExtractionFields(selected, repaired, episode, evidence);
+          const gaps = candidateMethodStructureGaps(merged, episode, evidence);
+          const score = repairScore(gaps);
+          if (score >= selectedScore) break;
+          selected = merged;
+          selectedGaps = gaps;
+          selectedScore = score;
+        }
         return attachExtractionUsage(selected, usages, {
           attempted: true,
-          repaired: selected === merged,
+          repaired: selected !== initial,
+          repairAttempts,
           missingBefore,
-          missingAfter,
+          missingAfter: selectedGaps,
+          ...(repairError ? { repairError } : {}),
         });
       } catch (error) {
         return attachExtractionUsage(initial, [initial._modelUsage], {
           attempted: true,
           repaired: false,
+          repairAttempts: 0,
           missingBefore,
           missingAfter: missingBefore,
           repairError: String(error?.message ?? error).slice(0, 300),
