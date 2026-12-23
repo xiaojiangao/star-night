@@ -423,6 +423,70 @@ test('M5-14：敏感参数脱敏写入 tool_calls，不记录原始 token', asyn
   assert.match(row.args_redacted, /\*\*\*/);
 });
 
+test('M5-14：嵌套工具参数在 tool_calls 与 audit_log 中递归脱敏', async () => {
+  const definition = cloneDefinition('workspace.list', {
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        token: { type: 'string' },
+        metadata: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            authorization: { type: 'string' },
+            config: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                api_key: { type: 'string' },
+                note: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const redacted = customRuntime({
+    definition,
+    handler: async () => ({ content: { entries: [], truncated: false } }),
+  });
+  const result = await redacted.execute('workspace.list', {
+    token: 'sk-top-level-secret-123',
+    metadata: {
+      authorization: 'Bearer nested-auth-secret-456',
+      config: {
+        api_key: 'nested-api-secret-789',
+        note: 'ordinary metadata',
+      },
+    },
+  }, { context: redacted.createContext() });
+  assert.equal(result.status, 'succeeded');
+
+  const toolCall = project.db.prepare(
+    'SELECT args_redacted FROM tool_calls WHERE id = ?',
+  ).get(result.callId);
+  const audit = project.db.prepare(
+    "SELECT payload FROM audit_log WHERE project_id = ? AND action = 'tool.call' ORDER BY seq DESC LIMIT 1",
+  ).get(project.projectId);
+  const persisted = JSON.stringify({
+    args: JSON.parse(toolCall.args_redacted),
+    audit: JSON.parse(audit.payload),
+  });
+  for (const secret of [
+    'sk-top-level-secret-123',
+    'nested-auth-secret-456',
+    'nested-api-secret-789',
+  ]) {
+    assert.equal(persisted.includes(secret), false, `persisted audit leaked ${secret}`);
+  }
+  assert.equal(JSON.parse(toolCall.args_redacted).metadata.authorization, '[REDACTED]');
+  assert.equal(JSON.parse(toolCall.args_redacted).metadata.config.api_key, '[REDACTED]');
+  assert.equal(JSON.parse(audit.payload).payload.args.metadata.authorization, '[REDACTED]');
+  assert.equal(JSON.parse(audit.payload).payload.args.metadata.config.api_key, '[REDACTED]');
+});
+
 test('M5-14：runId/traceId/toolVersion 可关联到审计，Handler 异常不会崩溃 Runtime', async () => {
   const result = await runtime.execute('file.read', { path: 'src/A.java' }, { context });
   const row = project.db.prepare(
