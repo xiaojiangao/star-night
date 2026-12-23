@@ -1527,6 +1527,42 @@ export class ExperienceLearning {
       )),
       `${strategyClaims.length} 条 strategy claims`,
     );
+    const strategyMethodDiagnostics = strategyClaims.map((claim) => {
+      const claimRefs = new Set((claim.evidence ?? []).map(refSource).filter(Boolean));
+      const linkedSteps = structuredStrategySteps(experience.strategy).filter((step) => (
+        Array.isArray(step.evidenceRefs)
+        && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
+      ));
+      const completeSteps = linkedSteps.filter((step) => {
+        const verification = Array.isArray(step.verification)
+          ? step.verification
+          : typeof step.verification === 'string' ? [step.verification] : [];
+        const executedRefs = (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
+          .map(refSource)
+          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ sourceRef: ref }));
+        return verification.some((item) => typeof item === 'string' && item.trim())
+          && executedRefs.length > 0;
+      });
+      return {
+        claimId: claim.id,
+        linkedStepCount: linkedSteps.length,
+        completeStepCount: completeSteps.length,
+        requiredStepCount: 2,
+      };
+    });
+    const strategyClaimsHaveCompleteMethods = strategyClaims.every((claim) => {
+      const diagnostic = strategyMethodDiagnostics.find((item) => item.claimId === claim.id);
+      return diagnostic?.linkedStepCount >= 2
+        && diagnostic.completeStepCount === diagnostic.linkedStepCount;
+    });
+    addCheck(
+      'strategy_claims_have_complete_method_steps',
+      strategyClaimsHaveCompleteMethods,
+      JSON.stringify({
+        requirement: '每条 strategy Claim 至少关联两个有执行证据和逐步验证条件的方法步骤',
+        claims: strategyMethodDiagnostics,
+      }),
+    );
     const verificationClaims = claims.filter((claim) => claim.claimType === 'verification');
     addCheck(
       'verification_maps_work_verification',
