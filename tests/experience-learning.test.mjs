@@ -509,12 +509,12 @@ test('candidate claims without episode evidence are rejected', async () => {
       }),
     });
     const result = await learning.learn({ episodeId });
-    assert.equal(result.status, 'candidate');
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'empty_extraction');
+    assert.equal(result.experienceId, null);
     assert.equal(result.claims.length, 0);
     assert.equal(result.rejectedClaims.length, 1);
-    const exp = fixture.store.get(result.experienceId);
-    assert.equal(exp.status, 'candidate');
-    assert.equal(exp.claims.length, 0);
+    assert.equal(fixture.store.list().length, 0);
   } finally {
     fixture.close();
   }
@@ -718,14 +718,35 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
 test('reconcileEpisode trusts a positive Root Workflow settlement when a read-only Episode is unverified', async () => {
   const fixture = makeFixture();
   try {
-    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-settled-1', outcome: 'success', workflowId: 'workflow-settled-1' });
+    const firstEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-1',
+      outcome: 'success',
+      workflowId: 'workflow-settled-1',
+      evidenceRefs: ['tool_call:call-1', 'tool_call:call-1b', 'transaction:tx-1', 'edit_verification:v-1', 'task_acceptance:a-1'],
+      toolCalls: [
+        { id: 'call-1', tool: 'file.search', status: 'succeeded' },
+        { id: 'call-1b', tool: 'file.read', status: 'succeeded' },
+      ],
+    });
     settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1' });
+    const settledCandidate = {
+      ...VALID_CANDIDATE,
+      strategy: {
+        steps: [
+          { id: 'find-source', action: 'Find the authoritative source.', verification: ['The source is located.'], evidenceRefs: ['tool_call:call-1'] },
+          { id: 'read-source', action: 'Read and compare the source.', verification: ['The source values are confirmed.'], evidenceRefs: ['tool_call:call-1b'] },
+        ],
+      },
+      claims: VALID_CANDIDATE.claims.map((claim) => claim.claimType === 'strategy'
+        ? { ...claim, evidenceRefs: ['tool_call:call-1', 'tool_call:call-1b'] }
+        : claim),
+    };
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
       store: fixture.store,
       modelAdapter: {
-        ...fakeAdapter(VALID_CANDIDATE),
+        ...fakeAdapter(settledCandidate),
         async compareEpisode({ experience, episode }) {
           const suffix = episode.id === 'ep-settled-3' ? '3' : '2';
           return {
@@ -1643,6 +1664,7 @@ test('learning normalizes a scalar verification string without inventing criteri
   const fixture = makeFixture();
   try {
     const episodeId = fixture.seedEpisode({
+      evidenceRefs: ['tool_call:call-verify'],
       toolCalls: [{ id: 'call-verify', tool: 'file.read', status: 'succeeded' }],
     });
     const learning = createExperienceLearning({
@@ -1659,6 +1681,11 @@ test('learning normalizes a scalar verification string without inventing criteri
             evidenceRefs: ['tool_call:call-verify'],
           }],
         },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read source evidence before drawing a conclusion.',
+          evidenceRefs: ['tool_call:call-verify'],
+        }],
       }),
     });
     const result = await learning.learn({ episodeId });
