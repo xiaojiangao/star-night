@@ -520,8 +520,15 @@ export class ExperienceLearning {
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
+      // A reusable strategy Claim must cite an immutable, successful tool-call
+      // receipt from this exact Episode. Other executed evidence (observations,
+      // transactions, acceptances) may corroborate a method, but cannot prove
+      // that the claimed method step was actually executed.
+      const successfulToolCallRefs = new Set(episodeView.toolCalls
+        .filter((call) => call.status === 'succeeded')
+        .map((call) => `tool_call:${call.id}`));
       const claimEvidenceRefs = claim.claimType === 'strategy'
-        ? validRefs.filter((ref) => isExecutedEvidence({ sourceRef: refSource(ref) }))
+        ? validRefs.filter((ref) => successfulToolCallRefs.has(refSource(ref)))
         : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
@@ -568,10 +575,12 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    const strategy = groundStrategyToolChoices(
-      normalizeExperienceStrategy(candidate.strategy ?? null),
-      episodeView.toolCalls,
-    );
+    const strategy = hasReusableStrategyClaim
+      ? groundStrategyToolChoices(
+        normalizeExperienceStrategy(candidate.strategy ?? null),
+        episodeView.toolCalls,
+      )
+      : null;
     const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const strategySteps = structuredStrategySteps(strategy);
     const extractionDiagnostics = {
@@ -586,9 +595,12 @@ export class ExperienceLearning {
     // Rejected model proposals are diagnostics, not reusable content. Do not
     // persist a title/summary shell when every proposed Claim failed evidence
     // or durability validation and no grounded problem, cause or method remains.
-    const hasExtractedContent = Boolean(
-      problem || causal || strategySteps.length > 0 || acceptedClaims.length > 0,
-    );
+    const hasReusableStrategyClaim = acceptedClaims.some((claim) => claim.claimType === 'strategy');
+    // A problem statement or unclaimed method outline is not reusable
+    // Experience by itself. Keep it in the Episode unless at least one
+    // evidence-bound Claim (or grounded causal finding) survives validation.
+    const hasExtractedContent = Boolean(causal || hasReusableStrategyClaim
+      || acceptedClaims.some((claim) => claim.claimType !== 'strategy'));
     if (!hasExtractedContent) {
       return {
         experienceId: null,
