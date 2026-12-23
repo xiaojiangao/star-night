@@ -55,6 +55,7 @@ function makeFixture() {
       }],
       observations = [],
       workflowId = null,
+      workflowExists = false,
       task = '统一日期口径',
       answer = null,
       stage = 'task',
@@ -81,11 +82,13 @@ function makeFixture() {
       };
       if (workflowId) {
         const now = Date.now();
-        project.db.prepare(`
-          INSERT INTO root_workflows
+        if (!workflowExists) {
+          project.db.prepare(`
+            INSERT INTO root_workflows
             (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
           VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
-        `).run(workflowId, project.projectId, now, now);
+          `).run(workflowId, project.projectId, now, now);
+        }
         project.db.prepare(`
           INSERT INTO agent_runs
             (id, project_id, run_id, root_agent, status, created_at, workflow_id)
@@ -182,6 +185,7 @@ function seedWorkflowPackage(fixture, {
     const additionalEpisodeId = fixture.seedEpisode({
       ...additional,
       workflowId,
+      workflowExists: true,
     });
     const additionalSnapshot = fixture.project.db.prepare(
       'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
