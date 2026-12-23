@@ -1,3 +1,5 @@
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
+
 export function withTransaction(db, fn) {
   db.exec('BEGIN');
   try {
@@ -20,6 +22,7 @@ export function enqueueOutboxEvent(db, {
   payload = {},
   dedupeKey = null,
 }) {
+  payload = redactStructuredSecrets(payload);
   if (dedupeKey) {
     const existing = db.prepare(`
       SELECT id FROM outbox_events
@@ -71,7 +74,7 @@ export class OutboxService {
     `).all(this.projectId, limit).map((row) => ({
       id: row.id,
       topic: row.topic,
-      payload: safeParse(row.payload),
+      payload: redactStructuredSecrets(safeParse(row.payload)),
       attempts: row.attempts,
       createdAt: row.created_at,
     }));
@@ -90,7 +93,7 @@ export class OutboxService {
       UPDATE outbox_events
       SET attempts = attempts + 1, last_error = ?
       WHERE id = ? AND status = 'pending'
-    `).run(String(error).slice(0, 1000), id);
+    `).run(redactSecrets(String(error)).slice(0, 1000), id);
   }
 }
 
