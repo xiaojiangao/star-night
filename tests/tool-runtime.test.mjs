@@ -508,7 +508,7 @@ test('AuditLog：递归脱敏审计载荷，并在读取旧记录时提供安全
   ]) {
     assert.equal(row.payload.includes(secret), false);
   }
-  const entries = audit.entries({ limit: 10 });
+  const entries = audit.entries({ limit: 10000 });
   const entry = entries.find((item) => item.action === 'security.redaction.test');
   assert.equal(entry.payload.metadata.authorization, '[REDACTED]');
   assert.equal(entry.payload.metadata.nested.api_key, '[REDACTED]');
