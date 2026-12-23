@@ -16,6 +16,7 @@ import { runInTransaction } from '../src/core/transaction.js';
 import { enqueueOutboxEvent, OutboxService } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
+import { addStep, createRun, finishRun } from '../src/core/trace.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-outbox-'));
@@ -277,6 +278,55 @@ test('OUTBOX-SEC：事件写入、投递和历史读取都递归脱敏', async (
     }).pending(10000).find((event) => event.topic === 'run.legacy.secret');
     assert.equal(JSON.stringify(pending).includes('legacy-outbox-secret-012'), false);
     assert.equal(pending.payload.metadata.api_key, '[REDACTED]');
+  });
+});
+
+test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () => {
+  await withProject(async ({ project }) => {
+    const runId = createRun(project.db, {
+      projectId: project.projectId,
+      question: '检查 api_key=trace-question-secret-123',
+      model: 'test-model',
+      verifySpec: { authorization: 'Bearer trace-spec-secret-456' },
+    });
+    addStep(project.db, {
+      runId,
+      ordinal: 0,
+      kind: 'inspect',
+      input: { metadata: { credential: 'trace-input-secret-789' } },
+      output: { text: 'password=trace-output-secret-012' },
+      checkpoint: { token: 'trace-checkpoint-secret-345' },
+    });
+    finishRun(project.db, {
+      runId,
+      status: 'completed',
+      answer: 'token=trace-answer-secret-678',
+      verification: { status: 'verified', details: { api_key: 'trace-verification-secret-901' } },
+      claims: [{ statement: 'authorization=trace-claim-secret-234' }],
+      assumption: 'credential=trace-assumption-secret-567',
+    });
+
+    const run = project.db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
+    const step = project.db.prepare('SELECT * FROM steps WHERE run_id = ?').get(runId);
+    const serialized = JSON.stringify({ run, step });
+    for (const secret of [
+      'trace-question-secret-123',
+      'trace-spec-secret-456',
+      'trace-input-secret-789',
+      'trace-output-secret-012',
+      'trace-checkpoint-secret-345',
+      'trace-answer-secret-678',
+      'trace-verification-secret-901',
+      'trace-claim-secret-234',
+      'trace-assumption-secret-567',
+    ]) {
+      assert.equal(serialized.includes(secret), false);
+    }
+    assert.match(run.question, /REDACTED/);
+    assert.match(run.answer, /REDACTED/);
+    assert.match(step.input, /REDACTED/);
+    assert.match(step.output, /REDACTED/);
+    assert.match(step.checkpoint, /REDACTED/);
   });
 });
 
