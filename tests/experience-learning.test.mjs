@@ -973,6 +973,51 @@ test('validateCandidate keeps a single successful episode as Candidate until ind
 });
 
 
+test('validateCandidate rejects a one-step strategy Claim even when its receipt is executed', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({ outcome: 'success' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: { steps: [{
+          action: 'Read the source report',
+          verification: ['The source report was opened'],
+          evidenceRefs: ['tool_call:call-1'],
+        }] },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read the source report before preparing the summary',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    const check = validation.checks.find((item) => (
+      item.name === 'strategy_claims_have_complete_method_steps'
+    ));
+    assert.equal(validation.status, 'candidate');
+    assert.equal(check.ok, false);
+    const detail = JSON.parse(check.detail);
+    assert.deepEqual(detail.claims[0], {
+      claimId: detail.claims[0].claimId,
+      linkedStepCount: 1,
+      completeStepCount: 1,
+      uniqueExecutedEvidenceCount: 1,
+      requiredStepCount: 2,
+      requiredDistinctEvidenceCount: 2,
+    });
+    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+  } finally {
+    fixture.close();
+  }
+});
+
+
 test('validateCandidate reports per-Claim workflow evidence diagnostics', async () => {
   const fixture = makeFixture();
   try {
