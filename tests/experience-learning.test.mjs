@@ -1911,7 +1911,8 @@ test('learnWorkflow derives a workflow Claim stage only from Claim-valid execute
       modelAdapter: fakeAdapter({
         title: 'Stage-scoped evidence method',
         summary: 'Use executed source retrieval before forming the recovery decision.',
-        problem: null,
+        problem: { goal: 'Locate and read the authoritative recovery source' },
+        problemEvidenceRefs: ['tool_call:call-search'],
         causal: null,
         strategy: {
           steps: [
