@@ -1,3 +1,32 @@
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
+
+function redactPromptPayload(value) {
+  if (typeof value !== 'string') {
+    return JSON.stringify(redactStructuredSecrets(value));
+  }
+  try {
+    return JSON.stringify(redactStructuredSecrets(JSON.parse(value)));
+  } catch {
+    return redactSecrets(value);
+  }
+}
+
+function createRedactedProvider(provider) {
+  return {
+    generate(args = {}) {
+      const prompt = args.prompt;
+      if (!prompt || typeof prompt !== 'object' || Array.isArray(prompt)) {
+        return provider.generate(args);
+      }
+      const safePrompt = { ...prompt };
+      if (typeof prompt.system === 'string') safePrompt.system = redactSecrets(prompt.system);
+      if (typeof prompt.user === 'string') safePrompt.user = redactPromptPayload(prompt.user);
+      else if (prompt.user !== undefined) safePrompt.user = redactStructuredSecrets(prompt.user);
+      return provider.generate({ ...args, prompt: safePrompt });
+    },
+  };
+}
+
 export class ExperienceModelAdapterError extends Error {
   constructor(code, message) {
     super(message);
@@ -48,7 +77,7 @@ function formatResponseDiagnostics(diagnostics) {
   ].join(', ');
 }
 
-async function generateJsonWithSingleFormatRetry(provider, { prompt, model, signal, retrySystem = null, maxTokens = null }) {
+async function generateJsonWithSingleFormatRetry(guardedProvider, { prompt, model, signal, retrySystem = null, maxTokens = null }) {
   const responses = [];
   let requestCount = 0;
   const attachUsage = (parsed) => {
@@ -67,7 +96,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
   let firstError = null;
   try {
     requestCount += 1;
-    const first = await provider.generate({ prompt, model, signal, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}) });
+    const first = await guardedProvider.generate({ prompt, model, signal, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}) });
     responses.push(first);
     try {
       return attachUsage(parseModelJson(first?.text));
@@ -91,7 +120,7 @@ async function generateJsonWithSingleFormatRetry(provider, { prompt, model, sign
   requestCount += 1;
   let retry = null;
   try {
-    retry = await provider.generate({
+    retry = await guardedProvider.generate({
       prompt: {
         system: `${retrySystem ?? prompt.system}\n${retryReason}请重新输出完整且严格合法的 JSON 对象，不要 Markdown、代码围栏或任何解释；保持原有任务判断，不得补造事实。`,
         user: prompt.user,
@@ -470,6 +499,7 @@ export function createExperienceModelAdapter({
   if (!provider || typeof provider.generate !== 'function') {
     throw new Error('ExperienceModelAdapter 需要 provider.generate。');
   }
+  const guardedProvider = createRedactedProvider(provider);
   return {
     async extractCandidate({ episode, evidence = [], signal = null } = {}) {
       const system = [
@@ -526,7 +556,7 @@ export function createExperienceModelAdapter({
         '禁止编造事实、因果、业务规则、验证结论或未执行步骤。单次工具轨迹不得提炼为可复用事实。risk Claim 必须提供 scope.durability=reusable 与非空 scope.conditions；verification Claim 只有在描述跨任务稳定的验证方法且 scope.durability=reusable 时才可保留，否则留在 Episode。条件性 strategy Claim 必须在 scope.conditions 中明确适用前提，不能伪装成无边界通用方法。无法形成有证据的可复用方法时，输出空 strategy.steps 与空 claims。',
         'JSON 形状：{"title":string,"summary":string,"problem":object|null,"causal":object|null,"problemEvidenceRefs":[string],"causalEvidenceRefs":[string],"strategy":{"objective":string|null,"steps":[object],"verification":[string],"failureModes":[string]}|null,"applicability":{"conditions":[string],"methodMatch":{"operationClass":string,"scope":string,"selection":{"kind":"frontmatter_field|identifier_prefix|exact_text","field":string|null,"value":string},"sourceQuotes":{"operationClass":string,"scope":string,"selection":string},"exclusions":[string]},"runtimeMatch":{"matchPhrases":[string],"requiredTerms":[string],"excludedTerms":[string]}}|null,"exclusions":{"conditions":[string]}|null,"claims":[object]}',
       ].join('\n');
-      const initial = await generateJsonWithSingleFormatRetry(provider, {
+      const initial = await generateJsonWithSingleFormatRetry(guardedProvider, {
         prompt: { system, user },
         model,
         signal,
@@ -600,7 +630,7 @@ export function createExperienceModelAdapter({
         for (let attempt = 0; attempt < 2 && selectedGaps.length; attempt += 1) {
           let repaired;
           try {
-            repaired = await generateJsonWithSingleFormatRetry(provider, {
+            repaired = await generateJsonWithSingleFormatRetry(guardedProvider, {
               prompt: { system: repairSystem, user: buildRepairUser(selected, selectedGaps) },
               model,
               signal,
@@ -672,7 +702,7 @@ export function createExperienceModelAdapter({
           claims: Array.isArray(item.claims) ? item.claims : [],
         })),
       }, compareMaxChars);
-      const parsed = await generateJsonWithSingleFormatRetry(provider, {
+      const parsed = await generateJsonWithSingleFormatRetry(guardedProvider, {
         prompt: { system, user },
         model,
         signal,
@@ -723,7 +753,7 @@ export function createExperienceModelAdapter({
         },
         deterministicApplicability: applicability ?? null,
       }, compareMaxChars);
-      const parsed = await generateJsonWithSingleFormatRetry(provider, {
+      const parsed = await generateJsonWithSingleFormatRetry(guardedProvider, {
         prompt: { system, user },
         model,
         signal,
@@ -807,7 +837,7 @@ export function createExperienceModelAdapter({
       };
 
       let parsed = parseAssessments(
-        await provider.generate({ prompt: { system, user }, model, signal }),
+        await guardedProvider.generate({ prompt: { system, user }, model, signal }),
       );
       if (!coversEveryClaim(parsed)) {
         const missingClaimIds = expectedClaimIds.filter((claimId) => (
@@ -959,7 +989,7 @@ export function createExperienceModelAdapter({
             '不得返回其它 Claim，不得遗漏该 claimId。只返回完整 JSON。',
           ].join('\n');
           const retryParsed = parseAssessments(
-            await provider.generate({
+            await guardedProvider.generate({
               prompt: { system: retrySystem, user: retryUser },
               model,
               signal,
