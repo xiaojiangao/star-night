@@ -69,7 +69,7 @@ export function addStep(db, {
     kind,
     safeJson(input),
     safeJson(output),
-    checkpointText ?? safeJson(checkpoint),
+    checkpointText == null ? safeJson(checkpoint) : redactJsonText(checkpointText),
     startedAt,
     finishedAt,
   );
