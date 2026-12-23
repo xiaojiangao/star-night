@@ -1914,23 +1914,35 @@ test('learnWorkflow derives a workflow Claim stage only from Claim-valid execute
         problem: null,
         causal: null,
         strategy: {
-          steps: [{
-            id: 'retrieve-authoritative-source',
-            objective: 'Retrieve the authoritative source',
-            action: 'Read the source using the authorized file capability',
-            dependsOn: [],
-            verification: ['The source receipt is present'],
-            risk: 'The source may be unavailable',
-            failureHandling: 'Stop if the source cannot be read',
-            evidenceRefs: ['tool_call:call-read'],
-          }],
+          steps: [
+            {
+              id: 'locate-authoritative-source',
+              objective: 'Locate the authoritative source',
+              action: 'Search the authorized project scope for the source',
+              dependsOn: [],
+              verification: ['The source location is identified'],
+              risk: 'The source may not be present',
+              failureHandling: 'Stop if no authoritative source is found',
+              evidenceRefs: ['tool_call:call-search'],
+            },
+            {
+              id: 'retrieve-authoritative-source',
+              objective: 'Retrieve the authoritative source',
+              action: 'Read the source using the authorized file capability',
+              dependsOn: ['locate-authoritative-source'],
+              verification: ['The source receipt is present'],
+              risk: 'The source may be unavailable',
+              failureHandling: 'Stop if the source cannot be read',
+              evidenceRefs: ['tool_call:call-read'],
+            },
+          ],
         },
         claims: [{
           claimType: 'strategy',
           statement: 'Read the authoritative source before forming the decision.',
           stage: 'workflow',
           scope: { durability: 'reusable' },
-          evidenceRefs: ['tool_call:call-read', 'observation:obs-secondary'],
+          evidenceRefs: ['tool_call:call-search', 'tool_call:call-read', 'observation:obs-secondary'],
         }],
       }),
     });
@@ -1939,7 +1951,7 @@ test('learnWorkflow derives a workflow Claim stage only from Claim-valid execute
     assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
     assert.deepEqual(
       fixture.store.get(result.experienceId).claims[0].evidence.map((item) => item.sourceRef),
-      ['tool_call:call-read'],
+      ['tool_call:call-search', 'tool_call:call-read'],
     );
   } finally {
     fixture.close();
