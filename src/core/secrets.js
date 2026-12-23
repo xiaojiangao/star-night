@@ -2,6 +2,8 @@ export const SECRET_PATTERNS = [
   /sk-[A-Za-z0-9_-]{16,}/g,
   /BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY/g,
   /(?:api[_-]?key|password|passwd|secret|token)\s*[:=]\s*\S+/gi,
+  /[\"']?authorization[\"']?\s*[:=]\s*[\"']?(?:bearer\\s+)?[^\"'\\s,}]+[\"']?/gi,
+  /[\"']?(?:credential|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key)[\"']?\s*[:=]\s*[\"']?[^\"'\\s,}]+[\"']?/gi,
 ];
 
 export function containsSecret(value) {
