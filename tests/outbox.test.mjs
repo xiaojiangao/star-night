@@ -260,9 +260,9 @@ test('OUTBOX-SEC：事件写入、投递和历史读取都递归脱敏', async (
     }
     const replayed = bus.replay({ limit: 10000 })
       .find((event) => event.type === 'run.secret.test');
-    assert.equal(replayed.payload.metadata.authorization, '[REDACTED]');
-    assert.equal(replayed.payload.metadata.nested.credential, '[REDACTED]');
-    assert.match(replayed.payload.question, /REDACTED/);
+    assert.equal(replayed.metadata.authorization, '[REDACTED]');
+    assert.equal(replayed.metadata.nested.credential, '[REDACTED]');
+    assert.match(replayed.question, /REDACTED/);
 
     const legacyPayload = {
       metadata: { api_key: 'legacy-outbox-secret-012' },
