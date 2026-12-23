@@ -1504,9 +1504,17 @@ export class ExperienceLearning {
       `).get(id, this.projectId))
       .filter(Boolean);
     const allowedMap = new Map();
+    const successfulToolCallRefs = new Set();
     for (const episode of episodes) {
       for (const [ref, value] of episodeEvidenceMap(this.db, this.projectId, episode)) {
         allowedMap.set(ref, value);
+      }
+      const snapshot = parseJson(episode.snapshot_json, {}) ?? {};
+      for (const call of Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : []) {
+        const id = String(call?.id ?? '').trim();
+        if (id && String(call?.status ?? '').toLowerCase() === 'succeeded') {
+          successfulToolCallRefs.add(`tool_call:${id}`);
+        }
       }
     }
 
@@ -1540,7 +1548,7 @@ export class ExperienceLearning {
       'strategy_has_executed_evidence',
       strategyClaims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          isExecutedEvidence(evidence)
+          successfulToolCallRefs.has(refSource(evidence))
           && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
@@ -1558,14 +1566,14 @@ export class ExperienceLearning {
           : typeof step.verification === 'string' ? [step.verification] : [];
         const executedRefs = (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
           .map(refSource)
-          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ ...allowedMap.get(ref), sourceRef: ref }));
+          .filter((ref) => successfulToolCallRefs.has(ref) && claimRefs.has(ref));
         return verification.some((item) => typeof item === 'string' && item.trim())
           && executedRefs.length > 0;
       });
       const uniqueExecutedEvidenceRefs = new Set(completeSteps.flatMap((step) => (
         (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
           .map(refSource)
-          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ ...allowedMap.get(ref), sourceRef: ref }))
+          .filter((ref) => successfulToolCallRefs.has(ref) && claimRefs.has(ref))
       )));
       return {
         claimId: claim.id,
