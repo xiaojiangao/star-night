@@ -775,7 +775,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       modelAdapter: {
         ...fakeAdapter(settledCandidate),
         async compareEpisode({ experience, episode }) {
-          const suffix = episode.id === 'ep-settled-3' ? '3' : '2';
+          const suffix = episode.id === 'ep-settled-3' ? '3' : episode.id === 'ep-settled-4' ? '4' : '2';
           return {
             assessments: experience.claims.map((claim) => {
               const sourceRef = ({
@@ -826,11 +826,31 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       experienceId: learned.experienceId,
       episodeId: thirdEpisodeId,
     });
-    assert.equal(thirdResult.status, 'candidate');
+    // Reconciliation must ignore the model-proposed episodeId and bind each
+    // accepted ref to the Episode currently being reconciled.
+    assert.equal(thirdResult.status, 'verified');
     assert.equal(thirdResult.applied.length, 3);
-    // The third workflow's evidence refs exist, but the model incorrectly
-    // attributes them to the second Episode. Immutable evidence ownership
-    // must prevent this from counting as a third independent workflow.
+    const thirdValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(thirdValidation.status, 'verified');
+    assert.ok(thirdValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
+
+    // Simulate a malformed legacy/versioned record through the Store API,
+    // not direct SQL mutation: the third Episode's refs are persisted under
+    // the second Episode. Validation must not count that false independence.
+    const beforeCorruption = fixture.store.get(learned.experienceId);
+    fixture.store.addVersion(learned.experienceId, {
+      claims: beforeCorruption.claims.map((claim) => ({
+        claimType: claim.claimType,
+        statement: claim.statement,
+        scope: claim.scope,
+        status: claim.status,
+        confidence: claim.confidence,
+        evidenceRefs: claim.evidence.map((evidence) => ({
+          ...evidence,
+          ...(evidence.episodeId === thirdEpisodeId ? { episodeId: secondEpisodeId } : {}),
+        })),
+      })),
+    }, { reason: 'test malformed historical evidence ownership', actor: 'test' });
     const misattributedValidation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(misattributedValidation.status, 'candidate');
     assert.ok(misattributedValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 2));
