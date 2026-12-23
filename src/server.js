@@ -1922,9 +1922,9 @@ async function handleResume(url, req, res, context) {
       model,
       messageBus,
     });
-    return sendJson(res, 200, { ...result, model });
+    return sendJson(res, 200, { ...redactStructuredSecrets(result), model });
   } catch (err) {
-    throw new HttpError(409, err.message);
+    throw new HttpError(409, redactSecrets(err.message));
   } finally {
     projects.release(project);
   }
