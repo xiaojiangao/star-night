@@ -104,7 +104,7 @@ function evidenceBelongsToEpisode(evidence, allowedMap, ownersByRef = null) {
   if (!matchedRef) return false;
   if (!(ownersByRef instanceof Map)) return true;
   const episodeId = String(evidence?.episodeId ?? evidence?.episode_id ?? '').trim();
-  return Boolean(episodeId && ownersByRef.get(matchedRef)?.has(episodeId));
+  return Boolean(episodeId && ownersByRef.get(matchedRef) === episodeId);
 }
 
 function isExecutedEvidence(evidence) {
@@ -1555,9 +1555,13 @@ export class ExperienceLearning {
     const successfulToolCallRefs = new Set();
     for (const episode of episodes) {
       for (const [ref, value] of episodeEvidenceMap(this.db, this.projectId, episode)) {
-        allowedMap.set(ref, value);
-        if (!evidenceOwnersByRef.has(ref)) evidenceOwnersByRef.set(ref, new Set());
-        evidenceOwnersByRef.get(ref).add(episode.id);
+        // Shared refs have one deterministic owner: the first Episode in the
+        // settled workflow order. Do not let the same receipt support multiple
+        // independent Episodes merely because it appears in several snapshots.
+        if (!allowedMap.has(ref)) {
+          allowedMap.set(ref, value);
+          evidenceOwnersByRef.set(ref, episode.id);
+        }
       }
       const snapshot = parseJson(episode.snapshot_json, {}) ?? {};
       for (const call of Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : []) {
