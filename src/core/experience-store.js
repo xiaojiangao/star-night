@@ -82,10 +82,17 @@ function inferSourceType(ref) {
 
 function normalizeSourceType(value, fallbackRef = '') {
   const text = String(value ?? '').trim();
-  if (SOURCE_TYPES.has(text)) return text;
   if (text === 'transaction') return 'edit_transaction';
   if (text === 'task_acceptance') return 'acceptance';
+  if (SOURCE_TYPES.has(text)) return text;
   return inferSourceType(fallbackRef);
+}
+
+function canonicalEvidenceRef(sourceRef) {
+  return String(sourceRef ?? '').trim().replace(
+    /^(task_acceptance|transaction):/,
+    (prefix) => prefix === 'task_acceptance:' ? 'acceptance:' : 'edit_transaction:',
+  );
 }
 
 function normalizeEvidence(ref, fallbackRelation = 'supports') {
@@ -332,7 +339,7 @@ export class ExperienceStore {
       for (const rawRef of refs) {
         const ev = normalizeEvidence(rawRef, 'supports');
         if (!ev) continue;
-        const uniqueKey = `${ev.sourceType}:${ev.sourceRef}`;
+        const uniqueKey = `${ev.sourceType}:${canonicalEvidenceRef(ev.sourceRef)}`;
         const evidenceEpisodeId = ev.episodeId == null
           ? episodeId
           : this._resolveOriginEpisode(ev.episodeId);

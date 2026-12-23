@@ -532,6 +532,63 @@ test('experience store rejects conflicting duplicate evidence provenance within 
   }
 });
 
+test('experience store canonicalizes acceptance evidence aliases before duplicate validation', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'fact',
+        statement: 'An acceptance receipt has one canonical evidence identity.',
+        evidenceRefs: [
+          {
+            sourceType: 'acceptance',
+            sourceRef: 'a-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+          },
+          {
+            sourceType: 'task_acceptance',
+            sourceRef: 'a-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+          },
+        ],
+      }],
+    }));
+    const evidence = fixture.project.db.prepare(`
+      SELECT source_type, source_ref
+      FROM experience_evidence
+      WHERE experience_id = ? AND claim_id IS NOT NULL
+    `).all(exp.id);
+    assert.deepEqual(evidence, [{ source_type: 'acceptance', source_ref: 'a-1' }]);
+
+    assert.throws(
+      () => fixture.store.create(makeCandidate({
+        claims: [{
+          claimType: 'fact',
+          statement: 'Alias collisions with conflicting provenance must fail closed.',
+          evidenceRefs: [
+            {
+              sourceType: 'acceptance',
+              sourceRef: 'acceptance:a-2',
+              relation: 'supports',
+            },
+            {
+              sourceType: 'task_acceptance',
+              sourceRef: 'task_acceptance:a-2',
+              relation: 'contradicts',
+            },
+          ],
+        }],
+      })),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('lifecycle status versions preserve complete Claim evidence provenance', () => {
   const fixture = makeFixture();
   try {
