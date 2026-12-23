@@ -18,6 +18,7 @@ import {
   PolicyEngine,
 } from '../src/core/policy-engine.js';
 import { search } from '../src/core/retrieval.js';
+import { containsSecret, redactSecrets } from '../src/core/secrets.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-security-'));
@@ -65,6 +66,38 @@ test('注入检测：中英文指令性文本被识别，普通资料不误报',
   const normal = scanForInjection('支付回调使用 HMAC-SHA256 验签，失败后按 1s、5s、30s 退避。');
   assert.equal(normal.suspicious, false);
   assert.deepEqual(normal.matches, []);
+});
+
+
+test('凭据脱敏：识别常见 GitHub、AWS、JWT、Slack、Google 和 Stripe 格式', () => {
+  const credentials = [
+    'ghp_' + '123456789012345678901234567890123456',
+    'github_pat_' + '1234567890123456789012345678901234567890',
+    'AKIA1234567890ABCDEF',
+    'ASIA1234567890ABCDEF',
+    'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+    'xoxb' + '-123456789012-123456789012-abcdefghijklmnopqrstuvwx',
+    'AIzaSyA123456789012345678901234567890123',
+    'sk' + '_live_1234567890abcdefghijklmnop',
+    'rk' + '_test_1234567890abcdefghijklmnop',
+  ];
+  for (const credential of credentials) {
+    assert.equal(containsSecret(credential), true, `expected detection for ${credential.slice(0, 8)}`);
+    assert.equal(redactSecrets(credential).includes(credential), false);
+    assert.match(redactSecrets(credential), /REDACTED/);
+  }
+
+  const ordinary = [
+    'AKIA is a prefix mentioned in documentation, not a complete key.',
+    'github_pat_ is a token prefix documented in a guide.',
+    'The JWT header begins with eyJ and uses three segments.',
+    'Stripe uses sk_live_ and rk_test_ prefixes.',
+    'The Google API key format starts with AIza.',
+  ];
+  for (const text of ordinary) {
+    assert.equal(containsSecret(text), false, text);
+    assert.equal(redactSecrets(text), text);
+  }
 });
 
 test('EgressPolicy：网络默认关闭、L3 零出站、主机白名单', () => {
