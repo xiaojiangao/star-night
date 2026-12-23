@@ -301,7 +301,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       '自动经验必须包含至少两个结构化策略步骤');
       const available = new Set(production.capabilityRuntime.listCapabilityIds());
       const unboundSteps = learnedExperience.strategy.steps.filter((step) => {
-        const abstractId = step.tool ?? step.toolName;
+        const abstractId = step.capability ?? step.tool ?? step.toolName;
         const capability = typeof abstractId === 'string'
           ? production.capabilityRuntime.resolveCapabilityForAbstractId(abstractId)
           : null;
