@@ -543,7 +543,7 @@ function mapOurs(db, old) {
       reviewAcceptances: [],
       saveReceipts: [],
     };
-    const snapshotJson = JSON.stringify(snapshot);
+    const snapshotJson = JSON.stringify(redactSnapshotValue(snapshot));
     return {
       id: row.id,
       projectId: row.project_id,
