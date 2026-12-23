@@ -43,6 +43,22 @@ export function redactCodeSecrets(value) {
   return text;
 }
 
+export function redactStructuredSecrets(value, key = '') {
+  if (/(?:api[_-]?key|password|passwd|secret|token|authorization|credential|private[_-]?key)/i.test(key)) {
+    return '[REDACTED]';
+  }
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map((item) => redactStructuredSecrets(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value)
+      .map(([childKey, childValue]) => [
+        childKey,
+        redactStructuredSecrets(childValue, childKey),
+      ]));
+  }
+  return value;
+}
+
 export function assertNoSecret(value, label = '内容') {
   if (containsSecret(value)) {
     const error = new Error(`${label}包含疑似密钥，已拒绝。`);
