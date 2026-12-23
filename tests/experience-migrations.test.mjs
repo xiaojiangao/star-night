@@ -396,7 +396,7 @@ function downgradeToBranch(root, projectId) {
         (id, project_id, from_experience_id, to_experience_id, relation_type,
          metadata_json, created_at)
       VALUES ('rel-branch-foreign-project', 'foreign-project', 'exp-branch',
-              'exp-branch-2', 'supports', '{}', ?)
+              'exp-branch-2', 'contradicts', '{}', ?)
     `).run(now);
   } finally {
     db.close();
