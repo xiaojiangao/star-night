@@ -328,16 +328,37 @@ export class ExperienceStore {
         VALUES (?, ?, ?, ?, ?, ?)
       `).run(claimId, this.projectId, versionId, claim.claimType, contentJson, at);
       const refs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
-      const seen = new Set();
+      const seen = new Map();
       for (const rawRef of refs) {
         const ev = normalizeEvidence(rawRef, 'supports');
         if (!ev) continue;
         const uniqueKey = `${ev.sourceType}:${ev.sourceRef}`;
-        if (seen.has(uniqueKey)) continue;
-        seen.add(uniqueKey);
         const evidenceEpisodeId = ev.episodeId == null
           ? episodeId
           : this._resolveOriginEpisode(ev.episodeId);
+        const provenance = {
+          episodeId: evidenceEpisodeId,
+          sourceHash: ev.sourceHash ?? null,
+          relation: ev.relation,
+          observedAt: ev.observedAt ?? null,
+          limitations: ev.limitations ?? null,
+        };
+        const previous = seen.get(uniqueKey);
+        if (previous) {
+          const sameProvenance = previous.episodeId === provenance.episodeId
+            && previous.sourceHash === provenance.sourceHash
+            && previous.relation === provenance.relation
+            && previous.observedAt === provenance.observedAt
+            && JSON.stringify(previous.limitations) === JSON.stringify(provenance.limitations);
+          if (!sameProvenance) {
+            throw new ExperienceStoreError(
+              'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+              `同一 Claim 的重复证据引用具有冲突的来源或溯源信息：${uniqueKey}`,
+            );
+          }
+          continue;
+        }
+        seen.set(uniqueKey, provenance);
         const metadataJson = JSON.stringify({
           relation: ev.relation,
           observedAt: ev.observedAt,

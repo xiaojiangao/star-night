@@ -492,6 +492,46 @@ test('experience versions preserve evidence provenance across source episodes', 
 });
 
 
+test('experience store rejects conflicting duplicate evidence provenance within a Claim', () => {
+  const fixture = makeFixture();
+  try {
+    seedEpisode(fixture.project.db, fixture.project.projectId, 'ep-2');
+    const baseEvidence = {
+      sourceType: 'tool_call',
+      sourceRef: 'tool_call:duplicate-evidence',
+      sourceHash: 'a'.repeat(64),
+      relation: 'supports',
+      episodeId: 'ep-1',
+    };
+    const conflicts = [
+      { ...baseEvidence, sourceHash: 'b'.repeat(64) },
+      { ...baseEvidence, relation: 'contradicts' },
+      { ...baseEvidence, episodeId: 'ep-2' },
+    ];
+
+    for (const conflictingEvidence of conflicts) {
+      assert.throws(
+        () => fixture.store.create(makeCandidate({
+          claims: [{
+            claimType: 'strategy',
+            statement: 'A duplicate evidence identity must have one provenance.',
+            evidenceRefs: [baseEvidence, conflictingEvidence],
+          }],
+        })),
+        (error) => error instanceof ExperienceStoreError
+          && error.code === 'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+      );
+    }
+    assert.equal(
+      fixture.project.db.prepare('SELECT COUNT(*) AS count FROM experiences').get().count,
+      0,
+      'failed evidence validation must roll back the Experience transaction',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('lifecycle status versions preserve complete Claim evidence provenance', () => {
   const fixture = makeFixture();
   try {
