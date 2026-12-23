@@ -472,6 +472,14 @@ function insertMapped(db, rows) {
   }
 }
 
+function redactJsonField(value, fallback = {}) {
+  return JSON.stringify(redactSnapshotValue(parseJson(value, fallback) ?? fallback));
+}
+
+function redactText(value) {
+  return typeof value === 'string' ? redactSecrets(value) : value ?? null;
+}
+
 function redactSnapshotValue(value, key = '') {
   if (/(?:api[_-]?key|password|passwd|secret|token|authorization|credential|private[_-]?key)/i.test(key)) {
     return '[REDACTED]';
@@ -565,8 +573,8 @@ function mapOurs(db, old) {
     scope: ['project', 'global', 'user', 'shared', 'public'].includes(row.scope)
       ? row.scope : 'project',
     status: mapOursStatus(row.status),
-    title: row.title,
-    summary: row.summary,
+    title: redactText(row.title),
+    summary: redactText(row.summary),
     currentVersion: row.current_version ?? 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -600,7 +608,7 @@ function mapOurs(db, old) {
         scope: exp.scope,
         sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
       };
-      const safeContent = sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById);
+      const safeContent = redactSnapshotValue(sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById));
       const contentJson = JSON.stringify(safeContent);
       const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
       const version = {
@@ -637,7 +645,7 @@ function mapOurs(db, old) {
           scope: exp.scope,
           sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
         };
-      const safeContent = sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById);
+      const safeContent = redactSnapshotValue(sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById));
       const contentJson = JSON.stringify(safeContent);
       const versionNumber = Number(oldVersion.version);
       const id = oldVersion.id;
@@ -654,7 +662,7 @@ function mapOurs(db, old) {
         lifecycleStatus,
         contentJson,
         contentHash: hash(contentJson),
-        changeNote: oldVersion.reason ?? null,
+        changeNote: redactText(oldVersion.reason),
         createdAt: oldVersion.created_at,
       };
       versionRows.push(version);
@@ -681,8 +689,8 @@ function mapOurs(db, old) {
     const claimType = ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
       .includes(row.claim_type) ? row.claim_type : 'fact';
     const contentJson = JSON.stringify({
-      statement: row.statement,
-      scope: parseJson(row.scope_json, null),
+      statement: redactText(row.statement),
+      scope: redactSnapshotValue(parseJson(row.scope_json, null)),
       status: row.status,
       confidence: row.confidence,
     });
@@ -718,9 +726,9 @@ function mapOurs(db, old) {
       claimId: row.claim_id ?? null,
       evidenceType: sourceType,
       sourceType,
-      sourceRef: row.source_ref,
+      sourceRef: redactText(row.source_ref),
       sourceHash: null,
-      metadataJson: JSON.stringify(metadata),
+      metadataJson: JSON.stringify(redactSnapshotValue(metadata)),
       createdAt: row.created_at,
     });
   }
@@ -736,8 +744,8 @@ function mapOurs(db, old) {
       fromExperienceId: row.from_id,
       toExperienceId: row.to_id,
       relationType: mapRelationType(row.relation_type),
-      reason: row.reason ?? null,
-      evidenceRefsJson: row.evidence_refs_json ?? '[]',
+      reason: redactText(row.reason),
+      evidenceRefsJson: redactJsonField(row.evidence_refs_json, []),
       confidence: row.confidence ?? null,
       metadataJson: '{}',
       createdAt: row.created_at,
@@ -766,7 +774,7 @@ function mapOurs(db, old) {
     };
     const detailBase = {
       legacyStage: row.stage,
-      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      evidenceRefs: redactSnapshotValue(parseJson(row.evidence_refs_json, [])),
     };
     let added = 0;
     const pushUsage = (suffix, stage, decision, outcome, detailExtra = {}) => {
@@ -776,7 +784,7 @@ function mapOurs(db, old) {
         stage,
         decision,
         outcome,
-        detailJson: JSON.stringify({ ...detailBase, ...detailExtra }),
+        detailJson: JSON.stringify(redactSnapshotValue({ ...detailBase, ...detailExtra })),
       });
       added += 1;
     };
@@ -827,7 +835,7 @@ function mapBranch(db, old) {
       runStatus: row.run_status,
       outcome: row.outcome ?? null,
       snapshotJson,
-      snapshotHash: row.snapshot_hash ?? hash(snapshotJson),
+      snapshotHash: hash(snapshotJson),
       startedAt: row.started_at ?? null,
       finishedAt: row.finished_at ?? null,
       createdAt: row.created_at,
@@ -842,8 +850,8 @@ function mapBranch(db, old) {
     scope: ['project', 'global', 'user', 'shared', 'public'].includes(row.scope)
       ? row.scope : 'project',
     status: mapBranchStatus(row.status),
-    title: row.title,
-    summary: row.summary ?? '',
+    title: redactText(row.title),
+    summary: redactText(row.summary ?? ''),
     currentVersion: row.current_version ?? 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -868,11 +876,11 @@ function mapBranch(db, old) {
       && parentRow.project_id === row.project_id
       && insertedVersionIds.has(parentRow.id)
       ? parentRow.id : null;
-    const contentJson = JSON.stringify(sanitizeEpisodeReferences(
+    const contentJson = JSON.stringify(redactSnapshotValue(sanitizeEpisodeReferences(
       parseJson(row.content_json ?? '{}', {}) ?? {},
       owner.project_id,
       episodeProjectById,
-    ));
+    )));
     versions.push({
       id: row.id,
       projectId: owner.project_id,
@@ -882,7 +890,7 @@ function mapBranch(db, old) {
       lifecycleStatus: mapBranchStatus(row.lifecycle_status),
       contentJson,
       contentHash: hash(contentJson),
-      changeNote: row.change_note ?? null,
+      changeNote: redactText(row.change_note),
       createdAt: row.created_at,
     });
     versionByExpVersion.set(`${row.experience_id}:${row.version}`, row.id);
@@ -944,7 +952,7 @@ function mapBranch(db, old) {
         experienceVersionId: row.experience_version_id,
         claimType: ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
           .includes(row.claim_type) ? row.claim_type : 'fact',
-        contentJson: row.content_json ?? '{}',
+        contentJson: redactJsonField(row.content_json, {}),
         createdAt: row.created_at,
       };
     });
@@ -972,9 +980,9 @@ function mapBranch(db, old) {
         claimId: row.claim_id,
         evidenceType: row.evidence_type ?? row.source_type,
         sourceType: mapSourceType(row.source_type),
-        sourceRef: row.source_ref,
+        sourceRef: redactText(row.source_ref),
         sourceHash: row.source_hash ?? null,
-        metadataJson: row.metadata_json ?? '{}',
+        metadataJson: redactJsonField(row.metadata_json, {}),
         createdAt: row.created_at,
       };
     });
@@ -991,10 +999,10 @@ function mapBranch(db, old) {
       fromExperienceId: row.from_experience_id,
       toExperienceId: row.to_experience_id,
       relationType: mapRelationType(row.relation_type),
-      reason: row.reason ?? null,
-      evidenceRefsJson: row.evidence_refs_json ?? '[]',
+      reason: redactText(row.reason),
+      evidenceRefsJson: redactJsonField(row.evidence_refs_json, []),
       confidence: row.confidence ?? null,
-      metadataJson: row.metadata_json ?? '{}',
+      metadataJson: redactJsonField(row.metadata_json, {}),
       createdAt: row.created_at,
     }));
 
@@ -1018,9 +1026,9 @@ function mapBranch(db, old) {
           ? row.agent_run_id : null,
         stage: ['retrieved', 'presented', 'adopted', 'executed', 'outcome'].includes(row.stage)
           ? row.stage : 'retrieved',
-        decision: row.decision ?? null,
-        outcome: row.outcome ?? null,
-        detailJson: row.detail_json ?? '{}',
+        decision: redactText(row.decision),
+        outcome: redactText(row.outcome),
+        detailJson: redactJsonField(row.detail_json, {}),
         idempotencyKey: row.idempotency_key ?? null,
         createdAt: row.created_at,
       };
