@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 
 import { formatExperienceBlock } from './experience-context.js';
+import { redactStructuredSecrets } from './secrets.js';
 import {
   createToolAdapter,
   toolDefinitionsForModel,
@@ -87,13 +88,14 @@ function normalizeHistory(history) {
  * data object.
  */
 function clampToolResultForModel(result) {
+  const safeResult = redactStructuredSecrets(result);
   try {
-    const serialized = JSON.stringify(toolResultPayload(result));
-    if (Buffer.byteLength(serialized, 'utf8') <= MODEL_RESULT_LIMIT_BYTES) return result;
+    const serialized = JSON.stringify(toolResultPayload(safeResult));
+    if (Buffer.byteLength(serialized, 'utf8') <= MODEL_RESULT_LIMIT_BYTES) return safeResult;
     return {
-      ...result,
+      ...safeResult,
       data: {
-        ...(result?.data ?? {}),
+        ...(safeResult?.data ?? {}),
         content: {
           truncated: true,
           preview: serialized.slice(0, MODEL_RESULT_LIMIT_BYTES),
@@ -102,7 +104,7 @@ function clampToolResultForModel(result) {
       },
     };
   } catch {
-    return result;
+    return safeResult;
   }
 }
 
