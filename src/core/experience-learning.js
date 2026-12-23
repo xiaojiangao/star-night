@@ -871,10 +871,13 @@ export class ExperienceLearning {
       // Apply execution receipts prove that an edit was applied, not that the
       // resulting work was independently verified. Drop misclassified Claims
       // rather than allowing them to block (or falsely satisfy) validation.
+      const workflowSuccessfulToolCallRefs = new Set(workflowToolCalls
+        .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
+        .map((call) => `tool_call:${call.id}`));
       const claimEvidenceRefs = claim.claimType === 'verification'
         ? validRefs.filter((item) => isVerificationEvidence(item))
         : claim.claimType === 'strategy'
-          ? validRefs.filter((item) => isExecutedEvidence(item))
+          ? validRefs.filter((item) => workflowSuccessfulToolCallRefs.has(refSource(item)))
           : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
