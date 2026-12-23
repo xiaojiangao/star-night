@@ -525,7 +525,18 @@ export class ExperienceLearning {
         continue;
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
-      const validRefs = rawRefs.filter((ref) => allowed.has(refSource(ref)));
+      const validRefs = rawRefs
+        .map(refSource)
+        .filter((ref) => allowed.has(ref))
+        .map((ref) => {
+          const evidence = allowedMap.get(ref);
+          return {
+            sourceType: evidence.sourceType,
+            sourceRef: ref,
+            sourceHash: evidence.sourceHash ?? null,
+            episodeId,
+          };
+        });
       // A reusable strategy Claim must cite an immutable, successful tool-call
       // receipt from this exact Episode. Other executed evidence (observations,
       // transactions, acceptances) may corroborate a method, but cannot prove
@@ -863,6 +874,7 @@ export class ExperienceLearning {
           return {
             sourceType: evidence.sourceType,
             sourceRef: ref,
+            sourceHash: evidence.sourceHash ?? null,
             episodeId: evidence.episodeId,
             stage: episodeStageById.get(evidence.episodeId) ?? 'unknown',
           };
@@ -1267,7 +1279,18 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const validRefs = refs.filter((ref) => allowed.has(refSource(ref)));
+      const validRefs = refs
+        .filter((ref) => allowed.has(refSource(ref)))
+        .map((ref) => {
+          const sourceRef = refSource(ref);
+          const evidence = allowedMap.get(sourceRef);
+          return {
+            sourceType: evidence.sourceType,
+            sourceRef,
+            sourceHash: evidence.sourceHash ?? null,
+            episodeId,
+          };
+        });
       if (!validRefs.length || validRefs.length !== refs.length) {
         rejected.push({
           claimId: item.claimId ?? null,
@@ -1318,6 +1341,7 @@ export class ExperienceLearning {
             evidenceRefs: (duplicate.evidence ?? []).map((evidence) => ({
               sourceType: evidence.sourceType,
               sourceRef: evidence.sourceRef,
+              sourceHash: evidence.sourceHash ?? null,
               relation: evidence.relation ?? 'supports',
               observedAt: evidence.observedAt ?? null,
               limitations: evidence.limitations ?? null,
