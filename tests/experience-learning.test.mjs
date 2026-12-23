@@ -1865,3 +1865,96 @@ test('reconcileEpisode rejects a failed tool-call receipt as strategy support ev
     fixture.close();
   }
 });
+
+test('learnWorkflow derives a workflow Claim stage only from Claim-valid executed evidence', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-claim-stage-scope' });
+    const secondaryEpisodeId = fixture.seedEpisode({
+      id: 'workflow-claim-stage-scope-secondary',
+      evidenceRefs: ['observation:obs-secondary'],
+      observations: [{ id: 'obs-secondary', contentHash: 'secondary-hash' }],
+      toolCalls: [],
+      stage: 'review',
+    });
+    const now = Date.now();
+    fixture.project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, run_id, root_agent, status, created_at, workflow_id)
+      VALUES (?, ?, ?, 'query', 'done', ?, ?)
+    `).run(
+      `run-${secondaryEpisodeId}`,
+      fixture.project.projectId,
+      `run-${secondaryEpisodeId}`,
+      now,
+      seeded.workflowId,
+    );
+    const episode = fixture.project.db.prepare(
+      'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(secondaryEpisodeId, fixture.project.projectId);
+    const settlement = fixture.project.db.prepare(
+      'SELECT package_json FROM workflow_settlements WHERE id = ? AND project_id = ?',
+    ).get(seeded.settlementId, fixture.project.projectId);
+    const workflowPackage = JSON.parse(settlement.package_json);
+    workflowPackage.episodeRefs.push({
+      episodeId: secondaryEpisodeId,
+      snapshotHash: episode.snapshot_hash,
+      stage: 'review',
+      learningEligible: true,
+    });
+    workflowPackage.evidenceRefs.push({
+      sourceType: 'observation',
+      sourceRef: 'observation:obs-secondary',
+    });
+    const { settlementId, settlementVersion, packageHash, ...packageCore } = workflowPackage;
+    workflowPackage.packageHash = hash(JSON.stringify(packageCore));
+    fixture.project.db.prepare(`
+      UPDATE workflow_settlements SET package_json = ?, package_hash = ?
+      WHERE id = ? AND project_id = ?
+    `).run(
+      JSON.stringify(workflowPackage),
+      workflowPackage.packageHash,
+      seeded.settlementId,
+      fixture.project.projectId,
+    );
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: 'Stage-scoped evidence method',
+        summary: 'Use executed source retrieval before forming the recovery decision.',
+        problem: null,
+        causal: null,
+        strategy: {
+          steps: [{
+            id: 'retrieve-authoritative-source',
+            objective: 'Retrieve the authoritative source',
+            action: 'Read the source using the authorized file capability',
+            dependsOn: [],
+            verification: ['The source receipt is present'],
+            risk: 'The source may be unavailable',
+            failureHandling: 'Stop if the source cannot be read',
+            evidenceRefs: ['tool_call:call-read'],
+          }],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read the authoritative source before forming the decision.',
+          stage: 'workflow',
+          scope: { durability: 'reusable' },
+          evidenceRefs: ['tool_call:call-read', 'observation:obs-secondary'],
+        }],
+      }),
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(result.status, 'candidate');
+    assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
+    assert.deepEqual(
+      fixture.store.get(result.experienceId).claims[0].evidence.map((item) => item.sourceRef),
+      ['tool_call:call-read'],
+    );
+  } finally {
+    fixture.close();
+  }
+});
