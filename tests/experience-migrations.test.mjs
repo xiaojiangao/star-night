@@ -433,7 +433,7 @@ test('upgrades old main-branch experience schema and maps data', () => {
       const crossExp = project.db.prepare(
         "SELECT origin_episode_id FROM experiences WHERE id = 'exp-cross'",
       ).get();
-      assert.equal(crossExp.origin_episode_id, null);
+      assert.equal(crossExp.origin_episode_id, 'ep-old');
       const crossContent = project.db.prepare(
         "SELECT content_json FROM experience_versions WHERE id = 'ver-cross'",
       ).get();
