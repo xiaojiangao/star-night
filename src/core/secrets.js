@@ -34,7 +34,7 @@ export function redactSecrets(value) {
   return text;
 }
 
-const CODE_SECRET_VALUE = /(\b["']?(?:api[_-]?key|password|passwd|secret|token|authorization|credential|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key)["']?\s*[:=]\s*["'])([^"'\n]{3,})(["'])/gi;
+const CODE_SECRET_VALUE = /(["']?\b(?:api[_-]?key|password|passwd|secret|token|authorization|credential|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key)\b["']?\s*[:=]\s*["'])([^"'\n]{3,})(["'])/gi;
 
 /**
  * Code-aware redaction. Unlike the general redactor, this must not replace
