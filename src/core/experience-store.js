@@ -98,6 +98,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
       relation: fallbackRelation,
       observedAt: null,
       limitations: null,
+      sourceHash: null,
     };
   }
   if (!ref || typeof ref !== 'object') return null;
@@ -110,6 +111,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
     observedAt: ref.observedAt ?? ref.observed_at ?? null,
     limitations: ref.limitations ?? null,
     episodeId: ref.episodeId ?? ref.episode_id ?? null,
+    sourceHash: ref.sourceHash ?? ref.source_hash ?? null,
   };
 }
 
@@ -174,6 +176,7 @@ export class ExperienceStore {
             id: evidence.id,
             sourceType: evidence.source_type,
             sourceRef: evidence.source_ref,
+            sourceHash: evidence.source_hash ?? null,
             relation: metadata.relation ?? 'supports',
             observedAt: metadata.observedAt ?? null,
             limitations: metadata.limitations ?? null,
@@ -345,10 +348,10 @@ export class ExperienceStore {
           INSERT OR IGNORE INTO experience_evidence
             (id, project_id, experience_id, episode_id, claim_id, evidence_type,
              source_type, source_ref, source_hash, metadata_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           this.idFactory(), this.projectId, experienceId, evidenceEpisodeId, claimId,
-          ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+          ev.sourceType, ev.sourceType, ev.sourceRef, ev.sourceHash, metadataJson, at,
         );
       }
       insertedClaims.push({ id: claimId, contentJson });
@@ -369,10 +372,10 @@ export class ExperienceStore {
         INSERT OR IGNORE INTO experience_evidence
           (id, project_id, experience_id, episode_id, claim_id, evidence_type,
            source_type, source_ref, source_hash, metadata_json, created_at)
-        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)
+        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
       `).run(
         this.idFactory(), this.projectId, experienceId, evidenceEpisodeId,
-        ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+        ev.sourceType, ev.sourceType, ev.sourceRef, ev.sourceHash, metadataJson, at,
       );
     }
     return insertedClaims;
@@ -475,6 +478,7 @@ export class ExperienceStore {
         return {
           sourceType: row.source_type,
           sourceRef: row.source_ref,
+          sourceHash: row.source_hash ?? null,
           relation: metadata.relation ?? 'supports',
           observedAt: metadata.observedAt ?? null,
           limitations: metadata.limitations ?? null,
