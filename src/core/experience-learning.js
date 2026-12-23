@@ -1539,14 +1539,14 @@ export class ExperienceLearning {
           : typeof step.verification === 'string' ? [step.verification] : [];
         const executedRefs = (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
           .map(refSource)
-          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence(allowedMap.get(ref)));
+          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ ...allowedMap.get(ref), sourceRef: ref }));
         return verification.some((item) => typeof item === 'string' && item.trim())
           && executedRefs.length > 0;
       });
       const uniqueExecutedEvidenceRefs = new Set(completeSteps.flatMap((step) => (
         (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
           .map(refSource)
-          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence(allowedMap.get(ref)))
+          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ ...allowedMap.get(ref), sourceRef: ref }))
       )));
       return {
         claimId: claim.id,
