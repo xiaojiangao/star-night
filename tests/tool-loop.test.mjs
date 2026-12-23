@@ -153,9 +153,10 @@ test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始�
   assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
   assert.match(modelText, /REDACTED/);
   assert.match(modelText, /\[REDACTED\]/);
-  const hostEvidence = result.toolResults[0].data.content.text;
-  assert.match(hostEvidence, /boundary-api-secret-123/);
-  assert.match(hostEvidence, /boundary-auth-secret-456/);
+  const apiResult = JSON.stringify(result.toolResults);
+  assert.equal(apiResult.includes('boundary-api-secret-123'), false);
+  assert.equal(apiResult.includes('boundary-auth-secret-456'), false);
+  assert.match(apiResult, /REDACTED/);
 });
 
 test('M5.3-A-10c：用户问题、历史消息和系统规则进入模型前脱敏', async () => {
@@ -183,6 +184,37 @@ test('M5.3-A-10c：用户问题、历史消息和系统规则进入模型前脱�
     assert.equal(serialized.includes(secret), false);
   }
   assert.match(serialized, /REDACTED/);
+});
+
+test('M5.3-A-10d：ToolRuntime 原始观察保留给宿主回调，模型收到脱敏副本', async () => {
+  let modelText = '';
+  let hostResult = null;
+  const p = provider([
+    {
+      toolCalls: [{
+        callId: 'call_secret_host',
+        name: 'file.read',
+        arguments: { path: 'secret-source.txt' },
+      }],
+    },
+    ({ messages }) => {
+      modelText = lastToolResults(messages)[0]?.data?.content?.text ?? '';
+      return { text: '已读取并安全处理。' };
+    },
+  ]);
+  const result = await runToolLoop({
+    question: '读取 secret-source.txt',
+    provider: p,
+    toolRuntime: runtime,
+    maxSteps: 3,
+    maxToolCalls: 3,
+    onToolResult: (toolResult) => { hostResult = toolResult; },
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.doesNotMatch(modelText, /boundary-api-secret-123/);
+  assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
+  assert.match(hostResult.data.content.text, /boundary-api-secret-123/);
+  assert.match(hostResult.data.content.text, /boundary-auth-secret-456/);
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
