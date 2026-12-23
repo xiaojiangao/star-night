@@ -1852,6 +1852,7 @@ function handleObservability(url, res) {
       ORDER BY created_at ASC
     `).all(project.projectId, runId).map((row) => ({
       ...row,
+      error: row.error == null ? null : redactSecrets(String(row.error)),
       executionState: executionState(row.status),
     }));
 
