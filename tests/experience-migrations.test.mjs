@@ -172,6 +172,10 @@ function downgradeToOurs(root, projectId) {
               'reconstructed', ?, ?, ?)
     `).run(projectId, now, now + 10, now);
     db.prepare(`
+      INSERT INTO agent_runs (id, project_id, root_agent, status, verify_spec, created_at)
+      VALUES ('run-old', ?, 'query', 'done', ?, ?)
+    `).run(projectId, JSON.stringify({ checks: [{ api_key: 'ours-run-secret' }] }), now);
+    db.prepare(`
       INSERT INTO experiences
         (id, project_id, type, title, summary, problem_json, causal_json,
          strategy_json, applicability_json, exclusions_json,
@@ -477,6 +481,8 @@ test('upgrades old main-branch experience schema and maps data', () => {
       const snapshot = JSON.parse(episodeRow.snapshot_json);
       assert.equal(snapshot.run.question, '旧任务');
       assert.equal(snapshot.run.answer, '旧答案');
+      assert.equal(snapshot.run.verifySpec.checks[0].api_key, '[REDACTED]');
+      assert.equal(JSON.stringify(snapshot).includes('ours-run-secret'), false);
       assert.equal(snapshot.events[0].args.token, '[REDACTED]');
       assert.equal(snapshot.events[0].args.note, 'api_key=[REDACTED]');
       assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
