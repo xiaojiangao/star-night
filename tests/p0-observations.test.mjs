@@ -68,6 +68,35 @@ test('observation redacts secrets and truncates large results', () => {
   }
 });
 
+test('observation summary and taint metadata redact secrets independently of content JSON', () => {
+  const fixture = makeFixture();
+  try {
+    const saved = fixture.recorder.record({
+      agentRunId: 'run-summary-secret',
+      toolCallId: 'call-summary-secret',
+      tool: 'file.read',
+      status: 'failed',
+      result: {
+        ...resultFor('call-summary-secret', 'ordinary content'),
+        summary: 'Request failed: Authorization: Bearer summary-secret-123',
+        data: {
+          content: 'ordinary content',
+          taint: ['credential=taint-secret-456', 'untrusted'],
+        },
+      },
+    });
+    const row = fixture.recorder.get(saved.id);
+    const persisted = JSON.stringify(row);
+    assert.equal(persisted.includes('summary-secret-123'), false);
+    assert.equal(persisted.includes('taint-secret-456'), false);
+    assert.match(row.summary, /REDACTED/);
+    assert.match(row.taint, /REDACTED/);
+    assert.match(row.taint, /untrusted/);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('observation is idempotent per tool call', () => {
   const fixture = makeFixture();
   try {
