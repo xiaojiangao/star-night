@@ -19,7 +19,7 @@ import {
 } from '../src/core/policy-engine.js';
 import { search } from '../src/core/retrieval.js';
 import { containsSecret, redactCodeSecrets, redactSecrets, redactStructuredSecrets } from '../src/core/secrets.js';
-import { addStep, createRun, finishRun, getTrace } from '../src/core/trace.js';
+import { addStep, createRun, finishRun, getRun, getTrace } from '../src/core/trace.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-security-'));
@@ -187,6 +187,27 @@ test('Trace checkpointText：JSON 检查点递归脱敏，普通文本凭据脱�
     }
     assert.match(rows[0].checkpoint, /REDACTED/);
     assert.match(rows[0].checkpoint, /ordinary checkpoint metadata/);
+    finishRun(project.db, {
+      runId,
+      status: 'failed',
+      answer: JSON.stringify({
+        result: 'incomplete',
+        metadata: { secretValue: 'run-answer-secret-321', safe: 'answer metadata' },
+      }),
+      assumption: JSON.stringify({
+        nested: { privateKey: 'run-assumption-secret-654' },
+      }),
+    });
+    const rawRun = project.db.prepare(
+      'SELECT answer, assumption FROM runs WHERE id = ?',
+    ).get(runId);
+    assert.equal(rawRun.answer.includes('run-answer-secret-321'), false);
+    assert.equal(rawRun.assumption.includes('run-assumption-secret-654'), false);
+    assert.match(rawRun.answer, /REDACTED/);
+    assert.match(rawRun.assumption, /REDACTED/);
+    const safeRun = getRun(project.db, runId);
+    assert.equal(safeRun.answer.includes('run-answer-secret-321'), false);
+    assert.equal(safeRun.assumption.includes('run-assumption-secret-654'), false);
     const trace = getTrace(project.db, runId);
     assert.equal(trace.steps.length, 2);
     assert.equal(JSON.stringify(trace).includes('checkpoint-nested-secret-123'), false);
