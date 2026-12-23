@@ -560,6 +560,8 @@ export class ExperienceLearning {
       });
     }
 
+    const hasReusableStrategyClaim = acceptedClaims.some((claim) => claim.claimType === 'strategy');
+
     const problem = groundedDimension(
       candidate.problem,
       candidate.problemEvidenceRefs,
@@ -595,7 +597,6 @@ export class ExperienceLearning {
     // Rejected model proposals are diagnostics, not reusable content. Do not
     // persist a title/summary shell when every proposed Claim failed evidence
     // or durability validation and no grounded problem, cause or method remains.
-    const hasReusableStrategyClaim = acceptedClaims.some((claim) => claim.claimType === 'strategy');
     // A problem statement or unclaimed method outline is not reusable
     // Experience by itself. Keep it in the Episode unless at least one
     // evidence-bound Claim (or grounded causal finding) survives validation.
