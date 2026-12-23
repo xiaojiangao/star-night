@@ -23,6 +23,15 @@ function parseJson(value, fallback = null) {
   }
 }
 
+function redactJsonText(value) {
+  if (value == null) return null;
+  try {
+    return JSON.stringify(redactStructuredSecrets(JSON.parse(String(value))));
+  } catch {
+    return redactSecrets(String(value));
+  }
+}
+
 export function createRun(db, {
   projectId,
   question,
@@ -140,8 +149,9 @@ export function getRun(db, runId) {
     ...row,
     question: row.question == null ? null : redactSecrets(String(row.question)),
     answer: row.answer == null ? null : redactSecrets(String(row.answer)),
-    verification: row.verification == null ? null : redactSecrets(String(row.verification)),
-    claims: row.claims == null ? null : redactSecrets(String(row.claims)),
+    verification: redactJsonText(row.verification),
+    claims: redactJsonText(row.claims),
+    verify_spec: redactJsonText(row.verify_spec),
     assumption: row.assumption == null ? null : redactSecrets(String(row.assumption)),
   };
 }
@@ -189,13 +199,13 @@ export function getTrace(db, runId) {
     'SELECT * FROM steps WHERE run_id = ? ORDER BY ordinal',
   ).all(runId).map((step) => ({
     ...step,
-    input: parseJson(step.input),
-    output: parseJson(step.output),
-    checkpoint: parseJson(step.checkpoint),
+    input: redactStructuredSecrets(parseJson(step.input)),
+    output: redactStructuredSecrets(parseJson(step.output)),
+    checkpoint: redactStructuredSecrets(parseJson(step.checkpoint)),
   }));
   const citations = db.prepare(
     'SELECT * FROM citations WHERE run_id = ?',
-  ).all(runId);
+  ).all(runId).map((citation) => redactStructuredSecrets(citation));
   return {
     run: {
       ...run,
@@ -205,7 +215,7 @@ export function getTrace(db, runId) {
     },
     steps,
     citations,
-    loops: listLoopEvents(db, runId),
+    loops: redactStructuredSecrets(listLoopEvents(db, runId)),
   };
 }
 
@@ -216,5 +226,9 @@ export function listRuns(db, projectId, limit = 20) {
     WHERE project_id = ?
     ORDER BY started_at DESC
     LIMIT ?
-  `).all(projectId, limit);
+  `).all(projectId, limit).map((row) => ({
+    ...row,
+    question: row.question == null ? null : redactSecrets(String(row.question)),
+    verify_spec: redactJsonText(row.verify_spec),
+  }));
 }
