@@ -687,6 +687,7 @@ function mapOurs(db, old) {
   for (const row of old.evidence) {
     const exp = experienceById.get(row.experience_id);
     if (!exp) continue;
+    if (row.claim_id && claimExperienceId.get(row.claim_id) !== row.experience_id) continue;
     const sourceType = mapSourceType(row.source_type);
     const episodeId = sourceEpisodesByExperience.get(row.experience_id) ?? null;
     const metadata = {
@@ -712,7 +713,8 @@ function mapOurs(db, old) {
   const relations = [];
   for (const row of old.relations) {
     const fromExp = experienceById.get(row.from_id);
-    if (!fromExp || !experienceById.has(row.to_id)) continue;
+    const toExp = experienceById.get(row.to_id);
+    if (!fromExp || !toExp || fromExp.project_id !== toExp.project_id) continue;
     relations.push({
       id: randomUUID(),
       projectId: fromExp.project_id,
@@ -730,14 +732,15 @@ function mapOurs(db, old) {
   const usages = [];
   for (const row of old.usages) {
     const experience = experienceById.get(row.experience_id);
-    if (!experience) continue;
+    if (!experience || row.project_id !== experience.project_id) continue;
     const versionId = currentVersionByExperience.get(row.experience_id);
     if (!versionId) continue;
     const base = {
-      projectId: row.project_id,
+      projectId: experience.project_id,
       experienceId: row.experience_id,
       experienceVersionId: versionId,
-      agentRunId: row.agent_run_id ?? null,
+      agentRunId: row.agent_run_id && lookupRun(db, experience.project_id, row.agent_run_id)
+        ? row.agent_run_id : null,
       idempotencyKey: null,
       createdAt: row.created_at,
     };
