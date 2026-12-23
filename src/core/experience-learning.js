@@ -892,7 +892,10 @@ export class ExperienceLearning {
         });
         continue;
       }
-      const evidenceStages = [...new Set(validRefs.map((item) => item.stage))];
+      // Stage scope must be derived from evidence that is valid for this Claim type.
+      // For example, an observation in another stage cannot widen a strategy
+      // Claim whose only executed tool receipt belongs to one stage.
+      const evidenceStages = [...new Set(claimEvidenceRefs.map((item) => item.stage))];
       const declaredStage = typeof claim.stage === 'string' && claim.stage.trim()
         ? claim.stage.trim()
         : null;
