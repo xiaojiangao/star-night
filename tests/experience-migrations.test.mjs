@@ -301,7 +301,7 @@ function downgradeToBranch(root, projectId) {
         (id, project_id, origin_episode_id, scope, status, title, summary,
          current_version, created_at, updated_at)
       VALUES ('exp-branch', ?, 'ep-branch', 'project', 'supported', '分支标题',
-              '分支摘要', 1, ?, ?)
+              '分支摘要', 2, ?, ?)
     `).run(projectId, now, now + 10);
     db.prepare(`
       INSERT INTO experiences
@@ -565,6 +565,10 @@ test('upgrades old feature-branch experience schema and maps data', () => {
         "SELECT * FROM experience_claims WHERE id = 'claim-branch'",
       ).get();
       assert.equal(claim.experience_version_id, 'ver-branch');
+      assert.equal(
+        project.db.prepare("SELECT current_version FROM experiences WHERE id = 'exp-branch'").get().current_version,
+        1,
+      );
       assert.equal(
         project.db.prepare("SELECT COUNT(*) AS n FROM experience_versions WHERE experience_id = 'exp-branch'").get().n,
         1,
