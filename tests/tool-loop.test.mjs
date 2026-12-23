@@ -55,6 +55,7 @@ before(() => {
     'export const legacyClient = LegacyClient;\n',
   );
   writeFileSync(path.join(root, 'README.md'), '# Docs\n\nLegacyClient is used here.\n');
+  writeFileSync(path.join(root, 'secret-source.txt'), 'api_key=boundary-api-secret-123\nAuthorization: Bearer boundary-auth-secret-456\n');
   writeFileSync(path.join(root, 'big.txt'), 'x'.repeat(70 * 1024));
   project = openProject(root);
   const fileDiscovery = createFileDiscoveryService({
@@ -127,6 +128,34 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
   const callRow = project.db.prepare('SELECT * FROM tool_calls WHERE run_id = ?').get(result.agentRunId);
   assert.equal(callRow.tool, 'file.search');
   assert.equal(callRow.status, 'succeeded');
+});
+
+test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始内容', async () => {
+  const p = provider([
+    {
+      toolCalls: [{
+        callId: 'call_secret_source',
+        name: 'file.read',
+        arguments: { path: 'secret-source.txt' },
+      }],
+    },
+    ({ messages }) => {
+      const results = lastToolResults(messages);
+      assert.equal(results.length, 1);
+      const modelText = results[0].data.content.text;
+      assert.doesNotMatch(modelText, /boundary-api-secret-123/);
+      assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
+      assert.match(modelText, /api_key=\[REDACTED\]/);
+      assert.match(modelText, /\[REDACTED\]/);
+      return { text: '读取结果已安全处理。' };
+    },
+  ]);
+
+  const result = await run(p);
+  assert.equal(result.status, 'succeeded');
+  const hostEvidence = result.toolResults[0].data.content.text;
+  assert.match(hostEvidence, /boundary-api-secret-123/);
+  assert.match(hostEvidence, /boundary-auth-secret-456/);
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
