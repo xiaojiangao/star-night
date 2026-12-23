@@ -112,6 +112,12 @@ test('live DeepSeek does not create an ungrounded Candidate from a routine singl
           check.name === 'independent_workflow_reproduction' && !check.ok
         ))
       )), 'A one-off Episode must not pass independent Workflow reproduction');
+      assert.ok(result.validations?.some((item) => (
+        item.status === 'candidate'
+        && item.checks?.some((check) => (
+          check.name === 'strategy_claims_have_complete_method_steps' && !check.ok
+        ))
+      )), 'A single read receipt must not verify an incomplete multi-step strategy');
       assert.equal(candidate.status, 'candidate');
     }
     assert.ok(project.db.prepare(
