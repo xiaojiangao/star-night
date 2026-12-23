@@ -17,6 +17,7 @@ import { enqueueOutboxEvent, OutboxService } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
 import { addCitation, addStep, createRun, finishRun, getTrace, listRuns } from '../src/core/trace.js';
+import { listLoopEvents, recordLoopEvent } from '../src/core/loop.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-outbox-'));
@@ -341,6 +342,30 @@ test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () =>
     assert.match(step.checkpoint, /REDACTED/);
     assert.match(citation.quote, /REDACTED/);
     assert.match(citation.reason, /REDACTED/);
+
+    recordLoopEvent(project.db, {
+      projectId: project.projectId,
+      runId,
+      to: 'completed',
+      reason: 'token=loop-event-reason-secret-234',
+      payload: { metadata: { authorization: 'Bearer loop-event-secret-567' } },
+    });
+    const loopRow = project.db.prepare(
+      'SELECT reason, payload FROM loop_events WHERE run_id = ? ORDER BY id DESC LIMIT 1',
+    ).get(runId);
+    assert.equal(loopRow.reason.includes('loop-event-reason-secret-234'), false);
+    assert.equal(loopRow.payload.includes('loop-event-secret-567'), false);
+    const loopView = listLoopEvents(project.db, runId);
+    assert.equal(loopView[0].payload.metadata.authorization, '[REDACTED]');
+    project.db.prepare('UPDATE loop_events SET reason = ?, payload = ? WHERE run_id = ?')
+      .run(
+        'credential=legacy-loop-reason-secret-890',
+        JSON.stringify({ token: 'legacy-loop-payload-secret-123' }),
+        runId,
+      );
+    const legacyLoopView = listLoopEvents(project.db, runId);
+    assert.equal(JSON.stringify(legacyLoopView).includes('legacy-loop-reason-secret-890'), false);
+    assert.equal(JSON.stringify(legacyLoopView).includes('legacy-loop-payload-secret-123'), false);
 
     project.db.prepare(`
       UPDATE runs
