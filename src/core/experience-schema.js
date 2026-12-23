@@ -783,7 +783,7 @@ function mapOurs(db, old) {
         id: `${row.id}:${suffix}`,
         stage,
         decision,
-        outcome,
+        outcome: redactText(outcome),
         detailJson: JSON.stringify(redactSnapshotValue({ ...detailBase, ...detailExtra })),
       });
       added += 1;
