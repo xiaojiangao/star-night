@@ -257,6 +257,8 @@ function downgradeToOurs(root, projectId) {
       VALUES ('use-old-foreign-project', 'foreign-project', 'run-foreign',
               'exp-old', 'understand', 1, 1, 1, 1, 'success', '[]', ?)
     `).run(now);
+    db.prepare("UPDATE experience_usage SET outcome = ? WHERE id = 'use-old'")
+      .run('token=ours-usage-outcome-secret');
     db.prepare("UPDATE experience_versions SET snapshot_json = ? WHERE id = 'ver-old'").run(JSON.stringify({
       title: '旧标题', summary: '旧摘要', strategy: { steps: ['a'], api_key: 'ours-version-secret' },
     }));
@@ -442,6 +444,10 @@ function downgradeToBranch(root, projectId) {
       .run('tool_call:password=branch-source-secret', JSON.stringify({ secret: 'branch-evidence-secret' }));
     db.prepare("UPDATE experience_usages SET detail_json = ? WHERE id = 'use-branch'")
       .run(JSON.stringify({ credential: 'branch-usage-secret' }));
+    db.prepare("UPDATE experience_relations SET metadata_json = ? WHERE id = 'rel-branch'")
+      .run(JSON.stringify({ token: 'branch-relation-secret' }));
+    db.prepare("UPDATE experience_episodes SET outcome = ? WHERE id = 'ep-branch'")
+      .run('password=branch-episode-outcome-secret');
   } finally {
     db.close();
   }
@@ -560,6 +566,7 @@ test('upgrades old main-branch experience schema and maps data', () => {
         project.db.prepare("SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = 'exp-old'").get().n,
         4,
       );
+      assert.equal(project.db.prepare("SELECT outcome FROM experience_usages WHERE id = 'use-old:outcome'").get().outcome, '[REDACTED]');
       assert.equal(
         project.db.prepare(
           "SELECT COUNT(*) AS n FROM experience_fts WHERE experience_id = 'exp-old'",
@@ -601,6 +608,7 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       ).get();
       const snapshot = JSON.parse(episode.snapshot_json);
       assert.equal(snapshot.run.question, '分支问题');
+      assert.equal(episode.outcome, '[REDACTED]');
       assert.equal(snapshot.run.model, 'branch-model');
       assert.equal(snapshot.events[0].args.password, '[REDACTED]');
       assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
@@ -695,7 +703,7 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       assert.equal(relation.from_experience_id, 'exp-branch');
       assert.equal(relation.to_experience_id, 'exp-branch-2');
       assert.equal(relation.relation_type, 'specializes');
-      assert.equal(relation.metadata_json, '{"note":"branch relation"}');
+      assert.equal(relation.metadata_json.includes('branch-relation-secret'), false);
       assert.equal(
         project.db.prepare(
           "SELECT status FROM experiences WHERE id = 'exp-branch-2'",
