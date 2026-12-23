@@ -13,7 +13,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { indexProject } from '../src/core/indexer.js';
 import { createIdempotentConsumer, createMessageBus } from '../src/core/message-bus.js';
 import { runInTransaction } from '../src/core/transaction.js';
-import { enqueueOutboxEvent } from '../src/core/outbox.js';
+import { enqueueOutboxEvent, OutboxService } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
 
@@ -220,6 +220,63 @@ test('OUTBOX-03：至少一次投递下订阅者按 eventId 幂等消费', async
       ).get().n,
       1,
     );
+  });
+});
+
+test('OUTBOX-SEC：事件写入、投递和历史读取都递归脱敏', async () => {
+  await withProject(async ({ project }) => {
+    const bus = createMessageBus({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const received = [];
+    bus.subscribe((event) => received.push(event));
+    const payload = {
+      question: '检查 api_key=outbox-inline-secret-123',
+      metadata: {
+        authorization: 'Bearer outbox-auth-secret-456',
+        nested: { credential: 'outbox-credential-secret-789' },
+      },
+    };
+    const published = bus.publish('run.secret.test', payload);
+    const serializedEvent = JSON.stringify({ published, received });
+    for (const secret of [
+      'outbox-inline-secret-123',
+      'outbox-auth-secret-456',
+      'outbox-credential-secret-789',
+    ]) {
+      assert.equal(serializedEvent.includes(secret), false);
+    }
+
+    const row = project.db.prepare(
+      "SELECT payload FROM outbox_events WHERE topic = 'run.secret.test' ORDER BY id DESC LIMIT 1",
+    ).get();
+    for (const secret of [
+      'outbox-inline-secret-123',
+      'outbox-auth-secret-456',
+      'outbox-credential-secret-789',
+    ]) {
+      assert.equal(row.payload.includes(secret), false);
+    }
+    const replayed = bus.replay({ limit: 10000 })
+      .find((event) => event.type === 'run.secret.test');
+    assert.equal(replayed.payload.metadata.authorization, '[REDACTED]');
+    assert.equal(replayed.payload.metadata.nested.credential, '[REDACTED]');
+    assert.match(replayed.payload.question, /REDACTED/);
+
+    const legacyPayload = {
+      metadata: { api_key: 'legacy-outbox-secret-012' },
+    };
+    project.db.prepare(`
+      INSERT INTO outbox_events (project_id, topic, payload, status, created_at)
+      VALUES (?, 'run.legacy.secret', ?, 'pending', ?)
+    `).run(project.projectId, JSON.stringify(legacyPayload), Date.now());
+    const pending = new OutboxService({
+      db: project.db,
+      projectId: project.projectId,
+    }).pending(10000).find((event) => event.topic === 'run.legacy.secret');
+    assert.equal(JSON.stringify(pending).includes('legacy-outbox-secret-012'), false);
+    assert.equal(pending.payload.metadata.api_key, '[REDACTED]');
   });
 });
 
