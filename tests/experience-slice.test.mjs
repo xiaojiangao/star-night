@@ -324,7 +324,7 @@ test('late acceptance after episode capture still requires independent reproduct
   }
 });
 
-test('first slice negatives: unverified episode stays candidate; rejected acceptance stays partial', async () => {
+test('first slice negatives: unverified episode without reusable evidence stays Episode-only; rejected acceptance stays partial', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-unverified', outcome: 'unverified' });
@@ -350,9 +350,10 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
       })),
     });
     const learned = await learning.learn({ episodeId: episode.id });
-    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'candidate');
-    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+    assert.equal(learned.status, 'not_candidate');
+    assert.equal(learned.reason, 'empty_extraction');
+    assert.equal(learned.experienceId, null);
+    assert.equal(fixture.store.list().length, 0);
 
     seedRun(fixture, { agentRunId: 'run-rejected' });
     seedTransaction(fixture, 'run-rejected', {
