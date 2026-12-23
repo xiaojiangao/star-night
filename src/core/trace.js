@@ -118,10 +118,10 @@ export function finishRun(db, {
     WHERE id = ? AND status = 'running'
   `).run(
     status,
-    answer == null ? null : redactSecrets(String(answer)),
+    answer == null ? null : redactJsonText(answer),
     safeJson(verification),
     safeJson(claims),
-    assumption == null ? null : redactSecrets(String(assumption)),
+    assumption == null ? null : redactJsonText(assumption),
     Date.now(),
     runId,
   );
@@ -148,11 +148,11 @@ export function getRun(db, runId) {
   return {
     ...row,
     question: row.question == null ? null : redactSecrets(String(row.question)),
-    answer: row.answer == null ? null : redactSecrets(String(row.answer)),
+    answer: row.answer == null ? null : redactJsonText(row.answer),
     verification: redactJsonText(row.verification),
     claims: redactJsonText(row.claims),
     verify_spec: redactJsonText(row.verify_spec),
-    assumption: row.assumption == null ? null : redactSecrets(String(row.assumption)),
+    assumption: row.assumption == null ? null : redactJsonText(row.assumption),
   };
 }
 
