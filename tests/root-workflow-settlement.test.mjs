@@ -60,6 +60,21 @@ test('Candidate requires independent successful workflow reproduction before pro
     title: '可复用的独立验证经验',
     summary: '先执行，再检查结果。',
     status: 'candidate',
+    strategy: {
+      objective: '执行任务并独立检查结果',
+      steps: [
+        {
+          action: '执行任务',
+          verification: ['任务执行产生可追溯的结果'],
+          evidenceRefs: ['tool_call:run-independent-a', 'tool_call:run-independent-b'],
+        },
+        {
+          action: '检查结果',
+          verification: ['检查结果与任务目标一致'],
+          evidenceRefs: ['tool_call:run-independent-c'],
+        },
+      ],
+    },
     claims: [{
       claimType: 'strategy',
       statement: '执行后必须检查实际结果',
