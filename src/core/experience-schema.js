@@ -739,8 +739,13 @@ function mapOurs(db, old) {
       projectId: experience.project_id,
       experienceId: row.experience_id,
       experienceVersionId: versionId,
-      agentRunId: row.agent_run_id && lookupRun(db, experience.project_id, row.agent_run_id)
-        ? row.agent_run_id : null,
+      agentRunId: row.agent_run_id && (
+        lookupRun(db, experience.project_id, row.agent_run_id)
+        || old.episodes.some((episode) => (
+          episode.project_id === experience.project_id
+          && episode.agent_run_id === row.agent_run_id
+        ))
+      ) ? row.agent_run_id : null,
       idempotencyKey: null,
       createdAt: row.created_at,
     };
