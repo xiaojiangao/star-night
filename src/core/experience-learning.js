@@ -1226,6 +1226,9 @@ export class ExperienceLearning {
     const rejected = [];
     let hasContradiction = false;
     const successfulOutcome = ['success', 'partial_success'].includes(episodeView.outcomeStatus);
+    const successfulToolCallRefs = new Set(toolCalls
+      .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
+      .map((call) => `tool_call:${call.id}`));
 
     for (const item of proposal.assessments) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -1380,7 +1383,7 @@ export class ExperienceLearning {
               // verification receipt even when it has no successful tool call.
               return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
             }
-            return isExecutedEvidence(evidence);
+            return successfulToolCallRefs.has(refSource(ref));
           })
           : target.claimType === 'verification'
             ? validRefs.filter((ref) => isVerificationEvidence({ sourceRef: refSource(ref) }))
