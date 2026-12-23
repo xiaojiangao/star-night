@@ -1,3 +1,4 @@
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { randomUUID } from 'node:crypto';
 
 import { listLoopEvents } from './loop.js';
@@ -5,7 +6,7 @@ import { assertTransition } from './state-machine.js';
 
 function safeJson(value, maxChars = 20000) {
   try {
-    const text = JSON.stringify(value);
+    const text = JSON.stringify(redactStructuredSecrets(value));
     if (text == null) return null;
     return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
   } catch {
@@ -32,7 +33,7 @@ export function createRun(db, {
   db.prepare(`
     INSERT INTO runs (id, project_id, question, model, status, verify_spec, started_at)
     VALUES (?, ?, ?, ?, 'running', ?, ?)
-  `).run(id, projectId, question, model ?? null, safeJson(verifySpec), Date.now());
+  `).run(id, projectId, redactSecrets(String(question ?? '')), model ?? null, safeJson(verifySpec), Date.now());
   return id;
 }
 
@@ -79,9 +80,9 @@ export function addCitation(db, { runId, citation }) {
     citation.fileId ?? null,
     citation.file ?? null,
     citation.locator ?? null,
-    citation.quote ?? null,
+    citation.quote == null ? null : redactSecrets(String(citation.quote)),
     citation.supported ? 1 : 0,
-    citation.reason ?? null,
+    citation.reason == null ? null : redactSecrets(String(citation.reason)),
   );
   return id;
 }
@@ -108,10 +109,10 @@ export function finishRun(db, {
     WHERE id = ? AND status = 'running'
   `).run(
     status,
-    answer,
+    answer == null ? null : redactSecrets(String(answer)),
     safeJson(verification),
     safeJson(claims),
-    assumption,
+    assumption == null ? null : redactSecrets(String(assumption)),
     Date.now(),
     runId,
   );
@@ -133,7 +134,16 @@ export function reopenRun(db, runId) {
 }
 
 export function getRun(db, runId) {
-  return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+  const row = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+  if (!row) return null;
+  return {
+    ...row,
+    question: row.question == null ? null : redactSecrets(String(row.question)),
+    answer: row.answer == null ? null : redactSecrets(String(row.answer)),
+    verification: row.verification == null ? null : redactSecrets(String(row.verification)),
+    claims: row.claims == null ? null : redactSecrets(String(row.claims)),
+    assumption: row.assumption == null ? null : redactSecrets(String(row.assumption)),
+  };
 }
 
 /**
