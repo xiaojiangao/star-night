@@ -338,6 +338,25 @@ function downgradeToBranch(root, projectId) {
       VALUES ('claim-branch', ?, 'ver-branch', 'strategy', ?, ?)
     `).run(projectId, JSON.stringify({ statement: '分支策略' }), now);
     db.prepare(`
+      INSERT INTO experience_versions
+        (id, project_id, experience_id, version, parent_version_id,
+         lifecycle_status, content_json, content_hash, change_note, created_at)
+      VALUES ('ver-branch-foreign-project', 'foreign-project', 'exp-branch', 2,
+              'ver-branch', 'supported', '{}', ?, 'invalid ownership', ?)
+    `).run(hash('{}'), now);
+    db.prepare(`
+      INSERT INTO experience_claims
+        (id, project_id, experience_version_id, claim_type, content_json, created_at)
+      VALUES ('claim-branch-foreign-project', 'foreign-project', 'ver-branch',
+              'strategy', '{"statement":"foreign claim"}', ?)
+    `).run(now);
+    db.prepare(`
+      INSERT INTO experience_claims
+        (id, project_id, experience_version_id, claim_type, content_json, created_at)
+      VALUES ('claim-branch-foreign-version', 'foreign-project',
+              'ver-branch-foreign-project', 'strategy', '{"statement":"foreign version claim"}', ?)
+    `).run(now);
+    db.prepare(`
       INSERT INTO experience_evidence
         (id, project_id, episode_id, claim_id, evidence_type, source_type,
          source_ref, source_hash, metadata_json, created_at)
@@ -365,6 +384,20 @@ function downgradeToBranch(root, projectId) {
       VALUES ('rel-branch', ?, 'exp-branch', 'exp-branch-2', 'specializes',
               '{"note":"branch relation"}', ?)
     `).run(projectId, now);
+    db.prepare(`
+      INSERT INTO experience_usages
+        (id, project_id, experience_id, experience_version_id, agent_run_id,
+         stage, decision, outcome, detail_json, idempotency_key, created_at)
+      VALUES ('use-branch-foreign-project', 'foreign-project', 'exp-branch',
+              'ver-branch', 'run-foreign', 'executed', NULL, NULL, '{}', 'k-foreign', ?)
+    `).run(now);
+    db.prepare(`
+      INSERT INTO experience_relations
+        (id, project_id, from_experience_id, to_experience_id, relation_type,
+         metadata_json, created_at)
+      VALUES ('rel-branch-foreign-project', 'foreign-project', 'exp-branch',
+              'exp-branch-2', 'supports', '{}', ?)
+    `).run(now);
   } finally {
     db.close();
   }
@@ -532,6 +565,22 @@ test('upgrades old feature-branch experience schema and maps data', () => {
         "SELECT * FROM experience_claims WHERE id = 'claim-branch'",
       ).get();
       assert.equal(claim.experience_version_id, 'ver-branch');
+      assert.equal(
+        project.db.prepare("SELECT COUNT(*) AS n FROM experience_versions WHERE experience_id = 'exp-branch'").get().n,
+        1,
+      );
+      assert.equal(
+        project.db.prepare("SELECT COUNT(*) AS n FROM experience_claims WHERE experience_version_id = 'ver-branch'").get().n,
+        1,
+      );
+      assert.equal(
+        project.db.prepare("SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = 'exp-branch'").get().n,
+        1,
+      );
+      assert.equal(
+        project.db.prepare("SELECT COUNT(*) AS n FROM experience_relations WHERE from_experience_id = 'exp-branch'").get().n,
+        1,
+      );
 
       const evidence = project.db.prepare(
         "SELECT * FROM experience_evidence WHERE id = 'ev-branch'",
