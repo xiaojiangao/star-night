@@ -1064,7 +1064,7 @@ export class ToolGateway {
       UPDATE tool_calls
       SET status = ?, result_hash = ?, error = ?, duration_ms = ?, taint = ?, finished_at = ?
       WHERE id = ? AND status = 'executing'
-    `).run(status, resultHash, error, durationMs, taint, Date.now(), callId);
+    `).run(status, resultHash, error == null ? null : redactSecrets(String(error)), durationMs, taint, Date.now(), callId);
     this._audit('tool.result', { callId, status, error, durationMs });
   }
 
