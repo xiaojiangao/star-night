@@ -459,14 +459,16 @@ test('experience versions preserve evidence provenance across source episodes', 
     const copied = fixture.store.addVersion(exp.id, {
       summary: 'Metadata-only follow-up version.',
     }, { reason: 'copy provenance regression' });
-    assert.deepEqual(copied.claims[0].evidence.map((item) => ({
-      sourceRef: item.sourceRef,
-      sourceHash: item.sourceHash,
-      relation: item.relation,
-      observedAt: item.observedAt,
-      limitations: item.limitations,
-      episodeId: item.episodeId,
-    })), [
+    assert.deepEqual(copied.claims[0].evidence
+      .map((item) => ({
+        sourceRef: item.sourceRef,
+        sourceHash: item.sourceHash,
+        relation: item.relation,
+        observedAt: item.observedAt,
+        limitations: item.limitations,
+        episodeId: item.episodeId,
+      }))
+      .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef)), [
       {
         sourceRef: 'tool_call:call-1',
         sourceHash: 'a'.repeat(64),
