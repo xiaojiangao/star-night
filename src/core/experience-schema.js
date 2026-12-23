@@ -472,6 +472,20 @@ function insertMapped(db, rows) {
   }
 }
 
+function redactSnapshotValue(value, key = '') {
+  if (/(?:api[_-]?key|password|passwd|secret|token|authorization|credential|private[_-]?key)/i.test(key)) {
+    return '[REDACTED]';
+  }
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map((item) => redactSnapshotValue(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([childKey, childValue]) => (
+      [childKey, redactSnapshotValue(childValue, childKey)]
+    )));
+  }
+  return value;
+}
+
 function sanitizeEpisodeReferences(content, projectId, episodeProjectById) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) return content;
   if (!Array.isArray(content.sourceEpisodeIds)) return content;
@@ -517,8 +531,8 @@ function mapOurs(db, old) {
         createdAt: run?.created_at ?? row.started_at ?? row.created_at,
         finishedAt: run?.finished_at ?? row.completed_at ?? null,
       },
-      events: parseJson(row.events_json, []),
-      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      events: redactSnapshotValue(parseJson(row.events_json, [])),
+      evidenceRefs: redactSnapshotValue(parseJson(row.evidence_refs_json, [])),
       toolCalls: [],
       observations: [],
       acceptances: [],
@@ -804,7 +818,8 @@ function mapBranch(db, old) {
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
   const versionById = new Map();
   const episodes = old.episodes.map((row) => {
-    const snapshotJson = row.snapshot_json ?? JSON.stringify({ schemaVersion: 1, run: {}, events: [], evidenceRefs: [] });
+    const legacySnapshot = parseJson(row.snapshot_json, { schemaVersion: 1, run: {}, events: [], evidenceRefs: [] });
+    const snapshotJson = JSON.stringify(redactSnapshotValue(legacySnapshot));
     return {
       id: row.id,
       projectId: row.project_id,
