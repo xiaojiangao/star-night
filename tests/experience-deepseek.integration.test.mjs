@@ -20,7 +20,7 @@ import { createExperienceStore } from '../src/core/experience-store.js';
 const enabled = process.env.STARNIGHT_RUN_LIVE_DEEPSEEK_TESTS === '1'
   && Boolean(process.env.DEEPSEEK_API_KEY);
 
-test('live DeepSeek retains a routine single-read Episode without creating a Candidate shell', {
+test('live DeepSeek does not create an ungrounded Candidate from a routine single-read Episode', {
   skip: !enabled,
   timeout: 180_000,
 }, async () => {
@@ -82,13 +82,38 @@ test('live DeepSeek retains a routine single-read Episode without creating a Can
     });
 
     const result = await scheduled.completion;
-    // This fixture has only one generic document.read receipt and no
-    // observation/result evidence. It must remain an Episode, not be promoted
-    // into a title/summary-only Candidate.
-    assert.equal(result.operation, 'episode_retained', JSON.stringify(result, null, 2));
-    assert.equal(result.learned?.status, 'not_candidate');
-    assert.equal(result.learned?.reason, 'empty_extraction');
-    assert.equal(result.learned?.experienceId, null);
+    // A single generic receipt may yield no reusable method, or the model may
+    // extract a narrowly grounded Candidate. Either outcome must remain
+    // unverified: a title/summary shell without claim and step evidence is not
+    // accepted, and this fixture has no settled Root Workflow to support promotion.
+    if (result.operation === 'episode_retained') {
+      assert.equal(result.learned?.status, 'not_candidate', JSON.stringify(result, null, 2));
+      assert.equal(result.learned?.reason, 'empty_extraction');
+      assert.equal(result.learned?.experienceId, null);
+    } else {
+      assert.equal(result.operation, 'candidate_created', JSON.stringify(result, null, 2));
+      assert.equal(result.learned?.status, 'candidate');
+      const candidate = createExperienceStore({
+        db: project.db,
+        projectId: project.projectId,
+      }).get(result.learned.experienceId);
+      assert.ok(candidate, 'Candidate must be persisted');
+      const receipt = `tool_call:${toolCallId}`;
+      assert.ok(candidate.claims?.some((claim) => (
+        claim.claimType === 'strategy'
+        && claim.evidenceRefs?.includes(receipt)
+      )), 'Candidate strategy Claim must cite the real single-read receipt');
+      assert.ok(candidate.strategy?.steps?.some((step) => (
+        step.evidenceRefs?.includes(receipt)
+      )), 'Candidate method step must cite the same real receipt');
+      assert.ok(result.validations?.some((item) => (
+        item.status === 'candidate'
+        && item.checks?.some((check) => (
+          check.name === 'independent_workflow_reproduction' && !check.ok
+        ))
+      )), 'A one-off Episode must not pass independent Workflow reproduction');
+      assert.equal(candidate.status, 'candidate');
+    }
     assert.ok(project.db.prepare(
       'SELECT id FROM experience_episodes WHERE id = ? AND project_id = ?',
     ).get(episode.id, project.projectId));
@@ -98,8 +123,7 @@ test('live DeepSeek retains a routine single-read Episode without creating a Can
       projectId: project.projectId,
     }).get(scheduled.jobId);
     assert.equal(job.status, 'done');
-    assert.equal(job.result.operation, 'episode_retained');
-    assert.equal(job.result.learned.reason, 'empty_extraction');
+    assert.equal(job.result.operation, result.operation);
   } finally {
     project.lanes.close();
     closeProject(project);
