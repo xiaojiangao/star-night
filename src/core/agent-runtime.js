@@ -5,7 +5,7 @@ import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { verifyWork } from './work-verification.js';
 
@@ -662,8 +662,10 @@ export class AgentRuntime {
         this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question, outcome: work.outcome });
         return {
           ...loop,
+          text: redactSecrets(loop.text ?? ''),
+          toolResults: redactStructuredSecrets(loop.toolResults ?? []),
           usage: combinedUsage,
-          answer: loop.text,
+          answer: redactSecrets(loop.text ?? ''),
           verification: work,
           outcome: work.outcome,
           agentRunId,
@@ -757,6 +759,8 @@ export class AgentRuntime {
 
       return {
         ...result,
+        answer: redactSecrets(result.answer ?? ''),
+        evidence: redactStructuredSecrets(result.evidence ?? []),
         episodeId: askEpisode?.id ?? null,
         agentRunId,
         agentStatus: finalStatus,
