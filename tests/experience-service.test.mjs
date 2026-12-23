@@ -271,7 +271,7 @@ test('ContextManager assembles experience context separately from evidence', () 
       background: '过去处理过同类报表',
       guidance: '先统一日期格式，再检查合计行',
       warnings: '不要遗漏合计行',
-      verification: '重新打开页面核对',
+      verification: 'Authorization: Basic basic-secret-789',
       metadata: {
         api_key: 'nested-api-key-secret',
         authorization: 'Bearer nested-auth-secret',
@@ -288,6 +288,7 @@ test('ContextManager assembles experience context separately from evidence', () 
     'nested-auth-secret',
     'header-secret-123',
     'credential-secret-456',
+    'basic-secret-789',
   ]) {
     assert.equal(prompt.user.includes(secret), false);
     assert.equal(JSON.stringify(prompt.experiences).includes(secret), false);
