@@ -92,13 +92,19 @@ function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
     .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
 }
 
-function evidenceBelongsToEpisode(evidence, allowedMap) {
+function evidenceBelongsToEpisode(evidence, allowedMap, ownersByRef = null) {
   const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
   const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
   if (!sourceRef) return false;
-  return allowedMap.has(sourceRef)
-    || allowedMap.has(`${sourceType}:${sourceRef}`)
-    || allowedMap.has(sourceRef.replace(/^([a-z_]+):/, ''));
+  const matchedRef = [
+    sourceRef,
+    `${sourceType}:${sourceRef}`,
+    sourceRef.replace(/^([a-z_]+):/, ''),
+  ].find((ref) => allowedMap.has(ref));
+  if (!matchedRef) return false;
+  if (!(ownersByRef instanceof Map)) return true;
+  const episodeId = String(evidence?.episodeId ?? evidence?.episode_id ?? '').trim();
+  return Boolean(episodeId && ownersByRef.get(matchedRef)?.has(episodeId));
 }
 
 function isExecutedEvidence(evidence) {
@@ -1545,10 +1551,13 @@ export class ExperienceLearning {
       `).get(id, this.projectId))
       .filter(Boolean);
     const allowedMap = new Map();
+    const evidenceOwnersByRef = new Map();
     const successfulToolCallRefs = new Set();
     for (const episode of episodes) {
       for (const [ref, value] of episodeEvidenceMap(this.db, this.projectId, episode)) {
         allowedMap.set(ref, value);
+        if (!evidenceOwnersByRef.has(ref)) evidenceOwnersByRef.set(ref, new Set());
+        evidenceOwnersByRef.get(ref).add(episode.id);
       }
       const snapshot = parseJson(episode.snapshot_json, {}) ?? {};
       for (const call of Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : []) {
@@ -1578,7 +1587,7 @@ export class ExperienceLearning {
       'claims_have_episode_evidence',
       claims.length > 0 && claims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          evidenceBelongsToEpisode(evidence, allowedMap)
+          evidenceBelongsToEpisode(evidence, allowedMap, evidenceOwnersByRef)
           && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
