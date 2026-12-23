@@ -7,7 +7,7 @@ import { executeResumedToolCall } from './resumed-tool-executor.js';
 import { runInTransaction } from './transaction.js';
 import { toolArgsHash } from './tool-runtime.js';
 import { verifyWork } from './work-verification.js';
-import { redactStructuredSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 
 export class AgentToolError extends Error {
   constructor(code, message, details = {}) {
@@ -953,9 +953,9 @@ export class AgentToolService {
     `).run(
       agentRunId,
       status,
-      result == null ? null : JSON.stringify(result),
-      cleanup == null ? null : JSON.stringify(cleanup),
-      error,
+      result == null ? null : JSON.stringify(redactStructuredSecrets(result)),
+      cleanup == null ? null : JSON.stringify(redactStructuredSecrets(cleanup)),
+      error == null ? null : redactSecrets(String(error)),
       this.now(),
       runId,
       this.projectId,
