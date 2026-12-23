@@ -178,7 +178,7 @@ function downgradeToOurs(root, projectId) {
          source_episode_ids_json, scope, status, current_version, created_at, updated_at)
       VALUES ('exp-old', ?, 'atom', '旧标题', '旧摘要', '{"goal":"旧目标"}', NULL,
               '{"steps":["a"]}', '["适用"]', '[]', '["ep-old"]', 'project',
-              'verified', 1, ?, ?)
+              'verified', 2, ?, ?)
     `).run(projectId, now, now + 20);
     db.prepare(`
       INSERT INTO experiences
@@ -484,6 +484,7 @@ test('upgrades old main-branch experience schema and maps data', () => {
       ).get();
       assert.equal(exp.status, 'verified');
       assert.equal(exp.origin_episode_id, 'ep-old');
+      assert.equal(exp.current_version, 1, 'current_version must fall back to the latest valid migrated version');
       const crossExp = project.db.prepare(
         "SELECT origin_episode_id FROM experiences WHERE id = 'exp-cross'",
       ).get();
@@ -531,6 +532,13 @@ test('upgrades old main-branch experience schema and maps data', () => {
           "SELECT COUNT(*) AS n FROM experience_events WHERE experience_id = 'exp-old'",
         ).get().n,
         1,
+      );
+      assert.equal(
+        project.db.prepare(
+          "SELECT version FROM experience_events WHERE experience_id = 'exp-old' AND event_type = 'migration'",
+        ).get().version,
+        1,
+        'migration event must reference the reconciled current version',
       );
     } finally {
       closeProject(project);
