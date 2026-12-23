@@ -542,6 +542,11 @@ test('M5-14：runId/traceId/toolVersion 可关联到审计，Handler 异常不�
   const failedCall = project.db.prepare('SELECT error FROM tool_calls WHERE id = ?').get(failed.callId);
   assert.equal(failedCall.error.includes('handler-secret-123'), false);
   assert.match(failedCall.error, /REDACTED/);
+  project.db.prepare('UPDATE tool_calls SET error = ? WHERE id = ?')
+    .run('legacy token=legacy-call-error-secret-456', failed.callId);
+  const publicCall = broken.gateway.listCalls(20).find((call) => call.id === failed.callId);
+  assert.equal(publicCall.error.includes('legacy-call-error-secret-456'), false);
+  assert.match(publicCall.error, /REDACTED/);
   assert.notEqual(failed.status, 'succeeded');
   const recovered = await runtime.execute('project.status', {}, { context });
   assert.equal(recovered.status, 'succeeded');
