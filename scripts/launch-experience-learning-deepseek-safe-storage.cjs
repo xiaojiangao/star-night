@@ -66,9 +66,11 @@ app.whenReady().then(async () => {
     const apiKey = await decryptSafeStorageKey(safeStorage, Buffer.from(encrypted.data, 'base64'));
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting production learning/adaptation test.');
 
+    const testNamePattern = process.env.STARTNIGHT_DEEPSEEK_TEST_NAME_PATTERN;
     const child = spawn('node', [
       '--no-warnings',
       '--test',
+      ...(testNamePattern ? ['--test-name-pattern', testNamePattern] : []),
       'tests/experience-deepseek.integration.test.mjs',
     ], {
       cwd: REPO,
