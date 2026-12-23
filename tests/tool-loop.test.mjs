@@ -158,6 +158,33 @@ test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始�
   assert.match(hostEvidence, /boundary-auth-secret-456/);
 });
 
+test('M5.3-A-10c：用户问题、历史消息和系统规则进入模型前脱敏', async () => {
+  let observedMessages = [];
+  let observedSystem = '';
+  const p = provider([
+    ({ messages, system }) => {
+      observedMessages = messages;
+      observedSystem = system;
+      return { text: '已安全处理。' };
+    },
+  ]);
+  const result = await run(p, {
+    question: '检查配置 api_key=current-question-secret-123',
+    history: [{ role: 'user', content: 'token=history-message-secret-456' }],
+    systemRules: '项目规则中含 credential=project-rule-secret-789',
+  });
+  assert.equal(result.status, 'succeeded');
+  const serialized = JSON.stringify({ messages: observedMessages, system: observedSystem });
+  for (const secret of [
+    'current-question-secret-123',
+    'history-message-secret-456',
+    'project-rule-secret-789',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.match(serialized, /REDACTED/);
+});
+
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {
   const p = provider([
     { toolCalls: [{ callId: 'call_1', name: 'file.stat', arguments: { path: 'README.md' } }] },
