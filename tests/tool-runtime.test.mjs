@@ -532,13 +532,16 @@ test('M5-14：runId/traceId/toolVersion 可关联到审计，Handler 异常不�
 
   const broken = customRuntime({
     definition: cloneDefinition('file.read'),
-    handler: async () => { throw new Error('handler exploded'); },
+    handler: async () => { throw new Error('handler exploded token=handler-secret-123'); },
   });
   const failed = await broken.execute('file.read', { path: 'src/A.java' }, {
     context: broken.createContext(),
   });
   assert.equal(failed.status, 'failed');
   assert.equal(failed.error.code, 'TOOL_HANDLER_ERROR');
+  const failedCall = project.db.prepare('SELECT error FROM tool_calls WHERE id = ?').get(failed.callId);
+  assert.equal(failedCall.error.includes('handler-secret-123'), false);
+  assert.match(failedCall.error, /REDACTED/);
   assert.notEqual(failed.status, 'succeeded');
   const recovered = await runtime.execute('project.status', {}, { context });
   assert.equal(recovered.status, 'succeeded');
