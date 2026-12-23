@@ -48,7 +48,11 @@ function makeFixture() {
           evidenceRefs: ['tool_call:call-1'],
         },
       ],
-      toolCalls = [],
+      toolCalls = [{
+        id: 'call-1',
+        tool: 'document.save',
+        status: 'succeeded',
+      }],
       workflowId = null,
       task = '统一日期口径',
       answer = null,
@@ -542,6 +546,44 @@ test('malformed model Claims are rejected individually without aborting valid ex
     assert.equal(result.claims[0].claimType, 'strategy');
     assert.equal(result.rejectedClaims.length, 1);
     assert.equal(result.rejectedClaims[0].reason, 'invalid_claim_type');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('strategy claims reject non-tool executed evidence and retain the Episode', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      evidenceRefs: ['observation:obs-1', 'transaction:tx-1'],
+      toolCalls: [],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        ...VALID_CANDIDATE,
+        strategy: { steps: [{
+          action: 'Inspect the source',
+          verification: ['The source was inspected'],
+          evidenceRefs: ['observation:obs-1'],
+        }] },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Inspect the source before reporting',
+          evidenceRefs: ['observation:obs-1', 'transaction:tx-1'],
+        }],
+      }),
+    });
+    const result = await learning.learn({ episodeId });
+    assert.equal(result.status, 'not_candidate');
+    assert.equal(result.reason, 'empty_extraction');
+    assert.equal(result.experienceId, null);
+    assert.equal(result.rejectedClaims[0].reason, 'strategy_claim_requires_executed_evidence');
+    assert.ok(fixture.project.db.prepare(
+      'SELECT id FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(episodeId, fixture.project.projectId));
   } finally {
     fixture.close();
   }
