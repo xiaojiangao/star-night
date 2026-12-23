@@ -1654,3 +1654,59 @@ test('extractCandidate completes a partially repaired strategy in one bounded fo
   assert.equal(result._extractionRepair.repairAttempts, 2);
   assert.equal(result._modelUsage.calls, 3);
 });
+
+test('all model adapter prompt paths redact structured and inline secrets before provider calls', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return { text: JSON.stringify({ matches: [{
+          experienceId: 'experience-secret-test',
+          decision: 'reference',
+          relevance: 0.5,
+          applicability: 0.5,
+          risk: 0,
+          reason: 'limited match',
+          differences: [],
+          requiredChecks: [],
+        }] }) };
+      },
+    },
+  });
+
+  await adapter.matchExperiences({
+    task: 'Review this task; api_key=inline-task-secret-123',
+    candidates: [{
+      id: 'experience-secret-test',
+      title: 'Example',
+      summary: 'Authorization: Bearer inline-auth-secret-456',
+      status: 'verified',
+      strategy: {
+        steps: [{
+          id: 'step-1',
+          objective: 'Inspect',
+          action: 'Read the source',
+          credential: 'nested-credential-secret-789',
+          api_key: 'nested-api-secret-012',
+        }],
+      },
+    }],
+  });
+
+  const serialized = request.prompt.user;
+  for (const secret of [
+    'inline-task-secret-123',
+    'inline-auth-secret-456',
+    'nested-credential-secret-789',
+    'nested-api-secret-012',
+  ]) {
+    assert.equal(serialized.includes(secret), false, `prompt leaked ${secret}`);
+  }
+  const payload = JSON.parse(serialized);
+  assert.equal(payload.task.includes('[REDACTED]'), true);
+  assert.equal(payload.candidates[0].summary.includes('[REDACTED]'), true);
+  assert.equal(payload.candidates[0].strategy.steps[0].credential, '[REDACTED]');
+  assert.equal(payload.candidates[0].strategy.steps[0].api_key, '[REDACTED]');
+});
+
