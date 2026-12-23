@@ -550,9 +550,9 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       assert.equal(crossVersion.content_hash, hash(crossContent.content_json));
       assert.equal(
         project.db.prepare(
-          "SELECT episode_id FROM experience_evidence WHERE id = 'ev-branch-foreign'",
-        ).get().episode_id,
-        null,
+          "SELECT id FROM experience_evidence WHERE id = 'ev-branch-foreign'",
+        ).get(),
+        undefined,
       );
 
       const version = project.db.prepare(
