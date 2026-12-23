@@ -9,6 +9,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
 import { createExperienceService } from '../src/core/experience-service.js';
 import { createDefaultContextManager } from '../src/core/context-manager.js';
+import { assembleExperienceContext } from '../src/core/experience-context.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -257,6 +258,33 @@ test('experience service records stage-based idempotent usage', () => {
   } finally {
     fixture.close();
   }
+});
+
+test('structured experience items redact secrets before returning to runtime callers', () => {
+  const context = assembleExperienceContext([{
+    id: 'experience-with-legacy-secret',
+    title: 'Authorization: Basic item-title-secret',
+    summary: 'credential=item-summary-secret',
+    problem: { goal: 'api_key=item-api-key-secret' },
+    strategy: {
+      steps: [{ description: 'token=item-token-secret' }],
+      verification: ['Authorization: Basic item-basic-secret'],
+    },
+    applicability: [],
+    exclusions: [],
+    claims: [],
+  }]);
+  const serialized = JSON.stringify(context.items);
+  for (const secret of [
+    'item-title-secret',
+    'item-summary-secret',
+    'item-api-key-secret',
+    'item-token-secret',
+    'item-basic-secret',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(context.items[0].title, '[REDACTED]');
 });
 
 test('ContextManager assembles experience context separately from evidence', () => {
