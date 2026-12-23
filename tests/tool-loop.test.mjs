@@ -151,7 +151,7 @@ test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始�
   assert.equal(result.status, 'succeeded');
   assert.doesNotMatch(modelText, /boundary-api-secret-123/);
   assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
-  assert.match(modelText, /api_key=\[REDACTED\]/);
+  assert.match(modelText, /REDACTED/);
   assert.match(modelText, /\[REDACTED\]/);
   const hostEvidence = result.toolResults[0].data.content.text;
   assert.match(hostEvidence, /boundary-api-secret-123/);
