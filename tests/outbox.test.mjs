@@ -16,7 +16,7 @@ import { runInTransaction } from '../src/core/transaction.js';
 import { enqueueOutboxEvent, OutboxService } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
-import { addCitation, addStep, createRun, finishRun } from '../src/core/trace.js';
+import { addCitation, addStep, createRun, finishRun, getTrace, listRuns } from '../src/core/trace.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-outbox-'));
@@ -341,6 +341,50 @@ test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () =>
     assert.match(step.checkpoint, /REDACTED/);
     assert.match(citation.quote, /REDACTED/);
     assert.match(citation.reason, /REDACTED/);
+
+    project.db.prepare(`
+      UPDATE runs
+      SET question = ?, answer = ?, verification = ?, claims = ?, assumption = ?, verify_spec = ?
+      WHERE id = ?
+    `).run(
+      'api_key=legacy-trace-question-123',
+      'token=legacy-trace-answer-456',
+      JSON.stringify({ authorization: 'Bearer legacy-trace-verification-789' }),
+      JSON.stringify([{ credential: 'legacy-trace-claim-012' }]),
+      'password=legacy-trace-assumption-345',
+      JSON.stringify({ api_key: 'legacy-trace-spec-678' }),
+      runId,
+    );
+    project.db.prepare(
+      'UPDATE steps SET input = ?, output = ?, checkpoint = ? WHERE run_id = ?',
+    ).run(
+      JSON.stringify({ authorization: 'Bearer legacy-step-input-901' }),
+      JSON.stringify({ token: 'legacy-step-output-234' }),
+      JSON.stringify({ credential: 'legacy-step-checkpoint-567' }),
+      runId,
+    );
+    project.db.prepare(
+      'UPDATE citations SET quote = ?, reason = ? WHERE run_id = ?',
+    ).run('secret=legacy-citation-quote-890', 'token=legacy-citation-reason-123', runId);
+
+    const trace = getTrace(project.db, runId);
+    const runs = listRuns(project.db, project.projectId, 10);
+    const legacyView = JSON.stringify({ trace, runs });
+    for (const secret of [
+      'legacy-trace-question-123',
+      'legacy-trace-answer-456',
+      'legacy-trace-verification-789',
+      'legacy-trace-claim-012',
+      'legacy-trace-assumption-345',
+      'legacy-trace-spec-678',
+      'legacy-step-input-901',
+      'legacy-step-output-234',
+      'legacy-step-checkpoint-567',
+      'legacy-citation-quote-890',
+      'legacy-citation-reason-123',
+    ]) {
+      assert.equal(legacyView.includes(secret), false);
+    }
   });
 });
 
