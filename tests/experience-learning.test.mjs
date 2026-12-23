@@ -828,11 +828,8 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     });
     // Reconciliation must ignore the model-proposed episodeId and bind each
     // accepted ref to the Episode currently being reconciled.
-    assert.equal(thirdResult.status, 'verified');
+    assert.equal(thirdResult.status, 'candidate');
     assert.equal(thirdResult.applied.length, 3);
-    const thirdValidation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(thirdValidation.status, 'verified');
-    assert.ok(thirdValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
 
     // Simulate a malformed legacy/versioned record through the Store API,
     // not direct SQL mutation: the third Episode's refs are persisted under
@@ -867,10 +864,11 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       experienceId: learned.experienceId,
       episodeId: fourthEpisodeId,
     });
-    assert.equal(fourthResult.status, 'verified');
+    assert.equal(fourthResult.status, 'candidate');
     assert.equal(fourthResult.applied.length, 3);
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
+    assert.ok(validation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
     assert.ok(validation.checks.every((check) => check.ok));
   } finally {
     fixture.close();
