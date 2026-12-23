@@ -35,6 +35,7 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
     run: { id, status, outcome, question: 'test request', answer: 'test result',
       workflow: { workflowId, parentRunId: null, stage, learningEligible: true } },
     events: [{ seq: 1, type: 'tool_call', evidenceRefs: [`tool_call:${id}`] }],
+    toolCalls: [{ id, tool: 'file.read', status: 'succeeded' }],
     evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`],
   };
   project.db.prepare(`
