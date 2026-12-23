@@ -559,7 +559,7 @@ test('experience store canonicalizes acceptance evidence aliases before duplicat
       SELECT source_type, source_ref
       FROM experience_evidence
       WHERE experience_id = ? AND claim_id IS NOT NULL
-    `).all(exp.id);
+`).all(exp.id).map((row) => ({ ...row }));
     assert.deepEqual(evidence, [{ source_type: 'acceptance', source_ref: 'a-1' }]);
 
     assert.throws(
