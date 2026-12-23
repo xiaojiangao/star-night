@@ -168,7 +168,7 @@ function downgradeToOurs(root, projectId) {
          outcome_status, events_json, evidence_refs_json, reconstruction_status,
          started_at, completed_at, created_at)
       VALUES ('ep-old', ?, 'run-old', '旧任务', '旧任务', '旧答案', 'success',
-              '[{"type":"tool_call","args":{"token":"ours-event-secret","note":"api_key=ours-inline-secret"}}]', '["tool_call:call-old","token=ours-ref-secret","edit_verification:v-old"]',
+              '[{"type":"tool_call","args":{"token":"ours-event-secret","note":"api_key=ours-inline-secret","headers":"Authorization: Bearer ours-header-secret"}}]', '["tool_call:call-old","token=ours-ref-secret","edit_verification:v-old"]',
               'reconstructed', ?, ?, ?)
     `).run(projectId, now, now + 10, now);
     db.prepare(`
@@ -441,7 +441,7 @@ function downgradeToBranch(root, projectId) {
     db.prepare("UPDATE experience_claims SET content_json = ? WHERE id = 'claim-branch'")
       .run(JSON.stringify({ statement: '分支策略', api_key: 'branch-claim-secret' }));
     db.prepare("UPDATE experience_evidence SET source_ref = ?, metadata_json = ? WHERE id = 'ev-branch'")
-      .run('tool_call:password=branch-source-secret', JSON.stringify({ secret: 'branch-evidence-secret' }));
+      .run('tool_call:credential=branch-source-secret', JSON.stringify({ secret: 'branch-evidence-secret' }));
     db.prepare("UPDATE experience_usages SET detail_json = ? WHERE id = 'use-branch'")
       .run(JSON.stringify({ credential: 'branch-usage-secret' }));
     db.prepare("UPDATE experience_relations SET metadata_json = ? WHERE id = 'rel-branch'")
@@ -513,6 +513,7 @@ test('upgrades old main-branch experience schema and maps data', () => {
       assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
       assert.equal(JSON.stringify(snapshot).includes('ours-event-secret'), false);
       assert.equal(JSON.stringify(snapshot).includes('ours-inline-secret'), false);
+      assert.equal(JSON.stringify(snapshot).includes('ours-header-secret'), false);
       assert.equal(JSON.stringify(snapshot).includes('ours-ref-secret'), false);
       assert.equal(episodeRow.outcome, 'success');
 
