@@ -102,9 +102,10 @@ export class AgentToolObservationRecorder {
       contentJson = preview(full, this.previewChars);
     }
     const taint = Array.isArray(result?.data?.taint)
-      ? result.data.taint.map(String).join(',') || null
+      ? result.data.taint.map((value) => redactSecrets(String(value))).join(',') || null
       : null;
-    const summary = result?.summary ?? result?.error?.message ?? null;
+    const rawSummary = result?.summary ?? result?.error?.message ?? null;
+    const summary = rawSummary == null ? null : redactSecrets(String(rawSummary));
     const createdAt = this.now();
 
     this.db.prepare(`
