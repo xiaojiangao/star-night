@@ -25,7 +25,9 @@ function add(map, sourceType, sourceRef, sourceHash = null, metadata = {}) {
     const existing = map.get(ref);
     map.set(ref, {
       ...existing,
-      sourceHash: sourceHash ?? existing.sourceHash ?? null,
+      // Once an Episode snapshot captured a hash, later DB projections must
+      // not silently replace that immutable evidence identity.
+      sourceHash: existing.sourceHash ?? sourceHash ?? null,
       metadata: { ...(existing.metadata ?? {}), ...(metadata ?? {}) },
     });
   }
