@@ -301,13 +301,13 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       '自动经验必须包含至少两个结构化策略步骤');
       const available = new Set(production.capabilityRuntime.listCapabilityIds());
       const unboundSteps = learnedExperience.strategy.steps.filter((step) => {
-        const tool = step.tool ?? step.toolName;
-        const capability = typeof tool === 'string'
-          ? production.capabilityRuntime.resolveCapabilityForTool(tool)
+        const abstractId = step.tool ?? step.toolName;
+        const capability = typeof abstractId === 'string'
+          ? production.capabilityRuntime.resolveCapabilityForAbstractId(abstractId)
           : null;
         return !capability || !available.has(capability.id);
       });
-      assert.deepEqual(unboundSteps, [], '自动经验的每个步骤都必须能动态绑定授权 Capability');
+      assert.deepEqual(unboundSteps, [], '自动经验的每个抽象工具步骤都必须能动态绑定授权 Capability');
 
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
