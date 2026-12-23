@@ -156,6 +156,12 @@ function downgradeToOurs(root, projectId) {
     db.exec(OURS_DDL);
     db.exec('DELETE FROM schema_migrations WHERE version >= 62');
     const now = 1000;
+    db.prepare("INSERT INTO projects (id, root, name, created_at) VALUES ('foreign-project', '/foreign', 'Foreign', ?)").run(now);
+    db.prepare(`
+      INSERT INTO experience_episodes
+        (id, project_id, agent_run_id, outcome_status, events_json, evidence_refs_json, created_at)
+      VALUES ('ep-foreign', 'foreign-project', 'run-foreign', 'success', '[]', '[]', ?)
+    `).run(now);
     db.prepare(`
       INSERT INTO experience_episodes
         (id, project_id, agent_run_id, task, initial_intent, final_outcome,
@@ -181,6 +187,22 @@ function downgradeToOurs(root, projectId) {
       VALUES ('exp-old-2', ?, 'atom', '旧标题2', '旧摘要2', '["ep-old"]',
               'project', 'candidate', 1, ?, ?)
     `).run(projectId, now, now + 20);
+    db.prepare(`
+      INSERT INTO experiences
+        (id, project_id, type, title, summary, source_episode_ids_json,
+         scope, status, current_version, created_at, updated_at)
+      VALUES ('exp-cross', ?, 'atom', '跨项目旧经验', '跨项目旧摘要',
+              '["ep-old","ep-foreign"]', 'project', 'candidate', 1, ?, ?)
+    `).run(projectId, now, now + 20);
+    db.prepare(`
+      INSERT INTO experience_versions
+        (id, experience_id, version, snapshot_json, reason, created_by, created_at)
+      VALUES ('ver-cross', 'exp-cross', 1, ?, 'create', 'test', ?)
+    `).run(JSON.stringify({
+      title: '跨项目旧经验',
+      summary: '跨项目旧摘要',
+      sourceEpisodeIds: ['ep-old', 'ep-foreign'],
+    }), now);
     db.prepare(`
       INSERT INTO experience_versions
         (id, experience_id, version, snapshot_json, reason, created_by, created_at)
@@ -236,6 +258,12 @@ function downgradeToBranch(root, projectId) {
     db.exec(BRANCH_DDL);
     db.exec('DELETE FROM schema_migrations WHERE version >= 63');
     const now = 2000;
+    db.prepare("INSERT INTO projects (id, root, name, created_at) VALUES ('foreign-project', '/foreign', 'Foreign', ?)").run(now);
+    db.prepare(`
+      INSERT INTO experience_episodes
+        (id, project_id, agent_run_id, run_status, snapshot_json, snapshot_hash, created_at)
+      VALUES ('ep-foreign', 'foreign-project', 'run-foreign', 'done', '{}', ?, ?)
+    `).run(hash('{}'), now);
     db.prepare(`
       INSERT INTO agent_runs
         (id, project_id, root_agent, status, outcome, question, answer, model,
@@ -283,6 +311,22 @@ function downgradeToBranch(root, projectId) {
               '分支摘要2', 1, ?, ?)
     `).run(projectId, now, now + 10);
     db.prepare(`
+      INSERT INTO experiences
+        (id, project_id, origin_episode_id, scope, status, title, summary,
+         current_version, created_at, updated_at)
+      VALUES ('exp-branch-cross', ?, 'ep-foreign', 'project', 'proposed',
+              '跨项目分支标题', '跨项目分支摘要', 1, ?, ?)
+    `).run(projectId, now, now + 10);
+    db.prepare(`
+      INSERT INTO experience_versions
+        (id, project_id, experience_id, version, parent_version_id,
+         lifecycle_status, content_json, content_hash, change_note, created_at)
+      VALUES ('ver-branch-cross', ?, 'exp-branch-cross', 1, NULL, 'proposed', ?, ?, 'create', ?)
+    `).run(projectId, JSON.stringify({
+      summary: '跨项目分支摘要',
+      sourceEpisodeIds: ['ep-branch', 'ep-foreign'],
+    }), hash('cross-branch'), now);
+    db.prepare(`
       INSERT INTO experience_versions
         (id, project_id, experience_id, version, parent_version_id,
          lifecycle_status, content_json, content_hash, change_note, created_at)
@@ -299,6 +343,13 @@ function downgradeToBranch(root, projectId) {
          source_ref, source_hash, metadata_json, created_at)
       VALUES ('ev-branch', ?, 'ep-branch', 'claim-branch', 'tool_call', 'tool_call',
               'call-branch', NULL, '{}', ?)
+    `).run(projectId, now);
+    db.prepare(`
+      INSERT INTO experience_evidence
+        (id, project_id, episode_id, claim_id, evidence_type, source_type,
+         source_ref, source_hash, metadata_json, created_at)
+      VALUES ('ev-branch-foreign', ?, 'ep-foreign', 'claim-branch', 'tool_call',
+              'tool_call', 'call-foreign', NULL, '{}', ?)
     `).run(projectId, now);
     db.prepare(`
       INSERT INTO experience_usages
@@ -379,6 +430,14 @@ test('upgrades old main-branch experience schema and maps data', () => {
       ).get();
       assert.equal(exp.status, 'verified');
       assert.equal(exp.origin_episode_id, 'ep-old');
+      const crossExp = project.db.prepare(
+        "SELECT origin_episode_id FROM experiences WHERE id = 'exp-cross'",
+      ).get();
+      assert.equal(crossExp.origin_episode_id, null);
+      const crossContent = project.db.prepare(
+        "SELECT content_json FROM experience_versions WHERE id = 'ver-cross'",
+      ).get();
+      assert.deepEqual(JSON.parse(crossContent.content_json).sourceEpisodeIds, ['ep-old']);
 
       const version = project.db.prepare(
         "SELECT * FROM experience_versions WHERE id = 'ver-old'",
@@ -444,6 +503,20 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       ).get();
       assert.equal(exp.status, 'verified');
       assert.equal(exp.origin_episode_id, 'ep-branch');
+      const crossExp = project.db.prepare(
+        "SELECT origin_episode_id FROM experiences WHERE id = 'exp-branch-cross'",
+      ).get();
+      assert.equal(crossExp.origin_episode_id, null);
+      const crossContent = project.db.prepare(
+        "SELECT content_json FROM experience_versions WHERE id = 'ver-branch-cross'",
+      ).get();
+      assert.deepEqual(JSON.parse(crossContent.content_json).sourceEpisodeIds, ['ep-branch']);
+      assert.equal(
+        project.db.prepare(
+          "SELECT episode_id FROM experience_evidence WHERE id = 'ev-branch-foreign'",
+        ).get().episode_id,
+        null,
+      );
 
       const version = project.db.prepare(
         "SELECT * FROM experience_versions WHERE id = 'ver-branch'",

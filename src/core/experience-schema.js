@@ -472,13 +472,24 @@ function insertMapped(db, rows) {
   }
 }
 
+function sanitizeEpisodeReferences(content, projectId, episodeProjectById) {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return content;
+  if (!Array.isArray(content.sourceEpisodeIds)) return content;
+  return {
+    ...content,
+    sourceEpisodeIds: [...new Set(content.sourceEpisodeIds.filter(
+      (id) => typeof id === 'string' && episodeProjectById.get(id) === projectId,
+    ))],
+  };
+}
+
 function mapOurs(db, old) {
-  const episodeIds = new Set(old.episodes.map((row) => row.id));
+  const episodeProjectById = new Map(old.episodes.map((row) => [row.id, row.project_id]));
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
   const sourceEpisodesByExperience = new Map();
   for (const exp of old.experiences) {
     const refs = parseJson(exp.source_episode_ids_json, []) ?? [];
-    const found = refs.find((id) => episodeIds.has(id)) ?? null;
+    const found = refs.find((id) => episodeProjectById.get(id) === exp.project_id) ?? null;
     sourceEpisodesByExperience.set(exp.id, found);
   }
 
@@ -575,7 +586,8 @@ function mapOurs(db, old) {
         scope: exp.scope,
         sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
       };
-      const contentJson = JSON.stringify(content);
+      const safeContent = sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById);
+      const contentJson = JSON.stringify(safeContent);
       const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
       const version = {
         id,
@@ -611,7 +623,8 @@ function mapOurs(db, old) {
           scope: exp.scope,
           sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
         };
-      const contentJson = JSON.stringify(content);
+      const safeContent = sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById);
+      const contentJson = JSON.stringify(safeContent);
       const versionNumber = Number(oldVersion.version);
       const id = oldVersion.id;
       const statusCandidate = snapshot?.status;
@@ -778,7 +791,7 @@ function mapOurs(db, old) {
 }
 
 function mapBranch(db, old) {
-  const episodeIds = new Set(old.episodes.map((row) => row.id));
+  const episodeProjectById = new Map(old.episodes.map((row) => [row.id, row.project_id]));
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
   const versionById = new Map(old.versions.map((row) => [row.id, row]));
   const episodes = old.episodes.map((row) => {
@@ -800,7 +813,8 @@ function mapBranch(db, old) {
   const experiences = old.experiences.map((row) => ({
     id: row.id,
     projectId: row.project_id,
-    originEpisodeId: episodeIds.has(row.origin_episode_id) ? row.origin_episode_id : null,
+    originEpisodeId: episodeProjectById.get(row.origin_episode_id) === row.project_id
+      ? row.origin_episode_id : null,
     scope: ['project', 'global', 'user', 'shared', 'public'].includes(row.scope)
       ? row.scope : 'project',
     status: mapBranchStatus(row.status),
@@ -829,7 +843,11 @@ function mapBranch(db, old) {
       version: row.version,
       parentVersionId: parent,
       lifecycleStatus: mapBranchStatus(row.lifecycle_status),
-      contentJson: row.content_json ?? '{}',
+      contentJson: JSON.stringify(sanitizeEpisodeReferences(
+        parseJson(row.content_json ?? '{}', {}) ?? {},
+        row.project_id,
+        episodeProjectById,
+      )),
       contentHash: row.content_hash ?? hash(row.content_json ?? '{}'),
       changeNote: row.change_note ?? null,
       createdAt: row.created_at,
@@ -870,7 +888,9 @@ function mapBranch(db, old) {
       id: row.id,
       projectId: row.project_id,
       experienceId: claimExperienceId.get(row.claim_id),
-      episodeId: episodeIds.has(row.episode_id) ? row.episode_id : null,
+      episodeId: episodeProjectById.get(row.episode_id)
+        === (experienceById.get(claimExperienceId.get(row.claim_id))?.project_id ?? null)
+        ? row.episode_id : null,
       claimId: row.claim_id,
       evidenceType: row.evidence_type ?? row.source_type,
       sourceType: mapSourceType(row.source_type),
