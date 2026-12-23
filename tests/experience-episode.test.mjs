@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -260,7 +260,7 @@ test('episode recursively redacts sensitive metadata before persisting the immut
     const stored = fixture.project.db.prepare(
       'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
     ).get(episode.id);
-    assert.equal(stored.snapshot_hash, (await import('node:crypto')).createHash('sha256')
+    assert.equal(stored.snapshot_hash, createHash('sha256')
       .update(stored.snapshot_json, 'utf8').digest('hex'));
   } finally {
     fixture.close();
