@@ -836,6 +836,11 @@ function mapBranch(db, old) {
   for (const row of sortedOldVersions) {
     const parent = row.parent_version_id && insertedVersionIds.has(row.parent_version_id)
       ? row.parent_version_id : null;
+    const contentJson = JSON.stringify(sanitizeEpisodeReferences(
+      parseJson(row.content_json ?? '{}', {}) ?? {},
+      row.project_id,
+      episodeProjectById,
+    ));
     versions.push({
       id: row.id,
       projectId: row.project_id,
@@ -843,12 +848,8 @@ function mapBranch(db, old) {
       version: row.version,
       parentVersionId: parent,
       lifecycleStatus: mapBranchStatus(row.lifecycle_status),
-      contentJson: JSON.stringify(sanitizeEpisodeReferences(
-        parseJson(row.content_json ?? '{}', {}) ?? {},
-        row.project_id,
-        episodeProjectById,
-      )),
-      contentHash: row.content_hash ?? hash(row.content_json ?? '{}'),
+      contentJson,
+      contentHash: hash(contentJson),
       changeNote: row.change_note ?? null,
       createdAt: row.created_at,
     });
@@ -886,10 +887,10 @@ function mapBranch(db, old) {
     .filter((row) => claimExperienceId.has(row.claim_id))
     .map((row) => ({
       id: row.id,
-      projectId: row.project_id,
+      projectId: experienceById.get(claimExperienceId.get(row.claim_id)).project_id,
       experienceId: claimExperienceId.get(row.claim_id),
       episodeId: episodeProjectById.get(row.episode_id)
-        === (experienceById.get(claimExperienceId.get(row.claim_id))?.project_id ?? null)
+        === experienceById.get(claimExperienceId.get(row.claim_id)).project_id
         ? row.episode_id : null,
       claimId: row.claim_id,
       evidenceType: row.evidence_type ?? row.source_type,

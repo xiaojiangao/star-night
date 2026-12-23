@@ -511,6 +511,10 @@ test('upgrades old feature-branch experience schema and maps data', () => {
         "SELECT content_json FROM experience_versions WHERE id = 'ver-branch-cross'",
       ).get();
       assert.deepEqual(JSON.parse(crossContent.content_json).sourceEpisodeIds, ['ep-branch']);
+      const crossVersion = project.db.prepare(
+        "SELECT content_hash FROM experience_versions WHERE id = 'ver-branch-cross'",
+      ).get();
+      assert.equal(crossVersion.content_hash, hash(crossContent.content_json));
       assert.equal(
         project.db.prepare(
           "SELECT episode_id FROM experience_evidence WHERE id = 'ev-branch-foreign'",
