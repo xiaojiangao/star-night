@@ -437,7 +437,15 @@ export class ExperienceStore {
     if (!Array.isArray(evidence)) {
       throw new ExperienceStoreError('EXPERIENCE_EVIDENCE_INVALID', 'evidence 必须是数组。');
     }
-    const origin = this._resolveOriginEpisode(originEpisodeId, sourceEpisodeIds);
+    const normalizedSourceEpisodeIds = Array.isArray(sourceEpisodeIds)
+      ? [...new Set(sourceEpisodeIds
+        .filter((id) => typeof id === 'string' && id.trim())
+        .map((id) => id.trim()))]
+      : [];
+    for (const sourceEpisodeId of normalizedSourceEpisodeIds) {
+      this._resolveOriginEpisode(sourceEpisodeId);
+    }
+    const origin = this._resolveOriginEpisode(originEpisodeId, normalizedSourceEpisodeIds);
     const content = {
       type,
       title: cleanTitle,
@@ -449,7 +457,7 @@ export class ExperienceStore {
       exclusions,
       qualityAssessment,
       scope,
-      sourceEpisodeIds: Array.isArray(sourceEpisodeIds) ? sourceEpisodeIds : [],
+      sourceEpisodeIds: normalizedSourceEpisodeIds,
     };
     const contentJson = JSON.stringify(content);
     assertNoSecret(cleanTitle, '经验标题');

@@ -658,3 +658,25 @@ test('experience versions reject source Episodes outside the project', () => {
     fixture.close();
   }
 });
+
+
+test('experience creation rejects any source Episode outside the project', () => {
+  const fixture = makeFixture();
+  try {
+    seedEpisode(fixture.project.db, fixture.project.projectId, 'ep-2');
+    assert.throws(
+      () => fixture.store.create(makeCandidate({
+        sourceEpisodeIds: ['ep-1', 'foreign-episode'],
+      })),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EPISODE_NOT_FOUND',
+    );
+    assert.equal(
+      fixture.project.db.prepare('SELECT COUNT(*) AS count FROM experiences').get().count,
+      0,
+      'invalid source Episode ownership must prevent Experience persistence',
+    );
+  } finally {
+    fixture.close();
+  }
+});
