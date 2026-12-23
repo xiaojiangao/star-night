@@ -222,7 +222,20 @@ const VALID_CANDIDATE = {
   title: '统一日期口径后再修正合计行',
   summary: '修改报表日期格式时同时检查合计行引用',
   problem: { goal: '统一日期格式' },
-  strategy: { steps: [{ action: 'edit', description: '统一日期格式' }] },
+  strategy: { steps: [
+    {
+      action: 'edit',
+      description: '统一日期格式',
+      verification: ['日期格式符合目标口径'],
+      evidenceRefs: ['tool_call:call-1'],
+    },
+    {
+      action: 'verify',
+      description: '检查合计行引用',
+      verification: ['合计行引用与明细一致'],
+      evidenceRefs: ['transaction:tx-1'],
+    },
+  ] },
   applicability: ['存在合计行'],
   exclusions: ['独立明细表'],
   claims: [
