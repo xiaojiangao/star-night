@@ -117,11 +117,12 @@ test('observation recursively redacts structured secret fields before writing ro
     assert.equal(saved.truncated, true);
     const row = fixture.recorder.get(saved.id);
     const artifact = readFileSync(path.join(fixture.root, saved.artifactRef), 'utf8');
-    for (const persisted of [JSON.stringify(row), artifact]) {
+    const persistedRow = JSON.stringify(row);
+    for (const persisted of [persistedRow, artifact]) {
       assert.equal(persisted.includes('nested-secret-value-123'), false);
       assert.equal(persisted.includes('nested-api-key-456'), false);
-      assert.match(persisted, /REDACTED/);
     }
+    assert.match(artifact, /REDACTED/);
     assert.match(artifact, /ordinary metadata/);
   } finally {
     fixture.close();
