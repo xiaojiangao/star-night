@@ -125,7 +125,7 @@ export class AgentToolService {
           inProgress: true,
         };
       }
-      const stored = parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' });
+      const stored = redactStructuredSecrets(parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' }));
       const run = existing.run_id ? this._runRow(existing.run_id) : null;
       const workflowId = existing.run_id
         ? (this.services.rootWorkflowService?.resolveForToolRun({
@@ -368,8 +368,8 @@ export class AgentToolService {
       status: run.status,
       execution: {
         status: run.status,
-        result: parseJson(run.result_json, null),
-        error: run.error ?? null,
+        result: redactStructuredSecrets(parseJson(run.result_json, null)),
+        error: redactStructuredSecrets(run.error ?? null),
       },
       cleanup: {
         status: cleanup.length ? 'recorded' : 'none',
