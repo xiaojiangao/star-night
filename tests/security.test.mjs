@@ -18,7 +18,7 @@ import {
   PolicyEngine,
 } from '../src/core/policy-engine.js';
 import { search } from '../src/core/retrieval.js';
-import { containsSecret, redactSecrets } from '../src/core/secrets.js';
+import { containsSecret, redactCodeSecrets, redactSecrets } from '../src/core/secrets.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-security-'));
@@ -98,6 +98,25 @@ test('凭据脱敏：识别常见 GitHub、AWS、JWT、Slack、Google 和 Stripe
     assert.equal(containsSecret(text), false, text);
     assert.equal(redactSecrets(text), text);
   }
+});
+
+test('代码证据脱敏：覆盖提供商凭据格式且保留普通代码表达式', () => {
+  const githubToken = 'ghp_' + '123456789012345678901234567890123456';
+  const awsKey = 'AKIA1234567890ABCDEF';
+  const stripeKey = 'sk' + '_live_1234567890abcdefghijklmnop';
+  const code = [
+    `const token = '${githubToken}';`,
+    `const accessKey = '${awsKey}';`,
+    `const stripe = '${stripeKey}';`,
+    'const authorization = "Bearer code-header-secret-123";',
+    'const password = new String("ordinary-code-expression");',
+  ].join('\\n');
+  const redacted = redactCodeSecrets(code);
+  for (const secret of [githubToken, awsKey, stripeKey, 'code-header-secret-123']) {
+    assert.equal(redacted.includes(secret), false);
+  }
+  assert.match(redacted, /password = new String\\("ordinary-code-expression"\\)/);
+  assert.match(redacted, /REDACTED/);
 });
 
 test('EgressPolicy：网络默认关闭、L3 零出站、主机白名单', () => {
