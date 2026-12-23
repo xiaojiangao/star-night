@@ -19,6 +19,7 @@ import {
 } from '../src/core/policy-engine.js';
 import { search } from '../src/core/retrieval.js';
 import { containsSecret, redactCodeSecrets, redactSecrets, redactStructuredSecrets } from '../src/core/secrets.js';
+import { addStep, createRun, finishRun, getTrace } from '../src/core/trace.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-security-'));
@@ -137,6 +138,62 @@ test('JSON 证据脱敏：保持 JSON 可解析并递归处理凭据字段', () 
   assert.equal(structured.authorization, '[REDACTED]');
   assert.equal(structured.nested.credential, '[REDACTED]');
   assert.equal(structured.ordinary, 'preserve this value');
+});
+
+test('Trace checkpointText：JSON 检查点递归脱敏，普通文本凭据脱敏', () => {
+  const root = makeProject();
+  const project = openProject(root);
+  try {
+    const runId = createRun(project.db, {
+      projectId: project.projectId,
+      question: 'trace checkpoint redaction',
+      model: 'fixture',
+    });
+    const structured = JSON.stringify({
+      phase: 'verification',
+      metadata: {
+        secretValue: 'checkpoint-nested-secret-123',
+        nested: { apiKey: 'checkpoint-api-secret-456' },
+        label: 'ordinary checkpoint metadata',
+      },
+    });
+    addStep(project.db, {
+      runId,
+      ordinal: 1,
+      kind: 'checkpoint',
+      input: { safe: true },
+      output: { safe: true },
+      checkpointText: structured,
+    });
+    addStep(project.db, {
+      runId,
+      ordinal: 2,
+      kind: 'checkpoint',
+      input: {},
+      output: {},
+      checkpointText: 'credential=checkpoint-text-secret-789',
+    });
+
+    const rows = project.db.prepare(
+      'SELECT checkpoint FROM steps WHERE run_id = ? ORDER BY ordinal',
+    ).all(runId);
+    const persisted = rows.map((row) => row.checkpoint).join('\\n');
+    for (const secret of [
+      'checkpoint-nested-secret-123',
+      'checkpoint-api-secret-456',
+      'checkpoint-text-secret-789',
+    ]) {
+      assert.equal(persisted.includes(secret), false, `persisted checkpoint leaked ${secret}`);
+    }
+    assert.match(rows[0].checkpoint, /REDACTED/);
+    assert.match(rows[0].checkpoint, /ordinary checkpoint metadata/);
+    const trace = getTrace(project.db, runId);
+    assert.equal(trace.steps.length, 2);
+    assert.equal(JSON.stringify(trace).includes('checkpoint-nested-secret-123'), false);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('EgressPolicy：网络默认关闭、L3 零出站、主机白名单', () => {
