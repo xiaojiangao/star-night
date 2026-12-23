@@ -246,6 +246,13 @@ function downgradeToOurs(root, projectId) {
       VALUES ('use-old', ?, 'run-old', 'exp-old', 'understand', 1, 1, 0, NULL,
               'success', '[]', ?)
     `).run(projectId, now);
+    db.prepare(`
+      INSERT INTO experience_usage
+        (id, project_id, agent_run_id, experience_id, stage, retrieved, presented,
+         adopted, executed, outcome, evidence_refs_json, created_at)
+      VALUES ('use-old-foreign-project', 'foreign-project', 'run-foreign',
+              'exp-old', 'understand', 1, 1, 1, 1, 'success', '[]', ?)
+    `).run(now);
   } finally {
     db.close();
   }
@@ -318,6 +325,13 @@ function downgradeToBranch(root, projectId) {
               '跨项目分支标题', '跨项目分支摘要', 1, ?, ?)
     `).run(projectId, now, now + 10);
     db.prepare(`
+      INSERT INTO experiences
+        (id, project_id, origin_episode_id, scope, status, title, summary,
+         current_version, created_at, updated_at)
+      VALUES ('exp-branch-no-valid-version', ?, 'ep-branch', 'project', 'proposed',
+              '无有效版本经验', '需要生成安全回退版本', 7, ?, ?)
+    `).run(projectId, now, now + 10);
+    db.prepare(`
       INSERT INTO experience_versions
         (id, project_id, experience_id, version, parent_version_id,
          lifecycle_status, content_json, content_hash, change_note, created_at)
@@ -326,6 +340,13 @@ function downgradeToBranch(root, projectId) {
       summary: '跨项目分支摘要',
       sourceEpisodeIds: ['ep-branch', 'ep-foreign'],
     }), hash('cross-branch'), now);
+    db.prepare(`
+      INSERT INTO experience_versions
+        (id, project_id, experience_id, version, parent_version_id,
+         lifecycle_status, content_json, content_hash, change_note, created_at)
+      VALUES ('ver-branch-no-valid-version', 'foreign-project',
+              'exp-branch-no-valid-version', 7, NULL, 'supported', '{}', ?, 'foreign owner', ?)
+    `).run(hash('{}'), now);
     db.prepare(`
       INSERT INTO experience_versions
         (id, project_id, experience_id, version, parent_version_id,
@@ -496,6 +517,10 @@ test('upgrades old main-branch experience schema and maps data', () => {
       ).all('run-old').map((row) => row.stage);
       assert.deepEqual(usages, ['adopted', 'outcome', 'presented', 'retrieved']);
       assert.equal(
+        project.db.prepare("SELECT COUNT(*) AS n FROM experience_usages WHERE experience_id = 'exp-old'").get().n,
+        4,
+      );
+      assert.equal(
         project.db.prepare(
           "SELECT COUNT(*) AS n FROM experience_fts WHERE experience_id = 'exp-old'",
         ).get().n,
@@ -569,6 +594,15 @@ test('upgrades old feature-branch experience schema and maps data', () => {
         project.db.prepare("SELECT current_version FROM experiences WHERE id = 'exp-branch'").get().current_version,
         1,
       );
+      const fallbackExperience = project.db.prepare(
+        "SELECT current_version FROM experiences WHERE id = 'exp-branch-no-valid-version'",
+      ).get();
+      assert.equal(fallbackExperience.current_version, 1);
+      const fallbackVersion = project.db.prepare(
+        "SELECT content_json, content_hash FROM experience_versions WHERE experience_id = 'exp-branch-no-valid-version'",
+      ).get();
+      assert.ok(fallbackVersion);
+      assert.equal(fallbackVersion.content_hash, hash(fallbackVersion.content_json));
       assert.equal(
         project.db.prepare("SELECT COUNT(*) AS n FROM experience_versions WHERE experience_id = 'exp-branch'").get().n,
         1,
