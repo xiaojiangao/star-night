@@ -484,7 +484,7 @@ test('upgrades old main-branch experience schema and maps data', () => {
       assert.equal(snapshot.run.verifySpec.checks[0].api_key, '[REDACTED]');
       assert.equal(JSON.stringify(snapshot).includes('ours-run-secret'), false);
       assert.equal(snapshot.events[0].args.token, '[REDACTED]');
-      assert.equal(snapshot.events[0].args.note, 'api_key=[REDACTED]');
+      assert.equal(snapshot.events[0].args.note, '[REDACTED]');
       assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
       assert.equal(JSON.stringify(snapshot).includes('ours-event-secret'), false);
       assert.equal(JSON.stringify(snapshot).includes('ours-inline-secret'), false);
