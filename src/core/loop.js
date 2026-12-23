@@ -36,7 +36,7 @@ export function recordLoopEvent(db, {
     step,
     from,
     to,
-    reason: reason == null ? null : redactSecrets(String(reason)),
+    reason == null ? null : redactSecrets(String(reason)),
     budgetUsed,
     budgetLimit,
     payload == null ? null : JSON.stringify(redactStructuredSecrets(payload)),
