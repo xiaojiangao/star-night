@@ -526,17 +526,19 @@ export class ExperienceLearning {
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs
-        .map(refSource)
-        .filter((ref) => allowed.has(ref))
-        .map((ref) => {
+        .map((rawRef) => {
+          const ref = refSource(rawRef);
+          if (!allowed.has(ref)) return null;
           const evidence = allowedMap.get(ref);
           return {
+            ...(rawRef && typeof rawRef === 'object' ? rawRef : {}),
             sourceType: evidence.sourceType,
             sourceRef: ref,
             sourceHash: evidence.sourceHash ?? null,
             episodeId,
           };
-        });
+        })
+        .filter(Boolean);
       // A reusable strategy Claim must cite an immutable, successful tool-call
       // receipt from this exact Episode. Other executed evidence (observations,
       // transactions, acceptances) may corroborate a method, but cannot prove
@@ -867,18 +869,20 @@ export class ExperienceLearning {
       }
       const rawRefs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
       const validRefs = rawRefs
-        .map(refSource)
-        .filter((ref) => packageEvidence.has(ref) && allowedMap.has(ref))
-        .map((ref) => {
+        .map((rawRef) => {
+          const ref = refSource(rawRef);
+          if (!packageEvidence.has(ref) || !allowedMap.has(ref)) return null;
           const evidence = allowedMap.get(ref);
           return {
+            ...(rawRef && typeof rawRef === 'object' ? rawRef : {}),
             sourceType: evidence.sourceType,
             sourceRef: ref,
             sourceHash: evidence.sourceHash ?? null,
             episodeId: evidence.episodeId,
             stage: episodeStageById.get(evidence.episodeId) ?? 'unknown',
           };
-        });
+        })
+        .filter(Boolean);
       // A verification Claim must be backed by an actual verification record.
       // Apply execution receipts prove that an edit was applied, not that the
       // resulting work was independently verified. Drop misclassified Claims
@@ -1280,17 +1284,19 @@ export class ExperienceLearning {
         continue;
       }
       const validRefs = refs
-        .filter((ref) => allowed.has(refSource(ref)))
-        .map((ref) => {
-          const sourceRef = refSource(ref);
+        .map((rawRef) => {
+          const sourceRef = refSource(rawRef);
+          if (!allowed.has(sourceRef)) return null;
           const evidence = allowedMap.get(sourceRef);
           return {
+            ...(rawRef && typeof rawRef === 'object' ? rawRef : {}),
             sourceType: evidence.sourceType,
             sourceRef,
             sourceHash: evidence.sourceHash ?? null,
             episodeId,
           };
-        });
+        })
+        .filter(Boolean);
       if (!validRefs.length || validRefs.length !== refs.length) {
         rejected.push({
           claimId: item.claimId ?? null,
