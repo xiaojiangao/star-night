@@ -222,6 +222,51 @@ test('episode snapshot preserves redacted request, answer and model metadata', (
   }
 });
 
+test('episode recursively redacts sensitive metadata before persisting the immutable snapshot', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, {
+      question: '检查本次任务',
+      answer: '执行完成',
+    });
+    fixture.project.db.prepare(`
+      UPDATE agent_runs
+      SET verify_spec = ?, budget = ?, used = ?, verification = ?, technical_verification = ?
+      WHERE id = ?
+    `).run(
+      JSON.stringify({ authorization: 'Bearer run-secret-123' }),
+      JSON.stringify({ api_key: 'budget-secret-456' }),
+      JSON.stringify({ credential: 'used-secret-789' }),
+      JSON.stringify({ details: { password: 'verification-secret-123' } }),
+      JSON.stringify({ token: 'technical-secret-456' }),
+      agentRunId,
+    );
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    const serialized = JSON.stringify(episode.snapshot);
+    for (const secret of [
+      'run-secret-123',
+      'budget-secret-456',
+      'used-secret-789',
+      'verification-secret-123',
+      'technical-secret-456',
+    ]) {
+      assert.doesNotMatch(serialized, new RegExp(secret));
+    }
+    assert.equal(episode.snapshot.run.verifySpec.authorization, '[REDACTED]');
+    assert.equal(episode.snapshot.run.budget.api_key, '[REDACTED]');
+    assert.equal(episode.snapshot.run.used.credential, '[REDACTED]');
+    assert.equal(episode.snapshot.run.verification.details.password, '[REDACTED]');
+    assert.equal(episode.snapshot.run.technicalVerification.token, '[REDACTED]');
+    const stored = fixture.project.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(stored.snapshot_hash, (await import('node:crypto')).createHash('sha256')
+      .update(stored.snapshot_json, 'utf8').digest('hex'));
+  } finally {
+    fixture.close();
+  }
+});
+
 test('episode capture attaches late acceptance evidence without mutating snapshot', () => {
   const fixture = makeProject();
   try {
