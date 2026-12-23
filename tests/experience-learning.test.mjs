@@ -823,6 +823,24 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     });
     assert.equal(thirdResult.status, 'candidate');
     assert.equal(thirdResult.applied.length, 3);
+    // A Claim receipt cannot be reassigned to another Episode merely by
+    // changing its persisted episode_id. The reference must belong to the
+    // exact Episode that the Claim says supplied the evidence.
+    const reassigned = fixture.project.db.prepare(`
+      UPDATE experience_evidence
+      SET episode_id = ?
+      WHERE experience_id = ? AND episode_id = ?
+    `).run(secondEpisodeId, learned.experienceId, thirdEpisodeId);
+    assert.ok(reassigned.changes > 0);
+    const reassignedValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(reassignedValidation.status, 'candidate');
+    assert.ok(reassignedValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 2));
+
+    fixture.project.db.prepare(`
+      UPDATE experience_evidence
+      SET episode_id = ?
+      WHERE experience_id = ? AND episode_id = ?
+    `).run(thirdEpisodeId, learned.experienceId, secondEpisodeId);
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
     assert.ok(validation.checks.every((check) => check.ok));
