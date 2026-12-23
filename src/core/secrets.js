@@ -4,7 +4,7 @@ export const SECRET_PATTERNS = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bAIza[0-9A-Za-z_-]{30,}\b/g,
-  /\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\\b/g,
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   /sk-[A-Za-z0-9_-]{16,}/g,
   /BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY/g,
   /(?:api[_-]?key|password|passwd|secret|token)\s*[:=]\s*\S+/gi,
