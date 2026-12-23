@@ -1543,17 +1543,25 @@ export class ExperienceLearning {
         return verification.some((item) => typeof item === 'string' && item.trim())
           && executedRefs.length > 0;
       });
+      const uniqueExecutedEvidenceRefs = new Set(completeSteps.flatMap((step) => (
+        (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
+          .map(refSource)
+          .filter((ref) => allowedMap.has(ref) && isExecutedEvidence({ sourceRef: ref }))
+      )));
       return {
         claimId: claim.id,
         linkedStepCount: linkedSteps.length,
         completeStepCount: completeSteps.length,
+        uniqueExecutedEvidenceCount: uniqueExecutedEvidenceRefs.size,
         requiredStepCount: 2,
+        requiredDistinctEvidenceCount: 2,
       };
     });
     const strategyClaimsHaveCompleteMethods = strategyClaims.every((claim) => {
       const diagnostic = strategyMethodDiagnostics.find((item) => item.claimId === claim.id);
       return diagnostic?.linkedStepCount >= 2
-        && diagnostic.completeStepCount === diagnostic.linkedStepCount;
+        && diagnostic.completeStepCount === diagnostic.linkedStepCount
+        && diagnostic.uniqueExecutedEvidenceCount >= 2;
     });
     addCheck(
       'strategy_claims_have_complete_method_steps',
