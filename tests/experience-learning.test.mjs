@@ -53,6 +53,7 @@ function makeFixture() {
         tool: 'document.save',
         status: 'succeeded',
       }],
+      observations = [],
       workflowId = null,
       task = '统一日期口径',
       answer = null,
@@ -71,7 +72,7 @@ function makeFixture() {
         events,
         evidenceRefs,
         toolCalls,
-        observations: [],
+        observations,
         acceptances: [],
         experienceUsages: [],
         agentToolRuns: [],
@@ -1762,6 +1763,60 @@ test('strategy method validation counts only the exact receipts cited by each st
     const methodCheck = validation.checks.find((check) => check.name === 'strategy_claims_have_complete_method_steps');
     assert.equal(methodCheck.ok, false);
     assert.match(methodCheck.detail, /uniqueExecutedEvidenceCount":1/);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('strategy method validation rejects observation-only step evidence even when the Claim has a tool receipt', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      evidenceRefs: [
+        'tool_call:call-1',
+        'observation:obs-1',
+        'observation:obs-2',
+      ],
+      toolCalls: [{ id: 'call-1', tool: 'file.read', status: 'succeeded' }],
+      observations: [
+        { id: 'obs-1', contentHash: 'hash-1' },
+        { id: 'obs-2', contentHash: 'hash-2' },
+      ],
+    });
+    const experience = fixture.store.create({
+      title: '方法步骤必须引用执行回执',
+      summary: '观察记录可以辅助解释，但不能替代方法步骤的工具执行回执。',
+      strategy: {
+        steps: [
+          { id: 'step-a', action: 'Inspect the first observation.', verification: ['First observation is present.'], evidenceRefs: ['observation:obs-1'] },
+          { id: 'step-b', action: 'Compare the second observation.', verification: ['Comparison is complete.'], evidenceRefs: ['observation:obs-2'] },
+        ],
+      },
+      status: 'candidate',
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Inspect and compare the source evidence.',
+        evidenceRefs: [
+          'tool_call:call-1',
+          'observation:obs-1',
+          'observation:obs-2',
+        ],
+      }],
+      sourceEpisodeIds: [episodeId],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({}),
+    });
+    const validation = learning.validateCandidate({ experienceId: experience.id });
+    const methodCheck = validation.checks.find((check) => check.name === 'strategy_claims_have_complete_method_steps');
+    assert.equal(methodCheck.ok, false);
+    assert.match(methodCheck.detail, /completeStepCount":0/);
+    const claimCheck = validation.checks.find((check) => check.name === 'strategy_has_executed_evidence');
+    assert.equal(claimCheck.ok, true, 'the Claim-level tool receipt remains valid');
   } finally {
     fixture.close();
   }
