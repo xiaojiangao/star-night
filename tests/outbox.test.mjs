@@ -16,7 +16,7 @@ import { runInTransaction } from '../src/core/transaction.js';
 import { enqueueOutboxEvent, OutboxService } from '../src/core/outbox.js';
 import { MockProvider } from '../src/core/provider.js';
 import { ask } from '../src/core/runtime.js';
-import { addStep, createRun, finishRun } from '../src/core/trace.js';
+import { addCitation, addStep, createRun, finishRun } from '../src/core/trace.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-outbox-'));
@@ -306,9 +306,19 @@ test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () =>
       assumption: 'credential=trace-assumption-secret-567',
     });
 
+    addCitation(project.db, {
+      runId,
+      citation: {
+        file: 'docs/evidence.md',
+        quote: 'token=trace-citation-secret-890',
+        supported: true,
+        reason: 'credential=trace-citation-reason-secret-321',
+      },
+    });
     const run = project.db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
     const step = project.db.prepare('SELECT * FROM steps WHERE run_id = ?').get(runId);
-    const serialized = JSON.stringify({ run, step });
+    const citation = project.db.prepare('SELECT quote, reason FROM citations WHERE run_id = ?').get(runId);
+    const serialized = JSON.stringify({ run, step, citation });
     for (const secret of [
       'trace-question-secret-123',
       'trace-spec-secret-456',
@@ -319,6 +329,8 @@ test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () =>
       'trace-verification-secret-901',
       'trace-claim-secret-234',
       'trace-assumption-secret-567',
+      'trace-citation-secret-890',
+      'trace-citation-reason-secret-321',
     ]) {
       assert.equal(serialized.includes(secret), false);
     }
@@ -327,6 +339,8 @@ test('TRACE-SEC：Run、Step 和 Citation 持久化前递归脱敏', async () =>
     assert.match(step.input, /REDACTED/);
     assert.match(step.output, /REDACTED/);
     assert.match(step.checkpoint, /REDACTED/);
+    assert.match(citation.quote, /REDACTED/);
+    assert.match(citation.reason, /REDACTED/);
   });
 });
 
