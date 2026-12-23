@@ -557,7 +557,7 @@ function mapOurs(db, old) {
       projectId: row.project_id,
       agentRunId: row.agent_run_id,
       runStatus: run?.status ?? 'unknown',
-      outcome: row.outcome_status ?? run?.outcome ?? null,
+      outcome: redactText(row.outcome_status ?? run?.outcome ?? null),
       snapshotJson,
       snapshotHash: hash(snapshotJson),
       startedAt: row.started_at ?? run?.created_at ?? null,
@@ -833,7 +833,7 @@ function mapBranch(db, old) {
       projectId: row.project_id,
       agentRunId: row.agent_run_id,
       runStatus: row.run_status,
-      outcome: row.outcome ?? null,
+      outcome: redactText(row.outcome),
       snapshotJson,
       snapshotHash: hash(snapshotJson),
       startedAt: row.started_at ?? null,
@@ -908,12 +908,12 @@ function mapBranch(db, old) {
       currentVersionByExperience.set(exp.id, selectedVersion.id);
       continue;
     }
-    const contentJson = JSON.stringify(sanitizeEpisodeReferences({
+    const contentJson = JSON.stringify(redactSnapshotValue(sanitizeEpisodeReferences({
       title: exp.title,
       summary: exp.summary,
       scope: exp.scope,
       sourceEpisodeIds: [],
-    }, exp.projectId, episodeProjectById));
+    }, exp.projectId, episodeProjectById)));
     const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
     const version = {
       id,
