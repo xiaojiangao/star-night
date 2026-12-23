@@ -421,11 +421,19 @@ test('experience versions preserve evidence provenance across source episodes', 
           {
             sourceType: 'tool_call',
             sourceRef: 'tool_call:call-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+            observedAt: 1010,
+            limitations: ['captured before later edits'],
             episodeId: 'ep-1',
           },
           {
             sourceType: 'tool_call',
             sourceRef: 'tool_call:call-2',
+            sourceHash: 'b'.repeat(64),
+            relation: 'contradicts',
+            observedAt: 2020,
+            limitations: ['different source condition'],
             episodeId: 'ep-2',
           },
         ],
@@ -444,6 +452,37 @@ test('experience versions preserve evidence provenance across source episodes', 
     assert.deepEqual(evidence, [
       { source_ref: 'tool_call:call-1', episode_id: 'ep-1' },
       { source_ref: 'tool_call:call-2', episode_id: 'ep-2' },
+    ]);
+
+    // A metadata-only version must copy provenance without changing source
+    // identity, relation, observation time, limitations, or Episode ownership.
+    const copied = fixture.store.addVersion(exp.id, {
+      summary: 'Metadata-only follow-up version.',
+    }, { reason: 'copy provenance regression' });
+    assert.deepEqual(copied.claims[0].evidence.map((item) => ({
+      sourceRef: item.sourceRef,
+      sourceHash: item.sourceHash,
+      relation: item.relation,
+      observedAt: item.observedAt,
+      limitations: item.limitations,
+      episodeId: item.episodeId,
+    })), [
+      {
+        sourceRef: 'tool_call:call-1',
+        sourceHash: 'a'.repeat(64),
+        relation: 'supports',
+        observedAt: 1010,
+        limitations: ['captured before later edits'],
+        episodeId: 'ep-1',
+      },
+      {
+        sourceRef: 'tool_call:call-2',
+        sourceHash: 'b'.repeat(64),
+        relation: 'contradicts',
+        observedAt: 2020,
+        limitations: ['different source condition'],
+        episodeId: 'ep-2',
+      },
     ]);
   } finally {
     fixture.close();
