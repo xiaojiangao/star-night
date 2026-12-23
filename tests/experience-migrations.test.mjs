@@ -168,7 +168,7 @@ function downgradeToOurs(root, projectId) {
          outcome_status, events_json, evidence_refs_json, reconstruction_status,
          started_at, completed_at, created_at)
       VALUES ('ep-old', ?, 'run-old', '旧任务', '旧任务', '旧答案', 'success',
-              '[{"type":"tool_call"}]', '["tool_call:call-old","edit_verification:v-old"]',
+              '[{"type":"tool_call","args":{"token":"ours-event-secret","note":"api_key=ours-inline-secret"}}]', '["tool_call:call-old","token=ours-ref-secret","edit_verification:v-old"]',
               'reconstructed', ?, ?, ?)
     `).run(projectId, now, now + 10, now);
     db.prepare(`
@@ -289,8 +289,8 @@ function downgradeToBranch(root, projectId) {
         model: 'branch-model',
         provider: 'branch-provider',
       },
-      events: [],
-      evidenceRefs: ['tool_call:call-branch'],
+      events: [{ type: 'tool_call', args: { password: 'branch-event-secret' } }],
+      evidenceRefs: ['tool_call:call-branch', 'secret=branch-ref-secret'],
       toolCalls: [],
       observations: [],
       acceptances: [],
@@ -477,6 +477,12 @@ test('upgrades old main-branch experience schema and maps data', () => {
       const snapshot = JSON.parse(episodeRow.snapshot_json);
       assert.equal(snapshot.run.question, '旧任务');
       assert.equal(snapshot.run.answer, '旧答案');
+      assert.equal(snapshot.events[0].args.token, '[REDACTED]');
+      assert.equal(snapshot.events[0].args.note, 'api_key=[REDACTED]');
+      assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
+      assert.equal(JSON.stringify(snapshot).includes('ours-event-secret'), false);
+      assert.equal(JSON.stringify(snapshot).includes('ours-inline-secret'), false);
+      assert.equal(JSON.stringify(snapshot).includes('ours-ref-secret'), false);
       assert.equal(episodeRow.outcome, 'success');
 
       const exp = project.db.prepare(
@@ -563,6 +569,10 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       const snapshot = JSON.parse(episode.snapshot_json);
       assert.equal(snapshot.run.question, '分支问题');
       assert.equal(snapshot.run.model, 'branch-model');
+      assert.equal(snapshot.events[0].args.password, '[REDACTED]');
+      assert.equal(snapshot.evidenceRefs[1], '[REDACTED]');
+      assert.equal(JSON.stringify(snapshot).includes('branch-event-secret'), false);
+      assert.equal(JSON.stringify(snapshot).includes('branch-ref-secret'), false);
 
       const exp = project.db.prepare(
         "SELECT * FROM experiences WHERE id = 'exp-branch'",
