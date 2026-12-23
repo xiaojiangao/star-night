@@ -115,7 +115,7 @@ test('代码证据脱敏：覆盖提供商凭据格式且保留普通代码表�
   for (const secret of [githubToken, awsKey, stripeKey, 'code-header-secret-123']) {
     assert.equal(redacted.includes(secret), false);
   }
-  assert.match(redacted, /password = new String\("ordinary-code-expression"\)/);
+  assert.equal(redacted.includes('password = new String("ordinary-code-expression")'), true);
   assert.match(redacted, /REDACTED/);
 });
 
