@@ -793,7 +793,7 @@ function mapOurs(db, old) {
 function mapBranch(db, old) {
   const episodeProjectById = new Map(old.episodes.map((row) => [row.id, row.project_id]));
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
-  const versionById = new Map(old.versions.map((row) => [row.id, row]));
+  const versionById = new Map();
   const episodes = old.episodes.map((row) => {
     const snapshotJson = row.snapshot_json ?? JSON.stringify({ schemaVersion: 1, run: {}, events: [], evidenceRefs: [] });
     return {
@@ -834,17 +834,25 @@ function mapBranch(db, old) {
   ));
   const insertedVersionIds = new Set();
   for (const row of sortedOldVersions) {
-    const parent = row.parent_version_id && insertedVersionIds.has(row.parent_version_id)
-      ? row.parent_version_id : null;
+    const owner = experienceById.get(row.experience_id);
+    if (!owner || owner.project_id !== row.project_id) continue;
+    const parentRow = row.parent_version_id
+      ? old.versions.find((candidate) => candidate.id === row.parent_version_id)
+      : null;
+    const parent = parentRow
+      && parentRow.experience_id === row.experience_id
+      && parentRow.project_id === row.project_id
+      && insertedVersionIds.has(parentRow.id)
+      ? parentRow.id : null;
     const contentJson = JSON.stringify(sanitizeEpisodeReferences(
       parseJson(row.content_json ?? '{}', {}) ?? {},
-      row.project_id,
+      owner.project_id,
       episodeProjectById,
     ));
     versions.push({
       id: row.id,
-      projectId: row.project_id,
-      experienceId: row.experience_id,
+      projectId: owner.project_id,
+      experienceId: owner.id,
       version: row.version,
       parentVersionId: parent,
       lifecycleStatus: mapBranchStatus(row.lifecycle_status),
@@ -854,6 +862,7 @@ function mapBranch(db, old) {
       createdAt: row.created_at,
     });
     versionByExpVersion.set(`${row.experience_id}:${row.version}`, row.id);
+    versionById.set(row.id, { ...row, project_id: owner.project_id, experience_id: owner.id });
     insertedVersionIds.add(row.id);
   }
   for (const exp of experiences) {
@@ -864,48 +873,62 @@ function mapBranch(db, old) {
   }
 
   const claims = old.claims
-    .filter((row) => versionById.has(row.experience_version_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: row.project_id,
-      experienceVersionId: row.experience_version_id,
-      claimType: ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
-        .includes(row.claim_type) ? row.claim_type : 'fact',
-      contentJson: row.content_json ?? '{}',
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const version = versionById.get(row.experience_version_id);
+      return version && row.project_id === version.project_id;
+    })
+    .map((row) => {
+      const version = versionById.get(row.experience_version_id);
+      return {
+        id: row.id,
+        projectId: version.project_id,
+        experienceVersionId: row.experience_version_id,
+        claimType: ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
+          .includes(row.claim_type) ? row.claim_type : 'fact',
+        contentJson: row.content_json ?? '{}',
+        createdAt: row.created_at,
+      };
+    });
   const claimExperienceId = new Map();
-  const claimVersionId = new Map();
   for (const claim of claims) {
     const version = versionById.get(claim.experienceVersionId);
-    if (!version) continue;
-    claimExperienceId.set(claim.id, version.experience_id);
-    claimVersionId.set(claim.id, claim.experienceVersionId);
+    if (version) claimExperienceId.set(claim.id, version.experience_id);
   }
 
   const evidence = old.evidence
-    .filter((row) => claimExperienceId.has(row.claim_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: experienceById.get(claimExperienceId.get(row.claim_id)).project_id,
-      experienceId: claimExperienceId.get(row.claim_id),
-      episodeId: episodeProjectById.get(row.episode_id)
-        === experienceById.get(claimExperienceId.get(row.claim_id)).project_id
-        ? row.episode_id : null,
-      claimId: row.claim_id,
-      evidenceType: row.evidence_type ?? row.source_type,
-      sourceType: mapSourceType(row.source_type),
-      sourceRef: row.source_ref,
-      sourceHash: row.source_hash ?? null,
-      metadataJson: row.metadata_json ?? '{}',
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const experienceId = claimExperienceId.get(row.claim_id);
+      const owner = experienceById.get(experienceId);
+      if (!owner || row.project_id !== owner.project_id) return false;
+      return !row.episode_id || episodeProjectById.get(row.episode_id) === owner.project_id;
+    })
+    .map((row) => {
+      const experienceId = claimExperienceId.get(row.claim_id);
+      const owner = experienceById.get(experienceId);
+      return {
+        id: row.id,
+        projectId: owner.project_id,
+        experienceId,
+        episodeId: row.episode_id ?? null,
+        claimId: row.claim_id,
+        evidenceType: row.evidence_type ?? row.source_type,
+        sourceType: mapSourceType(row.source_type),
+        sourceRef: row.source_ref,
+        sourceHash: row.source_hash ?? null,
+        metadataJson: row.metadata_json ?? '{}',
+        createdAt: row.created_at,
+      };
+    });
 
   const relations = old.relations
-    .filter((row) => experienceById.has(row.from_experience_id) && experienceById.has(row.to_experience_id))
+    .filter((row) => {
+      const from = experienceById.get(row.from_experience_id);
+      const to = experienceById.get(row.to_experience_id);
+      return from && to && from.project_id === to.project_id && row.project_id === from.project_id;
+    })
     .map((row) => ({
       id: row.id ?? randomUUID(),
-      projectId: row.project_id,
+      projectId: experienceById.get(row.from_experience_id).project_id,
       fromExperienceId: row.from_experience_id,
       toExperienceId: row.to_experience_id,
       relationType: mapRelationType(row.relation_type),
@@ -917,22 +940,32 @@ function mapBranch(db, old) {
     }));
 
   const usages = old.usages
-    .filter((row) => experienceById.has(row.experience_id)
-      && versionById.has(row.experience_version_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: row.project_id,
-      experienceId: row.experience_id,
-      experienceVersionId: row.experience_version_id,
-      agentRunId: row.agent_run_id ?? null,
-      stage: ['retrieved', 'presented', 'adopted', 'executed', 'outcome'].includes(row.stage)
-        ? row.stage : 'retrieved',
-      decision: row.decision ?? null,
-      outcome: row.outcome ?? null,
-      detailJson: row.detail_json ?? '{}',
-      idempotencyKey: row.idempotency_key ?? null,
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const experience = experienceById.get(row.experience_id);
+      const version = versionById.get(row.experience_version_id);
+      return experience && version
+        && experience.project_id === row.project_id
+        && version.experience_id === experience.id
+        && version.project_id === experience.project_id;
+    })
+    .map((row) => {
+      const experience = experienceById.get(row.experience_id);
+      return {
+        id: row.id,
+        projectId: experience.project_id,
+        experienceId: experience.id,
+        experienceVersionId: row.experience_version_id,
+        agentRunId: row.agent_run_id && lookupRun(db, experience.project_id, row.agent_run_id)
+          ? row.agent_run_id : null,
+        stage: ['retrieved', 'presented', 'adopted', 'executed', 'outcome'].includes(row.stage)
+          ? row.stage : 'retrieved',
+        decision: row.decision ?? null,
+        outcome: row.outcome ?? null,
+        detailJson: row.detail_json ?? '{}',
+        idempotencyKey: row.idempotency_key ?? null,
+        createdAt: row.created_at,
+      };
+    });
 
   const events = experiences.map((exp) => ({
     id: randomUUID(),
