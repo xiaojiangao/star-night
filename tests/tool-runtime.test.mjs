@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { closeProject, openProject } from '../src/core/db.js';
+import { AuditLog } from '../src/core/audit-log.js';
 import { createFileDiscoveryService } from '../src/core/file-discovery.js';
 import { createKnowledgeService } from '../src/core/knowledge-service.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
@@ -485,6 +486,34 @@ test('M5-14：嵌套工具参数在 tool_calls 与 audit_log 中递归脱敏', a
   assert.equal(JSON.parse(toolCall.args_redacted).metadata.config.api_key, '[REDACTED]');
   assert.equal(JSON.parse(audit.payload).payload.args.metadata.authorization, '[REDACTED]');
   assert.equal(JSON.parse(audit.payload).payload.args.metadata.config.api_key, '[REDACTED]');
+});
+
+test('AuditLog：递归脱敏审计载荷，并在读取旧记录时提供安全视图', () => {
+  const audit = new AuditLog({ db: project.db, projectId: project.projectId });
+  audit.append('security.redaction.test', {
+    metadata: {
+      authorization: 'Bearer audit-auth-secret-123',
+      nested: { api_key: 'audit-api-secret-456' },
+    },
+    note: 'credential=audit-inline-secret-789',
+  });
+
+  const row = project.db.prepare(
+    "SELECT payload FROM audit_log WHERE project_id = ? AND action = 'security.redaction.test' ORDER BY seq DESC LIMIT 1",
+  ).get(project.projectId);
+  for (const secret of [
+    'audit-auth-secret-123',
+    'audit-api-secret-456',
+    'audit-inline-secret-789',
+  ]) {
+    assert.equal(row.payload.includes(secret), false);
+  }
+  const entries = audit.entries({ limit: 10 });
+  const entry = entries.find((item) => item.action === 'security.redaction.test');
+  assert.equal(entry.payload.metadata.authorization, '[REDACTED]');
+  assert.equal(entry.payload.metadata.nested.api_key, '[REDACTED]');
+  assert.match(entry.payload.note, /REDACTED/);
+  assert.equal(audit.verify().valid, true);
 });
 
 test('M5-14：runId/traceId/toolVersion 可关联到审计，Handler 异常不会崩溃 Runtime', async () => {
