@@ -874,10 +874,45 @@ function mapBranch(db, old) {
     insertedVersionIds.add(row.id);
   }
   for (const exp of experiences) {
-    const versionId = versionByExpVersion.get(`${exp.id}:${exp.currentVersion}`)
-      ?? versions.find((version) => version.experienceId === exp.id)?.id
-      ?? null;
-    if (versionId) currentVersionByExperience.set(exp.id, versionId);
+    const selectedVersion = versions.find((version) => (
+      version.experienceId === exp.id && Number(version.version) === Number(exp.currentVersion)
+    )) ?? versions
+      .filter((version) => version.experienceId === exp.id)
+      .sort((a, b) => Number(b.version) - Number(a.version))[0] ?? null;
+    if (selectedVersion) {
+      exp.currentVersion = Number(selectedVersion.version);
+      currentVersionByExperience.set(exp.id, selectedVersion.id);
+      continue;
+    }
+    const contentJson = JSON.stringify(sanitizeEpisodeReferences({
+      title: exp.title,
+      summary: exp.summary,
+      scope: exp.scope,
+      sourceEpisodeIds: [],
+    }, exp.projectId, episodeProjectById));
+    const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
+    const version = {
+      id,
+      projectId: exp.projectId,
+      experienceId: exp.id,
+      version: 1,
+      parentVersionId: null,
+      lifecycleStatus: exp.status,
+      contentJson,
+      contentHash: hash(contentJson),
+      changeNote: 'migrated because no valid project-owned version remained',
+      createdAt: exp.createdAt,
+    };
+    versions.push(version);
+    versionByExpVersion.set(`${exp.id}:1`, id);
+    versionById.set(id, {
+      id,
+      project_id: exp.projectId,
+      experience_id: exp.id,
+      version: 1,
+    });
+    exp.currentVersion = 1;
+    currentVersionByExperience.set(exp.id, id);
   }
 
   const claims = old.claims
