@@ -1825,3 +1825,43 @@ test('strategy method validation rejects observation-only step evidence even whe
     fixture.close();
   }
 });
+
+test('reconcileEpisode rejects a failed tool-call receipt as strategy support even when the Episode succeeded', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'supports',
+              evidenceRefs: ['tool_call:call-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-failed-tool-call',
+      outcome: 'success',
+      evidenceRefs: ['tool_call:call-2'],
+      toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'failed' }],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(result.rejected[0].reason, 'strategy_claim_requires_executed_evidence');
+    assert.equal(fixture.store.get(learned.experienceId).currentVersion, 1);
+  } finally {
+    fixture.close();
+  }
+});
