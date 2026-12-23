@@ -101,7 +101,7 @@ test('live DeepSeek does not create an ungrounded Candidate from a routine singl
       const receipt = `tool_call:${toolCallId}`;
       assert.ok(candidate.claims?.some((claim) => (
         claim.claimType === 'strategy'
-        && claim.evidenceRefs?.includes(receipt)
+        && claim.evidence?.some((item) => item.sourceRef === receipt)
       )), 'Candidate strategy Claim must cite the real single-read receipt');
       assert.ok(candidate.strategy?.steps?.some((step) => (
         step.evidenceRefs?.includes(receipt)
