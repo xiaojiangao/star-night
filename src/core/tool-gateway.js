@@ -256,6 +256,7 @@ export class ToolGateway {
       LIMIT ?
     `).all(this.projectId, limit).map((row) => ({
       ...row,
+      error: row.error == null ? null : redactSecrets(String(row.error)),
       execution_state: executionState(row.status),
     }));
   }
