@@ -284,7 +284,7 @@ function groundStrategyToolChoices(strategy, toolCalls = []) {
       const groundedCapabilities = [];
       for (const ref of toolRefs) {
         const call = callsById.get(ref.slice('tool_call:'.length));
-        if (!call || !['succeeded', 'failed'].includes(String(call.status ?? '').toLowerCase())) {
+        if (!call || String(call.status ?? '').toLowerCase() !== 'succeeded') {
           return methodStep;
         }
         const capability = OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)];
@@ -313,17 +313,23 @@ function strategyClaimMethodEvidence(experience, toolCalls = []) {
         Array.isArray(step.evidenceRefs)
         && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
       ));
+      const callsById = new Map(calls.map((call) => [String(call.id), call]));
       const observedCalls = linkedSteps.flatMap((step) => {
-        if (!step.capability) return [];
-        return calls.filter((call) => (
-          String(call.status ?? '').toLowerCase() === 'succeeded'
-          && OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)] === step.capability
-        )).map((call) => ({
-          ref: 'tool_call:' + String(call.id),
-          tool: String(call.tool),
-          status: String(call.status).toLowerCase(),
-          sourceStepId: step.id ?? null,
-        }));
+        if (!step.capability || !Array.isArray(step.evidenceRefs)) return [];
+        return step.evidenceRefs.map(refSource)
+          .filter((ref) => ref.startsWith('tool_call:'))
+          .map((ref) => callsById.get(ref.slice('tool_call:'.length)))
+          .filter((call) => (
+            call
+            && String(call.status ?? '').toLowerCase() === 'succeeded'
+            && OBSERVED_TOOL_CAPABILITIES[canonicalToolName(call.tool)] === step.capability
+          ))
+          .map((call) => ({
+            ref: 'tool_call:' + String(call.id),
+            tool: String(call.tool),
+            status: String(call.status).toLowerCase(),
+            sourceStepId: step.id ?? null,
+          }));
       });
       return {
         claimId: claim.id,
