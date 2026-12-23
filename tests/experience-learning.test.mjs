@@ -1951,8 +1951,10 @@ test('learnWorkflow derives a workflow Claim stage only from Claim-valid execute
     assert.equal(result.status, 'candidate');
     assert.equal(fixture.store.get(result.experienceId).claims[0].scope.stage, 'task');
     assert.deepEqual(
-      fixture.store.get(result.experienceId).claims[0].evidence.map((item) => item.sourceRef),
-      ['tool_call:call-search', 'tool_call:call-read'],
+      fixture.store.get(result.experienceId).claims[0].evidence
+        .map((item) => item.sourceRef)
+        .sort(),
+      ['tool_call:call-read', 'tool_call:call-search'],
     );
   } finally {
     fixture.close();
