@@ -698,6 +698,7 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
     const secondEpisodeId = fixture.seedEpisode({
       id: 'ep-2',
       evidenceRefs: ['tool_call:call-2', 'transaction:tx-2'],
+      toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'succeeded' }],
     });
     const result = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
@@ -770,6 +771,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       workflowId: 'workflow-settled-2',
       outcome: 'unverified',
       evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
+      toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'succeeded' }],
     });
     settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-settled-2', outcome: 'success' });
 
@@ -787,6 +789,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       workflowId: 'workflow-settled-3',
       outcome: 'unverified',
       evidenceRefs: ['tool_call:call-3', 'edit_verification:v-3', 'task_acceptance:a-3'],
+      toolCalls: [{ id: 'call-3', tool: 'file.read', status: 'succeeded' }],
     });
     settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success' });
     const thirdResult = await learning.reconcileEpisode({
@@ -916,6 +919,7 @@ test('reconcileEpisode maps an exact duplicate new claim to the existing Claim a
     const secondEpisodeId = fixture.seedEpisode({
       id: 'ep-2',
       evidenceRefs: ['tool_call:call-2'],
+      toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'succeeded' }],
     });
     const result = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
