@@ -83,6 +83,7 @@ function makeCandidate(overrides = {}) {
         evidenceRefs: [{
           sourceType: 'tool_call',
           sourceRef: 'tool_call:call-1',
+          sourceHash: 'a'.repeat(64),
           relation: 'supports',
         }],
       },
@@ -90,6 +91,7 @@ function makeCandidate(overrides = {}) {
     evidence: [{
       sourceType: 'tool_call',
       sourceRef: 'tool_call:call-2',
+      sourceHash: 'b'.repeat(64),
       relation: 'supports',
     }],
     sourceEpisodeIds: ['ep-1'],
@@ -110,6 +112,7 @@ test('experience store keeps immutable versions and filters by project', () => {
     }, { reason: 'refine', actor: 'test' });
     assert.equal(v2.current_version, 2);
     assert.equal(v2.summary, 'v2 summary');
+    assert.equal(v2.claims[0].evidence[0].sourceHash, 'a'.repeat(64));
 
     const versions = fixture.project.db.prepare(`
       SELECT version, content_json FROM experience_versions
@@ -332,7 +335,10 @@ test('experience store persists claims, evidence, relations and usage', () => {
       'SELECT * FROM experience_evidence WHERE experience_id = ? ORDER BY source_ref',
     ).all(exp.id);
     assert.equal(evidence.length, 2);
+    assert.equal(evidence.find((row) => row.source_ref === 'tool_call:call-1').source_hash, 'a'.repeat(64));
+    assert.equal(evidence.find((row) => row.source_ref === 'tool_call:call-2').source_hash, 'b'.repeat(64));
     assert.ok(evidence.some((row) => row.claim_id === claims[0].id));
+    assert.equal(exp.claims[0].evidence[0].sourceHash, 'a'.repeat(64));
     assert.equal(
       fixture.project.db.prepare(
         'SELECT COUNT(*) AS n FROM experience_relations WHERE from_experience_id = ?',
