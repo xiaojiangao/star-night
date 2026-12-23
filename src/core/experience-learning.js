@@ -1389,6 +1389,7 @@ export class ExperienceLearning {
           evidenceRefs: (target.evidence ?? []).map((evidence) => ({
             sourceType: evidence.sourceType,
             sourceRef: evidence.sourceRef,
+            sourceHash: evidence.sourceHash ?? null,
             relation: evidence.relation ?? 'supports',
             observedAt: evidence.observedAt ?? null,
             limitations: evidence.limitations ?? null,
@@ -1485,6 +1486,7 @@ export class ExperienceLearning {
           evidenceRefs: (claim.evidence ?? []).map((evidence) => ({
             sourceType: evidence.sourceType,
             sourceRef: evidence.sourceRef,
+            sourceHash: evidence.sourceHash ?? null,
             relation: evidence.relation ?? 'supports',
             observedAt: evidence.observedAt ?? null,
             limitations: evidence.limitations ?? null,
