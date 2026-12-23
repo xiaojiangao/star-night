@@ -529,20 +529,28 @@ test('upgrades old main-branch experience schema and maps data', () => {
         "SELECT * FROM experience_versions WHERE id = 'ver-old'",
       ).get();
       assert.match(version.content_json, /旧摘要/);
+      assert.equal(version.content_json.includes('ours-version-secret'), false);
+      assert.equal(version.content_hash, hash(version.content_json));
       const claim = project.db.prepare(
         "SELECT * FROM experience_claims WHERE id = 'claim-old'",
       ).get();
       assert.equal(claim.experience_version_id, 'ver-old');
+      assert.equal(claim.content_json.includes('ours-claim-secret'), false);
+      assert.equal(claim.content_json.includes('ours-claim-scope-secret'), false);
       const evidence = project.db.prepare(
         "SELECT * FROM experience_evidence WHERE id = 'ev-old'",
       ).get();
       assert.equal(evidence.episode_id, 'ep-old');
       assert.equal(evidence.source_type, 'tool_call');
+      assert.equal(evidence.source_ref.includes('ours-source-secret'), false);
+      assert.equal(evidence.metadata_json.includes('ours-evidence-secret'), false);
 
       const relation = project.db.prepare(
         "SELECT * FROM experience_relations WHERE from_experience_id = 'exp-old'",
       ).get();
       assert.equal(relation.relation_type, 'similar_to');
+      assert.equal(relation.reason, '[REDACTED]');
+      assert.equal(relation.evidence_refs_json.includes('ours-relation-ref-secret'), false);
 
       const usages = project.db.prepare(
         'SELECT stage FROM experience_usages WHERE agent_run_id = ? ORDER BY stage',
@@ -627,12 +635,15 @@ test('upgrades old feature-branch experience schema and maps data', () => {
         "SELECT * FROM experience_versions WHERE id = 'ver-branch'",
       ).get();
       assert.equal(version.lifecycle_status, 'verified');
+      assert.equal(version.content_json.includes('branch-version-secret'), false);
+      assert.equal(version.content_hash, hash(version.content_json));
       assert.match(version.content_json, /分支摘要/);
 
       const claim = project.db.prepare(
         "SELECT * FROM experience_claims WHERE id = 'claim-branch'",
       ).get();
       assert.equal(claim.experience_version_id, 'ver-branch');
+      assert.equal(claim.content_json.includes('branch-claim-secret'), false);
       assert.equal(
         project.db.prepare("SELECT current_version FROM experiences WHERE id = 'exp-branch'").get().current_version,
         1,
@@ -668,11 +679,14 @@ test('upgrades old feature-branch experience schema and maps data', () => {
       ).get();
       assert.equal(evidence.experience_id, 'exp-branch');
       assert.equal(evidence.episode_id, 'ep-branch');
+      assert.equal(evidence.source_ref.includes('branch-source-secret'), false);
+      assert.equal(evidence.metadata_json.includes('branch-evidence-secret'), false);
 
       const usage = project.db.prepare(
         "SELECT * FROM experience_usages WHERE id = 'use-branch'",
       ).get();
       assert.equal(usage.stage, 'presented');
+      assert.equal(usage.detail_json.includes('branch-usage-secret'), false);
       assert.equal(usage.idempotency_key, 'k-branch');
 
       const relation = project.db.prepare(
