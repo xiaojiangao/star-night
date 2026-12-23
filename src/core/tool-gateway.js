@@ -13,7 +13,7 @@ import { AuditLog } from './audit-log.js';
 import { extractPdfPages } from './indexer.js';
 import { createPolicyEngine } from './policy-engine.js';
 import { fileProvenance } from './provenance.js';
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { runInTransaction } from './transaction.js';
 
@@ -116,17 +116,18 @@ function sha256(value) {
 }
 
 function redactArgs(args) {
-  const redacted = {};
-  for (const [key, value] of Object.entries(args || {})) {
+  const redacted = redactStructuredSecrets(args ?? {});
+  if (!redacted || typeof redacted !== 'object' || Array.isArray(redacted)) {
+    return JSON.stringify({});
+  }
+  for (const key of Object.keys(redacted)) {
     if (/key|token|secret|password/i.test(key)) {
       redacted[key] = '***';
-    } else if (typeof value === 'string') {
-      const masked = redactSecrets(value);
+    } else if (typeof redacted[key] === 'string') {
+      const masked = redactSecrets(redacted[key]);
       redacted[key] = masked.length > 200
         ? `${masked.slice(0, 200)}…(${masked.length} chars)`
         : masked;
-    } else {
-      redacted[key] = value;
     }
   }
   return JSON.stringify(redacted);
