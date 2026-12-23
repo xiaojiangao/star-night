@@ -23,7 +23,7 @@ function fixture(t) {
   return project;
 }
 
-function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task' }) {
+function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task', additionalEvidenceRefs = [] }) {
   project.db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, workflow_id, outcome, question,
@@ -36,7 +36,7 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
       workflow: { workflowId, parentRunId: null, stage, learningEligible: true } },
     events: [{ seq: 1, type: 'tool_call', evidenceRefs: [`tool_call:${id}`] }],
     toolCalls: [{ id, tool: 'file.read', status: 'succeeded' }],
-    evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`],
+    evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`, ...additionalEvidenceRefs],
   };
   project.db.prepare(`
     INSERT INTO experience_episodes
@@ -250,6 +250,33 @@ test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
   assert.equal(service.get(rootWorkflowId).status, 'open');
 });
 
+
+test('shared Workflow evidence keeps one deterministic Episode owner', (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-shared-evidence' });
+  addRun(project, {
+    id: 'run-shared-a',
+    workflowId: 'workflow-shared-evidence',
+    additionalEvidenceRefs: ['source_record:shared-document'],
+  });
+  addRun(project, {
+    id: 'run-shared-b',
+    workflowId: 'workflow-shared-evidence',
+    additionalEvidenceRefs: ['source_record:shared-document'],
+  });
+
+  const settlement = service.settle({
+    workflowId: 'workflow-shared-evidence',
+    outcome: 'success',
+  });
+  const shared = settlement.package.evidenceRefs.filter(
+    (item) => item.sourceRef === 'source_record:shared-document',
+  );
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].episodeId, 'episode-run-shared-a');
+  assert.equal(shared[0].agentRunId, 'run-shared-a');
+});
 
 test('settled workflow package is the learning input and Claims retain per-Episode evidence ownership', async (t) => {
   const project = fixture(t);
