@@ -262,6 +262,40 @@ test('episode capture attaches late acceptance evidence without mutating snapsho
   }
 });
 
+test('Episode evidence map preserves the hash captured in the immutable snapshot', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture);
+    seedToolCall(fixture, agentRunId, 'call-immutable-hash', 'file.read', 'succeeded', 1100);
+    fixture.project.db.prepare(
+      'UPDATE tool_calls SET result_hash = ? WHERE id = ?',
+    ).run('snapshot-result-hash', 'call-immutable-hash');
+
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    const row = fixture.project.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(
+      JSON.parse(row.snapshot_json).toolCalls.find(
+        (call) => call.id === 'call-immutable-hash',
+      ).resultHash,
+      'snapshot-result-hash',
+    );
+
+    fixture.project.db.prepare(
+      'UPDATE tool_calls SET result_hash = ? WHERE id = ?',
+    ).run('later-mutated-result-hash', 'call-immutable-hash');
+    const evidence = episodeEvidenceMap(
+      fixture.project.db,
+      fixture.project.projectId,
+      row,
+    ).get('tool_call:call-immutable-hash');
+    assert.equal(evidence.sourceHash, 'snapshot-result-hash');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('pending episode capture retries missed settled runs idempotently', () => {
   const fixture = makeProject();
   try {
