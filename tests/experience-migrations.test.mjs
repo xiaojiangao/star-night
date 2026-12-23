@@ -257,6 +257,17 @@ function downgradeToOurs(root, projectId) {
       VALUES ('use-old-foreign-project', 'foreign-project', 'run-foreign',
               'exp-old', 'understand', 1, 1, 1, 1, 'success', '[]', ?)
     `).run(now);
+    db.prepare("UPDATE experience_versions SET snapshot_json = ? WHERE id = 'ver-old'").run(JSON.stringify({
+      title: '旧标题', summary: '旧摘要', strategy: { steps: ['a'], api_key: 'ours-version-secret' },
+    }));
+    db.prepare("UPDATE experience_claims SET statement = ?, scope_json = ? WHERE id = 'claim-old'")
+      .run('旧策略 password=ours-claim-secret', JSON.stringify({ token: 'ours-claim-scope-secret' }));
+    db.prepare("UPDATE experience_evidence SET source_ref = ?, limitations_json = ? WHERE id = 'ev-old'")
+      .run('tool_call:api_key=ours-source-secret', JSON.stringify({ authorization: 'ours-evidence-secret' }));
+    db.prepare("UPDATE experience_relations SET reason = ?, evidence_refs_json = ? WHERE from_id = 'exp-old'")
+      .run('api_key=ours-relation-secret', JSON.stringify(['token=ours-relation-ref-secret']));
+    db.prepare("UPDATE experience_usage SET evidence_refs_json = ? WHERE id = 'use-old'")
+      .run(JSON.stringify(['token=ours-usage-secret']));
   } finally {
     db.close();
   }
@@ -423,6 +434,14 @@ function downgradeToBranch(root, projectId) {
       VALUES ('rel-branch-foreign-project', 'foreign-project', 'exp-branch',
               'exp-branch-2', 'contradicts', '{}', ?)
     `).run(now);
+    db.prepare("UPDATE experience_versions SET content_json = ? WHERE id = 'ver-branch'")
+      .run(JSON.stringify({ summary: '分支摘要', strategy: { token: 'branch-version-secret' } }));
+    db.prepare("UPDATE experience_claims SET content_json = ? WHERE id = 'claim-branch'")
+      .run(JSON.stringify({ statement: '分支策略', api_key: 'branch-claim-secret' }));
+    db.prepare("UPDATE experience_evidence SET source_ref = ?, metadata_json = ? WHERE id = 'ev-branch'")
+      .run('tool_call:password=branch-source-secret', JSON.stringify({ secret: 'branch-evidence-secret' }));
+    db.prepare("UPDATE experience_usages SET detail_json = ? WHERE id = 'use-branch'")
+      .run(JSON.stringify({ credential: 'branch-usage-secret' }));
   } finally {
     db.close();
   }
