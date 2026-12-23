@@ -1725,3 +1725,44 @@ test('learning diagnostics distinguish proposed steps with ungrounded tool evide
     fixture.close();
   }
 });
+
+test('strategy method validation counts only the exact receipts cited by each step', async () => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      evidenceRefs: ['tool_call:call-1', 'tool_call:call-2'],
+      toolCalls: [
+        { id: 'call-1', tool: 'file.read', status: 'succeeded' },
+        { id: 'call-2', tool: 'file.read', status: 'succeeded' },
+      ],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({
+        title: '同一回执不能证明两个方法步骤',
+        summary: '两个步骤重复引用同一条成功读取回执。',
+        strategy: {
+          steps: [
+            { id: 'step-a', action: 'Read the source.', verification: ['Source is present.'], evidenceRefs: ['tool_call:call-1'] },
+            { id: 'step-b', action: 'Compare the source.', verification: ['Comparison is complete.'], evidenceRefs: ['tool_call:call-1'] },
+          ],
+        },
+        claims: [{
+          claimType: 'strategy',
+          statement: 'Read then compare the source.',
+          evidenceRefs: ['tool_call:call-1'],
+        }],
+      }),
+    });
+    const learned = await learning.learn({ episodeId });
+    assert.equal(learned.status, 'candidate');
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    const methodCheck = validation.checks.find((check) => check.name === 'strategy_claims_have_complete_method_steps');
+    assert.equal(methodCheck.ok, false);
+    assert.match(methodCheck.detail, /uniqueExecutedEvidenceCount":1/);
+  } finally {
+    fixture.close();
+  }
+});
