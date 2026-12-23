@@ -123,6 +123,7 @@ import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import { redactSecrets, redactStructuredSecrets } from './core/secrets.js';
 import { TodoError, createTodoService } from './core/todo-service.js';
 import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
@@ -1873,16 +1874,16 @@ function handleObservability(url, res) {
           id: agentRow.id,
           status: agentRow.status,
           rootAgent: agentRow.root_agent,
-          verifySpec: parseJson(agentRow.verify_spec),
-          budget: parseJson(agentRow.budget),
-          used: parseJson(agentRow.used),
+          verifySpec: redactStructuredSecrets(parseJson(agentRow.verify_spec)),
+          budget: redactStructuredSecrets(parseJson(agentRow.budget)),
+          used: redactStructuredSecrets(parseJson(agentRow.used)),
           traceId: agentRow.trace_id,
         }
         : null,
       events,
-      executionView,
+      executionView: redactStructuredSecrets(executionView),
       toolCalls,
-      memories,
+      memories: redactStructuredSecrets(memories),
       writes: project.writes?.metrics() ?? null,
       lanes: project.lanes?.metrics() ?? null,
     });
