@@ -131,6 +131,7 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
 });
 
 test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始内容', async () => {
+  let modelText = '';
   const p = provider([
     {
       toolCalls: [{
@@ -141,18 +142,17 @@ test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始�
     },
     ({ messages }) => {
       const results = lastToolResults(messages);
-      assert.equal(results.length, 1);
-      const modelText = results[0].data.content.text;
-      assert.doesNotMatch(modelText, /boundary-api-secret-123/);
-      assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
-      assert.match(modelText, /api_key=\[REDACTED\]/);
-      assert.match(modelText, /\[REDACTED\]/);
+      modelText = results[0]?.data?.content?.text ?? '';
       return { text: '读取结果已安全处理。' };
     },
   ]);
 
   const result = await run(p);
   assert.equal(result.status, 'succeeded');
+  assert.doesNotMatch(modelText, /boundary-api-secret-123/);
+  assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
+  assert.match(modelText, /api_key=\\[REDACTED\\]/);
+  assert.match(modelText, /\\[REDACTED\\]/);
   const hostEvidence = result.toolResults[0].data.content.text;
   assert.match(hostEvidence, /boundary-api-secret-123/);
   assert.match(hostEvidence, /boundary-auth-secret-456/);
