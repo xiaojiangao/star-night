@@ -4048,7 +4048,11 @@ function handleAgentTrace(url, res) {
     const agentRun = project.db.prepare(
       'SELECT * FROM agent_runs WHERE id = ? AND project_id = ?',
     ).get(runId, project.projectId);
-    return sendJson(res, 200, { root, replay, agentRun });
+    return sendJson(res, 200, {
+      root,
+      replay: redactStructuredSecrets(replay),
+      agentRun: redactStructuredSecrets(agentRun),
+    });
   } finally {
     projects.release(project);
   }
