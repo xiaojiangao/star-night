@@ -492,6 +492,62 @@ test('experience versions preserve evidence provenance across source episodes', 
 });
 
 
+test('lifecycle status versions preserve complete Claim evidence provenance', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Verify the source record before applying the procedure.',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:status-evidence-1',
+          sourceHash: 'c'.repeat(64),
+          relation: 'supports',
+          observedAt: 3030,
+          limitations: ['only valid for the captured source revision'],
+          episodeId: 'ep-1',
+        }, {
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:status-evidence-2',
+          sourceHash: 'd'.repeat(64),
+          relation: 'contradicts',
+          observedAt: 4040,
+          limitations: ['counterexample from a different condition'],
+          episodeId: 'ep-1',
+        }],
+      }],
+    }));
+    const expected = exp.claims[0].evidence
+      .map((item) => ({
+        sourceRef: item.sourceRef,
+        sourceHash: item.sourceHash,
+        relation: item.relation,
+        observedAt: item.observedAt,
+        limitations: item.limitations,
+        episodeId: item.episodeId,
+      }))
+      .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef));
+
+    for (const status of ['verified', 'accepted', 'contested', 'overturned']) {
+      const updated = fixture.store.setStatus(exp.id, status, { reason: 'lifecycle transition' });
+      assert.equal(updated.status, status);
+      assert.deepEqual(updated.claims[0].evidence
+        .map((item) => ({
+          sourceRef: item.sourceRef,
+          sourceHash: item.sourceHash,
+          relation: item.relation,
+          observedAt: item.observedAt,
+          limitations: item.limitations,
+          episodeId: item.episodeId,
+        }))
+        .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef)), expected);
+    }
+  } finally {
+    fixture.close();
+  }
+});
+
 test('experience versions reject source Episodes outside the project', () => {
   const fixture = makeFixture();
   try {
