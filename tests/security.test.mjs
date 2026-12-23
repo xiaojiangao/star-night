@@ -18,7 +18,7 @@ import {
   PolicyEngine,
 } from '../src/core/policy-engine.js';
 import { search } from '../src/core/retrieval.js';
-import { containsSecret, redactCodeSecrets, redactSecrets } from '../src/core/secrets.js';
+import { containsSecret, redactCodeSecrets, redactSecrets, redactStructuredSecrets } from '../src/core/secrets.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-security-'));
@@ -117,6 +117,26 @@ test('代码证据脱敏：覆盖提供商凭据格式且保留普通代码表�
   }
   assert.equal(redacted.includes('password = new String("ordinary-code-expression")'), true);
   assert.match(redacted, /REDACTED/);
+});
+
+test('JSON 证据脱敏：保持 JSON 可解析并递归处理凭据字段', () => {
+  const source = JSON.stringify({
+    api_key: 'json-api-secret-123',
+    authorization: 'Bearer json-auth-secret-456',
+    nested: { credential: 'json-credential-secret-789' },
+    ordinary: 'preserve this value',
+  });
+  const codeAware = JSON.parse(redactCodeSecrets(source));
+  assert.equal(codeAware.api_key, '[REDACTED]');
+  assert.equal(codeAware.authorization, '[REDACTED]');
+  assert.equal(codeAware.nested.credential, '[REDACTED]');
+  assert.equal(codeAware.ordinary, 'preserve this value');
+
+  const structured = JSON.parse(redactStructuredSecrets(source));
+  assert.equal(structured.api_key, '[REDACTED]');
+  assert.equal(structured.authorization, '[REDACTED]');
+  assert.equal(structured.nested.credential, '[REDACTED]');
+  assert.equal(structured.ordinary, 'preserve this value');
 });
 
 test('EgressPolicy：网络默认关闭、L3 零出站、主机白名单', () => {
