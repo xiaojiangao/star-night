@@ -272,11 +272,28 @@ test('ContextManager assembles experience context separately from evidence', () 
       guidance: '先统一日期格式，再检查合计行',
       warnings: '不要遗漏合计行',
       verification: '重新打开页面核对',
+      metadata: {
+        api_key: 'nested-api-key-secret',
+        authorization: 'Bearer nested-auth-secret',
+      },
+      background: '过去处理过同类报表 Authorization: Bearer header-secret-123',
+      guidance: 'credential=credential-secret-456',
     }],
   });
   assert.match(prompt.user, /过往经验/);
   assert.match(prompt.user, /\[经验 E1\]/);
   assert.match(prompt.user, /过时或不适用/);
+  for (const secret of [
+    'nested-api-key-secret',
+    'nested-auth-secret',
+    'header-secret-123',
+    'credential-secret-456',
+  ]) {
+    assert.equal(prompt.user.includes(secret), false);
+    assert.equal(JSON.stringify(prompt.experiences).includes(secret), false);
+  }
+  assert.equal(prompt.experiences[0].metadata.api_key, '[REDACTED]');
+  assert.equal(prompt.experiences[0].metadata.authorization, '[REDACTED]');
 });
 
 
