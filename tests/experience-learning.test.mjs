@@ -151,6 +151,7 @@ function seedWorkflowPackage(fixture, {
     { id: 'call-read', tool: 'file.read', status: 'succeeded' },
   ],
   stage = 'task',
+  additionalEpisodes = [],
 } = {}) {
   const workflowId = `workflow-${id}`;
   const evidenceRefs = [
@@ -177,6 +178,26 @@ function seedWorkflowPackage(fixture, {
     'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
   ).get(episodeId, fixture.project.projectId);
   const settlementId = `settlement-${id}`;
+  const additionalEpisodeRefs = additionalEpisodes.map((additional) => {
+    const additionalEpisodeId = fixture.seedEpisode({
+      ...additional,
+      workflowId,
+    });
+    const additionalSnapshot = fixture.project.db.prepare(
+      'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(additionalEpisodeId, fixture.project.projectId);
+    return {
+      episodeId: additionalEpisodeId,
+      snapshotHash: additionalSnapshot.snapshot_hash,
+      stage: additional.stage ?? 'task',
+      learningEligible: true,
+      evidenceRefs: additional.evidenceRefs ?? [],
+    };
+  });
+  const packageEvidenceRefs = [
+    ...evidenceRefs,
+    ...additionalEpisodeRefs.flatMap((item) => item.evidenceRefs),
+  ];
   const packageCore = {
     outcome: 'success',
     episodeRefs: [{
@@ -184,8 +205,8 @@ function seedWorkflowPackage(fixture, {
       snapshotHash: episode.snapshot_hash,
       stage,
       learningEligible: true,
-    }],
-    evidenceRefs: evidenceRefs.map((sourceRef) => ({
+    }, ...additionalEpisodeRefs.map(({ evidenceRefs: _evidenceRefs, ...item }) => item)],
+    evidenceRefs: packageEvidenceRefs.map((sourceRef) => ({
       sourceType: sourceRef.slice(0, sourceRef.indexOf(':')),
       sourceRef,
     })),
@@ -1869,54 +1890,16 @@ test('reconcileEpisode rejects a failed tool-call receipt as strategy support ev
 test('learnWorkflow derives a workflow Claim stage only from Claim-valid executed evidence', async () => {
   const fixture = makeFixture();
   try {
-    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-claim-stage-scope' });
-    const secondaryEpisodeId = fixture.seedEpisode({
-      id: 'workflow-claim-stage-scope-secondary',
-      evidenceRefs: ['observation:obs-secondary'],
-      observations: [{ id: 'obs-secondary', contentHash: 'secondary-hash' }],
-      toolCalls: [],
-      stage: 'review',
+    const seeded = seedWorkflowPackage(fixture, {
+      id: 'workflow-claim-stage-scope',
+      additionalEpisodes: [{
+        id: 'workflow-claim-stage-scope-secondary',
+        evidenceRefs: ['observation:obs-secondary'],
+        observations: [{ id: 'obs-secondary', contentHash: 'secondary-hash' }],
+        toolCalls: [],
+        stage: 'review',
+      }],
     });
-    const now = Date.now();
-    fixture.project.db.prepare(`
-      INSERT INTO agent_runs
-        (id, project_id, run_id, root_agent, status, created_at, workflow_id)
-      VALUES (?, ?, ?, 'query', 'done', ?, ?)
-    `).run(
-      `run-${secondaryEpisodeId}`,
-      fixture.project.projectId,
-      `run-${secondaryEpisodeId}`,
-      now,
-      seeded.workflowId,
-    );
-    const episode = fixture.project.db.prepare(
-      'SELECT snapshot_hash FROM experience_episodes WHERE id = ? AND project_id = ?',
-    ).get(secondaryEpisodeId, fixture.project.projectId);
-    const settlement = fixture.project.db.prepare(
-      'SELECT package_json FROM workflow_settlements WHERE id = ? AND project_id = ?',
-    ).get(seeded.settlementId, fixture.project.projectId);
-    const workflowPackage = JSON.parse(settlement.package_json);
-    workflowPackage.episodeRefs.push({
-      episodeId: secondaryEpisodeId,
-      snapshotHash: episode.snapshot_hash,
-      stage: 'review',
-      learningEligible: true,
-    });
-    workflowPackage.evidenceRefs.push({
-      sourceType: 'observation',
-      sourceRef: 'observation:obs-secondary',
-    });
-    const { settlementId, settlementVersion, packageHash, ...packageCore } = workflowPackage;
-    workflowPackage.packageHash = hash(JSON.stringify(packageCore));
-    fixture.project.db.prepare(`
-      UPDATE workflow_settlements SET package_json = ?, package_hash = ?
-      WHERE id = ? AND project_id = ?
-    `).run(
-      JSON.stringify(workflowPackage),
-      workflowPackage.packageHash,
-      seeded.settlementId,
-      fixture.project.projectId,
-    );
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
