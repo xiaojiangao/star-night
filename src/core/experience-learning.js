@@ -1602,14 +1602,18 @@ export class ExperienceLearning {
       'strategy_has_executed_evidence',
       strategyClaims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          successfulToolCallRefs.has(refSource(evidence))
+          evidenceBelongsToEpisode(evidence, allowedMap, evidenceOwnersByRef)
+          && successfulToolCallRefs.has(refSource(evidence))
           && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
       `${strategyClaims.length} 条 strategy claims`,
     );
     const strategyMethodDiagnostics = strategyClaims.map((claim) => {
-      const claimRefs = new Set((claim.evidence ?? []).map(refSource).filter(Boolean));
+      const claimRefs = new Set((claim.evidence ?? [])
+        .filter((evidence) => evidenceBelongsToEpisode(evidence, allowedMap, evidenceOwnersByRef))
+        .map(refSource)
+        .filter(Boolean));
       const linkedSteps = structuredStrategySteps(experience.strategy).filter((step) => (
         Array.isArray(step.evidenceRefs)
         && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
@@ -1657,7 +1661,8 @@ export class ExperienceLearning {
       'verification_maps_work_verification',
       verificationClaims.every((claim) => (
         (claim.evidence ?? []).some((evidence) => (
-          isVerificationEvidence(evidence)
+          evidenceBelongsToEpisode(evidence, allowedMap, evidenceOwnersByRef)
+          && isVerificationEvidence(evidence)
           && String(evidence.relation ?? 'supports') === 'supports'
         ))
       )),
@@ -1684,7 +1689,9 @@ export class ExperienceLearning {
         && settlement.outcome === 'success'
       ));
     const claimSupportDiagnostics = claims.map((claim) => {
-      const allEvidence = claim.evidence ?? [];
+      const allEvidence = (claim.evidence ?? []).filter((item) => (
+        evidenceBelongsToEpisode(item, allowedMap, evidenceOwnersByRef)
+      ));
       const supportingEvidence = allEvidence.filter((item) => (
         String(item.relation ?? 'supports') === 'supports'
       ));
