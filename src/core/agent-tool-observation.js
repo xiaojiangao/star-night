@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 
 const DEFAULT_MAX_INLINE_BYTES = 256 * 1024;
 const DEFAULT_PREVIEW_CHARS = 4096;
@@ -91,7 +91,8 @@ export class AgentToolObservationRecorder {
     }
 
     const id = this.idFactory();
-    const full = redactSecrets(serializeObservation(result));
+    const serialized = serializeObservation(result);
+    const full = JSON.stringify(redactStructuredSecrets(JSON.parse(serialized)));
     const contentHash = sha256(full);
     const contentBytes = Buffer.byteLength(full, 'utf8');
     const truncated = contentBytes > this.maxInlineBytes;
