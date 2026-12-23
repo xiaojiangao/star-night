@@ -97,6 +97,37 @@ test('observation summary and taint metadata redact secrets independently of con
   }
 });
 
+test('observation recursively redacts structured secret fields before writing rows and artifacts', () => {
+  const fixture = makeFixture();
+  try {
+    const payload = resultFor('call-structured-secret', 'ordinary content');
+    payload.data.metadata = {
+      secretValue: 'nested-secret-value-123',
+      nested: { apiKey: 'nested-api-key-456' },
+      safeLabel: 'ordinary metadata',
+    };
+    payload.data.content = 'x'.repeat(1000);
+    const saved = fixture.recorder.record({
+      agentRunId: 'run-structured-secret',
+      toolCallId: 'call-structured-secret',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: payload,
+    });
+    assert.equal(saved.truncated, true);
+    const row = fixture.recorder.get(saved.id);
+    const artifact = readFileSync(path.join(fixture.root, saved.artifactRef), 'utf8');
+    for (const persisted of [JSON.stringify(row), artifact]) {
+      assert.equal(persisted.includes('nested-secret-value-123'), false);
+      assert.equal(persisted.includes('nested-api-key-456'), false);
+      assert.match(persisted, /REDACTED/);
+    }
+    assert.match(artifact, /ordinary metadata/);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('observation is idempotent per tool call', () => {
   const fixture = makeFixture();
   try {
