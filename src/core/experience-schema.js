@@ -650,6 +650,7 @@ function mapOurs(db, old) {
     }
     if (!currentVersionByExperience.has(exp.id)) {
       const latest = sourceVersions[sourceVersions.length - 1];
+      exp.currentVersion = Number(latest.version);
       currentVersionByExperience.set(exp.id, versionByExpVersion.get(`${exp.id}:${latest.version}`));
     }
   }
