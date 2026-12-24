@@ -1660,6 +1660,7 @@ export class ExperienceLearning {
     const allowedMap = new Map();
     const evidenceOwnersByRef = new Map();
     const successfulToolCallRefs = new Set();
+    const failedRiskRefs = new Set();
     for (const episode of episodes) {
       for (const [ref, value] of episodeEvidenceMap(this.db, this.projectId, episode)) {
         // Shared refs have one deterministic owner: the first Episode in the
@@ -1671,6 +1672,7 @@ export class ExperienceLearning {
         }
       }
       const snapshot = parseJson(episode.snapshot_json, {}) ?? {};
+      for (const ref of failedRiskToolCallRefs(snapshot.toolCalls)) failedRiskRefs.add(ref);
       for (const call of Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : []) {
         const id = String(call?.id ?? '').trim();
         if (id && String(call?.status ?? '').toLowerCase() === 'succeeded') {
@@ -1700,6 +1702,7 @@ export class ExperienceLearning {
         (claim.evidence ?? []).some((evidence) => (
           evidenceBelongsToEpisode(evidence, allowedMap, evidenceOwnersByRef)
           && String(evidence.relation ?? 'supports') === 'supports'
+          && (claim.claimType !== 'risk' || isDirectRiskEvidence(evidence, failedRiskRefs))
         ))
       )),
       '每条 claim 至少有一条 Episode 内证据',
@@ -1801,6 +1804,7 @@ export class ExperienceLearning {
       ));
       const supportingEvidence = allEvidence.filter((item) => (
         String(item.relation ?? 'supports') === 'supports'
+        && (claim.claimType !== 'risk' || isDirectRiskEvidence(item, failedRiskRefs))
       ));
       const assessmentWorkflows = (relation) => [...new Set(allEvidence
         .filter((item) => String(item.relation ?? 'supports') === relation)
