@@ -6,16 +6,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync, spawn } = require('node:child_process');
+const { decryptSafeStorageKey } = require('./decrypt-safe-storage-key.cjs');
 
 const REPO = path.resolve(__dirname, '..');
 const EXPECTED_HEAD = process.env.STARTNIGHT_TRANSFER_EXPECTED_HEAD;
 const BASELINE_COMMIT = 'a9232a47dd654e4f22a5c07f80400eddc5921137';
-const USER_DATA = path.join(app.getPath('appData'), 'startnight');
+const USER_DATA = app.getPath('userData');
 
 app.disableHardwareAcceleration();
-app.setPath('userData', USER_DATA);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   try {
     const branch = execFileSync('git', ['branch', '--show-current'], {
       cwd: REPO, encoding: 'utf8',
@@ -46,13 +46,13 @@ app.whenReady().then(() => {
       path.join(os.homedir(), '.startnight', 'providers.json'),
     ].find((candidate) => fs.existsSync(candidate));
     if (!providersPath) {
-      throw new Error('No providers.json found in the StarNight appData/startnight or legacy ~/.startnight directory.');
+      throw new Error('No providers.json found in the active Electron userData or legacy ~/.startnight directory.');
     }
     const config = JSON.parse(fs.readFileSync(providersPath, 'utf8'));
     const profiles = Array.isArray(config.profiles) ? config.profiles : [];
     const profile = profiles.find((item) => item.id === config.defaultProfileId && item.provider === 'deepseek')
       || profiles.find((item) => item.provider === 'deepseek');
-    if (!profile) throw new Error('No DeepSeek provider profile found in ~/.startnight/providers.json.');
+    if (!profile) throw new Error('No DeepSeek provider profile found.');
 
     const encrypted = profile.apiKeyEnc;
     if (!encrypted || encrypted.v !== 2
@@ -60,12 +60,11 @@ app.whenReady().then(() => {
       || typeof encrypted.data !== 'string') {
       throw new Error('Expected electron-safe-storage encrypted apiKeyEnc (v2).');
     }
-    if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('Electron safeStorage is not encryption-available under ~/.startnight userData.');
+    if (!await safeStorage.isAsyncEncryptionAvailable()) {
+      throw new Error('Electron safeStorage async encryption is not available for the active Electron userData directory.');
     }
 
-    const apiKey = safeStorage.decryptString(Buffer.from(encrypted.data, 'base64'));
-    if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('Decrypted key is empty.');
+    const apiKey = await decryptSafeStorageKey(safeStorage, Buffer.from(encrypted.data, 'base64'));
 
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting cross-condition retest.');
     const child = spawn('node', [
