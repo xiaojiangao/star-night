@@ -129,6 +129,58 @@ test('observation recursively redacts structured secret fields before writing ro
   }
 });
 
+test('legacy observation reads recursively redact inline rows and full-size artifacts', () => {
+  const fixture = makeFixture();
+  try {
+    const inlineRaw = JSON.stringify({
+      data: { metadata: { apiKey: 'legacy-observation-api-secret-123' } },
+      summary: 'ordinary',
+    });
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_observations
+        (id, project_id, agent_run_id, tool_call_id, tool, status, summary,
+         content_json, content_hash, content_bytes, truncated, taint, created_at)
+      VALUES ('legacy-inline', ?, 'legacy-run', 'legacy-call-inline', 'file.read',
+              'succeeded', 'token=legacy-summary-secret-456', ?, 'old-hash', ?, 0,
+              'credential=legacy-taint-secret-789', ?)
+    `).run(fixture.project.projectId, inlineRaw, Buffer.byteLength(inlineRaw), Date.now());
+
+    const artifactRaw = JSON.stringify({
+      data: { metadata: { privateKey: 'legacy-artifact-private-secret-abc' } },
+      summary: 'large legacy observation',
+    });
+    const artifactRef = '.startnight/agent-observations/legacy-project/legacy-artifact.json';
+    const artifactPath = path.join(fixture.root, artifactRef);
+    mkdirSync(path.dirname(artifactPath), { recursive: true });
+    writeFileSync(artifactPath, artifactRaw, 'utf8');
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_observations
+        (id, project_id, agent_run_id, tool_call_id, tool, status, summary,
+         content_json, content_hash, content_bytes, truncated, artifact_ref, created_at)
+      VALUES ('legacy-artifact', ?, 'legacy-run', 'legacy-call-artifact', 'file.read',
+              'succeeded', 'large result', 'old preview', 'old-artifact-hash', ?, 1, ?, ?)
+    `).run(fixture.project.projectId, Buffer.byteLength(artifactRaw), artifactRef, Date.now());
+
+    const inline = fixture.recorder.get('legacy-inline');
+    const artifact = fixture.recorder.get('legacy-artifact');
+    const listed = fixture.recorder.listForRun('legacy-run');
+    const artifactContent = readFileSync(artifactPath, 'utf8');
+    for (const value of [JSON.stringify(inline), JSON.stringify(listed), artifactContent]) {
+      for (const secret of [
+        'legacy-observation-api-secret-123',
+        'legacy-summary-secret-456',
+        'legacy-taint-secret-789',
+        'legacy-artifact-private-secret-abc',
+      ]) assert.equal(value.includes(secret), false);
+    }
+    assert.equal(JSON.parse(inline.content_json).data.metadata.apiKey, '[REDACTED]');
+    assert.equal(JSON.parse(artifactContent).data.metadata.privateKey, '[REDACTED]');
+    assert.equal(artifact.content_hash, sha256(artifactContent));
+  } finally {
+    fixture.close();
+  }
+});
+
 test('observation is idempotent per tool call', () => {
   const fixture = makeFixture();
   try {
