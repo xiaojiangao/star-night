@@ -114,7 +114,13 @@ function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs, { experienc
         verificationStatus: detail.verificationStatus ?? null,
         sourceStepId: detail.sourceStepId ?? null,
         adaptationDecision: detail.adaptationDecision ?? null,
-        failureReason: detail.reason ?? detail.failureReason ?? null,
+        reason: detail.reason ?? null,
+        failureReason: detail.failureReason ?? null,
+        relevanceScore: Number.isFinite(detail.relevance) ? detail.relevance : null,
+        applicabilityScore: Number.isFinite(detail.applicability) ? detail.applicability : null,
+        riskScore: Number.isFinite(detail.risk) ? detail.risk : null,
+        differences: Array.isArray(detail.differences) ? detail.differences.slice(0, 8) : [],
+        requiredChecks: Array.isArray(detail.requiredChecks) ? detail.requiredChecks.slice(0, 8) : [],
         evidenceRefs: (Array.isArray(detail.evidenceRefs) ? detail.evidenceRefs
           : Array.isArray(detail.evidence) ? detail.evidence : [])
           .map(refSource).filter((ref) => allowed.has(ref)),
@@ -1460,10 +1466,15 @@ export class ExperienceLearning {
       }
 
       const assessmentOnly = ['not_applicable', 'insufficient_evidence'].includes(relation);
+      // Usage telemetry explains how an Experience was applied, but it is not
+      // independent evidence that the reusable Claim is true or false.
+      const reusableEvidenceRefs = validRefs.filter((ref) => (
+        !refSource(ref).startsWith('experience_usage:')
+      ));
       const claimEvidenceRefs = assessmentOnly
         ? validRefs
         : target.claimType === 'strategy'
-          ? validRefs.filter((ref) => {
+          ? reusableEvidenceRefs.filter((ref) => {
             const evidence = { sourceRef: refSource(ref) };
             if (relation === 'contradicts') {
               // A failed Episode may falsify a strategy through an independent
@@ -1473,13 +1484,13 @@ export class ExperienceLearning {
             return successfulToolCallRefs.has(refSource(ref));
           })
           : target.claimType === 'verification'
-            ? validRefs.filter((ref) => isVerificationEvidence({ sourceRef: refSource(ref) }))
+            ? reusableEvidenceRefs.filter((ref) => isVerificationEvidence({ sourceRef: refSource(ref) }))
             : target.claimType === 'risk'
-              ? validRefs.filter((ref) => {
+              ? reusableEvidenceRefs.filter((ref) => {
                 const evidence = { sourceRef: refSource(ref) };
                 return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
               })
-              : validRefs;
+              : reusableEvidenceRefs;
       if (!claimEvidenceRefs.length) {
         rejected.push({
           claimId: resolvedClaimId,
