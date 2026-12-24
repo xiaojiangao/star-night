@@ -2305,6 +2305,11 @@ test('reconcileEpisode requires safety-specific evidence and does not count a ro
     assert.equal(directEvidenceResult.status, 'candidate');
     assert.ok(directEvidenceResult.applied.some((item) => item.applied));
     assert.equal(fixture.store.get(experience.id).claims[0].evidence.length, 2);
+    const validation = learning.validateCandidate({ experienceId: experience.id });
+    assert.equal(validation.claimSupportDiagnostics[0].workflowCount, 1,
+      'the legacy ordinary-read receipt must not count as risk support');
+    assert.equal(validation.claimSupportDiagnostics[0].evidenceCount, 1);
+    assert.deepEqual(validation.claimSupportDiagnostics[0].episodeIds, [observedEpisodeId]);
   } finally {
     fixture.close();
   }
