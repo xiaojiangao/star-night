@@ -54,6 +54,7 @@ function makeFixture() {
         status: 'succeeded',
       }],
       observations = [],
+      experienceUsages = [],
       workflowId = null,
       workflowExists = false,
       task = '统一日期口径',
@@ -75,7 +76,7 @@ function makeFixture() {
         toolCalls,
         observations,
         acceptances: [],
-        experienceUsages: [],
+        experienceUsages,
         agentToolRuns: [],
         reviewAcceptances: [],
         saveReceipts: [],
@@ -737,6 +738,80 @@ test('reconcileEpisode adds supporting evidence from a second successful Episode
     assert.ok(strategy.evidence.some((evidence) => (
       evidence.sourceRef === 'tool_call:call-2' && evidence.episodeId === 'ep-2'
     )));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode exposes Episode-owned Experience usage outcomes as structured learning feedback', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-usage-source' });
+    let comparedEpisode = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ episode }) {
+          comparedEpisode = episode;
+          return { assessments: [] };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const usage = {
+      id: 'usage-step-failed',
+      experienceId: learned.experienceId,
+      experienceVersionId: 'experience-version-1',
+      stage: 'executed',
+      decision: 'direct',
+      outcome: 'failed',
+      detail: {
+        stepId: 'cross-check',
+        stepIndex: 1,
+        stepStatus: 'failed',
+        verificationStatus: 'failed',
+        failureReason: 'The cross-check did not match the expected result.',
+        toolArguments: { path: '/must-not-enter-learning-context.txt' },
+        evidenceRefs: ['tool_call:call-2', 'missing:evidence'],
+      },
+    };
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-usage-feedback',
+      outcome: 'success',
+      evidenceRefs: ['tool_call:call-2', 'experience_usage:usage-step-failed'],
+      toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'succeeded' }],
+      experienceUsages: [usage],
+    });
+
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+
+    assert.equal(result.status, 'unchanged');
+    assert.equal(comparedEpisode.experienceUsages.length, 1);
+    assert.deepEqual(comparedEpisode.experienceUsages[0], {
+      id: 'usage-step-failed',
+      experienceId: learned.experienceId,
+      experienceVersionId: 'experience-version-1',
+      stage: 'executed',
+      decision: 'direct',
+      outcome: 'failed',
+      detail: {
+        stepId: 'cross-check',
+        stepIndex: 1,
+        stepStatus: 'failed',
+        verificationStatus: 'failed',
+        failureReason: 'The cross-check did not match the expected result.',
+        evidenceRefs: ['tool_call:call-2'],
+      },
+      episodeId: 'ep-usage-feedback',
+    });
+    assert.ok(comparedEpisode.evidenceRefs.includes('experience_usage:usage-step-failed'));
+    assert.equal(JSON.stringify(comparedEpisode).includes('/must-not-enter-learning-context.txt'), false);
   } finally {
     fixture.close();
   }
