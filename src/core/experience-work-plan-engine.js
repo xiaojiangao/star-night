@@ -441,8 +441,16 @@ export class ExperienceWorkPlanEngine {
           const step = compiledPlan.steps.find((item) => item.id === check.stepId);
           const expectedTool = expectedToolByCheckType[check.type];
           if (!step || (expectedTool && step.operationRef?.toolName !== expectedTool)) {
+            const sourceStepId = sourceIdByAdaptedId.get(check.stepId) ?? null;
             throw Object.assign(new Error('Adaptation check does not match its bound Capability step.'), {
               code: 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID',
+              diagnostics: {
+                checkType: check.type,
+                adaptedStepId: check.stepId,
+                sourceStepId,
+                expectedSourceTool: expectedTool ?? null,
+                actualBoundTool: step?.operationRef?.toolName ?? null,
+              },
             });
           }
         }
@@ -479,6 +487,17 @@ export class ExperienceWorkPlanEngine {
           experienceId: experience.id,
           decision: 'rejected',
           reason: error?.code ?? 'model_adaptation_failed',
+          ...(error?.diagnostics && typeof error.diagnostics === 'object'
+            ? {
+              diagnostics: {
+                checkType: typeof error.diagnostics.checkType === 'string' ? error.diagnostics.checkType : null,
+                adaptedStepId: typeof error.diagnostics.adaptedStepId === 'string' ? error.diagnostics.adaptedStepId : null,
+                sourceStepId: typeof error.diagnostics.sourceStepId === 'string' ? error.diagnostics.sourceStepId : null,
+                expectedSourceTool: typeof error.diagnostics.expectedSourceTool === 'string' ? error.diagnostics.expectedSourceTool : null,
+                actualBoundTool: typeof error.diagnostics.actualBoundTool === 'string' ? error.diagnostics.actualBoundTool : null,
+              },
+            }
+            : {}),
         };
       }
     }
