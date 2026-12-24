@@ -314,6 +314,7 @@ function executionReadinessAssessment({ strategy, applicability } = {}) {
 function canonicalToolName(name) { return String(name ?? '').trim().replace(/_/g, '.'); }
 
 const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
+  'project.status': 'project.metadata',
   'file.search': 'repository.search',
   'file.read': 'repository.read',
   'workspace.list': 'repository.list',
