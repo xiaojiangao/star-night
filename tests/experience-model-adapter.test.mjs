@@ -44,7 +44,7 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
    assert.match(request.prompt.system, /具体事故 ID、服务名、版本号/);
    assert.match(request.prompt.system, /必须尝试填写 applicability.methodMatch/);
    assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
-  assert.match(request.prompt.system, /将同一连续方法合并为一个完整 strategy Claim/);
+  assert.match(request.prompt.system, /输出一个综合 strategy Claim/);
   assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
   assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
