@@ -946,6 +946,26 @@ export function createExperienceModelAdapter({
                   status: compactText(call.status, 40),
                 })),
               methodEvidence: compactMethodEvidence,
+              experienceUsages: (Array.isArray(current.experienceUsages) ? current.experienceUsages : [])
+                .filter((usage) => usage?.experienceId === experience?.id)
+                .slice(-12)
+                .map((usage) => ({
+                  id: compactText(usage.id, 160),
+                  experienceId: compactText(usage.experienceId, 160),
+                  experienceVersionId: compactText(usage.experienceVersionId, 160),
+                  stage: compactText(usage.stage, 40),
+                  decision: compactText(usage.decision, 80),
+                  outcome: compactText(usage.outcome, 80),
+                  detail: usage.detail && typeof usage.detail === 'object' ? {
+                    stepId: compactText(usage.detail.stepId, 120),
+                    stepStatus: compactText(usage.detail.stepStatus, 80),
+                    verificationStatus: compactText(usage.detail.verificationStatus, 80),
+                    failureReason: compactText(usage.detail.failureReason, 240),
+                    evidenceRefs: Array.isArray(usage.detail.evidenceRefs)
+                      ? usage.detail.evidenceRefs.filter((ref) => evidenceRefSet.has(ref)).slice(0, 12)
+                      : [],
+                  } : {},
+                })),
               evidenceCatalog: (Array.isArray(current.evidenceCatalog) ? current.evidenceCatalog : [])
                 .filter((item) => evidenceRefSet.has(item?.ref))
                 .map((item) => ({
