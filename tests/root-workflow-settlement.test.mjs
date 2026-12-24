@@ -343,7 +343,7 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
   service.create({ workflowId: 'workflow-stage-boundary' });
   addRun(project, { id: 'run-stage-apply', workflowId: 'workflow-stage-boundary', stage: 'apply' });
-  addRun(project, { id: 'run-stage-save', workflowId: 'workflow-stage-boundary', stage: 'save' });
+  addRun(project, { id: 'run-stage-save', workflowId: 'workflow-stage-boundary', stage: 'save', additionalEvidenceRefs: ['observation:direct-save-evidence'] });
   const settlement = service.settle({ workflowId: 'workflow-stage-boundary', outcome: 'success' });
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
   const learning = createExperienceLearning({
@@ -360,7 +360,7 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
               claimType: 'risk',
               statement: 'Apply 阶段违反了不得保存的约束',
               stage: 'apply',
-              evidenceRefs: ['tool_call:run-stage-save'],
+              evidenceRefs: ['observation:direct-save-evidence'],
             },
             {
               claimType: 'fact',
