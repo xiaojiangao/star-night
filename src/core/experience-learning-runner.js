@@ -6,12 +6,21 @@ import { createExperienceStore } from './experience-store.js';
 
 const ACTIVE_JOBS = new Set();
 
+function experienceUsageIds(snapshot) {
+  const feedbackStages = new Set(['presented', 'adopted', 'executed', 'outcome']);
+  return [...new Set((Array.isArray(snapshot?.experienceUsages) ? snapshot.experienceUsages : [])
+    .filter((usage) => feedbackStages.has(String(usage?.stage ?? '')))
+    .map((usage) => String(usage?.experienceId ?? '').trim())
+    .filter(Boolean))];
+}
+
 function reconciliationCandidatePool({
   experienceService,
   store,
   task,
   episodeRefs = [],
   episodeId = null,
+  usedExperienceIds = [],
   limit = 20,
 } = {}) {
   const eligible = (experience) => {
@@ -24,10 +33,17 @@ function reconciliationCandidatePool({
       : Boolean(episodeId && sourceEpisodeIds.includes(episodeId));
     return !alreadyContainsInput;
   };
+  // Explicitly used Experiences must not depend on a second semantic/FTS
+  // recall pass. Otherwise a low-ranked but actually-used method can fall
+  // outside the bounded recent pool and never receive its execution feedback.
+  const directlyUsed = [...new Set(usedExperienceIds ?? [])]
+    .map((id) => store.get(String(id)))
+    .filter(eligible);
+  const directlyUsedIds = new Set(directlyUsed.map((item) => item.id));
   const lexical = experienceService.searchExperiences(task, {
     limit,
     includeUnverified: true,
-  }).filter(eligible);
+  }).filter(eligible).filter((item) => !directlyUsedIds.has(item.id));
   // Learning recall is intentionally broader than production retrieval:
   // FTS is a high-precision first pass, while a bounded project-local recent
   // pool prevents paraphrased/multilingual Episodes from creating duplicate
@@ -35,13 +51,17 @@ function reconciliationCandidatePool({
   const lexicalIds = new Set(lexical.map((item) => item.id));
   const fallback = store.list({ limit: 1000 })
     .filter(eligible)
-    .filter((item) => !lexicalIds.has(item.id));
-  const experiences = [...lexical, ...fallback].slice(0, limit);
+    .filter((item) => !directlyUsedIds.has(item.id) && !lexicalIds.has(item.id));
+  const experiences = [...directlyUsed, ...lexical, ...fallback]
+    .slice(0, Math.max(limit, directlyUsed.length));
   return {
     experiences,
     diagnostics: {
+      directUsageCount: directlyUsed.length,
       lexicalCount: lexical.length,
-      fallbackCount: experiences.filter((item) => !lexicalIds.has(item.id)).length,
+      fallbackCount: experiences.filter((item) => (
+        !directlyUsedIds.has(item.id) && !lexicalIds.has(item.id)
+      )).length,
       candidateCount: experiences.length,
       limit,
     },
@@ -176,11 +196,21 @@ export function scheduleExperienceLearning({
         const episodeRefs = Array.isArray(workflowPackage.episodeRefs)
           ? workflowPackage.episodeRefs
           : [];
+        const usedExperienceIds = new Set();
+        for (const reference of episodeRefs) {
+          const row = db.prepare(
+            'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+          ).get(reference.episodeId, projectId);
+          for (const id of experienceUsageIds(parseSnapshot(row?.snapshot_json))) {
+            usedExperienceIds.add(id);
+          }
+        }
         const candidatePool = reconciliationCandidatePool({
           experienceService,
           store,
           task: resolvedTask,
           episodeRefs,
+          usedExperienceIds: [...usedExperienceIds],
           limit: 20,
         });
         const matches = candidatePool.experiences;
@@ -232,6 +262,7 @@ export function scheduleExperienceLearning({
           store,
           task: resolvedTask,
           episodeId,
+          usedExperienceIds: experienceUsageIds(episodeSnapshot),
           limit: 5,
         });
         const matches = candidatePool.experiences;
