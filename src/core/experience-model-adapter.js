@@ -511,6 +511,7 @@ export function createExperienceModelAdapter({
         'risk Claim 只有在权威策略或直接证据支持时才能提炼；每条 reusable risk Claim 必须在 scope.durability=reusable 的同时填写 scope.conditions，明确风险成立的前提。缺少可复用条件的单次风险后果留在 Episode，不得标为 reusable。',
         'strategy Claim 若只适用于部分任务条件，必须在 scope.conditions 中明确其适用前提，并在 scope.exclusions 中记录证据支持的排除条件；不得把条件性子方法描述成无边界的通用方法。若当前 Episode 不满足这些前提，比较器应依据当前证据返回 not_applicable，而不是伪造支持或反驳。',
         '工作流包含多个阶段；必须先阅读 stages 与每条 event 的 stage，再判断操作属于哪个阶段。',
+        'episode.experienceUsages 是本次 Episode 对既有经验的实际使用反馈。提炼时应识别已采用经验的具体步骤、执行结果和验证结果，并与当前 Episode 的工具调用/验证证据交叉核对；失败步骤用于提炼条件、风险或修正线索，但不能单独证明经验错误。retrieved/presented/adopted 不代表执行成功；usage 记录不是工具执行证据，不能用它替代 tool_call、transaction 或独立 verification 收据。',
         '严格区分阶段边界：某阶段的约束只约束该阶段，不能把后续阶段按其自身职责执行的正常操作描述为前一阶段违规。',
         '例如 Apply 只修改工作副本、不得调用 document.save；Save 阶段在验证和授权后调用 document.save 是正常操作，不是违反 Apply 约束。',
         '每条 claim 必须标注 stage；只描述单阶段事实时，evidenceRefs 必须来自该阶段。跨阶段结论标注 workflow，并明确说明各阶段证据如何共同支持结论。',
