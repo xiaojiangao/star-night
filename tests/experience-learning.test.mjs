@@ -2142,3 +2142,170 @@ test('learnWorkflow derives a workflow Claim stage only from Claim-valid execute
     fixture.close();
   }
 });
+
+
+test('learnWorkflow rejects reusable risk claims grounded only by successful read-only tool calls', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, {
+      id: 'risk-only-read-evidence',
+      task: '只读核对周报与来源文件，形成可复核的差异结论。',
+      toolCalls: [
+        { id: 'risk-search', tool: 'file.search', status: 'succeeded' },
+        { id: 'risk-read', tool: 'file.read', status: 'succeeded' },
+      ],
+    });
+    const runRef = 'agent_run:run-risk-only-read-evidence';
+    const candidate = {
+      title: '只读差异核对方法',
+      summary: '先定位来源，再读取并逐项核对。',
+      problem: {
+        statement: '需要从来源文件核对周报差异。',
+        evidenceRefs: [runRef],
+      },
+      problemEvidenceRefs: [runRef],
+      strategy: {
+        objective: '按来源证据核对差异',
+        steps: [
+          {
+            id: 'locate-source',
+            objective: '定位来源文件',
+            action: '检索周报与原始来源',
+            dependsOn: [],
+            verification: ['找到任务指定的来源文件'],
+            risk: '检索范围可能包含无关文件',
+            failureHandling: '仅保留任务指定来源',
+            evidenceRefs: ['tool_call:risk-search'],
+          },
+          {
+            id: 'read-source',
+            objective: '读取并核对来源',
+            action: '读取周报与原始明细并逐项比较',
+            dependsOn: ['locate-source'],
+            verification: ['汇总、明细与统计窗口均已核对'],
+            risk: '来源内容可能不完整',
+            failureHandling: '记录缺失项并停止推断',
+            evidenceRefs: ['tool_call:risk-read'],
+          },
+        ],
+      },
+      claims: [
+        {
+          claimType: 'strategy',
+          statement: '先定位来源文件，再读取并逐项核对周报与原始明细。',
+          stage: 'task',
+          scope: { durability: 'reusable', conditions: ['任务要求只读核对来源数据'] },
+          evidenceRefs: ['tool_call:risk-search', 'tool_call:risk-read'],
+        },
+        {
+          claimType: 'risk',
+          statement: '修改原始周报或明细会破坏只读差异排查的证据链。',
+          stage: 'task',
+          scope: { durability: 'reusable', conditions: ['任务要求只读差异排查'] },
+          evidenceRefs: ['tool_call:risk-read'],
+        },
+      ],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(candidate),
+    });
+    const result = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(result.status, 'candidate');
+    assert.deepEqual(result.claims.map((claim) => claim.claimType), ['strategy']);
+    assert.ok(result.rejectedClaims.some((claim) => (
+      claim.claimType === 'risk'
+      && claim.reason === 'risk_claim_requires_direct_evidence'
+    )));
+    const stored = fixture.store.get(result.experienceId);
+    assert.deepEqual(stored.claims.map((claim) => claim.claimType), ['strategy']);
+    assert.equal(stored.strategy.steps.length, 2);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode requires risk-specific evidence and does not count a routine read receipt', async () => {
+  const fixture = makeFixture();
+  try {
+    const sourceEpisodeId = fixture.seedEpisode({
+      id: 'risk-claim-source',
+      workflowId: 'workflow-risk-claim-source',
+      evidenceRefs: ['tool_call:risk-source-read'],
+      toolCalls: [{ id: 'risk-source-read', tool: 'file.read', status: 'succeeded' }],
+    });
+    settleEpisode(fixture, sourceEpisodeId, { workflowId: 'workflow-risk-claim-source' });
+    const experience = fixture.store.create({
+      title: '只读流程中的风险边界',
+      summary: '保留已观察到的风险边界。',
+      status: 'candidate',
+      sourceEpisodeIds: [sourceEpisodeId],
+      claims: [{
+        claimType: 'risk',
+        statement: '在只读差异排查中修改来源文件会破坏证据链。',
+        scope: { durability: 'reusable', conditions: ['任务要求只读差异排查'] },
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:risk-source-read',
+          episodeId: sourceEpisodeId,
+        }],
+      }],
+    });
+    const readEpisodeId = fixture.seedEpisode({
+      id: 'risk-routine-read-reproduction',
+      workflowId: 'workflow-risk-routine-read-reproduction',
+      evidenceRefs: ['tool_call:risk-routine-read'],
+      toolCalls: [{ id: 'risk-routine-read', tool: 'file.read', status: 'succeeded' }],
+    });
+    settleEpisode(fixture, readEpisodeId, { workflowId: 'workflow-risk-routine-read-reproduction' });
+    const observedEpisodeId = fixture.seedEpisode({
+      id: 'risk-direct-observation',
+      workflowId: 'workflow-risk-direct-observation',
+      evidenceRefs: ['tool_call:risk-observation-read', 'observation:risk-observation'],
+      toolCalls: [{ id: 'risk-observation-read', tool: 'file.read', status: 'succeeded' }],
+      observations: [{ id: 'risk-observation', contentHash: hash('observed risk') }],
+    });
+    settleEpisode(fixture, observedEpisodeId, { workflowId: 'workflow-risk-direct-observation' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter({}),
+        async compareEpisode({ episode, experience: current }) {
+          return {
+            assessments: [{
+              claimId: current.claims[0].id,
+              relation: 'supports',
+              evidenceRefs: [episode.id === readEpisodeId
+                ? 'tool_call:risk-routine-read'
+                : 'observation:risk-observation'],
+            }],
+          };
+        },
+      },
+    });
+
+    const readOnlyResult = await learning.reconcileEpisode({
+      experienceId: experience.id,
+      episodeId: readEpisodeId,
+    });
+    assert.equal(readOnlyResult.status, 'unchanged');
+    assert.ok(readOnlyResult.rejected.some((item) => (
+      item.reason === 'risk_claim_requires_direct_evidence'
+    )));
+    assert.equal(fixture.store.get(experience.id).claims[0].evidence.length, 1);
+
+    const directEvidenceResult = await learning.reconcileEpisode({
+      experienceId: experience.id,
+      episodeId: observedEpisodeId,
+    });
+    assert.equal(directEvidenceResult.status, 'candidate');
+    assert.ok(directEvidenceResult.applied.some((item) => item.applied));
+    assert.equal(fixture.store.get(experience.id).claims[0].evidence.length, 2);
+  } finally {
+    fixture.close();
+  }
+});
