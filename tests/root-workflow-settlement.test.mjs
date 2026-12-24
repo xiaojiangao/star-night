@@ -548,6 +548,67 @@ test('failed and partial workflows can be extracted without becoming positive ex
 });
 
 
+test('workflow learning does not persist a proposed method without an evidence-backed Strategy Claim', async (t) => {
+  const project = fixture(t);
+  const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  workflows.create({ workflowId: 'workflow-causal-only', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-causal-only', workflowId: 'workflow-causal-only' });
+  const settlement = workflows.settle({ workflowId: 'workflow-causal-only', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '证据支持的因果经验',
+          summary: '因果结论有证据，但没有可复用方法 Claim。',
+          causal: {
+            hypothesis: '先读取来源再核对结果可以发现差异。',
+            mechanism: '来源证据与结果证据提供交叉检查。',
+            evidenceRefs: ['tool_call:run-causal-only'],
+          },
+          strategy: {
+            steps: [
+              {
+                id: 'unclaimed-read',
+                action: '读取来源文件',
+                verification: ['读取回执存在'],
+                evidenceRefs: ['tool_call:run-causal-only'],
+              },
+              {
+                id: 'unclaimed-check',
+                action: '检查读取结果',
+                verification: ['检查结果已记录'],
+                evidenceRefs: ['tool_call:run-causal-only'],
+              },
+            ],
+          },
+          claims: [{
+            claimType: 'causal',
+            statement: '读取来源并交叉检查结果有助于发现差异。',
+            stage: 'task',
+            scope: { durability: 'reusable' },
+            evidenceRefs: ['tool_call:run-causal-only'],
+          }],
+        };
+      },
+    },
+  });
+
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'candidate');
+  const experience = store.get(result.experienceId);
+  assert.equal(experience.claims.some((claim) => claim.claimType === 'strategy'), false);
+  assert.equal(experience.strategy, null);
+  assert.equal(result.qualityAssessment.structuredStrategyStepCount, 2);
+  assert.equal(result.qualityAssessment.persistedStrategyStepCount, 0);
+  assert.ok(result.qualityAssessment.limitations.includes(
+    'strategy_without_evidence_backed_strategy_claim',
+  ));
+});
+
 test('workflow learning retains ordinary read-only Episodes without creating shallow Candidates', async (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
