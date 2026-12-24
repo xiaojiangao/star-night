@@ -92,6 +92,44 @@ function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
     .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
 }
 
+function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs) {
+  const allowed = allowedEvidenceRefs instanceof Set ? allowedEvidenceRefs
+    : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
+  return (Array.isArray(snapshot?.experienceUsages) ? snapshot.experienceUsages : [])
+    .filter((usage) => {
+      const id = String(usage?.id ?? '').trim();
+      return Boolean(id && allowed.has(`experience_usage:${id}`));
+    })
+    .map((usage) => {
+      const detail = usage.detail && typeof usage.detail === 'object' && !Array.isArray(usage.detail)
+        ? usage.detail
+        : {};
+      // Usage feedback is method-level telemetry, not a second Capability API.
+      // Keep stable semantic fields and strip any tool arguments/paths from detail.
+      const safeDetail = stripCapabilityFields({
+        stepId: detail.stepId ?? null,
+        stepIndex: detail.stepIndex ?? null,
+        stepStatus: detail.stepStatus ?? detail.status ?? null,
+        verificationStatus: detail.verificationStatus ?? null,
+        sourceStepId: detail.sourceStepId ?? null,
+        adaptationDecision: detail.adaptationDecision ?? null,
+        failureReason: detail.failureReason ?? null,
+        evidenceRefs: Array.isArray(detail.evidenceRefs)
+          ? detail.evidenceRefs.map(refSource).filter((ref) => allowed.has(ref))
+          : [],
+      });
+      return {
+        id: String(usage.id),
+        experienceId: String(usage.experienceId ?? ''),
+        experienceVersionId: usage.experienceVersionId ?? null,
+        stage: String(usage.stage ?? 'unknown'),
+        decision: usage.decision ?? null,
+        outcome: usage.outcome ?? null,
+        detail: safeDetail,
+      };
+    });
+}
+
 function evidenceBelongsToEpisode(evidence, allowedMap, ownersByRef = null) {
   const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
   const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
@@ -455,6 +493,7 @@ export class ExperienceLearning {
       outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
       events: stripCapabilityFields(Array.isArray(snapshot.events) ? snapshot.events : []),
       toolCalls: modelVisibleToolCalls(snapshot, allowed),
+      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed),
       evidenceRefs: [...allowed],
     };
 
@@ -805,6 +844,11 @@ export class ExperienceLearning {
       answer,
       events,
       toolCalls: workflowToolCalls,
+      experienceUsages: episodeRows.flatMap((row) => {
+        const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+        return modelVisibleExperienceUsages(snapshot, packageEvidence)
+          .map((usage) => ({ ...usage, episodeId: row.id }));
+      }),
       evidenceCatalog,
       evidenceRefs: [...packageEvidence],
     };
@@ -1202,6 +1246,7 @@ export class ExperienceLearning {
       answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
       toolCalls,
+      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed),
       methodEvidence: strategyClaimMethodEvidence(experience, toolCalls),
       evidenceCatalog,
       evidenceRefs: [...allowed],
