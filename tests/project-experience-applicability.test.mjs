@@ -38,6 +38,26 @@ test('a paraphrase sharing a grounded problem anchor is adaptable, never direct'
   assert.deepEqual(result.differences, ['task_wording_rephrased_with_grounded_problem_anchor']);
 });
 
+test('a paraphrased English task with a contiguous grounded word anchor is adaptable', () => {
+  const englishExperience = {
+    ...experience,
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: [
+          'Reconcile weekly report values against authoritative source records before concluding',
+        ],
+      },
+    },
+  };
+  const result = evaluate(
+    'Please investigate weekly report values against authoritative source records in the current report and return the source evidence.',
+    englishExperience,
+  );
+  assert.equal(result.decision, 'adaptable');
+  assert.equal(result.reason, undefined);
+  assert.deepEqual(result.differences, ['task_wording_rephrased_with_grounded_problem_anchor']);
+});
+
 test('generic lexical overlap without a grounded anchor is rejected', () => {
   const result = evaluate('请整理项目资料并输出一份简要说明。');
   assert.equal(result.decision, 'rejected');
