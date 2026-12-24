@@ -438,6 +438,7 @@ function createReadCapabilities() {
     },
     {
       id: 'tool:project.status',
+      abstractId: 'project.metadata',
       toolName: 'project.status',
       bindArguments: ({ taskContext, step }) => ({
         include: inputFor(taskContext, 'tool:project.status', step).include ?? ['index', 'jobs', 'documents'],
