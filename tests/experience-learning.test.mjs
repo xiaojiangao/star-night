@@ -156,11 +156,13 @@ function seedWorkflowPackage(fixture, {
   ],
   stage = 'task',
   additionalEpisodes = [],
+  experienceUsages = [],
 } = {}) {
   const workflowId = `workflow-${id}`;
   const evidenceRefs = [
     `agent_run:run-${id}`,
     ...toolCalls.map((call) => `tool_call:${call.id}`),
+    ...experienceUsages.map((usage) => `experience_usage:${usage.id}`),
   ];
   const episodeId = fixture.seedEpisode({
     id,
@@ -170,6 +172,7 @@ function seedWorkflowPackage(fixture, {
     stage,
     evidenceRefs,
     toolCalls,
+    experienceUsages,
     events: toolCalls.map((call) => ({
       type: 'tool_call',
       tool: call.tool,
@@ -291,7 +294,18 @@ const VALID_CANDIDATE = {
 test('learnWorkflow retains a problem-grounded multi-step read-only method and supplies the final answer', async () => {
   const fixture = makeFixture();
   try {
-    const seeded = seedWorkflowPackage(fixture, { id: 'workflow-read-only-method' });
+    const seeded = seedWorkflowPackage(fixture, {
+      id: 'workflow-read-only-method',
+      experienceUsages: [{
+        id: 'prior-step-failure',
+        experienceId: 'experience-prior',
+        experienceVersionId: 'version-4',
+        stage: 'executed',
+        decision: 'failed',
+        outcome: 'failed',
+        detail: { stepId: 'correlate-recovery-constraints', reason: 'The compatibility check failed.' },
+      }],
+    });
     let receivedEpisode = null;
     const candidate = {
       title: 'Evidence-led incident recovery analysis',
@@ -361,6 +375,31 @@ test('learnWorkflow retains a problem-grounded multi-step read-only method and s
       item.ref === 'tool_call:call-search' && item.sourceType === 'tool_call'
     )));
     assert.equal(receivedEpisode.toolCalls.length, 2);
+    assert.deepEqual(receivedEpisode.experienceUsages, [{
+      id: 'prior-step-failure',
+      experienceId: 'experience-prior',
+      experienceVersionId: 'version-4',
+      stage: 'executed',
+      decision: 'failed',
+      outcome: 'failed',
+      detail: {
+        stepId: 'correlate-recovery-constraints',
+        stepIndex: null,
+        stepStatus: 'failed',
+        verificationStatus: null,
+        sourceStepId: null,
+        adaptationDecision: null,
+        reason: 'The compatibility check failed.',
+        failureReason: null,
+        relevanceScore: null,
+        applicabilityScore: null,
+        riskScore: null,
+        differences: [],
+        requiredChecks: [],
+        evidenceRefs: [],
+      },
+      episodeId: seeded.episodeId,
+    }]);
     assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.snapshotToolCallCount, 2);
     assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.packageToolCallEvidenceCount, 2);
     assert.equal(result.extractionDiagnostics.workflowEvidenceDiagnostics.modelVisibleToolCallCount, 2);
