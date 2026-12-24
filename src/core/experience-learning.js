@@ -92,13 +92,14 @@ function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
     .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
 }
 
-function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs) {
+function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs, { experienceId = null } = {}) {
   const allowed = allowedEvidenceRefs instanceof Set ? allowedEvidenceRefs
     : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
   return (Array.isArray(snapshot?.experienceUsages) ? snapshot.experienceUsages : [])
     .filter((usage) => {
       const id = String(usage?.id ?? '').trim();
-      return Boolean(id && allowed.has(`experience_usage:${id}`));
+      return Boolean(id && allowed.has(`experience_usage:${id}`)
+        && (!experienceId || usage.experienceId === experienceId));
     })
     .map((usage) => {
       const detail = usage.detail && typeof usage.detail === 'object' && !Array.isArray(usage.detail)
@@ -109,14 +110,14 @@ function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs) {
       const safeDetail = stripCapabilityFields({
         stepId: detail.stepId ?? null,
         stepIndex: detail.stepIndex ?? null,
-        stepStatus: detail.stepStatus ?? detail.status ?? null,
+        stepStatus: detail.stepStatus ?? detail.status ?? usage.outcome ?? usage.decision ?? null,
         verificationStatus: detail.verificationStatus ?? null,
         sourceStepId: detail.sourceStepId ?? null,
         adaptationDecision: detail.adaptationDecision ?? null,
-        failureReason: detail.failureReason ?? null,
-        evidenceRefs: Array.isArray(detail.evidenceRefs)
-          ? detail.evidenceRefs.map(refSource).filter((ref) => allowed.has(ref))
-          : [],
+        failureReason: detail.reason ?? detail.failureReason ?? null,
+        evidenceRefs: (Array.isArray(detail.evidenceRefs) ? detail.evidenceRefs
+          : Array.isArray(detail.evidence) ? detail.evidence : [])
+          .map(refSource).filter((ref) => allowed.has(ref)),
       });
       return {
         id: String(usage.id),
@@ -1246,7 +1247,7 @@ export class ExperienceLearning {
       answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
       toolCalls,
-      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed),
+      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed, { experienceId }),
       methodEvidence: strategyClaimMethodEvidence(experience, toolCalls),
       evidenceCatalog,
       evidenceRefs: [...allowed],
