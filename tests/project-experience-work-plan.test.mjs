@@ -22,7 +22,8 @@ const experience = {
       id: 'read-readme',
       objective: 'Read the source file assigned to this step',
       action: 'Read the assigned source file and capture its content hash',
-      tool: 'file.read',
+      capability: 'repository.read',
+      evidenceRefs: ['tool_call:read-readme-source'],
       expectedOutputs: ['Source content and content hash'],
       verification: ['The returned content has a content hash'],
       risk: 'Read-only operation within the current project',
@@ -222,7 +223,7 @@ test('model-reviewed adaptation binds only the source step Capability in the cur
         id: 'read-readme',
         objective: 'Read the report source',
         action: 'Read the assigned report source',
-        tool: 'file.read',
+        capability: 'repository.read',
         expectedOutputs: ['Report content and content hash'],
         verification: ['The current report content hash is present'],
         evidenceRefs: ['tool_call:read-report-source'],
@@ -358,32 +359,35 @@ test('production WorkPlan refuses an unbound step and never falls back to model 
   assert.equal(planning.plan, null);
   assert.equal(calls.length, 0);
 
-  const unknownCapabilityExperience = {
+  const legacyConcreteBindingExperience = {
     ...experience,
-    id: 'exp-unknown-capability',
+    id: 'exp-legacy-concrete-binding',
     strategy: {
       steps: [{
-        id: 'unknown',
-        objective: 'Attempt an unregistered operation',
-        action: 'Attempt an unregistered operation',
-        capabilityId: 'tool:document.apply_edit',
-        toolName: 'document.apply_edit',
-        expectedOutputs: ['No side effect'],
-        verification: ['Must not execute'],
+        id: 'legacy-concrete-binding',
+        objective: 'Attempt a legacy concrete Capability binding',
+        action: 'Attempt a legacy concrete Capability binding',
+        capabilityId: 'tool:file.read',
+        operationRef: { kind: 'capability', id: 'tool:file.read', toolName: 'file.read' },
+        toolName: 'file.read',
+        evidenceRefs: ['tool_call:grounded-read'],
+        expectedOutputs: ['No ungrounded binding'],
+        verification: ['Must not execute without an abstract evidence-grounded Capability'],
       }],
     },
   };
-  const unknownCapabilityEngine = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
-  Object.assign(unknownCapabilityEngine, {
+  const legacyBindingEngine = Object.create(Object.getPrototypeOf(experienceWorkPlanEngine));
+  Object.assign(legacyBindingEngine, {
     ...experienceWorkPlanEngine,
-    experienceService: { searchExperiences: () => [unknownCapabilityExperience] },
+    experienceService: { searchExperiences: () => [legacyConcreteBindingExperience] },
   });
-  const rejected = unknownCapabilityEngine.prepare({
+  const rejected = legacyBindingEngine.prepare({
     task: 'Please inspect the README file README.md',
     taskProjectId: 'project-a',
   });
   assert.equal(rejected.mode, 'full_exploration');
   assert.equal(rejected.plan, null);
+  assert.equal(rejected.decisions[0].reason, 'WORK_PLAN_CAPABILITY_UNAVAILABLE');
   assert.equal(typeof workPlanRuntime.execute, 'function');
 });
 
@@ -472,7 +476,8 @@ test('dependency-backed preconditions require verified evidence and non-empty se
           id: 'locate',
           objective: 'Locate the requested source file',
           action: 'Search for the source file',
-          tool: 'file.search',
+          capability: 'repository.search',
+          evidenceRefs: ['tool_call:search-source'],
           expectedOutputs: ['At least one matching source location'],
           verification: ['Search returns one or more hits'],
         },
@@ -480,7 +485,8 @@ test('dependency-backed preconditions require verified evidence and non-empty se
           id: 'read',
           objective: 'Read the located source file',
           action: 'Read the requested source file',
-          tool: 'file.read',
+          capability: 'repository.read',
+          evidenceRefs: ['tool_call:read-source'],
           preconditions: ['The source file has been located'],
           dependsOn: ['locate'],
           expectedOutputs: ['Source text and content hash'],
@@ -652,7 +658,7 @@ test('model-reviewed adaptation fails closed when rationale or task-specific che
         id: 'read-readme',
         objective: 'Read the report source',
         action: 'Read the assigned report source',
-        tool: 'file.read',
+        capability: 'repository.read',
         expectedOutputs: ['Report content and content hash'],
         verification: ['The current report content hash is present'],
         evidenceRefs: ['tool_call:read-report-source'],
@@ -721,7 +727,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
           id: 'locate-source',
           objective: 'Locate the current report source',
           action: 'Search for the report source in the current project',
-          tool: 'file.search',
+          capability: 'repository.search',
           expectedOutputs: ['A verified report location'],
           verification: ['The search result contains a matching report'],
           evidenceRefs: ['tool_call:source-search'],
@@ -730,7 +736,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
           id: 'read-source',
           objective: 'Read the located report',
           action: 'Read the report returned by the verified search',
-          tool: 'file.read',
+          capability: 'repository.read',
           expectedOutputs: ['Report content and content hash'],
           verification: ['The report content hash is present'],
           dependsOn: ['locate-source'],
@@ -899,7 +905,7 @@ test('production adaptation rejects a file.read result whose path differs from t
         id: 'read-readme',
         objective: 'Read the report source',
         action: 'Read the assigned report source',
-        tool: 'file.read',
+        capability: 'repository.read',
         expectedOutputs: ['Report content and content hash'],
         verification: ['The current report content hash is present'],
         evidenceRefs: ['tool_call:read-report-source'],
