@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { redactSecrets, redactStructuredSecrets } from './secrets.js';
@@ -148,9 +148,10 @@ export class AgentToolObservationRecorder {
   }
 
   get(id) {
-    return this.db.prepare(
+    const row = this.db.prepare(
       'SELECT * FROM agent_tool_observations WHERE id = ? AND project_id = ?',
     ).get(id, this.projectId) ?? null;
+    return row ? this._redactStoredRow(row) : null;
   }
 
   listForRun(agentRunId, { limit = 200 } = {}) {
@@ -160,7 +161,72 @@ export class AgentToolObservationRecorder {
       WHERE project_id = ? AND agent_run_id = ?
       ORDER BY created_at ASC
       LIMIT ?
-    `).all(this.projectId, agentRunId, max);
+    `).all(this.projectId, agentRunId, max).map((row) => this._redactStoredRow(row));
+  }
+
+  // Historical rows predate recursive redaction. Sanitize both the inline
+  // representation and its full-size artifact before exposing either one.
+  _redactStoredRow(row) {
+    let contentJson = row.content_json;
+    let contentHash = row.content_hash;
+    let contentBytes = row.content_bytes;
+
+    if (row.truncated === 1 && row.artifact_ref) {
+      const absolute = path.resolve(this.root, row.artifact_ref);
+      const relative = path.relative(path.resolve(this.root), absolute);
+      if (!relative.startsWith('..') && !path.isAbsolute(relative) && existsSync(absolute)) {
+        try {
+          const realRoot = realpathSync(this.root);
+          const realArtifact = realpathSync(absolute);
+          const realRelative = path.relative(realRoot, realArtifact);
+          if (!realRelative.startsWith('..') && !path.isAbsolute(realRelative)) {
+            const raw = readFileSync(realArtifact, 'utf8');
+            const parsed = JSON.parse(raw);
+            const safe = JSON.stringify(redactStructuredSecrets(parsed));
+            if (safe !== raw) {
+              const temp = `${absolute}.redacted-${randomUUID()}`;
+              writeFileSync(temp, safe, 'utf8');
+              renameSync(temp, absolute);
+            }
+            contentHash = sha256(safe);
+            contentBytes = Buffer.byteLength(safe, 'utf8');
+            contentJson = preview(safe, this.previewChars);
+            this.db.prepare(`
+              UPDATE agent_tool_observations
+              SET content_json = ?, content_hash = ?, content_bytes = ?
+              WHERE id = ? AND project_id = ?
+            `).run(contentJson, contentHash, contentBytes, row.id, this.projectId);
+          }
+        } catch {
+          // A malformed or inaccessible legacy artifact is not exposed inline.
+          contentJson = null;
+        }
+      } else {
+        contentJson = null;
+      }
+    } else if (contentJson != null) {
+      try {
+        contentJson = JSON.stringify(redactStructuredSecrets(JSON.parse(String(contentJson))));
+      } catch {
+        contentJson = redactSecrets(String(contentJson));
+      }
+      contentHash = sha256(contentJson);
+      contentBytes = Buffer.byteLength(contentJson, 'utf8');
+      this.db.prepare(`
+        UPDATE agent_tool_observations
+        SET content_json = ?, content_hash = ?, content_bytes = ?
+        WHERE id = ? AND project_id = ?
+      `).run(contentJson, contentHash, contentBytes, row.id, this.projectId);
+    }
+
+    return {
+      ...row,
+      summary: row.summary == null ? null : redactSecrets(String(row.summary)),
+      taint: row.taint == null ? null : redactSecrets(String(row.taint)),
+      content_json: contentJson,
+      content_hash: contentHash,
+      content_bytes: contentBytes,
+    };
   }
 
   _savedView(row) {
