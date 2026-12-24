@@ -28,7 +28,12 @@ function makeFixture() {
       { id: `search-${id}`, tool: 'file.search', status: 'succeeded' },
       { id: `read-${id}`, tool: 'file.read', status: 'succeeded' },
     ];
-    const evidenceRefs = [`agent_run:${runId}`, ...toolCalls.map((call) => `tool_call:${call.id}`)];
+    const riskObservation = { id: `direct-evidence-${id}`, contentHash: hash(`direct risk evidence: ${condition}`) };
+    const evidenceRefs = [
+      `agent_run:${runId}`,
+      ...toolCalls.map((call) => `tool_call:${call.id}`),
+      `observation:${riskObservation.id}`,
+    ];
     const snapshot = {
       schemaVersion: 1,
       run: { id: runId, status: 'done', outcome: 'success', question: task, answer: `Verified ${condition}` },
@@ -38,7 +43,7 @@ function makeFixture() {
       })),
       evidenceRefs,
       toolCalls,
-      observations: [],
+      observations: [riskObservation],
       acceptances: [],
       experienceUsages: [],
       agentToolRuns: [],
@@ -147,11 +152,12 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
         async extractCandidate() { return candidate; },
         async compareEpisode({ episode, experience }) {
           const evidenceRefs = episode.toolCalls.map((call) => `tool_call:${call.id}`);
+          const riskEvidenceRef = episode.evidenceCatalog.find((item) => item.sourceType === 'observation')?.ref;
           return {
             assessments: experience.claims.map((claim) => ({
               claimId: claim.id,
               relation: 'supports',
-              evidenceRefs,
+              evidenceRefs: claim.claimType === 'risk' ? [riskEvidenceRef] : evidenceRefs,
             })),
           };
         },
@@ -491,7 +497,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
           statement: '当 schema 已迁移且旧 writer 不兼容时，回滚会导致写入失败。',
           stage: 'task',
           scope: { value: 'reusable' },
-          evidenceRefs: ['tool_call:read-claim-scope-quality'],
+          evidenceRefs: ['observation:direct-evidence-billing'],
         },
         {
           claimType: 'risk',
