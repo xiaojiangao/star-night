@@ -92,7 +92,7 @@ function modelVisibleToolCalls(snapshot, allowedEvidenceRefs) {
     .map((call) => ({ id: String(call.id), tool: call.tool.trim(), status: String(call.status).toLowerCase() }));
 }
 
-function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs, { experienceId = null } = {}) {
+function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs, { experienceId = null, episodeId = null } = {}) {
   const allowed = allowedEvidenceRefs instanceof Set ? allowedEvidenceRefs
     : new Set(Array.isArray(allowedEvidenceRefs) ? allowedEvidenceRefs : []);
   return (Array.isArray(snapshot?.experienceUsages) ? snapshot.experienceUsages : [])
@@ -127,6 +127,7 @@ function modelVisibleExperienceUsages(snapshot, allowedEvidenceRefs, { experienc
         decision: usage.decision ?? null,
         outcome: usage.outcome ?? null,
         detail: safeDetail,
+        ...(episodeId ? { episodeId } : {}),
       };
     });
 }
@@ -494,7 +495,7 @@ export class ExperienceLearning {
       outcomeStatus: settledEpisodeOutcomeStatus(episodeRow, this.db, this.projectId),
       events: stripCapabilityFields(Array.isArray(snapshot.events) ? snapshot.events : []),
       toolCalls: modelVisibleToolCalls(snapshot, allowed),
-      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed),
+      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed, { episodeId }),
       evidenceRefs: [...allowed],
     };
 
@@ -1247,7 +1248,7 @@ export class ExperienceLearning {
       answer: typeof snapshot.run?.answer === 'string' ? snapshot.run.answer.slice(0, 6000) : null,
       events: Array.isArray(snapshot.events) ? snapshot.events : [],
       toolCalls,
-      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed, { experienceId }),
+      experienceUsages: modelVisibleExperienceUsages(snapshot, allowed, { experienceId, episodeId }),
       methodEvidence: strategyClaimMethodEvidence(experience, toolCalls),
       evidenceCatalog,
       evidenceRefs: [...allowed],
