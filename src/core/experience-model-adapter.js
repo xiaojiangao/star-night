@@ -375,8 +375,13 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
     )));
     return coveredSteps.length >= 2 && distinctExecutedRefs.size >= 2;
   };
-  if (steps.length >= 2 && strategyClaims.length
-    && !strategyClaims.some(claimCoversMethod)) {
+  const distinctMethodEvidenceRefs = new Set(steps.flatMap((step) => (
+    (Array.isArray(step?.evidenceRefs) ? step.evidenceRefs : [])
+      .map((ref) => typeof ref === 'string' ? ref : ref?.sourceRef)
+      .filter((ref) => typeof ref === 'string' && calls.has(ref))
+  )));
+  if (steps.length >= 2 && distinctMethodEvidenceRefs.size >= 2
+    && strategyClaims.length && !strategyClaims.some(claimCoversMethod)) {
     gaps.push('claims.strategyMethodCoverage');
   }
   return [...new Set(gaps)];
@@ -567,6 +572,7 @@ export function createExperienceModelAdapter({
         '对条件分支型任务，优先把跨条件稳定的判断程序提炼为一个条件化 strategy：明确列出判断谓词、各谓词的证据来源、分支选择及分支后的验证。不同 Episode 中选择了不同分支，不代表方法不同；只要它们执行了同一组判断并按证据选择分支，就应提炼同一可复用方法。若任务明确要求保留多个安全分支（例如同时分析安全与不安全回滚条件），不得把本次单一分支的根因、风险后果或恢复动作单独提炼为 reusable causal/risk/strategy Claim；只有跨分支稳定的判断谓词、证据检查顺序和分支选择方法可作为统一 Claim，其余留在 Episode。严格区分 Experience 与 Episode：具体事故 ID、服务名、版本号、某次迁移是否发生、某次选择 FORWARD_FIX/ROLLBACK 及该次结果，均是 Episode 条件事实，不得单独提炼为 reusable fact 或新的条件专属 strategy Claim。应把它们作为同一条件化决策方法的不同实例证据。只有确实跨任务成立的稳定规则才作为 Claim；不要因为本次出现了新的分支结果就拆出新的 Claim。当任务要求复用条件化决策方法时，只要本 Episode 的权威证据证明已检查相关前置条件（包括明确确认某条件不存在），并按这些结果选择分支，strategy Claim 就可由真实执行 tool_call 支持；不要把“风险没有在本次发生”误判为“决策方法未执行”。risk Claim 则仅在权威策略或直接证据明确描述该风险时提炼。只要存在至少两个有真实执行证据的可复用方法步骤，就必须尝试填写 applicability.methodMatch：operationClass 描述任务类型，scope 描述任务原文支持的边界，selection 描述如何从任务指定对象中选择目标，exclusions 描述明确排除项。不得因 runtimeMatch 需要精确原文而省略 methodMatch。Candidate 不能只是 Episode 摘要。先判断这次工作是否产生了值得复用的问题理解、判断方法、解决策略、风险发现或恢复方法。',
         'problem 必须从用户任务、明确症状、约束或失败现象中重建，并给出 problemEvidenceRefs；用户任务本身可引用 agent_run 证据。若只有普通操作、没有值得记录的问题结构，problem 可以为 null。',
         'causal 只在事件、工具错误、前后状态变化、验证结果或明确纠错提供因果依据时填写，并给出 causalEvidenceRefs；不得把时间先后或模型猜测当作因果。证据不足必须为 null。',
+        '当 strategy.steps 包含两个或更多不同的真实执行步骤时，应为这一连续方法输出一个综合 strategy Claim，statement 概括步骤之间的顺序/判断关系，evidenceRefs 覆盖至少两个步骤各自的成功 tool_call；不要为每个步骤单独创建 strategy Claim。只有语义独立、可单独迁移的方法命题才可另设 Claim，并且仍须覆盖至少两个方法步骤。',
         'problemEvidenceRefs 与 causalEvidenceRefs 必须逐字引用 evidence 列表中的引用。strategy.steps 只写真实执行过且具有复用价值的方法步骤；每步必须有稳定 id、objective、action、dependsOn、verification、risk、failureHandling 和 evidenceRefs。步骤不得输出 tool 或 capability 字段。每一步的 evidenceRefs 必须引用直接支持该步骤的真实 tool_call:<id>。每条 claimType=strategy 的 evidenceRefs 也必须至少包含一条直接支持该方法命题的真实 tool_call:<id>，优先复用对应 strategy step 的 evidenceRefs。不得用 agent_run、task_acceptance 或 work_verification 代替方法执行证据。若方法步骤已有真实 tool_call 证据，不得仅因 Claim 证据字段漏填而改用 agent_run；无法绑定真实执行证据时省略该 strategy Claim；Runtime 仅根据这些不可变证据中的实际工具身份推导抽象 capability ID。一个步骤引用的所有 tool_call 必须映射到同一个已注册抽象 Capability；若涉及多种 Capability，应拆成多个有依赖关系的步骤，无法拆分时保持为不可执行的方法描述。不得由模型自行指定具体工具或发明 capability ID。',
         'strategy.steps 不得包含 query、glob、path、fromStep、工具参数、参数 schema 或参数绑定；这些由当前任务上下文和 Runtime Capability Binder 动态提供。applicability.methodMatch 只记录可复用的方法适用结构：operationClass、由任务原文支持的 scope、selection，以及明确的语义排除条件；不能从工具参数猜测 scope/selection。必须同时输出 sourceQuotes.operationClass/scope/selection，分别引用 episode.task 中支持对应字段的最短连续原文；每条 quote 必须逐字出现在 episode.task 中，不能引用 answer、事件或工具参数。exclusions.conditions 记录跨任务的明确不适用条件；没有证据时允许空数组，不得编造。',
         '普通 file.read、open 等没有特殊判断或可迁移方法的简单只读工作，不要伪造成策略经验；如果没有可复用方法，可以输出空 steps 和空 claims，Runtime 会保留 Episode 而不创建 Candidate。',
@@ -600,6 +606,7 @@ export function createExperienceModelAdapter({
         '你是 StarNight 的经验提炼器。只返回一个完整、严格合法的 JSON 对象；不要输出推理过程、Markdown 或解释。',
         '采用最小字段集，优先保证 JSON 完整闭合：title、summary、problem、causal、problemEvidenceRefs、causalEvidenceRefs、strategy、applicability、exclusions、claims。',
         'title 不超过 40 字，summary 不超过 100 字；problem.constraints 最多 2 项；causal.alternatives 最多 1 项；strategy.steps 最多 3 步，每个文本字段不超过 60 字；claims 最多 3 条，每条不超过 80 字。可选内容无证据时用 null 或空数组，不要补造。',
+        '当 strategy.steps 包含两个或更多不同的真实执行步骤时，只输出一个覆盖完整连续方法的 strategy Claim，statement 概括步骤顺序，evidenceRefs 覆盖至少两个步骤各自的成功 tool_call；不要逐步骤拆分 Claim。',
         '所有 evidenceRefs 只能引用 user 数据中 evidence 列表的原样引用。每个 strategy step 必须由真实 tool_call 证据支持；步骤不得包含具体工具名、Capability ID、参数、schema、path、query 或绑定。',
         'runtimeMatch.matchPhrases/requiredTerms 必须是 episode.task 中连续出现的原文；excludedTerms 只能保存 task 明确写出的排除对象/元数据值。不得从工具参数推断适用条件。',
         '只要存在至少两个由真实成功 tool_call 支持的可复用 strategy 步骤，就必须输出 applicability.methodMatch；不得因为 runtimeMatch 无法安全确定而省略 methodMatch。methodMatch 必须包含 operationClass、scope、selection.kind、selection.value、sourceQuotes.operationClass、sourceQuotes.scope、sourceQuotes.selection、exclusions；三个 sourceQuotes 必须分别是 task 原文中支持对应字段的最短连续原文，且必须逐字匹配 task。selection 仅可使用 frontmatter_field、identifier_prefix 或 exact_text，并且 field/value 必须由 task 原文支持。runtimeMatch 可以保持空数组。',
