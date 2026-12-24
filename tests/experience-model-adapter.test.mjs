@@ -1902,3 +1902,45 @@ test('all model adapter prompt paths redact structured and inline secrets before
   assert.equal(payload.candidates[0].strategy.steps[0].api_key, '[REDACTED]');
 });
 
+test('adaptWorkPlan prompt binds executable checks to the mapped source Capability', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return { text: JSON.stringify({
+          decision: 'reject',
+          experienceId: 'experience-check-binding',
+          reason: 'The available source method cannot safely satisfy the task-specific check.',
+          differences: ['The required read operation is not grounded by a source read step.'],
+          requiredChecks: [],
+          steps: [],
+        }) };
+      },
+    },
+  });
+
+  const result = await adapter.adaptWorkPlan({
+    task: 'Read the current report and verify its contents.',
+    experience: {
+      id: 'experience-check-binding',
+      status: 'verified',
+      strategy: {
+        steps: [{
+          id: 'search-source',
+          objective: 'Locate the report',
+          action: 'Search the project for the report',
+          tool: 'file.search',
+          evidenceRefs: ['tool_call:search-source'],
+        }],
+      },
+    },
+  });
+
+  assert.equal(result.decision, 'reject');
+  assert.match(request.prompt.system, /file_read_current_task_input 只能绑定源工具 file\\.read/);
+  assert.match(request.prompt.system, /file_search_nonempty 只能绑定源工具 file\\.search/);
+  assert.match(request.prompt.system, /不得仅因任务需要读取文件就把 file\\.read 检查绑定到 file\\.search 步骤/);
+  const payload = JSON.parse(request.prompt.user);
+  assert.equal(payload.experience.strategy.steps[0].tool, 'file.search');
+});
