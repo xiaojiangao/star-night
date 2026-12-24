@@ -754,9 +754,15 @@ test('reconcileEpisode exposes Episode-owned Experience usage outcomes as struct
       store: fixture.store,
       modelAdapter: {
         ...fakeAdapter(VALID_CANDIDATE),
-        async compareEpisode({ episode }) {
+        async compareEpisode({ episode, experience }) {
           comparedEpisode = episode;
-          return { assessments: [] };
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'applicability').id,
+              relation: 'supports',
+              evidenceRefs: ['experience_usage:usage-step-failed'],
+            }],
+          };
         },
       },
     });
@@ -792,6 +798,8 @@ test('reconcileEpisode exposes Episode-owned Experience usage outcomes as struct
     });
 
     assert.equal(result.status, 'unchanged');
+    assert.equal(result.applied.length, 0);
+    assert.equal(result.rejected[0].reason, 'evidence_not_usable_for_claim_type');
     assert.equal(comparedEpisode.experienceUsages.length, 1);
     assert.deepEqual(comparedEpisode.experienceUsages[0], {
       id: 'usage-step-failed',
