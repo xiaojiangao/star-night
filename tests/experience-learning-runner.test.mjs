@@ -7,6 +7,7 @@ import path from 'node:path';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createJobService } from '../src/core/job-service.js';
+import { createExperienceStore } from '../src/core/experience-store.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 import {
   resumePendingExperienceLearning,
@@ -331,6 +332,20 @@ test('workflow learning falls back to a bounded project candidate pool when task
         (id, project_id, run_id, tool, status, policy, created_at, finished_at)
       VALUES ('call-learning-2', ?, ?, 'file.read', 'succeeded', 'allow', ?, ?)
     `).run(fixture.project.projectId, runId, at + 1, at + 2);
+    const usageStore = createExperienceStore({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    usageStore.recordUsage({
+      experienceId,
+      version: 1,
+      agentRunId: runId,
+      stage: 'executed',
+      decision: 'failed',
+      outcome: 'failed',
+      detail: { stepId: 'cross-check', reason: 'The used method step failed.' },
+      idempotencyKey: `${runId}:${experienceId}:executed:cross-check`,
+    });
     const secondEpisode = createEpisodeRecorder({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
@@ -347,6 +362,17 @@ test('workflow learning falls back to a bounded project candidate pool when task
       VALUES ('settlement-learning-2', ?, ?, 1, 'test', 'success',
         1, 1, '{}', '{}', ?, 'package-hash-learning-2', ?)
     `).run(fixture.project.projectId, workflowId, packageJson, at);
+    // Put more than the bounded fallback limit ahead of the used Experience.
+    // Explicit usage must still force its reconciliation.
+    for (let index = 0; index < 25; index += 1) {
+      usageStore.create({
+        title: `Unrelated recent candidate ${index}`,
+        summary: 'No overlap with the report task.',
+        status: 'candidate',
+        claims: [],
+        sourceEpisodeIds: [],
+      });
+    }
 
     let comparisonCalls = 0;
     const second = scheduleExperienceLearning({
@@ -374,7 +400,8 @@ test('workflow learning falls back to a bounded project candidate pool when task
     assert.equal(comparisonCalls, 1, 'the existing Candidate must reach claim-level reconciliation');
     assert.equal(secondResult.operation, 'experience_reconciled');
     assert.equal(secondResult.candidateRecall.lexicalCount, 0);
-    assert.equal(secondResult.candidateRecall.fallbackCount, 1);
+    assert.equal(secondResult.candidateRecall.directUsageCount, 1);
+    assert.equal(secondResult.candidateRecall.fallbackCount, 19);
     assert.equal(secondResult.learned.experienceId, experienceId);
     const reconciled = fixture.project.db.prepare(
       'SELECT id, current_version FROM experiences WHERE id = ? AND project_id = ?',
