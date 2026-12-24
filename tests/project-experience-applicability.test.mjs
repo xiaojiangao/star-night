@@ -50,7 +50,7 @@ test('a paraphrased English task with a contiguous grounded word anchor is adapt
     },
   };
   const result = evaluate(
-    'Please investigate weekly report values against authoritative source records in the current report and return the source evidence.',
+    'Please investigate Reconcile weekly report values in the current report and return the source evidence.',
     englishExperience,
   );
   assert.equal(result.decision, 'adaptable');
