@@ -773,9 +773,9 @@ test('reconcileEpisode exposes Episode-owned Experience usage outcomes as struct
         stepIndex: 1,
         stepStatus: 'failed',
         verificationStatus: 'failed',
-        failureReason: 'The cross-check did not match the expected result.',
+        reason: 'The cross-check did not match the expected result.',
         toolArguments: { path: '/must-not-enter-learning-context.txt' },
-        evidenceRefs: ['tool_call:call-2', 'missing:evidence'],
+        evidence: ['tool_call:call-2', 'missing:evidence'],
       },
     };
     const secondEpisodeId = fixture.seedEpisode({
