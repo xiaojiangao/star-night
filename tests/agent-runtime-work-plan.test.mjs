@@ -274,6 +274,158 @@ test('AgentRuntime excludes deterministically rejected Experiences from clean fa
 });
 
 
+test('AgentRuntime exposes structured adaptation binding diagnostics and quarantines the rejected Experience', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-binding-diagnostics-'));
+  const project = openProject(root);
+  let retrievalOptions = null;
+  try {
+    const experience = {
+      id: 'exp-binding-diagnostics',
+      projectId: project.projectId,
+      status: 'verified',
+      currentVersion: 2,
+      strategy: {
+        steps: [{
+          id: 'locate-source',
+          objective: 'Locate the current report',
+          action: 'Search for the current report',
+          tool: 'file.search',
+          expectedOutputs: ['The current report location'],
+          verification: ['The current report is located'],
+          evidenceRefs: ['tool_call:source-search'],
+        }, {
+          id: 'read-report',
+          objective: 'Read the current report',
+          action: 'Read the located report',
+          tool: 'file.read',
+          dependsOn: ['locate-source'],
+          expectedOutputs: ['The current report content'],
+          verification: ['The current report content is available'],
+          evidenceRefs: ['tool_call:source-read'],
+        }],
+      },
+    };
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService: { searchExperiences: () => [experience] },
+      capabilityRuntime: {
+        listCapabilityIds: () => ['tool:file.search', 'tool:file.read'],
+        resolveCapabilityForTool: (toolName) => ({
+          id: `tool:${toolName}`,
+          toolName,
+        }),
+        resolveCapabilityForAbstractId: () => null,
+      },
+      requireCapabilities: true,
+      evaluateApplicability: () => ({
+        decision: 'adaptable',
+        score: 0.84,
+        risk: 0.12,
+        differences: ['The current task uses a different report source.'],
+      }),
+    });
+    const provider = {
+      name: 'test-provider',
+      generate: async () => ({
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: experience.id,
+          reason: 'The same inspection method applies to the current report.',
+          differences: ['The current report must be located and read independently.'],
+          requiredChecks: [{
+            type: 'file_read_current_task_input',
+            stepId: 'locate-current-report',
+            reason: 'Verify that the current task report was read.',
+          }],
+          steps: [{
+            id: 'locate-current-report',
+            basedOnStepIds: ['locate-source'],
+            objective: 'Locate the report selected by the current task.',
+            operations: ['Search for the report selected by the current task.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['The current report location.'],
+            verification: ['The current report is located.'],
+            dependsOn: [],
+            failureHandling: 'Stop if the current report cannot be located.',
+          }, {
+            id: 'read-current-report',
+            basedOnStepIds: ['read-report'],
+            objective: 'Read the report selected by the current task.',
+            operations: ['Read the report located by the preceding step.'],
+            preconditions: ['The report location is available.'],
+            expectedOutputs: ['The current report content.'],
+            verification: ['The current report content is available.'],
+            dependsOn: ['locate-current-report'],
+            failureHandling: 'Stop if the current report cannot be read.',
+          }],
+        }),
+      }),
+      generateToolTurn: async () => ({
+        text: 'I will inspect the current task independently.',
+        toolCalls: [],
+        stopReason: 'end',
+        usage: { inputTokens: 9, outputTokens: 6 },
+      }),
+    };
+    const experienceService = {
+      searchExperiences: () => [experience],
+      prepareForTask: async (options) => {
+        retrievalOptions = options;
+        return {
+          modelText: 'Clean exploration context without rejected Experience content.',
+          items: [],
+          experienceIds: [],
+          providerCalls: 0,
+          modelUsage: { inputTokens: 0, outputTokens: 0 },
+        };
+      },
+      recordUsage: () => {},
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime: {
+        allowWrite: false,
+        allowedTools: new Set(),
+        registry: { list: () => [] },
+        createContext: () => ({ projectId: project.projectId }),
+        execute: async () => ({ status: 'succeeded', callId: 'unexpected' }),
+      },
+      experienceService,
+      experienceWorkPlanEngine: engine,
+      workPlanRuntime: new WorkPlanRuntime({
+        authorizePlan: async () => ({ allowed: true }),
+        executeStep: async () => ({ result: 'must not execute' }),
+        verifyStep: async () => ({ verified: true, evidence: ['must-not-run'] }),
+      }),
+      experienceLearningScheduler: () => {},
+    });
+    const result = await agent.run({
+      question: 'Please inspect the current report and verify its source.',
+      provider,
+      useTools: true,
+    });
+
+    assert.equal(result.workPlanPlanning.mode, 'full_exploration');
+    assert.equal(result.workPlanPlanning.modelReview, true);
+    assert.equal(result.workPlanPlanning.decisions[0].reason, 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID');
+    assert.deepEqual(result.workPlanPlanning.decisions[0].diagnostics, {
+      checkType: 'file_read_current_task_input',
+      adaptedStepId: 'locate-current-report',
+      sourceStepId: 'locate-source',
+      expectedSourceTool: 'file.read',
+      actualBoundTool: 'file.search',
+    });
+    assert.deepEqual(result.workPlanPlanning.rejectedExperienceIds, [experience.id]);
+    assert.deepEqual(retrievalOptions.excludeExperienceIds, [experience.id]);
+    assert.equal(result.experienceIdsPresented?.includes(experience.id), false);
+    assert.deepEqual(result.experienceIdsUsed ?? [], []);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
 test('AgentRuntime executes a model-reviewed task-specific adaptation and persists its model usage', async () => {
   const usageEvents = [];
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-adaptation-'));
