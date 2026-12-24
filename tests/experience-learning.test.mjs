@@ -805,6 +805,8 @@ test('reconcileEpisode exposes Episode-owned Experience usage outcomes as struct
         stepIndex: 1,
         stepStatus: 'failed',
         verificationStatus: 'failed',
+        sourceStepId: null,
+        adaptationDecision: null,
         failureReason: 'The cross-check did not match the expected result.',
         evidenceRefs: ['tool_call:call-2'],
       },
