@@ -3,13 +3,14 @@ async function decryptSafeStorageKey(safeStorage, encryptedData) {
   let asyncDecryptError = null;
 
   try {
-    apiKey = await safeStorage.decryptStringAsync(encryptedData);
+    const decrypted = await safeStorage.decryptStringAsync(encryptedData);
+    // Electron 45.3.2 resolves to { shouldReEncrypt, result }; older
+    // Electron versions may resolve directly to a string.
+    apiKey = typeof decrypted === 'string' ? decrypted : decrypted?.result;
   } catch (error) {
     asyncDecryptError = error;
   }
 
-  // Electron 45.3.2 may return an empty string for credentials encrypted by
-  // the existing desktop flow. Fall back to the compatible synchronous API.
   if (typeof apiKey !== 'string' || !apiKey.trim()) {
     if (typeof safeStorage.decryptString === 'function') {
       try {
