@@ -24,7 +24,7 @@ function reconciliationCandidatePool({
   limit = 20,
 } = {}) {
   const eligible = (experience) => {
-    if (!['candidate', 'verified', 'accepted'].includes(experience.status)) return false;
+    if (!experience || !['candidate', 'verified', 'accepted'].includes(experience.status)) return false;
     const sourceEpisodeIds = Array.isArray(experience.sourceEpisodeIds)
       ? experience.sourceEpisodeIds
       : [];
