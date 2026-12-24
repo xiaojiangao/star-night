@@ -296,8 +296,8 @@ test('workflow learning falls back to a bounded project candidate pool when task
             title: '先核对来源再汇总数据',
             summary: '核对来源证据与字段完整性后再生成汇总报表。',
             claims: [{
-              claimType: 'risk',
-              statement: '来源字段未核对前不应生成最终汇总',
+              claimType: 'causal',
+              statement: '来源字段未核验会使最终汇总缺少可靠依据',
               scope: {
                 durability: 'reusable',
                 conditions: ['来源字段尚未核验'],
