@@ -2314,3 +2314,152 @@ test('reconcileEpisode requires safety-specific evidence and does not count a ro
     fixture.close();
   }
 });
+
+
+test('learnWorkflow rejects strategy Claims that are not linked to complete executed method steps', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, {
+      id: 'workflow-orphan-strategy-claim',
+      toolCalls: [
+        { id: 'call-search', tool: 'file.search', status: 'succeeded' },
+        { id: 'call-read', tool: 'file.read', status: 'succeeded' },
+        { id: 'call-extra', tool: 'file.read', status: 'succeeded' },
+      ],
+    });
+    const candidate = {
+      title: 'Evidence-led report reconciliation',
+      summary: 'Locate authoritative report sources and read them before reconciling the reporting period.',
+      problem: { statement: 'Resolve a report discrepancy from authoritative source records.' },
+      problemEvidenceRefs: [`agent_run:run-workflow-orphan-strategy-claim`],
+      strategy: {
+        steps: [
+          {
+            id: 'locate-sources',
+            action: 'Search for the report and authoritative source records',
+            verification: ['Both authoritative source records are located'],
+            evidenceRefs: ['tool_call:call-search'],
+          },
+          {
+            id: 'read-sources',
+            action: 'Read the located report and source records',
+            verification: ['Both records are read and available for comparison'],
+            evidenceRefs: ['tool_call:call-read'],
+          },
+        ],
+      },
+      applicability: ['A report discrepancy requires source reconciliation'],
+      claims: [
+        {
+          claimType: 'strategy',
+          statement: 'Locate the report and source records, then read both before reconciliation.',
+          stage: 'task',
+          evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
+        },
+        {
+          claimType: 'strategy',
+          statement: 'After reading the weekly summary and raw details, compare each item and confirm the reporting window.',
+          stage: 'task',
+          evidenceRefs: ['tool_call:call-extra'],
+        },
+      ],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(candidate),
+    });
+    const learned = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    assert.equal(learned.status, 'candidate');
+    assert.equal(learned.claims.filter((claim) => claim.claimType === 'strategy').length, 1);
+    assert.ok(learned.claims.some((claim) => claim.statement.startsWith('Locate the report')));
+    assert.ok(learned.rejectedClaims.some((claim) => (
+      claim.statement.startsWith('After reading the weekly summary')
+      && claim.reason === 'strategy_claim_requires_linked_complete_method_steps'
+      && claim.methodCoverage.linkedStepCount === 0
+    )));
+    assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('reconcileEpisode rejects a new strategy Claim without existing evidence-backed method steps', async () => {
+  const fixture = makeFixture();
+  try {
+    const seeded = seedWorkflowPackage(fixture, {
+      id: 'workflow-existing-method',
+      toolCalls: [
+        { id: 'call-search', tool: 'file.search', status: 'succeeded' },
+        { id: 'call-read', tool: 'file.read', status: 'succeeded' },
+      ],
+    });
+    const candidate = {
+      title: 'Evidence-led report reconciliation',
+      summary: 'Locate authoritative report sources and read them before reconciling the reporting period.',
+      problem: { statement: 'Resolve a report discrepancy from authoritative source records.' },
+      problemEvidenceRefs: [`agent_run:run-workflow-existing-method`],
+      strategy: {
+        steps: [
+          {
+            id: 'locate-sources',
+            action: 'Search for the report and authoritative source records',
+            verification: ['Both authoritative source records are located'],
+            evidenceRefs: ['tool_call:call-search'],
+          },
+          {
+            id: 'read-sources',
+            action: 'Read the located report and source records',
+            verification: ['Both records are read and available for comparison'],
+            evidenceRefs: ['tool_call:call-read'],
+          },
+        ],
+      },
+      applicability: ['A report discrepancy requires source reconciliation'],
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Locate the report and source records, then read both before reconciliation.',
+        stage: 'task',
+        evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
+      }],
+    };
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(candidate),
+        async compareEpisode() {
+          return {
+            assessments: [{
+              relation: 'new_claim',
+              claimType: 'strategy',
+              statement: 'After reading the report, compare every detail and confirm the reporting window.',
+              evidenceRefs: ['tool_call:call-orphan'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learnWorkflow({ settlementId: seeded.settlementId });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-orphan-strategy-reconciliation',
+      outcome: 'success',
+      evidenceRefs: ['tool_call:call-orphan'],
+      toolCalls: [{ id: 'call-orphan', tool: 'file.read', status: 'succeeded' }],
+    });
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: secondEpisodeId,
+    });
+    assert.equal(result.status, 'unchanged');
+    assert.ok(result.rejected.some((item) => (
+      item.reason === 'strategy_claim_requires_linked_complete_method_steps'
+      && item.methodCoverage.linkedStepCount === 0
+    )));
+    assert.equal(fixture.store.get(learned.experienceId).claims.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
