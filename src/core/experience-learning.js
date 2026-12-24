@@ -160,6 +160,37 @@ function isExecutedEvidence(evidence) {
   return /^(tool_call|transaction|observation):/.test(sourceRef);
 }
 
+const DIRECT_RISK_EVIDENCE_TYPES = new Set([
+  'observation',
+  'edit_transaction',
+  'edit_verification',
+  'review_acceptance',
+  'save_receipt',
+  'policy',
+  'policy_decision',
+  'permission_decision',
+  'security_finding',
+]);
+
+function isRiskRelevantToolName(value) {
+  return /(?:write|edit|delete|remove|rename|move|save|apply|update|create|execute|shell|command|permission|policy|grant|revoke|access)/i
+    .test(String(value ?? ''));
+}
+
+function failedRiskToolCallRefs(toolCalls) {
+  return new Set((Array.isArray(toolCalls) ? toolCalls : [])
+    .filter((call) => String(call?.status ?? '').toLowerCase() === 'failed'
+      && isRiskRelevantToolName(call?.tool))
+    .map((call) => `tool_call:${String(call.id)}`));
+}
+
+function isDirectRiskEvidence(evidence, failedRiskRefs = new Set()) {
+  const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
+  const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
+  const ref = sourceRef.includes(':') ? sourceRef : (sourceType ? `${sourceType}:${sourceRef}` : sourceRef);
+  return DIRECT_RISK_EVIDENCE_TYPES.has(sourceType) || failedRiskRefs.has(ref);
+}
+
 function isVerificationEvidence(evidence) {
   const sourceType = String(evidence?.sourceType ?? evidence?.source_type ?? '');
   const sourceRef = String(evidence?.sourceRef ?? evidence?.source_ref ?? '');
@@ -601,9 +632,12 @@ export class ExperienceLearning {
       const successfulToolCallRefs = new Set(episodeView.toolCalls
         .filter((call) => call.status === 'succeeded')
         .map((call) => `tool_call:${call.id}`));
+      const failedRiskRefs = failedRiskToolCallRefs(episodeView.toolCalls);
       const claimEvidenceRefs = claim.claimType === 'strategy'
         ? validRefs.filter((ref) => successfulToolCallRefs.has(refSource(ref)))
-        : validRefs;
+        : claim.claimType === 'risk'
+          ? validRefs.filter((ref) => isDirectRiskEvidence(ref, failedRiskRefs))
+          : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
@@ -950,11 +984,14 @@ export class ExperienceLearning {
       const workflowSuccessfulToolCallRefs = new Set(workflowToolCalls
         .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
         .map((call) => `tool_call:${call.id}`));
+      const workflowFailedRiskRefs = failedRiskToolCallRefs(workflowToolCalls);
       const claimEvidenceRefs = claim.claimType === 'verification'
         ? validRefs.filter((item) => isVerificationEvidence(item))
         : claim.claimType === 'strategy'
           ? validRefs.filter((item) => workflowSuccessfulToolCallRefs.has(refSource(item)))
-          : validRefs;
+          : claim.claimType === 'risk'
+            ? validRefs.filter((item) => isDirectRiskEvidence(item, workflowFailedRiskRefs))
+            : validRefs;
       if (!claimEvidenceRefs.length) {
         rejectedClaims.push({
           claimType: claim.claimType,
@@ -1317,6 +1354,7 @@ export class ExperienceLearning {
     const successfulToolCallRefs = new Set(toolCalls
       .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
       .map((call) => `tool_call:${call.id}`));
+    const currentFailedRiskRefs = failedRiskToolCallRefs(toolCalls);
 
     for (const item of proposal.assessments) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -1496,10 +1534,7 @@ export class ExperienceLearning {
           : target.claimType === 'verification'
             ? reusableEvidenceRefs.filter((ref) => isVerificationEvidence({ sourceRef: refSource(ref) }))
             : target.claimType === 'risk'
-              ? reusableEvidenceRefs.filter((ref) => {
-                const evidence = { sourceRef: refSource(ref) };
-                return isExecutedEvidence(evidence) || isVerificationEvidence(evidence);
-              })
+              ? reusableEvidenceRefs.filter((ref) => isDirectRiskEvidence(ref, currentFailedRiskRefs))
               : reusableEvidenceRefs;
       if (!claimEvidenceRefs.length) {
         rejected.push({
