@@ -189,7 +189,8 @@ function structuredStrategySteps(strategy) {
 }
 
 const CAPABILITY_OWNED_FIELDS = new Set([
-  'tool', 'toolName', 'tool_name', 'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
+  'tool', 'toolName', 'tool_name', 'capabilityId', 'capability_id', 'operationRef', 'operation_ref',
+  'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
   'arguments', 'args', 'params', 'parameters', 'inputSchema', 'input_schema',
   'parameterSchema', 'parameter_schema', 'argumentSchema', 'argument_schema',
   'argsSchema', 'args_schema', 'parameterMapping', 'parameter_mapping',
