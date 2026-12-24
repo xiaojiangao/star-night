@@ -263,6 +263,53 @@ test('extractCandidate replaces malformed Claim entries with valid evidence-grou
   assert.deepEqual(result._extractionRepair.missingAfter, []);
 });
 
+test('extractCandidate retains structured Experience usage feedback in its model payload', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return {
+          text: JSON.stringify({
+            title: 'Recoverable multi-step method',
+            summary: 'Use prior execution feedback to refine the method.',
+            claims: [],
+          }),
+        };
+      },
+    },
+  });
+  await adapter.extractCandidate({
+    episode: {
+      id: 'episode-usage-extraction',
+      task: 'Retry the failed cross-check after correcting the source.',
+      outcomeStatus: 'success',
+      experienceUsages: [{
+        id: 'usage-1',
+        experienceId: 'experience-1',
+        experienceVersionId: 'version-2',
+        stage: 'executed',
+        decision: 'failed',
+        outcome: 'failed',
+        detail: { stepId: 'cross-check', stepStatus: 'failed', verificationStatus: 'failed' },
+      }],
+      evidenceRefs: ['experience_usage:usage-1'],
+    },
+    evidence: ['experience_usage:usage-1'],
+  });
+  const payload = JSON.parse(request.prompt.user);
+  assert.deepEqual(payload.episode.experienceUsages, [{
+    id: 'usage-1',
+    experienceId: 'experience-1',
+    experienceVersionId: 'version-2',
+    stage: 'executed',
+    decision: 'failed',
+    outcome: 'failed',
+    detail: { stepId: 'cross-check', stepStatus: 'failed', verificationStatus: 'failed' },
+  }]);
+  assert.match(request.prompt.system, /episode\.experienceUsages 是本次 Episode/);
+});
+
 test('compareEpisode calls the configured provider with bounded, explicit comparison instructions', async () => {
   let request;
   const controller = new AbortController();
