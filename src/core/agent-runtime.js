@@ -871,7 +871,7 @@ export class AgentRuntime {
           item.id,
           stage,
           idempotencySuffix,
-        ].filter((part) => part != null && String(part).length > 0).join(':')),
+        ].filter((part) => part != null && String(part).length > 0).join(':'),
       });
     } catch {
       // Usage telemetry must not block the work loop.
