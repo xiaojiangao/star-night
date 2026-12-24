@@ -37,26 +37,26 @@ export class ExperienceWorkPlanEngine {
     const availableCapabilityIds = new Set(this.capabilityRuntime?.listCapabilityIds?.() ?? []);
     const normalizedSteps = steps.map((source) => {
       const normalized = { ...source };
-      // Capability identity is inherited only from a grounded source step.
-      // Model output is never allowed to select or invent a concrete tool.
-      if (!normalized.operationRef && !normalized.capabilityId) {
-        const sourceTool = source._sourceTool;
-        const sourceCapability = source._sourceCapability ?? source.capability;
-        delete normalized._sourceTool;
-        delete normalized._sourceCapability;
-        delete normalized.capability;
-        if (this.capabilityRuntime) {
-          // Experience stores only an evidence-grounded abstract Capability ID.
-          // The current project's authorized catalog owns the concrete binding.
-          const capability = sourceTool
-            ? this.capabilityRuntime.resolveCapabilityForTool(sourceTool)
-            : sourceCapability
-              ? this.capabilityRuntime.resolveCapabilityForAbstractId(sourceCapability)
-              : null;
-          if (capability) {
-            normalized.capabilityId = capability.id;
-            normalized.toolName = capability.toolName;
-          }
+      const sourceCapability = source._sourceCapability ?? source.capability;
+      const evidenceRefs = Array.isArray(source.evidenceRefs) ? source.evidenceRefs : [];
+      const hasExecutedToolEvidence = evidenceRefs.some((ref) => (
+        typeof ref === 'string' && ref.startsWith('tool_call:')
+      ));
+      // Stored Experience may contain legacy concrete bindings. Never trust
+      // operationRef, capabilityId, toolName or tool at Runtime: resolve only
+      // an abstract Capability whose step carries executed tool-call evidence.
+      delete normalized.operationRef;
+      delete normalized.capabilityId;
+      delete normalized.toolName;
+      delete normalized.tool;
+      delete normalized._sourceTool;
+      delete normalized._sourceCapability;
+      delete normalized.capability;
+      if (this.capabilityRuntime && sourceCapability && hasExecutedToolEvidence) {
+        const capability = this.capabilityRuntime.resolveCapabilityForAbstractId(sourceCapability);
+        if (capability) {
+          normalized.capabilityId = capability.id;
+          normalized.toolName = capability.toolName;
         }
       }
       return normalized;
@@ -131,13 +131,7 @@ export class ExperienceWorkPlanEngine {
             code: 'WORK_PLAN_STEPS_MISSING',
           });
         }
-        const steps = sourceSteps.map((source) => {
-          if (!source || typeof source !== 'object' || source.operationRef || source.capabilityId) return source;
-          const toolName = source.tool ?? source.toolName;
-          return typeof toolName === 'string' && toolName.trim()
-            ? { ...source, _sourceTool: toolName.trim() }
-            : source;
-        });
+        const steps = sourceSteps.map((source) => source);
         const plan = this._bindAndCompile({
           experience, steps, task, taskProjectId, applicability, now,
         });
@@ -345,7 +339,6 @@ export class ExperienceWorkPlanEngine {
               code: 'WORK_PLAN_ADAPTATION_VERIFICATION_REQUIRED',
             });
           }
-          const sourceTool = source?.tool ?? source?.toolName ?? null;
           adaptationMappings.push({
             adaptedStepId: id,
             sourceStepId: String(refs[0]),
@@ -360,11 +353,12 @@ export class ExperienceWorkPlanEngine {
             verification: step.verification,
             dependsOn: step.dependsOn ?? [],
             failureHandling: step.failureHandling,
+            evidenceRefs: sourceEvidenceRefs,
           };
-          if (source?.operationRef) normalized.operationRef = source.operationRef;
-          else if (source?.capabilityId) normalized.capabilityId = source.capabilityId;
-          else if (typeof sourceTool === 'string' && sourceTool.trim()) normalized._sourceTool = sourceTool.trim();
-          else if (typeof source?.capability === 'string' && source.capability.trim()) normalized._sourceCapability = source.capability.trim();
+          const hasExecutedToolEvidence = sourceEvidenceRefs.some((ref) => ref.startsWith('tool_call:'));
+          if (hasExecutedToolEvidence && typeof source?.capability === 'string' && source.capability.trim()) {
+            normalized._sourceCapability = source.capability.trim();
+          }
           return normalized;
         });
         const adaptedIdsBySourceId = new Map();
