@@ -854,6 +854,7 @@ export class AgentRuntime {
     decision = null,
     outcome = null,
     detail = {},
+    idempotencySuffix = null,
   } = {}) {
     if (!this.experienceService || !item?.id || !agentRunId) return;
     try {
@@ -865,7 +866,12 @@ export class AgentRuntime {
         decision,
         outcome,
         detail,
-        idempotencyKey: `${agentRunId}:${item.id}:${stage}`,
+        idempotencyKey: [
+          agentRunId,
+          item.id,
+          stage,
+          idempotencySuffix,
+        ].filter((part) => part != null && String(part).length > 0).join(':')),
       });
     } catch {
       // Usage telemetry must not block the work loop.
