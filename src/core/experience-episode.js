@@ -54,7 +54,7 @@ function redacted(value) {
 
 function view(row) {
   if (!row) return null;
-  const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+  const snapshot = redactStructuredSecrets(parseJson(row.snapshot_json, {}) ?? {});
   const events = Array.isArray(snapshot.events) ? snapshot.events : [];
   const evidenceRefs = Array.isArray(snapshot.evidenceRefs) ? snapshot.evidenceRefs : [];
   const run = snapshot.run ?? {};
