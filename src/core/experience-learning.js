@@ -645,7 +645,9 @@ export class ExperienceLearning {
           evidenceRefs: rawRefs,
           reason: claim.claimType === 'strategy'
             ? 'strategy_claim_requires_executed_evidence'
-            : 'evidence_not_in_episode',
+            : claim.claimType === 'risk'
+              ? 'risk_claim_requires_direct_evidence'
+              : 'evidence_not_in_episode',
         });
         continue;
       }
@@ -1001,7 +1003,9 @@ export class ExperienceLearning {
             ? 'verification_claim_requires_verification_evidence'
             : claim.claimType === 'strategy'
               ? 'strategy_claim_requires_executed_evidence'
-              : 'evidence_not_in_workflow_package',
+              : claim.claimType === 'risk'
+                ? 'risk_claim_requires_direct_evidence'
+                : 'evidence_not_in_workflow_package',
         });
         continue;
       }
