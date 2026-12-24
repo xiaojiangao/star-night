@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -175,7 +176,7 @@ test('legacy observation reads recursively redact inline rows and full-size arti
     }
     assert.equal(JSON.parse(inline.content_json).data.metadata.apiKey, '[REDACTED]');
     assert.equal(JSON.parse(artifactContent).data.metadata.privateKey, '[REDACTED]');
-    assert.equal(artifact.content_hash, sha256(artifactContent));
+    assert.equal(artifact.content_hash, createHash('sha256').update(artifactContent, 'utf8').digest('hex'));
   } finally {
     fixture.close();
   }
