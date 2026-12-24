@@ -68,6 +68,30 @@ function longestCommonCjkRun(left, right) {
   return longest;
 }
 
+function longestCommonWordRun(left, right) {
+  const a = normalized(left).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const b = normalized(right).match(/[\p{L}\p{N}]+/gu) ?? [];
+  let previous = new Array(b.length + 1).fill(0);
+  let longest = { tokens: 0, characters: 0 };
+  for (const token of a) {
+    const current = new Array(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j += 1) {
+      if (token === b[j - 1]) {
+        current[j] = previous[j - 1] + 1;
+        if (current[j] > longest.tokens) {
+          const first = j - current[j];
+          longest = {
+            tokens: current[j],
+            characters: b.slice(first, j).reduce((total, item) => total + item.length, 0),
+          };
+        }
+      }
+    }
+    previous = current;
+  }
+  return longest;
+}
+
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object') {
@@ -230,13 +254,16 @@ export function evaluateProjectExperienceApplicability({
     return { decision: 'direct', score: 0.96, risk: 0.03, differences: [] };
   }
 
-  // Rephrased Chinese tasks can preserve the actual problem pattern without
-  // repeating the original full sentence. A 7+ Han-character contiguous
-  // anchor is treated as adaptable (not direct); generic overlap is rejected.
+  // A rephrased task may preserve a grounded problem anchor without
+  // repeating the complete match phrase. Keep the contiguous-Han rule and
+  // support multilingual phrases through a long, contiguous word-token run.
+  // Generic, non-contiguous lexical overlap is never sufficient.
   const groundedPhrases = [...phrases, ...required];
-  const sharedProblemAnchor = groundedPhrases.some((phrase) => (
-    longestCommonCjkRun(task, phrase) >= 7
-  ));
+  const sharedProblemAnchor = groundedPhrases.some((phrase) => {
+    if (longestCommonCjkRun(task, phrase) >= 7) return true;
+    const wordRun = longestCommonWordRun(task, phrase);
+    return wordRun.tokens >= 4 && wordRun.characters >= 18;
+  });
   if (sharedProblemAnchor) {
     return {
       decision: 'adaptable',
