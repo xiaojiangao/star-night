@@ -741,7 +741,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
   };
   const { experienceWorkPlanEngine } = makeServices(learned);
 
-  async function review({ omitDependencyFor = null, omitSourceStep = false } = {}) {
+  async function review({ omitDependencyFor = null, omitSourceStep = false, checkStepId = 'read-current-report' } = {}) {
     const provider = {
       async generate() {
         const readDependencies = omitDependencyFor === 'explicit'
@@ -761,7 +761,7 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
               reason: 'Verify that the adapted search step has execution evidence.',
             }] : [{
               type: 'file_read_current_task_input',
-              stepId: 'read-current-report',
+              stepId: checkStepId,
               reason: 'Verify that the adapted read step consumed the report selected by the current task.',
             }],
             steps: [
@@ -868,6 +868,12 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
   assert.equal(incomplete.decisions[0].reason, 'WORK_PLAN_ADAPTATION_SOURCE_STEP_COVERAGE_INVALID');
   assert.deepEqual(incomplete.experienceIds, []);
   assert.deepEqual(incomplete.rejectedExperienceIds, [learned.id]);
+
+  const mismatchedCheckBinding = await review({ checkStepId: 'locate-current-report' });
+  assert.equal(mismatchedCheckBinding.mode, 'full_exploration');
+  assert.equal(mismatchedCheckBinding.decisions[0].reason, 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID');
+  assert.deepEqual(mismatchedCheckBinding.experienceIds, []);
+  assert.deepEqual(mismatchedCheckBinding.rejectedExperienceIds, [learned.id]);
 });
 
 
