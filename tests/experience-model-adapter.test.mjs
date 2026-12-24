@@ -1938,9 +1938,9 @@ test('adaptWorkPlan prompt binds executable checks to the mapped source Capabili
   });
 
   assert.equal(result.decision, 'reject');
-  assert.match(request.prompt.system, /file_read_current_task_input 只能绑定源工具 file\\.read/);
-  assert.match(request.prompt.system, /file_search_nonempty 只能绑定源工具 file\\.search/);
-  assert.match(request.prompt.system, /不得仅因任务需要读取文件就把 file\\.read 检查绑定到 file\\.search 步骤/);
+  assert.match(request.prompt.system, /file_read_current_task_input 只能绑定源工具 file\.read/);
+  assert.match(request.prompt.system, /file_search_nonempty 只能绑定源工具 file\.search/);
+  assert.match(request.prompt.system, /不得仅因任务需要读取文件就把 file\.read 检查绑定到 file\.search 步骤/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.experience.strategy.steps[0].tool, 'file.search');
 });
