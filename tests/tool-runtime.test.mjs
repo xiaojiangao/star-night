@@ -164,6 +164,30 @@ test('M5-06：六个只读工具真实执行，输出保留 data 可信度元数
   assert.ok(status.data.content.index.files >= 1);
 });
 
+test('pending approval read redacts legacy stored arguments recursively', () => {
+  const rawArgs = JSON.stringify({
+    path: 'docs/report.md',
+    metadata: {
+      apiKey: 'legacy-pending-api-secret-123',
+      note: 'ordinary approval metadata',
+    },
+  });
+  project.db.prepare(`
+    INSERT INTO tool_calls
+      (id, project_id, tool, args_hash, args_redacted, status, policy, created_at, expires_at)
+    VALUES ('legacy-pending-approval-redaction', ?, 'file.write', 'args-hash',
+            ?, 'awaiting_approval', 'ask', ?, ?)
+  `).run(project.projectId, rawArgs, Date.now(), Date.now() + 60_000);
+
+  const pending = runtime.gateway.pendingApprovals()
+    .find((row) => row.id === 'legacy-pending-approval-redaction');
+  assert.ok(pending);
+  assert.doesNotMatch(pending.args_redacted, /legacy-pending-api-secret-123/);
+  const safeArgs = JSON.parse(pending.args_redacted);
+  assert.equal(safeArgs.metadata.apiKey, '[REDACTED]');
+  assert.equal(safeArgs.metadata.note, 'ordinary approval metadata');
+});
+
 test('task access deny policy blocks direct reads and filters search/list before content is exposed', async () => {
   const restricted = ctx({ deniedPaths: ['src/forbidden.ts'] });
   const direct = await runtime.execute('file.read', { path: 'SRC\\\\FORBIDDEN.TS' }, { context: restricted });
