@@ -606,7 +606,12 @@ export class ToolGateway {
       FROM tool_calls
       WHERE project_id = ? AND status IN ('awaiting_approval', 'approved')
       ORDER BY created_at DESC LIMIT ?
-    `).all(this.projectId, limit);
+    `).all(this.projectId, limit).map((row) => ({
+      ...row,
+      args_redacted: row.args_redacted == null
+        ? null
+        : redactStructuredSecrets(row.args_redacted),
+    }));
   }
 
   createApproval(tool, args = {}, {
