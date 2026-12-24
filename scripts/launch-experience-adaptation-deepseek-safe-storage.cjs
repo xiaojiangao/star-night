@@ -10,10 +10,9 @@ const { decryptSafeStorageKey } = require('./decrypt-safe-storage-key.cjs');
 
 const REPO = path.resolve(__dirname, '..');
 const EXPECTED_HEAD = process.env.STARTNIGHT_ADAPTATION_EXPECTED_HEAD;
-const USER_DATA = path.join(app.getPath('appData'), 'startnight');
+const USER_DATA = app.getPath('userData');
 
 app.disableHardwareAcceleration();
-app.setPath('userData', USER_DATA);
 
 app.whenReady().then(async () => {
   try {
@@ -44,7 +43,7 @@ app.whenReady().then(async () => {
       path.join(os.homedir(), '.startnight', 'providers.json'),
     ].find((candidate) => fs.existsSync(candidate));
     if (!providersPath) {
-      throw new Error('No providers.json found in the StarNight appData/startnight or legacy ~/.startnight directory.');
+      throw new Error('No providers.json found in the active Electron userData or legacy ~/.startnight directory.');
     }
     const config = JSON.parse(fs.readFileSync(providersPath, 'utf8'));
     const profiles = Array.isArray(config.profiles) ? config.profiles : [];
@@ -60,7 +59,7 @@ app.whenReady().then(async () => {
       throw new Error('Expected electron-safe-storage encrypted apiKeyEnc (v2).');
     }
     if (!await safeStorage.isAsyncEncryptionAvailable()) {
-      throw new Error('Electron safeStorage async encryption is not available under the StarNight userData directory.');
+      throw new Error('Electron safeStorage async encryption is not available for the active Electron userData directory.');
     }
 
     const encryptedData = Buffer.from(encrypted.data, 'base64');
