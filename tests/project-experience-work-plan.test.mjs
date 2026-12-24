@@ -872,6 +872,13 @@ test('model-reviewed multi-step adaptation preserves explicit, implicit and spli
   const mismatchedCheckBinding = await review({ checkStepId: 'locate-current-report' });
   assert.equal(mismatchedCheckBinding.mode, 'full_exploration');
   assert.equal(mismatchedCheckBinding.decisions[0].reason, 'WORK_PLAN_ADAPTATION_CHECK_BINDING_INVALID');
+  assert.deepEqual(mismatchedCheckBinding.decisions[0].diagnostics, {
+    checkType: 'file_read_current_task_input',
+    adaptedStepId: 'locate-current-report',
+    sourceStepId: 'locate-source',
+    expectedSourceTool: 'file.read',
+    actualBoundTool: 'file.search',
+  });
   assert.deepEqual(mismatchedCheckBinding.experienceIds, []);
   assert.deepEqual(mismatchedCheckBinding.rejectedExperienceIds, [learned.id]);
 });
