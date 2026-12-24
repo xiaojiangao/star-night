@@ -1052,18 +1052,23 @@ export class ExperienceLearning {
       allowedMap,
       causalEvidenceTypes,
     );
-    const strategy = groundStrategyToolChoices(
+    const proposedStrategy = groundStrategyToolChoices(
       normalizeExperienceStrategy(candidate.strategy ?? null),
       workflowToolCalls,
     );
     const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
-    const strategySteps = structuredStrategySteps(strategy);
+    const proposedStrategySteps = structuredStrategySteps(proposedStrategy);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
+    // A model-proposed method is not executable Experience unless at least
+    // one evidence-bound Strategy Claim survives validation. Causal/risk/
+    // verification Claims must never smuggle unrelated steps into Runtime.
+    const strategy = strategyClaimCount > 0 ? proposedStrategy : null;
+    const strategySteps = structuredStrategySteps(strategy);
     const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
       (Boolean(causal) && causalClaimCount > 0)
       || (
-        strategySteps.length >= 1
+        proposedStrategySteps.length >= 1
         && acceptedClaims.some((claim) => ['risk', 'verification'].includes(claim.claimType))
       )
     );
@@ -1113,7 +1118,8 @@ export class ExperienceLearning {
     const qualityAssessment = {
       problemEvidenceBacked: Boolean(problem),
       causalEvidenceBacked: Boolean(causal),
-      structuredStrategyStepCount: strategySteps.length,
+      structuredStrategyStepCount: proposedStrategySteps.length,
+      persistedStrategyStepCount: strategySteps.length,
       strategyClaimCount,
       causalClaimCount,
       evidenceBackedClaimCount: acceptedClaims.length,
@@ -1131,7 +1137,9 @@ export class ExperienceLearning {
         ...(readOnlyWithoutDiagnostic ? ['ordinary_read_only_workflow_not_reusable'] : []),
         ...(!problem ? ['problem_not_evidence_backed'] : []),
         ...(!causal ? ['causal_not_evidence_backed'] : []),
-        ...(strategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+        ...(proposedStrategySteps.length < 2 ? ['insufficient_structured_strategy_steps'] : []),
+        ...(proposedStrategySteps.length > 0 && strategyClaimCount === 0
+          ? ['strategy_without_evidence_backed_strategy_claim'] : []),
         ...(acceptedClaims.length === 0 ? ['no_evidence_backed_claims'] : []),
       ],
     };
