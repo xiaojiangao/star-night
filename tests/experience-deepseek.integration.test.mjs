@@ -345,13 +345,27 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const adaptablePhrase = [
         ...(runtimeMatch.matchPhrases ?? []),
         ...(runtimeMatch.requiredTerms ?? []),
-      ]
-        .map((phrase) => ({ phrase, anchor: String(phrase).match(/[\\p{Script=Han}]{9,}/u)?.[0] }))
-        .find((item) => item?.anchor);
-      assert.ok(adaptablePhrase,
-        'live adaptation case requires a grounded CJK runtime phrase long enough to distinguish direct from adaptable matching');
-      const adaptableAnchor = [...adaptablePhrase.anchor].slice(0, 8).join('');
-      const thirdTask = `请针对 ${adaptableAnchor} 的当前报告问题，读取 docs/weekly-report.md、原始来源、各项明细和统计期间，返回可复核的源内容与证据，不要推断差额原因。`;
+      ].map((phrase) => {
+        const value = String(phrase);
+        const cjkRun = value.match(/\p{Script=Han}{8,}/u)?.[0];
+        if (cjkRun) return { phrase: value, anchor: [...cjkRun].slice(0, 7).join('') };
+        const tokens = value.match(/[\p{L}\p{N}]+/gu) ?? [];
+        for (let index = 0; index <= tokens.length - 4; index += 1) {
+          const words = tokens.slice(index, index + 4);
+          if (words.join('').length >= 18 && tokens.length > words.length) {
+            return { phrase: value, anchor: words.join(' ') };
+          }
+        }
+        return null;
+      }).find((item) => item?.anchor);
+      assert.ok(adaptablePhrase, JSON.stringify({
+        reason: 'live adaptation requires a grounded contiguous CJK or multilingual word anchor shorter than its complete match phrase',
+        runtimeMatch,
+      }));
+      const isCjkAnchor = /\p{Script=Han}/u.test(adaptablePhrase.anchor);
+      const thirdTask = isCjkAnchor
+        ? `请针对 ${adaptablePhrase.anchor} 的当前报告问题，读取 docs/weekly-report.md、原始来源、各项明细和统计期间，返回可复核的源内容与证据，不要推断差额原因。`
+        : `Please investigate ${adaptablePhrase.anchor} in the current weekly report, read docs/weekly-report.md and its source records, compare the reporting period and detail rows, and return verifiable evidence without inferring the cause of any difference.`;
       assert.equal(thirdTask.includes(adaptablePhrase.phrase), false,
         'the adaptation case must not contain the complete direct-match phrase');
       const runtime = new AgentRuntime({
