@@ -1149,26 +1149,40 @@ export class ExperienceLearning {
     const workflowSuccessfulToolCallRefs = new Set(workflowToolCalls
       .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
       .map((call) => 'tool_call:' + call.id));
+    const strategyClaimCoverage = new Map(acceptedClaims
+      .filter((claim) => claim.claimType === 'strategy')
+      .map((claim) => {
+        const coverage = strategyClaimMethodCoverage(
+          proposedStrategy,
+          claim.evidenceRefs,
+          workflowSuccessfulToolCallRefs,
+        );
+        return [claim, {
+          ...coverage,
+          complete: coverage.linkedStepCount >= 2
+            && coverage.completeStepCount === coverage.linkedStepCount
+            && coverage.uniqueExecutedEvidenceCount >= 2,
+        }];
+      }));
+    const hasCompleteStrategyClaim = [...strategyClaimCoverage.values()]
+      .some((coverage) => coverage.complete);
     const rejectedUnlinkedStrategyClaims = [];
     const methodGroundedClaims = acceptedClaims.filter((claim) => {
-      if (claim.claimType !== 'strategy') return true;
-      const coverage = strategyClaimMethodCoverage(
-        proposedStrategy,
-        claim.evidenceRefs,
-        workflowSuccessfulToolCallRefs,
-      );
-      const complete = coverage.linkedStepCount >= 2
-        && coverage.completeStepCount === coverage.linkedStepCount
-        && coverage.uniqueExecutedEvidenceCount >= 2;
-      if (!complete) {
-        rejectedUnlinkedStrategyClaims.push({
-          claimType: claim.claimType,
-          statement: claim.statement,
-          reason: 'strategy_claim_requires_linked_complete_method_steps',
-          methodCoverage: coverage,
-        });
+      const coverage = strategyClaimCoverage.get(claim);
+      // Preserve legacy/incomplete Candidates when none of their Strategy
+      // Claims has a complete method yet. Once a complete method Claim exists,
+      // however, an additional orphan Claim is not allowed to poison the
+      // Experience-wide promotion gate.
+      if (claim.claimType !== 'strategy' || !hasCompleteStrategyClaim || coverage?.complete) {
+        return true;
       }
-      return complete;
+      rejectedUnlinkedStrategyClaims.push({
+        claimType: claim.claimType,
+        statement: claim.statement,
+        reason: 'strategy_claim_requires_linked_complete_method_steps',
+        methodCoverage: coverage,
+      });
+      return false;
     });
     acceptedClaims.splice(0, acceptedClaims.length, ...methodGroundedClaims);
     rejectedClaims.push(...rejectedUnlinkedStrategyClaims);
@@ -1436,6 +1450,18 @@ export class ExperienceLearning {
       this.projectId,
       [...experience.sourceEpisodeIds, episodeId],
     );
+    const hasExistingCompleteStrategyClaim = (experience.claims ?? [])
+      .filter((claim) => claim.claimType === 'strategy')
+      .some((claim) => {
+        const coverage = strategyClaimMethodCoverage(
+          experience.strategy,
+          claim.evidence,
+          allSuccessfulToolCallRefs,
+        );
+        return coverage.linkedStepCount >= 2
+          && coverage.completeStepCount === coverage.linkedStepCount
+          && coverage.uniqueExecutedEvidenceCount >= 2;
+      });
 
     for (const item of proposal.assessments) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -1617,7 +1643,9 @@ export class ExperienceLearning {
             : target.claimType === 'risk'
               ? reusableEvidenceRefs.filter((ref) => isDirectRiskEvidence(ref, currentFailedRiskRefs))
               : reusableEvidenceRefs;
-      if (['new_claim', 'extends'].includes(relation) && target.claimType === 'strategy') {
+      if (hasExistingCompleteStrategyClaim
+        && ['new_claim', 'extends'].includes(relation)
+        && target.claimType === 'strategy') {
         const coverage = strategyClaimMethodCoverage(
           experience.strategy,
           target.evidenceRefs,
