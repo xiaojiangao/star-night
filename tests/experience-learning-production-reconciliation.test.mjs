@@ -497,7 +497,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
           statement: '当 schema 已迁移且旧 writer 不兼容时，回滚会导致写入失败。',
           stage: 'task',
           scope: { value: 'reusable' },
-          evidenceRefs: ['observation:direct-evidence-billing'],
+          evidenceRefs: ['observation:direct-evidence-claim-scope-quality'],
         },
         {
           claimType: 'risk',
@@ -511,7 +511,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
               'no verified down migration exists',
             ],
           },
-          evidenceRefs: ['observation:direct-evidence-billing'],
+          evidenceRefs: ['observation:direct-evidence-claim-scope-quality'],
         },
         {
           claimType: 'verification',
