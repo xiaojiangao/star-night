@@ -26,6 +26,13 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
         operations: ['Read the report and check its required fields'],
         expectedOutputs: ['A verified report inventory'],
         verification: ['The inventory contains source evidence'],
+      }, {
+        id: 'cross-check',
+        objective: 'Cross-check the report inventory',
+        operations: ['Compare the inventory against the report source'],
+        expectedOutputs: ['A cross-checked report inventory'],
+        verification: ['The cross-check has source evidence'],
+        dependsOn: ['inspect'],
       }] },
     };
     const experienceWorkPlanEngine = new ExperienceWorkPlanEngine({
@@ -76,7 +83,13 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
     assert.equal(stored.outcome, 'success');
     assert.match(stored.answer, /经验驱动执行计划已完成/);
     assert.ok(usage.some((event) => event.stage === 'retrieved'));
-    assert.ok(usage.some((event) => event.stage === 'executed'));
+    const executedUsage = usage.filter((event) => event.stage === 'executed');
+    assert.equal(executedUsage.length, 2);
+    assert.deepEqual(
+      executedUsage.map((event) => event.detail.stepId).sort(),
+      ['cross-check', 'inspect'],
+    );
+    assert.equal(new Set(executedUsage.map((event) => event.idempotencyKey)).size, 2);
     assert.ok(usage.some((event) => event.stage === 'outcome'));
     assert.equal(learning.length, 1);
   } finally {
