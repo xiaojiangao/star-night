@@ -357,6 +357,28 @@ function candidateMethodStructureGaps(candidate, episode, evidence = []) {
     && claim.evidenceRefs.some((ref) => calls.has(typeof ref === 'string' ? ref : ref?.sourceRef))
   ));
   if (!strategyClaims.length) gaps.push('claims.strategyEvidence');
+  const claimCoversMethod = (claim) => {
+    const claimRefs = new Set((Array.isArray(claim?.evidenceRefs) ? claim.evidenceRefs : [])
+      .map((ref) => typeof ref === 'string' ? ref : ref?.sourceRef)
+      .filter((ref) => typeof ref === 'string' && calls.has(ref)));
+    const coveredSteps = steps.filter((step) => (
+      Array.isArray(step?.evidenceRefs)
+      && step.evidenceRefs.some((ref) => {
+        const key = typeof ref === 'string' ? ref : ref?.sourceRef;
+        return typeof key === 'string' && claimRefs.has(key);
+      })
+    ));
+    const distinctExecutedRefs = new Set(coveredSteps.flatMap((step) => (
+      (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
+        .map((ref) => typeof ref === 'string' ? ref : ref?.sourceRef)
+        .filter((ref) => typeof ref === 'string' && claimRefs.has(ref) && calls.has(ref))
+    )));
+    return coveredSteps.length >= 2 && distinctExecutedRefs.size >= 2;
+  };
+  if (steps.length >= 2 && strategyClaims.length
+    && !strategyClaims.some(claimCoversMethod)) {
+    gaps.push('claims.strategyMethodCoverage');
+  }
   return [...new Set(gaps)];
 }
 
@@ -455,6 +477,32 @@ function mergeMissingExtractionFields(initial, repaired, episode, evidence = [])
       && item.statement.trim().toLocaleLowerCase() === claim.statement.trim().toLocaleLowerCase());
     if (duplicateIndex < 0) claims.push(claim);
     else claims[duplicateIndex] = fill(claims[duplicateIndex], claim);
+  }
+  const repairedStrategyClaims = repairedClaims.filter((claim) => claim?.claimType === 'strategy');
+  const repairedStrategyClaimsCoverMethod = repairedStrategyClaims.filter((claim) => {
+    const steps = Array.isArray(initial?.strategy?.steps) ? initial.strategy.steps : [];
+    const claimRefs = new Set((Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [])
+      .map(refKey).filter((ref) => successfulRefs.has(ref)));
+    const coveredSteps = steps.filter((step) => (
+      Array.isArray(step?.evidenceRefs)
+      && step.evidenceRefs.some((ref) => claimRefs.has(refKey(ref)))
+    ));
+    const distinctExecutedRefs = new Set(coveredSteps.flatMap((step) => (
+      (Array.isArray(step?.evidenceRefs) ? step.evidenceRefs : [])
+        .map(refKey)
+        .filter((ref) => claimRefs.has(ref) && successfulRefs.has(ref))
+    )));
+    return coveredSteps.length >= 2 && distinctExecutedRefs.size >= 2;
+  });
+  if (repairedStrategyClaimsCoverMethod.length) {
+    // Replace granular one-step Claims only when the repair supplies a single
+    // evidence-grounded Claim spanning at least two distinct method steps.
+    // Non-strategy Claims remain untouched; ExperienceLearning revalidates all refs.
+    merged.claims = [
+      ...claims.filter((claim) => claim?.claimType !== 'strategy'),
+      ...repairedStrategyClaimsCoverMethod,
+    ];
+    return merged;
   }
   merged.claims = claims;
   if (!claims.some((claim) => claim?.claimType === 'strategy')) {
@@ -584,6 +632,7 @@ export function createExperienceModelAdapter({
         '步骤必须完整包含 id、objective、action、dependsOn、verification、risk、failureHandling、evidenceRefs。Capability 不由模型输出，Runtime 会根据证据中的实际工具身份推导。',
         'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。risk Claim 的 scope 必须包含 durability=reusable 和非空 conditions；verification Claim 只有在可复用验证方法且 durability=reusable 时才保留。不得用 type、kind、content、text 等别名替代 claimType/statement。',
         '如果第一次提炼中的 Claim 结构无效，重新输出有证据支持的完整 Claim；不要复制无效对象，也不要仅输出 Claim 摘要。strategy Claim 必须绑定真实成功 tool_call；事实 Claim 必须明确 scope.durability。',
+        '若 missingFields 包含 claims.strategyMethodCoverage，说明策略步骤已形成至少两个有执行证据的步骤，但 Claim 被拆成了单步骤片段。请将同一连续方法合并为一个完整 strategy Claim：statement 必须概括这些步骤的完整顺序/判断方法，evidenceRefs 必须覆盖至少两个不同步骤各自的真实成功 tool_call。不要保留逐步骤拆分的 strategy Claim；不得合并语义无关的方法，也不得补造步骤或证据。',
         '如果 Episode 证据不足以支持某个字段，保持 null 或空数组；如果没有可复用方法，steps 与 strategy Claim 均保持为空，不得为了通过结构检查而虚构。',
         '若 missingFields 包含 problem.statement，且 Episode 的 task、症状、约束或失败现象足以说明本次工作的核心问题，必须用简洁的一句话补齐 problem.statement，并在 problem.evidenceRefs 与 problemEvidenceRefs 中只引用直接支持该问题的原始 evidence 编号；任务目标本身可由 agent_run 证据支持。不得把事故结果、未经证实的根因或泛化领域知识写成问题。若本次只是没有问题结构的普通操作，problem 保持 null。',
         '若 missingFields 包含 problem.evidenceRefs，不能仅保留已有 problem.statement；必须从当前 evidence 中为该问题绑定至少一条直接支持的原始引用，并同时写入 problem.evidenceRefs 与 problemEvidenceRefs。任务目标/用户约束可引用本 Episode 的 agent_run；不得借用其他 Episode 的证据。',
@@ -596,7 +645,8 @@ export function createExperienceModelAdapter({
       const repairScore = (gaps) => gaps.reduce((score, gap) => (
         score + (gap === 'strategy.steps' ? 10
           : ['applicability.methodMatch', 'claims.strategyEvidence'].includes(gap) ? 4
-            : gap === 'problem.statement' ? 2 : 1)
+            : gap === 'claims.strategyMethodCoverage' ? 8
+              : gap === 'problem.statement' ? 2 : 1)
       ), 0);
       const buildRepairUser = (candidate, gaps) => boundedExtractionJson({
         episode: {
