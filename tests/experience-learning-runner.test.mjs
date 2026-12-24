@@ -367,7 +367,7 @@ test('workflow learning falls back to a bounded project candidate pool when task
     for (let index = 0; index < 25; index += 1) {
       usageStore.create({
         title: `Unrelated recent candidate ${index}`,
-        summary: 'No overlap with the report task.',
+        summary: 'No shared vocabulary.',
         status: 'candidate',
         claims: [],
         sourceEpisodeIds: [],
