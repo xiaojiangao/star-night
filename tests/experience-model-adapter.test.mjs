@@ -293,6 +293,15 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
       outcomeStatus: 'success',
       evidenceRefs: ['tool_call:call-2'],
       methodEvidence: [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }],
+      experienceUsages: [{
+        id: 'usage-1',
+        experienceId: 'experience-1',
+        experienceVersionId: 'version-3',
+        stage: 'executed',
+        decision: 'direct',
+        outcome: 'failed',
+        detail: { stepId: 'cross-check', verificationStatus: 'failed' },
+      }],
       events: [{ type: 'tool', result: 'saved' }],
     },
     signal: controller.signal,
@@ -322,6 +331,15 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.currentEpisode.id, 'episode-2');
   assert.deepEqual(payload.currentEpisode.methodEvidence, [{ claimId: 'claim-1', observedCurrentCalls: [{ ref: 'tool_call:call-2' }] }]);
+  assert.deepEqual(payload.currentEpisode.experienceUsages, [{
+    id: 'usage-1',
+    experienceId: 'experience-1',
+    experienceVersionId: 'version-3',
+    stage: 'executed',
+    decision: 'direct',
+    outcome: 'failed',
+    detail: { stepId: 'cross-check', verificationStatus: 'failed' },
+  }]);
   assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
 });
 
