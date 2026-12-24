@@ -511,7 +511,7 @@ test('production extraction keeps task-local verification and unscoped risk clai
               'no verified down migration exists',
             ],
           },
-          evidenceRefs: ['tool_call:read-claim-scope-quality'],
+          evidenceRefs: ['observation:direct-evidence-billing'],
         },
         {
           claimType: 'verification',
