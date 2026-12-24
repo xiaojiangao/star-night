@@ -342,7 +342,14 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
       assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
-      const thirdTask = '请针对 docs/weekly-report.md 的汇总数与明细不一致问题，读取原始来源、各项明细和统计窗口，返回可复核的源内容与证据，不要推断差额原因。';
+      const adaptablePhrase = (runtimeMatch.matchPhrases ?? [])
+        .find((phrase) => [...String(phrase)].length >= 9);
+      assert.ok(adaptablePhrase,
+        'live adaptation case requires a grounded CJK runtime phrase long enough to distinguish direct from adaptable matching');
+      const adaptableAnchor = [...adaptablePhrase].slice(0, 8).join('');
+      const thirdTask = `请针对 ${adaptableAnchor} 的当前报告问题，读取 docs/weekly-report.md、原始来源、各项明细和统计期间，返回可复核的源内容与证据，不要推断差额原因。`;
+      assert.equal(thirdTask.includes(adaptablePhrase), false,
+        'the adaptation case must not contain the complete direct-match phrase');
       const runtime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
