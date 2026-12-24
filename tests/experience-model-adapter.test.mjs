@@ -44,6 +44,7 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
    assert.match(request.prompt.system, /具体事故 ID、服务名、版本号/);
    assert.match(request.prompt.system, /必须尝试填写 applicability.methodMatch/);
    assert.match(request.prompt.system, /每条 claimType=strategy 的 evidenceRefs 也必须至少包含/);
+  assert.match(request.prompt.system, /将同一连续方法合并为一个完整 strategy Claim/);
   assert.match(request.prompt.system, /strategy.steps 最多 5 步/);
   assert.match(request.prompt.system, /excludedTerms 只允许保存 task 原文/);
   assert.match(request.prompt.system, /没有证据时允许空数组，不得编造/);
@@ -261,6 +262,132 @@ test('extractCandidate replaces malformed Claim entries with valid evidence-grou
   assert.match(result.claims[0].statement, /independently/);
   assert.equal(result._extractionRepair.repaired, true);
   assert.deepEqual(result._extractionRepair.missingAfter, []);
+});
+
+test('extractCandidate repairs fragmented one-step strategy Claims into one evidence-grounded method Claim', async () => {
+  let calls = 0;
+  let repairSystem = '';
+  const task = 'Review weekly report evidence for docs/weekly-report.md and compare the source records.';
+  const initial = {
+    title: 'Evidence-led report reconciliation',
+    summary: 'Locate the report source and compare its records.',
+    problem: {
+      statement: 'Reconcile the weekly report against its source records.',
+      evidenceRefs: ['agent_run:run-report-method'],
+    },
+    problemEvidenceRefs: ['agent_run:run-report-method'],
+    strategy: {
+      objective: 'Reconcile report values against source records',
+      steps: [
+        {
+          id: 'locate-sources',
+          objective: 'Locate the report and source records',
+          action: 'Find the authoritative report and source records',
+          dependsOn: [],
+          verification: ['The report and source records are identified'],
+          risk: 'A non-authoritative file may be selected',
+          failureHandling: 'Stop when authoritative sources cannot be identified',
+          evidenceRefs: ['tool_call:call-search'],
+        },
+        {
+          id: 'compare-records',
+          objective: 'Compare report values with source records',
+          action: 'Read and compare the relevant records',
+          dependsOn: ['locate-sources'],
+          verification: ['The comparison is supported by the source records'],
+          risk: 'The comparison may omit a relevant record',
+          failureHandling: 'Do not conclude while source coverage is incomplete',
+          evidenceRefs: ['tool_call:call-read'],
+        },
+      ],
+    },
+    applicability: {
+      methodMatch: {
+        operationClass: 'read_only_report_reconciliation',
+        scope: 'weekly report evidence',
+        selection: { kind: 'exact_text', value: 'docs/weekly-report.md' },
+        sourceQuotes: {
+          operationClass: 'Review weekly report evidence',
+          scope: 'weekly report evidence',
+          selection: 'docs/weekly-report.md',
+        },
+        exclusions: [],
+      },
+      runtimeMatch: {
+        matchPhrases: ['Review weekly report evidence'],
+        requiredTerms: [],
+        excludedTerms: [],
+      },
+    },
+    exclusions: { conditions: [] },
+    claims: [
+      {
+        claimType: 'strategy',
+        statement: 'Locate the authoritative report and source records.',
+        stage: 'workflow',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-search'],
+      },
+      {
+        claimType: 'strategy',
+        statement: 'Compare report values with the source records.',
+        stage: 'workflow',
+        scope: { durability: 'reusable' },
+        evidenceRefs: ['tool_call:call-read'],
+      },
+    ],
+  };
+  const repaired = {
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Locate authoritative report and source records, then compare the report values against those records before concluding.',
+      stage: 'workflow',
+      scope: { durability: 'reusable' },
+      evidenceRefs: ['tool_call:call-search', 'tool_call:call-read'],
+    }],
+  };
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate({ prompt }) {
+        calls += 1;
+        if (calls === 2) {
+          repairSystem = prompt.system;
+          assert.match(prompt.system, /claims\.strategyMethodCoverage/);
+          assert.match(prompt.system, /不要保留逐步骤拆分的 strategy Claim/);
+        }
+        return { text: JSON.stringify(calls === 1 ? initial : repaired) };
+      },
+    },
+  });
+
+  const result = await adapter.extractCandidate({
+    episode: {
+      id: 'episode-report-method',
+      task,
+      outcomeStatus: 'success',
+      toolCalls: [
+        { id: 'call-search', tool: 'file.search', status: 'succeeded' },
+        { id: 'call-read', tool: 'file.read', status: 'succeeded' },
+      ],
+    },
+    evidence: [
+      'agent_run:run-report-method',
+      'tool_call:call-search',
+      'tool_call:call-read',
+    ],
+  });
+
+  assert.equal(calls, 2);
+  assert.match(repairSystem, /statement 必须概括这些步骤的完整顺序/);
+  assert.equal(result.claims.length, 1);
+  assert.equal(result.claims[0].statement, repaired.claims[0].statement);
+  assert.deepEqual(result.claims[0].evidenceRefs, [
+    'tool_call:call-search',
+    'tool_call:call-read',
+  ]);
+  assert.deepEqual(result._extractionRepair.missingBefore, ['claims.strategyMethodCoverage']);
+  assert.deepEqual(result._extractionRepair.missingAfter, []);
+  assert.equal(result._extractionRepair.repaired, true);
 });
 
 test('extractCandidate retains structured Experience usage feedback in its model payload', async () => {
