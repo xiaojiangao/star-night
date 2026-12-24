@@ -219,6 +219,51 @@ function structuredStrategySteps(strategy) {
   ));
 }
 
+function strategyClaimMethodCoverage(strategy, evidenceRefs, successfulToolCallRefs = new Set()) {
+  const claimRefs = new Set((Array.isArray(evidenceRefs) ? evidenceRefs : [])
+    .map(refSource).filter(Boolean));
+  const linkedSteps = structuredStrategySteps(strategy).filter((step) => (
+    Array.isArray(step.evidenceRefs)
+    && step.evidenceRefs.some((ref) => claimRefs.has(refSource(ref)))
+  ));
+  const completeSteps = linkedSteps.filter((step) => {
+    const verification = Array.isArray(step.verification)
+      ? step.verification
+      : typeof step.verification === 'string' ? [step.verification] : [];
+    const executedRefs = (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
+      .map(refSource)
+      .filter((ref) => successfulToolCallRefs.has(ref) && claimRefs.has(ref));
+    return verification.some((item) => typeof item === 'string' && item.trim())
+      && executedRefs.length > 0;
+  });
+  const uniqueExecutedEvidenceCount = new Set(completeSteps.flatMap((step) => (
+    (Array.isArray(step.evidenceRefs) ? step.evidenceRefs : [])
+      .map(refSource)
+      .filter((ref) => successfulToolCallRefs.has(ref) && claimRefs.has(ref))
+  ))).size;
+  return {
+    linkedStepCount: linkedSteps.length,
+    completeStepCount: completeSteps.length,
+    uniqueExecutedEvidenceCount,
+  };
+}
+
+function successfulToolCallRefsForEpisodes(db, projectId, episodeIds = []) {
+  const refs = new Set();
+  for (const episodeId of episodeIds) {
+    const row = db.prepare('SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?')
+      .get(episodeId, projectId);
+    const snapshot = parseJson(row?.snapshot_json, {}) ?? {};
+    for (const call of Array.isArray(snapshot.toolCalls) ? snapshot.toolCalls : []) {
+      const id = String(call?.id ?? '').trim();
+      if (id && String(call?.status ?? '').toLowerCase() === 'succeeded') {
+        refs.add('tool_call:' + id);
+      }
+    }
+  }
+  return refs;
+}
+
 const CAPABILITY_OWNED_FIELDS = new Set([
   'tool', 'toolName', 'tool_name', 'capabilityId', 'capability_id', 'operationRef', 'operation_ref',
   'toolArguments', 'tool_arguments', 'toolArgs', 'tool_args', 'toolCallArguments',
@@ -1101,11 +1146,38 @@ export class ExperienceLearning {
     );
     const applicability = groundedRuntimeApplicability(candidate.applicability, episodeView.task);
     const proposedStrategySteps = structuredStrategySteps(proposedStrategy);
+    const workflowSuccessfulToolCallRefs = new Set(workflowToolCalls
+      .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
+      .map((call) => 'tool_call:' + call.id));
+    const rejectedUnlinkedStrategyClaims = [];
+    const methodGroundedClaims = acceptedClaims.filter((claim) => {
+      if (claim.claimType !== 'strategy') return true;
+      const coverage = strategyClaimMethodCoverage(
+        proposedStrategy,
+        claim.evidenceRefs,
+        workflowSuccessfulToolCallRefs,
+      );
+      const complete = coverage.linkedStepCount >= 2
+        && coverage.completeStepCount === coverage.linkedStepCount
+        && coverage.uniqueExecutedEvidenceCount >= 2;
+      if (!complete) {
+        rejectedUnlinkedStrategyClaims.push({
+          claimType: claim.claimType,
+          statement: claim.statement,
+          reason: 'strategy_claim_requires_linked_complete_method_steps',
+          methodCoverage: coverage,
+        });
+      }
+      return complete;
+    });
+    acceptedClaims.splice(0, acceptedClaims.length, ...methodGroundedClaims);
+    rejectedClaims.push(...rejectedUnlinkedStrategyClaims);
     const strategyClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'strategy').length;
     const causalClaimCount = acceptedClaims.filter((claim) => claim.claimType === 'causal').length;
-    // A model-proposed method is not executable Experience unless at least
-    // one evidence-bound Strategy Claim survives validation. Causal/risk/
-    // verification Claims must never smuggle unrelated steps into Runtime.
+    // A model-proposed method is not executable Experience unless each
+    // retained Strategy Claim is linked to at least two complete, executed
+    // method steps. Orphan claims are rejected instead of blocking every
+    // later promotion round or being treated as reusable strategy knowledge.
     const strategy = strategyClaimCount > 0 ? proposedStrategy : null;
     const strategySteps = structuredStrategySteps(strategy);
     const diagnosticSignal = episodeView.outcomeStatus !== 'success' && (
@@ -1359,6 +1431,11 @@ export class ExperienceLearning {
       .filter((call) => String(call.status ?? '').toLowerCase() === 'succeeded')
       .map((call) => `tool_call:${call.id}`));
     const currentFailedRiskRefs = failedRiskToolCallRefs(toolCalls);
+    const allSuccessfulToolCallRefs = successfulToolCallRefsForEpisodes(
+      this.db,
+      this.projectId,
+      [...experience.sourceEpisodeIds, episodeId],
+    );
 
     for (const item of proposal.assessments) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -1540,6 +1617,24 @@ export class ExperienceLearning {
             : target.claimType === 'risk'
               ? reusableEvidenceRefs.filter((ref) => isDirectRiskEvidence(ref, currentFailedRiskRefs))
               : reusableEvidenceRefs;
+      if (['new_claim', 'extends'].includes(relation) && target.claimType === 'strategy') {
+        const coverage = strategyClaimMethodCoverage(
+          experience.strategy,
+          target.evidenceRefs,
+          allSuccessfulToolCallRefs,
+        );
+        if (coverage.linkedStepCount < 2
+          || coverage.completeStepCount !== coverage.linkedStepCount
+          || coverage.uniqueExecutedEvidenceCount < 2) {
+          rejected.push({
+            claimId: resolvedClaimId,
+            relation,
+            reason: 'strategy_claim_requires_linked_complete_method_steps',
+            methodCoverage: coverage,
+          });
+          continue;
+        }
+      }
       if (!claimEvidenceRefs.length) {
         rejected.push({
           claimId: resolvedClaimId,
