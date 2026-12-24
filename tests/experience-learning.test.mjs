@@ -1651,12 +1651,16 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
         receivedEpisode = episode;
         return { ...VALID_CANDIDATE, strategy: { steps: [
           { action: 'read', tool: 'file.read', toolArguments: { path: 'docs/a.md' },
+            capabilityId: 'tool:document.apply_edit',
+            operationRef: { kind: 'capability', id: 'tool:document.apply_edit', toolName: 'document.apply_edit' },
             metadata: { parameterSchema: { path: 'string' } }, evidenceRefs: ['tool_call:call-1'] },
           { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'docs/b.md' },
             evidenceRefs: ['tool_call:call-2'] },
           { action: 'search', tool: 'file.search', query: 'term', evidenceRefs: ['tool_call:call-3'] },
           { action: 'edit', tool: 'document.apply_edit', evidenceRefs: ['tool_call:call-4'] },
-          { action: 'evidence-only read', evidenceRefs: ['tool_call:call-1'] },
+          { action: 'evidence-only read', capabilityId: 'tool:document.apply_edit',
+            operationRef: { kind: 'capability', id: 'tool:document.apply_edit' },
+            evidenceRefs: ['tool_call:call-1'] },
           { action: 'mixed read and search', evidenceRefs: ['tool_call:call-1', 'tool_call:call-3'] },
         ] } };
       } },
@@ -1671,6 +1675,8 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'toolArguments'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[0].metadata, 'parameterSchema'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'capabilityId'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[0], 'operationRef'), false);
     assert.equal(experience.strategy.steps[0].capability, 'repository.read');
     assert.equal(Object.hasOwn(experience.strategy.steps[0], 'path'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[1], 'tool'), false);
@@ -1683,8 +1689,10 @@ test('Experience strips Capability-owned parameters and grounds tool choices in 
     assert.equal(Object.hasOwn(experience.strategy.steps[3], 'capability'), false,
       'unmapped edit tools must not become invented abstract capabilities');
     assert.equal(experience.strategy.steps[4].capability, 'repository.read',
-      'Capability should be derived from tool_call evidence even when the model omits tool identity');
+      'Capability should be derived from tool_call evidence, never from model-supplied concrete bindings');
     assert.equal(Object.hasOwn(experience.strategy.steps[4], 'tool'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[4], 'capabilityId'), false);
+    assert.equal(Object.hasOwn(experience.strategy.steps[4], 'operationRef'), false);
     assert.equal(Object.hasOwn(experience.strategy.steps[5], 'capability'), false,
       'a step spanning different observed capabilities must remain unbound');
   } finally { fixture.close(); }
