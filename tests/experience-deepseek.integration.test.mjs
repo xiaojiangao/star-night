@@ -342,7 +342,10 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
       const readiness = learnedExperience.qualityAssessment?.executionReadiness;
       assert.equal(readiness?.preflightReady, true, JSON.stringify(readiness));
       assert.equal(readiness?.executionReady, false, '静态学习诊断不能越权宣称 Capability 已绑定');
-      const adaptablePhrase = (runtimeMatch.matchPhrases ?? [])
+      const adaptablePhrase = [
+        ...(runtimeMatch.matchPhrases ?? []),
+        ...(runtimeMatch.requiredTerms ?? []),
+      ]
         .map((phrase) => ({ phrase, anchor: String(phrase).match(/[\\p{Script=Han}]{9,}/u)?.[0] }))
         .find((item) => item?.anchor);
       assert.ok(adaptablePhrase,
