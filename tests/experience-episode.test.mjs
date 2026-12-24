@@ -267,6 +267,56 @@ test('episode recursively redacts sensitive metadata before persisting the immut
   }
 });
 
+test('episode reads recursively redact legacy snapshots created before redaction', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, { agentRunId: 'legacy-unredacted-run' });
+    const snapshot = {
+      schemaVersion: 1,
+      run: {
+        question: 'legacy task token=legacy-task-secret-123',
+        answer: 'legacy result',
+        metadata: { apiKey: 'legacy-api-secret-456' },
+      },
+      events: [{
+        type: 'tool_result',
+        metadata: { nested: { privateKey: 'legacy-private-secret-789' } },
+      }],
+    };
+    const snapshotJson = JSON.stringify(snapshot);
+    fixture.project.db.prepare(`
+      INSERT INTO experience_episodes
+        (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+         snapshot_hash, started_at, finished_at, created_at)
+      VALUES ('legacy-episode', ?, ?, 'done', 'success', ?, ?, 1000, 1500, 2000)
+    `).run(
+      fixture.project.projectId,
+      agentRunId,
+      snapshotJson,
+      createHash('sha256').update(snapshotJson, 'utf8').digest('hex'),
+    );
+
+    const episode = fixture.recorder.get('legacy-episode');
+    const serialized = JSON.stringify(episode);
+    for (const secret of [
+      'legacy-task-secret-123',
+      'legacy-api-secret-456',
+      'legacy-private-secret-789',
+    ]) {
+      assert.doesNotMatch(serialized, new RegExp(secret));
+    }
+    assert.equal(episode.snapshot.run.metadata.apiKey, '[REDACTED]');
+    assert.equal(
+      episode.snapshot.events[0].metadata.nested.privateKey,
+      '[REDACTED]',
+    );
+    assert.match(episode.task, /REDACTED/);
+    assert.doesNotMatch(JSON.stringify(fixture.recorder.list()), /legacy-private-secret-789/);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('episode capture attaches late acceptance evidence without mutating snapshot', () => {
   const fixture = makeProject();
   try {
