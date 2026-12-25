@@ -253,6 +253,15 @@ export class AgentRuntime {
                 adaptation: planning.plan.source.adaptation ?? null,
               },
             });
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'presented',
+              decision: 'runtime_work_plan_selected',
+              detail: {
+                planId: planning.plan.planId,
+                applicability: planning.plan.source.applicability,
+                adaptation: planning.plan.source.adaptation ?? null,
+              },
+            });
             let execution;
             try {
               execution = await this.workPlanRuntime.execute({
