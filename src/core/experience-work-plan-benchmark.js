@@ -78,6 +78,53 @@ export function calculateDifficultyBenefit(byDifficulty = {}) {
   };
 }
 
+/**
+ * Attach only independently verified seed Episode read evidence to benchmark
+ * Experience steps. Production WorkPlan binding requires an abstract
+ * Capability plus successful tool-call provenance on each step.
+ */
+export function bindVerifiedReadEvidenceToSteps({ steps, expected, evidence } = {}) {
+  if (!Array.isArray(steps) || !Array.isArray(expected) || !Array.isArray(evidence)
+    || !steps.length || steps.length !== expected.length) {
+    throw Object.assign(new Error('WORK_PLAN_SEED_STEP_EVIDENCE_INVALID'), {
+      code: 'WORK_PLAN_SEED_STEP_EVIDENCE_INVALID',
+    });
+  }
+  const evidenceByPath = new Map();
+  for (const item of evidence) {
+    if (typeof item?.path === 'string' && item.path.trim()) {
+      if (evidenceByPath.has(item.path)) {
+        throw Object.assign(new Error('WORK_PLAN_SEED_EVIDENCE_PATH_DUPLICATE:' + item.path), {
+          code: 'WORK_PLAN_SEED_EVIDENCE_PATH_DUPLICATE',
+        });
+      }
+      evidenceByPath.set(item.path, item);
+    }
+  }
+  return steps.map((step, index) => {
+    const source = expected[index];
+    const row = evidenceByPath.get(source?.path);
+    const callIds = [...new Set((Array.isArray(row?.toolCallIds) ? row.toolCallIds : [])
+      .filter((id) => typeof id === 'string' && id.trim()))];
+    if (!step || typeof step !== 'object' || Array.isArray(step)
+      || typeof source?.path !== 'string' || !source.path.trim()
+      || row?.readSucceeded !== true
+      || row?.contentHashConsistent !== true
+      || typeof row?.contentHash !== 'string' || !row.contentHash.trim()
+      || row?.readContainsRequiredTerms !== true
+      || !callIds.length) {
+      throw Object.assign(new Error('WORK_PLAN_SEED_EVIDENCE_INCOMPLETE:' + String(source?.path ?? index)), {
+        code: 'WORK_PLAN_SEED_EVIDENCE_INCOMPLETE',
+      });
+    }
+    return {
+      ...step,
+      capability: 'repository.read',
+      evidenceRefs: callIds.map((id) => 'tool_call:' + id),
+    };
+  });
+}
+
 export async function runWorkPlanBenchmark({
   cases,
   runners,
