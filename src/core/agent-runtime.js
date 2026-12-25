@@ -262,6 +262,17 @@ export class AgentRuntime {
                 adaptation: planning.plan.source.adaptation ?? null,
               },
             });
+            // Adoption is an explicit Runtime decision to dispatch this
+            // method candidate for execution; presentation alone never implies it.
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'adopted',
+              decision: 'runtime_work_plan_dispatched',
+              detail: {
+                planId: planning.plan.planId,
+                applicability: planning.plan.source.applicability,
+                adaptation: planning.plan.source.adaptation ?? null,
+              },
+            });
             let execution;
             try {
               execution = await this.workPlanRuntime.execute({
