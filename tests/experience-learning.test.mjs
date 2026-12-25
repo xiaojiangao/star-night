@@ -872,6 +872,64 @@ test('reconcileEpisode exposes Episode-owned Experience usage outcomes as struct
   }
 });
 
+test('reconcileEpisode never treats Experience usage telemetry as applicability assessment evidence', async () => {
+  for (const relation of ['not_applicable', 'insufficient_evidence']) {
+    const fixture = makeFixture();
+    try {
+      const firstEpisodeId = fixture.seedEpisode({ id: `ep-usage-assessment-source-${relation}` });
+      let claimId = null;
+      const learning = createExperienceLearning({
+        db: fixture.project.db,
+        projectId: fixture.project.projectId,
+        store: fixture.store,
+        modelAdapter: {
+          ...fakeAdapter(VALID_CANDIDATE),
+          async compareEpisode({ experience }) {
+            claimId = experience.claims.find((claim) => claim.claimType === 'applicability').id;
+            return {
+              assessments: [{
+                claimId,
+                relation,
+                evidenceRefs: ['experience_usage:usage-assessment-only'],
+              }],
+            };
+          },
+        },
+      });
+      const learned = await learning.learn({ episodeId: firstEpisodeId });
+      const usage = {
+        id: 'usage-assessment-only',
+        experienceId: learned.experienceId,
+        experienceVersionId: 'experience-version-1',
+        stage: 'adopted',
+        decision: 'runtime_work_plan_authorized',
+        outcome: null,
+        detail: { stepId: null },
+      };
+      const secondEpisodeId = fixture.seedEpisode({
+        id: `ep-usage-assessment-feedback-${relation}`,
+        outcome: 'success',
+        evidenceRefs: ['experience_usage:usage-assessment-only'],
+        experienceUsages: [usage],
+      });
+      const result = await learning.reconcileEpisode({
+        experienceId: learned.experienceId,
+        episodeId: secondEpisodeId,
+      });
+
+      assert.equal(result.status, 'unchanged');
+      assert.equal(result.applied.filter((item) => item.applied).length, 0);
+      assert.equal(result.rejected[0].claimId, claimId);
+      assert.equal(result.rejected[0].reason, 'evidence_not_usable_for_claim_type');
+      assert.equal(fixture.store.get(learned.experienceId).claims
+        .find((claim) => claim.id === claimId).evidence
+        .some((item) => item.sourceRef === 'experience_usage:usage-assessment-only'), false);
+    } finally {
+      fixture.close();
+    }
+  }
+});
+
 test('reconcileEpisode trusts a positive Root Workflow settlement when a read-only Episode is unverified', async () => {
   const fixture = makeFixture();
   try {
