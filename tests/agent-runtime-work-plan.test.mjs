@@ -54,10 +54,6 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
-      workflowId: 'workflow-adaptation-feedback',
-      rootWorkflowService,
-      episodeRecorder,
-      experienceLearningScheduler: (event) => learningJobs.push(event),
       toolRuntime: {},
       experienceService: {
         recordUsage: (event) => usage.push(event),
@@ -248,6 +244,10 @@ test('AgentRuntime excludes deterministically rejected Experiences from clean fa
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
+      workflowId: 'workflow-adaptation-feedback',
+      rootWorkflowService,
+      episodeRecorder,
+      experienceLearningScheduler: (event) => learningJobs.push(event),
       toolRuntime: {
         allowWrite: false,
         allowedTools: new Set(),
