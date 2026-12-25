@@ -209,15 +209,18 @@ export class ExperienceWorkPlanEngine {
       modelReviewCount += 1;
       try {
         const responses = [];
+        let providerRequestCount = 0;
         const trackedProvider = {
           generate: async (request) => {
+            providerRequestCount += 1;
             const response = await provider.generate(request);
             responses.push(response);
             return response;
           },
         };
         const recordUsage = () => {
-          providerCalls += responses.length;
+          providerCalls += providerRequestCount;
+          providerRequestCount = 0;
           for (const response of responses) {
             modelUsage.inputTokens += Number(
               response?.usage?.inputTokens ?? response?.usage?.prompt_tokens ?? 0,
