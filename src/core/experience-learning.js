@@ -1337,17 +1337,26 @@ export class ExperienceLearning {
     if (typeof episodeId !== 'string' || !episodeId) {
       throw new ExperienceLearningError('EXPERIENCE_EPISODE_REQUIRED', 'reconcileEpisode 需要 episodeId。');
     }
+    const episodeRow = this._episodeRow(episodeId);
+    const experience = this.store.get(experienceId);
+    if (!experience) {
+      throw new ExperienceLearningError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
+    }
+    if (['overturned', 'deprecated', 'rejected'].includes(experience.status)) {
+      return {
+        status: experience.status,
+        experienceId,
+        episodeId,
+        reason: 'terminal_experience',
+        applied: [],
+        rejected: [],
+      };
+    }
     if (typeof this.modelAdapter.compareEpisode !== 'function') {
       throw new ExperienceLearningError(
         'EXPERIENCE_COMPARISON_UNSUPPORTED',
         'modelAdapter.compareEpisode 未实现，不能进行跨 Episode 比较。',
       );
-    }
-
-    const episodeRow = this._episodeRow(episodeId);
-    const experience = this.store.get(experienceId);
-    if (!experience) {
-      throw new ExperienceLearningError('EXPERIENCE_NOT_FOUND', '找不到该经验。');
     }
     if (experience.sourceEpisodeIds.includes(episodeId)) {
       return {
