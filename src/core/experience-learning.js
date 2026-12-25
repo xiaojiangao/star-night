@@ -1992,9 +1992,11 @@ export class ExperienceLearning {
       if (['candidate', 'verified', 'accepted'].includes(experience.status)) {
         this.store.setStatus(experienceId, 'contested', {
           reason: 'validateCandidate: contradictory evidence',
-          evidenceRefs: evidenceRows
-            .filter((row) => isContradiction({ relation: parseJson(row.metadata_json, {})?.relation }))
-            .map((row) => `${row.source_type}:${row.source_ref}`),
+          evidenceRefs: claims
+            .flatMap((claim) => (claim.evidence ?? [])
+              .filter(isContradiction)
+              .map(refSource))
+            .filter(Boolean),
         });
       }
       return { status: 'contested', checks, evidenceAssessment, claimSupportDiagnostics };
