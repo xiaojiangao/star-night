@@ -67,9 +67,14 @@ function settledEpisodeOutcomeStatus(row, db, projectId) {
     WHERE project_id = ? AND workflow_id = ?
     ORDER BY version DESC LIMIT 1
   `).get(projectId, run.workflow_id);
-  if (!settlement
-    || settlement.learning_ready !== 1
-    || settlement.positive_learning_ready !== 1) return 'unverified';
+  if (!settlement || settlement.learning_ready !== 1) return 'unverified';
+  // A successful outcome is positive support only when the settlement
+  // explicitly grants positive-learning readiness. Fully settled failures
+  // remain visible so independent execution/verification receipts can
+  // contradict a reusable Claim instead of being downgraded to unverified.
+  if (settlement.outcome === 'success' && settlement.positive_learning_ready !== 1) {
+    return 'unverified';
+  }
   return settlement.outcome === 'cancelled' ? 'blocked' : settlement.outcome;
 }
 
