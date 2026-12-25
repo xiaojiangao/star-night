@@ -48,7 +48,7 @@ export class WorkPlanRuntime {
     this.now = now;
   }
 
-  async execute({ plan, taskContext = {}, signal = null, onStep = null } = {}) {
+  async execute({ plan, taskContext = {}, signal = null, onStep = null, onAdopted = null } = {}) {
     const controller = new WorkPlanController({ plan, now: this.now });
     let authorization;
     try {
@@ -93,6 +93,9 @@ export class WorkPlanRuntime {
           results: [],
         };
       }
+    }
+    if (typeof onAdopted === 'function') {
+      try { onAdopted({ plan, authorization }); } catch { /* telemetry cannot change execution */ }
     }
     const results = [];
     while (true) {
