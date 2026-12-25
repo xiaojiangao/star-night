@@ -1049,6 +1049,55 @@ test('reconcileEpisode does not accept support from a workflow without positive 
   }
 });
 
+test('reconcileEpisode skips terminal Experiences without invoking model comparison', async () => {
+  for (const terminalStatus of ['overturned', 'deprecated', 'rejected']) {
+    const fixture = makeFixture();
+    try {
+      const originEpisodeId = fixture.seedEpisode({ id: `terminal-origin-${terminalStatus}` });
+      const nextEpisodeId = fixture.seedEpisode({
+        id: `terminal-next-${terminalStatus}`,
+        evidenceRefs: ['tool_call:call-next'],
+        toolCalls: [{ id: 'call-next', tool: 'file.read', status: 'succeeded' }],
+      });
+      let compareCalls = 0;
+      const learning = createExperienceLearning({
+        db: fixture.project.db,
+        projectId: fixture.project.projectId,
+        store: fixture.store,
+        modelAdapter: {
+          ...fakeAdapter(VALID_CANDIDATE),
+          async compareEpisode() {
+            compareCalls += 1;
+            return { assessments: [] };
+          },
+        },
+      });
+      const learned = await learning.learn({ episodeId: originEpisodeId });
+      if (terminalStatus === 'overturned') {
+        fixture.store.setStatus(learned.experienceId, 'verified', { reason: 'seed terminal state' });
+        fixture.store.setStatus(learned.experienceId, 'overturned', { reason: 'seed terminal state' });
+      } else {
+        fixture.store.setStatus(learned.experienceId, terminalStatus, { reason: 'seed terminal state' });
+      }
+      const versionBefore = fixture.store.get(learned.experienceId).currentVersion;
+
+      const result = await learning.reconcileEpisode({
+        experienceId: learned.experienceId,
+        episodeId: nextEpisodeId,
+      });
+
+      assert.equal(result.status, terminalStatus);
+      assert.equal(result.reason, 'terminal_experience');
+      assert.deepEqual(result.applied, []);
+      assert.deepEqual(result.rejected, []);
+      assert.equal(compareCalls, 0);
+      assert.equal(fixture.store.get(learned.experienceId).currentVersion, versionBefore);
+    } finally {
+      fixture.close();
+    }
+  }
+});
+
 test('reconcileEpisode marks an experience contested when a later Episode contradicts a claim', async () => {
   const fixture = makeFixture();
   try {
