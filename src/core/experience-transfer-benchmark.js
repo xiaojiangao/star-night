@@ -102,6 +102,10 @@ export async function runExperienceTransferBenchmark({
     if (!TRANSFER_CATEGORIES.includes(item.category) || typeof item.verify !== 'function') {
       throw new Error(`TRANSFER_CASE_INVALID:${item.id}`);
     }
+    if (item.expectedDecision != null
+      && (typeof item.expectedDecision !== 'string' || !item.expectedDecision.trim())) {
+      throw new Error(`TRANSFER_EXPECTED_DECISION_INVALID:${item.id}`);
+    }
   }
   const records = [];
   for (const [caseIndex, item] of cases.entries()) {
@@ -156,18 +160,26 @@ export async function runExperienceTransferBenchmark({
             totalTokens: 0,
           },
         };
-        const decisionCorrect = item.expectedDecision && result.decision
-          ? String(result.decision).toLowerCase() === String(item.expectedDecision).toLowerCase()
+        const decisionRequired = item.expectedDecision != null;
+        const decisionPresent = typeof result.decision === 'string' && result.decision.trim().length > 0;
+        const decisionCorrect = decisionRequired
+          ? decisionPresent
+            && result.decision.trim().toLowerCase() === item.expectedDecision.trim().toLowerCase()
           : null;
-        const strictPassed = verification.passed && decisionCorrect !== false;
-        const failureType = verification.passed && decisionCorrect === false
-          ? 'decision_mismatch'
+        const decisionFailure = decisionRequired && !decisionPresent
+          ? 'decision_missing'
+          : decisionRequired && decisionCorrect === false
+            ? 'decision_mismatch'
+            : null;
+        const strictPassed = verification.passed && (!decisionRequired || decisionCorrect === true);
+        const failureType = verification.passed && decisionFailure
+          ? decisionFailure
           : verification.failureType ?? null;
-        const failureDetails = verification.passed && decisionCorrect === false
+        const failureDetails = verification.passed && decisionFailure
           ? {
             ...(verification.failureDetails ?? {}),
             expectedDecision: item.expectedDecision,
-            actualDecision: result.decision ?? null,
+            actualDecision: decisionPresent ? result.decision : null,
           }
           : verification.failureDetails ?? null;
         records.push({
