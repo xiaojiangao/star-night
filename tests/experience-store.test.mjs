@@ -206,6 +206,23 @@ test('contested Experience cannot be promoted until the current Claim revision r
       reason: 'reviewed Claim revision validated',
     });
     assert.equal(verified.status, 'verified');
+
+    fixture.store.addVersion(exp.id, {
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:new-counterexample',
+          relation: 'contradicts',
+        }],
+      }],
+    }, { reason: 'new contradiction requires renewed review' });
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'accept unresolved revision' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_UNRESOLVED_CONTRADICTION',
+    );
   } finally {
     fixture.close();
   }
