@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createExperienceStore } from '../src/core/experience-store.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
@@ -717,3 +718,56 @@ test('AgentRuntime isolates a model-rejected Experience and counts clean fallbac
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('AgentRuntime records usage for a hydrated Experience version object', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-usage-'));
+  const project = openProject(root);
+  try {
+    const store = createExperienceStore({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const experience = store.create({
+      title: 'Hydrated version usage test',
+      summary: 'A real ExperienceStore record used to verify runtime telemetry.',
+      status: 'verified',
+      claims: [],
+    });
+    const at = Date.now();
+    project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer, created_at, finished_at)
+      VALUES ('run-hydrated-version-usage', ?, 'query', 'running', NULL, 'test usage', NULL, ?, NULL)
+    `).run(project.projectId, at);
+
+    const hydrated = store.get(experience.id);
+    assert.equal(typeof hydrated.version, 'object');
+    assert.equal(hydrated.version.number, 1);
+    const runtime = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      experienceService: {
+        recordUsage: (input) => store.recordUsage(input),
+      },
+    });
+
+    runtime._recordExperienceStage(hydrated, 'run-hydrated-version-usage', {
+      stage: 'presented',
+      decision: 'runtime_work_plan_selected',
+    });
+
+    const usage = project.db.prepare(`
+      SELECT experience_version_id, stage, decision
+      FROM experience_usages
+      WHERE project_id = ? AND experience_id = ?
+    `).get(project.projectId, experience.id);
+    assert.ok(usage);
+    assert.equal(usage.experience_version_id, hydrated.version.id);
+    assert.equal(usage.stage, 'presented');
+    assert.equal(usage.decision, 'runtime_work_plan_selected');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
