@@ -89,7 +89,7 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
       event.stage === 'presented' && event.decision === 'runtime_work_plan_selected'
     )));
     assert.ok(usage.some((event) => (
-      event.stage === 'adopted' && event.decision === 'runtime_work_plan_dispatched'
+      event.stage === 'adopted' && event.decision === 'runtime_work_plan_authorized'
     )));
     const executedUsage = usage.filter((event) => event.stage === 'executed');
     assert.equal(executedUsage.length, 2);
