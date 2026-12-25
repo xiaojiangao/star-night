@@ -1931,10 +1931,16 @@ test('adaptWorkPlan prompt binds executable checks to the mapped source Capabili
           objective: 'Locate the report',
           action: 'Search the project for the report',
           tool: 'file.search',
+          capability: 'repository.search',
           evidenceRefs: ['tool_call:search-source'],
         }],
       },
     },
+    sourceCapabilityBindings: [{
+      stepId: 'search-source',
+      abstractCapabilityId: 'repository.search',
+      toolName: 'file.search',
+    }],
   });
 
   assert.equal(result.decision, 'reject');
@@ -1942,8 +1948,14 @@ test('adaptWorkPlan prompt binds executable checks to the mapped source Capabili
   assert.match(request.prompt.system, /file_search_nonempty 只能绑定源工具 file\.search/);
   assert.match(request.prompt.system, /不得仅因任务需要读取文件就把 file\.read 检查绑定到 file\.search 步骤/);
   assert.match(request.prompt.system, /生产模式（Capability-backed Runtime）要求 requiredChecks 至少包含一项 step_verified_with_evidence 以外的任务专属可执行检查/);
+  assert.match(request.prompt.system, /sourceCapabilityBindings 是 Runtime 从当前授权 CapabilityRuntime 解析出的可信映射/);
   assert.match(request.prompt.system, /仅有通用步骤完成检查永远不够/);
   assert.match(request.prompt.system, /必须 decision=reject/);
   const payload = JSON.parse(request.prompt.user);
   assert.equal(payload.experience.strategy.steps[0].tool, 'file.search');
+  assert.deepEqual(payload.sourceCapabilityBindings, [{
+    stepId: 'search-source',
+    abstractCapabilityId: 'repository.search',
+    toolName: 'file.search',
+  }]);
 });
