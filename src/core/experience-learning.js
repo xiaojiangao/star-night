@@ -1999,7 +1999,14 @@ export class ExperienceLearning {
             .filter(Boolean),
         });
       }
-      return { status: 'contested', checks, evidenceAssessment, claimSupportDiagnostics };
+      return {
+        status: ['candidate', 'verified', 'accepted'].includes(experience.status)
+          ? 'contested'
+          : experience.status,
+        checks,
+        evidenceAssessment,
+        claimSupportDiagnostics,
+      };
     }
     if (checks.every((check) => check.ok)) {
       if (experience.status === 'candidate') {
