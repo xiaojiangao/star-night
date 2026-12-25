@@ -576,7 +576,7 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     assert.equal(failedResult.agentStatus, 'failed');
     assert.equal(failedResult.workPlanExecution.reason, 'adaptation_verification_failed');
     assert.equal(failedStored.status, 'failed');
-    assert.equal(failedStored.outcome, 'failure');
+    assert.equal(failedStored.outcome, 'failed');
     const failedTechnical = JSON.parse(failedStored.technical_verification);
     const failedAdaptationCheck = failedTechnical.checks.find(
       (check) => check.name === 'work_plan_adaptation',
