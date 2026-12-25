@@ -8,7 +8,7 @@ import { createProjectStore } from '../src/core/project-store.js';
 import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
-import { runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
+import { bindVerifiedReadEvidenceToSteps, runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
 import { verifyReadBundle } from '../src/core/experience-work-plan-verifier.js';
 
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
@@ -43,7 +43,6 @@ function makeEvidenceReadCases() {
       id: 'read-' + (index + 1),
       objective: 'Read the source file assigned to this step',
       action: 'Read the assigned source file and preserve its content hash',
-      tool: 'file.read',
       expectedOutputs: ['Source text and content hash'],
       verification: ['The read result contains a content hash'],
       risk: 'Read-only access within the current project scope',
@@ -104,8 +103,7 @@ function makeSymbolAuditCases() {
         id: 'read-' + (index + 1),
         objective: 'Read the source file assigned to this step',
         action: 'Read the assigned source file and preserve its content hash',
-        tool: 'file.read',
-        expectedOutputs: ['Source text and content hash'],
+          expectedOutputs: ['Source text and content hash'],
         verification: ['The read result contains a content hash'],
         risk: 'Read-only access within the current project scope',
         failureHandling: 'Stop the plan and preserve the failed read evidence',
@@ -342,6 +340,24 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
   }
   assert(result.episodeId, testCase.id + ': seed run did not produce an immutable Episode.');
   assert(assessment.evidenceRefs.length, testCase.id + ': seed Episode has no tool-call evidence.');
+  const episodeRow = services.experienceStore.db.prepare(`
+    SELECT snapshot_json FROM experience_episodes
+    WHERE id = ? AND project_id = ?
+  `).get(result.episodeId, services.experienceStore.projectId);
+  assert(episodeRow?.snapshot_json, testCase.id + ': seed Episode snapshot is unavailable.');
+  const episodeSnapshot = JSON.parse(episodeRow.snapshot_json);
+  const successfulEpisodeCallIds = new Set((Array.isArray(episodeSnapshot.toolCalls)
+    ? episodeSnapshot.toolCalls : [])
+    .filter((call) => call?.id && String(call.status ?? '').toLowerCase() === 'succeeded')
+    .map((call) => String(call.id)));
+  const groundedSteps = bindVerifiedReadEvidenceToSteps({
+    steps: testCase.steps,
+    expected: testCase.expected,
+    evidence: assessment.evidence,
+  });
+  assert(groundedSteps.every((step) => step.evidenceRefs.every((ref) => (
+    successfulEpisodeCallIds.has(ref.slice('tool_call:'.length))
+  ))), testCase.id + ': WorkPlan step evidence is not owned by its successful seed Episode.');
   const experienceMeta = testCase.experienceMeta ?? {};
   const claims = [{
     claimType: 'strategy',
@@ -359,7 +375,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
       statement: experienceMeta.causal
         ?? 'Explicit file paths and ordered read operations avoid repeated discovery.',
     },
-    strategy: { steps: testCase.steps },
+    strategy: { steps: groundedSteps },
     applicability: {
       runtimeMatch: {
         matchPhrases: [testCase.phrase],
@@ -384,6 +400,7 @@ async function seedVerifiedExperience(services, testCase, seedResult) {
     seedAgentRunId: result.agentRunId,
     seedEvidenceRefs: assessment.evidenceRefs,
     seedEvidence: assessment.evidence,
+    seedStepBindings: groundedSteps.map((step) => ({ id: step.id, capability: step.capability, evidenceRefs: step.evidenceRefs })),
     seedModelCalls: seedResult.modelCalls,
     seedToolCalls: seedResult.toolCalls,
     seedInputTokens: seedResult.inputTokens,
