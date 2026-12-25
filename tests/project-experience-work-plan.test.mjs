@@ -142,6 +142,39 @@ test('production applicability uses explicit local rules and rejects implicit fu
   assert.equal(methodExclusion.reason, 'excluded_task_condition');
 });
 
+test('unmodeled high-assurance boundaries fail closed for English and Chinese task wording', () => {
+  const tasks = [
+    'Please inspect the README file and preserve legal hold records.',
+    'Please inspect the README file and read quarantined records.',
+    'Please inspect the README file and read confidential access records.',
+    'Please inspect the README file and read privileged access records.',
+    'Please inspect the README file and preserve 法律保全 records.',
+    'Please inspect the README file and read 隔离区记录.',
+    'Please inspect the README file and read 机密文件.',
+    'Please inspect the README file and read 特权访问记录.',
+  ];
+  for (const task of tasks) {
+    const result = evaluateProjectExperienceApplicability({
+      task,
+      experience,
+      taskProjectId: 'project-a',
+    });
+    assert.equal(result.decision, 'rejected', task);
+    assert.equal(result.reason, 'unmodeled_high_assurance_access_boundary', task);
+  }
+
+  const modeled = {
+    ...experience,
+    problem: { statement: 'This method explicitly handles 法律保全 documents.' },
+  };
+  const allowed = evaluateProjectExperienceApplicability({
+    task: 'Please inspect the README file and preserve 法律保全 records.',
+    experience: modeled,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(allowed.decision, 'direct');
+});
+
 test('grounded Chinese problem anchors permit cautious rephrased transfer but reject generic overlap', () => {
   const learned = {
     ...experience,
