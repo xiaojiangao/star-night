@@ -642,6 +642,17 @@ export class ExperienceStore {
     }
     const current = this._currentVersion(experienceId, row.current_version);
     if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    if (['verified', 'accepted'].includes(status)) {
+      const unresolvedContradiction = this._claimViews(current.id).some((claim) => (
+        claim.evidence.some((evidence) => evidence.relation === 'contradicts')
+      ));
+      if (unresolvedContradiction) {
+        throw new ExperienceStoreError(
+          'EXPERIENCE_UNRESOLVED_CONTRADICTION',
+          '当前 Claim 版本仍包含相反证据，必须先修订 Claim 版本并明确处置。',
+        );
+      }
+    }
     const nextVersion = Number(row.current_version) + 1;
     const versionId = this.idFactory();
     const at = this.now();
