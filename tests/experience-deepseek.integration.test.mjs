@@ -429,22 +429,15 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         assert.equal(reused.verification?.status, 'verified');
         assert.ok(reused.experienceIdsUsed?.includes(verified.id));
       } else {
-        assert.equal(reused.workPlanPlanning?.mode, 'full_exploration',
-          JSON.stringify(reused.workPlanPlanning));
-        const adaptationReason = reused.workPlanPlanning?.decisions?.[0]?.reason;
-        assert.ok(
-          typeof adaptationReason === 'string' && adaptationReason !== 'adaptation_requires_model_review',
-          JSON.stringify(reused.workPlanPlanning?.decisions),
+        assert.fail(
+          'End-to-end acceptance requires the actual automatically learned Experience to complete model-reviewed adaptation; safe fallback alone is not a pass. '
+          + JSON.stringify({
+            planning: reused.workPlanPlanning,
+            execution: reused.workPlanExecution,
+            verification: reused.verification,
+            used: reused.used,
+          }, null, 2),
         );
-        assert.equal(reused.workPlanExecution, undefined,
-          'rejected or invalid adaptation must never execute the original WorkPlan');
-        // The clean full-exploration fallback may independently verify its
-        // own result; it must never attribute that result to the rejected Experience.
-        assert.ok(['verified', 'unverified'].includes(reused.verification?.status));
-        assert.ok(reused.used.toolCalls > 0);
-        assert.equal(reused.experienceIdsPresented?.includes(verified.id), false,
-          'a model-rejected Experience must be isolated from the clean full-exploration fallback');
-        assert.deepEqual(reused.experienceIdsUsed ?? [], []);
       }
 
       // High-confidence direct reuse must be tested separately from the
