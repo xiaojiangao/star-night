@@ -1989,9 +1989,12 @@ export class ExperienceLearning {
     };
 
     if (contradiction) {
-      if (experience.status === 'candidate') {
+      if (['candidate', 'verified', 'accepted'].includes(experience.status)) {
         this.store.setStatus(experienceId, 'contested', {
           reason: 'validateCandidate: contradictory evidence',
+          evidenceRefs: evidenceRows
+            .filter((row) => isContradiction({ relation: parseJson(row.metadata_json, {})?.relation }))
+            .map((row) => `${row.source_type}:${row.source_ref}`),
         });
       }
       return { status: 'contested', checks, evidenceAssessment, claimSupportDiagnostics };
@@ -2003,7 +2006,12 @@ export class ExperienceLearning {
           evidenceRefs: [...allowedMap.keys()],
         });
       }
-      return { status: 'verified', checks, evidenceAssessment, claimSupportDiagnostics };
+      return {
+        status: experience.status === 'candidate' ? 'verified' : experience.status,
+        checks,
+        evidenceAssessment,
+        claimSupportDiagnostics,
+      };
     }
     return {
       status: experience.status === 'candidate' ? 'candidate' : experience.status,
