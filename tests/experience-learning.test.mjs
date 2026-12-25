@@ -1156,6 +1156,60 @@ test('reconcileEpisode skips terminal Experiences without invoking model compari
   }
 });
 
+test('reconcileEpisode preserves a learning-ready failed Root Workflow for contradiction review', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    let comparedOutcome = null;
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ episode, experience }) {
+          comparedOutcome = episode.outcomeStatus;
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'contradicts',
+              evidenceRefs: ['edit_verification:v-failed-root'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const workflowId = 'workflow-failed-root-reconciliation';
+    const failedEpisodeId = fixture.seedEpisode({
+      id: 'ep-failed-root-reconciliation',
+      workflowId,
+      outcome: 'failed',
+      evidenceRefs: ['edit_verification:v-failed-root'],
+    });
+    settleEpisode(fixture, failedEpisodeId, {
+      workflowId,
+      outcome: 'failed',
+      learningReady: 1,
+      positiveLearningReady: 0,
+    });
+
+    const result = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: failedEpisodeId,
+    });
+
+    assert.equal(comparedOutcome, 'failed');
+    assert.equal(result.status, 'contested');
+    assert.ok(fixture.store.get(learned.experienceId).claims
+      .find((claim) => claim.claimType === 'strategy').evidence
+      .some((evidence) => evidence.relation === 'contradicts'
+        && evidence.episodeId === failedEpisodeId));
+  } finally {
+    fixture.close();
+  }
+});
+
 test('reconcileEpisode marks an experience contested when a later Episode contradicts a claim', async () => {
   const fixture = makeFixture();
   try {
