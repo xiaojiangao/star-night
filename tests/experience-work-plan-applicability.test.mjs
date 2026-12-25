@@ -147,6 +147,101 @@ test('model review builds a task-specific plan only from grounded source steps',
   assert.deepEqual(planning.plan.source.adaptation.stepMappings[0].evidenceRefs, ['tool_call:source-locate-1']);
 });
 
+test('model review receives trusted concrete bindings for abstract learned Capabilities', async () => {
+  const learnedExperience = {
+    ...experience,
+    strategy: {
+      steps: [
+        {
+          ...experience.strategy.steps[0],
+          capability: 'repository.search',
+        },
+        {
+          ...experience.strategy.steps[1],
+          capability: 'repository.read',
+        },
+      ],
+    },
+  };
+  const bindings = {
+    'repository.search': { id: 'tool:file.search', toolName: 'file.search' },
+    'repository.read': { id: 'tool:file.read', toolName: 'file.read' },
+  };
+  const capabilityRuntime = {
+    listCapabilityIds: () => Object.values(bindings).map((item) => item.id),
+    resolveCapabilityForTool: () => null,
+    resolveCapabilityForAbstractId: (id) => bindings[id] ?? null,
+  };
+  let request;
+  const provider = {
+    async generate(input) {
+      request = input;
+      return { text: JSON.stringify({
+        decision: 'adapt',
+        experienceId: learnedExperience.id,
+        reason: 'The source method transfers when its current-task search and read checks are bound to the authorized source Capabilities.',
+        differences: ['The current task supplies a new report path and requires both source discovery and content verification.'],
+        requiredChecks: [
+          { type: 'file_search_nonempty', stepId: 'locate-current-source', reason: 'Verify the current task search returns at least one source hit.' },
+          { type: 'file_read_current_task_input', stepId: 'read-current-source', reason: 'Verify the current task file was read with content hash and evidence.' },
+        ],
+        steps: [
+          {
+            id: 'locate-current-source',
+            basedOnStepIds: ['locate-sources'],
+            objective: 'Locate the source selected by the current task.',
+            operations: ['Search within the current project for the requested report source.'],
+            preconditions: ['The current project scope is authorized.'],
+            expectedOutputs: ['At least one current report source hit.'],
+            verification: ['The current task search returns a non-empty result.'],
+            dependsOn: [],
+            failureHandling: 'Stop if the current task source cannot be located.',
+          },
+          {
+            id: 'read-current-source',
+            basedOnStepIds: ['compare-details'],
+            objective: 'Read and verify the current task report source.',
+            operations: ['Read the current task report and preserve its content hash.'],
+            preconditions: ['The current source has been located.'],
+            expectedOutputs: ['Current report content and content hash.'],
+            verification: ['The returned path matches the current task input and includes a content hash.'],
+            dependsOn: ['locate-current-source'],
+            failureHandling: 'Stop if the current report cannot be read or verified.',
+          },
+        ],
+      }) };
+    },
+  };
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [learnedExperience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+    capabilityRuntime,
+    requireCapabilities: true,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.decisions[0].selection, 'model_reviewed_adaptation');
+  assert.deepEqual(JSON.parse(request.prompt.user).sourceCapabilityBindings, [
+    { stepId: 'locate-sources', abstractCapabilityId: 'repository.search', toolName: 'file.search' },
+    { stepId: 'compare-details', abstractCapabilityId: 'repository.read', toolName: 'file.read' },
+  ]);
+  assert.deepEqual(planning.plan.steps.map((step) => step.operationRef.toolName), [
+    'file.search',
+    'file.read',
+  ]);
+  assert.deepEqual(planning.plan.steps[1].dependsOn, ['locate-current-source']);
+  assert.deepEqual(planning.plan.source.adaptation.requiredChecks.map((check) => check.type), [
+    'file_search_nonempty',
+    'file_read_current_task_input',
+  ]);
+});
+
 test('model adaptation rejects natural-language branch conditions unsupported by the production runtime', async () => {
   const provider = {
     async generate() {
