@@ -376,8 +376,10 @@ export class ExperienceWorkPlanEngine {
             evidenceRefs: sourceEvidenceRefs,
           };
           const hasExecutedToolEvidence = sourceEvidenceRefs.some((ref) => ref.startsWith('tool_call:'));
-          if (hasExecutedToolEvidence && typeof source?.capability === 'string' && source.capability.trim()) {
-            normalized._sourceCapability = source.capability.trim();
+          const sourceCapability = source?._sourceCapability ?? source?.capability;
+          if (hasExecutedToolEvidence
+            && typeof sourceCapability === 'string' && sourceCapability.trim()) {
+            normalized._sourceCapability = sourceCapability.trim();
           }
           return normalized;
         });
