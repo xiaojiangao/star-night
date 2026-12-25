@@ -448,6 +448,33 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         matchPhrase,
         '请对 docs/quarterly-report.md 执行只读差异核对，检查汇总、明细合计与统计窗口，返回文件中的验证标记和可复核数据。',
       ].join('\n');
+      const feedbackPrompts = [];
+      const feedbackJobs = [];
+      const feedbackProvider = new Proxy(provider, {
+        get(target, property) {
+          if (property === 'generate') {
+            return async (request) => {
+              if (typeof request?.prompt?.user === 'string') {
+                feedbackPrompts.push(request.prompt.user);
+              }
+              return target.generate(request);
+            };
+          }
+          const value = Reflect.get(target, property, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      const feedbackScheduler = (event) => {
+        const scheduled = scheduleExperienceLearning({
+          project,
+          ...event,
+          provider: feedbackProvider,
+          model: process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash',
+          timeoutMs: 240_000,
+        });
+        feedbackJobs.push(scheduled);
+        return scheduled;
+      };
       const directRuntime = new AgentRuntime({
         db: project.db,
         projectId: project.projectId,
@@ -460,6 +487,7 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         episodeRecorder: production.episodeRecorder,
         observationRecorder: production.observationRecorder,
         rootWorkflowService: production.rootWorkflowService,
+        experienceLearningScheduler: feedbackScheduler,
       });
       const directReused = await directRuntime.run({
         question: directTask,
@@ -495,6 +523,27 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
         'high-confidence direct WorkPlan reuse must not call the model');
       assert.ok(directReused.experienceIdsUsed?.includes(verified.id),
         'direct execution must attribute usage to the verified Experience');
+      assert.equal(feedbackJobs.length, 1,
+        'a settled Runtime execution must schedule its Experience feedback reconciliation');
+      const feedbackResult = await feedbackJobs[0].completion;
+      const feedbackPayload = feedbackPrompts
+        .map((value) => {
+          try { return JSON.parse(value); } catch { return null; }
+        })
+        .find((payload) => (
+          payload?.currentEpisode?.experienceUsages?.some((usage) => usage.experienceId === verified.id)
+        ));
+      assert.ok(feedbackPayload,
+        'the real DeepSeek comparison prompt must contain the Experience usage feedback');
+      assert.equal(feedbackPayload.currentEpisode.outcomeStatus, 'success');
+      const feedbackStages = feedbackPayload.currentEpisode.experienceUsages
+        .filter((usage) => usage.experienceId === verified.id)
+        .map((usage) => usage.stage);
+      for (const stage of ['presented', 'adopted', 'executed', 'outcome']) {
+        assert.ok(feedbackStages.includes(stage), 'missing runtime feedback stage: ' + stage);
+      }
+      assert.equal(feedbackResult.candidateRecall?.directUsageCount, 1,
+        'an actually used Experience must enter reconciliation through direct usage attribution');
 
       const validationTrace = reproductionResults.map((result, index) => ({
         reproduction: index + 1,
@@ -534,6 +583,13 @@ test('live DeepSeek learns from one settled workflow and promotes only after ind
           inputTokens: directReused.usage?.inputTokens ?? 0,
           outputTokens: directReused.usage?.outputTokens ?? 0,
           experienceIdsUsed: directReused.experienceIdsUsed ?? [],
+        },
+        runtimeFeedback: {
+          operation: feedbackResult.operation,
+          directUsageCount: feedbackResult.candidateRecall?.directUsageCount ?? 0,
+          outcomeStatus: feedbackPayload.currentEpisode.outcomeStatus,
+          stages: feedbackStages,
+          comparisonPromptCount: feedbackPrompts.length,
         },
       }));
     } finally {
