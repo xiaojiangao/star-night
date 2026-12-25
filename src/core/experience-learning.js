@@ -1813,14 +1813,12 @@ export class ExperienceLearning {
       }
     }
 
-    const evidenceRows = this.db.prepare(`
-      SELECT * FROM experience_evidence WHERE experience_id = ?
-    `).all(experienceId);
+    // Lifecycle decisions must inspect the current Claim revision. Historical
+    // evidence remains auditable, but a later reviewed Claim revision may
+    // explicitly supersede a contradiction; stale rows from prior versions
+    // must not re-contest the revised Experience forever.
     const claims = experience.claims ?? [];
-    const contradiction = evidenceRows.some((row) => {
-      const metadata = parseJson(row.metadata_json, {}) ?? {};
-      return isContradiction({ relation: metadata.relation });
-    }) || claims.some((claim) => (claim.evidence ?? []).some(isContradiction));
+    const contradiction = claims.some((claim) => (claim.evidence ?? []).some(isContradiction));
 
     const checks = [];
     const addCheck = (name, ok, detail) => {
