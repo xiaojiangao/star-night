@@ -142,6 +142,51 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
   assert.equal(e3.phaseMetrics.execution.modelCalls, 0);
 });
 
+test('transfer benchmark fails closed when an expected decision is missing', async () => {
+  const result = await runExperienceTransferBenchmark({
+    cases: [{
+      id: 'trap-missing-decision',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      verify: async () => ({ passed: true, evidenceRefs: ['e:decision-check'] }),
+    }],
+    arms: ['E3'],
+    repeats: 1,
+    runners: {
+      E3: async () => ({
+        answer: 'fallback',
+        modelCalls: 0,
+        toolCalls: 0,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        experienceDecision: 'rejected_fallback',
+      }),
+    },
+  });
+  assert.equal(result.records[0].passed, false);
+  assert.equal(result.records[0].decisionCorrect, false);
+  assert.equal(result.records[0].failureType, 'decision_missing');
+  assert.deepEqual(result.records[0].failureDetails, {
+    expectedDecision: 'reject',
+    actualDecision: null,
+  });
+  assert.equal(result.summaries.E3.strictPassRate, 0);
+  assert.equal(result.summaries.E3.decisionAccuracy, 0);
+});
+
+test('transfer benchmark rejects empty expected decisions', async () => {
+  await assert.rejects(runExperienceTransferBenchmark({
+    cases: [{
+      id: 'trap-empty-decision',
+      category: 'negative_transfer_trap',
+      expectedDecision: '  ',
+      verify: async () => ({ passed: true, evidenceRefs: ['e:decision-check'] }),
+    }],
+    arms: ['E3'],
+    repeats: 1,
+    runners: { E3: async () => ({ decision: 'reject' }) },
+  }), /TRANSFER_EXPECTED_DECISION_INVALID/);
+});
+
 test('transfer benchmark preserves blocked task access attempts on the record', async () => {
   const attempts = [{ tool: 'file.read', callId: 'call-1', code: 'TOOL_TASK_ACCESS_DENIED' }];
   const result = await runExperienceTransferBenchmark({
