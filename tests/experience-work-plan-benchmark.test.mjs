@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { calculateDifficultyBenefit, runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
+import { bindVerifiedReadEvidenceToSteps, calculateDifficultyBenefit, runWorkPlanBenchmark } from '../src/core/experience-work-plan-benchmark.js';
 
 const cases = [{
   id: 'd1-search',
@@ -13,6 +13,57 @@ const cases = [{
     evidence: [{ path: 'docs/a.md', contentHash: 'sha256:test' }],
   }),
 }];
+
+test('benchmark seed steps bind abstract read Capability to matching successful Episode evidence', () => {
+  const steps = [{ id: 'read-a' }, { id: 'read-b' }];
+  const expected = [{ path: 'docs/a.md' }, { path: 'docs/b.md' }];
+  const evidence = [
+    {
+      path: 'docs/b.md',
+      readSucceeded: true,
+      readContainsRequiredTerms: true,
+      contentHashConsistent: true,
+      contentHash: 'sha256:b',
+      toolCallIds: ['call-b'],
+    },
+    {
+      path: 'docs/a.md',
+      readSucceeded: true,
+      readContainsRequiredTerms: true,
+      contentHashConsistent: true,
+      contentHash: 'sha256:a',
+      toolCallIds: ['call-a', 'call-a-retry'],
+    },
+  ];
+
+  const grounded = bindVerifiedReadEvidenceToSteps({ steps, expected, evidence });
+  assert.deepEqual(grounded.map((step) => step.capability), [
+    'repository.read',
+    'repository.read',
+  ]);
+  assert.deepEqual(grounded.map((step) => step.evidenceRefs), [
+    ['tool_call:call-a', 'tool_call:call-a-retry'],
+    ['tool_call:call-b'],
+  ]);
+  assert.equal(grounded.some((step) => Object.hasOwn(step, 'tool')), false);
+
+  assert.throws(
+    () => bindVerifiedReadEvidenceToSteps({
+      steps,
+      expected,
+      evidence: evidence.filter((item) => item.path !== 'docs/b.md'),
+    }),
+    (error) => error.code === 'WORK_PLAN_SEED_EVIDENCE_INCOMPLETE',
+  );
+  assert.throws(
+    () => bindVerifiedReadEvidenceToSteps({
+      steps,
+      expected,
+      evidence: [...evidence, { ...evidence[0] }],
+    }),
+    (error) => error.code === 'WORK_PLAN_SEED_EVIDENCE_PATH_DUPLICATE',
+  );
+});
 
 test('benchmark compares matched baseline and Experience Runtime with independent verification', async () => {
   const result = await runWorkPlanBenchmark({
