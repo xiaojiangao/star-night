@@ -121,10 +121,12 @@ test('live DeepSeek adapts a verified read method and verifies the current task 
     assert.equal(result.workPlanPlanning?.modelReview, true);
     assert.equal(result.workPlanPlanning?.decisions?.[0]?.selection, 'model_reviewed_adaptation');
     assert.equal(result.workPlan?.source?.adaptation?.reviewed, true);
+    assert.equal(result.workPlan?.steps?.length, 1);
+    assert.equal(result.workPlan.steps[0]?.operationRef?.toolName, 'file.read');
     const requiredChecks = result.workPlan?.source?.adaptation?.requiredChecks ?? [];
     assert.ok(requiredChecks.some((check) => (
       check.type === 'file_read_current_task_input'
-      && check.stepId
+      && check.stepId === result.workPlan.steps[0].id
       && check.reason
     )), JSON.stringify(requiredChecks));
     assert.equal(result.workPlanExecution?.status, 'succeeded', JSON.stringify({
@@ -302,11 +304,20 @@ test('live DeepSeek adapts a search-then-read method and preserves task-specific
     }
 
     const requiredChecks = result.workPlan?.source?.adaptation?.requiredChecks ?? [];
-    assert.ok(requiredChecks.some((check) => (
-      check.type === 'file_read_current_task_input'
-      && readStepIds.includes(check.stepId)
-      && check.reason
-    )), JSON.stringify(requiredChecks));
+    const searchCheck = requiredChecks.find((check) => check.type === 'file_search_nonempty');
+    const readCheck = requiredChecks.find((check) => check.type === 'file_read_current_task_input');
+    assert.ok(searchCheck?.reason, JSON.stringify(requiredChecks));
+    assert.ok(searchStepIds.includes(searchCheck.stepId), JSON.stringify({ searchCheck, searchStepIds }));
+    assert.ok(readCheck?.reason, JSON.stringify(requiredChecks));
+    assert.ok(readStepIds.includes(readCheck.stepId), JSON.stringify({ readCheck, readStepIds }));
+    for (const stepId of searchStepIds) {
+      const step = result.workPlan.steps.find((item) => item.id === stepId);
+      assert.equal(step?.operationRef?.toolName, 'file.search', JSON.stringify(step));
+    }
+    for (const stepId of readStepIds) {
+      const step = result.workPlan.steps.find((item) => item.id === stepId);
+      assert.equal(step?.operationRef?.toolName, 'file.read', JSON.stringify(step));
+    }
     assert.equal(result.workPlanExecution?.status, 'succeeded', JSON.stringify({
       execution: result.workPlanExecution,
       planning: result.workPlanPlanning,
