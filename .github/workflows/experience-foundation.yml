@@ -118,6 +118,9 @@ jobs:
         if: ${{ hashFiles('scripts/experience-work-plan-deepseek-benchmark.mjs') != '' }}
         run: node --check scripts/experience-work-plan-deepseek-benchmark.mjs
 
+      - name: Syntax-check WorkPlan benchmark safe-storage launcher
+        run: node --check scripts/launch-experience-work-plan-deepseek-safe-storage.cjs
+
       - name: Test Experience transfer fixtures and benchmark
         run: >-
           node --no-warnings --test --test-concurrency=1
