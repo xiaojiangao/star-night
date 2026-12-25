@@ -1415,6 +1415,7 @@ test('validateCandidate persists contradictions against verified and accepted Ex
       assert.equal(persisted.status, 'contested');
       const contestEvent = persisted.events.filter((item) => item.eventType === 'contest').at(-1);
       assert.ok(contestEvent, 'contradiction must create a persisted contest event');
+      assert.ok(contestEvent.evidenceRefs.includes('edit_verification:v-1'));
     } finally {
       fixture.close();
     }
