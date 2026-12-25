@@ -522,6 +522,10 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
+      workflowId: 'workflow-adaptation-feedback',
+      rootWorkflowService,
+      episodeRecorder,
+      experienceLearningScheduler: (event) => learningJobs.push(event),
       toolRuntime: {
         allowWrite: false,
         allowedTools: new Set(),
