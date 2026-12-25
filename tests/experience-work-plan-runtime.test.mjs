@@ -173,6 +173,14 @@ test('runtime converts thrown policy handlers into fail-closed blocked results',
   const authorizationFailure = await makeRuntime({
     authorizePlan: async () => { throw new Error('policy unavailable'); },
   }).execute({ plan });
+  let adopted = 0;
+  const denied = await makeRuntime({
+    authorizePlan: async () => ({ allowed: false }),
+  }).execute({ plan, onAdopted: () => { adopted += 1; } });
+  assert.equal(denied.status, 'blocked');
+  assert.equal(denied.reason, 'plan_authorization_denied');
+  assert.equal(adopted, 0);
+
   assert.equal(authorizationFailure.status, 'blocked');
   assert.equal(authorizationFailure.reason, 'plan_authorization_error');
 
