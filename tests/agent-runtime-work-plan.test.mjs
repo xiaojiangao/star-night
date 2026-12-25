@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
+import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 import { WorkPlanRuntime } from '../src/core/work-plan-runtime.js';
 import { closeProject, openProject } from '../src/core/db.js';
 
@@ -52,6 +54,10 @@ test('AgentRuntime executes a provider-free Experience WorkPlan before model exp
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
+      workflowId: 'workflow-adaptation-feedback',
+      rootWorkflowService,
+      episodeRecorder,
+      experienceLearningScheduler: (event) => learningJobs.push(event),
       toolRuntime: {},
       experienceService: {
         recordUsage: (event) => usage.push(event),
@@ -434,8 +440,17 @@ test('AgentRuntime exposes structured adaptation binding diagnostics and quarant
 
 test('AgentRuntime executes a model-reviewed task-specific adaptation and persists its model usage', async () => {
   const usageEvents = [];
+  const learningJobs = [];
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-work-plan-adaptation-'));
   const project = openProject(root);
+  const rootWorkflowService = createRootWorkflowService({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const episodeRecorder = createEpisodeRecorder({
+    db: project.db,
+    projectId: project.projectId,
+  });
   try {
     const experience = {
       id: 'exp-adapted-report',
@@ -587,9 +602,14 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
     const failedOutcomeUsage = usageEvents.find((event) => (
       event.agentRunId === failedResult.agentRunId && event.stage === 'outcome'
     ));
-    assert.equal(failedOutcomeUsage.outcome, 'failure');
+    assert.equal(failedOutcomeUsage.outcome, 'failed');
     assert.equal(failedOutcomeUsage.detail.adaptationVerification.passed, false);
     assert.equal(failedOutcomeUsage.detail.adaptationVerification.failures.length, 1);
+    const failedSettlement = rootWorkflowService.latestSettlement('workflow-adaptation-feedback');
+    assert.equal(failedSettlement.outcome, 'failed');
+    assert.equal(failedSettlement.learningReady, true);
+    assert.equal(failedSettlement.positiveLearningReady, false);
+    assert.ok(learningJobs.some((job) => job.settlementId === failedSettlement.id));
   } finally {
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
