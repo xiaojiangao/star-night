@@ -1199,6 +1199,74 @@ test('reconcileEpisode marks an experience contested when a later Episode contra
   }
 });
 
+test('validateCandidate respects the current Claim revision when a contradiction is explicitly superseded', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode();
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode({ experience }) {
+          return {
+            assessments: [{
+              claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
+              relation: 'contradicts',
+              evidenceRefs: ['edit_verification:v-2'],
+            }],
+          };
+        },
+      },
+    });
+    const learned = await learning.learn({ episodeId: firstEpisodeId });
+    const contradictoryEpisodeId = fixture.seedEpisode({
+      id: 'ep-contradiction-to-supersede',
+      outcome: 'failed',
+      evidenceRefs: ['edit_verification:v-2'],
+    });
+    const contested = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: contradictoryEpisodeId,
+    });
+    assert.equal(contested.status, 'contested');
+
+    const current = fixture.store.get(learned.experienceId);
+    const revisedClaims = current.claims.map((claim) => ({
+      claimType: claim.claimType,
+      statement: claim.statement,
+      scope: claim.scope,
+      confidence: claim.confidence,
+      evidenceRefs: claim.evidence
+        .filter((item) => item.relation !== 'contradicts')
+        .map((item) => ({
+          sourceType: item.sourceType,
+          sourceRef: item.sourceRef,
+          sourceHash: item.sourceHash ?? null,
+          relation: item.relation ?? 'supports',
+          episodeId: item.episodeId ?? null,
+        })),
+    }));
+    fixture.store.addVersion(learned.experienceId, { claims: revisedClaims }, {
+      reason: 'reviewed Claim revision supersedes the contradicted method',
+      actor: 'reviewer',
+    });
+    fixture.store.setStatus(learned.experienceId, 'verified', {
+      reason: 'reviewed Claim revision accepted',
+      evidenceRefs: ['edit_verification:v-2'],
+      actor: 'reviewer',
+    });
+
+    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(validation.status, 'verified');
+    assert.equal(validation.checks.find((check) => check.name === 'no_contradiction').ok, true);
+    assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('reconcileEpisode maps an exact duplicate new claim to the existing Claim and merges evidence', async () => {
   const fixture = makeFixture();
   try {
