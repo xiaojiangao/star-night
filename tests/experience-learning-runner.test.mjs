@@ -282,6 +282,122 @@ test('experience learning runner resumes durable queued jobs when a provider bec
   }
 });
 
+test('resumed workflow learning restores its task from immutable Episode snapshots', async () => {
+  const fixture = makeFixture();
+  try {
+    const at = Date.now();
+    const workflowId = 'workflow-deferred-task-restore';
+    const runId = 'run-deferred-task-restore';
+    const task = 'Prepare consolidated report from source data';
+    fixture.project.db.prepare(`
+      INSERT INTO root_workflows
+        (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+      VALUES (?, ?, 'read_only', 'settled', '{}', ?, ?)
+    `).run(workflowId, fixture.project.projectId, at, at);
+    fixture.project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer, workflow_id, created_at, finished_at)
+      VALUES (?, ?, 'query', 'done', 'success', ?, 'Report prepared', ?, ?, ?)
+    `).run(runId, fixture.project.projectId, task, workflowId, at, at + 10);
+    fixture.project.db.prepare(`
+      INSERT INTO tool_calls
+        (id, project_id, run_id, tool, status, policy, created_at, finished_at)
+      VALUES ('call-deferred-task-restore', ?, ?, 'document.read', 'succeeded', 'allow', ?, ?)
+    `).run(fixture.project.projectId, runId, at + 1, at + 2);
+    const episode = createEpisodeRecorder({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    }).recordFromRun({ agentRunId: runId, workflowId });
+    const store = createExperienceStore({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const target = store.create({
+      title: 'Prepare consolidated report from source data',
+      summary: 'Review source data before preparing the consolidated report.',
+      status: 'candidate',
+      sourceEpisodeIds: [fixture.episode.id],
+      claims: [{
+        claimType: 'fact',
+        statement: 'The source data can be consolidated into a report.',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-learning-1',
+          episodeId: fixture.episode.id,
+        }],
+      }],
+    });
+    for (let index = 0; index < 25; index += 1) {
+      store.create({
+        title: `Unrelated deferred candidate ${index}`,
+        summary: 'No shared vocabulary with the deferred task.',
+        status: 'candidate',
+        claims: [],
+        sourceEpisodeIds: [],
+      });
+    }
+    const packageJson = JSON.stringify({
+      episodeRefs: [{
+        episodeId: episode.id,
+        agentRunId: runId,
+        outcome: 'success',
+        runStatus: 'done',
+        stage: 'task',
+        learningEligible: true,
+        snapshotHash: episode.snapshotHash,
+      }],
+    });
+    fixture.project.db.prepare(`
+      INSERT INTO workflow_settlements
+        (id, project_id, workflow_id, version, trigger, outcome,
+         learning_ready, positive_learning_ready, readiness_json,
+         evidence_view_json, package_json, package_hash, created_at)
+      VALUES ('settlement-deferred-task-restore', ?, ?, 1, 'test', 'success',
+        1, 1, '{}', '{}', ?, 'package-hash-deferred-task-restore', ?)
+    `).run(fixture.project.projectId, workflowId, packageJson, at);
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const queued = jobs.create({
+      kind: 'experience.learn',
+      lane: 'batch',
+      payload: {
+        settlementId: 'settlement-deferred-task-restore',
+        workflowId,
+        settlementVersion: 1,
+        packageHash: 'package-hash-deferred-task-restore',
+      },
+      idempotencyKey: 'experience.learn:' + workflowId + ':1:package-hash-deferred-task-restore',
+    }).job;
+
+    const resumed = resumePendingExperienceLearning({
+      acquireProject: () => fixture.project,
+      releaseProject() {},
+      provider: {
+        async generate({ prompt }) {
+          const payload = JSON.parse(prompt.user);
+          assert.equal(payload.existingExperience.id, target.id);
+          return { text: JSON.stringify({ assessments: [{
+            claimId: payload.existingExperience.claims[0].id,
+            relation: 'supports',
+            evidenceRefs: ['tool_call:call-deferred-task-restore'],
+          }] }) };
+        },
+      },
+    });
+
+    assert.equal(resumed.length, 1);
+    assert.equal(resumed[0].jobId, queued.id);
+    const result = await resumed[0].completion;
+    assert.equal(result.operation, 'experience_reconciled');
+    assert.equal(result.candidateRecall.lexicalCount, 1);
+    assert.equal(result.candidateRecall.fallbackCount, 19);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('workflow learning falls back to a bounded project candidate pool when task wording has no FTS overlap', async () => {
   const fixture = makeFixture();
   try {
