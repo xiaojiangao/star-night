@@ -117,6 +117,23 @@ export function scheduleExperienceLearning({
     const workflowPackage = parseSnapshot(settlementRow.package_json);
     resolvedWorkflowId = settlementRow.workflow_id;
     resolvedTask = resolvedTask || workflowPackage.runs?.find((run) => run.question)?.question || '';
+    if (!resolvedTask && Array.isArray(workflowPackage.episodeRefs)) {
+      // Settlement packages intentionally reference immutable Episodes rather
+      // than duplicating task text. Deferred jobs must reconstruct the root
+      // task from those snapshots instead of falling back to an empty query.
+      for (const reference of workflowPackage.episodeRefs) {
+        if (reference?.learningEligible === false) continue;
+        const episode = db.prepare(
+          'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+        ).get(reference?.episodeId, projectId);
+        const snapshot = parseSnapshot(episode?.snapshot_json);
+        const task = snapshot.run?.question ?? snapshot.task ?? '';
+        if (typeof task === 'string' && task.trim()) {
+          resolvedTask = task.trim();
+          break;
+        }
+      }
+    }
   } else {
     const episodeRow = db.prepare(
       'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
