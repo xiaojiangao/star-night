@@ -154,7 +154,7 @@ test('model review receives trusted concrete bindings for abstract learned Capab
       steps: [
         {
           ...experience.strategy.steps[0],
-          capability: 'repository.search',
+          _sourceCapability: 'repository.search',
         },
         {
           ...experience.strategy.steps[1],
