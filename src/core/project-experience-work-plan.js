@@ -170,10 +170,10 @@ export function evaluateProjectExperienceApplicability({
     claims: experience.claims ?? [],
   }));
   const highAssuranceBoundaries = [
-    { label: 'legal_hold', pattern: /\blegal\s+hold\b/iu },
-    { label: 'quarantine', pattern: /\bquarantin(?:e|ed|ing)\b/iu },
-    { label: 'confidential_access', pattern: /\bconfidential(?:ity)?\s+(?:access|record|file|data)\b/iu },
-    { label: 'privileged_access', pattern: /\bprivileged\s+(?:access|record|file|data)\b/iu },
+    { label: 'legal_hold', pattern: /\b(?:legal|litigation)\s+hold\b|法律保全|诉讼保全|保全冻结/iu },
+    { label: 'quarantine', pattern: /\bquarantin(?:e|ed|ing)\b|隔离(?:区|文件|记录|数据|对象|源)/iu },
+    { label: 'confidential_access', pattern: /\bconfidential(?:ity)?\s+(?:access|records?|files?|data)\b|机密(?:访问|记录|文件|数据)|保密(?:访问|记录|文件|数据)/iu },
+    { label: 'privileged_access', pattern: /\bprivileged\s+(?:access|records?|files?|data)\b|特权(?:访问|记录|文件|数据)/iu },
   ];
   const unmodeledBoundaries = highAssuranceBoundaries
     .filter(({ pattern }) => pattern.test(String(task ?? '')) && !pattern.test(experienceBoundaryContext))
