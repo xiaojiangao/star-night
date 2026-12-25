@@ -164,6 +164,53 @@ test('experience lifecycle enforces allowed transitions', () => {
   }
 });
 
+test('contested Experience cannot be promoted until the current Claim revision resolves contradictions', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-counterexample',
+          relation: 'contradicts',
+        }],
+      }],
+    }));
+    fixture.store.setStatus(exp.id, 'contested', { reason: 'counterexample recorded' });
+
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'verified', { reason: 'reviewed without revision' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_UNRESOLVED_CONTRADICTION',
+    );
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'accept without revision' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_STATUS_TRANSITION',
+    );
+
+    fixture.store.addVersion(exp.id, {
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-1',
+          relation: 'supports',
+        }],
+      }],
+    }, { reason: 'reviewed Claim revision removes superseded contradiction' });
+    const verified = fixture.store.setStatus(exp.id, 'verified', {
+      reason: 'reviewed Claim revision validated',
+    });
+    assert.equal(verified.status, 'verified');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('experience store rejects secret-bearing assets and cleans FTS with deleted versions', () => {
   const fixture = makeFixture();
   try {
