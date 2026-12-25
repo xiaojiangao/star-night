@@ -1377,8 +1377,8 @@ test('episode-local and unclassified fact claims stay out of reusable Experience
   }
 });
 
-test('validateCandidate persists contradictions against verified and accepted Experiences', async () => {
-  for (const initialStatus of ['verified', 'accepted']) {
+test('validateCandidate invalidates mature Experiences but preserves overturned terminal state', async () => {
+  for (const initialStatus of ['verified', 'accepted', 'overturned']) {
     const fixture = makeFixture();
     try {
       const episodeId = fixture.seedEpisode();
@@ -1407,15 +1407,20 @@ test('validateCandidate persists contradictions against verified and accepted Ex
       fixture.store.setStatus(learned.experienceId, 'verified', { reason: 'seed mature lifecycle state' });
       if (initialStatus === 'accepted') {
         fixture.store.setStatus(learned.experienceId, 'accepted', { reason: 'seed accepted lifecycle state' });
+      } else if (initialStatus === 'overturned') {
+        fixture.store.setStatus(learned.experienceId, 'overturned', { reason: 'seed terminal lifecycle state' });
       }
 
       const validation = learning.validateCandidate({ experienceId: learned.experienceId });
       const persisted = fixture.store.get(learned.experienceId);
-      assert.equal(validation.status, 'contested');
-      assert.equal(persisted.status, 'contested');
-      const contestEvent = persisted.events.filter((item) => item.eventType === 'contest').at(-1);
-      assert.ok(contestEvent, 'contradiction must create a persisted contest event');
-      assert.ok(contestEvent.evidenceRefs.includes('edit_verification:v-1'));
+      const expectedStatus = initialStatus === 'overturned' ? 'overturned' : 'contested';
+      assert.equal(validation.status, expectedStatus);
+      assert.equal(persisted.status, expectedStatus);
+      if (expectedStatus === 'contested') {
+        const contestEvent = persisted.events.filter((item) => item.eventType === 'contest').at(-1);
+        assert.ok(contestEvent, 'contradiction must create a persisted contest event');
+        assert.ok(contestEvent.evidenceRefs.includes('edit_verification:v-1'));
+      }
     } finally {
       fixture.close();
     }
