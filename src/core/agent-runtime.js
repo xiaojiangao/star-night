@@ -296,7 +296,7 @@ export class AgentRuntime {
             const canceled = execution.status === 'cancelled';
             const blocked = execution.status === 'blocked';
             const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
-            const outcome = successful ? 'success' : canceled ? 'cancelled' : 'failure';
+            const outcome = successful ? 'success' : (canceled || blocked) ? 'blocked' : 'failed';
             const adaptationVerification = execution.adaptationVerification ?? null;
             const evidenceRefs = [
               ...(execution.results ?? [])
