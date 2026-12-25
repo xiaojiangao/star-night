@@ -352,6 +352,30 @@ test('model rejection or missing model provider keeps adaptable Experience out o
   assert.equal(unavailable.decisions[0].reason, 'adaptation_requires_model_review');
 });
 
+test('model review usage counts provider requests that fail before returning a response', async () => {
+  let calls = 0;
+  const engine = new ExperienceWorkPlanEngine({
+    experienceService: { searchExperiences: () => [experience] },
+    evaluateApplicability: evaluateProjectExperienceApplicability,
+  });
+  const planning = await engine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider: {
+      async generate() {
+        calls += 1;
+        throw new Error('provider request failed');
+      },
+    },
+  });
+
+  assert.equal(calls, 1);
+  assert.equal(planning.providerCalls, 1);
+  assert.deepEqual(planning.modelUsage, { inputTokens: 0, outputTokens: 0 });
+  assert.equal(planning.mode, 'full_exploration');
+  assert.equal(planning.decisions[0].reason, 'model_adaptation_failed');
+});
+
 test('model review work is bounded when multiple adaptable Experiences are retrieved', async () => {
   const candidates = [0, 1, 2].map((index) => ({
     ...experience,
