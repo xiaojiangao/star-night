@@ -1377,37 +1377,47 @@ test('episode-local and unclassified fact claims stay out of reusable Experience
   }
 });
 
-test('validateCandidate marks contradiction as contested', async () => {
-  const fixture = makeFixture();
-  try {
-    const episodeId = fixture.seedEpisode();
-    const learning = createExperienceLearning({
-      db: fixture.project.db,
-      projectId: fixture.project.projectId,
-      store: fixture.store,
-      modelAdapter: fakeAdapter({
-        ...VALID_CANDIDATE,
-        claims: [
-          ...VALID_CANDIDATE.claims,
-          {
-            claimType: 'fact',
-            statement: '存在相反证据',
-            scope: { durability: 'reusable' },
-            evidenceRefs: [{
-              sourceType: 'edit_verification',
-              sourceRef: 'edit_verification:v-1',
-              relation: 'contradicts',
-            }],
-          },
-        ],
-      }),
-    });
-    const learned = await learning.learn({ episodeId });
-    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'contested');
-    assert.equal(fixture.store.get(learned.experienceId).status, 'contested');
-  } finally {
-    fixture.close();
+test('validateCandidate persists contradictions against verified and accepted Experiences', async () => {
+  for (const initialStatus of ['verified', 'accepted']) {
+    const fixture = makeFixture();
+    try {
+      const episodeId = fixture.seedEpisode();
+      const learning = createExperienceLearning({
+        db: fixture.project.db,
+        projectId: fixture.project.projectId,
+        store: fixture.store,
+        modelAdapter: fakeAdapter({
+          ...VALID_CANDIDATE,
+          claims: [
+            ...VALID_CANDIDATE.claims,
+            {
+              claimType: 'fact',
+              statement: '存在相反证据',
+              scope: { durability: 'reusable' },
+              evidenceRefs: [{
+                sourceType: 'edit_verification',
+                sourceRef: 'edit_verification:v-1',
+                relation: 'contradicts',
+              }],
+            },
+          ],
+        }),
+      });
+      const learned = await learning.learn({ episodeId });
+      fixture.store.setStatus(learned.experienceId, 'verified', { reason: 'seed mature lifecycle state' });
+      if (initialStatus === 'accepted') {
+        fixture.store.setStatus(learned.experienceId, 'accepted', { reason: 'seed accepted lifecycle state' });
+      }
+
+      const validation = learning.validateCandidate({ experienceId: learned.experienceId });
+      const persisted = fixture.store.get(learned.experienceId);
+      assert.equal(validation.status, 'contested');
+      assert.equal(persisted.status, 'contested');
+      assert.equal(persisted.events.at(-1).eventType, 'contest');
+      assert.ok(persisted.events.at(-1).evidenceRefs.includes('edit_verification:v-1'));
+    } finally {
+      fixture.close();
+    }
   }
 });
 
