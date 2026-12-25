@@ -794,6 +794,8 @@ export function createExperienceModelAdapter({
         '每个生成步骤必须是当前任务专属的工作动作，不能原样复制旧步骤，也不能仅改写措辞。保留源步骤的解决机制，但明确处理本任务的差异。',
         '不得发明 Capability、tool 名称、参数、路径、参数 schema、权限、业务事实、数值阈值或证据。Capability 将由 Runtime 根据源步骤身份动态绑定。',
         'requiredChecks 必须是可由 Runtime 执行的结构化检查，stepId 只能引用本次生成的步骤；仅可使用 step_verified_with_evidence、file_read_current_task_input、file_search_nonempty、project_status_matches_current_project。不得用自由文本代替检查类型；若差异无法映射到支持的检查，必须 reject。',
+        '生产模式（Capability-backed Runtime）要求 requiredChecks 至少包含一项 step_verified_with_evidence 以外的任务专属可执行检查；仅有通用步骤完成检查永远不够。当前任务若涉及读取或定位当前项目材料，且源步骤中存在对应的 file.read/file.search 能力，必须分别为实际承担该工作的适配步骤声明 file_read_current_task_input/file_search_nonempty 检查，并将 stepId 绑定到对应步骤；不得只给步骤增加泛化 verification 来替代任务专属检查。',
+        '如果当前任务差异无法由源步骤支持的任务专属检查覆盖，或者源步骤没有相应能力来执行该检查，必须 decision=reject，不得通过仅返回 step_verified_with_evidence 伪造可适配性。',
         '检查类型必须与该 adapted step 的 basedOnStepIds 所指向的 source step 的实际工具身份一致：file_read_current_task_input 只能绑定源工具 file.read；file_search_nonempty 只能绑定源工具 file.search；project_status_matches_current_project 只能绑定源工具 project.status。不得仅因任务需要读取文件就把 file.read 检查绑定到 file.search 步骤，也不得把检查绑定到同一计划中的其他步骤；若没有对应源步骤，必须 reject。',
         '每个步骤都必须包含可验证的 expectedOutputs 和 verification；步骤依赖只能引用本次返回的步骤 id，且必须无环。必须完整保留源 WorkPlan 的依赖关系：若源步骤 B dependsOn A，则每个映射到 B 的新步骤都必须依赖所有映射到 A 的新步骤；不能省略前置步骤或把依赖改成并行。当前生产 WorkPlan 执行器不支持自然语言分支条件，因此不得输出 branchConditions；需要条件化的工作必须拆成由明确 dependsOn 连接的线性步骤，无法安全表达时必须 reject。',
         '不得输出任何执行授权。审查不确定、源步骤不足、经验排除条件冲突或无法形成可验证计划时必须 reject。',
