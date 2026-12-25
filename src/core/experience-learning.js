@@ -1636,7 +1636,7 @@ export class ExperienceLearning {
         !refSource(ref).startsWith('experience_usage:')
       ));
       const claimEvidenceRefs = assessmentOnly
-        ? validRefs
+        ? reusableEvidenceRefs
         : target.claimType === 'strategy'
           ? reusableEvidenceRefs.filter((ref) => {
             const evidence = { sourceRef: refSource(ref) };
