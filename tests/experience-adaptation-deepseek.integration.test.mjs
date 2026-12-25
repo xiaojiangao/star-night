@@ -50,7 +50,6 @@ test('live DeepSeek adapts a verified read method and verifies the current task 
           id: 'read-source-report',
           objective: 'Read the report source selected by the current task.',
           action: 'Read the assigned report source and preserve its content hash.',
-          tool: 'file.read',
           capability: 'repository.read',
           expectedOutputs: ['Current report text and content hash.'],
           verification: ['The returned source includes its content hash.'],
@@ -64,6 +63,9 @@ test('live DeepSeek adapts a verified read method and verifies the current task 
         },
       },
     };
+    assert.ok(experience.strategy.steps.every((step) => (
+      !Object.hasOwn(step, 'tool') && !Object.hasOwn(step, 'toolName')
+    )), 'The learned-style source Experience must contain abstract Capability IDs only.');
     const experienceService = {
       searchExperiences: () => [experience],
       store: { get: (id) => id === experience.id ? experience : null },
@@ -193,7 +195,6 @@ test('live DeepSeek adapts a search-then-read method and preserves task-specific
             id: 'search-weekly-report',
             objective: 'Locate the weekly report selected by the current task.',
             action: 'Search the current project documentation for the matching weekly report.',
-            tool: 'file.search',
             capability: 'repository.search',
             expectedOutputs: ['A matching weekly report location.'],
             verification: ['Search returns a non-empty report hit.'],
@@ -204,7 +205,6 @@ test('live DeepSeek adapts a search-then-read method and preserves task-specific
             id: 'read-weekly-report',
             objective: 'Read the report located by the verified search.',
             action: 'Read the selected weekly report and preserve its content hash.',
-            tool: 'file.read',
             capability: 'repository.read',
             expectedOutputs: ['Current report text and content hash.'],
             verification: ['The returned report path and content hash are present.'],
@@ -220,6 +220,9 @@ test('live DeepSeek adapts a search-then-read method and preserves task-specific
         },
       },
     };
+    assert.ok(experience.strategy.steps.every((step) => (
+      !Object.hasOwn(step, 'tool') && !Object.hasOwn(step, 'toolName')
+    )), 'The learned-style source Experience must contain abstract Capability IDs only.');
     const experienceService = {
       searchExperiences: () => [experience],
       store: { get: (id) => id === experience.id ? experience : null },
