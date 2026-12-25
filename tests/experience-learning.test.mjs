@@ -1615,35 +1615,53 @@ test('validateCandidate invalidates mature Experiences but preserves overturned 
         db: fixture.project.db,
         projectId: fixture.project.projectId,
         store: fixture.store,
-        modelAdapter: fakeAdapter({
-          ...VALID_CANDIDATE,
-          claims: [
-            ...VALID_CANDIDATE.claims,
-            {
-              claimType: 'fact',
-              statement: '存在相反证据',
-              scope: { durability: 'reusable' },
-              evidenceRefs: [{
-                sourceType: 'edit_verification',
-                sourceRef: 'edit_verification:v-1',
-                relation: 'contradicts',
-              }],
-            },
-          ],
-        }),
+        modelAdapter: fakeAdapter(VALID_CANDIDATE),
       });
       const learned = await learning.learn({ episodeId });
       fixture.store.setStatus(learned.experienceId, 'verified', { reason: 'seed mature lifecycle state' });
-      if (initialStatus === 'accepted') {
+      if (initialStatus === 'accepted' || initialStatus === 'overturned') {
         fixture.store.setStatus(learned.experienceId, 'accepted', { reason: 'seed accepted lifecycle state' });
-      } else if (initialStatus === 'overturned') {
-        fixture.store.setStatus(learned.experienceId, 'overturned', { reason: 'seed terminal lifecycle state' });
       }
+      const current = fixture.store.get(learned.experienceId);
+      fixture.store.addVersion(learned.experienceId, {
+        claims: [
+          ...current.claims.map((claim) => ({
+            claimType: claim.claimType,
+            statement: claim.statement,
+            scope: claim.scope,
+            confidence: claim.confidence,
+            evidenceRefs: claim.evidence.map((evidence) => ({
+              sourceType: evidence.sourceType,
+              sourceRef: evidence.sourceRef,
+              sourceHash: evidence.sourceHash ?? null,
+              relation: evidence.relation ?? 'supports',
+              episodeId: evidence.episodeId ?? null,
+            })),
+          })),
+          {
+            claimType: 'fact',
+            statement: '存在相反证据',
+            scope: { durability: 'reusable' },
+            evidenceRefs: [{
+              sourceType: 'edit_verification',
+              sourceRef: 'edit_verification:v-1',
+              relation: 'contradicts',
+              episodeId,
+            }],
+          },
+        ],
+      }, { reason: 'append an independently grounded counterexample' });
 
       const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-      const persisted = fixture.store.get(learned.experienceId);
+      let persisted = fixture.store.get(learned.experienceId);
+      if (initialStatus === 'overturned') {
+        fixture.store.setStatus(learned.experienceId, 'overturned', { reason: 'seed terminal lifecycle state' });
+        const terminalValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+        assert.equal(terminalValidation.status, 'overturned');
+        persisted = fixture.store.get(learned.experienceId);
+      }
       const expectedStatus = initialStatus === 'overturned' ? 'overturned' : 'contested';
-      assert.equal(validation.status, expectedStatus);
+      assert.equal(validation.status, 'contested');
       assert.equal(persisted.status, expectedStatus);
       if (expectedStatus === 'contested') {
         const contestEvent = persisted.events.filter((item) => item.eventType === 'contest').at(-1);
