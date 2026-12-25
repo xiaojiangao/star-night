@@ -244,10 +244,6 @@ test('AgentRuntime excludes deterministically rejected Experiences from clean fa
     const agent = new AgentRuntime({
       db: project.db,
       projectId: project.projectId,
-      workflowId: 'workflow-adaptation-feedback',
-      rootWorkflowService,
-      episodeRecorder,
-      experienceLearningScheduler: (event) => learningJobs.push(event),
       toolRuntime: {
         allowWrite: false,
         allowedTools: new Set(),
@@ -539,7 +535,6 @@ test('AgentRuntime executes a model-reviewed task-specific adaptation and persis
       },
       experienceWorkPlanEngine: engine,
       workPlanRuntime,
-      experienceLearningScheduler: () => {},
     });
     const result = await agent.run({
       question: 'Please inspect the current report using the same reconciliation method.',
