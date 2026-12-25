@@ -776,7 +776,7 @@ export function createExperienceModelAdapter({
       return parsed;
     },
 
-    async adaptWorkPlan({ task, experience, applicability, signal = null } = {}) {
+    async adaptWorkPlan({ task, experience, applicability, sourceCapabilityBindings = [], signal = null } = {}) {
       const rawSourceSteps = Array.isArray(experience?.strategy?.steps)
         ? experience.strategy.steps
         : experience?.strategy?.executionPlan?.steps ?? [];
@@ -793,6 +793,7 @@ export function createExperienceModelAdapter({
         '只能使用输入中的 experienceId。每个生成步骤必须且只能引用一个真实 source step ID，写入 basedOnStepIds；不得虚构步骤来源。',
         '每个生成步骤必须是当前任务专属的工作动作，不能原样复制旧步骤，也不能仅改写措辞。保留源步骤的解决机制，但明确处理本任务的差异。',
         '不得发明 Capability、tool 名称、参数、路径、参数 schema、权限、业务事实、数值阈值或证据。Capability 将由 Runtime 根据源步骤身份动态绑定。',
+        'sourceCapabilityBindings 是 Runtime 从当前授权 CapabilityRuntime 解析出的可信映射，逐项给出 source stepId、abstractCapabilityId 与 toolName；它是能力身份的唯一可信来源。经验步骤可能只保存抽象 ID（例如 repository.read、repository.search），不得要求经验自身冗余保存具象 tool 字段。根据该映射判断哪些任务专属检查有对应源步骤；不得自行推断或发明映射。',
         'requiredChecks 必须是可由 Runtime 执行的结构化检查，stepId 只能引用本次生成的步骤；仅可使用 step_verified_with_evidence、file_read_current_task_input、file_search_nonempty、project_status_matches_current_project。不得用自由文本代替检查类型；若差异无法映射到支持的检查，必须 reject。',
         '生产模式（Capability-backed Runtime）要求 requiredChecks 至少包含一项 step_verified_with_evidence 以外的任务专属可执行检查；仅有通用步骤完成检查永远不够。当前任务若涉及读取或定位当前项目材料，且源步骤中存在对应的 file.read/file.search 能力，必须分别为实际承担该工作的适配步骤声明 file_read_current_task_input/file_search_nonempty 检查，并将 stepId 绑定到对应步骤；不得只给步骤增加泛化 verification 来替代任务专属检查。',
         '如果当前任务差异无法由源步骤支持的任务专属检查覆盖，或者源步骤没有相应能力来执行该检查，必须 decision=reject，不得通过仅返回 step_verified_with_evidence 伪造可适配性。',
@@ -815,6 +816,7 @@ export function createExperienceModelAdapter({
           claims: Array.isArray(experience?.claims) ? experience.claims : [],
         },
         deterministicApplicability: applicability ?? null,
+        sourceCapabilityBindings: Array.isArray(sourceCapabilityBindings) ? sourceCapabilityBindings : [],
       }, compareMaxChars);
       const parsed = await generateJsonWithSingleFormatRetry(guardedProvider, {
         prompt: { system, user },
