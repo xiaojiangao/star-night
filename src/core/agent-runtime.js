@@ -880,7 +880,7 @@ export class AgentRuntime {
     try {
       this.experienceService.recordUsage({
         experienceId: item.id,
-        version: item.version ?? null,
+        version: item.version?.number ?? item.version ?? null,
         agentRunId,
         stage,
         decision,
