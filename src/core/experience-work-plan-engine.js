@@ -231,8 +231,28 @@ export class ExperienceWorkPlanEngine {
         const adapter = createExperienceModelAdapter({ provider: trackedProvider, model });
         modelReviewAttempted = true;
         let reviewed;
+        const rawSourceSteps = Array.isArray(experience.strategy?.steps)
+          ? experience.strategy.steps
+          : experience.strategy?.executionPlan?.steps ?? [];
+        const sourceCapabilityBindings = rawSourceSteps.flatMap((source, index) => {
+          const abstractCapabilityId = source?._sourceCapability ?? source?.capability;
+          if (typeof abstractCapabilityId !== 'string' || !abstractCapabilityId.trim()) return [];
+          const capability = this.capabilityRuntime?.resolveCapabilityForAbstractId(abstractCapabilityId.trim());
+          if (!capability) return [];
+          return [{
+            stepId: typeof source.id === 'string' && source.id.trim() ? source.id.trim() : `step-${index + 1}`,
+            abstractCapabilityId: abstractCapabilityId.trim(),
+            toolName: capability.toolName,
+          }];
+        });
         try {
-          reviewed = await adapter.adaptWorkPlan({ task, experience, applicability, signal });
+          reviewed = await adapter.adaptWorkPlan({
+            task,
+            experience,
+            applicability,
+            sourceCapabilityBindings,
+            signal,
+          });
         } finally {
           recordUsage();
         }
