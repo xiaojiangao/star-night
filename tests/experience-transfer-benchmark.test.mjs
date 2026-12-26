@@ -235,3 +235,35 @@ test('transfer read receipts require source text, a content hash, and a persiste
     callId: 'tool-call-1',
   }), false);
 });
+
+
+test('transfer benchmark applies Experience decisions only to arms that emit them', async () => {
+  const result = await runExperienceTransferBenchmark({
+    cases: [{
+      id: 'decision-emitting-arms-only',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      decisionRequiredArms: ['E2', 'E3'],
+      verify: async () => ({ passed: true, evidenceRefs: ['e:verified'] }),
+    }],
+    arms: ['C0', 'E1', 'E2', 'E3'],
+    repeats: 1,
+    runners: {
+      C0: async () => ({ answer: 'baseline', toolCalls: 1 }),
+      E1: async () => ({ answer: 'replay', toolCalls: 1 }),
+      E2: async () => ({ answer: 'adapted', decision: 'adapt', toolCalls: 1 }),
+      E3: async () => ({ answer: 'fallback', decision: 'reject', toolCalls: 1 }),
+    },
+  });
+  const row = (arm) => result.records.find((item) => item.arm === arm);
+  assert.equal(row('C0').passed, true);
+  assert.equal(row('C0').decisionCorrect, null);
+  assert.equal(row('E1').passed, true);
+  assert.equal(row('E1').decisionCorrect, null);
+  assert.equal(row('E2').passed, false);
+  assert.equal(row('E2').failureType, 'decision_mismatch');
+  assert.equal(row('E3').passed, true);
+  assert.equal(row('E3').decisionCorrect, true);
+  assert.equal(result.summaries.C0.decisionAccuracy, null);
+  assert.equal(result.summaries.E1.decisionAccuracy, null);
+});
