@@ -174,17 +174,54 @@ export async function runExperienceTransferBenchmark({
       ];
       for (const [armPositionIndex, arm] of orderedArms.entries()) {
         const started = performance.now();
-        const result = await runners[arm]({ testCase: item, repeat, arm });
-        const durationMs = Number((performance.now() - started).toFixed(3));
-        if (!result || typeof result !== 'object') throw new Error('TRANSFER_RESULT_INVALID');
-        const verificationStarted = performance.now();
-        const verification = await item.verify({ arm, result, repeat, testCase: item });
-        const verificationDurationMs = Number((performance.now() - verificationStarted).toFixed(3));
-        if (!verification || typeof verification.passed !== 'boolean'
-          || !Array.isArray(verification.evidenceRefs)
-          || (verification.passed && !verification.evidenceRefs.length)) {
-          throw new Error('TRANSFER_INDEPENDENT_VERIFIER_INVALID');
+        let result;
+        let runnerError = null;
+        try {
+          result = await runners[arm]({ testCase: item, repeat, arm });
+          if (!result || typeof result !== 'object') throw new Error('TRANSFER_RESULT_INVALID');
+        } catch (error) {
+          runnerError = error?.message ?? String(error);
+          result = {
+            answer: '',
+            modelCalls: 0,
+            toolCalls: 0,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            servedModels: [],
+            experienceDecision: 'runner_error',
+            executionStatus: 'runner_error',
+            executionError: runnerError,
+          };
         }
+        const durationMs = Number((performance.now() - started).toFixed(3));
+        const verificationStarted = performance.now();
+        let verification;
+        let verifierError = null;
+        if (runnerError) {
+          verification = {
+            passed: false,
+            evidenceRefs: [],
+            failureType: 'runner_error',
+            failureDetails: { message: runnerError },
+          };
+        } else {
+          try {
+            verification = await item.verify({ arm, result, repeat, testCase: item });
+            if (!verification || typeof verification.passed !== 'boolean'
+              || !Array.isArray(verification.evidenceRefs)
+              || (verification.passed && !verification.evidenceRefs.length)) {
+              throw new Error('TRANSFER_INDEPENDENT_VERIFIER_INVALID');
+            }
+          } catch (error) {
+            verifierError = error?.message ?? String(error);
+            verification = {
+              passed: false,
+              evidenceRefs: [],
+              failureType: 'verifier_error',
+              failureDetails: { message: verifierError },
+            };
+          }
+        }
+        const verificationDurationMs = Number((performance.now() - verificationStarted).toFixed(3));
         const servedModels = Array.isArray(result.servedModels)
           ? result.servedModels.filter((value) => typeof value === 'string' && value.trim())
           : [];
@@ -279,7 +316,11 @@ export async function runExperienceTransferBenchmark({
           armPosition: armPositionIndex + 1,
           passed: strictPassed,
           failureType,
-          failureDetails,
+          failureDetails: failureDetails ?? (runnerError || verifierError
+            ? { runnerError, verifierError }
+            : null),
+          runnerError,
+          verifierError,
           evidenceRefs: verification.evidenceRefs,
           evidence: Array.isArray(verification.evidence) ? verification.evidence : [],
           deniedAccessAttempts: Array.isArray(verification.deniedAccessAttempts)
