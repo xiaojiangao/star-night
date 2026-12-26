@@ -1,6 +1,21 @@
 const LEARNING_OUTCOMES = new Set([
   'success', 'partial_success', 'failed', 'blocked', 'unverified', 'overturned',
 ]);
+function recoveryOutcome(workflow, project, previousSettlement = null) {
+  if (LEARNING_OUTCOMES.has(previousSettlement?.outcome)) return previousSettlement.outcome;
+  if (LEARNING_OUTCOMES.has(workflow?.finalOutcome)) return workflow.finalOutcome;
+  const rootRunId = workflow?.rootAgentRunId;
+  if (!rootRunId) return 'unverified';
+  const run = project.db.prepare(
+    'SELECT status, outcome FROM agent_runs WHERE id = ? AND project_id = ?',
+  ).get(rootRunId, project.projectId);
+  if (LEARNING_OUTCOMES.has(run?.outcome)) return run.outcome;
+  if (run?.status === 'failed') return 'failed';
+  if (run?.status === 'canceled') return 'blocked';
+  if (run?.status === 'partial') return 'partial_success';
+  return 'unverified';
+}
+
 const TERMINAL_RUN_STATUSES = new Set([
   'done', 'partial', 'failed', 'canceled', 'interrupted', 'blocked',
   'denied', 'expired', 'unknown', 'recovery_required',
@@ -107,24 +122,22 @@ export function recoverPendingExperienceEpisodes({
     const workflow = rootWorkflowService.get(workflowId);
     if (!workflow || !workflowRunsAreTerminal(project, workflowId)) continue;
     const previousSettlement = rootWorkflowService.latestSettlement(workflowId);
-    // Do not invent an outcome or silently bypass acceptance/evidence policy
-    // for workflows that never crossed their normal settlement boundary.
-    if (!previousSettlement) continue;
+    // Automatic AgentRuntime runs may have missed the original settlement
+    // because Episode persistence failed. AgentTool workflows require their
+    // explicit host settlement, whose policy cannot be inferred safely.
+    if (!previousSettlement && workflow.workflowType !== 'agent') continue;
 
-    const outcome = LEARNING_OUTCOMES.has(previousSettlement.outcome)
-      ? previousSettlement.outcome
-      : (LEARNING_OUTCOMES.has(workflow.finalOutcome) ? workflow.finalOutcome : 'unverified');
+    const outcome = recoveryOutcome(workflow, project, previousSettlement);
     const settlement = rootWorkflowService.settle({
       workflowId,
       outcome,
       trigger: 'episode_recovery',
-      requireAcceptance: Boolean(previousSettlement.readiness?.requireAcceptance),
       requireAcceptance: Boolean(
         previousSettlement?.readiness?.requireAcceptance ?? workflow.metadata?.requireAcceptance,
       ),
       metadata: {
         ...(workflow.metadata ?? {}),
-        ...(previousSettlement.package?.metadata ?? {}),
+        ...(previousSettlement?.package?.metadata ?? {}),
         recovery: true,
       },
     });
