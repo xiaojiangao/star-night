@@ -10,6 +10,7 @@ import { createJobService } from '../src/core/job-service.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 import {
+  getActiveExperienceLearningJobIds,
   resumePendingExperienceLearning,
   scheduleExperienceLearning,
 } from '../src/core/experience-learning-runner.js';
@@ -753,6 +754,56 @@ test('experience learning runner stops retrying after three total attempts', asy
     assert.equal(exhausted.completion, undefined);
     assert.equal(providerCalls, 3);
     assert.equal(jobs.get(exhausted.jobId).attempts, 3);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('stale-job reconciliation does not interrupt a learning job active in this process', async () => {
+  const fixture = makeFixture();
+  try {
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    let releaseProvider;
+    let enteredProvider;
+    const providerEntered = new Promise((resolve) => { enteredProvider = resolve; });
+    const providerGate = new Promise((resolve) => { releaseProvider = resolve; });
+    const scheduled = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          enteredProvider();
+          await providerGate;
+          return { text: JSON.stringify({
+            title: '活动任务完成后的候选',
+            summary: '确认数据来源后再整理报表。',
+            claims: [{
+              claimType: 'strategy',
+              statement: '先核对数据来源再整理报表',
+              evidenceRefs: ['tool_call:call-learning-1'],
+            }],
+          }) };
+        },
+      },
+    });
+
+    await providerEntered;
+    assert.equal(jobs.get(scheduled.jobId).status, 'running');
+    const activeIds = getActiveExperienceLearningJobIds();
+    assert.ok(activeIds.includes(scheduled.jobId));
+    assert.equal(jobs.markStale({ excludeIds: activeIds }), 0);
+    assert.equal(jobs.get(scheduled.jobId).status, 'running');
+
+    releaseProvider();
+    await scheduled.completion;
+    assert.equal(jobs.get(scheduled.jobId).status, 'done');
+    assert.deepEqual(getActiveExperienceLearningJobIds(), []);
   } finally {
     fixture.close();
   }

@@ -298,9 +298,12 @@ export class JobService {
     return expired;
   }
 
-  markStale({ error = '服务重启，任务未完成' } = {}) {
-    const running = this.list({ status: 'running', limit: 1000 });
-    const verifying = this.list({ status: 'verifying', limit: 1000 });
+  markStale({ error = '服务重启，任务未完成', excludeIds = [] } = {}) {
+    const excluded = new Set(excludeIds);
+    const running = this.list({ status: 'running', limit: 1000 })
+      .filter((job) => !excluded.has(job.id));
+    const verifying = this.list({ status: 'verifying', limit: 1000 })
+      .filter((job) => !excluded.has(job.id));
     for (const job of [...running, ...verifying]) {
       this.transition(job.id, 'interrupted', { error });
     }

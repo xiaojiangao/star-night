@@ -107,6 +107,7 @@ import { createObservationRecorder } from './core/agent-tool-observation.js';
 import { createEpisodeRecorder } from './core/experience-episode.js';
 import { recoverPendingExperienceEpisodes } from './core/experience-episode-recovery.js';
 import {
+  getActiveExperienceLearningJobIds,
   resumePendingExperienceLearning,
   scheduleExperienceLearning,
 } from './core/experience-learning-runner.js';
@@ -477,7 +478,9 @@ function latestIndexJob(db, projectId) {
 function reconcileStaleJobs(db, projectId, root) {
   if (indexJobs.get(root)?.state === 'running') return;
   try {
-    createJobService({ db, projectId }).markStale();
+    createJobService({ db, projectId }).markStale({
+      excludeIds: getActiveExperienceLearningJobIds(),
+    });
   } catch {
     // Best-effort reconciliation.
   }
@@ -568,7 +571,7 @@ function startIndexJob(root, projectId = null) {
       job.projectRef = projects.acquire(root);
       job.db = job.projectRef.db;
       const service = createJobService({ db: job.db, projectId });
-      service.markStale();
+      service.markStale({ excludeIds: getActiveExperienceLearningJobIds() });
       const created = service.create({
         kind: 'index',
         lane: 'index',

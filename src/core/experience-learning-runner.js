@@ -6,6 +6,10 @@ import { createExperienceStore } from './experience-store.js';
 
 const ACTIVE_JOBS = new Set();
 
+export function getActiveExperienceLearningJobIds() {
+  return [...ACTIVE_JOBS];
+}
+
 function experienceUsageIds(snapshot) {
   const feedbackStages = new Set(['presented', 'adopted', 'executed', 'outcome']);
   return [...new Set((Array.isArray(snapshot?.experienceUsages) ? snapshot.experienceUsages : [])
