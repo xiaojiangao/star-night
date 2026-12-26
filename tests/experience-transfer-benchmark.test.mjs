@@ -282,6 +282,27 @@ test('transfer benchmark requires model-backed decision provenance and actual re
   assert.equal(noFallback.records[0].failureType, 'decision_execution_mismatch');
 });
 
+
+test('transfer benchmark rejects empty, duplicate, or unselected decision-required arms', async () => {
+  const base = {
+    id: 'invalid-decision-arms',
+    category: 'negative_transfer_trap',
+    expectedDecision: 'reject',
+    verify: async () => ({ passed: true, evidenceRefs: ['e:verified'] }),
+  };
+  for (const decisionRequiredArms of [[], ['E3', 'E3'], ['E3']]) {
+    await assert.rejects(runExperienceTransferBenchmark({
+      cases: [{ ...base, decisionRequiredArms }],
+      arms: ['E2', 'E4'],
+      repeats: 1,
+      runners: {
+        E2: async () => ({ decision: 'reject' }),
+        E4: async () => ({ decision: 'reject' }),
+      },
+    }), /TRANSFER_DECISION_REQUIRED_ARMS_INVALID/);
+  }
+});
+
 test('transfer benchmark applies Experience decisions only to arms that emit them', async () => {
   const result = await runExperienceTransferBenchmark({
     cases: [{
