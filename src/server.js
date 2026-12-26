@@ -1036,7 +1036,11 @@ async function handleStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
-    recoverProjectExperienceOnOpen(root, project);
+    try {
+      recoverProjectExperienceOnOpen(root, project);
+    } catch (error) {
+      console.warn('Project Episode recovery deferred:', error?.message ?? String(error));
+    }
     ensureWatcher(context, root, project.projectId);
     const bus = createMessageBus({
       db: project.db,
