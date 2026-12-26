@@ -344,6 +344,9 @@ test('opening a non-default project recovers missing Episodes before any Agent t
       const learningJob = recovered.db.prepare(
         "SELECT status, payload FROM jobs WHERE project_id = ? AND kind = 'experience.learn' ORDER BY created_at DESC LIMIT 1",
       ).get(recovered.projectId);
+      const learningJobCount = recovered.db.prepare(
+        "SELECT COUNT(*) AS count FROM jobs WHERE project_id = ? AND kind = 'experience.learn'",
+      ).get(recovered.projectId).count;
 
       assert.equal(episodeCount, 1);
       assert.equal(settlement.learning_ready, 1);
