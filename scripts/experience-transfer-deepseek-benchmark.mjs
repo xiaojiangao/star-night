@@ -998,15 +998,29 @@ async function callPlanner({ router, route, system, user, maxTokens = 1400 }) {
   let parsed = null;
   let parseError = null;
   let lastText = '';
+  let lastProviderError = null;
   for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
     const attemptUser = attempt === 0
       ? user
-      : user + '\n\nYour previous response was not valid JSON. Return only a valid JSON object matching the schema.';
-    const response = await tracked.provider.generate({
-      model: route.model,
-      maxTokens,
-      prompt: { system, user: attemptUser },
-    });
+      : user + '\n\nReturn a compact, valid JSON object only. Keep rationale and differences concise; do not add prose or Markdown fences.';
+    const attemptMaxTokens = attempt === 0 ? maxTokens : Math.max(maxTokens * 2, 1800);
+    let response;
+    try {
+      response = await tracked.provider.generate({
+        model: route.model,
+        maxTokens: attemptMaxTokens,
+        prompt: { system, user: attemptUser },
+      });
+      lastProviderError = null;
+    } catch (error) {
+      lastProviderError = error?.message ?? String(error);
+      parseError = lastProviderError;
+      lastText = '';
+      // A length-truncated empty completion is recoverable once with a larger
+      // budget. Other provider errors are captured as a failed planner result.
+      if (attempt === 0 && /finish_reason=length/i.test(lastProviderError)) continue;
+      break;
+    }
     lastText = String(response.text ?? '');
     parseError = null;
     try {
@@ -1014,6 +1028,9 @@ async function callPlanner({ router, route, system, user, maxTokens = 1400 }) {
     } catch (error) {
       parseError = error?.message ?? String(error);
     }
+  }
+  if (!parsed && lastProviderError) {
+    parseError = 'provider_error: ' + lastProviderError;
   }
   const durationMs = Number((performance.now() - started).toFixed(3));
   const inputTokens = tracked.stats.inputTokens;
@@ -1344,7 +1361,8 @@ async function main() {
       const decisionCall = await callPlanner({
         router,
         route,
-        maxTokens: 900,
+        // Decision JSON is short, but reserve enough headroom for verbose model reasoning.
+        maxTokens: 1800,
         system: [
           'You are an Experience transfer decision planner.',
           'You only receive the source Experience, the current task description, and the Runtime authorized read-only tools.',
@@ -3207,6 +3225,36 @@ async function main() {
 }
 
 main().catch((error) => {
+  const failure = {
+    schemaVersion: 1,
+    status: 'failed',
+    generatedAt: new Date().toISOString(),
+    fixtureVersion: FIXTURE_VERSION,
+    provider: {
+      requestedProvider: 'deepseek',
+      requestedModel: MODEL,
+    },
+    error: {
+      name: error?.name ?? 'Error',
+      code: error?.code ?? null,
+      message: error?.message ?? String(error),
+      stack: error?.stack ?? String(error),
+    },
+  };
+  try {
+    const outputDir = path.join(
+      process.cwd(),
+      'docs',
+      'validation',
+      'experience-transfer-deepseek-' + new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-'),
+    );
+    mkdirSync(outputDir, { recursive: true });
+    const outputPath = path.join(outputDir, 'results.json');
+    writeFileSync(outputPath, JSON.stringify(failure, null, 2) + '\\n', 'utf8');
+    console.error('Failure diagnostics written to ' + outputPath);
+  } catch (writeError) {
+    console.error('Could not write failure diagnostics: ' + (writeError?.message ?? String(writeError)));
+  }
   console.error(error?.stack ?? String(error));
   process.exitCode = 1;
 });
