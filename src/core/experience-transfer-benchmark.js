@@ -115,6 +115,11 @@ export async function runExperienceTransferBenchmark({
       && (typeof item.expectedDecision !== 'string' || !item.expectedDecision.trim())) {
       throw new Error(`TRANSFER_EXPECTED_DECISION_INVALID:${item.id}`);
     }
+    if (item.decisionRequiredArms != null
+      && (!Array.isArray(item.decisionRequiredArms)
+        || item.decisionRequiredArms.some((arm) => !TRANSFER_ARMS.includes(arm)))) {
+      throw new Error(`TRANSFER_DECISION_REQUIRED_ARMS_INVALID:${item.id}`);
+    }
   }
   const records = [];
   for (const [caseIndex, item] of cases.entries()) {
@@ -169,7 +174,8 @@ export async function runExperienceTransferBenchmark({
             totalTokens: 0,
           },
         };
-        const decisionRequired = item.expectedDecision != null;
+        const decisionRequired = item.expectedDecision != null
+          && (item.decisionRequiredArms == null || item.decisionRequiredArms.includes(arm));
         const decisionPresent = typeof result.decision === 'string' && result.decision.trim().length > 0;
         const decisionCorrect = decisionRequired
           ? decisionPresent
