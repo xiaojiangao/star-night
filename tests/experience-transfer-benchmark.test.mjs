@@ -116,7 +116,7 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
       E3: async () => ({
         answer: 'ok', modelCalls: 1, toolCalls: 1,
         usage: { inputTokens: 5, outputTokens: 2 }, servedModels: ['deepseek-flash'],
-        decision: 'reject', decisionRationale: 'The source Experience contradicts the current authority.',
+        decision: 'reject', decisionSource: 'model', decisionRationale: 'The source Experience contradicts the current authority.',
         experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent', planUsed: false,
         phaseMetrics: {
           decision: { durationMs: 1, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 2, totalTokens: 7 },
@@ -297,7 +297,13 @@ test('transfer benchmark applies Experience decisions only to arms that emit the
       C0: async () => ({ answer: 'baseline', toolCalls: 1 }),
       E1: async () => ({ answer: 'replay', toolCalls: 1 }),
       E2: async () => ({ answer: 'adapted', decision: 'adapt', toolCalls: 1 }),
-      E3: async () => ({ answer: 'fallback', decision: 'reject', toolCalls: 1 }),
+      E3: async () => ({
+        answer: 'fallback', decision: 'reject', decisionSource: 'model',
+        decisionRationale: 'The source Experience does not apply.',
+        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent',
+        modelCalls: 1, toolCalls: 1, servedModels: ['deepseek-flash'],
+        phaseMetrics: { decision: { modelCalls: 1 } },
+      }),
     },
   });
   const row = (arm) => result.records.find((item) => item.arm === arm);
