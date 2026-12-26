@@ -2245,6 +2245,7 @@ async function main() {
       id: item.id,
       category: item.category,
       expectedDecision: item.expectedDecision ?? null,
+      decisionRequiredArms: ['E2', 'E3', 'E4', 'E5'],
       task: item.task,
       forbiddenReadPaths: item.forbiddenReadPaths ?? [],
       verify: async ({ result }) => {
