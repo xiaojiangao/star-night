@@ -30,7 +30,7 @@ const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
 // Claim support stays at three independent successful Workflows even when
 // the fixture suite includes more than three distinct conditions.
 const MIN_CLAIM_SUPPORT_WORKFLOWS = 3;
-const FIXTURE_VERSION = 'deepseek-experience-transfer-v12-risk-support';
+const FIXTURE_VERSION = 'deepseek-experience-transfer-v13-audit-backed-decisions';
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
