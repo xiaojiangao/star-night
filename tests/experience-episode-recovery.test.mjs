@@ -271,6 +271,9 @@ test('server startup captures a missing Episode and durably queues learning with
       const learningJob = recovered.db.prepare(
         "SELECT status, payload FROM jobs WHERE project_id = ? AND kind = 'experience.learn' ORDER BY created_at DESC LIMIT 1",
       ).get(recovered.projectId);
+      const learningJobCount = recovered.db.prepare(
+        "SELECT COUNT(*) AS count FROM jobs WHERE project_id = ? AND kind = 'experience.learn'",
+      ).get(recovered.projectId).count;
 
       assert.equal(episodeCount, 1);
       assert.equal(settlement.learning_ready, 1);
@@ -326,6 +329,10 @@ test('opening a non-default project recovers missing Episodes before any Agent t
       `http://127.0.0.1:${app.port}/api/status?root=${encodeURIComponent(projectRoot)}`,
     );
     assert.equal(response.status, 200);
+    const repeatedResponse = await fetch(
+      `http://127.0.0.1:${app.port}/api/status?root=${encodeURIComponent(projectRoot)}`,
+    );
+    assert.equal(repeatedResponse.status, 200);
     const recovered = openProject(projectRoot);
     try {
       const episodeCount = recovered.db.prepare(
@@ -341,6 +348,7 @@ test('opening a non-default project recovers missing Episodes before any Agent t
       assert.equal(episodeCount, 1);
       assert.equal(settlement.learning_ready, 1);
       assert.equal(learningJob.status, 'queued');
+      assert.equal(learningJobCount, 1);
       assert.ok(JSON.parse(learningJob.payload).settlementId);
     } finally {
       closeProject(recovered);
