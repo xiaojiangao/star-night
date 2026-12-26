@@ -55,6 +55,30 @@ class Semaphore {
   }
 }
 
+function waitForSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    const abort = () => {
+      cleanup();
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    Promise.resolve(promise).then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      },
+    );
+    if (signal.aborted) abort();
+  });
+}
+
 function retryable(err) {
   const status = Number(err?.status ?? err?.statusCode ?? 0);
   if (status === 429 || (status >= 500 && status <= 599)) return true;
@@ -88,7 +112,7 @@ export class ResilientProvider {
     // must remain unsupported instead of appearing tool-capable through this wrapper.
     if (typeof provider.generateToolTurn === 'function') {
       this.generateToolTurn = (options = {}) => (
-        this._run(() => this.provider.generateToolTurn(options))
+        this._run(() => this.provider.generateToolTurn(options), options.signal)
       );
     }
     this.semaphore = new Semaphore(maxConcurrency);
@@ -129,6 +153,9 @@ export class ResilientProvider {
     try {
       let attempt = 0;
       for (;;) {
+        if (signal?.aborted) {
+          throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+        }
         try {
           const result = await fn();
           this.failures = 0;
@@ -142,7 +169,7 @@ export class ResilientProvider {
           const jittered = delay + Math.floor(this.jitter() * this.baseDelayMs);
           this.stats.retries += 1;
           attempt += 1;
-          await this.sleep(jittered);
+          await waitForSignal(this.sleep(jittered), signal);
         }
       }
     } finally {
