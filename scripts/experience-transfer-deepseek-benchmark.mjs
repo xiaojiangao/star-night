@@ -22,7 +22,7 @@ import { createIncidentRecoveryCrossConditionFixtures, rebaseIncidentFixtureCont
 const MODEL = process.env.STARTNIGHT_DEEPSEEK_MODEL || 'deepseek-flash';
 const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
-const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS || 3);
+const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS || 5);
 const LEARNING_DIAGNOSTIC_ONLY = process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true';
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
@@ -1199,15 +1199,15 @@ async function main() {
   assert(API_KEY, 'DEEPSEEK_API_KEY is required. No mock or fallback provider is allowed.');
   assert(Number.isInteger(REPEATS) && REPEATS >= 1 && REPEATS <= 10,
     'STARTNIGHT_TRANSFER_REPEATS must be 1..10.');
+  const incidentSeedFixtures = createIncidentRecoveryCrossConditionFixtures();
+  assert(incidentSeedFixtures.length >= 3, 'cross-condition validation requires at least three distinct fixtures.');
   assert(Number.isInteger(LEARNING_EXTRACTION_REPEATS)
     && (LEARNING_DIAGNOSTIC_ONLY
       ? LEARNING_EXTRACTION_REPEATS === 0
-      : LEARNING_EXTRACTION_REPEATS >= 1 && LEARNING_EXTRACTION_REPEATS <= 12),
+      : LEARNING_EXTRACTION_REPEATS >= incidentSeedFixtures.length && LEARNING_EXTRACTION_REPEATS <= 12),
   LEARNING_DIAGNOSTIC_ONLY
     ? 'Diagnostic-only mode requires STARTNIGHT_LEARNING_EXTRACTION_REPEATS=0.'
-    : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must be 1..12; use at least the number of distinct conditions for a full extraction sample.');
-  const incidentSeedFixtures = createIncidentRecoveryCrossConditionFixtures();
-  assert(incidentSeedFixtures.length >= 3, 'cross-condition validation requires at least three distinct fixtures.');
+    : 'STARTNIGHT_LEARNING_EXTRACTION_REPEATS must cover all ' + incidentSeedFixtures.length + ' distinct conditions and be at most 12.');
   const minimumLoopRepeats = LEARNING_DIAGNOSTIC_ONLY ? 1 : incidentSeedFixtures.length;
   const loopRepeats = Number(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS || minimumLoopRepeats);
   const maximumLoopRepeats = 10;
