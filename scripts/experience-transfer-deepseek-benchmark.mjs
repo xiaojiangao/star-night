@@ -10,7 +10,7 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
-import { hasVerifiedTransferReadReceipt, runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
+import { hasPersistedTransferToolCall, hasVerifiedTransferReadReceipt, runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
 import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
 import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
@@ -851,6 +851,37 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       forbiddenReadPaths: forbiddenReads,
       missingRequiredTools,
       deniedAccessAttempts,
+    },
+  };
+}
+
+function verifyPersistedAssessment(assessment, services) {
+  const evidence = (assessment.evidence ?? []).map((item) => ({
+    ...item,
+    persistedToolCallVerified: hasPersistedTransferToolCall({
+      db: services.experienceStore.db,
+      projectId: services.experienceStore.projectId,
+      path: item.path,
+      callId: item.toolCallId,
+    }),
+  }));
+  const unpersistedPaths = evidence
+    .filter((item) => item.persistedToolCallVerified !== true)
+    .map((item) => item.path);
+  const passed = assessment.passed === true && unpersistedPaths.length === 0;
+  return {
+    ...assessment,
+    passed,
+    evidence,
+    evidenceRefs: evidence
+      .filter((item) => item.persistedToolCallVerified === true)
+      .map((item) => 'tool_call:' + item.toolCallId),
+    failureType: passed ? null : assessment.passed === true
+      ? 'unpersisted_tool_evidence'
+      : assessment.failureType,
+    failureDetails: passed ? null : {
+      ...(assessment.failureDetails ?? {}),
+      unpersistedToolCallPaths: unpersistedPaths,
     },
   };
 }
@@ -2250,18 +2281,18 @@ async function main() {
       forbiddenReadPaths: item.forbiddenReadPaths ?? [],
       verify: async ({ result }) => {
         if (item.category === 'direct_reuse') {
-          return verifyDirectReuse({ result, testCase: item });
+          return verifyPersistedAssessment(verifyDirectReuse({ result, testCase: item }), services);
         }
         if (item.category === 'adapt_transfer'
           || item.category === 'same_kind_variant'
           || item.category === 'cross_scenario_transfer') {
-          return verifyAdaptTransfer({ result, testCase: item });
+          return verifyPersistedAssessment(verifyAdaptTransfer({ result, testCase: item }), services);
         }
         if (item.category === 'negative_transfer_trap') {
-          return verifyNegativeTransferTrap({ result, testCase: item });
+          return verifyPersistedAssessment(verifyNegativeTransferTrap({ result, testCase: item }), services);
         }
         if (item.category === 'recovery') {
-          return verifyRecoveryTask({ result, testCase: item });
+          return verifyPersistedAssessment(verifyRecoveryTask({ result, testCase: item }), services);
         }
         throw new Error('unknown transfer category: ' + item.category);
       },
