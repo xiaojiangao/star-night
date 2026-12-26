@@ -150,7 +150,10 @@ export async function runExperienceTransferBenchmark({
     }
     if (item.decisionRequiredArms != null
       && (!Array.isArray(item.decisionRequiredArms)
-        || item.decisionRequiredArms.some((arm) => !TRANSFER_ARMS.includes(arm)))) {
+        || !item.decisionRequiredArms.length
+        || new Set(item.decisionRequiredArms).size !== item.decisionRequiredArms.length
+        || item.decisionRequiredArms.some((arm) => !TRANSFER_ARMS.includes(arm))
+        || item.decisionRequiredArms.some((arm) => !selectedArms.includes(arm)))) {
       throw new Error(`TRANSFER_DECISION_REQUIRED_ARMS_INVALID:${item.id}`);
     }
   }
