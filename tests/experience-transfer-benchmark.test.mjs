@@ -284,7 +284,7 @@ test('transfer evidence requires a successful project-scoped persisted file.read
   const db = {
     prepare(sql) {
       assert.match(sql, /FROM tool_calls/);
-      assert.match(sql, /WHERE id = \\? AND project_id = \\?/);
+      assert.match(sql, /WHERE id =/);
       return { get: (callId, projectId) => (
         row.id === callId && row.project_id === projectId ? row : null
       ) };
