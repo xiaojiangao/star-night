@@ -105,6 +105,7 @@ import {
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createObservationRecorder } from './core/agent-tool-observation.js';
 import { createEpisodeRecorder } from './core/experience-episode.js';
+import { recoverPendingExperienceEpisodes } from './core/experience-episode-recovery.js';
 import {
   resumePendingExperienceLearning,
   scheduleExperienceLearning,
@@ -228,6 +229,34 @@ function experienceLearningSchedulerFactory({ root }) {
         model: learningRequest.model,
       });
       return { status: 'resumed', resumedCount: resumed.length };
+    }
+    const recoveryProject = projects.acquire(root);
+    try {
+      const recoveryServices = executionServicesRegistry.get(root, recoveryProject);
+      recoverPendingExperienceEpisodes({
+        project: recoveryProject,
+        episodeRecorder: recoveryServices.episodeRecorder,
+        rootWorkflowService: recoveryServices.rootWorkflowService,
+        schedule: (request) => {
+          const learningProject = projects.acquire(root);
+          try {
+            return scheduleExperienceLearning({
+              project: learningProject,
+              releaseProject: () => projects.release(learningProject),
+              provider: learningRequest.provider,
+              model: learningRequest.model,
+              ...request,
+            });
+          } catch (error) {
+            projects.release(learningProject);
+            throw error;
+          }
+        },
+      });
+    } catch {
+      // Episode recovery is best-effort and must not affect a completed workflow.
+    } finally {
+      projects.release(recoveryProject);
     }
     const learningProject = projects.acquire(root);
     let scheduled;
@@ -1254,31 +1283,9 @@ async function handleAsk(url, req, res, context) {
       memoryService,
       experienceService,
       rootWorkflowService,
-      experienceLearningScheduler: (learningRequest) => {
-        const learningProject = projects.acquire(root);
-        let scheduled;
-        try {
-          scheduled = scheduleExperienceLearning({
-            project: learningProject,
-            releaseProject: () => projects.release(learningProject),
-            ...learningRequest,
-          });
-        } catch (error) {
-          projects.release(learningProject);
-          throw error;
-        }
-        try {
-          resumePendingExperienceLearning({
-            acquireProject: () => projects.acquire(root),
-            releaseProject: (pendingProject) => projects.release(pendingProject),
-            provider: learningRequest.provider,
-            model: learningRequest.model,
-          });
-        } catch {
-          // Backlog recovery must not affect the completed user task or current job.
-        }
-        return scheduled;
-      },
+      experienceLearningScheduler: (learningRequest) => (
+        experienceLearningSchedulerFactory({ root })(learningRequest)
+      ),
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
@@ -1405,31 +1412,9 @@ async function handleAskStream(url, req, res, context) {
       memoryService,
       experienceService,
       rootWorkflowService,
-      experienceLearningScheduler: (learningRequest) => {
-        const learningProject = projects.acquire(root);
-        let scheduled;
-        try {
-          scheduled = scheduleExperienceLearning({
-            project: learningProject,
-            releaseProject: () => projects.release(learningProject),
-            ...learningRequest,
-          });
-        } catch (error) {
-          projects.release(learningProject);
-          throw error;
-        }
-        try {
-          resumePendingExperienceLearning({
-            acquireProject: () => projects.acquire(root),
-            releaseProject: (pendingProject) => projects.release(pendingProject),
-            provider: learningRequest.provider,
-            model: learningRequest.model,
-          });
-        } catch {
-          // Backlog recovery must not affect the completed user task or current job.
-        }
-        return scheduled;
-      },
+      experienceLearningScheduler: (learningRequest) => (
+        experienceLearningSchedulerFactory({ root })(learningRequest)
+      ),
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
