@@ -91,6 +91,7 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
       id: 'trap-1',
       category: 'negative_transfer_trap',
       expectedDecision: 'reject',
+      decisionRequiredArms: ['E2', 'E3'],
       verify: async () => ({ passed: true, evidenceRefs: ['e:1'] }),
     }],
     arms: ['C0', 'E2', 'E3'],
@@ -113,9 +114,10 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
         plannedSteps: [{ id: 's1', tool: 'file.read' }],
       }),
       E3: async () => ({
-        answer: 'ok', modelCalls: 0, toolCalls: 1,
-        usage: { inputTokens: 0, outputTokens: 0 }, servedModels: [],
-        decision: 'reject', experienceDecision: 'rejected_fallback', planUsed: false,
+        answer: 'ok', modelCalls: 1, toolCalls: 1,
+        usage: { inputTokens: 5, outputTokens: 2 }, servedModels: ['deepseek-flash'],
+        decision: 'reject', decisionRationale: 'The source Experience contradicts the current authority.',
+        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent', planUsed: false,
         phaseMetrics: {
           decision: { durationMs: 1, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 2, totalTokens: 7 },
           planning: { durationMs: 0, modelCalls: 0, toolCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
@@ -130,7 +132,8 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
   assert.equal(e2.decisionCorrect, false);
   assert.equal(e2.passed, false);
   assert.equal(e2.failureType, 'decision_mismatch');
-  assert.deepEqual(e2.failureDetails, { expectedDecision: 'reject', actualDecision: 'adapt' });
+  assert.equal(e2.failureDetails.expectedDecision, 'reject');
+  assert.equal(e2.failureDetails.actualDecision, 'adapt');
   const e3Record = result.records.find((item) => item.arm === 'E3');
   assert.equal(e3Record.decisionCorrect, true);
   assert.equal(e3Record.passed, true);
@@ -167,10 +170,8 @@ test('transfer benchmark fails closed when an expected decision is missing', asy
   assert.equal(result.records[0].passed, false);
   assert.equal(result.records[0].decisionCorrect, false);
   assert.equal(result.records[0].failureType, 'decision_missing');
-  assert.deepEqual(result.records[0].failureDetails, {
-    expectedDecision: 'reject',
-    actualDecision: null,
-  });
+  assert.equal(result.records[0].failureDetails.expectedDecision, 'reject');
+  assert.equal(result.records[0].failureDetails.actualDecision, null);
   assert.equal(result.summaries.E3.strictPassRate, 0);
   assert.equal(result.summaries.E3.decisionAccuracy, 0);
 });
@@ -237,6 +238,49 @@ test('transfer read receipts require source text, a content hash, and a persiste
   }), false);
 });
 
+
+
+test('transfer benchmark requires model-backed decision provenance and actual reject fallback', async () => {
+  const base = {
+    answer: 'fallback result',
+    modelCalls: 1,
+    toolCalls: 1,
+    usage: { inputTokens: 10, outputTokens: 5 },
+    servedModels: ['deepseek-flash'],
+    decision: 'reject',
+    decisionSource: 'model',
+    decisionRationale: 'The current task reverses the source authority.',
+    experienceDecision: 'rejected_fallback',
+    executionStatus: 'fallback_full_agent',
+    planUsed: false,
+    plannedSteps: [],
+    phaseMetrics: { decision: { modelCalls: 1 } },
+  };
+  const run = async (result) => runExperienceTransferBenchmark({
+    cases: [{
+      id: 'decision-provenance',
+      category: 'negative_transfer_trap',
+      expectedDecision: 'reject',
+      decisionRequiredArms: ['E4'],
+      verify: async () => ({ passed: true, evidenceRefs: ['e:verified'] }),
+    }],
+    arms: ['E4'],
+    repeats: 1,
+    runners: { E4: async () => result },
+  });
+  const valid = await run(base);
+  assert.equal(valid.records[0].passed, true);
+  assert.equal(valid.records[0].decisionProvenanceValid, true);
+  assert.equal(valid.records[0].decisionExecutionValid, true);
+
+  const noProvenance = await run({ ...base, decisionSource: null, phaseMetrics: { decision: { modelCalls: 0 } } });
+  assert.equal(noProvenance.records[0].passed, false);
+  assert.equal(noProvenance.records[0].failureType, 'decision_provenance_missing');
+
+  const noFallback = await run({ ...base, executionStatus: 'succeeded', experienceDecision: 'adapt' });
+  assert.equal(noFallback.records[0].passed, false);
+  assert.equal(noFallback.records[0].failureType, 'decision_execution_mismatch');
+});
 
 test('transfer benchmark applies Experience decisions only to arms that emit them', async () => {
   const result = await runExperienceTransferBenchmark({
