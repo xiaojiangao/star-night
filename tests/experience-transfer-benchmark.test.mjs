@@ -219,12 +219,12 @@ test('transfer benchmark preserves blocked task access attempts on the record', 
 test('transfer read receipts require source text, a content hash, and a persisted tool call id', () => {
   assert.equal(hasVerifiedTransferReadReceipt({
     text: 'verified source text',
-    contentHash: 'sha256:abc123',
+    contentHash: 'sha256:' + 'a'.repeat(64),
     callId: 'tool-call-1',
   }), true);
   assert.equal(hasVerifiedTransferReadReceipt({
     text: 'verified source text',
-    contentHash: '',
+    contentHash: 'sha256:bad',
     callId: 'tool-call-1',
   }), false);
   assert.equal(hasVerifiedTransferReadReceipt({
@@ -279,7 +279,7 @@ test('transfer evidence requires a successful project-scoped persisted file.read
     tool: 'file.read',
     status: 'succeeded',
     args_redacted: JSON.stringify({ path: 'docs/source.md' }),
-    result_hash: 'sha256:result',
+    result_hash: 'sha256:' + 'b'.repeat(64),
   };
   const db = {
     prepare(sql) {
