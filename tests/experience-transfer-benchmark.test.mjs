@@ -395,3 +395,49 @@ test('transfer evidence requires a successful project-scoped persisted file.read
     row[key] = original;
   }
 });
+
+
+test('transfer benchmark records runner exceptions and continues remaining arms', async () => {
+  const calls = [];
+  const result = await runExperienceTransferBenchmark({
+    cases: makeCases(),
+    arms: ['C0', 'E4', 'E5'],
+    repeats: 1,
+    runners: {
+      C0: async () => { calls.push('C0'); throw new Error('simulated empty provider response'); },
+      E4: async () => { calls.push('E4'); return okResult('E4'); },
+      E5: async () => { calls.push('E5'); return okResult('E5'); },
+    },
+  });
+  assert.deepEqual(calls, ['C0', 'E4', 'E5']);
+  assert.equal(result.records.length, 3);
+  const failed = result.records.find((item) => item.arm === 'C0');
+  assert.equal(failed.passed, false);
+  assert.equal(failed.failureType, 'runner_error');
+  assert.match(failed.runnerError, /simulated empty provider response/);
+  assert.equal(result.records.find((item) => item.arm === 'E4').passed, true);
+  assert.equal(result.records.find((item) => item.arm === 'E5').passed, true);
+});
+
+test('transfer benchmark records verifier exceptions without aborting the comparison', async () => {
+  const result = await runExperienceTransferBenchmark({
+    cases: [{
+      id: 'verifier-error',
+      category: 'same_kind_variant',
+      verify: async ({ arm }) => {
+        if (arm === 'E4') throw new Error('simulated verifier failure');
+        return { passed: true, evidenceRefs: ['e:' + arm] };
+      },
+    }],
+    arms: ['C0', 'E4', 'E5'],
+    repeats: 1,
+    runners: Object.fromEntries(['C0', 'E4', 'E5'].map((arm) => [arm, async () => okResult(arm)])),
+  });
+  assert.equal(result.records.length, 3);
+  const failed = result.records.find((item) => item.arm === 'E4');
+  assert.equal(failed.passed, false);
+  assert.equal(failed.failureType, 'verifier_error');
+  assert.match(failed.verifierError, /simulated verifier failure/);
+  assert.equal(result.records.find((item) => item.arm === 'C0').passed, true);
+  assert.equal(result.records.find((item) => item.arm === 'E5').passed, true);
+});
