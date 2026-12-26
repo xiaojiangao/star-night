@@ -15,7 +15,7 @@ export function hasVerifiedTransferReadReceipt(read) {
   return Boolean(read
     && typeof read.text === 'string'
     && typeof read.contentHash === 'string'
-    && read.contentHash.trim()
+    && /^sha256:[a-f0-9]{64}$/i.test(read.contentHash)
     && typeof read.callId === 'string'
     && read.callId.trim());
 }
@@ -43,7 +43,7 @@ export function hasPersistedTransferToolCall({ db, projectId, path, callId } = {
     || row.status !== 'succeeded'
     || typeof row.run_id !== 'string' || !row.run_id.trim()
     || typeof row.trace_id !== 'string' || !row.trace_id.trim()
-    || typeof row.result_hash !== 'string' || !row.result_hash.trim()) return false;
+    || typeof row.result_hash !== 'string' || !/^sha256:[a-f0-9]{64}$/i.test(row.result_hash)) return false;
   let args;
   try {
     args = JSON.parse(row.args_redacted ?? '{}');
