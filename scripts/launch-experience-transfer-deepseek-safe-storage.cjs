@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
         // still runs every distinct condition required by the benchmark gate.
         STARTNIGHT_LEARNING_EXTRACTION_REPEATS: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
           ? '0'
-          : (String(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS ?? '').trim() || '3'),
+          : (String(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS ?? '').trim() || '5'),
         STARTNIGHT_LEARNING_LOOP_REPEATS: String(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS ?? '5').trim(),
         STARTNIGHT_TRANSFER_REPEATS: String(process.env.STARTNIGHT_TRANSFER_REPEATS ?? '1').trim(),
         STARTNIGHT_TRANSFER_CATEGORIES: process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true'
