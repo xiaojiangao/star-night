@@ -254,7 +254,10 @@ export async function runExperienceTransferBenchmark({
             expectedDecision: item.expectedDecision,
             actualDecision: decisionPresent ? result.decision : null,
             decisionSource,
-            decisionPhaseModelCalls,\n            decisionRationalePresent,\n            decisionExecutionStatus: result.executionStatus ?? null,\n            experienceDecision: result.experienceDecision ?? null,
+            decisionPhaseModelCalls,
+            decisionRationalePresent,
+            decisionExecutionStatus: result.executionStatus ?? null,
+            experienceDecision: result.experienceDecision ?? null,
           }
           : verification.failureDetails ?? null;
         records.push({
