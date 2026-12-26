@@ -808,3 +808,38 @@ test('stale-job reconciliation does not interrupt a learning job active in this 
     fixture.close();
   }
 });
+
+
+test('experience learning runner does not execute provider work after losing the atomic job claim', async () => {
+  const fixture = makeFixture();
+  try {
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    let providerCalls = 0;
+    const scheduled = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          throw new Error('provider must not execute when claim is lost');
+        },
+      },
+    });
+
+    // Simulate another worker winning the database claim before this
+    // scheduler's lane callback reaches its own claim attempt.
+    const competing = jobs.start(scheduled.jobId);
+    assert.equal(competing.status, 'running');
+    const result = await scheduled.completion;
+    assert.equal(result.status, 'running');
+    assert.equal(providerCalls, 0);
+    assert.equal(jobs.get(scheduled.jobId).status, 'running');
+  } finally {
+    fixture.close();
+  }
+});

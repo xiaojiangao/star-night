@@ -172,3 +172,26 @@ test('STATE-03：Job state_version 冲突拒绝写入', () => {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('JOB-CLAIM: only one competing worker can claim a queued job', () => {
+  const root = makeProject();
+  const project = openProject(root);
+  try {
+    const workerA = createJobService({ db: project.db, projectId: project.projectId });
+    const workerB = createJobService({ db: project.db, projectId: project.projectId });
+    const queued = workerA.create({ kind: 'experience.learn' }).job;
+
+    const claimed = workerA.start(queued.id);
+    assert.equal(claimed.status, 'running');
+    assert.equal(claimed.stateVersion, queued.stateVersion + 1);
+
+    const competingClaim = workerB.start(queued.id);
+    assert.equal(competingClaim, null, 'a second worker must not acquire an already claimed job');
+    assert.equal(workerA.get(queued.id).status, 'running');
+    assert.equal(workerA.get(queued.id).stateVersion, queued.stateVersion + 1);
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

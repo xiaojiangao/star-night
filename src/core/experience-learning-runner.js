@@ -204,7 +204,8 @@ export function scheduleExperienceLearning({
   const execution = lanes.run('batch', async () => {
     const latest = jobs.get(job.id);
     if (!latest || latest.status !== 'queued') return latest;
-    jobs.start(job.id);
+    const claimed = jobs.start(job.id);
+    if (!claimed) return jobs.get(job.id);
     const timeoutSignal = AbortSignal.timeout(resolvedTimeoutMs);
     try {
       let learned;
