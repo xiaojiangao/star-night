@@ -44,7 +44,7 @@ function recoveryFixture(capturePendingEpisodes, {
     },
   };
   const rootWorkflowService = {
-    get() { return workflow; },
+    get() { return workflow ? { status: 'settled', ...workflow } : null; },
     latestSettlement() { return latestSettlement; },
     settle(args) {
       settled.push(args);
@@ -181,6 +181,7 @@ test('automatic AgentRuntime recovery creates the missing first settlement', () 
     workflowType: 'agent',
     rootAgentRunId: 'root-run',
     finalOutcome: null,
+    status: 'open',
     metadata: {},
   };
   const fixture = recoveryFixture(() => ({
@@ -204,6 +205,7 @@ test('AgentTool recovery does not invent a missing host settlement policy', () =
   const workflow = {
     id: 'workflow-tool',
     workflowType: 'agent_tool',
+    status: 'open',
     rootAgentToolRunId: 'tool-root',
     metadata: {},
   };
@@ -282,4 +284,28 @@ test('server startup captures a missing Episode and durably queues learning with
     if (app) await app.shutdown();
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+test('episode recovery does not reuse an old settlement after a workflow was reopened', () => {
+  const workflow = {
+    id: 'workflow-reopened',
+    workflowType: 'agent_tool',
+    status: 'open',
+    rootAgentToolRunId: 'tool-root',
+    metadata: {},
+  };
+  const fixture = recoveryFixture(() => ({
+    attempted: 1,
+    results: [{
+      captured: true,
+      episode: episode('late-child', {
+        workflowId: 'workflow-reopened',
+        learningEligible: false,
+        parentRunId: 'tool-root',
+      }),
+    }],
+  }), { workflow });
+
+  assert.equal(fixture.settled.length, 0);
+  assert.equal(fixture.scheduled.length, 0);
 });
