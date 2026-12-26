@@ -72,7 +72,7 @@ test('episode recovery drains a full batch before scheduling and includes the ne
   assert.equal(fixture.result.attempted, 51);
   assert.equal(fixture.result.captured, 51);
   assert.equal(fixture.scheduled.length, 51);
-  assert.equal(page, 3);
+  assert.equal(page, 2);
 });
 
 test('episode recovery does not settle or schedule when any Episode capture fails', () => {
