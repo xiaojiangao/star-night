@@ -10,7 +10,7 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
-import { hasPersistedTransferToolCall, hasVerifiedTransferReadReceipt, runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
+import { hasPersistedTransferToolCall, hasVerifiedTransferReadReceipt, hashTransferToolResult, runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
 import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
 import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
@@ -748,9 +748,11 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     if (item?.tool === 'file.read'
       && typeof content?.path === 'string' && typeof content?.text === 'string') {
       reads.set(content.path, {
+        path: content.path,
         text: content.text,
         contentHash: content.contentHash ?? null,
         callId: item.callId,
+        resultHash: hashTransferToolResult(content),
       });
     }
   }
@@ -809,6 +811,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       readContainsMarker: Boolean(read?.text.includes(item.marker)),
       contentHash: read?.contentHash ?? null,
       toolCallId: read?.callId ?? null,
+      toolResultHash: read?.resultHash ?? null,
       answerContainsMarker: answerIncludes(item.marker),
       answerContainsPath: answerIncludes(item.path),
       missingAnswerTerms: requiredAnswerTermsOf(item).filter((term) => !answerIncludes(term)),
@@ -863,6 +866,7 @@ function verifyPersistedAssessment(assessment, services) {
       projectId: services.experienceStore.projectId,
       path: item.path,
       callId: item.toolCallId,
+      resultHash: item.toolResultHash,
     }),
   }));
   const unpersistedPaths = evidence
