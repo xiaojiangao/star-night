@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
 export const TRANSFER_ARMS = Object.freeze(['C0', 'E1', 'E2', 'E3', 'E4', 'E5']);
@@ -11,6 +12,10 @@ export const TRANSFER_CATEGORIES = Object.freeze([
   'recovery',
 ]);
 
+export function hashTransferToolResult(content) {
+  return 'sha256:' + createHash('sha256').update(JSON.stringify(content ?? null)).digest('hex');
+}
+
 export function hasVerifiedTransferReadReceipt(read) {
   return Boolean(read
     && typeof read.text === 'string'
@@ -20,11 +25,12 @@ export function hasVerifiedTransferReadReceipt(read) {
     && read.callId.trim());
 }
 
-export function hasPersistedTransferToolCall({ db, projectId, path, callId } = {}) {
+export function hasPersistedTransferToolCall({ db, projectId, path, callId, resultHash } = {}) {
   if (!db || typeof db.prepare !== 'function'
     || typeof projectId !== 'string' || !projectId.trim()
     || typeof path !== 'string' || !path.trim()
-    || typeof callId !== 'string' || !callId.trim()) return false;
+    || typeof callId !== 'string' || !callId.trim()
+    || typeof resultHash !== 'string' || !/^sha256:[a-f0-9]{64}$/i.test(resultHash)) return false;
   let row;
   try {
     row = db.prepare(`
@@ -43,7 +49,8 @@ export function hasPersistedTransferToolCall({ db, projectId, path, callId } = {
     || row.status !== 'succeeded'
     || typeof row.run_id !== 'string' || !row.run_id.trim()
     || typeof row.trace_id !== 'string' || !row.trace_id.trim()
-    || typeof row.result_hash !== 'string' || !/^sha256:[a-f0-9]{64}$/i.test(row.result_hash)) return false;
+    || typeof row.result_hash !== 'string' || !/^sha256:[a-f0-9]{64}$/i.test(row.result_hash)
+    || row.result_hash !== resultHash) return false;
   let args;
   try {
     args = JSON.parse(row.args_redacted ?? '{}');
