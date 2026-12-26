@@ -119,6 +119,9 @@ export function recoverPendingExperienceEpisodes({
       outcome,
       trigger: 'episode_recovery',
       requireAcceptance: Boolean(previousSettlement.readiness?.requireAcceptance),
+      requireAcceptance: Boolean(
+        previousSettlement?.readiness?.requireAcceptance ?? workflow.metadata?.requireAcceptance,
+      ),
       metadata: {
         ...(workflow.metadata ?? {}),
         ...(previousSettlement.package?.metadata ?? {}),
