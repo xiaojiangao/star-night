@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   TRANSFER_ARMS,
+  hasPersistedTransferToolCall,
   hasVerifiedTransferReadReceipt,
   runExperienceTransferBenchmark,
 } from '../src/core/experience-transfer-benchmark.js';
@@ -266,4 +267,51 @@ test('transfer benchmark applies Experience decisions only to arms that emit the
   assert.equal(row('E3').decisionCorrect, true);
   assert.equal(result.summaries.C0.decisionAccuracy, null);
   assert.equal(result.summaries.E1.decisionAccuracy, null);
+});
+
+
+test('transfer evidence requires a successful project-scoped persisted file.read audit row', () => {
+  const row = {
+    id: 'call-1',
+    project_id: 'project-1',
+    run_id: 'run-1',
+    trace_id: 'trace-1',
+    tool: 'file.read',
+    status: 'succeeded',
+    args_redacted: JSON.stringify({ path: 'docs/source.md' }),
+    result_hash: 'sha256:result',
+  };
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /FROM tool_calls/);
+      assert.match(sql, /WHERE id = \\? AND project_id = \\?/);
+      return { get: (callId, projectId) => (
+        row.id === callId && row.project_id === projectId ? row : null
+      ) };
+    },
+  };
+  const input = {
+    db,
+    projectId: 'project-1',
+    path: 'docs/source.md',
+    callId: 'call-1',
+  };
+  assert.equal(hasPersistedTransferToolCall(input), true);
+  assert.equal(hasPersistedTransferToolCall({ ...input, projectId: 'other-project' }), false);
+  assert.equal(hasPersistedTransferToolCall({ ...input, path: 'docs/other.md' }), false);
+  assert.equal(hasPersistedTransferToolCall({ ...input, callId: '' }), false);
+
+  for (const [key, value] of [
+    ['tool', 'workspace.list'],
+    ['status', 'failed'],
+    ['run_id', null],
+    ['trace_id', null],
+    ['result_hash', null],
+    ['args_redacted', '{invalid'],
+  ]) {
+    const original = row[key];
+    row[key] = value;
+    assert.equal(hasPersistedTransferToolCall(input), false, key);
+    row[key] = original;
+  }
 });
