@@ -653,3 +653,107 @@ test('experience learning skips child workflow Episodes without creating a job',
     fixture.close();
   }
 });
+
+
+test('experience learning runner resumes an interrupted job after a service restart', async () => {
+  const fixture = makeFixture();
+  try {
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const queued = jobs.create({
+      kind: 'experience.learn',
+      lane: 'batch',
+      payload: {
+        episodeId: fixture.episode.id,
+        agentRunId: 'run-learning-1',
+      },
+      idempotencyKey: 'experience.learn:' + fixture.episode.id,
+    }).job;
+
+    jobs.start(queued.id);
+    assert.equal(jobs.get(queued.id).status, 'running');
+    assert.equal(jobs.markStale(), 1);
+    assert.equal(jobs.get(queued.id).status, 'interrupted');
+
+    const resumed = resumePendingExperienceLearning({
+      acquireProject: () => fixture.project,
+      releaseProject() {},
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            title: '服务重启后恢复的候选',
+            summary: '从持久化 Episode 继续完成经验提炼。',
+            claims: [{
+              claimType: 'strategy',
+              statement: '先检查来源数据再整理报表',
+              evidenceRefs: ['tool_call:call-learning-1'],
+            }],
+          }) };
+        },
+      },
+    });
+
+    assert.equal(resumed.length, 1);
+    assert.equal(resumed[0].jobId, queued.id);
+    await resumed[0].completion;
+    const recovered = jobs.get(queued.id);
+    assert.equal(recovered.status, 'done');
+    assert.equal(recovered.attempts, 2);
+    assert.ok(recovered.result.learned.experienceId);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience learning runner stops retrying after three total attempts', async () => {
+  const fixture = makeFixture();
+  try {
+    const jobs = createJobService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    let providerCalls = 0;
+
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const scheduled = scheduleExperienceLearning({
+        project: fixture.project,
+        episodeId: fixture.episode.id,
+        agentRunId: 'run-learning-1',
+        task: '整理项目报表',
+        provider: {
+          async generate() {
+            providerCalls += 1;
+            throw new Error('persistent provider failure');
+          },
+        },
+      });
+      await assert.rejects(scheduled.completion, /persistent provider failure/);
+      const job = jobs.get(scheduled.jobId);
+      assert.equal(job.status, 'error');
+      assert.equal(job.attempts, attempt);
+    }
+
+    const exhausted = scheduleExperienceLearning({
+      project: fixture.project,
+      episodeId: fixture.episode.id,
+      agentRunId: 'run-learning-1',
+      task: '整理项目报表',
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          throw new Error('must not run after retry exhaustion');
+        },
+      },
+    });
+
+    assert.equal(exhausted.status, 'error');
+    assert.equal(exhausted.duplicate, true);
+    assert.equal(exhausted.completion, undefined);
+    assert.equal(providerCalls, 3);
+    assert.equal(jobs.get(exhausted.jobId).attempts, 3);
+  } finally {
+    fixture.close();
+  }
+});
