@@ -5793,6 +5793,41 @@ export function startServer({
       return Promise.reject(error);
     }
   }
+
+  // Recover completed Runs whose immutable Episode write failed before any
+  // subsequent user task is needed. Provider credentials are intentionally not
+  // loaded at startup; the durable Learning Job stays queued until an
+  // authorized request supplies the current provider.
+  let recoveryProject = null;
+  try {
+    recoveryProject = projects.acquire(defaultProjectRoot);
+    const recoveryServices = executionServicesRegistry.get(defaultProjectRoot, recoveryProject);
+    recoverPendingExperienceEpisodes({
+      project: recoveryProject,
+      episodeRecorder: recoveryServices.episodeRecorder,
+      rootWorkflowService: recoveryServices.rootWorkflowService,
+      schedule: (request) => {
+        const learningProject = projects.acquire(defaultProjectRoot);
+        try {
+          return scheduleExperienceLearning({
+            project: learningProject,
+            releaseProject: () => projects.release(learningProject),
+            provider: null,
+            model: null,
+            ...request,
+          });
+        } catch (error) {
+          projects.release(learningProject);
+          throw error;
+        }
+      },
+    });
+  } catch (error) {
+    console.warn('Startup Episode recovery deferred:', error?.message ?? String(error));
+  } finally {
+    if (recoveryProject) projects.release(recoveryProject);
+  }
+
   let server;
   try {
     server = createServer({
