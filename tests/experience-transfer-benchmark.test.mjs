@@ -117,7 +117,7 @@ test('transfer benchmark supports explicit E3 arm set and records decision accur
         answer: 'ok', modelCalls: 1, toolCalls: 1,
         usage: { inputTokens: 5, outputTokens: 2 }, servedModels: ['deepseek-flash'],
         decision: 'reject', decisionSource: 'model', decisionRationale: 'The source Experience contradicts the current authority.',
-        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent', planUsed: false,
+        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent', planUsed: false, plannedSteps: [],
         phaseMetrics: {
           decision: { durationMs: 1, modelCalls: 1, toolCalls: 0, inputTokens: 5, outputTokens: 2, totalTokens: 7 },
           planning: { durationMs: 0, modelCalls: 0, toolCalls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
@@ -321,7 +321,7 @@ test('transfer benchmark applies Experience decisions only to arms that emit the
       E3: async () => ({
         answer: 'fallback', decision: 'reject', decisionSource: 'model',
         decisionRationale: 'The source Experience does not apply.',
-        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent',
+        experienceDecision: 'rejected_fallback', executionStatus: 'fallback_full_agent', plannedSteps: [],
         modelCalls: 1, toolCalls: 1, servedModels: ['deepseek-flash'],
         phaseMetrics: { decision: { modelCalls: 1 } },
       }),
