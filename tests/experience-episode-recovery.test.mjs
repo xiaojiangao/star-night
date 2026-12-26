@@ -167,3 +167,50 @@ test('episode recovery does not settle a workflow while a run is still active', 
   assert.equal(fixture.settled.length, 0);
   assert.equal(fixture.scheduled.length, 0);
 });
+
+test('automatic AgentRuntime recovery creates the missing first settlement', () => {
+  const workflow = {
+    id: 'workflow-auto',
+    workflowType: 'agent',
+    rootAgentRunId: 'root-run',
+    finalOutcome: null,
+    metadata: {},
+  };
+  const fixture = recoveryFixture(() => ({
+    attempted: 1,
+    results: [{
+      captured: true,
+      episode: episode('root-auto', {
+        workflowId: 'workflow-auto',
+        learningEligible: true,
+      }),
+    }],
+  }), { workflow, latestSettlement: null });
+
+  assert.equal(fixture.settled.length, 1);
+  assert.equal(fixture.settled[0].outcome, 'success');
+  assert.equal(fixture.scheduled.length, 1);
+  assert.equal(fixture.scheduled[0].settlementId, 'settlement-1');
+});
+
+test('AgentTool recovery does not invent a missing host settlement policy', () => {
+  const workflow = {
+    id: 'workflow-tool',
+    workflowType: 'agent_tool',
+    rootAgentToolRunId: 'tool-root',
+    metadata: {},
+  };
+  const fixture = recoveryFixture(() => ({
+    attempted: 1,
+    results: [{
+      captured: true,
+      episode: episode('tool-child', {
+        workflowId: 'workflow-tool',
+        learningEligible: true,
+      }),
+    }],
+  }), { workflow, latestSettlement: null });
+
+  assert.equal(fixture.settled.length, 0);
+  assert.equal(fixture.scheduled.length, 0);
+});
