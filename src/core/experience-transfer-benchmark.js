@@ -11,6 +11,15 @@ export const TRANSFER_CATEGORIES = Object.freeze([
   'recovery',
 ]);
 
+export function hasVerifiedTransferReadReceipt(read) {
+  return Boolean(read
+    && typeof read.text === 'string'
+    && typeof read.contentHash === 'string'
+    && read.contentHash.trim()
+    && typeof read.callId === 'string'
+    && read.callId.trim());
+}
+
 function integer(value) {
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 ? number : 0;
