@@ -219,6 +219,35 @@ const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
 let serverProcessInstanceId = null;
+const experienceRecoveryProjects = new Set();
+
+function recoverProjectExperienceOnOpen(root, project) {
+  if (experienceRecoveryProjects.has(project.projectId)) return null;
+  const services = executionServicesRegistry.get(root, project);
+  const result = recoverPendingExperienceEpisodes({
+    project,
+    episodeRecorder: services.episodeRecorder,
+    rootWorkflowService: services.rootWorkflowService,
+    schedule: (request) => {
+      const learningProject = projects.acquire(root);
+      try {
+        return scheduleExperienceLearning({
+          project: learningProject,
+          releaseProject: () => projects.release(learningProject),
+          provider: null,
+          model: null,
+          ...request,
+        });
+      } catch (error) {
+        projects.release(learningProject);
+        throw error;
+      }
+    },
+  });
+  if (result.status === 'completed') experienceRecoveryProjects.add(project.projectId);
+  return result;
+}
+
 function experienceLearningSchedulerFactory({ root }) {
   return (learningRequest) => {
     if (learningRequest.resumePendingOnly) {
@@ -1007,6 +1036,7 @@ async function handleStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
+    recoverProjectExperienceOnOpen(root, project);
     ensureWatcher(context, root, project.projectId);
     const bus = createMessageBus({
       db: project.db,
