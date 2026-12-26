@@ -5,6 +5,7 @@ import {
   TRANSFER_ARMS,
   hasPersistedTransferToolCall,
   hasVerifiedTransferReadReceipt,
+  hashTransferToolResult,
   runExperienceTransferBenchmark,
 } from '../src/core/experience-transfer-benchmark.js';
 
@@ -350,8 +351,14 @@ test('transfer evidence requires a successful project-scoped persisted file.read
     tool: 'file.read',
     status: 'succeeded',
     args_redacted: JSON.stringify({ path: 'docs/source.md' }),
-    result_hash: 'sha256:' + 'b'.repeat(64),
+    result_hash: null,
   };
+  const toolContent = {
+    path: 'docs/source.md',
+    text: 'verified source text',
+    contentHash: 'sha256:' + 'a'.repeat(64),
+  };
+  row.result_hash = hashTransferToolResult(toolContent);
   const db = {
     prepare(sql) {
       assert.match(sql, /FROM tool_calls/);
@@ -366,8 +373,10 @@ test('transfer evidence requires a successful project-scoped persisted file.read
     projectId: 'project-1',
     path: 'docs/source.md',
     callId: 'call-1',
+    resultHash: row.result_hash,
   };
   assert.equal(hasPersistedTransferToolCall(input), true);
+  assert.equal(hasPersistedTransferToolCall({ ...input, resultHash: 'sha256:' + 'c'.repeat(64) }), false);
   assert.equal(hasPersistedTransferToolCall({ ...input, projectId: 'other-project' }), false);
   assert.equal(hasPersistedTransferToolCall({ ...input, path: 'docs/other.md' }), false);
   assert.equal(hasPersistedTransferToolCall({ ...input, callId: '' }), false);
