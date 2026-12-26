@@ -126,6 +126,7 @@ export function recoverPendingExperienceEpisodes({
     // because Episode persistence failed. AgentTool workflows require their
     // explicit host settlement, whose policy cannot be inferred safely.
     if (!previousSettlement && workflow.workflowType !== 'agent') continue;
+    if (previousSettlement && workflow.status !== 'settled') continue;
 
     const outcome = recoveryOutcome(workflow, project, previousSettlement);
     const settlement = rootWorkflowService.settle({
