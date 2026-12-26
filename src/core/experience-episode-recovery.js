@@ -1,28 +1,27 @@
 const LEARNING_OUTCOMES = new Set([
   'success', 'partial_success', 'failed', 'blocked', 'unverified', 'overturned',
 ]);
+const TERMINAL_RUN_STATUSES = new Set([
+  'done', 'partial', 'failed', 'canceled', 'interrupted', 'blocked',
+  'denied', 'expired', 'unknown', 'recovery_required',
+]);
 
-function recoveryOutcome(workflow, project) {
-  if (LEARNING_OUTCOMES.has(workflow?.finalOutcome)) return workflow.finalOutcome;
-  const rootRunId = workflow?.rootAgentRunId;
-  if (!rootRunId) return 'unverified';
-  const run = project.db.prepare(
-    'SELECT status, outcome FROM agent_runs WHERE id = ? AND project_id = ?',
-  ).get(rootRunId, project.projectId);
-  if (LEARNING_OUTCOMES.has(run?.outcome)) return run.outcome;
-  if (run?.status === 'failed') return 'failed';
-  if (run?.status === 'canceled') return 'blocked';
-  if (run?.status === 'partial') return 'partial_success';
-  return 'unverified';
+function workflowRunsAreTerminal(project, workflowId) {
+  const runs = project.db.prepare(
+    'SELECT status FROM agent_runs WHERE project_id = ? AND workflow_id = ?',
+  ).all(project.projectId, workflowId);
+  const toolRuns = project.db.prepare(
+    'SELECT status FROM agent_tool_runs WHERE project_id = ? AND workflow_id = ?',
+  ).all(project.projectId, workflowId);
+  return (runs.length + toolRuns.length) > 0
+    && runs.every((run) => TERMINAL_RUN_STATUSES.has(run.status))
+    && toolRuns.every((run) => TERMINAL_RUN_STATUSES.has(run.status));
 }
 
 /**
  * Recover Episodes lost between AgentRun completion and Episode persistence,
  * then restore the corresponding durable learning intent. Child stage Episodes
- * are only included in their root workflow settlement, never scheduled alone.
- *
- * The caller owns project acquisition/release and supplies a schedule callback
- * so each durable job can retain the normal project-lifetime contract.
+ * join their Root Workflow settlement and are never scheduled independently.
  */
 export function recoverPendingExperienceEpisodes({
   project,
@@ -30,6 +29,7 @@ export function recoverPendingExperienceEpisodes({
   rootWorkflowService,
   schedule,
   batchSize = 50,
+  maxBatches = 100,
 } = {}) {
   if (!project?.db || !project?.projectId) {
     throw new Error('Episode recovery 需要 project runtime。');
@@ -37,29 +37,38 @@ export function recoverPendingExperienceEpisodes({
   if (!episodeRecorder || typeof episodeRecorder.capturePendingEpisodes !== 'function') {
     throw new Error('Episode recovery 需要 EpisodeRecorder。');
   }
-  if (!rootWorkflowService || typeof rootWorkflowService.settle !== 'function') {
+  if (!rootWorkflowService || typeof rootWorkflowService.settle !== 'function'
+    || typeof rootWorkflowService.latestSettlement !== 'function') {
     throw new Error('Episode recovery 需要 RootWorkflowService。');
   }
   if (typeof schedule !== 'function') {
     throw new Error('Episode recovery 需要 learning scheduler。');
   }
 
+  const limit = Math.max(1, Math.min(Number(batchSize) || 50, 200));
+  const batchLimit = Math.max(1, Math.min(Number(maxBatches) || 100, 500));
   const recovered = [];
   const failures = [];
   let attempted = 0;
-  // A full batch is not proof that the queue is drained. Continue until a
-  // short batch; any capture failure aborts settlement for this recovery pass.
-  while (true) {
-    const batch = episodeRecorder.capturePendingEpisodes({ limit: batchSize });
-    attempted += batch.attempted;
+  let drained = false;
+
+  // A full batch is not proof that the queue is drained. Any failed capture
+  // prevents settlement so an incomplete workflow package cannot be learned.
+  for (let index = 0; index < batchLimit; index += 1) {
+    const batch = episodeRecorder.capturePendingEpisodes({ limit });
+    attempted += Number(batch.attempted) || 0;
     for (const item of batch.results ?? []) {
       if (item.captured && item.episode) recovered.push(item.episode);
       else failures.push(item);
     }
-    if (failures.length || batch.attempted < batchSize) break;
+    if (failures.length) break;
+    if (batch.attempted < limit) {
+      drained = true;
+      break;
+    }
   }
 
-  if (failures.length) {
+  if (failures.length || !drained) {
     return {
       status: 'partial',
       attempted,
@@ -67,7 +76,7 @@ export function recoverPendingExperienceEpisodes({
       failed: failures.length,
       scheduled: [],
       failures,
-      reason: 'episode_capture_incomplete',
+      reason: failures.length ? 'episode_capture_incomplete' : 'episode_batch_limit_reached',
     };
   }
 
@@ -75,9 +84,13 @@ export function recoverPendingExperienceEpisodes({
   const workflowIds = new Set();
   for (const episode of recovered) {
     const workflow = episode.workflow ?? episode.snapshot?.run?.workflow ?? {};
-    if (workflow.learningEligible === false || workflow.parentRunId) continue;
-    if (workflow.workflowId) workflowIds.add(workflow.workflowId);
-    else standalone.push(episode);
+    if (workflow.workflowId) {
+      // Child Episodes still change the root package, even though they are not
+      // independently eligible for learning.
+      workflowIds.add(workflow.workflowId);
+    } else if (workflow.learningEligible !== false && !workflow.parentRunId) {
+      standalone.push(episode);
+    }
   }
 
   const scheduled = [];
@@ -92,24 +105,34 @@ export function recoverPendingExperienceEpisodes({
 
   for (const workflowId of workflowIds) {
     const workflow = rootWorkflowService.get(workflowId);
-    if (!workflow) continue;
-    const outcome = recoveryOutcome(workflow, project);
-    const previousSettlement = rootWorkflowService.latestSettlement?.(workflowId);
+    if (!workflow || !workflowRunsAreTerminal(project, workflowId)) continue;
+    const previousSettlement = rootWorkflowService.latestSettlement(workflowId);
+    // Do not invent an outcome or silently bypass acceptance/evidence policy
+    // for workflows that never crossed their normal settlement boundary.
+    if (!previousSettlement) continue;
+
+    const outcome = LEARNING_OUTCOMES.has(previousSettlement.outcome)
+      ? previousSettlement.outcome
+      : (LEARNING_OUTCOMES.has(workflow.finalOutcome) ? workflow.finalOutcome : 'unverified');
     const settlement = rootWorkflowService.settle({
       workflowId,
       outcome,
       trigger: 'episode_recovery',
+      requireAcceptance: Boolean(previousSettlement.readiness?.requireAcceptance),
       metadata: {
         ...(workflow.metadata ?? {}),
-        ...(previousSettlement?.package?.metadata ?? {}),
+        ...(previousSettlement.package?.metadata ?? {}),
         recovery: true,
       },
     });
     if (!settlement.learningReady) continue;
-    const rootEpisode = recovered.find((episode) => (
-      episode.workflow?.workflowId === workflowId
-      && episode.workflow?.learningEligible !== false
-    ));
+
+    const rootEpisode = recovered.find((episode) => {
+      const itemWorkflow = episode.workflow ?? episode.snapshot?.run?.workflow ?? {};
+      return itemWorkflow.workflowId === workflowId
+        && itemWorkflow.learningEligible !== false
+        && !itemWorkflow.parentRunId;
+    });
     const task = rootEpisode?.task ?? rootEpisode?.snapshot?.run?.question ?? '';
     const result = schedule({
       settlementId: settlement.id,
