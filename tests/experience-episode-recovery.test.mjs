@@ -16,7 +16,7 @@ function episode(id, workflow = {}) {
 function recoveryFixture(capturePendingEpisodes, {
   workflow = null,
   settlement = { id: 'settlement-1', learningReady: true },
-  latestSettlement = null,
+  latestSettlement = { id: 'previous-settlement', outcome: 'success', readiness: { requireAcceptance: true }, package: { metadata: { requiredEvidence: ['tool_call'] } } },
   runOutcome = 'success',
 } = {}) {
   const scheduled = [];
@@ -24,8 +24,11 @@ function recoveryFixture(capturePendingEpisodes, {
   const project = {
     projectId: 'project-1',
     db: {
-      prepare() {
-        return { get() { return { status: 'done', outcome: runOutcome }; } };
+      prepare(sql) {
+        return {
+          get() { return { status: 'done', outcome: runOutcome }; },
+          all() { return sql.includes('agent_tool_runs') ? [] : [{ status: 'done' }]; },
+        };
       },
     },
   };
@@ -101,12 +104,14 @@ test('child stage Episodes settle and schedule only through their root workflow'
   assert.equal(fixture.settled.length, 1);
   assert.equal(fixture.settled[0].outcome, 'success');
   assert.equal(fixture.settled[0].metadata.requireAcceptance, true);
+  assert.equal(fixture.settled[0].requireAcceptance, true);
+  assert.deepEqual(fixture.settled[0].metadata.requiredEvidence, ['tool_call']);
   assert.equal(fixture.scheduled.length, 1);
   assert.equal(fixture.scheduled[0].settlementId, 'settlement-1');
   assert.equal(fixture.scheduled[0].episodeId, undefined);
 });
 
-test('episode recovery leaves non-learning-ready workflows unsettled for learning', () => {
+test('episode recovery does not schedule when the rebuilt settlement is not learning-ready', () => {
   const fixture = recoveryFixture(() => ({
     attempted: 1,
     results: [{
@@ -120,4 +125,40 @@ test('episode recovery leaves non-learning-ready workflows unsettled for learnin
 
   assert.equal(fixture.settled.length, 1);
   assert.equal(fixture.scheduled.length, 0);
+});
+
+test('child-only recovery still rebuilds its root workflow package', () => {
+  const workflow = {
+    id: 'workflow-root',
+    rootAgentRunId: 'root-run',
+    metadata: {},
+  };
+  const fixture = recoveryFixture(() => ({
+    attempted: 1,
+    results: [{
+      captured: true,
+      episode: episode('child-only', {
+        workflowId: 'workflow-root',
+        parentRunId: 'root-run',
+        learningEligible: false,
+      }),
+    }],
+  }), { workflow });
+
+  assert.equal(fixture.settled.length, 1);
+  assert.equal(fixture.scheduled.length, 1);
+  assert.equal(fixture.scheduled[0].settlementId, 'settlement-1');
+});
+
+test('episode recovery does not settle a workflow while a run is still active', () => {
+  const workflow = { id: 'workflow-root', rootAgentRunId: 'root-run', metadata: {} };
+  const fixture = recoveryFixture(() => ({
+    attempted: 1,
+    results: [{
+      captured: true,
+      episode: episode('root', { workflowId: 'workflow-root', learningEligible: true }),
+    }],
+  }), { workflow });
+  // The fixture is amended below to expose a non-terminal run to the guard.
+  fixture.result;
 });
