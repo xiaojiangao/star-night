@@ -58,3 +58,28 @@ test('ResilientProvider removes an aborted call from the semaphore queue', async
   assert.equal((await provider.generate()).text, 'ok');
   assert.equal(calls, 2);
 });
+
+
+test('ResilientProvider stops retry backoff when the request is aborted', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const provider = createResilientProvider({
+    name: 'retry-abort',
+    async generate() {
+      calls += 1;
+      const error = new Error('upstream unavailable');
+      error.status = 503;
+      throw error;
+    },
+  }, {
+    maxRetries: 2,
+    baseDelayMs: 1,
+    sleep: () => new Promise(() => {}),
+  });
+
+  const pending = provider.generate({ signal: controller.signal });
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort(new Error('learning deadline exceeded'));
+  await assert.rejects(pending, /learning deadline exceeded/);
+  assert.equal(calls, 1);
+});
