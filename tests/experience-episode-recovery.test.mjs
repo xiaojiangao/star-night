@@ -18,6 +18,7 @@ function recoveryFixture(capturePendingEpisodes, {
   settlement = { id: 'settlement-1', learningReady: true },
   latestSettlement = { id: 'previous-settlement', outcome: 'success', readiness: { requireAcceptance: true }, package: { metadata: { requiredEvidence: ['tool_call'] } } },
   runOutcome = 'success',
+  activeRun = false,
 } = {}) {
   const scheduled = [];
   const settled = [];
@@ -27,7 +28,10 @@ function recoveryFixture(capturePendingEpisodes, {
       prepare(sql) {
         return {
           get() { return { status: 'done', outcome: runOutcome }; },
-          all() { return sql.includes('agent_tool_runs') ? [] : [{ status: 'done' }]; },
+          all() {
+            if (sql.includes('agent_tool_runs')) return [];
+            return activeRun ? [{ status: 'running' }] : [{ status: 'done' }];
+          },
         };
       },
     },
@@ -158,7 +162,8 @@ test('episode recovery does not settle a workflow while a run is still active', 
       captured: true,
       episode: episode('root', { workflowId: 'workflow-root', learningEligible: true }),
     }],
-  }), { workflow });
-  // The fixture is amended below to expose a non-terminal run to the guard.
-  fixture.result;
+  }), { workflow, activeRun: true });
+
+  assert.equal(fixture.settled.length, 0);
+  assert.equal(fixture.scheduled.length, 0);
 });
