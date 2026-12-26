@@ -214,12 +214,37 @@ export async function runExperienceTransferBenchmark({
           ? decisionPresent
             && result.decision.trim().toLowerCase() === item.expectedDecision.trim().toLowerCase()
           : null;
+        const decisionSource = typeof result.decisionSource === 'string'
+          ? result.decisionSource.trim()
+          : null;
+        const decisionPhaseModelCalls = integer(result.phaseMetrics?.decision?.modelCalls);
+        const decisionRationalePresent = typeof result.decisionRationale === 'string'
+          && result.decisionRationale.trim().length > 0;
+        const decisionProvenanceValid = !decisionRequired || (
+          decisionSource === 'model'
+          && decisionPhaseModelCalls > 0
+          && servedModels.length > 0
+          && decisionRationalePresent
+        );
+        const decisionExecutionValid = !decisionRequired || item.expectedDecision.trim().toLowerCase() !== 'reject' || (
+          result.experienceDecision === 'rejected_fallback'
+          && result.executionStatus === 'fallback_full_agent'
+          && result.planUsed !== true
+          && Array.isArray(result.plannedSteps)
+          && result.plannedSteps.length === 0
+        );
         const decisionFailure = decisionRequired && !decisionPresent
           ? 'decision_missing'
           : decisionRequired && decisionCorrect === false
             ? 'decision_mismatch'
-            : null;
-        const strictPassed = verification.passed && (!decisionRequired || decisionCorrect === true);
+            : decisionRequired && !decisionProvenanceValid
+              ? 'decision_provenance_missing'
+              : decisionRequired && !decisionExecutionValid
+                ? 'decision_execution_mismatch'
+                : null;
+        const strictPassed = verification.passed && (!decisionRequired || (
+          decisionCorrect === true && decisionProvenanceValid && decisionExecutionValid
+        ));
         const failureType = verification.passed && decisionFailure
           ? decisionFailure
           : verification.failureType ?? null;
@@ -227,7 +252,7 @@ export async function runExperienceTransferBenchmark({
           ? {
             ...(verification.failureDetails ?? {}),
             expectedDecision: item.expectedDecision,
-            actualDecision: decisionPresent ? result.decision : null,
+            actualDecision: decisionPresent ? result.decision : null,\n            decisionSource,\n            decisionPhaseModelCalls,\n            decisionRationalePresent,\n            decisionExecutionStatus: result.executionStatus ?? null,\n            experienceDecision: result.experienceDecision ?? null,
           }
           : verification.failureDetails ?? null;
         records.push({
