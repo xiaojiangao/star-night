@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   TRANSFER_ARMS,
+  hasVerifiedTransferReadReceipt,
   runExperienceTransferBenchmark,
 } from '../src/core/experience-transfer-benchmark.js';
 
@@ -211,4 +212,26 @@ test('transfer benchmark preserves blocked task access attempts on the record', 
     ])),
   });
   assert.deepEqual(result.records.find((item) => item.arm === 'C0').deniedAccessAttempts, attempts);
+});
+
+
+test('transfer read receipts require source text, a content hash, and a persisted tool call id', () => {
+  assert.equal(hasVerifiedTransferReadReceipt({
+    text: 'verified source text',
+    contentHash: 'sha256:abc123',
+    callId: 'tool-call-1',
+  }), true);
+  assert.equal(hasVerifiedTransferReadReceipt({
+    text: 'verified source text',
+    contentHash: '',
+    callId: 'tool-call-1',
+  }), false);
+  assert.equal(hasVerifiedTransferReadReceipt({
+    text: 'verified source text',
+    contentHash: 'sha256:abc123',
+  }), false);
+  assert.equal(hasVerifiedTransferReadReceipt({
+    contentHash: 'sha256:abc123',
+    callId: 'tool-call-1',
+  }), false);
 });
