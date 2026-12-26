@@ -286,6 +286,72 @@ test('server startup captures a missing Episode and durably queues learning with
   }
 });
 
+test('opening a non-default project recovers missing Episodes before any Agent task', async () => {
+  const serverRoot = mkdtempSync(path.join(os.tmpdir(), 'starnight-server-default-'));
+  const projectRoot = mkdtempSync(path.join(os.tmpdir(), 'starnight-server-secondary-'));
+  let app = null;
+  const seed = openProject(projectRoot);
+  try {
+    const at = Date.now();
+    const workflows = createRootWorkflowService({
+      db: seed.db,
+      projectId: seed.projectId,
+    });
+    workflows.create({
+      workflowId: 'workflow-secondary-recovery',
+      workflowType: 'agent',
+      rootAgentRunId: 'run-secondary-recovery',
+    });
+    seed.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer,
+         workflow_id, created_at, finished_at)
+      VALUES (?, ?, 'query', 'done', 'success', ?, ?, ?, ?, ?)
+    `).run(
+      'run-secondary-recovery',
+      seed.projectId,
+      '恢复非默认项目遗漏的 Episode',
+      '已完成',
+      'workflow-secondary-recovery',
+      at,
+      at + 1,
+    );
+  } finally {
+    closeProject(seed);
+  }
+
+  try {
+    app = await startServer({ root: serverRoot, port: 0, watch: false });
+    const response = await fetch(
+      `http://127.0.0.1:${app.port}/api/status?root=${encodeURIComponent(projectRoot)}`,
+    );
+    assert.equal(response.status, 200);
+    const recovered = openProject(projectRoot);
+    try {
+      const episodeCount = recovered.db.prepare(
+        'SELECT COUNT(*) AS count FROM experience_episodes WHERE project_id = ?',
+      ).get(recovered.projectId).count;
+      const settlement = recovered.db.prepare(
+        'SELECT learning_ready FROM workflow_settlements WHERE project_id = ? AND workflow_id = ? ORDER BY version DESC LIMIT 1',
+      ).get(recovered.projectId, 'workflow-secondary-recovery');
+      const learningJob = recovered.db.prepare(
+        "SELECT status, payload FROM jobs WHERE project_id = ? AND kind = 'experience.learn' ORDER BY created_at DESC LIMIT 1",
+      ).get(recovered.projectId);
+
+      assert.equal(episodeCount, 1);
+      assert.equal(settlement.learning_ready, 1);
+      assert.equal(learningJob.status, 'queued');
+      assert.ok(JSON.parse(learningJob.payload).settlementId);
+    } finally {
+      closeProject(recovered);
+    }
+  } finally {
+    if (app) await app.shutdown();
+    rmSync(serverRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(projectRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('episode recovery does not reuse an old settlement after a workflow was reopened', () => {
   const workflow = {
     id: 'workflow-reopened',
