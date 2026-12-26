@@ -1,0 +1,268 @@
+Your branch is behind 'github/feat/experience-driven-runtime-v1-integrated' by 6 commits, and can be fast-forwarded.
+  (use "git pull" to update your local branch)
+Already on 'feat/experience-driven-runtime-v1-integrated'
+From https://github.com/xiaojiangao/star-night
+ * branch            feat/experience-driven-runtime-v1-integrated -> FETCH_HEAD
+Updating 0ac0a48..1e5ffd0
+Fast-forward
+ .github/workflows/experience-foundation.yml        |  3 +
+ package.json                                       |  1 +
+ .../experience-work-plan-deepseek-benchmark.mjs    | 27 ++++--
+ ...-experience-work-plan-deepseek-safe-storage.cjs | 99 ++++++++++++++++++++++
+ src/core/experience-work-plan-benchmark.js         | 47 ++++++++++
+ tests/experience-work-plan-benchmark.test.mjs      | 53 +++++++++++-
+ 6 files changed, 224 insertions(+), 6 deletions(-)
+ create mode 100644 scripts/launch-experience-work-plan-deepseek-safe-storage.cjs
+
+> startnight@0.1.0 experience:work-plan:deepseek:safe-storage
+> electron scripts/launch-experience-work-plan-deepseek-safe-storage.cjs
+
+
+DeepSeek credential loaded through StarNight safeStorage; starting matched WorkPlan benchmark.
+{
+  "outputPath": "D:\\AI workspace\\startnight\\docs\\validation\\experience-work-plan-deepseek-2026-12-25T04-56-18-166Z\\results.json",
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "summaries": {
+    "C0_FULL_AGENT": {
+      "trials": 10,
+      "passed": 10,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "medianDurationMs": 3264.1445000000003,
+      "meanTokens": 11748.6,
+      "meanInputTokens": 10943.8,
+      "meanOutputTokens": 804.8,
+      "meanModelCalls": 2,
+      "meanToolCalls": 3,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E1_EXPERIENCE_RUNTIME": {
+      "trials": 10,
+      "passed": 10,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "medianDurationMs": 43.2375,
+      "meanTokens": 0,
+      "meanInputTokens": 0,
+      "meanOutputTokens": 0,
+      "meanModelCalls": 0,
+      "meanToolCalls": 3,
+      "meanRetries": 0,
+      "planUseRate": 1
+    }
+  },
+  "byDifficulty": {
+    "D1": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 2858.651,
+        "meanTokens": 4177,
+        "meanInputTokens": 3553.5,
+        "meanOutputTokens": 623.5,
+        "meanModelCalls": 2,
+        "meanToolCalls": 1,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 31.854999999999997,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 1,
+        "meanRetries": 0
+      }
+    },
+    "D2": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 2652.078,
+        "meanTokens": 6502,
+        "meanInputTokens": 5881,
+        "meanOutputTokens": 621,
+        "meanModelCalls": 2,
+        "meanToolCalls": 2,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 36.584999999999994,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2,
+        "meanRetries": 0
+      }
+    },
+    "D3": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 3370.5775000000003,
+        "meanTokens": 10496,
+        "meanInputTokens": 9598.5,
+        "meanOutputTokens": 897.5,
+        "meanModelCalls": 2,
+        "meanToolCalls": 3,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 43.2375,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 3,
+        "meanRetries": 0
+      }
+    },
+    "D4": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 3431.1475,
+        "meanTokens": 15630.5,
+        "meanInputTokens": 14655,
+        "meanOutputTokens": 975.5,
+        "meanModelCalls": 2,
+        "meanToolCalls": 4,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 55.622,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 4,
+        "meanRetries": 0
+      }
+    },
+    "D5": {
+      "C0_FULL_AGENT": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 3245.0235000000002,
+        "meanTokens": 21937.5,
+        "meanInputTokens": 21031,
+        "meanOutputTokens": 906.5,
+        "meanModelCalls": 2,
+        "meanToolCalls": 5,
+        "meanRetries": 0
+      },
+      "E1_EXPERIENCE_RUNTIME": {
+        "trials": 2,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "medianDurationMs": 57.25,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 5,
+        "meanRetries": 0
+      }
+    }
+  },
+  "difficultyBenefit": {
+    "byDifficulty": [
+      {
+        "difficulty": "D1",
+        "level": 1,
+        "strictPassDelta": 0,
+        "tokenSavings": 4177,
+        "inputTokenSavings": 3553.5,
+        "outputTokenSavings": 623.5,
+        "timeSavingsMs": 2826.796,
+        "modelCallSavings": 2,
+        "toolCallSavings": 0
+      },
+      {
+        "difficulty": "D2",
+        "level": 2,
+        "strictPassDelta": 0,
+        "tokenSavings": 6502,
+        "inputTokenSavings": 5881,
+        "outputTokenSavings": 621,
+        "timeSavingsMs": 2615.493,
+        "modelCallSavings": 2,
+        "toolCallSavings": 0
+      },
+      {
+        "difficulty": "D3",
+        "level": 3,
+        "strictPassDelta": 0,
+        "tokenSavings": 10496,
+        "inputTokenSavings": 9598.5,
+        "outputTokenSavings": 897.5,
+        "timeSavingsMs": 3327.34,
+        "modelCallSavings": 2,
+        "toolCallSavings": 0
+      },
+      {
+        "difficulty": "D4",
+        "level": 4,
+        "strictPassDelta": 0,
+        "tokenSavings": 15630.5,
+        "inputTokenSavings": 14655,
+        "outputTokenSavings": 975.5,
+        "timeSavingsMs": 3375.5255,
+        "modelCallSavings": 2,
+        "toolCallSavings": 0
+      },
+      {
+        "difficulty": "D5",
+        "level": 5,
+        "strictPassDelta": 0,
+        "tokenSavings": 21937.5,
+        "inputTokenSavings": 21031,
+        "outputTokenSavings": 906.5,
+        "timeSavingsMs": 3187.7735000000002,
+        "modelCallSavings": 2,
+        "toolCallSavings": 0
+      }
+    ],
+    "trend": {
+      "tokenSavingsSlope": 4464.95,
+      "inputTokenSavingsSlope": 4372.9,
+      "outputTokenSavingsSlope": 92.05,
+      "timeSavingsSlopeMs": 148.1987500000001,
+      "modelCallSavingsSlope": 0,
+      "toolCallSavingsSlope": 0
+    },
+    "savingsGrowWithDifficulty": true
+  },
+  "acceptance": {
+    "qualityGatePassed": true,
+    "difficultyBenefitsGrow": true,
+    "efficiencyImproved": true
+  }
+}
+WorkPlan benchmark child exited: 0
+PS_EXIT=0

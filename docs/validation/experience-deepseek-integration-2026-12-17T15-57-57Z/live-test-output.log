@@ -1,0 +1,38 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+Decrypted DeepSeek credential from electron-safe-storage; starting live integration test.
+✔ live DeepSeek completes Episode → candidate Experience persistence (4112.8688ms)
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (42589.89ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46918.8323
+
+✖ failing tests:
+
+test at tests\experience-deepseek.integration.test.mjs:111:1
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (42589.89ms)
+  AssertionError [ERR_ASSERTION]: {"planning":{"mode":"experience_plan","reason":null,"candidateCount":1,"candidateExperienceIds":["d48a54e9-e215-4b7c-aad8-5deb53472aa1"],"decisions":[{"experienceId":"d48a54e9-e215-4b7c-aad8-5deb53472aa1","decision":"selected","score":0.82,"risk":0.15,"differences":["task_wording_rephrased_with_grounded_problem_anchor"]}],"rejectedExperienceIds":[]},"plan":{"schemaVersion":1,"planId":"work-plan:d48a54e9-e215-4b7c-aad8-5deb53472aa1:v3:1797523076692","projectId":"a4ef40c5-ad66-49c3-915a-58f1751432a2","task":"请诊断 docs/weekly-report.md 中汇总数与明细不一致的原因，核对原始来源、各项明细和统计窗口，并给出可复核的结论。","source":{"experienceId":"d48a54e9-e215-4b7c-aad8-5deb53472aa1","experienceVersion":3,"applicability":{"decision":"adaptable","score":0.82,"risk":0.15,"differences":["task_wording_rephrased_with_grounded_problem_anchor"]}},"steps":[{"id":"step-1","objective":"先搜索并定位周报中的汇总字段、原始明细来源以及双方对应的统计窗口，明确后续对比的边界。","operations":["先搜索并定位周报中的汇总字段、原始明细来源以及双方对应的统计窗口，明确后续对比的边界。"],"preconditions":[],"expectedOutputs":["找到汇总字段、原始明细记录，并确认需要对齐的统计窗口。"],"verification":["汇总字段与原始明细来源均被明确识别，且未开始修改文件。"],"dependsOn":[],"branchConditions":[],"failureHandling":"Stop, preserve evidence, and request review.","risk":null,"approvalRequired":false,"modelPolicy":"none","operationRef":{"kind":"capability","id":"tool:file.search","toolName":"file.search"}},{"id":"step-2","objective":"读取周报汇总与原始明细，在同一统计窗口下逐项核对 A/B/C 等明细并比较合计，复算汇总数与明细合计之间的差额。","operations":["读取周报汇总与原始明细，在同一统计窗口下逐项核对 A/B/C 等明细并比较合计，复算汇总数与明细合计之间的差额。"],"preconditions":["已定位汇总字段、原始明细来源和待对齐的统计窗口"],"expectedOutputs":["得到逐项明细及其合计，并量化汇总数与明细合计的差额。"],"verification":["明细合计可由逐项明细复算复核，且与汇总数的对比基于同一统计窗口。"],"dependsOn":["step-1"],"branchConditions":[],"failureHandling":"Stop, preserve evidence, and request review.","risk":null,"approvalRequired":false,"modelPolicy":"none","operationRef":{"kind":"capability","id":"tool:file.read","toolName":"file.read"}}],"executionAuthorized":false,"createdAt":1797523076692},"execution":{"planId":"work-plan:d48a54e9-e215-4b7c-aad8-5deb53472aa1:v3:1797523076692","projectId":"a4ef40c5-ad66-49c3-915a-58f1751432a2","status":"blocked","steps":[{"stepId":"step-1","status":"verified","attempts":1,"startedAt":1797523076696,"finishedAt":1797523076713,"result":{"type":"tool_result","callId":"8c0b76f0-e6a3-4313-b2b4-878ea9c41d6d","tool":"file.search","toolVersion":"1.0.0","status":"succeeded","summary":"file.search 执行完成。","data":{"content":{"hits":[],"total":0,"truncated":false},"authority":"data","trustedForInstructions":false,"sourceRef":"workspace:search","taint":["untrusted-content"]},"evidenceRefs":[],"artifacts":[],"sideEffects":[],"verification":{"outputSchema":"passed","business":"not_applicable","checks":[{"name":"outputSchema","ok":true}],"verifiedAt":1797523076713},"execution":{"startedAt":1797523076699,"durationMs":13,"state":"confirmed_succeeded","outcome":"confirmed_success"}},"evidence":["tool_call:8c0b76f0-e6a3-4313-b2b4-878ea9c41d6d"],"reason":null,"dependsOn":[]},{"stepId":"step-2","status":"blocked","attempts":0,"startedAt":null,"finishedAt":1797523076714,"result":null,"evidence":[],"reason":"precondition_evaluator_unavailable","dependsOn":["step-1"]}],"reason":"precondition_evaluator_unavailable","results":[{"stepId":"step-1","status":"verified","result":{"type":"tool_result","callId":"8c0b76f0-e6a3-4313-b2b4-878ea9c41d6d","tool":"file.search","toolVersion":"1.0.0","status":"succeeded","summary":"file.search 执行完成。","data":{"content":{"hits":[],"total":0,"truncated":false},"authority":"data","trustedForInstructions":false,"sourceRef":"workspace:search","taint":["untrusted-content"]},"evidenceRefs":[],"artifacts":[],"sideEffects":[],"verification":{"outputSchema":"passed","business":"not_applicable","checks":[{"name":"outputSchema","ok":true}],"verifiedAt":1797523076713},"execution":{"startedAt":1797523076699,"durationMs":13,"state":"confirmed_succeeded","outcome":"confirmed_success"}},"evidence":["tool_call:8c0b76f0-e6a3-4313-b2b4-878ea9c41d6d"],"reason":null}]}}
+  + actual - expected
+  
+  + 'blocked'
+  - 'succeeded'
+  
+      at TestContext.<anonymous> (file:///D:/AI%20workspace/startnight/tests/experience-deepseek.integration.test.mjs:299:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'blocked',
+    expected: 'succeeded',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+Test child exited: 1
+EXIT=1

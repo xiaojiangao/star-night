@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { runInTransaction } from './transaction.js';
+import { redactStructuredSecrets } from './secrets.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value ?? '')).digest('hex');
@@ -26,7 +27,8 @@ export class AuditLog {
       `).get(this.projectId);
       const prevHash = last?.hash ?? 'GENESIS';
       const createdAt = Date.now();
-      const body = JSON.stringify({ action, payload });
+      const safePayload = redactStructuredSecrets(payload);
+      const body = JSON.stringify({ action, payload: safePayload });
       const seal = hash(`${prevHash}|${action}|${body}|${createdAt}`);
       this.db.prepare(`
         INSERT INTO audit_log (project_id, action, payload, prev_hash, hash, created_at)
@@ -43,7 +45,7 @@ export class AuditLog {
     `).all(this.projectId, limit).map((row) => ({
       seq: row.seq,
       action: row.action,
-      payload: safeParse(row.payload, {}),
+      payload: redactStructuredSecrets(safeParse(row.payload, {})),
       prevHash: row.prev_hash,
       hash: row.hash,
       createdAt: row.created_at,

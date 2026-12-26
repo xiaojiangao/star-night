@@ -1,3 +1,5 @@
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
+
 export class BudgetExceededError extends Error {
   constructor(message) {
     super(message);
@@ -34,10 +36,10 @@ export function recordLoopEvent(db, {
     step,
     from,
     to,
-    reason,
+    reason == null ? null : redactSecrets(String(reason)),
     budgetUsed,
     budgetLimit,
-    payload == null ? null : JSON.stringify(payload),
+    payload == null ? null : JSON.stringify(redactStructuredSecrets(payload)),
     Date.now(),
   );
 }
@@ -50,10 +52,10 @@ export function listLoopEvents(db, runId) {
     step: row.step,
     from: row.from_phase,
     to: row.to_phase,
-    reason: row.reason,
+    reason: row.reason == null ? null : redactSecrets(String(row.reason)),
     budgetUsed: row.budget_used,
     budgetLimit: row.budget_limit,
-    payload: row.payload ? safeParse(row.payload) : null,
+    payload: row.payload ? redactStructuredSecrets(safeParse(row.payload)) : null,
     at: row.created_at,
   }));
 }

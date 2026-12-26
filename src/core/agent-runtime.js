@@ -5,7 +5,7 @@ import { createDefaultContextManager } from './context-manager.js';
 import { MessageBus } from './message-bus.js';
 import { ask } from './runtime.js';
 import { createRoleRegistry } from './roles.js';
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { verifyWork } from './work-verification.js';
 
@@ -52,6 +52,8 @@ export class AgentRuntime {
     observationRecorder = null,
     episodeRecorder = null,
     experienceService = null,
+    experienceWorkPlanEngine = null,
+    workPlanRuntime = null,
     experienceLearningScheduler = null,
     agentToolRunId = null,
     workflowParentRunId = null,
@@ -79,6 +81,8 @@ export class AgentRuntime {
     this.observationRecorder = observationRecorder;
     this.episodeRecorder = episodeRecorder;
     this.experienceService = experienceService;
+    this.experienceWorkPlanEngine = experienceWorkPlanEngine;
+    this.workPlanRuntime = workPlanRuntime;
     this.experienceLearningScheduler = experienceLearningScheduler;
     // Capture enclosing workflow context before the AgentToolRun projection is settled.
     this.agentToolRunId = agentToolRunId;
@@ -106,6 +110,7 @@ export class AgentRuntime {
     signal = null,
     useTools = false,
     toolBudget = null,
+    workPlanTaskContext = {},
   }) {
     const roleSpec = this.roles.get(role);
     if (this.executionControl) {
@@ -175,14 +180,292 @@ export class AgentRuntime {
           role: roleSpec.name,
           toolBudget: toolBudgetValue,
         });
+        // Runtime-owned Experience planning runs before the ordinary model tool loop.
+        // A missing/unsafe plan falls back to full-agent; a failed execution does not
+        // replay side effects through the model loop.
+        let workPlanPlanning = {
+          mode: 'full_exploration',
+          reason: !this.experienceWorkPlanEngine
+            ? 'experience_work_plan_engine_unavailable'
+            : !this.workPlanRuntime
+              ? 'work_plan_runtime_unavailable'
+              : 'planning_not_evaluated',
+          candidateCount: 0,
+          candidateExperienceIds: [],
+          decisions: [],
+          rejectedExperienceIds: [],
+        };
+        if (this.experienceWorkPlanEngine && this.workPlanRuntime) {
+          let planning = null;
+          try {
+            planning = typeof this.experienceWorkPlanEngine.prepareWithModelReview === 'function'
+              ? await this.experienceWorkPlanEngine.prepareWithModelReview({
+                task: question,
+                taskProjectId: this.projectId,
+                taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
+                provider,
+                model,
+                signal,
+              })
+              : this.experienceWorkPlanEngine.prepare({
+                task: question,
+                taskProjectId: this.projectId,
+                taskFingerprint: workPlanTaskContext.taskFingerprint ?? null,
+              });
+            workPlanPlanning = {
+              mode: planning?.mode ?? 'full_exploration',
+              reason: planning?.reason ?? null,
+              candidateCount: planning?.candidateCount ?? 0,
+              candidateExperienceIds: planning?.candidateExperienceIds ?? [],
+              decisions: planning?.decisions ?? [],
+              rejectedExperienceIds: planning?.rejectedExperienceIds ?? [],
+              providerCalls: planning?.providerCalls ?? 0,
+              modelReview: planning?.modelReview === true,
+              modelUsage: planning?.modelUsage ?? null,
+            };
+          } catch (error) {
+            workPlanPlanning = {
+              mode: 'full_exploration',
+              reason: 'planning_failed',
+              candidateCount: 0,
+              candidateExperienceIds: [],
+              decisions: [],
+              rejectedExperienceIds: [],
+              error: {
+                name: error?.name ?? 'Error',
+                code: error?.code ?? null,
+                message: redactSecrets(error?.message ?? String(error)),
+              },
+            };
+          }
+          if (planning?.plan) {
+            const experienceId = planning.plan.source.experienceId;
+            const experience = this.experienceService?.store?.get?.(experienceId) ?? {
+              id: experienceId,
+              version: planning.plan.source.experienceVersion,
+            };
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'retrieved',
+              decision: 'runtime_work_plan_selected',
+              detail: {
+                planId: planning.plan.planId,
+                applicability: planning.plan.source.applicability,
+                adaptation: planning.plan.source.adaptation ?? null,
+              },
+            });
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'presented',
+              decision: 'runtime_work_plan_selected',
+              detail: {
+                planId: planning.plan.planId,
+                applicability: planning.plan.source.applicability,
+                adaptation: planning.plan.source.adaptation ?? null,
+              },
+            });
+            let execution;
+            try {
+              execution = await this.workPlanRuntime.execute({
+                plan: planning.plan,
+                taskContext: { ...workPlanTaskContext, projectId: this.projectId, question, agentRunId },
+                signal,
+                onAdopted: () => {
+                  this._recordExperienceStage(experience, agentRunId, {
+                    stage: 'adopted',
+                    decision: 'runtime_work_plan_authorized',
+                    detail: {
+                      planId: planning.plan.planId,
+                      applicability: planning.plan.source.applicability,
+                      adaptation: planning.plan.source.adaptation ?? null,
+                    },
+                  });
+                },
+                onStep: (stepResult, step) => {
+                  this._recordExperienceStage(experience, agentRunId, {
+                    stage: 'executed',
+                    decision: stepResult.status,
+                    outcome: stepResult.status,
+                    detail: {
+                      planId: planning.plan.planId,
+                      stepId: step.id,
+                      evidence: stepResult.evidence ?? [],
+                      reason: stepResult.reason ?? null,
+                    },
+                    idempotencySuffix: step.id,
+                  });
+                },
+              });
+            } catch {
+              execution = {
+                status: 'failed',
+                reason: 'work_plan_runtime_error',
+                steps: [],
+                results: [],
+                output: null,
+              };
+            }
+            const successful = execution.status === 'succeeded';
+            const canceled = execution.status === 'cancelled';
+            const blocked = execution.status === 'blocked';
+            const finalStatus = successful ? 'done' : canceled ? 'canceled' : 'failed';
+            const outcome = successful ? 'success' : (canceled || blocked) ? 'blocked' : 'failed';
+            const adaptationVerification = execution.adaptationVerification ?? null;
+            const evidenceRefs = [
+              ...(execution.results ?? [])
+                .flatMap((item) => Array.isArray(item.evidence) ? item.evidence : []),
+              ...(Array.isArray(adaptationVerification?.evidence)
+                ? adaptationVerification.evidence : []),
+            ].filter((item) => typeof item === 'string' && item.trim());
+            const answer = successful
+              ? (typeof execution.output === 'string' && execution.output.trim()
+                ? execution.output
+                : '经验驱动执行计划已完成并通过逐步验证。')
+              : '经验驱动执行计划未能完成，已停止自动推进。';
+            const verification = {
+              status: successful ? 'verified' : canceled ? 'cancelled' : blocked ? 'blocked' : 'failed',
+              outcome,
+              technical: {
+                status: successful ? 'verified' : canceled ? 'cancelled' : blocked ? 'blocked' : 'failed',
+                checks: [
+                  ...(execution.results ?? []).map((item) => ({
+                    name: `work_plan_step:${item.stepId}`,
+                    ok: item.status === 'verified',
+                    reason: item.reason ?? null,
+                  })),
+                  ...(planning.plan.source.adaptation?.reviewed === true ? [{
+                    name: 'work_plan_adaptation',
+                    ok: adaptationVerification?.passed === true,
+                    reason: adaptationVerification?.passed === true
+                      ? null
+                      : execution.reason ?? 'adaptation_verification_failed',
+                    failures: Array.isArray(adaptationVerification?.failures)
+                      ? adaptationVerification.failures : [],
+                  }] : []),
+                ],
+                evidenceRefs,
+                verifiedAt: Date.now(),
+              },
+              evidenceRefs,
+              planId: planning.plan.planId,
+            };
+            assertTransition('agent_run', 'running', finalStatus);
+            this.db.prepare(`
+              UPDATE agent_runs
+              SET status = ?, used = ?, outcome = ?, technical_verification = ?,
+                  verification = ?, answer = ?, finished_at = ?
+              WHERE id = ? AND status = 'running'
+            `).run(
+              finalStatus,
+              JSON.stringify({
+                steps: execution.steps.length,
+                memories: 0,
+                toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
+                modelCalls: Number(planning?.providerCalls ?? 0),
+                inputTokens: Number(planning?.modelUsage?.inputTokens ?? 0),
+                outputTokens: Number(planning?.modelUsage?.outputTokens ?? 0),
+              }),
+              outcome,
+              JSON.stringify(verification.technical),
+              JSON.stringify(verification),
+              answer,
+              Date.now(),
+              agentRunId,
+            );
+            this._recordExperienceStage(experience, agentRunId, {
+              stage: 'outcome',
+              outcome,
+              detail: {
+                planId: planning.plan.planId,
+                verificationStatus: verification.status,
+                adaptationVerification: planning.plan.source.adaptation?.reviewed === true
+                  ? {
+                    passed: adaptationVerification?.passed === true,
+                    evidence: adaptationVerification?.evidence ?? [],
+                    failures: adaptationVerification?.failures ?? [],
+                  }
+                  : null,
+              },
+            });
+            let episode = null;
+            try {
+              episode = this.episodeRecorder?.recordFromRun({
+                agentRunId,
+                agentToolRunId: this.agentToolRunId,
+                workflowParentRunId: this.workflowParentRunId,
+                workflowId: this.workflowId,
+              }) ?? null;
+            } catch {
+              // Episode recording must not invalidate completed execution.
+            }
+            this._scheduleExperienceLearning({
+              episode, agentRunId, provider, model, task: question, outcome,
+            });
+            try {
+              this.messageBus?.publish?.('agent.run.finished', {
+                projectId: this.projectId,
+                agentRunId,
+                status: finalStatus,
+                outcome,
+                verificationStatus: verification.status,
+              });
+            } catch {
+              // Event delivery is best-effort.
+            }
+            return {
+              answer,
+              agentRunId,
+              episodeId: episode?.id ?? null,
+              agentStatus: finalStatus,
+              outcome,
+              verification,
+              workPlan: planning.plan,
+              workPlanPlanning,
+              workPlanExecution: execution,
+              // A selected WorkPlan is itself an explicit Experience presentation.
+              // Keep this observable even when execution fails before a tool call.
+              experienceIdsPresented: [experienceId],
+              experienceIdsUsed: (execution.results ?? []).some((item) => (
+                item.status === 'verified' || typeof item.result?.callId === 'string'
+              )) ? [experienceId] : [],
+              used: {
+                steps: execution.steps.length,
+                memories: 0,
+                toolCalls: (execution.results ?? []).filter((item) => item.result?.callId).length,
+                modelCalls: Number(planning?.providerCalls ?? 0),
+                inputTokens: Number(planning?.modelUsage?.inputTokens ?? 0),
+                outputTokens: Number(planning?.modelUsage?.outputTokens ?? 0),
+              },
+              role: roleSpec.name,
+              budget: toolBudgetValue,
+              sessionCleanup: this._cleanupRunSessions(agentRunId),
+            };
+          }
+        }
         let experienceContext = null;
-        if (this.experienceService) {
+        if (this.experienceService && workPlanPlanning.mode === 'full_exploration') {
           try {
             experienceContext = typeof this.experienceService.prepareForTask === 'function'
               ? await this.experienceService.prepareForTask({
-                task: question, stage: 'understand', provider, model, signal,
+                task: question,
+                stage: 'understand',
+                provider,
+                model,
+                signal,
+                // Any Experience rejected by deterministic applicability or model
+                // review must stay quarantined during full exploration.
+                excludeExperienceIds: workPlanPlanning.rejectedExperienceIds ?? [],
               })
-              : this.experienceService.prepare({ task: question, stage: 'understand' });
+              : (workPlanPlanning.rejectedExperienceIds?.length ?? 0) > 0
+                ? null
+                : this.experienceService.prepare({ task: question, stage: 'understand' });
+            const retrievalUsage = experienceContext?.modelUsage ?? {};
+            workPlanPlanning.providerCalls = Number(workPlanPlanning.providerCalls ?? 0)
+              + Number(experienceContext?.providerCalls ?? 0);
+            workPlanPlanning.modelUsage = {
+              inputTokens: Number(workPlanPlanning.modelUsage?.inputTokens ?? 0)
+                + Number(retrievalUsage.inputTokens ?? 0),
+              outputTokens: Number(workPlanPlanning.modelUsage?.outputTokens ?? 0)
+                + Number(retrievalUsage.outputTokens ?? 0),
+            };
             this._recordExperienceRetrieved(experienceContext, agentRunId);
           } catch {
             experienceContext = null;
@@ -227,18 +510,30 @@ export class AgentRuntime {
             }
           },
           experienceContext,
+          deniedPaths: workPlanTaskContext.deniedPaths ?? [],
         });
         this._recordExperiencePresented(
           experienceContext,
           loop.experienceIdsPresented,
           agentRunId,
         );
+        const modelReviewUsage = workPlanPlanning.modelUsage ?? {};
         const used = {
           steps: loop.steps,
           memories: 0,
           toolCalls: loop.toolCalls,
           toolFailures: loop.toolFailures ?? 0,
+          modelCalls: loop.steps + Number(workPlanPlanning.providerCalls ?? 0),
+          inputTokens: Number(loop.usage?.inputTokens ?? 0) + Number(modelReviewUsage.inputTokens ?? 0),
+          outputTokens: Number(loop.usage?.outputTokens ?? 0) + Number(modelReviewUsage.outputTokens ?? 0),
         };
+        const combinedUsage = loop.usage || workPlanPlanning.providerCalls
+          ? {
+            ...(loop.usage ?? {}),
+            inputTokens: used.inputTokens,
+            outputTokens: used.outputTokens,
+          }
+          : null;
         if (loop.status === 'waiting_approval') {
           if (!this.waitService) {
             throw new Error('AgentRuntime 进入 waiting_approval 需要 waitService。');
@@ -310,6 +605,7 @@ export class AgentRuntime {
           }
           return {
             ...loop,
+            usage: combinedUsage,
             answer: loop.text,
             verification: blockedVerification,
             outcome: 'blocked',
@@ -317,6 +613,7 @@ export class AgentRuntime {
             agentStatus: 'waiting_approval',
             waitId: wait.id,
             wait,
+            workPlanPlanning,
             role: roleSpec.name,
             budget: toolBudgetValue,
             used,
@@ -385,12 +682,16 @@ export class AgentRuntime {
         this._scheduleExperienceLearning({ episode, agentRunId, provider, model, task: question, outcome: work.outcome });
         return {
           ...loop,
-          answer: loop.text,
+          text: redactSecrets(loop.text ?? ''),
+          toolResults: redactStructuredSecrets(loop.toolResults ?? []),
+          usage: combinedUsage,
+          answer: redactSecrets(loop.text ?? ''),
           verification: work,
           outcome: work.outcome,
           agentRunId,
           episodeId: episode?.id ?? null,
           agentStatus: finalStatus,
+          workPlanPlanning,
           role: roleSpec.name,
           budget: toolBudgetValue,
           used,
@@ -478,6 +779,8 @@ export class AgentRuntime {
 
       return {
         ...result,
+        answer: redactSecrets(result.answer ?? ''),
+        evidence: redactStructuredSecrets(result.evidence ?? []),
         episodeId: askEpisode?.id ?? null,
         agentRunId,
         agentStatus: finalStatus,
@@ -571,18 +874,24 @@ export class AgentRuntime {
     decision = null,
     outcome = null,
     detail = {},
+    idempotencySuffix = null,
   } = {}) {
     if (!this.experienceService || !item?.id || !agentRunId) return;
     try {
       this.experienceService.recordUsage({
         experienceId: item.id,
-        version: item.version ?? null,
+        version: item.version?.number ?? item.version ?? null,
         agentRunId,
         stage,
         decision,
         outcome,
         detail,
-        idempotencyKey: `${agentRunId}:${item.id}:${stage}`,
+        idempotencyKey: [
+          agentRunId,
+          item.id,
+          stage,
+          idempotencySuffix,
+        ].filter((part) => part != null && String(part).length > 0).join(':'),
       });
     } catch {
       // Usage telemetry must not block the work loop.

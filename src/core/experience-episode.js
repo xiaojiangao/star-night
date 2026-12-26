@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 
 const SETTLED_RUN_STATUSES = new Set([
   'done', 'partial', 'failed', 'canceled', 'interrupted', 'blocked',
@@ -54,7 +54,7 @@ function redacted(value) {
 
 function view(row) {
   if (!row) return null;
-  const snapshot = parseJson(row.snapshot_json, {}) ?? {};
+  const snapshot = redactStructuredSecrets(parseJson(row.snapshot_json, {}) ?? {});
   const events = Array.isArray(snapshot.events) ? snapshot.events : [];
   const evidenceRefs = Array.isArray(snapshot.evidenceRefs) ? snapshot.evidenceRefs : [];
   const run = snapshot.run ?? {};
@@ -447,7 +447,7 @@ export class EpisodeRecorder {
 
     const requestQuestion = run.question ?? linkedRun?.question ?? toolResult.question ?? null;
     const finalAnswer = run.answer ?? linkedRun?.answer ?? toolResult.answer ?? null;
-    const snapshot = {
+    const snapshot = redactStructuredSecrets({
       schemaVersion: 1,
       run: {
         id: run.id,
@@ -480,7 +480,7 @@ export class EpisodeRecorder {
       editVerifications,
       reviewAcceptances,
       saveReceipts,
-    };
+    });
     const snapshotJson = JSON.stringify(snapshot);
     const id = this.idFactory();
     const createdAt = this.now();

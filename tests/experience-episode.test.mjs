@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -222,6 +222,101 @@ test('episode snapshot preserves redacted request, answer and model metadata', (
   }
 });
 
+test('episode recursively redacts sensitive metadata before persisting the immutable snapshot', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, {
+      question: '检查本次任务',
+      answer: '执行完成',
+    });
+    fixture.project.db.prepare(`
+      UPDATE agent_runs
+      SET verify_spec = ?, budget = ?, used = ?, verification = ?, technical_verification = ?
+      WHERE id = ?
+    `).run(
+      JSON.stringify({ authorization: 'Bearer run-secret-123' }),
+      JSON.stringify({ api_key: 'budget-secret-456' }),
+      JSON.stringify({ credential: 'used-secret-789' }),
+      JSON.stringify({ details: { password: 'verification-secret-123' } }),
+      JSON.stringify({ token: 'technical-secret-456' }),
+      agentRunId,
+    );
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    const serialized = JSON.stringify(episode.snapshot);
+    for (const secret of [
+      'run-secret-123',
+      'budget-secret-456',
+      'used-secret-789',
+      'verification-secret-123',
+      'technical-secret-456',
+    ]) {
+      assert.doesNotMatch(serialized, new RegExp(secret));
+    }
+    assert.equal(episode.snapshot.run.verifySpec.authorization, '[REDACTED]');
+    assert.equal(episode.snapshot.run.budget.api_key, '[REDACTED]');
+    assert.equal(episode.snapshot.run.used.credential, '[REDACTED]');
+    assert.equal(episode.snapshot.run.verification.details.password, '[REDACTED]');
+    assert.equal(episode.snapshot.run.technicalVerification.token, '[REDACTED]');
+    const stored = fixture.project.db.prepare(
+      'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(stored.snapshot_hash, createHash('sha256')
+      .update(stored.snapshot_json, 'utf8').digest('hex'));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('episode reads recursively redact legacy snapshots created before redaction', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture, { agentRunId: 'legacy-unredacted-run' });
+    const snapshot = {
+      schemaVersion: 1,
+      run: {
+        question: 'legacy task token=legacy-task-secret-123',
+        answer: 'legacy result',
+        metadata: { apiKey: 'legacy-api-secret-456' },
+      },
+      events: [{
+        type: 'tool_result',
+        metadata: { nested: { privateKey: 'legacy-private-secret-789' } },
+      }],
+    };
+    const snapshotJson = JSON.stringify(snapshot);
+    fixture.project.db.prepare(`
+      INSERT INTO experience_episodes
+        (id, project_id, agent_run_id, run_status, outcome, snapshot_json,
+         snapshot_hash, started_at, finished_at, created_at)
+      VALUES ('legacy-episode', ?, ?, 'done', 'success', ?, ?, 1000, 1500, 2000)
+    `).run(
+      fixture.project.projectId,
+      agentRunId,
+      snapshotJson,
+      createHash('sha256').update(snapshotJson, 'utf8').digest('hex'),
+    );
+
+    const episode = fixture.recorder.get('legacy-episode');
+    const serialized = JSON.stringify(episode);
+    for (const secret of [
+      'legacy-task-secret-123',
+      'legacy-api-secret-456',
+      'legacy-private-secret-789',
+    ]) {
+      assert.doesNotMatch(serialized, new RegExp(secret));
+    }
+    assert.equal(episode.snapshot.run.metadata.apiKey, '[REDACTED]');
+    assert.equal(
+      episode.snapshot.events[0].metadata.nested.privateKey,
+      '[REDACTED]',
+    );
+    assert.match(episode.task, /REDACTED/);
+    assert.doesNotMatch(JSON.stringify(fixture.recorder.list()), /legacy-private-secret-789/);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('episode capture attaches late acceptance evidence without mutating snapshot', () => {
   const fixture = makeProject();
   try {
@@ -257,6 +352,40 @@ test('episode capture attaches late acceptance evidence without mutating snapsho
     ).get(episode.id);
     assert.equal(after.snapshot_json, before.snapshot_json);
     assert.equal(after.snapshot_hash, before.snapshot_hash);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('Episode evidence map preserves the hash captured in the immutable snapshot', () => {
+  const fixture = makeProject();
+  try {
+    const { agentRunId } = seedRun(fixture);
+    seedToolCall(fixture, agentRunId, 'call-immutable-hash', 'file.read', 'succeeded', 1100);
+    fixture.project.db.prepare(
+      'UPDATE tool_calls SET result_hash = ? WHERE id = ?',
+    ).run('snapshot-result-hash', 'call-immutable-hash');
+
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    const row = fixture.project.db.prepare(
+      'SELECT * FROM experience_episodes WHERE id = ?',
+    ).get(episode.id);
+    assert.equal(
+      JSON.parse(row.snapshot_json).toolCalls.find(
+        (call) => call.id === 'call-immutable-hash',
+      ).resultHash,
+      'snapshot-result-hash',
+    );
+
+    fixture.project.db.prepare(
+      'UPDATE tool_calls SET result_hash = ? WHERE id = ?',
+    ).run('later-mutated-result-hash', 'call-immutable-hash');
+    const evidence = episodeEvidenceMap(
+      fixture.project.db,
+      fixture.project.projectId,
+      row,
+    ).get('tool_call:call-immutable-hash');
+    assert.equal(evidence.sourceHash, 'snapshot-result-hash');
   } finally {
     fixture.close();
   }

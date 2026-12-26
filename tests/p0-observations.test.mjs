@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -63,6 +64,119 @@ test('observation redacts secrets and truncates large results', () => {
     const full = readFileSync(path.join(fixture.root, saved.artifactRef), 'utf8');
     assert.doesNotMatch(full, /super-secret/);
     assert.match(full, /REDACTED/);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('observation summary and taint metadata redact secrets independently of content JSON', () => {
+  const fixture = makeFixture();
+  try {
+    const saved = fixture.recorder.record({
+      agentRunId: 'run-summary-secret',
+      toolCallId: 'call-summary-secret',
+      tool: 'file.read',
+      status: 'failed',
+      result: {
+        ...resultFor('call-summary-secret', 'ordinary content'),
+        summary: 'Request failed: Authorization: Bearer summary-secret-123',
+        data: {
+          content: 'ordinary content',
+          taint: ['credential=taint-secret-456', 'untrusted'],
+        },
+      },
+    });
+    const row = fixture.recorder.get(saved.id);
+    const persisted = JSON.stringify(row);
+    assert.equal(persisted.includes('summary-secret-123'), false);
+    assert.equal(persisted.includes('taint-secret-456'), false);
+    assert.match(row.summary, /REDACTED/);
+    assert.match(row.taint, /REDACTED/);
+    assert.match(row.taint, /untrusted/);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('observation recursively redacts structured secret fields before writing rows and artifacts', () => {
+  const fixture = makeFixture();
+  try {
+    const payload = resultFor('call-structured-secret', 'ordinary content');
+    payload.data.metadata = {
+      secretValue: 'nested-secret-value-123',
+      nested: { apiKey: 'nested-api-key-456' },
+      safeLabel: 'ordinary metadata',
+    };
+    payload.data.content = 'x'.repeat(1000);
+    const saved = fixture.recorder.record({
+      agentRunId: 'run-structured-secret',
+      toolCallId: 'call-structured-secret',
+      tool: 'file.read',
+      status: 'succeeded',
+      result: payload,
+    });
+    assert.equal(saved.truncated, true);
+    const row = fixture.recorder.get(saved.id);
+    const artifact = readFileSync(path.join(fixture.root, saved.artifactRef), 'utf8');
+    const persistedRow = JSON.stringify(row);
+    for (const persisted of [persistedRow, artifact]) {
+      assert.equal(persisted.includes('nested-secret-value-123'), false);
+      assert.equal(persisted.includes('nested-api-key-456'), false);
+    }
+    assert.match(artifact, /REDACTED/);
+    assert.match(artifact, /ordinary metadata/);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('legacy observation reads recursively redact inline rows and full-size artifacts', () => {
+  const fixture = makeFixture();
+  try {
+    const inlineRaw = JSON.stringify({
+      data: { metadata: { apiKey: 'legacy-observation-api-secret-123' } },
+      summary: 'ordinary',
+    });
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_observations
+        (id, project_id, agent_run_id, tool_call_id, tool, status, summary,
+         content_json, content_hash, content_bytes, truncated, taint, created_at)
+      VALUES ('legacy-inline', ?, 'legacy-run', 'legacy-call-inline', 'file.read',
+              'succeeded', 'token=legacy-summary-secret-456', ?, 'old-hash', ?, 0,
+              'credential=legacy-taint-secret-789', ?)
+    `).run(fixture.project.projectId, inlineRaw, Buffer.byteLength(inlineRaw), Date.now());
+
+    const artifactRaw = JSON.stringify({
+      data: { metadata: { privateKey: 'legacy-artifact-private-secret-abc' } },
+      summary: 'large legacy observation',
+    });
+    const artifactRef = '.startnight/agent-observations/legacy-project/legacy-artifact.json';
+    const artifactPath = path.join(fixture.root, artifactRef);
+    mkdirSync(path.dirname(artifactPath), { recursive: true });
+    writeFileSync(artifactPath, artifactRaw, 'utf8');
+    fixture.project.db.prepare(`
+      INSERT INTO agent_tool_observations
+        (id, project_id, agent_run_id, tool_call_id, tool, status, summary,
+         content_json, content_hash, content_bytes, truncated, artifact_ref, created_at)
+      VALUES ('legacy-artifact', ?, 'legacy-run', 'legacy-call-artifact', 'file.read',
+              'succeeded', 'large result', 'old preview', 'old-artifact-hash', ?, 1, ?, ?)
+    `).run(fixture.project.projectId, Buffer.byteLength(artifactRaw), artifactRef, Date.now());
+
+    const inline = fixture.recorder.get('legacy-inline');
+    const artifact = fixture.recorder.get('legacy-artifact');
+    const listed = fixture.recorder.listForRun('legacy-run');
+    const artifactContent = readFileSync(artifactPath, 'utf8');
+    for (const value of [JSON.stringify(inline), JSON.stringify(listed), artifactContent]) {
+      for (const secret of [
+        'legacy-observation-api-secret-123',
+        'legacy-summary-secret-456',
+        'legacy-taint-secret-789',
+        'legacy-artifact-private-secret-abc',
+      ]) assert.equal(value.includes(secret), false);
+    }
+    assert.equal(JSON.parse(inline.content_json).data.metadata.apiKey, '[REDACTED]');
+    assert.equal(JSON.parse(artifactContent).data.metadata.privateKey, '[REDACTED]');
+    assert.equal(artifact.content_hash, createHash('sha256').update(artifactContent, 'utf8').digest('hex'));
   } finally {
     fixture.close();
   }

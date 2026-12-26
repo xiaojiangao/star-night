@@ -12,6 +12,7 @@ import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createExperienceLearning } from '../src/core/experience-learning.js';
 import { createExperienceService } from '../src/core/experience-service.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
+import { assembleExperienceContext } from '../src/core/experience-context.js';
 
 function makeFixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-slice-'));
@@ -154,7 +155,7 @@ function findRef(episode, prefix) {
   );
 }
 
-test('first experience slice: episode → candidate → verified → retrieval → usage', async () => {
+test('first experience slice keeps one successful Episode as Candidate and excludes it from retrieval', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-1' });
@@ -211,6 +212,7 @@ test('first experience slice: episode → candidate → verified → retrieval �
             {
               claimType: 'verification',
               statement: '保存后必须重新验证',
+              scope: { durability: 'reusable' },
               evidenceRefs: [verification].filter(Boolean),
             },
             {
@@ -232,40 +234,13 @@ test('first experience slice: episode → candidate → verified → retrieval �
     assert.equal(before.experienceIds.includes(learned.experienceId), false);
 
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
 
-    const ctx = fixture.service.prepare({ task: '统一报表日期口径' });
-    assert.ok(ctx.experienceIds.includes(learned.experienceId));
-    assert.match(ctx.modelText, /\[经验 E1\]/);
-
-    for (const [stage, extra] of [
-      ['retrieved', { decision: 'matched_by_fts' }],
-      ['presented', { decision: 'included_in_model_context' }],
-      ['outcome', { outcome: 'success' }],
-    ]) {
-      fixture.service.recordUsage({
-        experienceId: learned.experienceId,
-        agentRunId: null,
-        stage,
-        idempotencyKey: `slice:${stage}`,
-        ...extra,
-      });
-    }
-    const usageRows = fixture.db.prepare(`
-      SELECT * FROM experience_usages WHERE experience_id = ? ORDER BY created_at ASC
-    `).all(learned.experienceId);
-    assert.deepEqual(
-      usageRows.map((row) => row.stage).sort(),
-      ['outcome', 'presented', 'retrieved'],
-    );
-    assert.equal(
-      usageRows.find((row) => row.stage === 'presented').decision,
-      'included_in_model_context',
-    );
-    assert.equal(
-      usageRows.find((row) => row.stage === 'outcome').outcome,
-      'success',
-    );
+    const afterValidation = fixture.service.prepare({ task: '统一报表日期口径' });
+    assert.equal(afterValidation.experienceIds.includes(learned.experienceId), false);
 
     const other = createExperienceService({
       db: fixture.db,
@@ -281,7 +256,7 @@ test('first experience slice: episode → candidate → verified → retrieval �
   }
 });
 
-test('late acceptance after episode capture makes candidate verifiable without mutating snapshot', async () => {
+test('late acceptance after episode capture still requires independent reproduction without mutating snapshot', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-late', outcome: 'unverified' });
@@ -334,7 +309,10 @@ test('late acceptance after episode capture makes candidate verifiable without m
     });
     const learned = await learning.learn({ episodeId: episode.id });
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
+    assert.equal(validation.status, 'candidate');
+    assert.ok(validation.checks.some((check) => (
+      check.name === 'independent_workflow_reproduction' && !check.ok
+    )));
 
     const after = fixture.db.prepare(
       'SELECT snapshot_json, snapshot_hash FROM experience_episodes WHERE id = ?',
@@ -346,7 +324,7 @@ test('late acceptance after episode capture makes candidate verifiable without m
   }
 });
 
-test('first slice negatives: unverified episode stays candidate; rejected acceptance stays partial', async () => {
+test('first slice negatives: unverified episode without reusable evidence stays Episode-only; rejected acceptance stays partial', async () => {
   const fixture = makeFixture();
   try {
     seedRun(fixture, { agentRunId: 'run-unverified', outcome: 'unverified' });
@@ -359,6 +337,11 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
       modelAdapter: adapterFrom(() => ({
         title: '不能验证的经验',
         summary: 'Episode 未验证，不应晋升',
+        problem: {
+          statement: '本次任务缺少足够的完成验证。',
+          evidenceRefs: ['agent_run:run-unverified'],
+        },
+        problemEvidenceRefs: ['agent_run:run-unverified'],
         claims: [{
           claimType: 'fact',
           statement: '这次任务没有足够验证',
@@ -367,9 +350,10 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
       })),
     });
     const learned = await learning.learn({ episodeId: episode.id });
-    const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'candidate');
-    assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
+    assert.equal(learned.status, 'not_candidate');
+    assert.equal(learned.reason, 'empty_extraction');
+    assert.equal(learned.experienceId, null);
+    assert.equal(fixture.store.list().length, 0);
 
     seedRun(fixture, { agentRunId: 'run-rejected' });
     seedTransaction(fixture, 'run-rejected', {
@@ -387,4 +371,52 @@ test('first slice negatives: unverified episode stays candidate; rejected accept
   } finally {
     fixture.close();
   }
+});
+
+
+test('experience context keeps legacy applicability arrays readable', () => {
+  const context = assembleExperienceContext([{
+    id: 'legacy-applicability',
+    title: 'Legacy method',
+    summary: 'Legacy applicability remains visible.',
+    status: 'verified',
+    applicability: ['only when source metadata is present'],
+    strategy: { steps: [{ action: 'Compare source records' }] },
+    claims: [],
+  }]);
+  assert.match(context.modelText, /适用范围：only when source metadata is present/);
+});
+
+test('experience context preserves structured applicability and strategy claim scope boundaries', () => {
+  const context = assembleExperienceContext([{
+    id: 'conditional-method',
+    title: 'Conditional source reconciliation',
+    summary: 'Use the reconciliation method only for matching source classes.',
+    status: 'verified',
+    applicability: {
+      conditions: ['source metadata has been validated'],
+      methodMatch: {
+        operationClass: 'source reconciliation',
+        scope: 'authoritative source records',
+        selection: { kind: 'frontmatter_field', field: 'record_type', value: 'primary' },
+        exclusions: ['record_type: decoy'],
+      },
+      runtimeMatch: { matchPhrases: ['source reconciliation'] },
+    },
+    strategy: { steps: [{ action: 'Compare authoritative records' }] },
+    claims: [{
+      claimType: 'strategy',
+      statement: 'Compare authoritative records only after validating source metadata.',
+      scope: {
+        durability: 'reusable',
+        conditions: ['the primary source record is present'],
+        exclusions: ['decoy records are quarantined'],
+      },
+    }],
+  }]);
+  assert.match(context.modelText, /适用范围：/);
+  assert.match(context.modelText, /source metadata has been validated/);
+  assert.match(context.modelText, /the primary source record is present/);
+  assert.match(context.modelText, /排除：record_type: decoy/);
+  assert.match(context.modelText, /排除：decoy records are quarantined/);
 });

@@ -17,6 +17,20 @@ test('production document runtime injects dependencies for registered workspace 
   });
   try {
     const services = registry.get(root, project);
+    assert.ok(services.experienceWorkPlanEngine);
+    assert.ok(services.workPlanRuntime);
+    assert.ok(services.capabilityRuntime);
+    assert.deepEqual(
+      services.capabilityRuntime.listCapabilityIds(),
+      [
+        'tool:file.read',
+        'tool:file.search',
+        'tool:file.stat',
+        'tool:knowledge.search',
+        'tool:project.status',
+        'tool:workspace.list',
+      ],
+    );
     const context = services.toolRuntime.createContext({
       runId: 'search-run',
       traceId: 'search-trace',

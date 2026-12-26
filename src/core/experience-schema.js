@@ -472,13 +472,46 @@ function insertMapped(db, rows) {
   }
 }
 
+function redactJsonField(value, fallback = {}) {
+  return JSON.stringify(redactSnapshotValue(parseJson(value, fallback) ?? fallback));
+}
+
+function redactText(value) {
+  return typeof value === 'string' ? redactSecrets(value) : value ?? null;
+}
+
+function redactSnapshotValue(value, key = '') {
+  if (/(?:api[_-]?key|password|passwd|secret|token|authorization|credential|private[_-]?key)/i.test(key)) {
+    return '[REDACTED]';
+  }
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map((item) => redactSnapshotValue(item));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([childKey, childValue]) => (
+      [childKey, redactSnapshotValue(childValue, childKey)]
+    )));
+  }
+  return value;
+}
+
+function sanitizeEpisodeReferences(content, projectId, episodeProjectById) {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return content;
+  if (!Array.isArray(content.sourceEpisodeIds)) return content;
+  return {
+    ...content,
+    sourceEpisodeIds: [...new Set(content.sourceEpisodeIds.filter(
+      (id) => typeof id === 'string' && episodeProjectById.get(id) === projectId,
+    ))],
+  };
+}
+
 function mapOurs(db, old) {
-  const episodeIds = new Set(old.episodes.map((row) => row.id));
+  const episodeProjectById = new Map(old.episodes.map((row) => [row.id, row.project_id]));
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
   const sourceEpisodesByExperience = new Map();
   for (const exp of old.experiences) {
     const refs = parseJson(exp.source_episode_ids_json, []) ?? [];
-    const found = refs.find((id) => episodeIds.has(id)) ?? null;
+    const found = refs.find((id) => episodeProjectById.get(id) === exp.project_id) ?? null;
     sourceEpisodesByExperience.set(exp.id, found);
   }
 
@@ -506,8 +539,8 @@ function mapOurs(db, old) {
         createdAt: run?.created_at ?? row.started_at ?? row.created_at,
         finishedAt: run?.finished_at ?? row.completed_at ?? null,
       },
-      events: parseJson(row.events_json, []),
-      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      events: redactSnapshotValue(parseJson(row.events_json, [])),
+      evidenceRefs: redactSnapshotValue(parseJson(row.evidence_refs_json, [])),
       toolCalls: [],
       observations: [],
       acceptances: [],
@@ -518,13 +551,13 @@ function mapOurs(db, old) {
       reviewAcceptances: [],
       saveReceipts: [],
     };
-    const snapshotJson = JSON.stringify(snapshot);
+    const snapshotJson = JSON.stringify(redactSnapshotValue(snapshot));
     return {
       id: row.id,
       projectId: row.project_id,
       agentRunId: row.agent_run_id,
       runStatus: run?.status ?? 'unknown',
-      outcome: row.outcome_status ?? run?.outcome ?? null,
+      outcome: redactText(row.outcome_status ?? run?.outcome ?? null),
       snapshotJson,
       snapshotHash: hash(snapshotJson),
       startedAt: row.started_at ?? run?.created_at ?? null,
@@ -540,8 +573,8 @@ function mapOurs(db, old) {
     scope: ['project', 'global', 'user', 'shared', 'public'].includes(row.scope)
       ? row.scope : 'project',
     status: mapOursStatus(row.status),
-    title: row.title,
-    summary: row.summary,
+    title: redactText(row.title),
+    summary: redactText(row.summary),
     currentVersion: row.current_version ?? 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -575,7 +608,8 @@ function mapOurs(db, old) {
         scope: exp.scope,
         sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
       };
-      const contentJson = JSON.stringify(content);
+      const safeContent = redactSnapshotValue(sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById));
+      const contentJson = JSON.stringify(safeContent);
       const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
       const version = {
         id,
@@ -611,7 +645,8 @@ function mapOurs(db, old) {
           scope: exp.scope,
           sourceEpisodeIds: parseJson(oldExp?.source_episode_ids_json, []),
         };
-      const contentJson = JSON.stringify(content);
+      const safeContent = redactSnapshotValue(sanitizeEpisodeReferences(content, exp.projectId, episodeProjectById));
+      const contentJson = JSON.stringify(safeContent);
       const versionNumber = Number(oldVersion.version);
       const id = oldVersion.id;
       const statusCandidate = snapshot?.status;
@@ -627,7 +662,7 @@ function mapOurs(db, old) {
         lifecycleStatus,
         contentJson,
         contentHash: hash(contentJson),
-        changeNote: oldVersion.reason ?? null,
+        changeNote: redactText(oldVersion.reason),
         createdAt: oldVersion.created_at,
       };
       versionRows.push(version);
@@ -637,6 +672,7 @@ function mapOurs(db, old) {
     }
     if (!currentVersionByExperience.has(exp.id)) {
       const latest = sourceVersions[sourceVersions.length - 1];
+      exp.currentVersion = Number(latest.version);
       currentVersionByExperience.set(exp.id, versionByExpVersion.get(`${exp.id}:${latest.version}`));
     }
   }
@@ -653,8 +689,8 @@ function mapOurs(db, old) {
     const claimType = ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
       .includes(row.claim_type) ? row.claim_type : 'fact';
     const contentJson = JSON.stringify({
-      statement: row.statement,
-      scope: parseJson(row.scope_json, null),
+      statement: redactText(row.statement),
+      scope: redactSnapshotValue(parseJson(row.scope_json, null)),
       status: row.status,
       confidence: row.confidence,
     });
@@ -674,6 +710,7 @@ function mapOurs(db, old) {
   for (const row of old.evidence) {
     const exp = experienceById.get(row.experience_id);
     if (!exp) continue;
+    if (row.claim_id && claimExperienceId.get(row.claim_id) !== row.experience_id) continue;
     const sourceType = mapSourceType(row.source_type);
     const episodeId = sourceEpisodesByExperience.get(row.experience_id) ?? null;
     const metadata = {
@@ -689,9 +726,9 @@ function mapOurs(db, old) {
       claimId: row.claim_id ?? null,
       evidenceType: sourceType,
       sourceType,
-      sourceRef: row.source_ref,
+      sourceRef: redactText(row.source_ref),
       sourceHash: null,
-      metadataJson: JSON.stringify(metadata),
+      metadataJson: JSON.stringify(redactSnapshotValue(metadata)),
       createdAt: row.created_at,
     });
   }
@@ -699,15 +736,16 @@ function mapOurs(db, old) {
   const relations = [];
   for (const row of old.relations) {
     const fromExp = experienceById.get(row.from_id);
-    if (!fromExp || !experienceById.has(row.to_id)) continue;
+    const toExp = experienceById.get(row.to_id);
+    if (!fromExp || !toExp || fromExp.project_id !== toExp.project_id) continue;
     relations.push({
       id: randomUUID(),
       projectId: fromExp.project_id,
       fromExperienceId: row.from_id,
       toExperienceId: row.to_id,
       relationType: mapRelationType(row.relation_type),
-      reason: row.reason ?? null,
-      evidenceRefsJson: row.evidence_refs_json ?? '[]',
+      reason: redactText(row.reason),
+      evidenceRefsJson: redactJsonField(row.evidence_refs_json, []),
       confidence: row.confidence ?? null,
       metadataJson: '{}',
       createdAt: row.created_at,
@@ -717,20 +755,26 @@ function mapOurs(db, old) {
   const usages = [];
   for (const row of old.usages) {
     const experience = experienceById.get(row.experience_id);
-    if (!experience) continue;
+    if (!experience || row.project_id !== experience.project_id) continue;
     const versionId = currentVersionByExperience.get(row.experience_id);
     if (!versionId) continue;
     const base = {
-      projectId: row.project_id,
+      projectId: experience.project_id,
       experienceId: row.experience_id,
       experienceVersionId: versionId,
-      agentRunId: row.agent_run_id ?? null,
+      agentRunId: row.agent_run_id && (
+        lookupRun(db, experience.project_id, row.agent_run_id)
+        || old.episodes.some((episode) => (
+          episode.project_id === experience.project_id
+          && episode.agent_run_id === row.agent_run_id
+        ))
+      ) ? row.agent_run_id : null,
       idempotencyKey: null,
       createdAt: row.created_at,
     };
     const detailBase = {
       legacyStage: row.stage,
-      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      evidenceRefs: redactSnapshotValue(parseJson(row.evidence_refs_json, [])),
     };
     let added = 0;
     const pushUsage = (suffix, stage, decision, outcome, detailExtra = {}) => {
@@ -739,8 +783,8 @@ function mapOurs(db, old) {
         id: `${row.id}:${suffix}`,
         stage,
         decision,
-        outcome,
-        detailJson: JSON.stringify({ ...detailBase, ...detailExtra }),
+        outcome: redactText(outcome),
+        detailJson: JSON.stringify(redactSnapshotValue({ ...detailBase, ...detailExtra })),
       });
       added += 1;
     };
@@ -778,19 +822,20 @@ function mapOurs(db, old) {
 }
 
 function mapBranch(db, old) {
-  const episodeIds = new Set(old.episodes.map((row) => row.id));
+  const episodeProjectById = new Map(old.episodes.map((row) => [row.id, row.project_id]));
   const experienceById = new Map(old.experiences.map((row) => [row.id, row]));
-  const versionById = new Map(old.versions.map((row) => [row.id, row]));
+  const versionById = new Map();
   const episodes = old.episodes.map((row) => {
-    const snapshotJson = row.snapshot_json ?? JSON.stringify({ schemaVersion: 1, run: {}, events: [], evidenceRefs: [] });
+    const legacySnapshot = parseJson(row.snapshot_json, { schemaVersion: 1, run: {}, events: [], evidenceRefs: [] });
+    const snapshotJson = JSON.stringify(redactSnapshotValue(legacySnapshot));
     return {
       id: row.id,
       projectId: row.project_id,
       agentRunId: row.agent_run_id,
       runStatus: row.run_status,
-      outcome: row.outcome ?? null,
+      outcome: redactText(row.outcome),
       snapshotJson,
-      snapshotHash: row.snapshot_hash ?? hash(snapshotJson),
+      snapshotHash: hash(snapshotJson),
       startedAt: row.started_at ?? null,
       finishedAt: row.finished_at ?? null,
       createdAt: row.created_at,
@@ -800,12 +845,13 @@ function mapBranch(db, old) {
   const experiences = old.experiences.map((row) => ({
     id: row.id,
     projectId: row.project_id,
-    originEpisodeId: episodeIds.has(row.origin_episode_id) ? row.origin_episode_id : null,
+    originEpisodeId: episodeProjectById.get(row.origin_episode_id) === row.project_id
+      ? row.origin_episode_id : null,
     scope: ['project', 'global', 'user', 'shared', 'public'].includes(row.scope)
       ? row.scope : 'project',
     status: mapBranchStatus(row.status),
-    title: row.title,
-    summary: row.summary ?? '',
+    title: redactText(row.title),
+    summary: redactText(row.summary ?? ''),
     currentVersion: row.current_version ?? 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -820,98 +866,173 @@ function mapBranch(db, old) {
   ));
   const insertedVersionIds = new Set();
   for (const row of sortedOldVersions) {
-    const parent = row.parent_version_id && insertedVersionIds.has(row.parent_version_id)
-      ? row.parent_version_id : null;
+    const owner = experienceById.get(row.experience_id);
+    if (!owner || owner.project_id !== row.project_id) continue;
+    const parentRow = row.parent_version_id
+      ? old.versions.find((candidate) => candidate.id === row.parent_version_id)
+      : null;
+    const parent = parentRow
+      && parentRow.experience_id === row.experience_id
+      && parentRow.project_id === row.project_id
+      && insertedVersionIds.has(parentRow.id)
+      ? parentRow.id : null;
+    const contentJson = JSON.stringify(redactSnapshotValue(sanitizeEpisodeReferences(
+      parseJson(row.content_json ?? '{}', {}) ?? {},
+      owner.project_id,
+      episodeProjectById,
+    )));
     versions.push({
       id: row.id,
-      projectId: row.project_id,
-      experienceId: row.experience_id,
+      projectId: owner.project_id,
+      experienceId: owner.id,
       version: row.version,
       parentVersionId: parent,
       lifecycleStatus: mapBranchStatus(row.lifecycle_status),
-      contentJson: row.content_json ?? '{}',
-      contentHash: row.content_hash ?? hash(row.content_json ?? '{}'),
-      changeNote: row.change_note ?? null,
+      contentJson,
+      contentHash: hash(contentJson),
+      changeNote: redactText(row.change_note),
       createdAt: row.created_at,
     });
     versionByExpVersion.set(`${row.experience_id}:${row.version}`, row.id);
+    versionById.set(row.id, { ...row, project_id: owner.project_id, experience_id: owner.id });
     insertedVersionIds.add(row.id);
   }
   for (const exp of experiences) {
-    const versionId = versionByExpVersion.get(`${exp.id}:${exp.currentVersion}`)
-      ?? versions.find((version) => version.experienceId === exp.id)?.id
-      ?? null;
-    if (versionId) currentVersionByExperience.set(exp.id, versionId);
+    const selectedVersion = versions.find((version) => (
+      version.experienceId === exp.id && Number(version.version) === Number(exp.currentVersion)
+    )) ?? versions
+      .filter((version) => version.experienceId === exp.id)
+      .sort((a, b) => Number(b.version) - Number(a.version))[0] ?? null;
+    if (selectedVersion) {
+      exp.currentVersion = Number(selectedVersion.version);
+      currentVersionByExperience.set(exp.id, selectedVersion.id);
+      continue;
+    }
+    const contentJson = JSON.stringify(redactSnapshotValue(sanitizeEpisodeReferences({
+      title: exp.title,
+      summary: exp.summary,
+      scope: exp.scope,
+      sourceEpisodeIds: [],
+    }, exp.projectId, episodeProjectById)));
+    const id = `mig-${hash(`${exp.id}:1`).slice(0, 24)}`;
+    const version = {
+      id,
+      projectId: exp.projectId,
+      experienceId: exp.id,
+      version: 1,
+      parentVersionId: null,
+      lifecycleStatus: exp.status,
+      contentJson,
+      contentHash: hash(contentJson),
+      changeNote: 'migrated because no valid project-owned version remained',
+      createdAt: exp.createdAt,
+    };
+    versions.push(version);
+    versionByExpVersion.set(`${exp.id}:1`, id);
+    versionById.set(id, {
+      id,
+      project_id: exp.projectId,
+      experience_id: exp.id,
+      version: 1,
+    });
+    exp.currentVersion = 1;
+    currentVersionByExperience.set(exp.id, id);
   }
 
   const claims = old.claims
-    .filter((row) => versionById.has(row.experience_version_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: row.project_id,
-      experienceVersionId: row.experience_version_id,
-      claimType: ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
-        .includes(row.claim_type) ? row.claim_type : 'fact',
-      contentJson: row.content_json ?? '{}',
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const version = versionById.get(row.experience_version_id);
+      return version && row.project_id === version.project_id;
+    })
+    .map((row) => {
+      const version = versionById.get(row.experience_version_id);
+      return {
+        id: row.id,
+        projectId: version.project_id,
+        experienceVersionId: row.experience_version_id,
+        claimType: ['fact', 'causal', 'strategy', 'applicability', 'risk', 'verification', 'transfer']
+          .includes(row.claim_type) ? row.claim_type : 'fact',
+        contentJson: redactJsonField(row.content_json, {}),
+        createdAt: row.created_at,
+      };
+    });
   const claimExperienceId = new Map();
-  const claimVersionId = new Map();
   for (const claim of claims) {
     const version = versionById.get(claim.experienceVersionId);
-    if (!version) continue;
-    claimExperienceId.set(claim.id, version.experience_id);
-    claimVersionId.set(claim.id, claim.experienceVersionId);
+    if (version) claimExperienceId.set(claim.id, version.experience_id);
   }
 
   const evidence = old.evidence
-    .filter((row) => claimExperienceId.has(row.claim_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: row.project_id,
-      experienceId: claimExperienceId.get(row.claim_id),
-      episodeId: episodeIds.has(row.episode_id) ? row.episode_id : null,
-      claimId: row.claim_id,
-      evidenceType: row.evidence_type ?? row.source_type,
-      sourceType: mapSourceType(row.source_type),
-      sourceRef: row.source_ref,
-      sourceHash: row.source_hash ?? null,
-      metadataJson: row.metadata_json ?? '{}',
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const experienceId = claimExperienceId.get(row.claim_id);
+      const owner = experienceById.get(experienceId);
+      if (!owner || row.project_id !== owner.project_id) return false;
+      return !row.episode_id || episodeProjectById.get(row.episode_id) === owner.project_id;
+    })
+    .map((row) => {
+      const experienceId = claimExperienceId.get(row.claim_id);
+      const owner = experienceById.get(experienceId);
+      return {
+        id: row.id,
+        projectId: owner.project_id,
+        experienceId,
+        episodeId: row.episode_id ?? null,
+        claimId: row.claim_id,
+        evidenceType: row.evidence_type ?? row.source_type,
+        sourceType: mapSourceType(row.source_type),
+        sourceRef: redactText(row.source_ref),
+        sourceHash: row.source_hash ?? null,
+        metadataJson: redactJsonField(row.metadata_json, {}),
+        createdAt: row.created_at,
+      };
+    });
 
   const relations = old.relations
-    .filter((row) => experienceById.has(row.from_experience_id) && experienceById.has(row.to_experience_id))
+    .filter((row) => {
+      const from = experienceById.get(row.from_experience_id);
+      const to = experienceById.get(row.to_experience_id);
+      return from && to && from.project_id === to.project_id && row.project_id === from.project_id;
+    })
     .map((row) => ({
       id: row.id ?? randomUUID(),
-      projectId: row.project_id,
+      projectId: experienceById.get(row.from_experience_id).project_id,
       fromExperienceId: row.from_experience_id,
       toExperienceId: row.to_experience_id,
       relationType: mapRelationType(row.relation_type),
-      reason: row.reason ?? null,
-      evidenceRefsJson: row.evidence_refs_json ?? '[]',
+      reason: redactText(row.reason),
+      evidenceRefsJson: redactJsonField(row.evidence_refs_json, []),
       confidence: row.confidence ?? null,
-      metadataJson: row.metadata_json ?? '{}',
+      metadataJson: redactJsonField(row.metadata_json, {}),
       createdAt: row.created_at,
     }));
 
   const usages = old.usages
-    .filter((row) => experienceById.has(row.experience_id)
-      && versionById.has(row.experience_version_id))
-    .map((row) => ({
-      id: row.id,
-      projectId: row.project_id,
-      experienceId: row.experience_id,
-      experienceVersionId: row.experience_version_id,
-      agentRunId: row.agent_run_id ?? null,
-      stage: ['retrieved', 'presented', 'adopted', 'executed', 'outcome'].includes(row.stage)
-        ? row.stage : 'retrieved',
-      decision: row.decision ?? null,
-      outcome: row.outcome ?? null,
-      detailJson: row.detail_json ?? '{}',
-      idempotencyKey: row.idempotency_key ?? null,
-      createdAt: row.created_at,
-    }));
+    .filter((row) => {
+      const experience = experienceById.get(row.experience_id);
+      const version = versionById.get(row.experience_version_id);
+      return experience && version
+        && experience.project_id === row.project_id
+        && version.experience_id === experience.id
+        && version.project_id === experience.project_id;
+    })
+    .map((row) => {
+      const experience = experienceById.get(row.experience_id);
+      return {
+        id: row.id,
+        projectId: experience.project_id,
+        experienceId: experience.id,
+        experienceVersionId: row.experience_version_id,
+        agentRunId: row.agent_run_id && lookupRun(db, experience.project_id, row.agent_run_id)
+          ? row.agent_run_id : null,
+        stage: ['retrieved', 'presented', 'adopted', 'executed', 'outcome'].includes(row.stage)
+          ? row.stage : 'retrieved',
+        decision: redactText(row.decision),
+        outcome: redactText(row.outcome),
+        detailJson: redactJsonField(row.detail_json, {}),
+        idempotencyKey: row.idempotency_key ?? null,
+        createdAt: row.created_at,
+      };
+    });
 
   const events = experiences.map((exp) => ({
     id: randomUUID(),

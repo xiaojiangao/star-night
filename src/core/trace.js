@@ -1,3 +1,4 @@
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { randomUUID } from 'node:crypto';
 
 import { listLoopEvents } from './loop.js';
@@ -5,7 +6,7 @@ import { assertTransition } from './state-machine.js';
 
 function safeJson(value, maxChars = 20000) {
   try {
-    const text = JSON.stringify(value);
+    const text = JSON.stringify(redactStructuredSecrets(value));
     if (text == null) return null;
     return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
   } catch {
@@ -22,6 +23,15 @@ function parseJson(value, fallback = null) {
   }
 }
 
+function redactJsonText(value) {
+  if (value == null) return null;
+  try {
+    return JSON.stringify(redactStructuredSecrets(JSON.parse(String(value))));
+  } catch {
+    return redactSecrets(String(value));
+  }
+}
+
 export function createRun(db, {
   projectId,
   question,
@@ -32,7 +42,7 @@ export function createRun(db, {
   db.prepare(`
     INSERT INTO runs (id, project_id, question, model, status, verify_spec, started_at)
     VALUES (?, ?, ?, ?, 'running', ?, ?)
-  `).run(id, projectId, question, model ?? null, safeJson(verifySpec), Date.now());
+  `).run(id, projectId, redactSecrets(String(question ?? '')), model ?? null, safeJson(verifySpec), Date.now());
   return id;
 }
 
@@ -59,7 +69,7 @@ export function addStep(db, {
     kind,
     safeJson(input),
     safeJson(output),
-    checkpointText ?? safeJson(checkpoint),
+    checkpointText == null ? safeJson(checkpoint) : redactJsonText(checkpointText),
     startedAt,
     finishedAt,
   );
@@ -79,9 +89,9 @@ export function addCitation(db, { runId, citation }) {
     citation.fileId ?? null,
     citation.file ?? null,
     citation.locator ?? null,
-    citation.quote ?? null,
+    citation.quote == null ? null : redactSecrets(String(citation.quote)),
     citation.supported ? 1 : 0,
-    citation.reason ?? null,
+    citation.reason == null ? null : redactSecrets(String(citation.reason)),
   );
   return id;
 }
@@ -108,10 +118,10 @@ export function finishRun(db, {
     WHERE id = ? AND status = 'running'
   `).run(
     status,
-    answer,
+    answer == null ? null : redactJsonText(answer),
     safeJson(verification),
     safeJson(claims),
-    assumption,
+    assumption == null ? null : redactJsonText(assumption),
     Date.now(),
     runId,
   );
@@ -133,7 +143,17 @@ export function reopenRun(db, runId) {
 }
 
 export function getRun(db, runId) {
-  return db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+  const row = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) ?? null;
+  if (!row) return null;
+  return {
+    ...row,
+    question: row.question == null ? null : redactSecrets(String(row.question)),
+    answer: row.answer == null ? null : redactJsonText(row.answer),
+    verification: redactJsonText(row.verification),
+    claims: redactJsonText(row.claims),
+    verify_spec: redactJsonText(row.verify_spec),
+    assumption: row.assumption == null ? null : redactJsonText(row.assumption),
+  };
 }
 
 /**
@@ -179,13 +199,13 @@ export function getTrace(db, runId) {
     'SELECT * FROM steps WHERE run_id = ? ORDER BY ordinal',
   ).all(runId).map((step) => ({
     ...step,
-    input: parseJson(step.input),
-    output: parseJson(step.output),
-    checkpoint: parseJson(step.checkpoint),
+    input: redactStructuredSecrets(parseJson(step.input)),
+    output: redactStructuredSecrets(parseJson(step.output)),
+    checkpoint: redactStructuredSecrets(parseJson(step.checkpoint)),
   }));
   const citations = db.prepare(
     'SELECT * FROM citations WHERE run_id = ?',
-  ).all(runId);
+  ).all(runId).map((citation) => redactStructuredSecrets(citation));
   return {
     run: {
       ...run,
@@ -195,7 +215,7 @@ export function getTrace(db, runId) {
     },
     steps,
     citations,
-    loops: listLoopEvents(db, runId),
+    loops: redactStructuredSecrets(listLoopEvents(db, runId)),
   };
 }
 
@@ -206,5 +226,9 @@ export function listRuns(db, projectId, limit = 20) {
     WHERE project_id = ?
     ORDER BY started_at DESC
     LIMIT ?
-  `).all(projectId, limit);
+  `).all(projectId, limit).map((row) => ({
+    ...row,
+    question: row.question == null ? null : redactSecrets(String(row.question)),
+    verify_spec: redactJsonText(row.verify_spec),
+  }));
 }

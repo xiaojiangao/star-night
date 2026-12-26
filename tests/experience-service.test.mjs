@@ -9,6 +9,7 @@ import { closeProject, openProject } from '../src/core/db.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
 import { createExperienceService } from '../src/core/experience-service.js';
 import { createDefaultContextManager } from '../src/core/context-manager.js';
+import { assembleExperienceContext } from '../src/core/experience-context.js';
 
 function hash(value) {
   return createHash('sha256').update(String(value), 'utf8').digest('hex');
@@ -87,6 +88,29 @@ function createCandidate(store, overrides = {}) {
     ...overrides,
   });
 }
+
+
+test('experience context exposes evidence-backed tool choices without legacy Capability parameters', () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, { strategy: { steps: [
+      { action: 'read', tool: 'file.read', toolArguments: { path: 'README.md' },
+        description: '读取指定文件', evidenceRefs: ['tool_call:call-1'],
+        metadata: { parameterSchema: { path: 'string' } } },
+      { action: 'inspect', tool: 'file.stat', toolArguments: { path: 'README.md' },
+        evidenceRefs: ['tool_call:call-2'] },
+    ] } });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const ctx = fixture.service.prepare({ task: '统一日期口径', stage: 'plan' });
+    const item = ctx.items.find((candidate) => candidate.id === verified.id);
+    assert.deepEqual(item.strategyTools, ['file.read', 'file.stat']);
+    assert.equal(JSON.stringify(item).includes('toolArguments'), false);
+    assert.equal(ctx.modelText.includes('README.md'), false);
+    assert.equal(ctx.modelText.includes('parameterSchema'), false);
+    assert.match(ctx.modelText, /经验中的工具选择：file.read、file.stat/);
+    assert.ok(ctx.modelText.includes(`经验 ID：${verified.id}`));
+  } finally { fixture.close(); }
+});
 
 test('only verified/accepted experiences are retrieved, candidates are not', () => {
   const fixture = makeFixture();
@@ -236,6 +260,33 @@ test('experience service records stage-based idempotent usage', () => {
   }
 });
 
+test('structured experience items redact secrets before returning to runtime callers', () => {
+  const context = assembleExperienceContext([{
+    id: 'experience-with-legacy-secret',
+    title: 'Authorization: Basic item-title-secret',
+    summary: 'credential=item-summary-secret',
+    problem: { goal: 'api_key=item-api-key-secret' },
+    strategy: {
+      steps: [{ description: 'token=item-token-secret' }],
+      verification: ['Authorization: Basic item-basic-secret'],
+    },
+    applicability: [],
+    exclusions: [],
+    claims: [],
+  }]);
+  const serialized = JSON.stringify(context.items);
+  for (const secret of [
+    'item-title-secret',
+    'item-summary-secret',
+    'item-api-key-secret',
+    'item-token-secret',
+    'item-basic-secret',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(context.items[0].title, '[REDACTED]');
+});
+
 test('ContextManager assembles experience context separately from evidence', () => {
   const manager = createDefaultContextManager();
   const prompt = manager.assemble({
@@ -248,12 +299,30 @@ test('ContextManager assembles experience context separately from evidence', () 
       background: '过去处理过同类报表',
       guidance: '先统一日期格式，再检查合计行',
       warnings: '不要遗漏合计行',
-      verification: '重新打开页面核对',
+      verification: 'Authorization: Basic basic-secret-789',
+      metadata: {
+        api_key: 'nested-api-key-secret',
+        authorization: 'Bearer nested-auth-secret',
+      },
+      background: '过去处理过同类报表 Authorization: Bearer header-secret-123',
+      guidance: 'credential=credential-secret-456',
     }],
   });
   assert.match(prompt.user, /过往经验/);
   assert.match(prompt.user, /\[经验 E1\]/);
   assert.match(prompt.user, /过时或不适用/);
+  for (const secret of [
+    'nested-api-key-secret',
+    'nested-auth-secret',
+    'header-secret-123',
+    'credential-secret-456',
+    'basic-secret-789',
+  ]) {
+    assert.equal(prompt.user.includes(secret), false);
+    assert.equal(JSON.stringify(prompt.experiences).includes(secret), false);
+  }
+  assert.equal(prompt.experiences[0].metadata.api_key, '[REDACTED]');
+  assert.equal(prompt.experiences[0].metadata.authorization, '[REDACTED]');
 });
 
 
@@ -317,6 +386,8 @@ test('production prepareForTask semantically gates lexical candidates by applica
     assert.deepEqual(context.experienceIds, [applicable.id]);
     assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
     assert.equal(context.matchDecisions.length, 2);
+    assert.equal(context.providerCalls, 1);
+    assert.deepEqual(context.modelUsage, { inputTokens: 0, outputTokens: 0 });
   } finally {
     fixture.close();
   }
@@ -388,6 +459,36 @@ test('production prepareForTask fails closed when no semantic matcher is availab
     const context = await fixture.service.prepareForTask({ task: '统一日期口径' });
     assert.deepEqual(context.experienceIds, []);
     assert.equal(context.skippedReason, 'semantic_matcher_unavailable');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('model-rejected Experiences are isolated from subsequent full-exploration context', async () => {
+  const fixture = makeFixture();
+  try {
+    const rejected = createCandidate(fixture.store, {
+      title: '统一日期口径（模型审查拒绝）',
+      summary: '统一日期口径经验不得在干净回退时再次注入',
+    });
+    fixture.store.setStatus(rejected.id, 'verified', { reason: 'evidence complete' });
+    let providerCalls = 0;
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径',
+      excludeExperienceIds: [rejected.id],
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          return { text: JSON.stringify({ matches: [] }) };
+        },
+      },
+    });
+    assert.equal(providerCalls, 0);
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.skippedReason, 'all_candidates_excluded_after_model_review');
+    assert.ok(context.rejectedByApplicability.includes(rejected.id));
   } finally {
     fixture.close();
   }

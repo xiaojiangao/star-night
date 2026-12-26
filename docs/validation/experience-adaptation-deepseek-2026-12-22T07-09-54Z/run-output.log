@@ -1,0 +1,37 @@
+
+> startnight@0.1.0 experience:adaptation:deepseek:safe-storage
+> electron scripts/launch-experience-adaptation-deepseek-safe-storage.cjs
+
+
+npm.cmd : (electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStri
+ngAsync' instead.
+所在位置 行:1 字符: 127
++ ... tartnight'; & npm.cmd run experience:adaptation:deepseek:safe-storage ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((electron) 'saf...Async' instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+DeepSeek credential loaded through StarNight safeStorage; starting focused adaptation test.
+TAP version 13
+# Subtest: live DeepSeek adapts a verified read method and verifies the current task file
+ok 1 - live DeepSeek adapts a verified read method and verifies the current task file
+  ---
+  duration_ms: 8857.341
+  type: 'test'
+  ...
+# Subtest: live DeepSeek adapts a search-then-read method and preserves task-specific dependencies
+ok 2 - live DeepSeek adapts a search-then-read method and preserves task-specific dependencies
+  ---
+  duration_ms: 12817.0655
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 21926.2758
+Adaptation test child exited: 0

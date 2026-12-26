@@ -232,6 +232,10 @@ export class RootWorkflowService {
     for (const episode of episodes) {
       const snapshot = parseJson(episode.snapshot_json);
       for (const ref of Array.isArray(snapshot.evidenceRefs) ? snapshot.evidenceRefs : []) {
+        // A shared ref is one piece of evidence, not independent evidence
+        // from every Episode that happens to mention it. Keep its first
+        // deterministic owner, matching learnWorkflow's Episode aggregation.
+        if (evidenceRefs.has(ref)) continue;
         evidenceRefs.set(ref, {
           sourceRef: ref,
           episodeId: episode.id,

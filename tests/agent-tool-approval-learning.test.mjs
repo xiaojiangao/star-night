@@ -12,6 +12,58 @@ import { createJobService } from '../src/core/job-service.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 import { toolArgsHash } from '../src/core/tool-runtime.js';
 
+test('AgentToolService getRun redacts legacy persisted tool results before returning them', () => {
+  const raw = {
+    status: 'succeeded',
+    toolResult: {
+      authorization: 'Bearer legacy-api-secret-123',
+      nested: { api_key: 'legacy-nested-secret-456' },
+      note: 'token=legacy-inline-secret-789',
+    },
+  };
+  const row = {
+    id: 'agent-tool-run-legacy',
+    project_id: 'project-legacy',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: null,
+    origin_run_id: null,
+    workflow_id: null,
+    proposal_id: null,
+    transaction_id: null,
+    status: 'done',
+    result_json: JSON.stringify(raw),
+    error: 'credential=legacy-error-secret-012',
+    created_at: 1,
+    updated_at: 2,
+  };
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: 'project-legacy',
+    identity: 'local-user',
+    deviceId: 'device-1',
+    db: {
+      prepare() {
+        return { get: () => row, all: () => [] };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: row.id });
+  const serialized = JSON.stringify(result);
+  for (const secret of [
+    'legacy-api-secret-123',
+    'legacy-nested-secret-456',
+    'legacy-inline-secret-789',
+    'legacy-error-secret-012',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(result.execution.result.toolResult.authorization, '[REDACTED]');
+  assert.equal(result.execution.result.toolResult.nested.api_key, '[REDACTED]');
+});
+
 test('approved AgentTool execution records an Episode and persists a learning job without its original provider', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-approved-learning-'));
   const project = openProject(root);
@@ -177,6 +229,7 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     VALUES ('child-tool-run', ?, NULL, 'local-user', 'queued', NULL, ?, ?, 'parent-apply-run')
   `).run(project.projectId, at, at);
   let runnerOptions = null;
+  let runOptions = null;
   const service = Object.create(AgentToolService.prototype);
   Object.assign(service, {
     db: project.db,
@@ -185,7 +238,8 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     runnerFactory(options) {
       runnerOptions = options;
       return {
-        async run() {
+        async run(options) {
+          runOptions = options;
           return {
             agentStatus: 'done',
             outcome: 'unverified',
@@ -210,12 +264,14 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
       provider: { name: 'test' },
       model: 'test-model',
       toolBudget: { maxSteps: 1, maxToolCalls: 1 },
+      workPlanTaskContext: { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } },
       identity: 'local-user',
       deviceId: 'device-1',
       controller: null,
     });
     assert.equal(runnerOptions.agentToolRunId, 'child-tool-run');
     assert.equal(runnerOptions.workflowParentRunId, 'parent-apply-run');
+    assert.deepEqual(runOptions.workPlanTaskContext, { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } });
     assert.equal(project.db.prepare(
       'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
     ).get('child-tool-run').agent_run_id, 'child-agent-run');

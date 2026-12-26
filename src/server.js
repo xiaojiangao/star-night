@@ -123,6 +123,7 @@ import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import { redactSecrets, redactStructuredSecrets } from './core/secrets.js';
 import { TodoError, createTodoService } from './core/todo-service.js';
 import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
@@ -1851,6 +1852,7 @@ function handleObservability(url, res) {
       ORDER BY created_at ASC
     `).all(project.projectId, runId).map((row) => ({
       ...row,
+      error: row.error == null ? null : redactSecrets(String(row.error)),
       executionState: executionState(row.status),
     }));
 
@@ -1873,16 +1875,16 @@ function handleObservability(url, res) {
           id: agentRow.id,
           status: agentRow.status,
           rootAgent: agentRow.root_agent,
-          verifySpec: parseJson(agentRow.verify_spec),
-          budget: parseJson(agentRow.budget),
-          used: parseJson(agentRow.used),
+          verifySpec: redactStructuredSecrets(parseJson(agentRow.verify_spec)),
+          budget: redactStructuredSecrets(parseJson(agentRow.budget)),
+          used: redactStructuredSecrets(parseJson(agentRow.used)),
           traceId: agentRow.trace_id,
         }
         : null,
       events,
-      executionView,
+      executionView: redactStructuredSecrets(executionView),
       toolCalls,
-      memories,
+      memories: redactStructuredSecrets(memories),
       writes: project.writes?.metrics() ?? null,
       lanes: project.lanes?.metrics() ?? null,
     });
@@ -1920,9 +1922,9 @@ async function handleResume(url, req, res, context) {
       model,
       messageBus,
     });
-    return sendJson(res, 200, { ...result, model });
+    return sendJson(res, 200, { ...redactStructuredSecrets(result), model });
   } catch (err) {
-    throw new HttpError(409, err.message);
+    throw new HttpError(409, redactSecrets(err.message));
   } finally {
     projects.release(project);
   }
@@ -2201,6 +2203,7 @@ async function handleAgentToolRun(url, req, res, context) {
       provider,
       model,
       toolBudget: body.toolBudget ?? { maxSteps: 12, maxToolCalls: 20 },
+      workPlanTaskContext: body.workPlanTaskContext ?? {},
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
       originRunId: body.originRunId ?? null,
@@ -4045,7 +4048,11 @@ function handleAgentTrace(url, res) {
     const agentRun = project.db.prepare(
       'SELECT * FROM agent_runs WHERE id = ? AND project_id = ?',
     ).get(runId, project.projectId);
-    return sendJson(res, 200, { root, replay, agentRun });
+    return sendJson(res, 200, {
+      root,
+      replay: redactStructuredSecrets(replay),
+      agentRun: redactStructuredSecrets(agentRun),
+    });
   } finally {
     projects.release(project);
   }

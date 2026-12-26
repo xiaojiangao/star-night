@@ -23,7 +23,7 @@ function fixture(t) {
   return project;
 }
 
-function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task' }) {
+function addRun(project, { id, workflowId, status = 'done', outcome = 'success', stage = 'task', additionalEvidenceRefs = [] }) {
   project.db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, workflow_id, outcome, question,
@@ -35,7 +35,8 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
     run: { id, status, outcome, question: 'test request', answer: 'test result',
       workflow: { workflowId, parentRunId: null, stage, learningEligible: true } },
     events: [{ seq: 1, type: 'tool_call', evidenceRefs: [`tool_call:${id}`] }],
-    evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`],
+    toolCalls: [{ id, tool: 'file.read', status: 'succeeded' }],
+    evidenceRefs: [`agent_run:${id}`, `tool_call:${id}`, ...additionalEvidenceRefs],
   };
   project.db.prepare(`
     INSERT INTO experience_episodes
@@ -45,6 +46,93 @@ function addRun(project, { id, workflowId, status = 'done', outcome = 'success',
   `).run(`episode-${id}`, project.projectId, id, status, outcome,
     JSON.stringify(snapshot), `hash-${id}`);
 }
+
+
+test('Candidate requires independent successful workflow reproduction before production promotion', async (t) => {
+  const project = fixture(t);
+  const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+
+  workflows.create({ workflowId: 'workflow-independent-a', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-a', workflowId: 'workflow-independent-a' });
+  workflows.settle({ workflowId: 'workflow-independent-a', outcome: 'success' });
+
+  const experience = store.create({
+    title: '可复用的独立验证经验',
+    summary: '先执行，再检查结果。',
+    status: 'candidate',
+    strategy: {
+      objective: '执行任务并独立检查结果',
+      steps: [
+        {
+          action: '执行任务',
+          verification: ['任务执行产生可追溯的结果'],
+          evidenceRefs: ['tool_call:run-independent-a', 'tool_call:run-independent-b'],
+        },
+        {
+          action: '检查结果',
+          verification: ['检查结果与任务目标一致'],
+          evidenceRefs: ['tool_call:run-independent-c'],
+        },
+      ],
+    },
+    claims: [{
+      claimType: 'strategy',
+      statement: '执行后必须检查实际结果',
+      evidenceRefs: ['tool_call:run-independent-a'],
+    }],
+    sourceEpisodeIds: ['episode-run-independent-a'],
+  });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() { throw new Error('not used'); },
+      async compareEpisode({ experience: current, episode }) {
+        const runId = String(episode.id).replace(/^episode-/, '');
+        return {
+          assessments: [{
+            claimId: current.claims[0].id,
+            relation: 'supports',
+            evidenceRefs: ['tool_call:' + runId],
+          }],
+        };
+      },
+    },
+  });
+
+  const first = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(first.status, 'candidate');
+  assert.ok(first.checks.some((check) => check.name === 'independent_workflow_reproduction' && !check.ok));
+
+  workflows.create({ workflowId: 'workflow-independent-b', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-b', workflowId: 'workflow-independent-b' });
+  workflows.settle({ workflowId: 'workflow-independent-b', outcome: 'success' });
+  const reconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-b',
+  });
+  assert.ok(reconciled.applied.some((item) => item.applied));
+
+  const second = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(second.status, 'candidate');
+  assert.equal(store.get(experience.id).status, 'candidate');
+  assert.equal(second.claimSupportDiagnostics[0].workflowCount, 2);
+
+  workflows.create({ workflowId: 'workflow-independent-c', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-independent-c', workflowId: 'workflow-independent-c' });
+  workflows.settle({ workflowId: 'workflow-independent-c', outcome: 'success' });
+  const thirdReconciled = await learning.reconcileEpisode({
+    experienceId: experience.id,
+    episodeId: 'episode-run-independent-c',
+  });
+  assert.ok(thirdReconciled.applied.some((item) => item.applied));
+  const third = learning.validateCandidate({ experienceId: experience.id });
+  assert.equal(third.status, 'verified');
+  assert.equal(store.get(experience.id).status, 'verified');
+  assert.ok(third.checks.every((check) => check.ok));
+});
 
 test('Root Workflow settlement stores an immutable package over all Episodes', (t) => {
   const project = fixture(t);
@@ -163,6 +251,33 @@ test('Agent Tool child runs inherit the stable Root Workflow ID', (t) => {
 });
 
 
+test('shared Workflow evidence keeps one deterministic Episode owner', (t) => {
+  const project = fixture(t);
+  const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  service.create({ workflowId: 'workflow-shared-evidence' });
+  addRun(project, {
+    id: 'run-shared-a',
+    workflowId: 'workflow-shared-evidence',
+    additionalEvidenceRefs: ['source_record:shared-document'],
+  });
+  addRun(project, {
+    id: 'run-shared-b',
+    workflowId: 'workflow-shared-evidence',
+    additionalEvidenceRefs: ['source_record:shared-document'],
+  });
+
+  const settlement = service.settle({
+    workflowId: 'workflow-shared-evidence',
+    outcome: 'success',
+  });
+  const shared = settlement.package.evidenceRefs.filter(
+    (item) => item.sourceRef === 'source_record:shared-document',
+  );
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].episodeId, 'episode-run-shared-a');
+  assert.equal(shared[0].agentRunId, 'run-shared-a');
+});
+
 test('settled workflow package is the learning input and Claims retain per-Episode evidence ownership', async (t) => {
   const project = fixture(t);
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
@@ -228,7 +343,7 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
   const service = createRootWorkflowService({ db: project.db, projectId: project.projectId });
   service.create({ workflowId: 'workflow-stage-boundary' });
   addRun(project, { id: 'run-stage-apply', workflowId: 'workflow-stage-boundary', stage: 'apply' });
-  addRun(project, { id: 'run-stage-save', workflowId: 'workflow-stage-boundary', stage: 'save' });
+  addRun(project, { id: 'run-stage-save', workflowId: 'workflow-stage-boundary', stage: 'save', additionalEvidenceRefs: ['observation:direct-save-evidence'] });
   const settlement = service.settle({ workflowId: 'workflow-stage-boundary', outcome: 'success' });
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
   const learning = createExperienceLearning({
@@ -245,10 +360,11 @@ test('workflow Claims cannot attribute Save evidence to the Apply stage', async 
               claimType: 'risk',
               statement: 'Apply 阶段违反了不得保存的约束',
               stage: 'apply',
-              evidenceRefs: ['tool_call:run-stage-save'],
+              evidenceRefs: ['observation:direct-save-evidence'],
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段存在对应工具执行证据',
               stage: 'save',
               evidenceRefs: ['tool_call:run-stage-save'],
@@ -356,6 +472,7 @@ test('workflow verification Claims require independent verification evidence, no
             },
             {
               claimType: 'fact',
+              scope: { durability: 'reusable' },
               statement: 'Save 阶段调用了保存工具',
               stage: 'save',
               evidenceRefs: ['tool_call:run-vf-save'],
@@ -374,8 +491,13 @@ test('workflow verification Claims require independent verification evidence, no
     'verification_claim_requires_verification_evidence',
   );
   const validation = learning.validateCandidate({ experienceId: result.experienceId });
-  assert.equal(validation.status, 'verified');
-  assert.equal(validation.checks.every((check) => check.ok), true);
+  assert.equal(validation.status, 'candidate');
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'independent_workflow_reproduction' && !check.ok
+  )));
+  assert.ok(validation.checks.some((check) => (
+    check.name === 'claims_have_independent_workflow_support' && !check.ok
+  )));
 });
 
 test('settlement-based learning runner creates a package-keyed Job and learns from it', async (t) => {
@@ -425,6 +547,67 @@ test('failed and partial workflows can be extracted without becoming positive ex
   assert.equal(failed.positiveLearningReady, false);
 });
 
+
+test('workflow learning does not persist a proposed method without an evidence-backed Strategy Claim', async (t) => {
+  const project = fixture(t);
+  const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
+  workflows.create({ workflowId: 'workflow-causal-only', workflowType: 'document_edit' });
+  addRun(project, { id: 'run-causal-only', workflowId: 'workflow-causal-only' });
+  const settlement = workflows.settle({ workflowId: 'workflow-causal-only', outcome: 'success' });
+  const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const learning = createExperienceLearning({
+    db: project.db,
+    projectId: project.projectId,
+    store,
+    modelAdapter: {
+      async extractCandidate() {
+        return {
+          title: '证据支持的因果经验',
+          summary: '因果结论有证据，但没有可复用方法 Claim。',
+          causal: {
+            hypothesis: '先读取来源再核对结果可以发现差异。',
+            mechanism: '来源证据与结果证据提供交叉检查。',
+            evidenceRefs: ['tool_call:run-causal-only'],
+          },
+          strategy: {
+            steps: [
+              {
+                id: 'unclaimed-read',
+                action: '读取来源文件',
+                verification: ['读取回执存在'],
+                evidenceRefs: ['tool_call:run-causal-only'],
+              },
+              {
+                id: 'unclaimed-check',
+                action: '检查读取结果',
+                verification: ['检查结果已记录'],
+                evidenceRefs: ['tool_call:run-causal-only'],
+              },
+            ],
+          },
+          claims: [{
+            claimType: 'causal',
+            statement: '读取来源并交叉检查结果有助于发现差异。',
+            stage: 'task',
+            scope: { durability: 'reusable' },
+            evidenceRefs: ['tool_call:run-causal-only'],
+          }],
+        };
+      },
+    },
+  });
+
+  const result = await learning.learnWorkflow({ settlementId: settlement.id });
+  assert.equal(result.status, 'candidate');
+  const experience = store.get(result.experienceId);
+  assert.equal(experience.claims.some((claim) => claim.claimType === 'strategy'), false);
+  assert.equal(experience.strategy, null);
+  assert.equal(result.qualityAssessment.structuredStrategyStepCount, 2);
+  assert.equal(result.qualityAssessment.persistedStrategyStepCount, 0);
+  assert.ok(result.qualityAssessment.limitations.includes(
+    'strategy_without_evidence_backed_strategy_claim',
+  ));
+});
 
 test('workflow learning retains ordinary read-only Episodes without creating shallow Candidates', async (t) => {
   const project = fixture(t);
