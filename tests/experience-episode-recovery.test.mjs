@@ -1,5 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { closeProject, openProject } from '../src/core/db.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
+import { startServer } from '../src/server.js';
 
 import { recoverPendingExperienceEpisodes } from '../src/core/experience-episode-recovery.js';
 
@@ -213,4 +220,66 @@ test('AgentTool recovery does not invent a missing host settlement policy', () =
 
   assert.equal(fixture.settled.length, 0);
   assert.equal(fixture.scheduled.length, 0);
+});
+
+test('server startup captures a missing Episode and durably queues learning without a provider', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-episode-startup-recovery-'));
+  let app = null;
+  const seed = openProject(root);
+  try {
+    const at = Date.now();
+    const workflows = createRootWorkflowService({
+      db: seed.db,
+      projectId: seed.projectId,
+    });
+    workflows.create({
+      workflowId: 'workflow-startup-recovery',
+      workflowType: 'agent',
+      rootAgentRunId: 'run-startup-recovery',
+    });
+    seed.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, answer,
+         workflow_id, created_at, finished_at)
+      VALUES (?, ?, 'query', 'done', 'success', ?, ?, ?, ?, ?)
+    `).run(
+      'run-startup-recovery',
+      seed.projectId,
+      '恢复启动时遗漏的 Episode',
+      '已完成',
+      'workflow-startup-recovery',
+      at,
+      at + 1,
+    );
+  } finally {
+    closeProject(seed);
+  }
+
+  try {
+    app = await startServer({ root, port: 0, watch: false });
+    await app.shutdown();
+    const recovered = openProject(root);
+    try {
+      const episodeCount = recovered.db.prepare(
+        'SELECT COUNT(*) AS count FROM experience_episodes WHERE project_id = ?',
+      ).get(recovered.projectId).count;
+      const settlement = recovered.db.prepare(
+        'SELECT learning_ready, positive_learning_ready FROM workflow_settlements WHERE project_id = ? AND workflow_id = ? ORDER BY version DESC LIMIT 1',
+      ).get(recovered.projectId, 'workflow-startup-recovery');
+      const learningJob = recovered.db.prepare(
+        "SELECT status, payload FROM jobs WHERE project_id = ? AND kind = 'experience.learn' ORDER BY created_at DESC LIMIT 1",
+      ).get(recovered.projectId);
+
+      assert.equal(episodeCount, 1);
+      assert.equal(settlement.learning_ready, 1);
+      assert.equal(settlement.positive_learning_ready, 1);
+      assert.equal(learningJob.status, 'queued');
+      assert.equal(JSON.parse(learningJob.payload).settlementId != null, true);
+    } finally {
+      closeProject(recovered);
+    }
+  } finally {
+    if (app) await app.shutdown();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 });
