@@ -1110,7 +1110,7 @@ function makeResultRecord({
     planSteps,
     plannedSteps,
     decision,
-    decisionSource,
+    decisionSource: decisionSource ?? (typeof decision === 'string' && decision.trim() ? 'model' : null),
     directMatch,
     structureCompleteness,
     methodBindings,
