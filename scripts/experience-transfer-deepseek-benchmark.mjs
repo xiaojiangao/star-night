@@ -3250,7 +3250,7 @@ main().catch((error) => {
     );
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, 'results.json');
-    writeFileSync(outputPath, JSON.stringify(failure, null, 2) + '\\n', 'utf8');
+    writeFileSync(outputPath, JSON.stringify(failure, null, 2) + '\n', 'utf8');
     console.error('Failure diagnostics written to ' + outputPath);
   } catch (writeError) {
     console.error('Could not write failure diagnostics: ' + (writeError?.message ?? String(writeError)));
