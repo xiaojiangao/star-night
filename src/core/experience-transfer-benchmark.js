@@ -20,6 +20,39 @@ export function hasVerifiedTransferReadReceipt(read) {
     && read.callId.trim());
 }
 
+export function hasPersistedTransferToolCall({ db, projectId, path, callId } = {}) {
+  if (!db || typeof db.prepare !== 'function'
+    || typeof projectId !== 'string' || !projectId.trim()
+    || typeof path !== 'string' || !path.trim()
+    || typeof callId !== 'string' || !callId.trim()) return false;
+  let row;
+  try {
+    row = db.prepare(`
+      SELECT id, project_id, run_id, trace_id, tool, status, args_redacted, result_hash
+      FROM tool_calls
+      WHERE id = ? AND project_id = ?
+      LIMIT 1
+    `).get(callId, projectId);
+  } catch {
+    return false;
+  }
+  if (!row
+    || row.id !== callId
+    || row.project_id !== projectId
+    || row.tool !== 'file.read'
+    || row.status !== 'succeeded'
+    || typeof row.run_id !== 'string' || !row.run_id.trim()
+    || typeof row.trace_id !== 'string' || !row.trace_id.trim()
+    || typeof row.result_hash !== 'string' || !row.result_hash.trim()) return false;
+  let args;
+  try {
+    args = JSON.parse(row.args_redacted ?? '{}');
+  } catch {
+    return false;
+  }
+  return args?.path === path;
+}
+
 function integer(value) {
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 ? number : 0;
