@@ -94,11 +94,16 @@ export function recoverPendingExperienceEpisodes({
     const workflow = rootWorkflowService.get(workflowId);
     if (!workflow) continue;
     const outcome = recoveryOutcome(workflow, project);
+    const previousSettlement = rootWorkflowService.latestSettlement?.(workflowId);
     const settlement = rootWorkflowService.settle({
       workflowId,
       outcome,
       trigger: 'episode_recovery',
-      metadata: { recovery: true },
+      metadata: {
+        ...(workflow.metadata ?? {}),
+        ...(previousSettlement?.package?.metadata ?? {}),
+        recovery: true,
+      },
     });
     if (!settlement.learningReady) continue;
     const rootEpisode = recovered.find((episode) => (
