@@ -10,7 +10,7 @@ import { createDefaultRouter } from '../src/core/model-router.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
 import { READ_ONLY_TOOL_DEFINITIONS } from '../src/core/tool-catalog.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
-import { runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
+import { hasVerifiedTransferReadReceipt, runExperienceTransferBenchmark } from '../src/core/experience-transfer-benchmark.js';
 import { runTransferRuntimePlan } from '../src/core/experience-transfer-runtime-adapter.js';
 import { evaluateExperienceStructure, evaluateStrategyStepExecutability, matchDirectReuse } from '../src/core/experience-transfer-experience-structure.js';
 import { createCapabilityCatalog, createCleanRecoveryRequest, evaluateMethodExperienceStructure, matchMethodDirect, runMethodExperienceRuntimePlan, validateSemanticBindings } from '../src/core/experience-transfer-capability-runtime.js';
@@ -772,7 +772,8 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
   const unread = expected.filter((item) => !reads.has(item.path));
   const incomplete = expected.filter((item) => {
     const read = reads.get(item.path);
-    return Boolean(read) && requiredTermsOf(item).some((term) => !read.text.includes(term));
+    return Boolean(read) && (!hasVerifiedTransferReadReceipt(read)
+      || requiredTermsOf(item).some((term) => !read.text.includes(term)));
   });
   const requiredAnswerTermsOf = (item) => (
     Array.isArray(item.requiredAnswerTerms) ? item.requiredAnswerTerms : requiredTermsOf(item)
@@ -791,7 +792,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
     ))
     .map(([filePath]) => filePath);
   const missing = expected.filter((item) => (
-    !reads.get(item.path)
+    !hasVerifiedTransferReadReceipt(reads.get(item.path))
     || requiredTermsOf(item).some((term) => !reads.get(item.path).text.includes(term))
     || !answerIncludes(item.path)
     || requiredAnswerTermsOf(item).some((term) => !answerIncludes(term))
@@ -804,6 +805,7 @@ function assessmentBase({ result, expected, forbiddenAnswerTerms = [], forbidden
       requiredTerms: requiredTermsOf(item),
       requiredAnswerTerms: requiredAnswerTermsOf(item),
       readSucceeded: Boolean(read),
+      readReceiptVerified: hasVerifiedTransferReadReceipt(read),
       readContainsMarker: Boolean(read?.text.includes(item.marker)),
       contentHash: read?.contentHash ?? null,
       toolCallId: read?.callId ?? null,
