@@ -2391,6 +2391,7 @@ async function main() {
           router,
           route,
           task: seedFixture.task,
+          conditionProfile: seedFixture.conditionProfile,
         });
         if (!complexSeed.raw.episodeId) {
           throw new Error('complex automatic-learning seed did not create an Episode');
