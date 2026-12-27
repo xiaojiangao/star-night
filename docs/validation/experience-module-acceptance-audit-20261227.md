@@ -141,3 +141,13 @@ At code head `35362b9`, Push workflow run `52117163212` and PR workflow run `521
 - Regression coverage in `c83f084` asserts every fixture carries a valid profile and that the five incidents represent exactly three semantic profiles. `ca875bc` extends the harness contract test to guard fail-closed source and production profile checks.
 - These changes supersede the earlier statement that only the block-scope error needed correction. The first live run did **not** establish profile persistence; its `conditionProfilePersisted=true` flags were false positives.
 - No live model run has been repeated. Wait for deterministic CI on the corrected fixture + provenance path before asking for another local DeepSeek run.
+
+### Corrected harness deterministic CI and per-Claim result review
+
+- Corrected code head: `2b530fc2ac00cb7ccf4095fb0790630624e200a4`.
+- Experience Foundation push run [#52130859728](https://github.com/xiaojiangao/star-night/actions/runs/52130859728): **success**.
+- Experience Foundation PR run [#52130864517](https://github.com/xiaojiangao/star-night/actions/runs/52130864517): **success**.
+- The transfer fixture/harness CI command completed **25/25 tests, 0 failed, 0 skipped**. This includes the new fixture-profile, source Episode scope, non-zero failure exit and fail-closed profile provenance contracts.
+- Review of the preserved first live report also found a separate learning-quality boundary: of the four Claims on the Candidate, two had evidence from five workflows, while one verification Claim and one replay-strategy Claim each had support from only one workflow. The latter two cannot satisfy the unchanged three-distinct-condition requirement. The replay claim is not demonstrated by the read-only seed executions; the verification claim lacks independent verification receipts on the later manually settled Episodes.
+- Therefore the original run's missing profiles prevented a valid cross-condition count, and the per-Claim support distribution independently indicates that this Candidate should remain Candidate unless future evidence supports or properly scopes those Claims. Do not weaken the promotion gate or report this Candidate as Verified.
+- No second DeepSeek run is justified yet: the corrected metadata path is CI-green, but the preserved model output already shows unresolved Claim-level support. The next engineering task is to improve extraction/reconciliation so unsupported episode-specific claims do not contaminate a cross-condition reusable Experience, while preserving them as evidence or separate Candidates where appropriate. Only after deterministic tests cover that behavior should another model run be requested.
