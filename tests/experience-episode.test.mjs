@@ -8,6 +8,7 @@ import path from 'node:path';
 import { closeProject, openProject } from '../src/core/db.js';
 import { episodeEvidenceMap } from '../src/core/experience-evidence.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 
 function makeProject() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-experience-episode-'));
@@ -33,6 +34,7 @@ function seedRun(fixture, {
   answer = null,
   model = null,
   provider = null,
+  workflowId = null,
 } = {}) {
   const db = fixture.project.db;
   const projectId = fixture.project.projectId;
@@ -40,8 +42,8 @@ function seedRun(fixture, {
   db.prepare(`
     INSERT INTO agent_runs
       (id, project_id, root_agent, status, outcome, question, answer, model,
-       provider, created_at, finished_at)
-    VALUES (?, ?, 'query', ?, ?, ?, ?, ?, ?, ?, ?)
+       provider, workflow_id, created_at, finished_at)
+    VALUES (?, ?, 'query', ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     agentRunId,
     projectId,
@@ -51,6 +53,7 @@ function seedRun(fixture, {
     answer,
     model,
     provider,
+    workflowId,
     at,
     at + 500,
   );
@@ -171,6 +174,45 @@ test('episode records failure, correction and final outcome', () => {
     assert.ok(refs.some((ref) => ref.startsWith('transaction:')));
     assert.ok(refs.some((ref) => ref.startsWith('task_acceptance:')));
     assert.ok(refs.some((ref) => ref.startsWith('edit_verification:')));
+  } finally {
+    fixture.close();
+  }
+});
+
+test('Episode and Root Workflow settlement preserve the host-declared condition profile', () => {
+  const fixture = makeProject();
+  try {
+    const workflowId = 'workflow-condition-profile';
+    const conditionProfile = {
+      schemaVersion: 1,
+      taxonomy: 'incident-recovery',
+      dimensions: {
+        change_type: 'signing-key-rotation',
+        writer_compatibility: 'previous-key',
+        rollback_safety: 'safe',
+      },
+    };
+    fixture.project.db.prepare(`
+      INSERT INTO root_workflows
+        (id, project_id, workflow_type, status, metadata_json, created_at, updated_at)
+      VALUES (?, ?, 'agent_tool', 'open', ?, 1000, 1000)
+    `).run(workflowId, fixture.project.projectId, JSON.stringify({ conditionProfile }));
+    const { agentRunId } = seedRun(fixture, {
+      agentRunId: 'run-condition-profile',
+      workflowId,
+      question: 'Investigate the identity signing-key rotation.',
+      answer: 'Rollback is safe after verifying previous-key compatibility.',
+    });
+    const episode = fixture.recorder.recordFromRun({ agentRunId });
+    assert.deepEqual(episode.snapshot.run.workflow.conditionProfile, conditionProfile);
+
+    const workflows = createRootWorkflowService({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+    });
+    const settlement = workflows.settle({ workflowId, outcome: 'success' });
+    assert.deepEqual(settlement.package.metadata.conditionProfile, conditionProfile);
+    assert.equal(settlement.package.episodeRefs[0].episodeId, episode.id);
   } finally {
     fixture.close();
   }
