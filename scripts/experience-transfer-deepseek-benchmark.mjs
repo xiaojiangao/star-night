@@ -36,6 +36,18 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function conditionProfileKey(profile) {
+  if (!profile || profile.schemaVersion !== 1 || typeof profile.taxonomy !== 'string'
+    || !profile.dimensions || typeof profile.dimensions !== 'object'
+    || Array.isArray(profile.dimensions)) return null;
+  return JSON.stringify({
+    schemaVersion: 1,
+    taxonomy: profile.taxonomy,
+    dimensions: Object.fromEntries(Object.entries(profile.dimensions)
+      .sort(([left], [right]) => left.localeCompare(right))),
+  });
+}
+
 function writeText(root, relativePath, content) {
   const absolute = path.join(root, relativePath);
   mkdirSync(path.dirname(absolute), { recursive: true });
@@ -2726,13 +2738,18 @@ async function main() {
         // Read the persisted immutable settlement row (DB naming is snake_case);
         // do not confuse the service's camelCase projection with the stored record.
         const settlement = services.experienceStore.db.prepare(`
-          SELECT id, learning_ready, positive_learning_ready, outcome
+          SELECT id, learning_ready, positive_learning_ready, outcome, package_json
           FROM workflow_settlements
           WHERE project_id = ? AND workflow_id = ?
           ORDER BY version DESC LIMIT 1
         `).get(services.experienceStore.projectId, run.workflowId);
+        const settlementPackage = settlement?.package_json
+          ? JSON.parse(settlement.package_json)
+          : null;
+        const persistedConditionProfile = settlementPackage?.metadata?.conditionProfile ?? null;
         const runRecord = {
           fixtureId: learningFixture.id,
+          conditionProfile: persistedConditionProfile,
           condition: learningFixture.condition,
           requiredDecision: learningFixture.requiredDecision,
           episodeId: run.raw.episodeId ?? null,
@@ -2757,6 +2774,7 @@ async function main() {
             learningReady: settlement.learning_ready === 1,
             positiveLearningReady: settlement.positive_learning_ready === 1,
             outcome: settlement.outcome,
+            conditionProfilePersisted: Boolean(persistedConditionProfile),
           } : null,
         };
         loopRuns.push(runRecord);
@@ -3088,6 +3106,10 @@ async function main() {
         }
 
                 const workflowByEpisode = new Map(loopRuns.map((item) => [item.episodeId, item.workflowId]));
+        const conditionProfileByWorkflow = new Map(loopRuns.map((item) => [
+          item.workflowId,
+          conditionProfileKey(item.conditionProfile),
+        ]));
         const claimEvidenceSupport = (selected.claims ?? []).map((claim) => {
           const evidence = claim.evidence ?? [];
           const workflowIdsFor = (relation) => [...new Set(evidence
@@ -3095,6 +3117,9 @@ async function main() {
             .map((item) => workflowByEpisode.get(item.episodeId))
             .filter(Boolean))];
           const supportingWorkflowIds = workflowIdsFor('supports');
+          const supportingConditionProfiles = [...new Set(supportingWorkflowIds
+            .map((workflowId) => conditionProfileByWorkflow.get(workflowId))
+            .filter(Boolean))];
           const notApplicableWorkflowIds = workflowIdsFor('not_applicable');
           const insufficientEvidenceWorkflowIds = workflowIdsFor('insufficient_evidence');
           return {
@@ -3102,28 +3127,52 @@ async function main() {
             claimType: claim.claimType,
             supportingWorkflowIds,
             independentWorkflowCount: supportingWorkflowIds.length,
+            distinctConditionProfileCount: supportingConditionProfiles.length,
+            supportingConditionProfiles,
             notApplicableWorkflowIds,
             notApplicableWorkflowCount: notApplicableWorkflowIds.length,
             insufficientEvidenceWorkflowIds,
             insufficientEvidenceWorkflowCount: insufficientEvidenceWorkflowIds.length,
           };
         });
+        const observedDistinctConditionProfiles = new Set(
+          loopRuns.map((item) => conditionProfileKey(item.conditionProfile)).filter(Boolean),
+        ).size;
+        const conditionProfilesPersisted = loopRuns.every((item) => (
+          item.settlement?.conditionProfilePersisted === true
+          && conditionProfileKey(item.conditionProfile) !== null
+        ));
         const crossConditionValidation = {
           requiredDistinctConditions: incidentSeedFixtures.length,
           observedDistinctConditions: [...new Set(loopRuns.map((item) => item.condition).filter(Boolean))].length,
+          requiredDistinctConditionProfiles: 3,
+          observedDistinctConditionProfiles,
+          conditionProfilesPersisted,
           requiredDistinctWorkflows: incidentSeedFixtures.length,
           observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
           sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
           requiredIndependentWorkflowsPerClaim: MIN_CLAIM_SUPPORT_WORKFLOWS,
+          requiredDistinctConditionProfilesPerClaim: 3,
           claimEvidenceSupport,
-          fixtureRuns: loopRuns.map((item) => ({ fixtureId: item.fixtureId, condition: item.condition, workflowId: item.workflowId, seedPassed: item.seedVerification?.passed === true })),
-          passed: new Set(loopRuns.map((item) => item.condition).filter(Boolean)).size >= incidentSeedFixtures.length
+          fixtureRuns: loopRuns.map((item) => ({
+            fixtureId: item.fixtureId,
+            condition: item.condition,
+            conditionProfileKey: conditionProfileKey(item.conditionProfile),
+            workflowId: item.workflowId,
+            seedPassed: item.seedVerification?.passed === true,
+            conditionProfilePersisted: item.settlement?.conditionProfilePersisted === true,
+          })),
+          passed: observedDistinctConditionProfiles >= 3
+            && conditionProfilesPersisted
             && new Set(loopRuns.map((item) => item.workflowId).filter(Boolean)).size >= incidentSeedFixtures.length
             && loopRuns.every((item) => item.seedVerification?.passed === true)
             && Array.isArray(selected.sourceEpisodeIds)
             && selected.sourceEpisodeIds.length >= incidentSeedFixtures.length
             && claimEvidenceSupport.length > 0
-            && claimEvidenceSupport.every((item) => item.independentWorkflowCount >= MIN_CLAIM_SUPPORT_WORKFLOWS),
+            && claimEvidenceSupport.every((item) => (
+              item.independentWorkflowCount >= MIN_CLAIM_SUPPORT_WORKFLOWS
+              && item.distinctConditionProfileCount >= 3
+            )),
         };
         automaticLearningLoop = {
           ok: selected.status === 'verified' && structure.complete && capabilityReady
