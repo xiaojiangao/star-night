@@ -23,3 +23,10 @@ test('failed automatic-learning acceptance is reflected in the benchmark process
   assert.ok(reportWrite >= 0, 'diagnostic report must be persisted');
   assert.ok(failureExit > reportWrite, 'failed learning result must set a non-zero exit code after report persistence');
 });
+
+test('condition-profile provenance rejects absent or malformed expected and persisted profiles', () => {
+  assert.match(source, /const expectedConditionProfileKey = conditionProfileKey\(seedFixture\.conditionProfile\);/);
+  assert.match(source, /if \(!expectedConditionProfileKey \|\| !persistedConditionProfileKey/);
+  assert.match(source, /const conditionProfilePersisted = Boolean\(expectedConditionProfileKey/);
+  assert.match(source, /\|\| !conditionProfilePersisted\)/);
+});
