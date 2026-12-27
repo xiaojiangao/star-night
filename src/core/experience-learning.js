@@ -27,6 +27,30 @@ function parseJson(value, fallback = null) {
   }
 }
 
+function normalizeConditionProfile(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)
+    || profile.schemaVersion !== 1
+    || typeof profile.taxonomy !== 'string'
+    || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(profile.taxonomy)
+    || !profile.dimensions || typeof profile.dimensions !== 'object'
+    || Array.isArray(profile.dimensions)) return null;
+  const entries = Object.entries(profile.dimensions)
+    .map(([key, value]) => [String(key).trim().toLowerCase(), String(value ?? '').trim().toLowerCase()])
+    .sort(([left], [right]) => left.localeCompare(right));
+  if (entries.length < 2 || entries.length > 8
+    || entries.some(([key, value]) => (
+      !/^[a-z][a-z0-9_]{1,47}$/.test(key)
+      || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(value)
+    ))
+    || new Set(entries.map(([key]) => key)).size !== entries.length) return null;
+  const canonical = {
+    schemaVersion: 1,
+    taxonomy: profile.taxonomy,
+    dimensions: Object.fromEntries(entries),
+  };
+  return { ...canonical, fingerprint: hash(JSON.stringify(canonical)) };
+}
+
 function refSource(item) {
   if (typeof item === 'string') return item.trim();
   if (item && typeof item === 'object') {
@@ -1921,7 +1945,7 @@ export class ExperienceLearning {
     }));
     const workflowIds = [...new Set([...workflowByEpisode.values()].filter(Boolean))];
     const workflowSettlements = workflowIds.map((workflowId) => this.db.prepare(`
-      SELECT learning_ready, positive_learning_ready, outcome
+      SELECT id, version, learning_ready, positive_learning_ready, outcome, package_json
       FROM workflow_settlements
       WHERE project_id = ? AND workflow_id = ?
       ORDER BY version DESC LIMIT 1
@@ -1933,6 +1957,27 @@ export class ExperienceLearning {
         && settlement.positive_learning_ready === 1
         && settlement.outcome === 'success'
       ));
+    const conditionEvidence = workflowSettlements.map((settlement) => {
+      const packageValue = parseJson(settlement.package_json, {}) ?? {};
+      const profile = normalizeConditionProfile(packageValue.metadata?.conditionProfile);
+      return {
+        workflowId: packageValue.workflowId ?? null,
+        settlementId: settlement.id,
+        settlementVersion: settlement.version,
+        conditionProfile: profile ? {
+          schemaVersion: profile.schemaVersion,
+          taxonomy: profile.taxonomy,
+          dimensions: profile.dimensions,
+          fingerprint: profile.fingerprint,
+        } : null,
+      };
+    });
+    const distinctConditionFingerprints = [...new Set(
+      conditionEvidence.map((item) => item.conditionProfile?.fingerprint).filter(Boolean),
+    )].sort();
+    const crossConditionValidated = independentlyReproduced
+      && conditionEvidence.length === workflowIds.length
+      && distinctConditionFingerprints.length >= 3;
     const claimSupportDiagnostics = claims.map((claim) => {
       const allEvidence = (claim.evidence ?? []).filter((item) => (
         evidenceBelongsToEpisode(item, allowedMap, evidenceOwnersByRef)
@@ -1974,6 +2019,15 @@ export class ExperienceLearning {
       `${workflowIds.length} independent successful workflows; ${workflowSettlements.length} settled`,
     );
     addCheck(
+      'cross_condition_validation',
+      crossConditionValidated,
+      JSON.stringify({
+        requiredDistinctConditions: 3,
+        distinctConditionCount: distinctConditionFingerprints.length,
+        workflows: conditionEvidence,
+      }),
+    );
+    addCheck(
       'claims_have_independent_workflow_support',
       claimsHaveIndependentSupport,
       JSON.stringify({ requirement: '每条 Claim 均须获得至少三个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
@@ -1991,13 +2045,13 @@ export class ExperienceLearning {
     );
     addCheck('no_contradiction', !contradiction, contradiction ? '存在相反证据' : '无相反证据');
 
-    // Verified means the current claims passed evidence checks. It does
-    // not mean the experience is mature, reproducible across conditions, or
-    // validated by independent episodes.
     const evidenceAssessment = {
       episodeCount: episodes.length,
-      crossConditionValidation: 'not_performed',
-      maturity: 'not_assessed',
+      crossConditionValidation: crossConditionValidated ? 'passed' : 'insufficient_evidence',
+      distinctConditionCount: distinctConditionFingerprints.length,
+      requiredDistinctConditionCount: 3,
+      conditionEvidence,
+      maturity: crossConditionValidated ? 'cross_condition_validated' : 'not_assessed',
     };
 
     if (contradiction) {
