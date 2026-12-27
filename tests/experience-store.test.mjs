@@ -153,6 +153,8 @@ test('experience lifecycle enforces allowed transitions', () => {
     assert.equal(accepted.status, 'accepted');
     const acceptanceEvent = accepted.events.find((item) => item.eventType === 'acceptance');
     assert.equal(acceptanceEvent.actor, 'reviewer:human-1');
+    assert.equal(acceptanceEvent.impact.reviewedVersion, verified.currentVersion);
+    assert.equal(acceptanceEvent.impact.reviewerId, 'reviewer:human-1');
     assert.deepEqual(acceptanceEvent.evidenceRefs, ['tool_call:call-1']);
 
     const contested = fixture.store.setStatus(exp.id, 'contested', { reason: 'counterexample' });
