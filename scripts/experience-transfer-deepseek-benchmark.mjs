@@ -2376,6 +2376,9 @@ async function main() {
       legacyV3StyleExperience: legacyStructure,
     };
 
+    // Keep source seed provenance available to the later production-loop validation.
+    // This binding must outlive the extraction-only try/catch block below.
+    const sourceEpisodes = [];
     let automaticLearningTrack;
     if (LEARNING_DIAGNOSTIC_ONLY) {
       automaticLearningTrack = {
@@ -2396,7 +2399,6 @@ async function main() {
         modelAdapter: learningAdapter,
       });
       const learningStarted = performance.now();
-      const sourceEpisodes = [];
       for (let index = 0; index < LEARNING_EXTRACTION_REPEATS; index += 1) {
         const seedFixture = incidentSeedFixtures[index % incidentSeedFixtures.length];
         const complexSeed = await runModelAgent(services, {
@@ -3288,6 +3290,9 @@ async function main() {
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, 'results.json');
     writeFileSync(outputPath, JSON.stringify(benchmark, null, 2) + '\n', 'utf8');
+    // A persisted diagnostic report is not a successful benchmark. Propagate
+    // failed automatic-learning acceptance to the process/launcher exit code.
+    if (automaticLearningLoop?.ok !== true) process.exitCode = 1;
     console.log(JSON.stringify({
       outputPath,
       fixtureVersion: benchmark.fixtureVersion,
