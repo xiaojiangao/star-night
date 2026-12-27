@@ -200,6 +200,7 @@ test('extractCandidate repairs missing problem statement and exact runtime match
   });
   assert.equal(calls, 2);
   assert.match(repairSystem, /逐字摘录至少一个连续短语/);
+  assert.match(repairSystem, /answer contract 中的路径、marker、实体名、决策码和必含短语是本 Episode 的动态验收数据/);
   assert.equal(result.problem.statement, repaired.problem.statement);
   assert.deepEqual(result.applicability.runtimeMatch.matchPhrases, repaired.applicability.runtimeMatch.matchPhrases);
   assert.deepEqual(result._extractionRepair.missingAfter, []);
