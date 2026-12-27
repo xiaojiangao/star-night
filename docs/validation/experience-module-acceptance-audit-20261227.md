@@ -1,14 +1,14 @@
 # Experience Module Acceptance Audit — 2026-12-27
 
 **Initial audited commit:** `995e60163b36d55d9036b294a4f6871d89b87db9`  
-**Follow-up implementation head:** `81f3fb54734a776f5fd44f2ed9b9a75904eb1e85`  
+**Follow-up implementation head:** `fbc62ff1eddeaf5bc849279d6b6f7a72a34b1d6c`  
 **PR:** #33, `feat/experience-driven-runtime-v1-integrated`  
 **PR state at audit:** Open, Draft, not merged  
 **CI at audited commit:** Push and pull-request workflows both completed successfully.
 
 ## Executive conclusion
 
-**The Experience module is not yet complete, but both audited lifecycle gaps have now been closed in code and deterministic CI.** Candidate → Verified requires three independent successful workflows and, for every Claim, positive evidence from at least three distinct condition profiles. Verified → Accepted requires an explicit, version-bound review. The remaining acceptance work is the single full production-path integration suite and the matched baseline experiment.
+**The Experience module is not yet fully accepted, but the lifecycle gates and deterministic production-path integration are now covered by CI.** Candidate → Verified requires three independent successful workflows and, for every Claim, positive evidence from at least three distinct condition profiles. Verified → Accepted requires an explicit, version-bound review. A full deterministic mature-Experience → WorkPlan → AgentRuntime → Root Workflow → Episode → reconciliation/validation test now passes. The only remaining milestone is the matched real-model experiment batch.
 
 Verified remains production-retrievable (`ExperienceService.RETRIEVABLE_STATUSES = ['verified', 'accepted']`), so these gates are enforced before knowledge enters normal retrieval.
 
@@ -26,7 +26,7 @@ Verified remains production-retrievable (`ExperienceService.RETRIEVABLE_STATUSES
 | WorkPlan | `experience-work-plan.js`, `experience-work-plan-engine.js`, verifier and runtime adapter; structured steps, dependency order, preconditions, authorization, capability binding and evidence verification | Core implementation and focused tests exist |
 | Learning Job reliability | `experience-learning-runner.js`, `job-service.js`; persisted jobs, atomic claim, retries, restart recovery, active-job exclusion, timeout signal propagation | Core implementation; latest timeout/cancellation changes CI-green |
 | Cross-condition transfer | Structured condition profiles are stored on Root Workflow metadata, copied into immutable Episode snapshots and Settlement packages, then fingerprinted during validation | Implemented as a promotion gate; three incident condition classes are represented by five fixtures |
-| End-to-end product acceptance | Architecture requires mature Experience → plan → Runtime execution/control → Root Workflow settlement → feedback/learning, plus matched baseline experiments | Not yet demonstrated as one complete acceptance suite |
+| End-to-end product acceptance | `agent-runtime-work-plan.test.mjs` now exercises real Experience retrieval, ToolRuntime-backed WorkPlan execution, Root Workflow settlement, immutable Episode capture, reconciliation and cross-condition validation | Deterministic production-path suite implemented and CI-green; matched real-model experiment remains outstanding |
 
 ## Specific gaps that prevent completion
 
@@ -46,9 +46,11 @@ Deterministic tests cover the positive three-condition case, repeated-condition 
 
 Unresolved contradictions block acceptance. Later contradictory evidence continues to move Verified or Accepted Experiences to Contested through the existing reconciliation path. No learning job or automatic validation path silently accepts an Experience.
 
-### 3. Runtime integration needs a single root-workflow acceptance proof
+### 3. Runtime integration — deterministic end-to-end proof implemented
 
-Focused tests cover plan compilation, dependency ordering, execution authorization, fail-closed behavior, step verification and adaptation checks. The remaining acceptance is to prove the real AgentRuntime path consumes the selected plan, records every step/usage/evidence correctly, settles the root workflow, and feeds the resulting Episode back into learning without a parallel or duplicate execution path.
+A new integration test uses the real ExperienceStore, ExperienceService, ExperienceWorkPlanEngine, WorkPlanRuntime, ToolRuntime, AgentRuntime, RootWorkflowService, EpisodeRecorder and ExperienceLearning. It seeds three independent condition profiles, retrieves a mature Experience through normal FTS retrieval, executes its WorkPlan through real read-only ToolRuntime calls, verifies each step, settles the actual Root Workflow, captures the immutable Episode, reconciles its tool-call evidence, and validates the four-condition support set.
+
+The test asserts zero model calls during deterministic execution, successful ToolRuntime receipts, the same condition profile in Episode and Settlement, and per-Claim support across four distinct conditions. This closes the previously missing single-path deterministic integration proof.
 
 ### 4. Matched experiment acceptance remains outstanding
 
@@ -56,8 +58,7 @@ The architecture requires matched no-Experience baseline versus Experience-drive
 
 ## Remaining acceptance sequence
 
-1. Add one full production-path integration suite for mature Experience → WorkPlan selection → AgentRuntime execution → Root Workflow settlement → immutable Episode → learning reconciliation/validation. Existing focused tests cover the component contracts, but this complete chain has not yet been demonstrated in one deterministic acceptance test.
-2. Run the final matched no-Experience baseline versus Experience-driven experiment batch only after the end-to-end suite is green. Correctness/completion remains a hard gate; latency, token usage, model calls and tool calls are measured separately. This is the next point where live model participation may be required.
+1. Run the final matched no-Experience baseline versus Experience-driven experiment batch, plus the cross-condition learning/promotion benchmark with the new persisted condition profiles. Deterministic suites are green; this is the only remaining milestone that needs the user's local DeepSeek credential and a real model run. Correctness/completion remains a hard gate; latency, token usage, model calls and tool calls are measured separately.
 
 ## CI record
 
@@ -82,3 +83,18 @@ This audit is a gap assessment, not a completion declaration.
 - Safe-storage fallback: 6/6 passed.
 - Transfer fixtures and benchmark tests: 22/22 passed.
 - This does not yet close the single end-to-end acceptance suite or matched baseline experiment.
+
+
+## End-to-end integration and CI — 2026-12-27
+
+- End-to-end integration head: `fbc62ff1eddeaf5bc849279d6b6f7a72a34b1d6c`.
+- The new production-path integration test passed: real ToolRuntime-backed WorkPlan execution, Root Workflow settlement, immutable Episode capture, reconciliation and four-condition Claim validation.
+- Push workflow run `52116345004`: success.
+- Pull-request workflow run `52116350562`: success.
+- Experience Foundation suite: 337 tests, 335 passed, 0 failed, 2 skipped.
+- Experience-driven WorkPlan suite: 52/52 passed.
+- Production WorkPlan integration: 15/15 passed.
+- Workspace file-search semantics: 1/1 passed.
+- Safe-storage fallback: 6/6 passed.
+- Experience transfer fixtures and benchmark tests: 22/22 passed.
+- The matched real-model benchmark and fresh cross-condition learning/promotion run have not yet been executed at this implementation head.
