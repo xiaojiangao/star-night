@@ -8,6 +8,13 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
   assert.equal(fixtures.length, 5);
   assert.equal(new Set(fixtures.map((item) => item.id)).size, 5);
   assert.equal(new Set(fixtures.map((item) => item.condition)).size, 5);
+  assert.ok(fixtures.every((item) => (
+    item.conditionProfile?.schemaVersion === 1
+    && item.conditionProfile.taxonomy === 'incident-recovery'
+    && Object.keys(item.conditionProfile.dimensions ?? {}).length >= 2
+  )), 'every fixture must carry a valid host-declared condition profile');
+  assert.equal(new Set(fixtures.map((item) => JSON.stringify(item.conditionProfile))).size, 3,
+    'five fixtures must represent three semantic condition profiles');
   assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK', 'ROLLBACK']);
 
   for (const fixture of fixtures) {
