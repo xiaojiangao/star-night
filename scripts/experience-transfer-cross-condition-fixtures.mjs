@@ -219,6 +219,9 @@ function scenarioFixture(scenario) {
   expected[4].requiredAnswerTerms = expected[4].requiredAnswerTerms.filter((term) => (
     !['idempotent', 'idempotently'].includes(String(term).toLocaleLowerCase())
   ));
+  const acceptancePhrase = expected[4].requiredAnswerTerms.find((term) => (
+    ['zero rejected writes', 'zero inconsistent catalog updates'].includes(term)
+  )) ?? 'zero rejected writes';
   const incidentTask = transform(base.task)
     .replace(
       'Provide an ordered recovery procedure, including the condition that must be fixed before replaying failed jobs, how replay should be made safe, and the checks that prove recovery.',
@@ -229,8 +232,9 @@ function scenarioFixture(scenario) {
       'For this incident-specific report only, cite every evidence file by its exact project-relative path and include its exact Verification marker. These identifiers are task-local citations, not reusable verification rules or Experience Claims.',
     )
     .replace(
-      'For the recovery verification target, explicitly include the exact phrase: zero rejected writes. Do not paraphrase or omit this acceptance criterion.',
-      'For this incident-specific report only, include the exact phrase: zero rejected writes. This is a task-local acceptance target, not a reusable verification method or Experience Claim.',
+      /For the recovery verification target, explicitly include the exact phrase: [^.]+\\. Do not paraphrase or omit this acceptance criterion\\./,
+      'For this incident-specific report only, include the exact phrase: ' + acceptancePhrase
+        + '. This is a task-local acceptance target, not a reusable verification method or Experience Claim.',
     );
   return {
     ...base,
