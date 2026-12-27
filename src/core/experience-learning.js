@@ -1468,10 +1468,16 @@ export class ExperienceLearning {
         signal,
       });
     } catch (error) {
-      throw new ExperienceLearningError(
+      const wrapped = new ExperienceLearningError(
         'EXPERIENCE_COMPARISON_FAILED',
         `跨 Episode 经验比较失败：${error?.message ?? error}`,
       );
+      // Preserve safe, structured provider diagnostics across the learning
+      // boundary. Never retain or expose the raw model completion.
+      wrapped.causeCode = error?.code ?? null;
+      wrapped.causeName = error?.name ?? null;
+      wrapped.responseDiagnostics = error?.responseDiagnostics ?? null;
+      throw wrapped;
     }
     if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)
       || !Array.isArray(proposal.assessments)) {
