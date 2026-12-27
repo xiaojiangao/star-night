@@ -1,15 +1,16 @@
 # Experience Module Acceptance Audit — 2026-12-27
 
-**Audited commit:** `995e60163b36d55d9036b294a4f6871d89b87db9`  
+**Initial audited commit:** `995e60163b36d55d9036b294a4f6871d89b87db9`  
+**Follow-up implementation head:** `81f3fb54734a776f5fd44f2ed9b9a75904eb1e85`  
 **PR:** #33, `feat/experience-driven-runtime-v1-integrated`  
 **PR state at audit:** Open, Draft, not merged  
 **CI at audited commit:** Push and pull-request workflows both completed successfully.
 
 ## Executive conclusion
 
-**The Experience module is not yet complete.** The repository contains substantial, tested implementations for evidence-backed learning, lifecycle checks, retrieval/applicability, WorkPlan compilation/execution, and workflow recovery. However, the architecture's end-to-end acceptance criteria are not all demonstrated by the current code/tests, and one lifecycle gate is explicitly incomplete: `validateCandidate()` reports `crossConditionValidation: not_performed` and `maturity: not_assessed`, while it can still promote a Candidate to Verified after three independent successful workflows.
+**The Experience module is not yet complete, but both audited lifecycle gaps have now been closed in code and deterministic CI.** Candidate → Verified requires three independent successful workflows and, for every Claim, positive evidence from at least three distinct condition profiles. Verified → Accepted requires an explicit, version-bound review. The remaining acceptance work is the single full production-path integration suite and the matched baseline experiment.
 
-Verified is production-retrievable (`ExperienceService.RETRIEVABLE_STATUSES = ['verified', 'accepted']`). Therefore, the missing cross-condition/maturity gate is not merely a reporting omission; it affects what knowledge may enter normal runtime retrieval.
+Verified remains production-retrievable (`ExperienceService.RETRIEVABLE_STATUSES = ['verified', 'accepted']`), so these gates are enforced before knowledge enters normal retrieval.
 
 ## What is implemented and has automated coverage
 
@@ -19,30 +20,31 @@ Verified is production-retrievable (`ExperienceService.RETRIEVABLE_STATUSES = ['
 | Root workflow settlement | `root-workflow-service.js`, `root-workflow-settlement.test.mjs`; learning readiness and positive-learning readiness are distinct | Implemented; CI covered |
 | Evidence grounding | `experience-evidence.js`, `experience-learning.js`; evidence is constrained to Episode/workflow provenance and Claim type | Implemented; extensive tests |
 | Claim learning/reconciliation | `experience-learning.js`; Claim support, contradiction, strategy execution receipts, risk evidence and revision-aware validation | Implemented; extensive tests |
-| Candidate validation | `validateCandidate()`; per-Claim evidence, executed strategy steps, verification evidence and three independent successful workflow support | Partially complete; cross-condition/maturity gate absent |
-| Lifecycle persistence | `experience-store.js`; Candidate/Verified/Accepted/Contested/Overturned transitions, version/event history and usage records | Persistence implemented; policy for Verified → Accepted still needs explicit acceptance ownership/evidence |
+| Candidate validation | `validateCandidate()`; per-Claim evidence, executed strategy steps, verification evidence, three independent workflows, and three distinct condition profiles per Claim | Implemented; fail-closed cross-condition gate and diagnostics covered by CI |
+| Lifecycle persistence | `experience-store.js`; Candidate/Verified/Accepted/Contested/Overturned transitions, version/event history and usage records | Implemented; `accept()` requires reviewer, rationale, grounded Claim evidence and current version; contradictions still contest Accepted |
 | Retrieval/applicability | `experience-service.js`; only Verified/Accepted are normally retrieved; production semantic review fails closed; Candidate/Contested/Overturned excluded | Implemented; covered by service/applicability tests |
 | WorkPlan | `experience-work-plan.js`, `experience-work-plan-engine.js`, verifier and runtime adapter; structured steps, dependency order, preconditions, authorization, capability binding and evidence verification | Core implementation and focused tests exist |
 | Learning Job reliability | `experience-learning-runner.js`, `job-service.js`; persisted jobs, atomic claim, retries, restart recovery, active-job exclusion, timeout signal propagation | Core implementation; latest timeout/cancellation changes CI-green |
-| Cross-condition transfer | Transfer benchmarks and fixtures exist; negative-transfer and adaptation runs have been performed | Experimental evidence exists, but it is not wired as a promotion gate in `validateCandidate()` |
+| Cross-condition transfer | Structured condition profiles are stored on Root Workflow metadata, copied into immutable Episode snapshots and Settlement packages, then fingerprinted during validation | Implemented as a promotion gate; three incident condition classes are represented by five fixtures |
 | End-to-end product acceptance | Architecture requires mature Experience → plan → Runtime execution/control → Root Workflow settlement → feedback/learning, plus matched baseline experiments | Not yet demonstrated as one complete acceptance suite |
 
 ## Specific gaps that prevent completion
 
-### 1. Cross-condition validation is not a promotion gate
+### 1. Cross-condition validation — implemented
 
-In `ExperienceLearning.validateCandidate()`, the returned assessment currently hardcodes:
+The promotion gate now reads a structured `conditionProfile` from each immutable Root Workflow Settlement package. Profiles require schema version, taxonomy and at least two normalized dimensions. Canonical fingerprints are deterministic; the taxonomy and dimension-key shape must remain consistent across the supporting workflows.
 
-- `crossConditionValidation: 'not_performed'`
-- `maturity: 'not_assessed'`
+The gate counts distinct profiles **per Claim**, not merely across all Episodes attached to an Experience. A Claim needs three distinct successful workflow conditions as well as three independent workflow supports. Missing or malformed profiles, repeated conditions, inconsistent profile shapes, and misattributed Claim evidence fail closed.
 
-The actual promotion checks require three independent successful workflow settlements and three supporting workflows per Claim. They do not prove that those workflows represent distinct task conditions or that the method transfers safely between them.
+The host-declared profile is persisted in Root Workflow metadata, copied into the immutable Episode snapshot, and bound into the Settlement package. The five incident fixtures represent three semantic condition classes: incompatible schema write contracts, signing-key rotation, and backward-compatible schema evolution. Equivalent billing/payment/fulfillment write-contract cases share one profile rather than inflating condition diversity.
 
-Because Verified experiences are retrievable by normal runtime paths, this gap must be closed before declaring the lifecycle gate complete. The next implementation should define an auditable condition signature, prove the required independent condition coverage, retain positive and negative transfer evidence, and prevent promotion when the condition gate is missing or fails. It must not infer condition diversity merely from distinct workflow IDs.
+Deterministic tests cover the positive three-condition case, repeated-condition rejection, missing metadata, and evidence ownership. The live DeepSeek benchmark now supplies the structured profiles from its trusted fixture host; no new live run has been requested yet.
 
-### 2. Verified → Accepted needs an explicit acceptance contract
+### 2. Verified → Accepted — explicit review contract implemented
 
-The store supports the transition, but the audited learning path promotes Candidate to Verified and does not itself establish an explicit acceptance/review policy. Define who/what can accept, which evidence is required, and how later contradictions or negative transfer revoke eligibility. Do not silently auto-accept.
+`ExperienceStore.accept()` is now the only supported acceptance path. It requires a non-system reviewer identity, a non-empty rationale, evidence references grounded in the current Claim version, and an exact expected version to prevent stale-review races. The append-only acceptance event records reviewer identity, rationale, evidence references and the version reviewed. Direct `setStatus(..., 'accepted')` without the review contract is rejected.
+
+Unresolved contradictions block acceptance. Later contradictory evidence continues to move Verified or Accepted Experiences to Contested through the existing reconciliation path. No learning job or automatic validation path silently accepts an Experience.
 
 ### 3. Runtime integration needs a single root-workflow acceptance proof
 
@@ -52,12 +54,10 @@ Focused tests cover plan compilation, dependency ordering, execution authorizati
 
 The architecture requires matched no-Experience baseline versus Experience-driven runs, with strict correctness/completion as a hard gate and time/tokens/model/tool calls measured. Existing transfer, adaptation and WorkPlan benchmarks are useful evidence, but do not by themselves establish the complete first-phase product hypothesis across task difficulty.
 
-## Next engineering sequence
+## Remaining acceptance sequence
 
-1. Implement a deterministic, auditable cross-condition evidence model and make it a hard Candidate → Verified gate. Add fixtures for three distinct conditions, three same-condition workflows, missing condition metadata, contradictory/negative transfer, and retry/idempotency.
-2. Specify and test the explicit Verified → Accepted review contract, including invalidation after new contradictory evidence.
-3. Add one end-to-end integration suite for mature Experience → plan → AgentRuntime execution → RootWorkflow settlement → Episode → reconciliation/validation.
-4. Build the final matched experiment batch only after the above deterministic suite is green. Live model participation should be reserved for that milestone; it is not required for the current engineering work.
+1. Add one full production-path integration suite for mature Experience → WorkPlan selection → AgentRuntime execution → Root Workflow settlement → immutable Episode → learning reconciliation/validation. Existing focused tests cover the component contracts, but this complete chain has not yet been demonstrated in one deterministic acceptance test.
+2. Run the final matched no-Experience baseline versus Experience-driven experiment batch only after the end-to-end suite is green. Correctness/completion remains a hard gate; latency, token usage, model calls and tool calls are measured separately. This is the next point where live model participation may be required.
 
 ## CI record
 
@@ -67,3 +67,18 @@ At the audited commit `995e601`:
 - Pull-request workflow run `51989754070`: success.
 
 This audit is a gap assessment, not a completion declaration.
+
+
+## Follow-up implementation and CI — 2026-12-27
+
+- Follow-up head: `81f3fb54734a776f5fd44f2ed9b9a75904eb1e85`.
+- Cross-condition promotion gate, condition-profile provenance through Episode/Settlement, and explicit Verified → Accepted review contract are implemented.
+- Push workflow run `52115446230`: success.
+- Pull-request workflow run `52115451622`: success.
+- Experience Foundation suite: 334 passed, 0 failed, 2 skipped.
+- WorkPlan suite: 51/51 passed.
+- Production WorkPlan integration: 15/15 passed.
+- Workspace file-search semantics: 1/1 passed.
+- Safe-storage fallback: 6/6 passed.
+- Transfer fixtures and benchmark tests: 22/22 passed.
+- This does not yet close the single end-to-end acceptance suite or matched baseline experiment.
