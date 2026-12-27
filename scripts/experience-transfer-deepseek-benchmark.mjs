@@ -3169,6 +3169,12 @@ async function main() {
           observedSourceConditionProfiles,
           conditionProfilesPersisted,
           sourceConditionProfilesPersisted,
+          sourceEpisodeConditionProfiles: sourceEpisodes.map((item) => ({
+            fixtureId: item.fixtureId,
+            workflowId: item.workflowId,
+            conditionProfileKey: conditionProfileKey(item.conditionProfile),
+            persisted: item.conditionProfilePersisted === true,
+          })),
           requiredDistinctWorkflows: incidentSeedFixtures.length,
           observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
           sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
