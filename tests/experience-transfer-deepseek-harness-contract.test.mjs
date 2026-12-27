@@ -39,3 +39,11 @@ test('production learning loop captures verification provenance before independe
   assert.match(productionLoop, /trigger: 'independent_verification'/);
   assert.match(productionLoop, /passed: true/);
 });
+
+test('learning-only mode skips transfer arms without skipping cross-condition extraction', () => {
+  assert.match(source, /const SKIP_TRANSFER_ARMS = process\.env\.STARTNIGHT_SKIP_TRANSFER_ARMS === 'true';/);
+  assert.match(source, /LEARNING_DIAGNOSTIC_ONLY \|\| SKIP_TRANSFER_ARMS/);
+  assert.match(source, /SKIP_TRANSFER_ARMS\s*\? 'production_learning_only'/);
+  assert.match(source, /if \(LEARNING_DIAGNOSTIC_ONLY\) \{/);
+  assert.match(source, /for \(let index = 0; index < LEARNING_EXTRACTION_REPEATS; index \+= 1\)/);
+});
