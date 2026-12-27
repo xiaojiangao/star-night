@@ -867,10 +867,7 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
             expectedOutputs: ['The current report content'],
             verification: ['A successful source read receipt exists'],
             failureHandling: 'Stop if the report cannot be read',
-            evidenceRefs: [{
-              sourceRef: seedCallRefs[0],
-              episodeId: seedEpisodes[0].id,
-            }],
+            evidenceRefs: [seedCallRefs[0]],
           },
           {
             id: 'cross-check',
@@ -880,10 +877,7 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
             expectedOutputs: ['A source-backed verification result'],
             verification: ['The marker and values are present in the source'],
             failureHandling: 'Do not report success when the source check fails',
-            evidenceRefs: [{
-              sourceRef: seedCallRefs[1],
-              episodeId: seedEpisodes[1].id,
-            }],
+            evidenceRefs: [seedCallRefs[1]],
           },
         ],
       },
