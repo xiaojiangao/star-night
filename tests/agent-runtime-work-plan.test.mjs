@@ -822,15 +822,14 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
       project.db.prepare(`
         INSERT INTO agent_runs
           (id, project_id, root_agent, status, outcome, question, answer,
-           workflow_id, created_at, finished_at)
-        VALUES (?, ?, 'query', 'done', 'success', ?, ?, ?, ?, ?)
+           workflow_id, created_at)
+        VALUES (?, ?, 'query', 'running', NULL, ?, ?, ?, ?)
       `).run(
         agentRunId,
         project.projectId,
         'Read and verify the current report.',
         'The report source was read and verified.',
         workflowId,
-        Date.now(),
         Date.now(),
       );
       const read = await toolRuntime.execute('file.read', {
@@ -842,6 +841,11 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
       assert.equal(read.status, 'succeeded');
       assert.ok(read.callId);
       seedCallRefs.push(`tool_call:${read.callId}`);
+      project.db.prepare(`
+        UPDATE agent_runs
+        SET status = 'done', outcome = 'success', finished_at = ?
+        WHERE id = ? AND project_id = ?
+      `).run(Date.now(), agentRunId, project.projectId);
       const episode = episodeRecorder.recordFromRun({ agentRunId, workflowId });
       seedEpisodes.push(episode);
       const settlement = rootWorkflowService.settle({ workflowId, outcome: 'success' });
