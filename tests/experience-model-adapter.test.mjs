@@ -517,6 +517,54 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.equal(payload.existingExperience.claims[0].id, 'claim-1');
 });
 
+test('compareEpisode retries one malformed JSON completion without changing the comparison payload', async () => {
+  const requests = [];
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        requests.push(input);
+        if (requests.length === 1) {
+          return { text: '{"assessments":[{"claimId":"claim-parse","relation":"supports"' };
+        }
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'claim-parse',
+          relation: 'supports',
+          evidenceRefs: ['tool_call:current-parse'],
+        }] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  const result = await adapter.compareEpisode({
+    episode: {
+      id: 'episode-parse-retry',
+      task: 'Inspect current evidence and compare the reusable method.',
+      outcomeStatus: 'success',
+      evidenceRefs: ['tool_call:current-parse'],
+    },
+    experience: {
+      id: 'experience-parse-retry',
+      claims: [{
+        id: 'claim-parse',
+        claimType: 'strategy',
+        statement: 'Inspect current evidence before deciding.',
+      }],
+    },
+  });
+
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].prompt.system, /上一次响应不是合法 JSON/);
+  assert.equal(requests[1].prompt.user, requests[0].prompt.user,
+    'format retry must preserve the exact comparison payload');
+  assert.equal(requests[1].model, 'test-model');
+  assert.deepEqual(result.assessments, [{
+    claimId: 'claim-parse',
+    relation: 'supports',
+    evidenceRefs: ['tool_call:current-parse'],
+  }]);
+});
+
 test('compareEpisode accepts fenced JSON and rejects a missing assessments array', async () => {
   const fenced = createExperienceModelAdapter({
     provider: {
