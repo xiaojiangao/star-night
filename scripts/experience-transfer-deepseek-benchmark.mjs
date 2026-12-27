@@ -24,6 +24,7 @@ const API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const REPEATS = Number(process.env.STARTNIGHT_TRANSFER_REPEATS || 3);
 const LEARNING_EXTRACTION_REPEATS = Number(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS || 5);
 const LEARNING_DIAGNOSTIC_ONLY = process.env.STARTNIGHT_LEARNING_DIAGNOSTIC_ONLY === 'true';
+const SKIP_TRANSFER_ARMS = process.env.STARTNIGHT_SKIP_TRANSFER_ARMS === 'true';
 const CATEGORY_FILTER = new Set(String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? '')
   .split(',').map((value) => value.trim()).filter(Boolean));
 const TOOL_BUDGET = { maxSteps: 12, maxToolCalls: 24 };
@@ -1351,12 +1352,12 @@ async function main() {
     assert(methodVerified.status === 'verified', 'method Experience was not verified');
     const methodExperience = services.experienceStore.get(methodVerified.id);
     const allTargetCases = makeTargetCases();
-    const targetCases = LEARNING_DIAGNOSTIC_ONLY
+    const targetCases = LEARNING_DIAGNOSTIC_ONLY || SKIP_TRANSFER_ARMS
       ? []
       : (CATEGORY_FILTER.size
         ? allTargetCases.filter((item) => CATEGORY_FILTER.has(item.category))
         : allTargetCases);
-    assert(LEARNING_DIAGNOSTIC_ONLY || targetCases.length > 0,
+    assert(LEARNING_DIAGNOSTIC_ONLY || SKIP_TRANSFER_ARMS || targetCases.length > 0,
       'STARTNIGHT_TRANSFER_CATEGORIES selected no benchmark cases.');
     const authorizedTools = authorizedToolsForPlanner(services);
     const safeSourceExperience = sanitizeSourceExperience(sourceExperience);
@@ -2341,7 +2342,7 @@ async function main() {
       },
     }));
 
-    const benchmark = LEARNING_DIAGNOSTIC_ONLY
+    const benchmark = LEARNING_DIAGNOSTIC_ONLY || SKIP_TRANSFER_ARMS
       ? {
         fixtureVersion: FIXTURE_VERSION,
         records: [],
@@ -2358,7 +2359,10 @@ async function main() {
       });
     benchmark.executionMode = LEARNING_DIAGNOSTIC_ONLY
       ? 'production_learning_claim_repair_diagnostic'
-      : 'full_cross_condition_transfer_benchmark';
+      : SKIP_TRANSFER_ARMS
+        ? 'production_learning_only'
+        : 'full_cross_condition_transfer_benchmark';
+    benchmark.transferArmsSkipped = SKIP_TRANSFER_ARMS;
     benchmark.provider = {
       requestedProvider: route.provider,
       requestedModel: route.model,
