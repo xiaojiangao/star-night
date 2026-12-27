@@ -866,7 +866,10 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
             expectedOutputs: ['The current report content'],
             verification: ['A successful source read receipt exists'],
             failureHandling: 'Stop if the report cannot be read',
-            evidenceRefs: [seedCallRefs[0]],
+            evidenceRefs: [{
+              sourceRef: seedCallRefs[0],
+              episodeId: seedEpisodes[0].id,
+            }],
           },
           {
             id: 'cross-check',
@@ -875,7 +878,10 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
             expectedOutputs: ['A source-backed verification result'],
             verification: ['The marker and values are present in the source'],
             failureHandling: 'Do not report success when the source check fails',
-            evidenceRefs: [seedCallRefs[1]],
+            evidenceRefs: [{
+              sourceRef: seedCallRefs[1],
+              episodeId: seedEpisodes[1].id,
+            }],
           },
         ],
       },
@@ -883,7 +889,10 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
         claimType: 'strategy',
         statement: 'Read the authoritative report source, then independently cross-check its required markers and values.',
         scope: { durability: 'reusable' },
-        evidenceRefs: seedCallRefs,
+        evidenceRefs: seedCallRefs.map((sourceRef, index) => ({
+          sourceRef,
+          episodeId: seedEpisodes[index].id,
+        })),
       }],
       sourceEpisodeIds: seedEpisodes.map((episode) => episode.id),
     });
