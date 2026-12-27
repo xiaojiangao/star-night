@@ -3300,6 +3300,13 @@ async function main() {
         ok: false,
         status: 'error',
         error: error?.message ?? String(error),
+        failureDiagnostics: {
+          name: error?.name ?? null,
+          code: error?.code ?? null,
+          causeName: error?.causeName ?? null,
+          causeCode: error?.causeCode ?? null,
+          responseDiagnostics: error?.responseDiagnostics ?? null,
+        },
         loopRuns: partial?.loopRuns ?? [],
         learningResults: partial?.learningResults ?? [],
         candidateIds: partial ? [...partial.candidateIds] : [],
