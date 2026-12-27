@@ -642,7 +642,7 @@ export function createExperienceModelAdapter({
         '只修复缺失字段；保留已有且有证据支持的内容，不得编造问题、因果、步骤、适用条件、排除条件或 Claim。',
         '每个策略步骤必须是 Episode 中真实执行过且可复用的方法；每一步都必须引用当前 Episode 中真实成功 tool_call 的原样 evidenceRef。',
         '步骤必须完整包含 id、objective、action、dependsOn、verification、risk、failureHandling、evidenceRefs。Capability 不由模型输出，Runtime 会根据证据中的实际工具身份推导。',
-        'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。risk Claim 的 scope 必须包含 durability=reusable 和非空 conditions；verification Claim 只有在可复用验证方法且 durability=reusable 时才保留。不得用 type、kind、content、text 等别名替代 claimType/statement。'
+        'claims 必须是对象数组；每条都必须显式包含合法 claimType（fact|causal|strategy|applicability|risk|verification）、非空 statement、stage、scope 与 evidenceRefs 数组。risk Claim 的 scope 必须包含 durability=reusable 和非空 conditions；verification Claim 只有在可复用验证方法且 durability=reusable 时才保留。不得用 type、kind、content、text 等别名替代 claimType/statement。',
         'answer contract 中的路径、marker、实体名、决策码和必含短语是本 Episode 的动态验收数据，不能写入 reusable verification Claim。若只修复 Claim，应优先抽象“按当前任务 answer contract 核对来源引用与验证收据、并避免虚报未执行操作”的稳定程序；只有该程序确实跨任务成立且有当前 Episode 的正向 work_verification/edit_verification 支持时才保留，否则留在 Episode。',
         '如果第一次提炼中的 Claim 结构无效，重新输出有证据支持的完整 Claim；不要复制无效对象，也不要仅输出 Claim 摘要。strategy Claim 必须绑定真实成功 tool_call；事实 Claim 必须明确 scope.durability。',
         '若 missingFields 包含 claims.strategyMethodCoverage，说明策略步骤已形成至少两个有执行证据的步骤，但 Claim 被拆成了单步骤片段。请将同一连续方法合并为一个完整 strategy Claim：statement 必须概括这些步骤的完整顺序/判断方法，evidenceRefs 必须覆盖至少两个不同步骤各自的真实成功 tool_call。不要保留逐步骤拆分的 strategy Claim；不得合并语义无关的方法，也不得补造步骤或证据。',
