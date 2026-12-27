@@ -26,8 +26,13 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
     assert.ok(fixture.task.includes('Do not modify files'));
     assert.ok(fixture.task.includes('state a conditional decision rule rather than a blanket rollback prohibition'));
     assert.ok(fixture.task.includes('Reusable method applicability: read-only incident recovery analysis'));
-     assert.ok(fixture.files.find((file) => file.path.endsWith('/recovery-runbook.md')).content.includes("Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes."));
-     assert.ok(fixture.task.includes('whether any down migration exists and has been tested'));
+    assert.ok(fixture.task.includes('Do not prescribe or claim execution of remediation, replay, deployment, or rollback actions'));
+    assert.ok(fixture.task.includes('not a reusable verification method or Experience Claim'));
+    assert.doesNotMatch(fixture.task, /Provide an ordered recovery procedure/);
+    const runbookContent = fixture.files.find((file) => file.path.endsWith('/recovery-runbook.md')).content;
+    assert.ok(runbookContent.includes("Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes."));
+    assert.doesNotMatch(runbookContent, /replay rejected jobs idempotently|reconcile affected catalog updates idempotently/);
+    assert.ok(fixture.task.includes('whether any down migration exists and has been tested'));
     for (const item of fixture.expected) {
       const source = fixture.files.find((file) => file.path === item.path);
       assert.ok(source, 'expected evidence path must exist: ' + item.path);
