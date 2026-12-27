@@ -1975,9 +1975,9 @@ export class ExperienceLearning {
     const distinctConditionFingerprints = [...new Set(
       conditionEvidence.map((item) => item.conditionProfile?.fingerprint).filter(Boolean),
     )].sort();
-    const crossConditionValidated = independentlyReproduced
-      && conditionEvidence.length === workflowIds.length
-      && distinctConditionFingerprints.length >= 3;
+    const conditionFingerprintByWorkflow = new Map(conditionEvidence
+      .filter((item) => item.conditionProfile?.fingerprint)
+      .map((item) => [item.workflowId, item.conditionProfile.fingerprint]));
     const claimSupportDiagnostics = claims.map((claim) => {
       const allEvidence = (claim.evidence ?? []).filter((item) => (
         evidenceBelongsToEpisode(item, allowedMap, evidenceOwnersByRef)
@@ -1993,6 +1993,9 @@ export class ExperienceLearning {
       const supportingWorkflows = [...new Set(supportingEvidence
         .map((item) => workflowByEpisode.get(item.episodeId))
         .filter(Boolean))].sort();
+      const supportingConditionFingerprints = [...new Set(supportingWorkflows
+        .map((workflowId) => conditionFingerprintByWorkflow.get(workflowId))
+        .filter(Boolean))].sort();
       const notApplicableWorkflows = assessmentWorkflows('not_applicable');
       const insufficientEvidenceWorkflows = assessmentWorkflows('insufficient_evidence');
       return {
@@ -2003,6 +2006,8 @@ export class ExperienceLearning {
         episodeIds: [...new Set(supportingEvidence.map((item) => item.episodeId).filter(Boolean))].sort(),
         workflowIds: supportingWorkflows,
         workflowCount: supportingWorkflows.length,
+        distinctConditionCount: supportingConditionFingerprints.length,
+        conditionFingerprints: supportingConditionFingerprints,
         notApplicableWorkflowIds: notApplicableWorkflows,
         notApplicableWorkflowCount: notApplicableWorkflows.length,
         insufficientEvidenceWorkflowIds: insufficientEvidenceWorkflows,
@@ -2012,7 +2017,13 @@ export class ExperienceLearning {
       };
     });
     const claimsHaveIndependentSupport = claims.length > 0
-      && claimSupportDiagnostics.every((item) => item.workflowCount >= 3);
+      && claimSupportDiagnostics.every((item) => (
+        item.workflowCount >= 3 && item.distinctConditionCount >= 3
+      ));
+    const crossConditionValidated = independentlyReproduced
+      && conditionEvidence.length === workflowIds.length
+      && claimSupportDiagnostics.length > 0
+      && claimSupportDiagnostics.every((item) => item.distinctConditionCount >= 3);
     addCheck(
       'independent_workflow_reproduction',
       independentlyReproduced,
@@ -2030,7 +2041,7 @@ export class ExperienceLearning {
     addCheck(
       'claims_have_independent_workflow_support',
       claimsHaveIndependentSupport,
-      JSON.stringify({ requirement: '每条 Claim 均须获得至少三个独立成功工作流的证据支持', claims: claimSupportDiagnostics }),
+      JSON.stringify({ requirement: '每条 Claim 均须获得至少三个不同条件下的独立成功工作流证据支持', claims: claimSupportDiagnostics }),
     );
     const episodeOutcomesAccepted = episodes.length > 0 && episodes.every((episode) => (
       ['success', 'partial_success'].includes(
