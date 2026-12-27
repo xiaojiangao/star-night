@@ -77,7 +77,7 @@ function formatResponseDiagnostics(diagnostics) {
   ].join(', ');
 }
 
-async function generateJsonWithSingleFormatRetry(guardedProvider, { prompt, model, signal, retrySystem = null, maxTokens = null }) {
+async function generateJsonWithSingleFormatRetry(guardedProvider, { prompt, model, signal, retrySystem = null, maxTokens = null, increaseBudgetOnLength = false }) {
   const responses = [];
   let requestCount = 0;
   const attachUsage = (parsed) => {
@@ -117,6 +117,11 @@ async function generateJsonWithSingleFormatRetry(guardedProvider, { prompt, mode
   const retryReason = firstError?.code === 'PROVIDER_EMPTY'
     ? '上一次响应为空。'
     : '上一次响应不是合法 JSON。';
+  const retryMaxTokens = increaseBudgetOnLength
+    && firstError?.responseDiagnostics?.finishReason === 'length'
+    && Number.isInteger(maxTokens) && maxTokens > 0
+    ? Math.min(maxTokens * 2, 8192)
+    : maxTokens;
   requestCount += 1;
   let retry = null;
   try {
@@ -127,7 +132,7 @@ async function generateJsonWithSingleFormatRetry(guardedProvider, { prompt, mode
       },
       model,
       signal,
-      ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}),
+      ...(Number.isInteger(retryMaxTokens) && retryMaxTokens > 0 ? { maxTokens: retryMaxTokens } : {}),
     });
     responses.push(retry);
     return attachUsage(parseModelJson(retry?.text));
@@ -901,7 +906,8 @@ export function createExperienceModelAdapter({
           model,
           signal,
           retrySystem: comparisonPrompt.system,
-          maxTokens: 2400,
+          maxTokens: 4096,
+          increaseBudgetOnLength: true,
         }),
       );
       const coversEveryClaim = (parsed) => {
