@@ -1953,12 +1953,15 @@ export class ExperienceLearning {
       return [episode.id, workflowId];
     }));
     const workflowIds = [...new Set([...workflowByEpisode.values()].filter(Boolean))];
-    const workflowSettlements = workflowIds.map((workflowId) => this.db.prepare(`
-      SELECT id, version, learning_ready, positive_learning_ready, outcome, package_json
-      FROM workflow_settlements
-      WHERE project_id = ? AND workflow_id = ?
-      ORDER BY version DESC LIMIT 1
-    `).get(this.projectId, workflowId)).filter(Boolean);
+    const workflowSettlements = workflowIds.map((workflowId) => {
+      const settlement = this.db.prepare(`
+        SELECT id, version, learning_ready, positive_learning_ready, outcome, package_json
+        FROM workflow_settlements
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY version DESC LIMIT 1
+      `).get(this.projectId, workflowId);
+      return settlement ? { ...settlement, workflowId } : null;
+    }).filter(Boolean);
     const independentlyReproduced = workflowIds.length >= 3
       && workflowSettlements.length === workflowIds.length
       && workflowSettlements.every((settlement) => (
@@ -1970,7 +1973,7 @@ export class ExperienceLearning {
       const packageValue = parseJson(settlement.package_json, {}) ?? {};
       const profile = normalizeConditionProfile(packageValue.metadata?.conditionProfile);
       return {
-        workflowId: packageValue.workflowId ?? null,
+        workflowId: settlement.workflowId,
         settlementId: settlement.id,
         settlementVersion: settlement.version,
         conditionProfile: profile ? {
