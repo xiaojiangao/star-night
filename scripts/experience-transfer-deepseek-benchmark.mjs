@@ -2432,8 +2432,19 @@ async function main() {
             toolCalls: complexSeed.toolCalls,
           }, null, 2));
         }
+        const seedSettlement = complexSeed.workflowId
+          ? services.rootWorkflowService.latestSettlement(complexSeed.workflowId)
+          : null;
+        const persistedConditionProfile = seedSettlement?.package?.metadata?.conditionProfile ?? null;
+        if (conditionProfileKey(persistedConditionProfile) !== conditionProfileKey(seedFixture.conditionProfile)) {
+          throw new Error('automatic-learning seed did not persist its host-declared condition profile: '
+            + JSON.stringify({ fixtureId: seedFixture.id, workflowId: complexSeed.workflowId ?? null }));
+        }
         sourceEpisodes.push({
           fixtureId: seedFixture.id,
+          workflowId: complexSeed.workflowId,
+          conditionProfile: persistedConditionProfile,
+          conditionProfilePersisted: true,
           condition: seedFixture.condition,
           requiredDecision: seedFixture.requiredDecision,
           episodeId: complexSeed.raw.episodeId,
@@ -3138,16 +3149,26 @@ async function main() {
         const observedDistinctConditionProfiles = new Set(
           loopRuns.map((item) => conditionProfileKey(item.conditionProfile)).filter(Boolean),
         ).size;
+        const observedSourceConditionProfiles = new Set(
+          sourceEpisodes.map((item) => conditionProfileKey(item.conditionProfile)).filter(Boolean),
+        ).size;
         const conditionProfilesPersisted = loopRuns.every((item) => (
           item.settlement?.conditionProfilePersisted === true
           && conditionProfileKey(item.conditionProfile) !== null
         ));
+        const sourceConditionProfilesPersisted = sourceEpisodes.length >= incidentSeedFixtures.length
+          && sourceEpisodes.every((item) => (
+            item.conditionProfilePersisted === true
+            && conditionProfileKey(item.conditionProfile) !== null
+          ));
         const crossConditionValidation = {
           requiredDistinctConditions: incidentSeedFixtures.length,
           observedDistinctConditions: [...new Set(loopRuns.map((item) => item.condition).filter(Boolean))].length,
           requiredDistinctConditionProfiles: 3,
           observedDistinctConditionProfiles,
+          observedSourceConditionProfiles,
           conditionProfilesPersisted,
+          sourceConditionProfilesPersisted,
           requiredDistinctWorkflows: incidentSeedFixtures.length,
           observedDistinctWorkflows: [...new Set(loopRuns.map((item) => item.workflowId).filter(Boolean))].length,
           sourceEpisodeCount: Array.isArray(selected.sourceEpisodeIds) ? selected.sourceEpisodeIds.length : 0,
@@ -3163,7 +3184,9 @@ async function main() {
             conditionProfilePersisted: item.settlement?.conditionProfilePersisted === true,
           })),
           passed: observedDistinctConditionProfiles >= 3
+            && observedSourceConditionProfiles >= 3
             && conditionProfilesPersisted
+            && sourceConditionProfilesPersisted
             && new Set(loopRuns.map((item) => item.workflowId).filter(Boolean)).size >= incidentSeedFixtures.length
             && loopRuns.every((item) => item.seedVerification?.passed === true)
             && Array.isArray(selected.sourceEpisodeIds)
