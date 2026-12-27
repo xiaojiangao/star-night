@@ -39,6 +39,8 @@ test('extractCandidate prompt matches the capability-agnostic method contract', 
   assert.equal(request.maxTokens, 16000);
   assert.match(request.prompt.system, /输出预算必须严格控制/);
   assert.match(request.prompt.system, /claims 最多 5 条/);
+  assert.match(request.prompt.system, /路径、marker、实体名、决策码和必含短语视为每个 Episode 的动态验收数据/);
+  assert.match(request.prompt.system, /按当前任务的 answer contract 逐项核对来源引用与验证收据/);
   assert.match(request.prompt.system, /不同 Episode 中选择了不同分支，不代表方法不同/);
   assert.match(request.prompt.system, /不得把本次单一分支的根因、风险后果或恢复动作单独提炼/);
    assert.match(request.prompt.system, /具体事故 ID、服务名、版本号/);
@@ -499,6 +501,8 @@ test('compareEpisode calls the configured provider with bounded, explicit compar
   assert.match(request.prompt.system, /同一可复用命题/);
   assert.match(request.prompt.system, /strategy Claim 的正向支持证据必须至少包含/);
   assert.match(request.prompt.system, /明确确认某条件不存在/);
+  assert.match(request.prompt.system, /比较的是核验程序及其适用范围，不是每次任务的验收数据/);
+  assert.match(request.prompt.system, /不得仅因动态验收值不同返回 insufficient_evidence/);
    assert.match(request.prompt.system, /不得把当前 Episode 的分支结果/);
    assert.match(request.prompt.system, /methodEvidence 是 Runtime 根据既有 Claim/);
   assert.match(request.prompt.system, /relation=contradicts/);
