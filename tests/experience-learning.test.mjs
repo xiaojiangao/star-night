@@ -127,13 +127,17 @@ function settleEpisode(fixture, episodeId, {
   outcome = 'success',
   learningReady = 1,
   positiveLearningReady = 1,
+  conditionProfile = null,
 } = {}) {
   const { db, projectId } = fixture.project;
   const now = Date.now();
-  const packageJson = JSON.stringify({ evidenceRefs: [{
-    sourceType: 'work_verification',
-    sourceRef: `work_verification:run-${episodeId}`,
-  }] });
+  const packageJson = JSON.stringify({
+    evidenceRefs: [{
+      sourceType: 'work_verification',
+      sourceRef: `work_verification:run-${episodeId}`,
+    }],
+    metadata: conditionProfile ? { conditionProfile } : {},
+  });
   db.prepare(`
     INSERT INTO workflow_settlements
       (id, project_id, workflow_id, version, trigger, outcome,
@@ -943,7 +947,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
         { id: 'call-1b', tool: 'file.read', status: 'succeeded' },
       ],
     });
-    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1' });
+    settleEpisode(fixture, firstEpisodeId, { workflowId: 'workflow-settled-1', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}} });
     const settledCandidate = {
       ...VALID_CANDIDATE,
       strategy: {
@@ -991,7 +995,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       evidenceRefs: ['tool_call:call-2', 'edit_verification:v-2', 'task_acceptance:a-2'],
       toolCalls: [{ id: 'call-2', tool: 'file.read', status: 'succeeded' }],
     });
-    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-settled-2', outcome: 'success' });
+    settleEpisode(fixture, secondEpisodeId, { workflowId: 'workflow-settled-2', outcome: 'success', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"signing-key-rotation","writer_compatibility":"previous-key","rollback_safety":"safe"}} });
 
     const result = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
@@ -1009,7 +1013,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       evidenceRefs: ['tool_call:call-3', 'edit_verification:v-3', 'task_acceptance:a-3'],
       toolCalls: [{ id: 'call-3', tool: 'file.read', status: 'succeeded' }],
     });
-    settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success' });
+    settleEpisode(fixture, thirdEpisodeId, { workflowId: 'workflow-settled-3', outcome: 'success', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"backward-compatible-schema","writer_compatibility":"compatible","rollback_safety":"safe"}} });
     const thirdResult = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
       episodeId: thirdEpisodeId,
@@ -1047,7 +1051,7 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       evidenceRefs: ['tool_call:call-4', 'edit_verification:v-4', 'task_acceptance:a-4'],
       toolCalls: [{ id: 'call-4', tool: 'file.read', status: 'succeeded' }],
     });
-    settleEpisode(fixture, fourthEpisodeId, { workflowId: 'workflow-settled-4', outcome: 'success' });
+    settleEpisode(fixture, fourthEpisodeId, { workflowId: 'workflow-settled-4', outcome: 'success', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}} });
     const fourthResult = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
       episodeId: fourthEpisodeId,
@@ -1057,6 +1061,8 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
     assert.ok(validation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
+    assert.equal(validation.evidenceAssessment.crossConditionValidation, 'passed');
+    assert.equal(validation.evidenceAssessment.distinctConditionCount, 3);
     assert.ok(validation.checks.every((check) => check.ok));
   } finally {
     fixture.close();
@@ -1457,11 +1463,11 @@ test('validateCandidate keeps a single successful episode as Candidate until ind
     assert.ok(validation.checks.some((check) => (
       check.name === 'independent_workflow_reproduction' && !check.ok
     )));
-    assert.deepEqual(validation.evidenceAssessment, {
-      episodeCount: 1,
-      crossConditionValidation: 'not_performed',
-      maturity: 'not_assessed',
-    });
+    assert.equal(validation.evidenceAssessment.episodeCount, 1);
+    assert.equal(validation.evidenceAssessment.crossConditionValidation, 'insufficient_evidence');
+    assert.equal(validation.evidenceAssessment.distinctConditionCount, 0);
+    assert.equal(validation.evidenceAssessment.requiredDistinctConditionCount, 3);
+    assert.equal(validation.evidenceAssessment.maturity, 'not_assessed');
     assert.equal(fixture.store.get(learned.experienceId).status, 'candidate');
   } finally {
     fixture.close();
