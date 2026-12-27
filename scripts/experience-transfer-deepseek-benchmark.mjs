@@ -2708,6 +2708,7 @@ async function main() {
           outcome: 'success',
           trigger: 'independent_verification',
           metadata: {
+            conditionProfile: learningFixture.conditionProfile,
             verification: {
               kind: 'benchmark_read_only_independent',
               passed: true,
