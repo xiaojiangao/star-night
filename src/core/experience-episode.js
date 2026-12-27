@@ -323,11 +323,21 @@ export class EpisodeRecorder {
     // Child stage runs are evidence within a larger task, not independent tasks
     // whose local outcome should train the user's reusable experience base.
     const parentRunId = workflowParentRunId ?? toolRun?.origin_run_id ?? null;
+    const resolvedWorkflowId = workflowId ?? run.workflow_id ?? null;
+    const workflowRow = resolvedWorkflowId
+      ? this.db.prepare(
+        'SELECT metadata_json FROM root_workflows WHERE id = ? AND project_id = ?',
+      ).get(resolvedWorkflowId, this.projectId)
+      : null;
+    const workflowMetadata = parseJson(workflowRow?.metadata_json, {}) ?? {};
     const workflow = {
-      workflowId: workflowId ?? run.workflow_id ?? null,
+      workflowId: resolvedWorkflowId,
       parentRunId,
       stage: workflowStage,
       learningEligible: !parentRunId,
+      conditionProfile: workflowMetadata.conditionProfile
+        ? redactStructuredSecrets(workflowMetadata.conditionProfile)
+        : null,
     };
     if (toolRun) evidenceRefs.add(`agent_tool_run:${toolRun.id}`);
     if (run.verification || run.technical_verification) {
