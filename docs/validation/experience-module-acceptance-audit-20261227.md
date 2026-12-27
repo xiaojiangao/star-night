@@ -122,3 +122,13 @@ npm run experience:acceptance:deepseek:safe-storage
 ```
 
 At code head `35362b9`, Push workflow run `52117163212` and PR workflow run `52117168245` both succeeded. Experience Foundation: 337 tests (335 passed, 0 failed, 2 skipped); WorkPlan: 52/52; production WorkPlan integration: 15/15; workspace search: 1/1; safe-storage fallback: 6/6; transfer fixtures: 22/22. The only remaining user action is this one real-model acceptance batch.
+
+## Live acceptance result and harness correction (2026-12-27)
+
+- User-run final batch on code head `cfce5e46342fae0c320e58c1110cf0b1a92b6fe3`, using `deepseek-flash`; the report and terminal output are preserved in commit `29a8020dfa916d485bf16d7f08ef47146dd164c6`.
+- Matched WorkPlan benchmark: **10/10 C0 and 10/10 E1 passed**. E1 median latency was approximately 54 ms versus 2,822 ms for C0; E1 made zero model calls and used zero model tokens. Token savings increased from approximately 4,050 at D1 to 22,315 at D5. This supports the WorkPlan execution/verification hypothesis for the tested manifest-known task families.
+- Controlled transfer benchmark: C0/E4/E5 each passed **6/6**; E4/E5 decision accuracy was 1.0, with three positive adaptations and three negative-transfer rejections. This validates those transfer arms for the tested fixtures.
+- Automatic production learning: **not accepted**. Five learning Workflows produced learning results and a Candidate, but final cross-condition validation threw `sourceEpisodes is not defined`. The report's zero condition counts are therefore invalid diagnostics, not evidence that the promotion gate failed or passed. The process also incorrectly exited zero after persisting an `automaticLearningLoop.ok=false` report.
+- Corrected in follow-up commits `c36bddc`, `c78f67b`, and `a0ecc40`: the source Episode collection now lives in the enclosing `main()` scope and is shared with production-loop cross-condition validation; a failed automatic-learning loop now sets a non-zero process exit code after its JSON report is written; a regression test checks both contracts and is included in Experience Foundation CI.
+- **No second live model run has been performed.** The WorkPlan and transfer results remain valid for their respective arms. Cross-condition candidate promotion and the complete automatic-learning loop remain pending a fresh run after deterministic CI passes.
+- PR #33 remains Open and Draft; no merge was performed.
