@@ -539,7 +539,7 @@ function createAgent(services, {
     experienceWorkPlanEngine: engine,
     workPlanRuntime: engine ? services.workPlanRuntime : null,
     settlementMode,
-    conditionProfile,
+    workflowConditionProfile: conditionProfile,
   });
 }
 
