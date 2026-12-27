@@ -59,6 +59,7 @@ export class AgentRuntime {
     workflowParentRunId = null,
     workflowId = null,
     rootWorkflowService = null,
+    workflowConditionProfile = null,
     settlementMode = 'automatic',
   }) {
     if (!db) throw new Error('AgentRuntime 需要数据库连接。');
@@ -89,6 +90,7 @@ export class AgentRuntime {
     this.workflowParentRunId = workflowParentRunId;
     this.workflowId = workflowId;
     this.rootWorkflowService = rootWorkflowService;
+    this.workflowConditionProfile = workflowConditionProfile;
     this.settlementMode = settlementMode;
   }
 
@@ -133,6 +135,9 @@ export class AgentRuntime {
       this.rootWorkflowService.create({
         workflowId,
         workflowType: useTools ? 'agent_tool' : 'agent_run',
+        metadata: this.workflowConditionProfile
+          ? { conditionProfile: this.workflowConditionProfile }
+          : {},
       });
     }
     this.workflowId = workflowId;
