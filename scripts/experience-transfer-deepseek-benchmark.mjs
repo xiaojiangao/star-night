@@ -2718,15 +2718,15 @@ async function main() {
 
       for (let index = 0; index < loopRepeats; index += 1) {
         const learningFixture = incidentSeedFixtures[index % incidentSeedFixtures.length];
-        // A read-only task has no edit transaction, so the generic delivery
-        // verifier correctly leaves it unverified. Defer Root Workflow settlement
-        // until this benchmark's independent evidence/answer verifier has passed;
-        // never translate agentStatus=done or tool-loop success into learning success.
+        // Let AgentRuntime capture its technical-verification reference in the
+        // immutable Episode. A read-only task may receive a preliminary unverified
+        // settlement; only the independent evidence/answer verifier below can
+        // create the positive settlement that makes the Episode learning-eligible.
         const run = await runModelAgent(services, {
           router,
           route,
           task: learningFixture.task,
-          settlementMode: 'manual',
+          settlementMode: 'automatic',
           conditionProfile: learningFixture.conditionProfile,
         });
         const assessment = assessmentBase({
@@ -2746,6 +2746,20 @@ async function main() {
         }
         if (!run.workflowId) {
           throw new Error('read-only seed did not create a Root Workflow');
+        }
+        const capturedEpisode = services.experienceStore.db.prepare(`
+          SELECT snapshot_json FROM experience_episodes
+          WHERE project_id = ? AND agent_run_id = ?
+        `).get(services.experienceStore.projectId, run.raw.agentRunId);
+        const capturedSnapshot = capturedEpisode?.snapshot_json
+          ? JSON.parse(capturedEpisode.snapshot_json)
+          : null;
+        const workVerificationRef = `work_verification:${run.raw.agentRunId}`;
+        const workVerificationRefCaptured = Array.isArray(capturedSnapshot?.evidenceRefs)
+          && capturedSnapshot.evidenceRefs.includes(workVerificationRef);
+        if (!workVerificationRefCaptured) {
+          throw new Error('AgentRuntime did not capture its work-verification receipt in the immutable Episode: '
+            + JSON.stringify({ fixtureId: learningFixture.id, agentRunId: run.raw.agentRunId ?? null }));
         }
         services.rootWorkflowService.settle({
           workflowId: run.workflowId,
@@ -2789,6 +2803,7 @@ async function main() {
           traceId: run.raw.traceId ?? run.raw.agentRunId ?? null,
           workflowId: run.workflowId,
           agentStatus: run.raw.agentStatus ?? null,
+          workVerificationRefCaptured,
           modelCalls: run.modelCalls,
           toolCalls: run.toolCalls,
           inputTokens: run.inputTokens,
