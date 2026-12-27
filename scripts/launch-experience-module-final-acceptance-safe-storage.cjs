@@ -91,7 +91,9 @@ app.whenReady().then(async () => {
     const extractionRepeats = String(process.env.STARTNIGHT_LEARNING_EXTRACTION_REPEATS ?? '5').trim();
     const learningLoopRepeats = String(process.env.STARTNIGHT_LEARNING_LOOP_REPEATS ?? '5').trim();
     const transferRepeats = String(process.env.STARTNIGHT_TRANSFER_REPEATS ?? '1').trim();
-    const transferCategories = String(process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? 'direct_reuse').trim();
+    const transferCategories = String(
+      process.env.STARTNIGHT_TRANSFER_CATEGORIES ?? 'adapt_transfer,negative_transfer_trap',
+    ).trim();
 
     console.log('DeepSeek credential loaded through StarNight safeStorage; starting matched WorkPlan benchmark.');
     await runChild('scripts/experience-work-plan-deepseek-benchmark.mjs', {
