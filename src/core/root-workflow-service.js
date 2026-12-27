@@ -181,6 +181,13 @@ export class RootWorkflowService {
   } = {}) {
     this._requireWorkflow(workflowId);
     if (!OUTCOMES.has(outcome)) throw new Error(`不支持的 Workflow Outcome：${outcome}`);
+    const workflowMetadata = this.get(workflowId)?.metadata ?? {};
+    if (workflowMetadata.conditionProfile) {
+      metadata = {
+        ...(metadata ?? {}),
+        conditionProfile: workflowMetadata.conditionProfile,
+      };
+    }
 
     // A late acceptance is a new settlement event, not a policy reset.
     // Preserve the previous immutable package's readiness policy unless the
