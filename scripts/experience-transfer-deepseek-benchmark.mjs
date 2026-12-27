@@ -38,12 +38,18 @@ function assert(condition, message) {
 
 function conditionProfileKey(profile) {
   if (!profile || profile.schemaVersion !== 1 || typeof profile.taxonomy !== 'string'
+    || !profile.taxonomy.trim()
     || !profile.dimensions || typeof profile.dimensions !== 'object'
     || Array.isArray(profile.dimensions)) return null;
+  const dimensions = Object.entries(profile.dimensions);
+  if (dimensions.length === 0 || dimensions.some(([key, value]) => (
+    typeof key !== 'string' || !key.trim()
+    || typeof value !== 'string' || !value.trim()
+  ))) return null;
   return JSON.stringify({
     schemaVersion: 1,
     taxonomy: profile.taxonomy,
-    dimensions: Object.fromEntries(Object.entries(profile.dimensions)
+    dimensions: Object.fromEntries(dimensions
       .sort(([left], [right]) => left.localeCompare(right))),
   });
 }
@@ -2438,9 +2444,17 @@ async function main() {
           ? services.rootWorkflowService.latestSettlement(complexSeed.workflowId)
           : null;
         const persistedConditionProfile = seedSettlement?.package?.metadata?.conditionProfile ?? null;
-        if (conditionProfileKey(persistedConditionProfile) !== conditionProfileKey(seedFixture.conditionProfile)) {
-          throw new Error('automatic-learning seed did not persist its host-declared condition profile: '
-            + JSON.stringify({ fixtureId: seedFixture.id, workflowId: complexSeed.workflowId ?? null }));
+        const expectedConditionProfileKey = conditionProfileKey(seedFixture.conditionProfile);
+        const persistedConditionProfileKey = conditionProfileKey(persistedConditionProfile);
+        if (!expectedConditionProfileKey || !persistedConditionProfileKey
+          || persistedConditionProfileKey !== expectedConditionProfileKey) {
+          throw new Error('automatic-learning seed did not persist a valid host-declared condition profile: '
+            + JSON.stringify({
+              fixtureId: seedFixture.id,
+              workflowId: complexSeed.workflowId ?? null,
+              expectedProfilePresent: Boolean(expectedConditionProfileKey),
+              persistedProfilePresent: Boolean(persistedConditionProfileKey),
+            }));
         }
         sourceEpisodes.push({
           fixtureId: seedFixture.id,
@@ -2760,6 +2774,11 @@ async function main() {
           ? JSON.parse(settlement.package_json)
           : null;
         const persistedConditionProfile = settlementPackage?.metadata?.conditionProfile ?? null;
+        const expectedConditionProfileKey = conditionProfileKey(learningFixture.conditionProfile);
+        const persistedConditionProfileKey = conditionProfileKey(persistedConditionProfile);
+        const conditionProfilePersisted = Boolean(expectedConditionProfileKey
+          && persistedConditionProfileKey
+          && persistedConditionProfileKey === expectedConditionProfileKey);
         const runRecord = {
           fixtureId: learningFixture.id,
           conditionProfile: persistedConditionProfile,
@@ -2787,15 +2806,16 @@ async function main() {
             learningReady: settlement.learning_ready === 1,
             positiveLearningReady: settlement.positive_learning_ready === 1,
             outcome: settlement.outcome,
-            conditionProfilePersisted: Boolean(persistedConditionProfile),
+            conditionProfilePersisted,
           } : null,
         };
         loopRuns.push(runRecord);
         if (!settlement
           || settlement.learning_ready !== 1
           || settlement.positive_learning_ready !== 1
-          || settlement.outcome !== 'success') {
-          throw new Error('production learning seed did not produce an independently verifiable positive Root Workflow: '
+          || settlement.outcome !== 'success'
+          || !conditionProfilePersisted) {
+          throw new Error('production learning seed did not produce a positive Root Workflow with its exact host-declared condition profile: '
             + JSON.stringify(runRecord));
         }
 
