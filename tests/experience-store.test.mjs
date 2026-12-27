@@ -139,8 +139,21 @@ test('experience lifecycle enforces allowed transitions', () => {
     const exp = fixture.store.create(makeCandidate());
     const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
     assert.equal(verified.status, 'verified');
-    const accepted = fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' });
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_REVIEW_REQUIRED',
+    );
+    const accepted = fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed the current method and its supporting evidence.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
     assert.equal(accepted.status, 'accepted');
+    const acceptanceEvent = accepted.events.find((item) => item.eventType === 'acceptance');
+    assert.equal(acceptanceEvent.actor, 'reviewer:human-1');
+    assert.deepEqual(acceptanceEvent.evidenceRefs, ['tool_call:call-1']);
 
     const contested = fixture.store.setStatus(exp.id, 'contested', { reason: 'counterexample' });
     assert.equal(contested.status, 'contested');
@@ -159,6 +172,53 @@ test('experience lifecycle enforces allowed transitions', () => {
       (error) => error instanceof ExperienceStoreError
         && error.code === 'EXPERIENCE_STATUS_TRANSITION',
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('Verified to Accepted requires explicit reviewer, rationale, grounded evidence and current version', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate());
+    const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:call-1'],
+        expectedVersion: verified.currentVersion - 1,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_VERSION_CONFLICT',
+    );
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:not-in-current-claims'],
+        expectedVersion: verified.currentVersion,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_EVIDENCE_INVALID',
+    );
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'system',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:call-1'],
+        expectedVersion: verified.currentVersion,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_REVIEWER_REQUIRED',
+    );
+    const accepted = fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed the current method and its source evidence.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
+    assert.equal(accepted.status, 'accepted');
   } finally {
     fixture.close();
   }
@@ -219,7 +279,12 @@ test('contested Experience cannot be promoted until the current Claim revision r
       }],
     }, { reason: 'new contradiction requires renewed review' });
     assert.throws(
-      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'accept unresolved revision' }),
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Attempt acceptance with unresolved contradictory evidence.',
+        evidenceRefs: ['tool_call:new-counterexample'],
+        expectedVersion: fixture.store.get(exp.id).currentVersion,
+      }),
       (error) => error instanceof ExperienceStoreError
         && error.code === 'EXPERIENCE_UNRESOLVED_CONTRADICTION',
     );
@@ -276,8 +341,13 @@ test('overturn records historical usage impact and is terminal', () => {
     seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-1');
     seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-2');
     const exp = fixture.store.create(makeCandidate());
-    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
-    fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' });
+    const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed before recording historical usage.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
     fixture.store.recordUsage({
       experienceId: exp.id,
       agentRunId: 'run-1',
@@ -691,7 +761,14 @@ test('lifecycle status versions preserve complete Claim evidence provenance', ()
       .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef));
 
     for (const status of ['verified', 'accepted', 'contested', 'overturned']) {
-      const updated = fixture.store.setStatus(exp.id, status, { reason: 'lifecycle transition' });
+      const updated = status === 'accepted'
+        ? fixture.store.accept(exp.id, {
+          reviewerId: 'reviewer:human-1',
+          reason: 'Reviewed the preserved Claim evidence.',
+          evidenceRefs: [exp.claims[0].evidence[0].sourceRef],
+          expectedVersion: fixture.store.get(exp.id).currentVersion,
+        })
+        : fixture.store.setStatus(exp.id, status, { reason: 'lifecycle transition' });
       assert.equal(updated.status, status);
       assert.deepEqual(updated.claims[0].evidence
         .map((item) => ({
