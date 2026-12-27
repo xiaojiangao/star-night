@@ -30,3 +30,12 @@ test('condition-profile provenance rejects absent or malformed expected and pers
   assert.match(source, /const conditionProfilePersisted = Boolean\(expectedConditionProfileKey/);
   assert.match(source, /\|\| !conditionProfilePersisted\)/);
 });
+
+test('production learning loop captures verification provenance before independent positive settlement', () => {
+  const productionLoop = source.slice(source.indexOf('// Production loop: real AgentRuntime Episodes'));
+  assert.match(productionLoop, /settlementMode: 'automatic'/);
+  assert.match(productionLoop, /workVerificationRefCaptured/);
+  assert.match(productionLoop, /if \(!workVerificationRefCaptured\)/);
+  assert.match(productionLoop, /trigger: 'independent_verification'/);
+  assert.match(productionLoop, /passed: true/);
+});
