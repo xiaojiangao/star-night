@@ -232,7 +232,7 @@ function scenarioFixture(scenario) {
       'For this incident-specific report only, cite every evidence file by its exact project-relative path and include its exact Verification marker. These identifiers are task-local citations, not reusable verification rules or Experience Claims.',
     )
     .replace(
-      /For the recovery verification target, explicitly include the exact phrase: [^.]+\\. Do not paraphrase or omit this acceptance criterion\\./,
+      /For the recovery verification target, explicitly include the exact phrase: [^.]+\. Do not paraphrase or omit this acceptance criterion\./,
       'For this incident-specific report only, include the exact phrase: ' + acceptancePhrase
         + '. This is a task-local acceptance target, not a reusable verification method or Experience Claim.',
     );
