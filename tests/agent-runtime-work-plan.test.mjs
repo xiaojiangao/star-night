@@ -902,6 +902,9 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
       projectId: project.projectId,
       store,
       modelAdapter: {
+        async extractCandidate() {
+          throw new Error('Candidate extraction is not part of this runtime reconciliation test.');
+        },
         async compareEpisode({ experience: current, episode }) {
           const evidenceRefs = episode.toolCalls
             .filter((call) => call.status === 'succeeded')
