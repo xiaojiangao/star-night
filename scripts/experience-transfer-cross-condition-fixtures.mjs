@@ -227,6 +227,7 @@ function scenarioFixture(scenario) {
     requiredDecision: scenario.decision,
     requiredDecisionTerms: scenario.requiredDecisionTerms,
     condition: scenario.condition,
+    conditionProfile: scenario.conditionProfile,
     forbiddenReadPaths: base.forbiddenReadPaths.map(transform),
     forbiddenAnswerTerms: base.forbiddenAnswerTerms.map(transform),
   };
