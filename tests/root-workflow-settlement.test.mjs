@@ -52,10 +52,19 @@ test('Candidate requires independent successful workflow reproduction before pro
   const project = fixture(t);
   const workflows = createRootWorkflowService({ db: project.db, projectId: project.projectId });
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+  const conditionProfiles = [
+    { schemaVersion: 1, taxonomy: 'document-workflow', dimensions: { task_shape: 'source-to-result', verification_mode: 'independent' } },
+    { schemaVersion: 1, taxonomy: 'document-workflow', dimensions: { task_shape: 'multi-source-reconciliation', verification_mode: 'independent' } },
+    { schemaVersion: 1, taxonomy: 'document-workflow', dimensions: { task_shape: 'cross-file-audit', verification_mode: 'independent' } },
+  ];
 
   workflows.create({ workflowId: 'workflow-independent-a', workflowType: 'document_edit' });
   addRun(project, { id: 'run-independent-a', workflowId: 'workflow-independent-a' });
-  workflows.settle({ workflowId: 'workflow-independent-a', outcome: 'success' });
+  workflows.settle({
+    workflowId: 'workflow-independent-a',
+    outcome: 'success',
+    metadata: { conditionProfile: conditionProfiles[0] },
+  });
 
   const experience = store.create({
     title: '可复用的独立验证经验',
@@ -108,7 +117,11 @@ test('Candidate requires independent successful workflow reproduction before pro
 
   workflows.create({ workflowId: 'workflow-independent-b', workflowType: 'document_edit' });
   addRun(project, { id: 'run-independent-b', workflowId: 'workflow-independent-b' });
-  workflows.settle({ workflowId: 'workflow-independent-b', outcome: 'success' });
+  workflows.settle({
+    workflowId: 'workflow-independent-b',
+    outcome: 'success',
+    metadata: { conditionProfile: conditionProfiles[1] },
+  });
   const reconciled = await learning.reconcileEpisode({
     experienceId: experience.id,
     episodeId: 'episode-run-independent-b',
@@ -122,7 +135,11 @@ test('Candidate requires independent successful workflow reproduction before pro
 
   workflows.create({ workflowId: 'workflow-independent-c', workflowType: 'document_edit' });
   addRun(project, { id: 'run-independent-c', workflowId: 'workflow-independent-c' });
-  workflows.settle({ workflowId: 'workflow-independent-c', outcome: 'success' });
+  workflows.settle({
+    workflowId: 'workflow-independent-c',
+    outcome: 'success',
+    metadata: { conditionProfile: conditionProfiles[2] },
+  });
   const thirdReconciled = await learning.reconcileEpisode({
     experienceId: experience.id,
     episodeId: 'episode-run-independent-c',
