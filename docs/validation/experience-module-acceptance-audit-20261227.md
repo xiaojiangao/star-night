@@ -1,7 +1,7 @@
 # Experience Module Acceptance Audit — 2026-12-27
 
 **Initial audited commit:** `995e60163b36d55d9036b294a4f6871d89b87db9`  
-**Follow-up implementation head:** `fbc62ff1eddeaf5bc849279d6b6f7a72a34b1d6c`  
+**Follow-up implementation head:** `35362b9982b1bcb6ac48d7aa161bf04514586845`  
 **PR:** #33, `feat/experience-driven-runtime-v1-integrated`  
 **PR state at audit:** Open, Draft, not merged  
 **CI at audited commit:** Push and pull-request workflows both completed successfully.
@@ -98,3 +98,27 @@ This audit is a gap assessment, not a completion declaration.
 - Safe-storage fallback: 6/6 passed.
 - Experience transfer fixtures and benchmark tests: 22/22 passed.
 - The matched real-model benchmark and fresh cross-condition learning/promotion run have not yet been executed at this implementation head.
+
+
+## Final live acceptance batch prepared — 2026-12-27
+
+The deterministic work is complete for this milestone. A one-shot local launcher is available:
+
+- Launcher: `scripts/launch-experience-module-final-acceptance-safe-storage.cjs`.
+- npm command: `npm run experience:acceptance:deepseek:safe-storage`.
+- It decrypts the existing DeepSeek credential through StarNight Electron safeStorage once, never prints or writes the plaintext key, and runs both benchmarks sequentially.
+- Preflight requires the integrated branch, a clean working tree, and the exact expected HEAD supplied by `STARTNIGHT_EXPERIENCE_ACCEPTANCE_EXPECTED_HEAD`.
+- First arm: matched C0 full-AgentRuntime versus E1 Experience WorkPlan benchmark, 10 curated tasks across D1–D5 and two task families; default repeats = 1.
+- Second arm: five cross-condition source Episodes plus five production learning Workflows; condition profiles are persisted on source and learning Episodes/Settlements; each Claim must have support from at least three distinct condition profiles. The benchmark also runs positive reuse and negative-transfer checks, plus one-repeat adaptation and negative-transfer categories.
+- Defaults: `deepseek-flash`, WorkPlan repeats 1, extraction repeats 5, learning-loop repeats 5, transfer repeats 1, categories `adapt_transfer,negative_transfer_trap`.
+- The first benchmark must pass before the second starts. Both JSON reports are preserved under `docs/validation`; the launcher does not clean, overwrite or auto-commit them.
+- The new launcher is syntax-checked by Experience Foundation CI.
+
+PowerShell invocation after syncing to the exact final PR head:
+
+```powershell
+$env:STARTNIGHT_EXPERIENCE_ACCEPTANCE_EXPECTED_HEAD = '<exact HEAD from the final handoff>'
+npm run experience:acceptance:deepseek:safe-storage
+```
+
+At code head `35362b9`, Push workflow run `52117163212` and PR workflow run `52117168245` both succeeded. Experience Foundation: 337 tests (335 passed, 0 failed, 2 skipped); WorkPlan: 52/52; production WorkPlan integration: 15/15; workspace search: 1/1; safe-storage fallback: 6/6; transfer fixtures: 22/22. The only remaining user action is this one real-model acceptance batch.
