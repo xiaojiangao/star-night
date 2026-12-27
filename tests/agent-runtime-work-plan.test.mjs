@@ -861,6 +861,7 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
         steps: [
           {
             id: 'read-source',
+            action: 'Read the current report source',
             objective: 'Read the current report source',
             operations: ['Read the report file from the current project'],
             expectedOutputs: ['The current report content'],
@@ -873,6 +874,7 @@ test('production Experience WorkPlan completes Runtime → Root Workflow → Epi
           },
           {
             id: 'cross-check',
+            action: 'Cross-check the report source values',
             objective: 'Cross-check the report source',
             operations: ['Check the report marker and required values'],
             expectedOutputs: ['A source-backed verification result'],
