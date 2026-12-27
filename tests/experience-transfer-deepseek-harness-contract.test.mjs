@@ -31,6 +31,13 @@ test('condition-profile provenance rejects absent or malformed expected and pers
   assert.match(source, /\|\| !conditionProfilePersisted\)/);
 });
 
+test('production learning failure report preserves structured comparison diagnostics without raw completions', () => {
+  assert.match(source, /failureDiagnostics:\s*\{/);
+  assert.match(source, /responseDiagnostics:\s*error\?\.responseDiagnostics\s*\?\?\s*null/);
+  assert.match(source, /causeCode:\s*error\?\.causeCode\s*\?\?\s*null/);
+  assert.doesNotMatch(source, /responseDiagnostics[\s\S]{0,300}rawCompletion/);
+});
+
 test('production learning loop captures verification provenance before independent positive settlement', () => {
   const productionLoop = source.slice(source.indexOf('// Production loop: real AgentRuntime Episodes'));
   assert.match(productionLoop, /settlementMode: 'automatic'/);
