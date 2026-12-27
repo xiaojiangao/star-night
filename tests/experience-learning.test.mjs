@@ -132,6 +132,7 @@ function settleEpisode(fixture, episodeId, {
   const { db, projectId } = fixture.project;
   const now = Date.now();
   const packageJson = JSON.stringify({
+    workflowId,
     evidenceRefs: [{
       sourceType: 'work_verification',
       sourceRef: `work_verification:run-${episodeId}`,
