@@ -565,6 +565,33 @@ test('compareEpisode retries one malformed JSON completion without changing the 
   }]);
 });
 
+test('compareEpisode increases only the bounded retry budget when the first response is length-truncated', async () => {
+  const requests = [];
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        requests.push(input);
+        if (requests.length === 1) {
+          return {
+            text: '{"assessments":[',
+            raw: { choices: [{ finish_reason: 'length' }] },
+            usage: { outputTokens: 4096 },
+          };
+        }
+        return { text: JSON.stringify({ assessments: [] }) };
+      },
+    },
+    model: 'test-model',
+  });
+
+  const result = await adapter.compareEpisode({ episode: {}, experience: {} });
+
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].maxTokens, 4096);
+  assert.equal(requests[1].maxTokens, 8192);
+  assert.deepEqual(result.assessments, []);
+});
+
 test('compareEpisode accepts fenced JSON and rejects a missing assessments array', async () => {
   const fenced = createExperienceModelAdapter({
     provider: {
