@@ -129,6 +129,7 @@ jobs:
           tests/experience-transfer-cross-condition-fixtures.test.mjs
           tests/experience-transfer-benchmark.test.mjs
           tests/experience-transfer-repeat-config.test.mjs
+          tests/experience-transfer-deepseek-harness-contract.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs
