@@ -967,7 +967,9 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
       modelAdapter: {
         ...fakeAdapter(settledCandidate),
         async compareEpisode({ experience, episode }) {
-          const suffix = episode.id === 'ep-settled-3' ? '3' : episode.id === 'ep-settled-4' ? '4' : '2';
+          const suffix = episode.id === 'ep-settled-3' ? '3'
+            : episode.id === 'ep-settled-4' ? '4'
+              : episode.id === 'ep-settled-5' ? '5' : '2';
           return {
             assessments: experience.claims.map((claim) => {
               const sourceRef = ({
@@ -1058,9 +1060,37 @@ test('reconcileEpisode trusts a positive Root Workflow settlement when a read-on
     });
     assert.equal(fourthResult.status, 'candidate');
     assert.equal(fourthResult.applied.length, 3);
+    const fourthValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(fourthValidation.status, 'candidate');
+    assert.ok(fourthValidation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
+    assert.ok(fourthValidation.claimSupportDiagnostics.every((item) => item.distinctConditionCount === 2));
+    assert.equal(fourthValidation.evidenceAssessment.crossConditionValidation, 'insufficient_evidence');
+
+    const fifthEpisodeId = fixture.seedEpisode({
+      id: 'ep-settled-5',
+      workflowId: 'workflow-settled-5',
+      outcome: 'unverified',
+      evidenceRefs: ['tool_call:call-5', 'edit_verification:v-5', 'task_acceptance:a-5'],
+      toolCalls: [{ id: 'call-5', tool: 'file.read', status: 'succeeded' }],
+    });
+    settleEpisode(fixture, fifthEpisodeId, {
+      workflowId: 'workflow-settled-5',
+      outcome: 'success',
+      conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"backward-compatible-schema","writer_compatibility":"compatible","rollback_safety":"safe"}},
+    });
+    const fifthResult = await learning.reconcileEpisode({
+      experienceId: learned.experienceId,
+      episodeId: fifthEpisodeId,
+    });
+    assert.equal(fifthResult.status, 'candidate');
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified', JSON.stringify({ sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds, claimSupport: validation.claimSupportDiagnostics, checks: validation.checks }));
-    assert.ok(validation.claimSupportDiagnostics.every((item) => item.workflowCount === 3));
+    assert.equal(validation.status, 'verified', JSON.stringify({
+      sourceEpisodeIds: fixture.store.get(learned.experienceId).sourceEpisodeIds,
+      claimSupport: validation.claimSupportDiagnostics,
+      checks: validation.checks,
+    }));
+    assert.ok(validation.claimSupportDiagnostics.every((item) => item.workflowCount >= 3));
+    assert.ok(validation.claimSupportDiagnostics.every((item) => item.distinctConditionCount === 3));
     assert.equal(validation.evidenceAssessment.crossConditionValidation, 'passed');
     assert.equal(validation.evidenceAssessment.distinctConditionCount, 3);
     assert.ok(validation.checks.every((check) => check.ok));
