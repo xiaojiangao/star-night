@@ -886,9 +886,8 @@ export function createExperienceModelAdapter({
       const expectedClaimIds = (Array.isArray(experience?.claims) ? experience.claims : [])
         .map((claim) => String(claim?.id ?? '').trim())
         .filter(Boolean);
-      const parseAssessments = (result) => {
-        const parsed = parseModelJson(result?.text);
-        if (!Array.isArray(parsed.assessments)) {
+      const parseAssessments = (parsed) => {
+        if (!Array.isArray(parsed?.assessments)) {
           throw new ExperienceModelAdapterError(
             'EXPERIENCE_MODEL_COMPARISON_INVALID',
             '模型比较结果缺少 assessments 数组。',
@@ -896,6 +895,15 @@ export function createExperienceModelAdapter({
         }
         return parsed;
       };
+      const generateAssessments = async (comparisonPrompt) => parseAssessments(
+        await generateJsonWithSingleFormatRetry(guardedProvider, {
+          prompt: comparisonPrompt,
+          model,
+          signal,
+          retrySystem: comparisonPrompt.system,
+          maxTokens: 2400,
+        }),
+      );
       const coversEveryClaim = (parsed) => {
         const assessed = new Set(parsed.assessments
           .map((item) => String(item?.claimId ?? '').trim())
@@ -903,9 +911,12 @@ export function createExperienceModelAdapter({
         return expectedClaimIds.every((claimId) => assessed.has(claimId));
       };
 
-      let parsed = parseAssessments(
-        await guardedProvider.generate({ prompt: { system, user }, model, signal }),
-      );
+      // Cross-Episode reconciliation is a promotion-critical operation. Use
+      // the same bounded format-only retry as extraction/adaptation so one
+      // malformed completion does not discard an otherwise valid learning run.
+      // The retry may repair JSON syntax only; Runtime still validates every
+      // Claim/evidence relationship and all lifecycle gates remain unchanged.
+      let parsed = await generateAssessments({ system, user });
       if (!coversEveryClaim(parsed)) {
         const missingClaimIds = expectedClaimIds.filter((claimId) => (
           !parsed.assessments.some((item) => String(item?.claimId ?? '').trim() === claimId)
@@ -1075,13 +1086,10 @@ export function createExperienceModelAdapter({
             'claimId 必须与输入完全一致；证据不足时 relation 使用 insufficient_evidence；若没有可引用的当前 Episode 证据，evidenceRefs 使用空数组。',
             '不得返回其它 Claim，不得遗漏该 claimId。只返回完整 JSON。',
           ].join('\n');
-          const retryParsed = parseAssessments(
-            await guardedProvider.generate({
-              prompt: { system: retrySystem, user: retryUser },
-              model,
-              signal,
-            }),
-          );
+          const retryParsed = await generateAssessments({
+            system: retrySystem,
+            user: retryUser,
+          });
           retryAssessments.push(...retryParsed.assessments.filter((item) => (
             String(item?.claimId ?? '').trim() === claimId
           )));
