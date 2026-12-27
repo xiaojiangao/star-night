@@ -625,10 +625,75 @@ export class ExperienceStore {
     return this.get(experienceId);
   }
 
+  accept(experienceId, {
+    reviewerId,
+    reason,
+    evidenceRefs = [],
+    expectedVersion,
+  } = {}) {
+    const row = this._requireRow(experienceId);
+    if (row.status !== 'verified') {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_STATUS',
+        '只有 Verified 经验可以进入 Accepted。',
+      );
+    }
+    const reviewer = typeof reviewerId === 'string' ? reviewerId.trim() : '';
+    if (!reviewer || reviewer === 'system' || reviewer.length > 256) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REVIEWER_REQUIRED',
+        'Accepted 必须由明确的审核者身份发起。',
+      );
+    }
+    const rationale = typeof reason === 'string' ? reason.trim() : '';
+    if (!rationale || rationale.length > 2000) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REASON_REQUIRED',
+        'Accepted 必须记录审核理由。',
+      );
+    }
+    if (!Number.isInteger(expectedVersion) || expectedVersion !== Number(row.current_version)) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_VERSION_CONFLICT',
+        '审核版本已过期；请基于当前 Verified 版本重新审核。',
+      );
+    }
+    const refs = [...new Set((Array.isArray(evidenceRefs) ? evidenceRefs : [])
+      .filter((ref) => typeof ref === 'string' && ref.trim())
+      .map((ref) => ref.trim()))];
+    if (!refs.length) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_EVIDENCE_REQUIRED',
+        'Accepted 必须引用至少一条当前 Claim 版本中的证据。',
+      );
+    }
+    const current = this._currentVersion(experienceId, row.current_version);
+    if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    const groundedRefs = new Set(this._claimViews(current.id)
+      .flatMap((claim) => claim.evidence.map((evidence) => evidence.sourceRef)));
+    const ungroundedRefs = refs.filter((ref) => !groundedRefs.has(ref));
+    if (ungroundedRefs.length) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_EVIDENCE_INVALID',
+        '审核证据必须来自当前 Claim 版本。',
+      );
+    }
+    return this.setStatus(experienceId, 'accepted', {
+      reason: rationale,
+      evidenceRefs: refs,
+      actor: reviewer,
+      acceptanceReview: {
+        reviewerId: reviewer,
+        reviewedVersion: expectedVersion,
+      },
+    });
+  }
+
   setStatus(experienceId, status, {
     reason = null,
     evidenceRefs = [],
     actor = 'system',
+    acceptanceReview = null,
   } = {}) {
     if (!STATUSES.has(status)) {
       throw new ExperienceStoreError('EXPERIENCE_STATUS_INVALID', `未知经验状态：${status}`);
@@ -638,6 +703,15 @@ export class ExperienceStore {
       throw new ExperienceStoreError(
         'EXPERIENCE_STATUS_TRANSITION',
         `经验状态不能从 ${row.status} 变为 ${status}。`,
+      );
+    }
+    if (status === 'accepted'
+      && (!acceptanceReview
+        || acceptanceReview.reviewerId !== actor
+        || acceptanceReview.reviewedVersion !== Number(row.current_version))) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REVIEW_REQUIRED',
+        'Accepted 必须通过 accept() 提交当前版本的明确审核。',
       );
     }
     const current = this._currentVersion(experienceId, row.current_version);
