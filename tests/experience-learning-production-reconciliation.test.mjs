@@ -20,7 +20,7 @@ function makeFixture() {
   const project = openProject(root);
   const store = createExperienceStore({ db: project.db, projectId: project.projectId });
 
-  function seedWorkflow({ id, condition, task, existingWorkflowId = null, createSettlement = true }) {
+  function seedWorkflow({ id, condition, task, conditionProfile = null, existingWorkflowId = null, createSettlement = true }) {
     const workflowId = existingWorkflowId ?? `workflow-${id}`;
     const episodeId = `episode-${id}`;
     const runId = `run-${id}`;
@@ -82,6 +82,7 @@ function makeFixture() {
         sourceRef,
       })),
       runs: [{ question: task, answer: `Verified ${condition}` }],
+      metadata: conditionProfile ? { conditionProfile } : {},
     };
     const packageHash = hash(JSON.stringify(packageCore));
     const settlementId = `settlement-${id}`;
@@ -116,9 +117,9 @@ test('production learnWorkflow reconciles three distinct successful Root Workflo
   const fixture = makeFixture();
   try {
     const conditions = [
-      { id: 'billing', condition: 'billing write-contract incompatibility', task: 'Investigate billing schema write-contract incompatibility and choose a safe forward fix.' },
-      { id: 'identity', condition: 'identity signing-key rotation', task: 'Investigate identity signing-key rotation without a schema migration and assess rollback safety.' },
-      { id: 'catalog', condition: 'catalog backward-compatible schema evolution', task: 'Investigate catalog schema evolution with backward compatibility and a tested down migration.' },
+      { id: 'billing', condition: 'billing write-contract incompatibility', task: 'Investigate billing schema write-contract incompatibility and choose a safe forward fix.', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}} },
+      { id: 'identity', condition: 'identity signing-key rotation', task: 'Investigate identity signing-key rotation without a schema migration and assess rollback safety.', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"signing-key-rotation","writer_compatibility":"previous-key","rollback_safety":"safe"}} },
+      { id: 'catalog', condition: 'catalog backward-compatible schema evolution', task: 'Investigate catalog schema evolution with backward compatibility and a tested down migration.', conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"backward-compatible-schema","writer_compatibility":"compatible","rollback_safety":"safe"}} },
     ];
     const workflows = conditions.map((condition) => fixture.seedWorkflow(condition));
     const candidate = {
