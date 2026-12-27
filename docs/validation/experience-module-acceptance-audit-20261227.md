@@ -132,3 +132,12 @@ At code head `35362b9`, Push workflow run `52117163212` and PR workflow run `521
 - Corrected in follow-up commits `c36bddc`, `c78f67b`, and `a0ecc40`: the source Episode collection now lives in the enclosing `main()` scope and is shared with production-loop cross-condition validation; a failed automatic-learning loop now sets a non-zero process exit code after its JSON report is written; a regression test checks both contracts and is included in Experience Foundation CI.
 - **No second live model run has been performed.** The WorkPlan and transfer results remain valid for their respective arms. Cross-condition candidate promotion and the complete automatic-learning loop remain pending a fresh run after deterministic CI passes.
 - PR #33 remains Open and Draft; no merge was performed.
+
+### Condition-profile provenance defect found during report review
+
+- The original report exposed a second independent harness defect: `createIncidentRecoveryCrossConditionFixtures()` declared three semantic profiles in its scenario table but omitted `conditionProfile` from each returned fixture. Consequently both source and production-loop settlements received `undefined`, and the report serialized the persisted profile as `null`.
+- The seed assertion compared two nullable fingerprints. Since `conditionProfileKey(null)` returned `null`, the comparison `null === null` incorrectly marked the missing profile as persisted. The loop's diagnostic flag had the same weakness.
+- Fixed in `b26a62e`: fixture construction now carries the host-declared profile into each fixture. Fixed in `012f09e`: profile fingerprints reject empty taxonomy/dimensions and non-string/blank dimension values; both source and production-loop paths require a valid expected profile, a valid persisted profile, and exact fingerprint equality. Production-loop settlement fails immediately if provenance is absent or altered.
+- Regression coverage in `c83f084` asserts every fixture carries a valid profile and that the five incidents represent exactly three semantic profiles. `ca875bc` extends the harness contract test to guard fail-closed source and production profile checks.
+- These changes supersede the earlier statement that only the block-scope error needed correction. The first live run did **not** establish profile persistence; its `conditionProfilePersisted=true` flags were false positives.
+- No live model run has been repeated. Wait for deterministic CI on the corrected fixture + provenance path before asking for another local DeepSeek run.
