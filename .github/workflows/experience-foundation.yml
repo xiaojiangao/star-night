@@ -145,3 +145,6 @@ jobs:
 
       - name: Syntax-check StarNight safe-storage cross-condition launcher
         run: node --check scripts/launch-experience-transfer-deepseek-safe-storage.cjs
+
+      - name: Syntax-check one-shot final Experience acceptance launcher
+        run: node --check scripts/launch-experience-module-final-acceptance-safe-storage.cjs
