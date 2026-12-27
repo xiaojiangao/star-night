@@ -48,7 +48,16 @@ function normalizeConditionProfile(profile) {
     taxonomy: profile.taxonomy,
     dimensions: Object.fromEntries(entries),
   };
-  return { ...canonical, fingerprint: hash(JSON.stringify(canonical)) };
+  const shape = {
+    schemaVersion: 1,
+    taxonomy: profile.taxonomy,
+    dimensionKeys: entries.map(([key]) => key),
+  };
+  return {
+    ...canonical,
+    fingerprint: hash(JSON.stringify(canonical)),
+    shapeFingerprint: hash(JSON.stringify(shape)),
+  };
 }
 
 function refSource(item) {
@@ -1969,15 +1978,24 @@ export class ExperienceLearning {
           taxonomy: profile.taxonomy,
           dimensions: profile.dimensions,
           fingerprint: profile.fingerprint,
+          shapeFingerprint: profile.shapeFingerprint,
         } : null,
       };
     });
     const distinctConditionFingerprints = [...new Set(
       conditionEvidence.map((item) => item.conditionProfile?.fingerprint).filter(Boolean),
     )].sort();
+    const conditionShapeFingerprints = [...new Set(
+      conditionEvidence.map((item) => item.conditionProfile?.shapeFingerprint).filter(Boolean),
+    )].sort();
+    const conditionSchemaConsistent = conditionShapeFingerprints.length === 1
+      && conditionEvidence.every((item) => item.conditionProfile);
     const conditionFingerprintByWorkflow = new Map(conditionEvidence
       .filter((item) => item.conditionProfile?.fingerprint)
       .map((item) => [item.workflowId, item.conditionProfile.fingerprint]));
+    const conditionShapeByWorkflow = new Map(conditionEvidence
+      .filter((item) => item.conditionProfile?.shapeFingerprint)
+      .map((item) => [item.workflowId, item.conditionProfile.shapeFingerprint]));
     const claimSupportDiagnostics = claims.map((claim) => {
       const allEvidence = (claim.evidence ?? []).filter((item) => (
         evidenceBelongsToEpisode(item, allowedMap, evidenceOwnersByRef)
@@ -1996,6 +2014,9 @@ export class ExperienceLearning {
       const supportingConditionFingerprints = [...new Set(supportingWorkflows
         .map((workflowId) => conditionFingerprintByWorkflow.get(workflowId))
         .filter(Boolean))].sort();
+      const supportingConditionShapes = [...new Set(supportingWorkflows
+        .map((workflowId) => conditionShapeByWorkflow.get(workflowId))
+        .filter(Boolean))].sort();
       const notApplicableWorkflows = assessmentWorkflows('not_applicable');
       const insufficientEvidenceWorkflows = assessmentWorkflows('insufficient_evidence');
       return {
@@ -2007,6 +2028,7 @@ export class ExperienceLearning {
         workflowIds: supportingWorkflows,
         workflowCount: supportingWorkflows.length,
         distinctConditionCount: supportingConditionFingerprints.length,
+        conditionSchemaConsistent: supportingConditionShapes.length === 1,
         conditionFingerprints: supportingConditionFingerprints,
         notApplicableWorkflowIds: notApplicableWorkflows,
         notApplicableWorkflowCount: notApplicableWorkflows.length,
@@ -2022,8 +2044,11 @@ export class ExperienceLearning {
       ));
     const crossConditionValidated = independentlyReproduced
       && conditionEvidence.length === workflowIds.length
+      && conditionSchemaConsistent
       && claimSupportDiagnostics.length > 0
-      && claimSupportDiagnostics.every((item) => item.distinctConditionCount >= 3);
+      && claimSupportDiagnostics.every((item) => (
+        item.distinctConditionCount >= 3 && item.conditionSchemaConsistent
+      ));
     addCheck(
       'independent_workflow_reproduction',
       independentlyReproduced,
