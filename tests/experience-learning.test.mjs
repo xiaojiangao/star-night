@@ -1655,9 +1655,16 @@ test('validateCandidate invalidates mature Experiences but preserves overturned 
         modelAdapter: fakeAdapter(VALID_CANDIDATE),
       });
       const learned = await learning.learn({ episodeId });
-      fixture.store.setStatus(learned.experienceId, 'verified', { reason: 'seed mature lifecycle state' });
+      const verified = fixture.store.setStatus(learned.experienceId, 'verified', {
+        reason: 'seed mature lifecycle state',
+      });
       if (initialStatus === 'accepted' || initialStatus === 'overturned') {
-        fixture.store.setStatus(learned.experienceId, 'accepted', { reason: 'seed accepted lifecycle state' });
+        fixture.store.accept(learned.experienceId, {
+          reviewerId: 'reviewer:test-fixture',
+          reason: 'Seed an explicitly reviewed accepted lifecycle state.',
+          evidenceRefs: [verified.claims[0].evidence[0].sourceRef],
+          expectedVersion: verified.currentVersion,
+        });
       }
       const current = fixture.store.get(learned.experienceId);
       fixture.store.addVersion(learned.experienceId, {
