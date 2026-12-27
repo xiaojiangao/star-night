@@ -751,6 +751,12 @@ export class ExperienceStore {
         distinctRunCount: affectedRunIds.length,
       };
     }
+    if (status === 'accepted') {
+      impact = {
+        reviewedVersion: Number(row.current_version),
+        reviewerId: actor,
+      };
+    }
     const eventId = this.idFactory();
     let insertedClaims = [];
     runInTransaction(this.db, () => {
