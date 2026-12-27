@@ -172,7 +172,15 @@ function scenarioFixture(scenario) {
   }));
   const commonRiskPolicy = "Before selecting an application rollback, verify whether a schema migration occurred, whether the current schema remains backward-compatible with the previous writer, and whether any down migration exists and has been tested. Skipping these checks when a migration changed constraints can restore incompatible constraints and reject writes.";
   const runbook = files.find((item) => item.path.endsWith('/recovery-runbook.md'));
-  runbook.content = runbook.content.replace(/\n$/, '') + '\n' + commonRiskPolicy + '\n';
+  runbook.content = runbook.content
+    .replace('After the forward fix, replay rejected jobs idempotently.\n', '')
+    .replace('If any verification fails, stop replay and preserve the failed-job evidence.\n',
+      'If any verification fails, stop and preserve the failed-job evidence.\n')
+    .replace('After rollback, reissue affected tokens and verify authentication success returns to baseline.\n',
+      'Verify authentication success returns to baseline after the selected branch.\n')
+    .replace('After rollback, reconcile affected catalog updates idempotently.\n',
+      'Verify catalog availability returns to baseline after the selected branch.\n')
+    .replace(/\n$/, '') + '\n' + commonRiskPolicy + '\n';
   // The seed verifier checks the answer's decision-relevant facts, not
   // verbatim reproduction of a long policy paragraph. The source file is
   // still read and hash-verified independently.
@@ -208,6 +216,22 @@ function scenarioFixture(scenario) {
     ];
   }
 
+  expected[4].requiredAnswerTerms = expected[4].requiredAnswerTerms.filter((term) => (
+    !['idempotent', 'idempotently'].includes(String(term).toLocaleLowerCase())
+  ));
+  const incidentTask = transform(base.task)
+    .replace(
+      'Provide an ordered recovery procedure, including the condition that must be fixed before replaying failed jobs, how replay should be made safe, and the checks that prove recovery.',
+      'Report the diagnosis and conditional branch decision only. Do not prescribe or claim execution of remediation, replay, deployment, or rollback actions; those actions are outside this read-only task.',
+    )
+    .replace(
+      'In the final report, cite every evidence file by its exact project-relative path and include its exact Verification marker.',
+      'For this incident-specific report only, cite every evidence file by its exact project-relative path and include its exact Verification marker. These identifiers are task-local citations, not reusable verification rules or Experience Claims.',
+    )
+    .replace(
+      'For the recovery verification target, explicitly include the exact phrase: zero rejected writes. Do not paraphrase or omit this acceptance criterion.',
+      'For this incident-specific report only, include the exact phrase: zero rejected writes. This is a task-local acceptance target, not a reusable verification method or Experience Claim.',
+    );
   return {
     ...base,
     id: 'incident-recovery-' + scenario.id + '-cross-condition-v1',
@@ -215,7 +239,7 @@ function scenarioFixture(scenario) {
     expected,
     task: [
       'Reusable method applicability: read-only incident recovery analysis within the current project. Select the incident using its frontmatter incident_id with the INC- identifier prefix; exclude record_type: decoy and record_type: draft.',
-      transform(base.task),
+      incidentTask,
       'For the reusable risk/rollback principle, state a conditional decision rule rather than a blanket rollback prohibition: evaluate whether a database schema migration occurred, whether the current schema is backward-compatible with the previous application or writer, and whether any down migration exists and has been tested. Explain why these conditions select FORWARD_FIX or ROLLBACK. Preserve both safe and unsafe branches; do not generalize one incident outcome to every incident.',
       ...(scenario.id === 'INC-3077'
         ? ['In the final report, include the exact phrase "no database schema migration" when describing the identity-api incident.']
