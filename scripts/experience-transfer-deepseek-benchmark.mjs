@@ -511,6 +511,7 @@ function createAgent(services, {
   experienceService = null,
   engine = null,
   settlementMode = 'automatic',
+  conditionProfile = null,
 } = {}) {
   return new AgentRuntime({
     db: services.experienceStore.db,
@@ -526,6 +527,7 @@ function createAgent(services, {
     experienceWorkPlanEngine: engine,
     workPlanRuntime: engine ? services.workPlanRuntime : null,
     settlementMode,
+    conditionProfile,
   });
 }
 
@@ -535,9 +537,10 @@ async function runModelAgent(services, {
   task,
   deniedPaths = [],
   settlementMode = 'automatic',
+  conditionProfile = null,
 }) {
   const tracked = createTrackedProvider(router, route);
-  const agent = createAgent(services, { settlementMode });
+  const agent = createAgent(services, { settlementMode, conditionProfile });
   const raw = await agent.run({
     question: task,
     provider: tracked.provider,
@@ -2684,6 +2687,7 @@ async function main() {
           route,
           task: learningFixture.task,
           settlementMode: 'manual',
+          conditionProfile: learningFixture.conditionProfile,
         });
         const assessment = assessmentBase({
           result: run,
