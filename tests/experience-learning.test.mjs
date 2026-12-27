@@ -743,6 +743,54 @@ test('reconcileEpisode skips model comparison for legacy Experiences without Cla
   }
 });
 
+test('reconcileEpisode preserves structured model-response diagnostics without retaining raw completions', async () => {
+  const fixture = makeFixture();
+  try {
+    const firstEpisodeId = fixture.seedEpisode({ id: 'ep-diagnostics-source' });
+    const learned = await createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter(VALID_CANDIDATE),
+    }).learn({ episodeId: firstEpisodeId });
+    const nextEpisodeId = fixture.seedEpisode({ id: 'ep-diagnostics-next' });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: {
+        ...fakeAdapter(VALID_CANDIDATE),
+        async compareEpisode() {
+          const error = new Error('模型返回的 JSON 无法解析。');
+          error.code = 'EXPERIENCE_MODEL_BAD_JSON';
+          error.responseDiagnostics = {
+            first: { finishReason: 'length', completionTokens: 4096, textLength: 12000 },
+            retry: { finishReason: 'stop', completionTokens: 512, textLength: 1400 },
+          };
+          error.raw = 'must-not-be-retained';
+          throw error;
+        },
+      },
+    });
+
+    await assert.rejects(
+      () => learning.reconcileEpisode({ experienceId: learned.experienceId, episodeId: nextEpisodeId }),
+      (error) => {
+        assert.equal(error.code, 'EXPERIENCE_COMPARISON_FAILED');
+        assert.equal(error.causeCode, 'EXPERIENCE_MODEL_BAD_JSON');
+        assert.deepEqual(error.responseDiagnostics, {
+          first: { finishReason: 'length', completionTokens: 4096, textLength: 12000 },
+          retry: { finishReason: 'stop', completionTokens: 512, textLength: 1400 },
+        });
+        assert.equal(JSON.stringify(error).includes('must-not-be-retained'), false);
+        return true;
+      },
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
 test('reconcileEpisode adds supporting evidence from a second successful Episode', async () => {
   const fixture = makeFixture();
   try {
