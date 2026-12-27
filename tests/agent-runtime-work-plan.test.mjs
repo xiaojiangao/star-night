@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { AgentRuntime } from '../src/core/agent-runtime.js';
 import { createExperienceStore } from '../src/core/experience-store.js';
+import { createExperienceLearning } from '../src/core/experience-learning.js';
+import { createExperienceService } from '../src/core/experience-service.js';
+import { createReadOnlyToolRuntime } from '../src/core/tool-runtime.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { ExperienceWorkPlanEngine } from '../src/core/experience-work-plan-engine.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
@@ -771,3 +774,217 @@ test('AgentRuntime records usage for a hydrated Experience version object', () =
   }
 });
 
+
+
+test('production Experience WorkPlan completes Runtime → Root Workflow → Episode → reconciliation validation', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-experience-e2e-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'docs', 'report.md'),
+    '# Report\nREPORT-VERIFIED\nTotal: 42\n',
+  );
+  const project = openProject(root);
+  try {
+    const store = createExperienceStore({ db: project.db, projectId: project.projectId });
+    const experienceService = createExperienceService({
+      db: project.db,
+      projectId: project.projectId,
+      store,
+    });
+    const rootWorkflowService = createRootWorkflowService({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const episodeRecorder = createEpisodeRecorder({
+      db: project.db,
+      projectId: project.projectId,
+    });
+    const { runtime: toolRuntime } = createReadOnlyToolRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+    const conditionProfiles = [
+      { schemaVersion: 1, taxonomy: 'report-verification', dimensions: { source_shape: 'single-source', verification_mode: 'marker-check' } },
+      { schemaVersion: 1, taxonomy: 'report-verification', dimensions: { source_shape: 'multi-source', verification_mode: 'field-comparison' } },
+      { schemaVersion: 1, taxonomy: 'report-verification', dimensions: { source_shape: 'cross-file', verification_mode: 'aggregate-check' } },
+    ];
+    const seedEpisodes = [];
+    const seedCallRefs = [];
+    for (let index = 0; index < conditionProfiles.length; index += 1) {
+      const workflowId = `seed-workflow-${index + 1}`;
+      const agentRunId = `seed-run-${index + 1}`;
+      rootWorkflowService.create({
+        workflowId,
+        workflowType: 'agent_tool',
+        metadata: { conditionProfile: conditionProfiles[index] },
+      });
+      project.db.prepare(`
+        INSERT INTO agent_runs
+          (id, project_id, root_agent, status, outcome, question, answer,
+           workflow_id, created_at, finished_at)
+        VALUES (?, ?, 'query', 'done', 'success', ?, ?, ?, ?, ?)
+      `).run(
+        agentRunId,
+        project.projectId,
+        'Read and verify the current report.',
+        'The report source was read and verified.',
+        workflowId,
+        Date.now(),
+        Date.now(),
+      );
+      const read = await toolRuntime.execute('file.read', {
+        path: 'docs/report.md',
+        maxBytes: 4096,
+      }, {
+        context: toolRuntime.createContext({ runId: agentRunId }),
+      });
+      assert.equal(read.status, 'succeeded');
+      assert.ok(read.callId);
+      seedCallRefs.push(`tool_call:${read.callId}`);
+      const episode = episodeRecorder.recordFromRun({ agentRunId, workflowId });
+      seedEpisodes.push(episode);
+      const settlement = rootWorkflowService.settle({ workflowId, outcome: 'success' });
+      assert.equal(settlement.positiveLearningReady, true);
+    }
+
+    const experience = store.create({
+      title: 'Report source inspection and verification method',
+      summary: 'Read the report source and cross-check its required markers and values.',
+      status: 'verified',
+      strategy: {
+        objective: 'Read authoritative report content and verify the required result.',
+        steps: [
+          {
+            id: 'read-source',
+            objective: 'Read the current report source',
+            operations: ['Read the report file from the current project'],
+            expectedOutputs: ['The current report content'],
+            verification: ['A successful source read receipt exists'],
+            failureHandling: 'Stop if the report cannot be read',
+            evidenceRefs: [seedCallRefs[0]],
+          },
+          {
+            id: 'cross-check',
+            objective: 'Cross-check the report source',
+            operations: ['Check the report marker and required values'],
+            expectedOutputs: ['A source-backed verification result'],
+            verification: ['The marker and values are present in the source'],
+            failureHandling: 'Do not report success when the source check fails',
+            evidenceRefs: [seedCallRefs[1]],
+          },
+        ],
+      },
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Read the authoritative report source, then independently cross-check its required markers and values.',
+        scope: { durability: 'reusable' },
+        evidenceRefs: seedCallRefs,
+      }],
+      sourceEpisodeIds: seedEpisodes.map((episode) => episode.id),
+    });
+
+    const learning = createExperienceLearning({
+      db: project.db,
+      projectId: project.projectId,
+      store,
+      modelAdapter: {
+        async compareEpisode({ experience: current, episode }) {
+          const evidenceRefs = episode.toolCalls
+            .filter((call) => call.status === 'succeeded')
+            .map((call) => `tool_call:${call.id}`);
+          return {
+            assessments: current.claims.map((claim) => ({
+              claimId: claim.id,
+              relation: 'supports',
+              evidenceRefs,
+            })),
+          };
+        },
+      },
+    });
+    const engine = new ExperienceWorkPlanEngine({
+      experienceService,
+      evaluateApplicability: () => ({ decision: 'direct', score: 0.99, risk: 0.01 }),
+    });
+    const workPlanRuntime = new WorkPlanRuntime({
+      authorizePlan: async () => ({ allowed: true }),
+      executeStep: async ({ taskContext }) => {
+        const result = await toolRuntime.execute('file.read', {
+          path: taskContext.path,
+          maxBytes: 4096,
+        }, {
+          context: toolRuntime.createContext({ runId: taskContext.agentRunId }),
+        });
+        if (result.status !== 'succeeded' || !result.callId) {
+          throw new Error('The current report source could not be read.');
+        }
+        return { result: { callId: result.callId, data: result.data } };
+      },
+      verifyStep: async ({ operation }) => ({
+        verified: Boolean(operation?.result?.callId && operation.result.data),
+        evidence: operation?.result?.callId
+          ? [`tool_call:${operation.result.callId}`]
+          : [],
+      }),
+    });
+    const scheduled = [];
+    const conditionProfile = {
+      schemaVersion: 1,
+      taxonomy: 'report-verification',
+      dimensions: { source_shape: 'current-project-report', verification_mode: 'runtime-cross-check' },
+    };
+    const agent = new AgentRuntime({
+      db: project.db,
+      projectId: project.projectId,
+      toolRuntime,
+      experienceService,
+      experienceWorkPlanEngine: engine,
+      workPlanRuntime,
+      episodeRecorder,
+      rootWorkflowService,
+      workflowConditionProfile: conditionProfile,
+      experienceLearningScheduler: (event) => scheduled.push(event),
+    });
+    const result = await agent.run({
+      question: 'Inspect the current report and verify its source values.',
+      provider: null,
+      useTools: true,
+      workPlanTaskContext: { path: 'docs/report.md' },
+    });
+
+    assert.equal(result.agentStatus, 'done');
+    assert.equal(result.outcome, 'success');
+    assert.equal(result.workPlanExecution.status, 'succeeded');
+    assert.deepEqual(result.experienceIdsUsed, [experience.id]);
+    assert.equal(result.used.modelCalls, 0);
+    assert.equal(result.used.toolCalls, 2);
+    assert.equal(scheduled.length, 1);
+
+    const settlement = rootWorkflowService.latestSettlement(agent.workflowId);
+    assert.equal(settlement.positiveLearningReady, true);
+    assert.deepEqual(settlement.package.metadata.conditionProfile, conditionProfile);
+    assert.equal(settlement.package.episodeRefs[0].episodeId, result.episodeId);
+
+    const episode = episodeRecorder.get(result.episodeId);
+    assert.deepEqual(episode.snapshot.run.workflow.conditionProfile, conditionProfile);
+    assert.equal(episode.snapshot.toolCalls.filter((call) => call.status === 'succeeded').length, 2);
+
+    const reconciled = await learning.reconcileEpisode({
+      experienceId: experience.id,
+      episodeId: result.episodeId,
+    });
+    assert.equal(reconciled.status, 'verified');
+    assert.equal(reconciled.applied.length, 1);
+    const validation = learning.validateCandidate({ experienceId: experience.id });
+    assert.equal(validation.status, 'verified');
+    assert.equal(validation.evidenceAssessment.crossConditionValidation, 'passed');
+    assert.equal(validation.evidenceAssessment.distinctConditionCount, 4);
+    assert.equal(validation.claimSupportDiagnostics[0].workflowCount, 4);
+    assert.equal(validation.claimSupportDiagnostics[0].distinctConditionCount, 4);
+    assert.ok(validation.checks.every((check) => check.ok), JSON.stringify(validation.checks));
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
