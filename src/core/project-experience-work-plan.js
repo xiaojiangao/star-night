@@ -696,6 +696,14 @@ export function createProjectExperienceWorkPlanServices({
             && taskContext?.projectId === projectId
             && content?.projectId === projectId
             && hasEvidence;
+        } else if (check.type === 'document_proposal_created') {
+          passed = step?.operationRef?.toolName === 'document.propose_edit'
+            && typeof content?.proposalId === 'string' && content.proposalId.trim().length > 0
+            && typeof content?.proposalHash === 'string' && content.proposalHash.trim().length > 0
+            && content?.status === 'proposed'
+            && content?.requiresReview === true
+            && content?.requiresExecutionApproval === true
+            && hasEvidence;
         }
         if (passed) {
           evidence.push(...result.evidence.map((ref) => (
