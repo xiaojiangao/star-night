@@ -60,6 +60,7 @@ function makeFixture() {
       task = '统一日期口径',
       answer = null,
       stage = 'task',
+      conditionProfile = null,
     } = {}) {
       const snapshot = {
         schemaVersion: 1,
@@ -69,7 +70,10 @@ function makeFixture() {
           outcome,
           question: task,
           answer,
-          workflow: { stage },
+          workflow: {
+            stage,
+            ...(conditionProfile ? { conditionProfile } : {}),
+          },
         },
         events,
         evidenceRefs,
@@ -2825,24 +2829,16 @@ test('validateCandidate does not trust an Episode snapshot condition profile wit
     const episodeId = fixture.seedEpisode({
       id: 'ep-untrusted-condition-profile',
       workflowId: 'workflow-untrusted-condition-profile',
-    });
-    const snapshotRow = fixture.project.db.prepare(
-      'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
-    ).get(episodeId, fixture.project.projectId);
-    const snapshot = JSON.parse(snapshotRow.snapshot_json);
-    snapshot.run.workflow.conditionProfile = {
-      schemaVersion: 1,
-      taxonomy: 'incident-recovery',
-      dimensions: {
-        change_type: 'schema-write-contract',
-        writer_compatibility: 'incompatible',
-        rollback_safety: 'unsafe',
+      conditionProfile: {
+        schemaVersion: 1,
+        taxonomy: 'incident-recovery',
+        dimensions: {
+          change_type: 'schema-write-contract',
+          writer_compatibility: 'incompatible',
+          rollback_safety: 'unsafe',
+        },
       },
-    };
-    const snapshotJson = JSON.stringify(snapshot);
-    fixture.project.db.prepare(
-      'UPDATE experience_episodes SET snapshot_json = ?, snapshot_hash = ? WHERE id = ? AND project_id = ?',
-    ).run(snapshotJson, hash(snapshotJson), episodeId, fixture.project.projectId);
+    });
 
     // The immutable settlement deliberately has no authoritative condition profile.
     settleEpisode(fixture, episodeId, { workflowId: 'workflow-untrusted-condition-profile' });
