@@ -2913,18 +2913,11 @@ test('validateCandidate counts a reused evidence reference for only its first Ep
       claims: [{
         claimType: 'applicability',
         statement: 'Apply the method only when the source is independently checked.',
-        evidenceRefs: [
-          {
-            sourceType: 'tool_call',
-            sourceRef: 'tool_call:shared-receipt',
-            episodeId: firstEpisodeId,
-          },
-          {
-            sourceType: 'tool_call',
-            sourceRef: 'tool_call:shared-receipt',
-            episodeId: secondEpisodeId,
-          },
-        ],
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'shared-receipt',
+          episodeId: secondEpisodeId,
+        }],
       }],
     });
     const learning = createExperienceLearning({
