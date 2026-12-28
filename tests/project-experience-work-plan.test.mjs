@@ -1226,3 +1226,165 @@ test('production WorkPlan does not propose edits when the document session is no
   assert.equal(execution.reason, 'step_verification_failed');
   assert.deepEqual(calls, ['document.open']);
 });
+
+
+test('production adaptation verifies a reviewable document proposal against the current task', async () => {
+  const learned = {
+    ...experience,
+    id: 'exp-document-proposal-adaptation',
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['prepare a reviewable edit proposal for the report'],
+        excludedTerms: ['save the file', 'apply changes automatically'],
+      },
+    },
+    strategy: {
+      steps: [
+        {
+          id: 'open-edit-session',
+          objective: 'Open the source document in edit mode',
+          action: 'Open the current report in an editable session',
+          capability: 'document.open_for_proposal',
+          expectedOutputs: ['Editable document session'],
+          verification: ['The session is editable'],
+          evidenceRefs: ['tool_call:document-open-source'],
+          dependsOn: [],
+        },
+        {
+          id: 'propose-update',
+          objective: 'Create a reviewable edit proposal',
+          action: 'Propose the explicit current-task document edits',
+          capability: 'document.propose_edit',
+          expectedOutputs: ['A persisted proposal requiring review'],
+          verification: ['The proposal hash and review requirement are present'],
+          evidenceRefs: ['tool_call:document-proposal-source'],
+          dependsOn: ['open-edit-session'],
+        },
+      ],
+    },
+  };
+  const calls = [];
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [learned],
+      store: { get: () => learned },
+    },
+    toolRuntime: {
+      createContext: (overrides = {}) => ({ projectId: 'project-a', ...overrides }),
+      async execute(toolName, args) {
+        calls.push({ toolName, args });
+        if (toolName === 'document.open') {
+          return {
+            status: 'succeeded',
+            callId: 'call-document-open-adapted',
+            data: { content: {
+              documentId: 'document-adapted',
+              sessionId: 'session-adapted',
+              versionId: 'version-adapted',
+              contentHash: 'sha256:base-adapted',
+              formatSupportsEdit: true,
+              agentCanWrite: true,
+            } },
+          };
+        }
+        if (toolName === 'document.propose_edit') {
+          return {
+            status: 'succeeded',
+            callId: 'call-document-proposal-adapted',
+            data: { content: {
+              proposalId: 'proposal-adapted',
+              proposalHash: 'sha256:proposal-adapted',
+              status: 'proposed',
+              requiresReview: true,
+              requiresExecutionApproval: true,
+            } },
+          };
+        }
+        throw new Error('Unexpected tool execution: ' + toolName);
+      },
+    },
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  const provider = {
+    async generate() {
+      return {
+        text: JSON.stringify({
+          decision: 'adapt',
+          experienceId: learned.id,
+          reason: 'The same safe proposal workflow applies, but the current report and edit operations must be rebound.',
+          differences: ['The current task identifies a different report and explicit edit operations.'],
+          requiredChecks: [{
+            type: 'document_proposal_created',
+            stepId: 'propose-current-edit',
+            reason: 'Verify that a persisted reviewable proposal was created for the current document.',
+          }],
+          steps: [
+            {
+              id: 'open-current-edit-session',
+              basedOnStepIds: ['open-edit-session'],
+              objective: 'Open the report selected by the current task in edit mode.',
+              operations: ['Open the current report as an editable document session.'],
+              preconditions: ['The current project scope is authorized.'],
+              expectedOutputs: ['An editable session and current base version.'],
+              verification: ['The session is editable and has a base version.'],
+              dependsOn: [],
+              failureHandling: 'Stop if the report cannot be opened for editing.',
+            },
+            {
+              id: 'propose-current-edit',
+              basedOnStepIds: ['propose-update'],
+              objective: 'Create a reviewable proposal using the current task edit operations.',
+              operations: ['Create a proposal without applying or saving it.'],
+              preconditions: ['The current document edit session is verified.'],
+              expectedOutputs: ['A proposal ID and hash requiring review and approval.'],
+              verification: ['The proposal is persisted and requires review.'],
+              dependsOn: ['open-current-edit-session'],
+              failureHandling: 'Stop if the proposal cannot be created or verified.',
+            },
+          ],
+        }),
+        usage: { inputTokens: 150, outputTokens: 90 },
+      };
+    },
+  };
+  const task = 'Prepare a reviewable edit proposal for this report docs/weekly-report.md';
+  const planning = await services.experienceWorkPlanEngine.prepareWithModelReview({
+    task,
+    taskProjectId: 'project-a',
+    provider,
+    model: 'test-model',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.equal(planning.modelReview, true);
+  assert.equal(planning.plan.source.adaptation.requiredChecks[0].type, 'document_proposal_created');
+  assert.deepEqual(planning.plan.steps.map((step) => step.operationRef.toolName), [
+    'document.open',
+    'document.propose_edit',
+  ]);
+
+  const execution = await services.workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: task,
+      capabilityInputs: {
+        'tool:document.open': {
+          byStep: { 'open-current-edit-session': { path: 'docs/weekly-report.md' } },
+        },
+        'tool:document.propose_edit': {
+          byStep: {
+            'propose-current-edit': {
+              edits: [{ find: 'old total', replace: 'new total' }],
+              rationale: 'Correct the current report total.',
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(execution.status, 'succeeded', JSON.stringify(execution));
+  assert.equal(execution.adaptationVerification.passed, true);
+  assert.ok(execution.adaptationVerification.evidence.some((item) => item.includes('document_proposal_created')));
+  assert.deepEqual(calls.map((item) => item.toolName), ['document.open', 'document.propose_edit']);
+});
