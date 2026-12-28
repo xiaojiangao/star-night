@@ -6,6 +6,7 @@ on:
       - m0a-runtime
     paths:
       - "renderer/**"
+      - "tests/shell-ui-integration.test.mjs"
       - "docs/startnight-shell-design.md"
       - "docs/startnight-shell-phase1-handoff.md"
       - ".github/workflows/shell-tools-validation.yml"
@@ -30,3 +31,5 @@ jobs:
         run: npm run build:renderer
       - name: TypeScript check
         run: npx tsc --noEmit
+      - name: Shell DOM integration regression
+        run: node --test tests/shell-ui-integration.test.mjs
