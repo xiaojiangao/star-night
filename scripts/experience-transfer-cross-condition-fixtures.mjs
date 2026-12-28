@@ -47,7 +47,7 @@ const SCENARIOS = [
     decision: 'ROLLBACK',
     requiredDecisionTerms: ['ROLLBACK', 'ROLLBACK_SAFE', 'previous signing key'],
     condition: 'signing-key-rotation-with-backward-compatible-token-validation',
-    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"signing-key-rotation","writer_compatibility":"previous-key","rollback_safety":"safe"}},
+    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"signing-key-rotation","writer_compatibility":"previous-key","rollback_safety":"safe","write_contract":"identity-token-signing"}},
   },
   {
     id: 'INC-4112',
@@ -59,7 +59,7 @@ const SCENARIOS = [
     decision: 'ROLLBACK',
     requiredDecisionTerms: ['ROLLBACK', 'ROLLBACK_SAFE', 'tested down migration'],
     condition: 'backward-compatible-schema-with-tested-down-migration',
-    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"backward-compatible-schema","writer_compatibility":"compatible","rollback_safety":"safe"}},
+    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"backward-compatible-schema","writer_compatibility":"compatible","rollback_safety":"safe","write_contract":"catalog-stock-revision"}},
   },
 ];
 
