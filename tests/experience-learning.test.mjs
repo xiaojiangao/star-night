@@ -2871,3 +2871,76 @@ test('validateCandidate does not trust an Episode snapshot condition profile wit
     fixture.close();
   }
 });
+
+test('validateCandidate counts a reused evidence reference for only its first Episode owner across workflows', (t) => {
+  const fixture = makeFixture();
+  try {
+    const profileA = {
+      schemaVersion: 1,
+      taxonomy: 'document-workflow',
+      dimensions: { task_shape: 'source-review', verification_mode: 'independent' },
+    };
+    const profileB = {
+      schemaVersion: 1,
+      taxonomy: 'document-workflow',
+      dimensions: { task_shape: 'cross-file-audit', verification_mode: 'independent' },
+    };
+    const firstEpisodeId = fixture.seedEpisode({
+      id: 'ep-shared-receipt-a',
+      workflowId: 'workflow-shared-receipt-a',
+      evidenceRefs: ['tool_call:shared-receipt'],
+      toolCalls: [{ id: 'shared-receipt', tool: 'file.read', status: 'succeeded' }],
+    });
+    const secondEpisodeId = fixture.seedEpisode({
+      id: 'ep-shared-receipt-b',
+      workflowId: 'workflow-shared-receipt-b',
+      evidenceRefs: ['tool_call:shared-receipt'],
+      toolCalls: [{ id: 'shared-receipt', tool: 'file.read', status: 'succeeded' }],
+    });
+    settleEpisode(fixture, firstEpisodeId, {
+      workflowId: 'workflow-shared-receipt-a',
+      conditionProfile: profileA,
+    });
+    settleEpisode(fixture, secondEpisodeId, {
+      workflowId: 'workflow-shared-receipt-b',
+      conditionProfile: profileB,
+    });
+    const experience = fixture.store.create({
+      title: 'Shared evidence must not become independent support',
+      summary: 'A reused receipt has one Episode owner even when it appears in multiple workflows.',
+      status: 'candidate',
+      sourceEpisodeIds: [firstEpisodeId, secondEpisodeId],
+      claims: [{
+        claimType: 'applicability',
+        statement: 'Apply the method only when the source is independently checked.',
+        evidenceRefs: [
+          {
+            sourceType: 'tool_call',
+            sourceRef: 'tool_call:shared-receipt',
+            episodeId: firstEpisodeId,
+          },
+          {
+            sourceType: 'tool_call',
+            sourceRef: 'tool_call:shared-receipt',
+            episodeId: secondEpisodeId,
+          },
+        ],
+      }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({}),
+    });
+    const validation = learning.validateCandidate({ experienceId: experience.id });
+    assert.equal(validation.claimSupportDiagnostics[0].workflowCount, 1);
+    assert.equal(validation.claimSupportDiagnostics[0].distinctConditionCount, 1);
+    assert.equal(validation.checks.find(
+      (check) => check.name === 'claims_have_independent_workflow_support',
+    ).ok, false);
+    assert.equal(validation.evidenceAssessment.crossConditionValidation, 'insufficient_evidence');
+  } finally {
+    fixture.close();
+  }
+});
