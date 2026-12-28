@@ -238,6 +238,7 @@ export class ExperienceStore {
       strategy: content.strategy ?? null,
       applicability: content.applicability ?? null,
       exclusions: content.exclusions ?? null,
+      qualityAssessment: content.qualityAssessment ?? null,
       sourceEpisodeIds: Array.isArray(content.sourceEpisodeIds)
         ? content.sourceEpisodeIds
         : (originEpisodeId ? [originEpisodeId] : []),
@@ -387,6 +388,7 @@ export class ExperienceStore {
     strategy = null,
     applicability = null,
     exclusions = null,
+    qualityAssessment = null,
     scope = 'project',
     status = 'candidate',
     claims = [],
@@ -414,6 +416,7 @@ export class ExperienceStore {
       strategy,
       applicability,
       exclusions,
+      qualityAssessment,
       scope,
       sourceEpisodeIds: Array.isArray(sourceEpisodeIds) ? sourceEpisodeIds : [],
     };

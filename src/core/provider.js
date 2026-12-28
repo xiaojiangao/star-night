@@ -153,7 +153,9 @@ export class OllamaProvider {
           tools,
           maxTokens,
         })),
-        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)])
+          : AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
       const hint = err.name === 'TimeoutError'
@@ -172,7 +174,7 @@ export class OllamaProvider {
     return parseOllamaToolTurn(data);
   }
 
-  async generate({ question, evidence, model, prompt }) {
+  async generate({ question, evidence, model, prompt, signal = null }) {
     const built = prompt ?? buildPrompt({ question, evidence });
     const targetModel = model || this.model;
 
@@ -194,7 +196,9 @@ export class OllamaProvider {
           },
           keep_alive: '5m',
         }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)])
+          : AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
       const hint = err.name === 'TimeoutError'
@@ -252,7 +256,9 @@ export class OllamaProvider {
           },
           keep_alive: '5m',
         }),
-        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)])
+          : AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
       const hint = err.name === 'TimeoutError'

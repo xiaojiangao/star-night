@@ -1262,10 +1262,11 @@ export class EditService {
     }
     const row = this.db.prepare('SELECT * FROM edit_transactions WHERE id = ?').get(transactionId);
     if (!row) throw new EditError('TRANSACTION_NOT_FOUND', '编辑事务不存在。');
-    if (idempotencyKey != null && row.idempotency_key != null
-      && idempotencyKey !== row.idempotency_key) {
-      throw new EditError('IDEMPOTENCY_CONFLICT', '幂等键与编辑事务不一致。');
-    }
+    // The edit transaction is the canonical idempotency boundary for Save.
+    // Tool arguments may contain a model-generated idempotencyKey, but that
+    // value must not override or conflict with the transaction's persisted key.
+    // Replays are resolved below from the durable transaction status (saved /
+    // saving); the external key is intentionally not used for this operation.
     if (row.status === 'saved') {
       this._notifyProposalTerminal(row.proposal_id);
       return { transaction: this._transactionView(row), idempotent: true };

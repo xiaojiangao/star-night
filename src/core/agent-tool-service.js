@@ -54,6 +54,7 @@ export class AgentToolService {
     services,
     runnerFactory = null,
     hooksFactory = null,
+    experienceLearningScheduler = null,
     now = () => Date.now(),
     idFactory = () => randomUUID(),
   }) {
@@ -72,6 +73,7 @@ export class AgentToolService {
     this.services = services;
     this.runnerFactory = runnerFactory;
     this.hooksFactory = hooksFactory;
+    this.experienceLearningScheduler = experienceLearningScheduler;
     this.now = now;
     this.idFactory = idFactory;
     this.audit = new AuditLog({ db, projectId });
@@ -88,6 +90,7 @@ export class AgentToolService {
     identity = this.identity,
     deviceId = this.deviceId,
     originRunId = null,
+    workflowType = 'agent_tool',
     proposalId = null,
     transactionId = null,
   } = {}) {
@@ -111,9 +114,21 @@ export class AgentToolService {
       }
       const stored = parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' });
       const run = existing.run_id ? this._runRow(existing.run_id) : null;
+      const workflowId = existing.run_id
+        ? (this.services.rootWorkflowService?.resolveForToolRun({
+          agentToolRunId: existing.run_id,
+          originRunId,
+        }) ?? run?.workflow_id ?? null)
+        : null;
+      if (workflowId && !run?.workflow_id) {
+        this.db.prepare(
+          'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+        ).run(workflowId, existing.run_id, this.projectId);
+      }
       return {
         ...stored,
         runId: existing.run_id,
+        workflowId,
         status: run?.status ?? stored.status ?? 'queued',
         idempotentReplay: true,
       };
@@ -160,11 +175,22 @@ export class AgentToolService {
     } catch {
       // Audit failure must not leave an unqueryable run.
     }
+    const workflowId = this.services.rootWorkflowService?.resolveForToolRun({
+      agentToolRunId: runId,
+      originRunId,
+      workflowType,
+    }) ?? null;
+    if (workflowId) {
+      this.db.prepare(
+        'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+      ).run(workflowId, runId, this.projectId);
+    }
     const controller = new AbortController();
     this.controllers.add(controller);
     setImmediate(() => {
       this._runBackground({
         runId,
+        workflowId,
         question,
         role,
         provider,
@@ -186,6 +212,8 @@ export class AgentToolService {
     acceptanceId = null,
     identity = this.identity,
     deviceId = this.deviceId,
+    provider = null,
+    model = null,
   } = {}) {
     requiredString(requestId, 'requestId');
     requiredString(waitId, 'waitId');
@@ -218,6 +246,8 @@ export class AgentToolService {
         acceptanceId,
         identity,
         deviceId,
+        provider,
+        model,
       });
       this._finishOperation(requestId, 'settled', result);
       return result;
@@ -318,6 +348,7 @@ export class AgentToolService {
       runId: run.id,
       agentRunId: run.agent_run_id ?? null,
       originRunId: run.origin_run_id ?? null,
+      workflowId: run.workflow_id ?? null,
       proposalId: run.proposal_id ?? null,
       transactionId: run.transaction_id ?? null,
       status: run.status,
@@ -336,6 +367,63 @@ export class AgentToolService {
     };
   }
 
+  settleWorkflow({
+    runId,
+    outcome = 'unverified',
+    trigger = 'host_completed',
+    requireAcceptance = false,
+    identity = this.identity,
+    deviceId = this.deviceId,
+    metadata = {},
+    provider = null,
+    model = null,
+  } = {}) {
+    requiredString(runId, 'runId');
+    const run = this._runRow(runId);
+    if (!run) fail('AGENT_TOOL_RUN_NOT_FOUND', 'Agent Run 不存在。');
+    if (run.identity !== identity || (run.device_id ?? null) !== (deviceId ?? null)) {
+      fail('AGENT_TOOL_RUN_FORBIDDEN', 'Agent Run 属于其他身份。');
+    }
+    const workflowId = run.workflow_id ?? this.services.rootWorkflowService?.resolveForToolRun({
+      agentToolRunId: runId,
+      originRunId: run.origin_run_id ?? null,
+    });
+    if (!workflowId || !this.services.rootWorkflowService) {
+      fail('ROOT_WORKFLOW_UNAVAILABLE', '该 Agent Tool Run 没有关联 Root Workflow。');
+    }
+    if (!run.workflow_id) {
+      this.db.prepare(
+        'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
+      ).run(workflowId, runId, this.projectId);
+    }
+    const settlement = this.services.rootWorkflowService.settle({
+      workflowId, outcome, trigger, requireAcceptance, metadata,
+    });
+    let learningJob = null;
+    if (settlement.learningReady && typeof this.experienceLearningScheduler === 'function') {
+      const rootRun = this.db.prepare(`
+        SELECT question FROM agent_runs
+        WHERE project_id = ? AND workflow_id = ?
+        ORDER BY created_at, id LIMIT 1
+      `).get(this.projectId, workflowId);
+      const scheduled = this.experienceLearningScheduler({
+        settlementId: settlement.id,
+        workflowId,
+        task: rootRun?.question ?? '',
+        provider,
+        model,
+      });
+      learningJob = scheduled ? {
+        status: scheduled.status ?? null,
+        reason: scheduled.reason ?? null,
+        jobId: scheduled.jobId ?? null,
+        duplicate: scheduled.duplicate ?? false,
+        deferred: scheduled.deferred ?? false,
+      } : null;
+    }
+    return { settlement, learningJob };
+  }
+
   getWait({ waitId, identity = this.identity, deviceId = this.deviceId } = {}) {
     requiredString(waitId, 'waitId');
     const wait = this.services.waitService.get(waitId);
@@ -352,6 +440,8 @@ export class AgentToolService {
     acceptanceId,
     identity,
     deviceId,
+    provider,
+    model,
   }) {
     const wait = this.services.waitService.get(waitId);
     this._assertWaitAccess(wait, runId, identity, deviceId);
@@ -448,14 +538,6 @@ export class AgentToolService {
     });
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
-    if (this.services.episodeRecorder
-      && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
-      try {
-        this.services.episodeRecorder.recordFromRun({ agentRunId: wait.runId });
-      } catch {
-        // Episode reconstruction is best-effort.
-      }
-    }
     try {
       this.services.messageBus?.publish?.('tool.call.finished', {
         projectId: this.projectId,
@@ -516,11 +598,42 @@ export class AgentToolService {
       };
     }
     this._updateRun(runId, { status, result, cleanup });
+    if (this.services.episodeRecorder
+      && ['done', 'partial', 'failed', 'canceled'].includes(settled.finalStatus)) {
+      try {
+        const workflowId = this.db.prepare(
+          'SELECT workflow_id FROM agent_tool_runs WHERE id = ? AND project_id = ?',
+        ).get(runId, this.projectId)?.workflow_id ?? null;
+        const episode = this.services.episodeRecorder.recordFromRun({
+          agentRunId: wait.runId,
+          workflowId,
+        });
+        if (!this.services.rootWorkflowService && episode?.id
+          && typeof this.experienceLearningScheduler === 'function') {
+          const run = this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
+            .get(wait.runId, this.projectId);
+          try {
+            this.experienceLearningScheduler({
+              episodeId: episode.id,
+              agentRunId: wait.runId,
+              provider,
+              model,
+              task: run?.question ?? '',
+            });
+          } catch {
+            // Learning admission must never affect the approved task result.
+          }
+        }
+      } catch {
+        // Episode reconstruction is best-effort.
+      }
+    }
     return result;
   }
 
   async _runBackground({
     runId,
+    workflowId = null,
     question,
     role,
     provider,
@@ -531,6 +644,8 @@ export class AgentToolService {
     controller,
   }) {
     this._updateRun(runId, { status: 'running' });
+    const enclosingToolRun = this._runRow(runId);
+    const workflowParentRunId = enclosingToolRun?.origin_run_id ?? null;
     try {
       const agent = this.runnerFactory
         ? this.runnerFactory({
@@ -540,6 +655,11 @@ export class AgentToolService {
           processInstanceId: this.processInstanceId,
           identity,
           deviceId,
+          agentToolRunId: runId,
+          workflowParentRunId,
+          workflowId,
+          rootWorkflowService: this.services.rootWorkflowService ?? null,
+          settlementMode: 'explicit',
         })
         : new AgentRuntime({
           db: this.db,
@@ -552,6 +672,12 @@ export class AgentToolService {
           observationRecorder: this.services.observationRecorder ?? null,
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
+          experienceLearningScheduler: this.experienceLearningScheduler,
+          agentToolRunId: runId,
+          workflowParentRunId,
+          workflowId,
+          rootWorkflowService: this.services.rootWorkflowService ?? null,
+          settlementMode: 'explicit',
           messageBus: this.services.messageBus ?? undefined,
         });
       const result = await agent.run({

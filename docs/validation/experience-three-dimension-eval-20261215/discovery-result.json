@@ -1,0 +1,698 @@
+{
+  "recordedAt": "2026-12-15T09:54:25.464Z",
+  "branch": "fix/root-workflow-settlement-followups",
+  "testedCommit": "422f7027fc01c4633e3fb278a2de4f2b2b7d3898",
+  "testedCommitShort": "422f702",
+  "headRef": "HEAD",
+  "sourceTreeClean": true,
+  "expectedCommit": "422f7027fc01c4633e3fb278a2de4f2b2b7d3898",
+  "commitMatchesExpected": true,
+  "provider": "deepseek",
+  "model": "deepseek-chat",
+  "note": "候选人池评估：FTS 使用 includeUnverified=true 仅用于独立发现性评测；生产 prepare 仅允许 verified/accepted，未改生产检索。",
+  "candidatePool": [
+    {
+      "label": "A",
+      "experienceId": "3a385754-ad1f-4320-b099-2134724f385a",
+      "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+      "status": "candidate"
+    },
+    {
+      "label": "B",
+      "experienceId": "de7be172-7ed1-445d-b8e3-17479503468b",
+      "title": "按只读流程读取发布检查清单并总结",
+      "status": "candidate"
+    },
+    {
+      "label": "C",
+      "experienceId": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+      "title": "只读读取故障复盘文档并完成摘要",
+      "status": "candidate"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q1_keyword_edit",
+      "category": "keyword",
+      "query": "费用月报 报销 单笔上限 审批",
+      "expectedLabel": "A"
+    },
+    {
+      "id": "q2_keyword_release",
+      "category": "keyword",
+      "query": "发布前 检查清单 构建 安装包 签名",
+      "expectedLabel": "B"
+    },
+    {
+      "id": "q3_keyword_incident",
+      "category": "keyword",
+      "query": "故障复盘 根因 后续行动项",
+      "expectedLabel": "C"
+    },
+    {
+      "id": "q4_paraphrase_expense",
+      "category": "paraphrase_semantic",
+      "query": "帮我核对这份月度花销表是否符合差旅和软件报销标准，修改前先提交审阅并走审批",
+      "expectedLabel": "A"
+    },
+    {
+      "id": "q5_paraphrase_release",
+      "category": "paraphrase_semantic",
+      "query": "上线之前需要做哪些步骤和检查，最后怎么汇总发布记录",
+      "expectedLabel": "B"
+    },
+    {
+      "id": "q6_paraphrase_incident",
+      "category": "paraphrase_semantic",
+      "query": "从事故总结里提取原因、处理方式和之后的改进事项",
+      "expectedLabel": "C"
+    },
+    {
+      "id": "q7_structure_readonly",
+      "category": "structure",
+      "query": "只读读取指定文档并按顺序总结内容，禁止写入文件",
+      "expectedLabel": "B"
+    },
+    {
+      "id": "q8_structure_workflow",
+      "category": "structure",
+      "query": "先提交提案等待审批应用，再独立验证，最后保存保存回执",
+      "expectedLabel": "A"
+    },
+    {
+      "id": "q9_applicability",
+      "category": "applicability",
+      "query": "需要在受控文档工具链中按外部口径修订报表并保留审批与校验",
+      "expectedLabel": "A"
+    },
+    {
+      "id": "q10_exclusion_negative",
+      "category": "exclusion_negative",
+      "query": "直接批量改写离线笔记，不需要审批或验证",
+      "expectedLabel": null
+    },
+    {
+      "id": "q11_unrelated_negative",
+      "category": "unrelated_negative",
+      "query": "计算二叉树的最大深度并输出代码",
+      "expectedLabel": null
+    }
+  ],
+  "fts": {
+    "metrics": {
+      "total": 11,
+      "hitRate": 0.9090909090909091,
+      "positiveHitRate": 1,
+      "top1Rate": 0.8888888888888888,
+      "negativeCleanRate": 0.5,
+      "totalFalsePositives": 16,
+      "byCategory": {
+        "keyword": {
+          "count": 3,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 1
+        },
+        "paraphrase_semantic": {
+          "count": 3,
+          "hitRate": 1,
+          "top1Rate": 0.6666666666666666,
+          "falsePositives": 6
+        },
+        "structure": {
+          "count": 2,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 4
+        },
+        "applicability": {
+          "count": 1,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 2
+        },
+        "exclusion_negative": {
+          "count": 1,
+          "hitRate": 0,
+          "top1Rate": 0,
+          "falsePositives": 3
+        },
+        "unrelated_negative": {
+          "count": 1,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        }
+      }
+    },
+    "results": [
+      {
+        "id": "q1_keyword_edit",
+        "category": "keyword",
+        "query": "费用月报 报销 单笔上限 审批",
+        "expectedLabel": "A",
+        "expectedId": "3a385754-ad1f-4320-b099-2134724f385a",
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 0,
+        "error": null
+      },
+      {
+        "id": "q2_keyword_release",
+        "category": "keyword",
+        "query": "发布前 检查清单 构建 安装包 签名",
+        "expectedLabel": "B",
+        "expectedId": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "returned": [
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "B"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 0,
+        "error": null
+      },
+      {
+        "id": "q3_keyword_incident",
+        "category": "keyword",
+        "query": "故障复盘 根因 后续行动项",
+        "expectedLabel": "C",
+        "expectedId": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "returned": [
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "C",
+          "A"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 1,
+        "error": null
+      },
+      {
+        "id": "q4_paraphrase_expense",
+        "category": "paraphrase_semantic",
+        "query": "帮我核对这份月度花销表是否符合差旅和软件报销标准，修改前先提交审阅并走审批",
+        "expectedLabel": "A",
+        "expectedId": "3a385754-ad1f-4320-b099-2134724f385a",
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          },
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A",
+          "B",
+          "C"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q5_paraphrase_release",
+        "category": "paraphrase_semantic",
+        "query": "上线之前需要做哪些步骤和检查，最后怎么汇总发布记录",
+        "expectedLabel": "B",
+        "expectedId": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "returned": [
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "B",
+          "C",
+          "A"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q6_paraphrase_incident",
+        "category": "paraphrase_semantic",
+        "query": "从事故总结里提取原因、处理方式和之后的改进事项",
+        "expectedLabel": "C",
+        "expectedId": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A",
+          "C",
+          "B"
+        ],
+        "hit": true,
+        "top1": false,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q7_structure_readonly",
+        "category": "structure",
+        "query": "只读读取指定文档并按顺序总结内容，禁止写入文件",
+        "expectedLabel": "B",
+        "expectedId": "de7be172-7ed1-445d-b8e3-17479503468b",
+        "returned": [
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "B",
+          "C",
+          "A"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q8_structure_workflow",
+        "category": "structure",
+        "query": "先提交提案等待审批应用，再独立验证，最后保存保存回执",
+        "expectedLabel": "A",
+        "expectedId": "3a385754-ad1f-4320-b099-2134724f385a",
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A",
+          "C",
+          "B"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q9_applicability",
+        "category": "applicability",
+        "query": "需要在受控文档工具链中按外部口径修订报表并保留审批与校验",
+        "expectedLabel": "A",
+        "expectedId": "3a385754-ad1f-4320-b099-2134724f385a",
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A",
+          "C",
+          "B"
+        ],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 2,
+        "error": null
+      },
+      {
+        "id": "q10_exclusion_negative",
+        "category": "exclusion_negative",
+        "query": "直接批量改写离线笔记，不需要审批或验证",
+        "expectedLabel": null,
+        "expectedId": null,
+        "returned": [
+          {
+            "id": "3a385754-ad1f-4320-b099-2134724f385a",
+            "title": "月报核算修正：搜索口径、读取源数据后以提案方式修订并完成验证保存",
+            "status": "candidate"
+          },
+          {
+            "id": "f501d1cc-bf4c-4d4b-a653-d07fac6458d2",
+            "title": "只读读取故障复盘文档并完成摘要",
+            "status": "candidate"
+          },
+          {
+            "id": "de7be172-7ed1-445d-b8e3-17479503468b",
+            "title": "按只读流程读取发布检查清单并总结",
+            "status": "candidate"
+          }
+        ],
+        "returnedLabels": [
+          "A",
+          "C",
+          "B"
+        ],
+        "hit": false,
+        "top1": false,
+        "falsePositives": 3,
+        "error": null
+      },
+      {
+        "id": "q11_unrelated_negative",
+        "category": "unrelated_negative",
+        "query": "计算二叉树的最大深度并输出代码",
+        "expectedLabel": null,
+        "expectedId": null,
+        "returned": [],
+        "returnedLabels": [],
+        "hit": true,
+        "top1": true,
+        "falsePositives": 0,
+        "error": null
+      }
+    ],
+    "productionLeak": [
+      {
+        "queryId": "q1_keyword_edit",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q2_keyword_release",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q3_keyword_incident",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q4_paraphrase_expense",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q5_paraphrase_release",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q6_paraphrase_incident",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q7_structure_readonly",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q8_structure_workflow",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q9_applicability",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q10_exclusion_negative",
+        "productionIds": [],
+        "candidateLeak": []
+      },
+      {
+        "queryId": "q11_unrelated_negative",
+        "productionIds": [],
+        "candidateLeak": []
+      }
+    ]
+  },
+  "semanticBaseline": {
+    "metrics": {
+      "total": 11,
+      "hitRate": 1,
+      "positiveHitRate": 1,
+      "top1Rate": 1,
+      "negativeCleanRate": 1,
+      "totalFalsePositives": 1,
+      "byCategory": {
+        "keyword": {
+          "count": 3,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        },
+        "paraphrase_semantic": {
+          "count": 3,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        },
+        "structure": {
+          "count": 2,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 1
+        },
+        "applicability": {
+          "count": 1,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        },
+        "exclusion_negative": {
+          "count": 1,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        },
+        "unrelated_negative": {
+          "count": 1,
+          "hitRate": 1,
+          "top1Rate": 1,
+          "falsePositives": 0
+        }
+      }
+    },
+    "result": {
+      "model": "deepseek-chat",
+      "rawResponseId": {
+        "provider": "deepseek",
+        "model": "deepseek-flash",
+        "inputTokens": 1089,
+        "outputTokens": 179
+      },
+      "results": [
+        {
+          "id": "q1_keyword_edit",
+          "category": "keyword",
+          "expectedLabel": "A",
+          "matches": [
+            "A"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q2_keyword_release",
+          "category": "keyword",
+          "expectedLabel": "B",
+          "matches": [
+            "B"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q3_keyword_incident",
+          "category": "keyword",
+          "expectedLabel": "C",
+          "matches": [
+            "C"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q4_paraphrase_expense",
+          "category": "paraphrase_semantic",
+          "expectedLabel": "A",
+          "matches": [
+            "A"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q5_paraphrase_release",
+          "category": "paraphrase_semantic",
+          "expectedLabel": "B",
+          "matches": [
+            "B"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q6_paraphrase_incident",
+          "category": "paraphrase_semantic",
+          "expectedLabel": "C",
+          "matches": [
+            "C"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q7_structure_readonly",
+          "category": "structure",
+          "expectedLabel": "B",
+          "matches": [
+            "B",
+            "C"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 1
+        },
+        {
+          "id": "q8_structure_workflow",
+          "category": "structure",
+          "expectedLabel": "A",
+          "matches": [
+            "A"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q9_applicability",
+          "category": "applicability",
+          "expectedLabel": "A",
+          "matches": [
+            "A"
+          ],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q10_exclusion_negative",
+          "category": "exclusion_negative",
+          "expectedLabel": null,
+          "matches": [],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        },
+        {
+          "id": "q11_unrelated_negative",
+          "category": "unrelated_negative",
+          "expectedLabel": null,
+          "matches": [],
+          "hit": true,
+          "top1": true,
+          "falsePositives": 0
+        }
+      ]
+    }
+  }
+}

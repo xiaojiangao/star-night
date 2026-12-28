@@ -27,10 +27,7 @@ export class RouterError extends Error {
 export class ModelRouter {
   constructor({
     defaultModel = process.env.STARTNIGHT_MODEL || 'qwen3:30b-a3b',
-    anthropicModel = process.env.STARTNIGHT_ANTHROPIC_MODEL
-      || ((process.env.ANTHROPIC_BASE_URL || '').includes('deepseek')
-        ? 'deepseek-chat'
-        : 'claude-opus-5-5'),
+    anthropicModel = null,
     openaiModel = process.env.STARTNIGHT_OPENAI_MODEL || 'gpt-4o-mini',
     anthropicApiKey = process.env.ANTHROPIC_API_KEY || '',
     anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL || '',
@@ -49,7 +46,10 @@ export class ModelRouter {
     profileStore = null,
   } = {}) {
     this.defaultModel = defaultModel;
-    this.anthropicModel = anthropicModel;
+    this.anthropicModel = anthropicModel
+      || ((anthropicBaseUrl || '').includes('deepseek')
+        ? 'deepseek-chat'
+        : process.env.STARTNIGHT_ANTHROPIC_MODEL || 'claude-opus-5-5');
     this.openaiModel = openaiModel;
     this.anthropicApiKey = anthropicApiKey;
     this.anthropicBaseUrl = anthropicBaseUrl;

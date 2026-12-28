@@ -1808,6 +1808,72 @@ const MIGRATIONS = [
       unifyExperienceSchema(db);
     },
   },
+
+  {
+    // Root Workflow identity and immutable settlement / learning package.
+    version: 64,
+    up(db) {
+      ensureColumn(db, 'agent_runs', 'workflow_id', 'TEXT');
+      ensureColumn(db, 'agent_tool_runs', 'workflow_id', 'TEXT');
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS root_workflows (
+          id                    TEXT PRIMARY KEY,
+          project_id            TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          workflow_type         TEXT NOT NULL DEFAULT 'agent',
+          status                TEXT NOT NULL DEFAULT 'open'
+            CHECK(status IN ('open','settled','canceled','abandoned')),
+          root_agent_run_id     TEXT,
+          root_agent_tool_run_id TEXT,
+          final_outcome         TEXT,
+          metadata_json         TEXT NOT NULL DEFAULT '{}',
+          created_at            INTEGER NOT NULL,
+          updated_at            INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_root_workflows_project_status
+          ON root_workflows(project_id, status, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS workflow_settlements (
+          id                TEXT PRIMARY KEY,
+          project_id        TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          workflow_id       TEXT NOT NULL REFERENCES root_workflows(id),
+          version           INTEGER NOT NULL,
+          trigger           TEXT NOT NULL,
+          outcome           TEXT NOT NULL
+            CHECK(outcome IN ('success','partial_success','failed','blocked','unverified','overturned')),
+          learning_ready    INTEGER NOT NULL CHECK(learning_ready IN (0,1)),
+          positive_learning_ready INTEGER NOT NULL DEFAULT 0
+            CHECK(positive_learning_ready IN (0,1)),
+          readiness_json    TEXT NOT NULL,
+          evidence_view_json TEXT NOT NULL,
+          package_json      TEXT NOT NULL,
+          package_hash      TEXT NOT NULL,
+          created_at        INTEGER NOT NULL,
+          UNIQUE(project_id, workflow_id, version),
+          UNIQUE(project_id, workflow_id, package_hash)
+        );
+        CREATE INDEX IF NOT EXISTS idx_workflow_settlements_latest
+          ON workflow_settlements(project_id, workflow_id, version DESC);
+
+        CREATE TRIGGER IF NOT EXISTS workflow_settlements_no_update
+        BEFORE UPDATE ON workflow_settlements
+        BEGIN
+          SELECT RAISE(ABORT, 'workflow_settlements are immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS workflow_settlements_no_delete
+        BEFORE DELETE ON workflow_settlements
+        BEGIN
+          SELECT RAISE(ABORT, 'workflow_settlements are immutable');
+        END;
+      `);
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_agent_runs_workflow
+          ON agent_runs(project_id, workflow_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_agent_tool_runs_workflow
+          ON agent_tool_runs(project_id, workflow_id, created_at);
+      `);
+    },
+  },
+
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

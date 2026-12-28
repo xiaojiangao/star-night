@@ -105,6 +105,10 @@ import {
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createObservationRecorder } from './core/agent-tool-observation.js';
 import { createEpisodeRecorder } from './core/experience-episode.js';
+import {
+  resumePendingExperienceLearning,
+  scheduleExperienceLearning,
+} from './core/experience-learning-runner.js';
 import { createExperienceService } from './core/experience-service.js';
 import { createExperienceStore } from './core/experience-store.js';
 import { runMultiAgent } from './core/multi-agent.js';
@@ -213,7 +217,46 @@ const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
 let serverProcessInstanceId = null;
-let executionServicesRegistry = new ProjectExecutionServicesRegistry();
+function experienceLearningSchedulerFactory({ root }) {
+  return (learningRequest) => {
+    if (learningRequest.resumePendingOnly) {
+      const resumed = resumePendingExperienceLearning({
+        acquireProject: () => projects.acquire(root),
+        releaseProject: (pendingProject) => projects.release(pendingProject),
+        provider: learningRequest.provider,
+        model: learningRequest.model,
+      });
+      return { status: 'resumed', resumedCount: resumed.length };
+    }
+    const learningProject = projects.acquire(root);
+    let scheduled;
+    try {
+      scheduled = scheduleExperienceLearning({
+        project: learningProject,
+        releaseProject: () => projects.release(learningProject),
+        ...learningRequest,
+      });
+    } catch (error) {
+      projects.release(learningProject);
+      throw error;
+    }
+    try {
+      resumePendingExperienceLearning({
+        acquireProject: () => projects.acquire(root),
+        releaseProject: (pendingProject) => projects.release(pendingProject),
+        provider: learningRequest.provider,
+        model: learningRequest.model,
+      });
+    } catch {
+      // Pending learning recovery must not affect the completed user workflow.
+    }
+    return scheduled;
+  };
+}
+
+let executionServicesRegistry = new ProjectExecutionServicesRegistry({
+  experienceLearningSchedulerFactory,
+});
 
 const PROVIDER_NAMES = new Set(['mock', 'ollama', 'anthropic', 'openai', 'deepseek']);
 
@@ -1200,6 +1243,7 @@ async function handleAsk(url, req, res, context) {
       projectId: project.projectId,
     });
     messageBus.relayPending();
+    const rootWorkflowService = executionServicesRegistry.get(root, project).rootWorkflowService;
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -1208,6 +1252,32 @@ async function handleAsk(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      rootWorkflowService,
+      experienceLearningScheduler: (learningRequest) => {
+        const learningProject = projects.acquire(root);
+        let scheduled;
+        try {
+          scheduled = scheduleExperienceLearning({
+            project: learningProject,
+            releaseProject: () => projects.release(learningProject),
+            ...learningRequest,
+          });
+        } catch (error) {
+          projects.release(learningProject);
+          throw error;
+        }
+        try {
+          resumePendingExperienceLearning({
+            acquireProject: () => projects.acquire(root),
+            releaseProject: (pendingProject) => projects.release(pendingProject),
+            provider: learningRequest.provider,
+            model: learningRequest.model,
+          });
+        } catch {
+          // Backlog recovery must not affect the completed user task or current job.
+        }
+        return scheduled;
+      },
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
@@ -1324,6 +1394,7 @@ async function handleAskStream(url, req, res, context) {
       projectId: project.projectId,
     });
     messageBus.relayPending();
+    const rootWorkflowService = executionServicesRegistry.get(root, project).rootWorkflowService;
     const agent = createAgentRuntime({
       db: project.db,
       projectId: project.projectId,
@@ -1332,6 +1403,32 @@ async function handleAskStream(url, req, res, context) {
       pendingStore: pendingDisambiguations,
       memoryService,
       experienceService,
+      rootWorkflowService,
+      experienceLearningScheduler: (learningRequest) => {
+        const learningProject = projects.acquire(root);
+        let scheduled;
+        try {
+          scheduled = scheduleExperienceLearning({
+            project: learningProject,
+            releaseProject: () => projects.release(learningProject),
+            ...learningRequest,
+          });
+        } catch (error) {
+          projects.release(learningProject);
+          throw error;
+        }
+        try {
+          resumePendingExperienceLearning({
+            acquireProject: () => projects.acquire(root),
+            releaseProject: (pendingProject) => projects.release(pendingProject),
+            provider: learningRequest.provider,
+            model: learningRequest.model,
+          });
+        } catch {
+          // Backlog recovery must not affect the completed user task or current job.
+        }
+        return scheduled;
+      },
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
@@ -2107,6 +2204,7 @@ async function handleAgentToolRun(url, req, res, context) {
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
       originRunId: body.originRunId ?? null,
+      workflowType: body.workflowType ?? 'agent_tool',
       proposalId: body.proposalId ?? null,
       transactionId: body.transactionId ?? null,
     });
@@ -2156,6 +2254,46 @@ function acceptanceContextFor(root, project, context, runId) {
   return { services, run };
 }
 
+async function handleAgentToolWorkflowSettle(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const runId = String(body.runId ?? '');
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    let provider = null;
+    let model = body.model ?? null;
+    try {
+      if (context.agentToolProviderFactory) {
+        provider = context.agentToolProviderFactory({ body, root });
+        model = model ?? 'mock';
+      } else {
+        const created = context.modelRouter.create(routeFor(body, context));
+        provider = created.client;
+        model = model ?? created.model;
+      }
+    } catch {
+      // Keep the learning Job durable; it can resume on a later authorized request.
+    }
+    const settlement = service.settleWorkflow({
+      runId,
+      provider,
+      model,
+      outcome: body.outcome ?? 'unverified',
+      trigger: body.trigger ?? 'host_completed',
+      requireAcceptance: body.requireAcceptance === true,
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+      metadata: body.metadata ?? {},
+    });
+    return sendJson(res, 200, { root, runId, settlement });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleAgentRunAccept(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -2173,11 +2311,33 @@ async function handleAgentRunAccept(url, req, res, context) {
       deviceId: context.hostIdentity.deviceId,
       idempotencyKey: body.idempotencyKey == null ? null : String(body.idempotencyKey),
     });
+    let settlement = null;
+    if (decision === 'accepted' && run.workflowId
+      && services.rootWorkflowService?.latestSettlement(run.workflowId)) {
+      const previous = services.rootWorkflowService.latestSettlement(run.workflowId);
+      settlement = services.agentToolService.settleWorkflow({
+        runId: run.runId,
+        outcome: previous.outcome,
+        trigger: 'user_acceptance',
+        requireAcceptance: true,
+        metadata: previous.package?.metadata ?? {},
+        provider: (() => {
+          try {
+            if (context.agentToolProviderFactory) return context.agentToolProviderFactory({ body, root });
+            return context.modelRouter.create(routeFor(body, context)).client;
+          } catch { return null; }
+        })(),
+        model: body.model ?? null,
+        identity: context.hostIdentity.identity,
+        deviceId: context.hostIdentity.deviceId,
+      });
+    }
     return sendJson(res, 200, {
       root,
       runId: run.runId,
       agentRunId: run.agentRunId,
       acceptance,
+      settlement,
     });
   } catch (error) {
     throw agentToolErrorToHttp(error);
@@ -2236,14 +2396,42 @@ async function handleAgentToolApprove(url, req, res, context) {
   const project = projects.acquire(root);
   try {
     const service = agentToolServiceFor(root, project);
+    const runId = String(body.runId ?? '');
+    const run = service.getRun({
+      runId,
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    let learningProvider = null;
+    let learningModel = null;
+    if (run.agentRunId && context.modelRouter) {
+      const persisted = project.db.prepare(
+        'SELECT provider, model FROM agent_runs WHERE id = ? AND project_id = ?',
+      ).get(run.agentRunId, project.projectId);
+      if (persisted?.provider && !['mock', 'mock-tools'].includes(persisted.provider)) {
+        try {
+          const route = routeFor({
+            provider: persisted.provider,
+            model: persisted.model,
+          }, context);
+          const created = context.modelRouter.create(route);
+          learningProvider = created.client;
+          learningModel = created.model;
+        } catch {
+          // Approval must remain available even if the original provider is no longer configured.
+        }
+      }
+    }
     const result = await service.approve({
       requestId,
       waitId: String(body.waitId ?? ''),
-      runId: String(body.runId ?? ''),
+      runId,
       decisions: body.decisions ?? null,
       acceptanceId: body.acceptanceId ?? null,
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
+      provider: learningProvider,
+      model: learningModel,
     });
     return sendJson(res, result.httpStatus ?? 200, { root, ...result });
   } catch (error) {
@@ -5204,6 +5392,9 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRunGet(url, res, context);
   }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/workflow/settle') {
+    return handleAgentToolWorkflowSettle(url, req, res, context);
+  }
   if (req.method === 'POST' && url.pathname === '/api/agent-tools/run/accept') {
     return handleAgentRunAccept(url, req, res, context);
   }
@@ -5593,6 +5784,7 @@ export function startServer({
     identity: hostIdentity.identity,
     deviceId: hostIdentity.deviceId,
     agentToolHooksFactory,
+    experienceLearningSchedulerFactory,
   });
   if (processInstanceId) {
     projects = createProjectStore({ processInstanceId, singleInstanceOwned });

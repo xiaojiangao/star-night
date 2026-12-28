@@ -60,6 +60,15 @@ export class ResilientProvider {
     if (!provider) throw new Error('ResilientProvider 需要底层 Provider。');
     this.provider = provider;
     this.name = provider.name ?? 'provider';
+    this.toolProtocol = provider.toolProtocol;
+    this.model = provider.model;
+    // Preserve capability detection: providers without native tool calling
+    // must remain unsupported instead of appearing tool-capable through this wrapper.
+    if (typeof provider.generateToolTurn === 'function') {
+      this.generateToolTurn = (options = {}) => (
+        this._run(() => this.provider.generateToolTurn(options))
+      );
+    }
     this.semaphore = new Semaphore(maxConcurrency);
     this.maxRetries = maxRetries;
     this.baseDelayMs = baseDelayMs;

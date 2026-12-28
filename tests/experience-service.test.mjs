@@ -255,3 +255,260 @@ test('ContextManager assembles experience context separately from evidence', () 
   assert.match(prompt.user, /\[经验 E1\]/);
   assert.match(prompt.user, /过时或不适用/);
 });
+
+
+test('production prepareForTask semantically gates lexical candidates by applicability and exclusions', async () => {
+  const fixture = makeFixture();
+  try {
+    const applicable = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行',
+      summary: '报表日期格式变化时同步检查汇总公式',
+      applicability: ['报表包含日期字段和合计行'],
+      exclusions: ['不适用于无需审批的离线批量改写'],
+    });
+    fixture.store.setStatus(applicable.id, 'verified', { reason: 'evidence complete' });
+    const excluded = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行（排除场景）',
+      summary: '处理报表日期格式变化',
+      applicability: ['报表包含日期字段'],
+      exclusions: ['不适用于无需审批的离线批量改写'],
+    });
+    fixture.store.setStatus(excluded.id, 'verified', { reason: 'evidence complete' });
+
+    let promptSeen = '';
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径并核对合计行',
+      provider: {
+        async generate({ prompt }) {
+          promptSeen = prompt.user;
+          return { text: JSON.stringify({
+            matches: [
+              {
+                experienceId: applicable.id,
+                decision: 'direct',
+                relevance: 0.98,
+                applicability: 0.95,
+                risk: 0.05,
+                reason: '目标、报表结构和验证方式一致',
+              },
+              {
+                experienceId: excluded.id,
+                decision: 'rejected',
+                relevance: 0.96,
+                applicability: 0.1,
+                risk: 0.9,
+                reason: '当前任务触发经验排除条件',
+              },
+              {
+                experienceId: 'not-in-candidate-pool',
+                decision: 'direct',
+                relevance: 1,
+                applicability: 1,
+                risk: 0,
+                reason: 'invalid ID must be ignored',
+              },
+            ],
+          }) };
+        },
+      },
+    });
+    assert.match(promptSeen, /exclusions/);
+    assert.match(promptSeen, /problem/);
+    assert.deepEqual(context.experienceIds, [applicable.id]);
+    assert.deepEqual(context.rejectedByApplicability, [excluded.id]);
+    assert.equal(context.matchDecisions.length, 2);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('production prepareForTask fails closed when semantic applicability matching fails', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store);
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    await assert.rejects(
+      fixture.service.prepareForTask({
+        task: '统一日期口径',
+        provider: {
+          async generate() {
+            return { text: 'not-json' };
+          },
+        },
+      }),
+      (error) => error.code === 'EXPERIENCE_MODEL_NO_JSON',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('evaluation-only Candidate retrieval cannot promote an unverified Candidate to executable guidance', async () => {
+  const fixture = makeFixture();
+  try {
+    const candidate = createCandidate(fixture.store, {
+      title: '统一日期口径（候选）',
+      summary: '尚未验证的候选方法',
+    });
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径',
+      includeUnverified: true,
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: candidate.id,
+              decision: 'direct',
+              relevance: 0.99,
+              applicability: 0.99,
+              risk: 0,
+              reason: '模型试图直接使用未验证 Candidate',
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, [candidate.id]);
+    assert.equal(context.items[0].retrievalDecision, 'reference');
+    assert.match(context.modelText, /适用性判断：reference/);
+    assert.match(context.modelText, /参考方法（不得直接照搬）/);
+    assert.doesNotMatch(context.modelText, /建议：/);
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('production prepareForTask fails closed when no semantic matcher is available', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store);
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({ task: '统一日期口径' });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.skippedReason, 'semantic_matcher_unavailable');
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('low-applicability reference matches are excluded from model context', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '旧费用口径参考经验',
+      summary: '仅在部分历史条件下适用',
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '当前费用报表按新规范处理',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'reference',
+              relevance: 0.45,
+              applicability: 0.25,
+              risk: 0.4,
+              reason: '存在部分历史相似性，但适用条件不足',
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.modelText, '');
+    assert.equal(context.matchDecisions[0].decision, 'reference');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('a verified direct match is compacted into the default context budget instead of rejected', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '月度报销汇总文档的提案编辑、独立验证与保存流程',
+      summary: '报销汇总工作流。'.repeat(80),
+      strategy: {
+        objective: '按审批后的提案执行并验证保存'.repeat(15),
+        steps: [
+          { action: '应用提案并核对工作副本'.repeat(20), tool: 'document.apply_edit' },
+          { action: '独立验证结果并保存'.repeat(20), tool: 'document.save' },
+        ],
+        verification: ['重新读取文档并核对关键金额'.repeat(20)],
+        failureModes: ['验证证据缺失时不得保存'.repeat(20)],
+      },
+      exclusions: ['不适用于未审批或验证未通过的文档'.repeat(20)],
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '执行月度报销汇总文档的提案编辑、独立验证与保存流程',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'direct',
+              relevance: 0.96,
+              applicability: 0.92,
+              risk: 0.12,
+              reason: '目标、工作流阶段和验证机制一致'.repeat(20),
+              differences: ['无显著差异'],
+              requiredChecks: ['确认当前审批与验证证据'],
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, [verified.id]);
+    assert.equal(context.items[0].contextCompacted, true);
+    assert.ok(context.chars <= 1500);
+    assert.ok(context.modelText.length > 0);
+    assert.match(context.modelText, /建议：/);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('warning semantic matches are exposed as risk metadata but never injected as experience guidance', async () => {
+  const fixture = makeFixture();
+  try {
+    const verified = createCandidate(fixture.store, {
+      title: '统一日期口径并核对合计行',
+      summary: '报表日期格式变化时同步检查汇总公式',
+    });
+    fixture.store.setStatus(verified.id, 'verified', { reason: 'evidence complete' });
+    const context = await fixture.service.prepareForTask({
+      task: '统一日期口径并核对合计行',
+      provider: {
+        async generate() {
+          return { text: JSON.stringify({
+            matches: [{
+              experienceId: verified.id,
+              decision: 'warning',
+              relevance: 0.95,
+              applicability: 0.2,
+              risk: 0.8,
+              reason: '当前任务不满足审批和验证前提',
+              differences: ['缺少审批步骤'],
+              requiredChecks: ['确认是否需要审批'],
+            }],
+          }) };
+        },
+      },
+    });
+    assert.deepEqual(context.experienceIds, []);
+    assert.equal(context.items.length, 0);
+    assert.equal(context.warningMatches.length, 1);
+    assert.equal(context.warningMatches[0].experienceId, verified.id);
+    assert.equal(context.warningMatches[0].risk, 0.8);
+    assert.doesNotMatch(context.modelText, /统一日期口径并核对合计行/);
+  } finally {
+    fixture.close();
+  }
+});

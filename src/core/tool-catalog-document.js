@@ -96,7 +96,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
   'document.open': readDefinition({
     name: 'document.open',
     title: '打开文档',
-    description: '打开项目内的文档只读会话，返回 documentId/sessionId/版本信息；不写用户文件。',
+    description: '打开项目内的文档会话，默认 mode=read。若后续要创建编辑提案或执行编辑，必须显式使用 mode=edit；read 会话不能提案、应用或保存。打开本身不写用户文件。',
     requiredCapabilities: ['document.read'],
     scopes: ['project', 'file'],
     sideEffect: 'session',
@@ -123,7 +123,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
   'document.propose_edit': readDefinition({
     name: 'document.propose_edit',
     title: '创建编辑提案',
-    description: '基于只读会话创建单文件编辑提案；服务端按 find/replace 定位，不写用户文件。',
+    description: '仅基于 mode=edit 的文档会话创建单文件编辑提案；read 会话会被拒绝。服务端按 find/replace 定位，不写用户文件。',
     risk: 'medium',
     sideEffect: 'proposal',
     reversibility: 'reversible',
@@ -197,7 +197,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
   'document.apply_edit': writeDefinition({
     name: 'document.apply_edit',
     title: '应用编辑提案',
-    description: '在 Review Acceptance 与 Apply Approval 同时有效时，把已接受操作应用到工作副本；不写用户文件。',
+    description: '在 Review Acceptance 与 Apply Approval 同时有效时，把当前 Review Acceptance 中已接受的操作应用到工作副本；acceptedOperationIds 由服务端读取，模型不得自行构造或传入该 ID 列表；不写用户文件。',
     requiredCapabilities: ['document.apply'],
     scopes: ['project', 'file'],
     proofKind: 'working-hash',
@@ -206,7 +206,7 @@ export const DOCUMENT_TOOL_DEFINITIONS = Object.freeze({
       proposalHash: { type: 'string' },
       acceptedOperationIds: stringArray({ minItems: 1 }),
       idempotencyKey: { type: 'string', maxLength: 128 },
-    }, ['proposalId', 'proposalHash', 'acceptedOperationIds']),
+    }, ['proposalId', 'proposalHash']),
     outputSchema: objectSchema({
       transactionId: { type: 'string' },
       status: { type: 'string', enum: ['applied'] },

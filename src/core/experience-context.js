@@ -103,6 +103,15 @@ function buildItem(row, label) {
     guidance: guidanceFromStrategy(strategy),
     warnings: warningsFrom(row, strategy, exclusions),
     verification: verificationFrom(row, strategy, claims),
+    retrievalDecision: row.retrievalDecision ?? null,
+    // Retrieval diagnostics are not all useful prompt content. Keep concise
+    // adaptation details, but do not let verbose direct-match explanations
+    // consume the entire model-context budget.
+    retrievalReason: clip(row.retrievalReason, row.retrievalDecision === 'adaptable' ? 180 : 120),
+    retrievalDifferences: row.retrievalDecision === 'adaptable' && Array.isArray(row.retrievalDifferences)
+      ? row.retrievalDifferences.slice(0, 3).map((item) => clip(item, 100)) : [],
+    retrievalChecks: row.retrievalDecision === 'adaptable' && Array.isArray(row.retrievalChecks)
+      ? row.retrievalChecks.slice(0, 3).map((item) => clip(item, 100)) : [],
     status: row.status,
     scope: row.scope,
   };
@@ -111,9 +120,17 @@ function buildItem(row, label) {
 function formatItem(item) {
   const lines = [`[经验 ${item.label}] ${item.title}`];
   if (item.background) lines.push(`背景：${item.background}`);
-  if (item.guidance) lines.push(`建议：${item.guidance}`);
+  if (item.guidance) {
+    if (item.retrievalDecision === 'direct') lines.push(`建议：${item.guidance}`);
+    else if (item.retrievalDecision === 'adaptable') lines.push(`需按当前差异调整后参考：${item.guidance}`);
+    else if (item.retrievalDecision) lines.push(`参考方法（不得直接照搬）：${item.guidance}`);
+    else lines.push(`建议：${item.guidance}`);
+  }
   if (item.warnings) lines.push(`注意：${item.warnings}`);
   if (item.verification) lines.push(`验证：${item.verification}`);
+  if (item.retrievalDecision) lines.push(`适用性判断：${item.retrievalDecision}；${item.retrievalReason}`);
+  if (item.retrievalDifferences.length) lines.push(`迁移差异：${item.retrievalDifferences.join('；')}`);
+  if (item.retrievalChecks.length) lines.push(`使用前检查：${item.retrievalChecks.join('；')}`);
   return lines.join('\n');
 }
 
@@ -133,6 +150,10 @@ export function formatExperienceBlock(context) {
     guidance: item.guidance ?? '',
     warnings: item.warnings ?? '',
     verification: item.verification ?? '',
+    retrievalDecision: item.retrievalDecision ?? null,
+    retrievalReason: item.retrievalReason ?? '',
+    retrievalDifferences: item.retrievalDifferences ?? [],
+    retrievalChecks: item.retrievalChecks ?? [],
   })).join('\n\n');
   return redactSecrets(`${HEADER}\n${body}`);
 }
@@ -149,11 +170,45 @@ export function assembleExperienceContext(rows = [], { budget = {}, stage = 'und
     const label = `E${items.length + 1}`;
     const item = buildItem(row, label);
     const text = formatItem(item);
-    const candidateBody = body ? `${body}\n\n${text}` : text;
-    const candidateText = `${HEADER}\n${candidateBody}`;
+    let candidateBody = body ? `${body}\n\n${text}` : text;
+    let candidateText = `${HEADER}\n${candidateBody}`;
     if (candidateText.length > maxChars) {
-      rejected.push(item.id);
-      continue;
+      // Preserve a relevant verified experience by compressing prose before
+      // rejecting it solely because verbose metadata exceeds the prompt budget.
+      const compact = {
+        ...item,
+        title: clip(item.title, 90),
+        summary: clip(item.summary, 220),
+        background: clip(item.background, 300),
+        guidance: clip(item.guidance, 380),
+        warnings: clip(item.warnings, 180),
+        verification: clip(item.verification, 180),
+        retrievalReason: clip(item.retrievalReason, 80),
+        retrievalDifferences: item.retrievalDifferences.slice(0, 2).map((value) => clip(value, 70)),
+        retrievalChecks: item.retrievalChecks.slice(0, 2).map((value) => clip(value, 70)),
+      };
+      let compactText = formatItem(compact);
+      let compactBody = body ? `${body}\n\n${compactText}` : compactText;
+      candidateText = `${HEADER}\n${compactBody}`;
+      if (candidateText.length > maxChars) {
+        const available = Math.max(0, maxChars - HEADER.length - (body ? body.length + 2 : 0) - 100);
+        compact.background = clip(compact.background, Math.min(150, Math.floor(available * 0.25)));
+        compact.summary = clip(compact.summary, Math.min(100, Math.floor(available * 0.15)));
+        compact.warnings = clip(compact.warnings, Math.min(100, Math.floor(available * 0.15)));
+        compact.verification = clip(compact.verification, Math.min(100, Math.floor(available * 0.15)));
+        compact.retrievalReason = clip(compact.retrievalReason, 50);
+        compact.retrievalDifferences = compact.retrievalDifferences.slice(0, 1);
+        compact.retrievalChecks = compact.retrievalChecks.slice(0, 1);
+        compactText = formatItem(compact);
+        compactBody = body ? `${body}\n\n${compactText}` : compactText;
+        candidateText = `${HEADER}\n${compactBody}`;
+      }
+      if (candidateText.length > maxChars) {
+        rejected.push(item.id);
+        continue;
+      }
+      Object.assign(item, compact, { contextCompacted: true });
+      candidateBody = compactBody;
     }
     items.push(item);
     body = candidateBody;

@@ -50,8 +50,8 @@ after(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-async function open(relPath) {
-  const result = await runtime.execute('document.open', { path: relPath }, { context });
+async function open(relPath, mode = 'edit') {
+  const result = await runtime.execute('document.open', { path: relPath, mode }, { context });
   assert.equal(result.status, 'succeeded', result.error?.message);
   return result.data.content;
 }
@@ -66,6 +66,16 @@ async function propose(opened, overrides = {}) {
     ...overrides,
   }, { context });
 }
+
+test('只读模式会话不能创建编辑提案', async () => {
+  const opened = await open('src/A.java', 'read');
+  const before = project.db.prepare('SELECT COUNT(*) AS n FROM edit_proposals').get().n;
+  const result = await propose(opened);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.error.code, 'TOOL_DOCUMENT_READ_ONLY');
+  assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM edit_proposals').get().n, before);
+  assert.equal(project.db.prepare('SELECT COUNT(*) AS n FROM edit_transactions').get().n, 0);
+});
 
 test('B1.4-01：propose_edit 只创建提案，不写用户文件、不创建编辑事务', async () => {
   const file = path.join(root, 'src', 'A.java');
