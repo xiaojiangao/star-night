@@ -68,6 +68,7 @@ export class WorkPlanRuntime {
         'file_read_current_task_input',
         'file_search_nonempty',
         'project_status_matches_current_project',
+        'document_proposal_created',
       ]);
       if (!Array.isArray(requiredChecks) || !requiredChecks.length
         || requiredChecks.some((check) => (
