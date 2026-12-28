@@ -2039,3 +2039,63 @@ test('adaptWorkPlan prompt binds executable checks to the mapped source Capabili
     toolName: 'file.search',
   }]);
 });
+
+test('compareEpisode requires every risk Claim applicability condition before support', async () => {
+  let request;
+  const adapter = createExperienceModelAdapter({
+    provider: {
+      async generate(input) {
+        request = input;
+        return { text: JSON.stringify({ assessments: [{
+          claimId: 'risk-condition-claim',
+          relation: 'not_applicable',
+          evidenceRefs: ['observation:compatible-down-migration'],
+        }] }) };
+      },
+    },
+  });
+
+  await adapter.compareEpisode({
+    episode: {
+      id: 'episode-compatible-schema',
+      task: 'Assess rollback safety for a backward-compatible schema migration.',
+      outcomeStatus: 'success',
+      events: [{
+        type: 'observation',
+        content: 'The previous writer remains compatible and the down migration is tested.',
+        observationId: 'compatible-down-migration',
+      }],
+      evidenceRefs: ['observation:compatible-down-migration'],
+      evidenceCatalog: [{
+        ref: 'observation:compatible-down-migration',
+        sourceType: 'observation',
+        sourceHash: 'hash-compatible-down-migration',
+        metadata: {},
+      }],
+    },
+    experience: {
+      id: 'experience-risk-conditions',
+      claims: [{
+        id: 'risk-condition-claim',
+        claimType: 'risk',
+        statement: 'Rollback may be rejected when the schema is incompatible and no tested down migration exists.',
+        scope: {
+          durability: 'reusable',
+          conditions: [
+            'The current schema is incompatible with the previous application or writer.',
+            'No tested down migration exists.',
+          ],
+        },
+        evidenceRefs: [],
+      }],
+    },
+  });
+
+  assert.match(request.prompt.system, /risk Claim 必须逐项核对 existing Claim 的 scope\.conditions/);
+  assert.match(request.prompt.system, /向后兼容且已有 tested down migration 的当前条件不能支持该 Claim/);
+  const payload = JSON.parse(request.prompt.user);
+  assert.deepEqual(payload.existingExperience.claims[0].scope.conditions, [
+    'The current schema is incompatible with the previous application or writer.',
+    'No tested down migration exists.',
+  ]);
+});
