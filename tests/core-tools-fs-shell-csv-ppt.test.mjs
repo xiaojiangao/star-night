@@ -17,7 +17,7 @@ async function withTempDir(fn) {
 
 test('registry exposes fs, shell, csv, and ppt capabilities', () => {
   const registry = createOfficeBrowserToolRegistry();
-  const names = new Set(registry.list().map((item) => item.name ?? item.id));
+  const names = new Set(registry.list().map((item) => item.capability));
 
   for (const name of [
     'fs.list_dir',
@@ -35,63 +35,65 @@ test('registry exposes fs, shell, csv, and ppt capabilities', () => {
   }
 });
 
-test('fs.write_text, fs.read_text, fs.list_dir, and fs.search_text work end-to-end', async () => {
+test('fs write/read/list/search operations work inside an explicitly scoped workspace', async () => {
   await withTempDir(async (dir) => {
     const registry = createOfficeBrowserToolRegistry();
-    const filePath = path.join(dir, 'notes.txt');
+    const filePath = 'notes.txt';
 
     const writeRes = await registry.invoke('fs.write_text', {
-      path: filePath,
+      file: filePath,
       content: 'alpha\nbeta needle\ngamma\n',
-    });
+    }, { workspaceRoot: dir });
     assert.equal(writeRes.ok, true);
 
-    const readRes = await registry.invoke('fs.read_text', { path: filePath });
+    const readRes = await registry.invoke('fs.read_text', { file: filePath }, { workspaceRoot: dir });
     assert.equal(readRes.ok, true);
-    assert.match(String(readRes.data?.content ?? readRes.data ?? ''), /beta needle/);
+    assert.match(String(readRes.data?.content ?? ''), /beta needle/);
 
-    const listRes = await registry.invoke('fs.list_dir', { path: dir });
+    const listRes = await registry.invoke('fs.list_dir', { dir: '.' }, { workspaceRoot: dir });
     assert.equal(listRes.ok, true);
-    const listSerialized = JSON.stringify(listRes.data ?? []);
-    assert.match(listSerialized, /notes\.txt/);
+    assert.match(JSON.stringify(listRes.data ?? {}), /notes\.txt/);
 
     const searchRes = await registry.invoke('fs.search_text', {
-      dir,
-      root: dir,
-      path: dir,
+      dir: '.',
       query: 'needle',
-    });
+    }, { workspaceRoot: dir });
     assert.equal(searchRes.ok, true);
-    assert.match(JSON.stringify(searchRes.data ?? []), /needle/);
+    assert.match(JSON.stringify(searchRes.data ?? {}), /needle/);
   });
 });
 
 test('fs.move_copy copies a file without deleting the source', async () => {
   await withTempDir(async (dir) => {
     const registry = createOfficeBrowserToolRegistry();
-    const src = path.join(dir, 'source.txt');
-    const dest = path.join(dir, 'copy.txt');
-    await fs.writeFile(src, 'preserve me', 'utf8');
+    await fs.writeFile(path.join(dir, 'source.txt'), 'preserve me', 'utf8');
 
     const res = await registry.invoke('fs.move_copy', {
-      src,
-      dest,
-      from: src,
-      to: dest,
+      from: 'source.txt',
+      to: 'copy.txt',
       mode: 'copy',
-    });
+    }, { workspaceRoot: dir });
     assert.equal(res.ok, true);
-    assert.equal(await fs.readFile(src, 'utf8'), 'preserve me');
-    assert.equal(await fs.readFile(dest, 'utf8'), 'preserve me');
+    assert.equal(await fs.readFile(path.join(dir, 'source.txt'), 'utf8'), 'preserve me');
+    assert.equal(await fs.readFile(path.join(dir, 'copy.txt'), 'utf8'), 'preserve me');
   });
 });
 
-test('fs.delete_file is marked high-risk / L3 confirmation required', () => {
+test('fs.delete_file is marked L3 and cannot run without explicit confirmation', async () => {
   const registry = createOfficeBrowserToolRegistry();
-  const meta = registry.list().find((item) => (item.name ?? item.id) === 'fs.delete_file');
+  const meta = registry.list().find((item) => item.capability === 'fs.delete_file');
   assert.ok(meta, 'fs.delete_file metadata must exist');
-  const serialized = JSON.stringify(meta);
-  assert.match(serialized, /L3|confirm|destructive|high/i);
+  assert.equal(meta.riskLevel, 'L3');
+
+  await withTempDir(async (dir) => {
+    await fs.writeFile(path.join(dir, 'delete-me.txt'), 'protected', 'utf8');
+    const blocked = await registry.invoke('fs.delete_file', { file: 'delete-me.txt' }, {
+      workspaceRoot: dir,
+    });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.error.code, 'E_CONFIRM_REQUIRED');
+    assert.equal(await fs.readFile(path.join(dir, 'delete-me.txt'), 'utf8'), 'protected');
+  });
 });
 
 test('csv.read and csv.upsert_rows support keyed updates without losing existing rows', async () => {
@@ -100,18 +102,18 @@ test('csv.read and csv.upsert_rows support keyed updates without losing existing
     const csvPath = path.join(dir, 'data.csv');
     await fs.writeFile(csvPath, 'id,name,status\n1,Alice,open\n2,Bob,done\n', 'utf8');
 
-    const readRes = await registry.invoke('csv.read', { path: csvPath });
+    const readRes = await registry.invoke('csv.read', { file: 'data.csv' }, { workspaceRoot: dir });
     assert.equal(readRes.ok, true);
     assert.match(JSON.stringify(readRes.data ?? {}), /Alice/);
 
     const upsertRes = await registry.invoke('csv.upsert_rows', {
-      path: csvPath,
+      file: 'data.csv',
       keyColumn: 'id',
       rows: [
         { id: '2', name: 'Bob', status: 'archived' },
         { id: '3', name: 'Carol', status: 'open' },
       ],
-    });
+    }, { workspaceRoot: dir });
     assert.equal(upsertRes.ok, true);
 
     const updated = await fs.readFile(csvPath, 'utf8');
@@ -121,15 +123,15 @@ test('csv.read and csv.upsert_rows support keyed updates without losing existing
   });
 });
 
-test('shell.run_command executes a benign echo command and reports metadata risk', async () => {
+test('shell.run_command executes a benign command in the scoped workspace', async () => {
   const registry = createOfficeBrowserToolRegistry();
-  const meta = registry.list().find((item) => (item.name ?? item.id) === 'shell.run_command');
+  const meta = registry.list().find((item) => item.capability === 'shell.run_command');
   assert.ok(meta, 'shell.run_command metadata must exist');
-  assert.match(JSON.stringify(meta), /L2|shell|confirm|risk/i);
+  assert.equal(meta.riskLevel, 'L2');
 
   const res = await registry.invoke('shell.run_command', {
     command: 'node -e "console.log(42)"',
-  });
+  }, { workspaceRoot: process.cwd() });
   assert.equal(res.ok, true);
   assert.match(JSON.stringify(res.data ?? {}), /42/);
 });
@@ -137,13 +139,11 @@ test('shell.run_command executes a benign echo command and reports metadata risk
 test('ppt.create_deck fails gracefully with clear structured ToolResult when pptxgenjs is absent', async () => {
   await withTempDir(async (dir) => {
     const registry = createOfficeBrowserToolRegistry();
-    const outPath = path.join(dir, 'deck.pptx');
     const res = await registry.invoke('ppt.create_deck', {
-      outputPath: outPath,
-      path: outPath,
+      outputPath: path.join(dir, 'deck.pptx'),
       title: 'Test Deck',
       slides: [{ title: 'Slide 1', bullets: ['Point A'] }],
-    });
+    }, { workspaceRoot: dir });
     assert.equal(typeof res.ok, 'boolean');
     if (!res.ok) {
       assert.ok(res.error, 'Failure must include structured error');
