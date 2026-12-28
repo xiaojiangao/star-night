@@ -519,3 +519,112 @@
 .sn-memory-note-hidden {
   display: none !important;
 }
+
+
+/* Existing App.tsx assistant panel docked below the universal canvas */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 0 2px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule {
+  width: 100%;
+  max-width: 860px;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(38vh, 360px);
+  margin: 0 auto;
+  border: 1px solid var(--sn-border);
+  border-radius: var(--sn-radius-capsule);
+  background: var(--sn-surface-elevated);
+  box-shadow: var(--sn-shadow-capsule);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule.edit-view {
+  max-height: min(62vh, 620px);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .chat-head {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--sn-border);
+  background: transparent;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .context-chips {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--sn-border);
+  background: transparent;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 8px 12px 4px;
+  gap: 10px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule.edit-view .messages {
+  max-height: 110px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+  flex: 0 0 auto;
+  padding: 4px 12px 9px;
+  background: transparent;
+  border-top: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer textarea {
+  min-height: 44px;
+  padding: 6px 4px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--sn-text);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-bar {
+  padding-top: 3px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-hint {
+  display: none;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .sn-action-bar {
+  flex: 0 0 auto;
+  padding: 6px 12px 3px;
+  border-bottom: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .sn-action-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--sn-text-secondary);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .sn-action-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
