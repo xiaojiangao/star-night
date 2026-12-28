@@ -13,8 +13,18 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
     && item.conditionProfile.taxonomy === 'incident-recovery'
     && Object.keys(item.conditionProfile.dimensions ?? {}).length >= 2
   )), 'every fixture must carry a valid host-declared condition profile');
-  assert.equal(new Set(fixtures.map((item) => JSON.stringify(item.conditionProfile))).size, 3,
-    'five fixtures must represent three semantic condition profiles');
+  assert.equal(new Set(fixtures.map((item) => JSON.stringify(item.conditionProfile))).size, 5,
+    'five fixtures must represent five semantically distinct condition profiles');
+  assert.deepEqual(fixtures.slice(0, 3).map((item) => item.conditionProfile.dimensions.write_contract), [
+    'account-lifecycle-state',
+    'payment-settlement-state',
+    'tenant-ordering-revision',
+  ], 'unsafe schema-write fixtures differ by their actual business write contract, not incident identifiers');
+  assert.ok(fixtures.slice(0, 3).every((item) => (
+    item.conditionProfile.dimensions.change_type === 'schema-write-contract'
+    && item.conditionProfile.dimensions.writer_compatibility === 'incompatible'
+    && item.conditionProfile.dimensions.rollback_safety === 'unsafe'
+  )), 'the three unsafe variants retain the same shared risk preconditions');
   assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK', 'ROLLBACK']);
 
   for (const fixture of fixtures) {
