@@ -449,12 +449,89 @@ function createReadCapabilities() {
         evidence: { source: 'project.status', callId: toolResult?.callId ?? null },
       }),
     },
+    {
+      id: 'tool:document.open',
+      abstractId: 'document.open_for_proposal',
+      toolName: 'document.open',
+      bindArguments: ({ taskContext, step }) => {
+        const path = inputFor(taskContext, 'tool:document.open', step).path;
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative document path is required to open an edit session.');
+        }
+        return { path: path.trim(), mode: 'edit' };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.documentId === 'string' && content.documentId.length > 0
+            && typeof content?.sessionId === 'string' && content.sessionId.length > 0
+            && typeof content?.versionId === 'string' && content.versionId.length > 0
+            && content.agentCanWrite === true
+            && content.formatSupportsEdit === true,
+          evidence: {
+            source: 'document.open',
+            callId: toolResult?.callId ?? null,
+            contentHash: content?.contentHash ?? null,
+          },
+        };
+      },
+    },
+    {
+      id: 'tool:document.propose_edit',
+      abstractId: 'document.propose_edit',
+      toolName: 'document.propose_edit',
+      bindArguments: ({ taskContext, step, completedResults = [] }) => {
+        const editSession = completedResults
+          .filter((item) => item?.status === 'verified')
+          .map((item) => contentOf(item.result))
+          .find((content) => (
+            typeof content?.documentId === 'string'
+            && typeof content?.sessionId === 'string'
+            && typeof content?.versionId === 'string'
+            && content.agentCanWrite === true
+            && content.formatSupportsEdit === true
+          ));
+        if (!editSession) {
+          throw new Error('A verified editable document session is required before proposing edits.');
+        }
+        const input = inputFor(taskContext, 'tool:document.propose_edit', step);
+        if (!Array.isArray(input.edits) || input.edits.length === 0) {
+          throw new Error('Explicit find/replace edits are required to create a document proposal.');
+        }
+        return {
+          documentId: editSession.documentId,
+          sessionId: editSession.sessionId,
+          baseVersionId: editSession.versionId,
+          ...(typeof input.rationale === 'string' ? { rationale: input.rationale } : {}),
+          ...(input.selection && typeof input.selection === 'object' ? { selection: input.selection } : {}),
+          edits: input.edits,
+        };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.proposalId === 'string' && content.proposalId.length > 0
+            && typeof content?.proposalHash === 'string' && content.proposalHash.length > 0
+            && content.status === 'proposed'
+            && content.requiresReview === true
+            && content.requiresExecutionApproval === true,
+          evidence: {
+            source: 'document.propose_edit',
+            callId: toolResult?.callId ?? null,
+            proposalHash: content?.proposalHash ?? null,
+          },
+        };
+      },
+    },
   ];
 }
 
 /**
  * Compose the production WorkPlan path from the project's existing ToolRuntime.
- * The first live slice deliberately exposes read-only capabilities only.
+ * Experience may read project data and create reviewable document proposals.
+ * Apply and Save remain outside this Runtime and require the existing approval flow.
  */
 export function createProjectExperienceWorkPlanServices({
   projectId,
@@ -497,7 +574,7 @@ export function createProjectExperienceWorkPlanServices({
   const workPlanRuntime = new WorkPlanRuntime({
     authorizePlan,
     executeStep: async () => {
-      throw new Error('This production slice only executes explicitly bound read-only capabilities.');
+      throw new Error('Production WorkPlan requires an explicitly bound Capability; arbitrary model steps are unavailable.');
     },
     executeCapabilityStep: async ({ plan, step, taskContext, completedResults = [], signal }) => {
       const operationRef = step.operationRef;
