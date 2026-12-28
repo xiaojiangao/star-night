@@ -141,3 +141,5 @@
 ## 7. 集成分支收敛（2026-12-29）
 
 Shell UI 已从原混合分支拆分为独立 PR #35（`feat/shell-v1-integration`）。本 PR 只承载 renderer、Shell 样式和必要的 UI 类型修复；未接线的独立 Shell 组件、第二套 Office/Browser ToolRegistry、Cluster Registry、Desktop 脚手架均不随 UI 合入。
+
+- 本 PR 在创建后已同步最新 `m0a-runtime`，无落后提交；UI 改动仍仅限上述 10 个文件。
