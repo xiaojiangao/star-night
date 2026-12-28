@@ -573,7 +573,7 @@ export default function App() {
     try {
       const data = await api<{
         runs: any[];
-        clarifications?: { id: string; question: string; card: ClarificationCard }[];
+        clarifications?: { id: string; question: string; card: ClarificationCard; createdAt?: number }[];
       }>(
         `/api/session?root=${encodeURIComponent(path)}&since=${since}&limit=10`,
       );
@@ -3329,7 +3329,7 @@ export default function App() {
                     验收 · {indexJob.verification.passed ? '通过' : '未通过'}
                     {indexJob.verification.kind ? ` · ${indexJob.verification.kind}` : ''}
                   </summary>
-                  {(indexJob.verification.checks || []).map((check: JobVerification['checks'][number]) => (
+                  {(indexJob.verification.checks || []).map((check: NonNullable<JobVerification['checks']>[number]) => (
                     <div className={`sn-check ${check.passed ? 'ok' : 'bad'}`} key={check.name}>
                       <span>{check.passed ? '✓' : '✗'}</span>
                       <strong>{check.name}</strong>
