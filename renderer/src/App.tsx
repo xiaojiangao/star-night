@@ -204,7 +204,7 @@ export default function App() {
   const [recent, setRecent] = useState<Recent[]>(loadRecent);
   const [traceRunId, setTraceRunId] = useState<string | null>(null);
   const [trace, setTrace] = useState<any>(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'light');
   const [sessionId, setSessionId] = useState(() => uid('s'));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [selection, setSelection] = useState<(Quote & { rect: DOMRect }) | null>(null);
@@ -573,7 +573,7 @@ export default function App() {
     try {
       const data = await api<{
         runs: any[];
-        clarifications?: { id: string; question: string; card: ClarificationCard }[];
+        clarifications?: { id: string; question: string; card: ClarificationCard; createdAt?: number }[];
       }>(
         `/api/session?root=${encodeURIComponent(path)}&since=${since}&limit=10`,
       );
@@ -2610,7 +2610,7 @@ export default function App() {
   return (
     <>
       <a className="skip-link" href="#snMain">跳到主内容</a>
-      <div className="app">
+      <div className="app sn-v1">
         <header className="titlebar">
           <div className="brand">
             <span className="brand-mark"><Icon name="logo" /></span>
@@ -2793,7 +2793,7 @@ export default function App() {
             </div>
           </aside>
 
-          <main className="center" id="snMain" tabIndex={-1}>
+          <main className="center sn-main-col" id="snMain" tabIndex={-1}>
             <div className="tabs" id="tabs">
               {openTabs.map((rel) => (
                 <div className={`tab${activeTab === rel ? ' active' : ''}`} data-tab={rel} key={rel} title={rel} onClick={() => openFile(rel)}>
@@ -2815,6 +2815,7 @@ export default function App() {
               ))}
               <button className="icon-btn tab-plus" type="button" title="打开文件" onClick={() => setPaletteOpen(true)}><Icon name="plus" /></button>
             </div>
+            <section className="sn-canvas-card" aria-label="万能工作画布">
             <div className="preview-toolbar" id="previewToolbar">
               {activeTab && (
                 <>
@@ -3019,195 +3020,209 @@ export default function App() {
                 </>
               )}
             </div>
+            </section>
+            <div className="sn-capsule-dock">
+              <aside className={`chat-panel sn-capsule${busy ? ' is-running' : ''}${(aiView === 'edit' || aiView === 'agent') && activeEditor ? ' edit-view' : ''}`}>
+                          <header className="chat-head">
+                            <div className="chat-title">
+                              <span className="ai-avatar"><Icon name="logo" /></span>
+                              <div>
+                                <strong>AI 助手</strong>
+                                <small>
+                                  {mode === 'file' && activeTab
+                                    ? `基于 ${basename(activeTab)}`
+                                    : project ? `项目 · ${project.name}` : '打开项目后基于本地资料回答'}
+                                </small>
+                              </div>
+                            </div>
+                            <div className="chat-head-actions">
+                              <button className="model-pill" id="modelPill" type="button" onClick={openModelMenu}>
+                                <Icon name="sparkles" />
+                                <span>{provider === 'mock' ? 'Mock（离线）' : model}</span>
+                                <Icon name="chevron-down" className="chev" />
+                              </button>
+                              {activeEditor && (
+                                <>
+                                  <button
+                                    className={`btn-ghost sm ${aiView === 'edit' ? 'active' : ''}`}
+                                    type="button"
+                                    onClick={() => setAiView((prev) => (prev === 'edit' ? 'chat' : 'edit'))}
+                                  >
+                                    修改
+                                  </button>
+                                  <button
+                                    className={`btn-ghost sm ${aiView === 'agent' ? 'active' : ''}`}
+                                    type="button"
+                                    title="通过 Agent 工具链 Apply / Verify / Save，两次独立授权"
+                                    onClick={() => setAiView((prev) => (prev === 'agent' ? 'chat' : 'agent'))}
+                                  >
+                                    Agent 编辑
+                                  </button>
+                                </>
+                              )}
+                              <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
+                              <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
+                            </div>
+                          </header>
+              
+                          <div className="context-chips">
+                            {project && <span className="chip project"><Icon name="layers" /><span>{project.name}</span></span>}
+                            {mode === 'file' && activeTab
+                              ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
+                              : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
+                            {editorSelection && activeTab && (
+                              <span className="chip selection"><Icon name="align" /><span>编辑器选区 {editorSelection.text.length} 字 · {editorSelection.locator}</span></span>
+                            )}
+                            {editorSelection && activeEditor?.version && (
+                              <span className="chip">v{activeEditor.version.versionNumber}</span>
+                            )}
+                            {pendingQuote && (
+                              <span className="chip selection"><Icon name="align" /><span>选中 {pendingQuote.text.length} 字</span></span>
+                            )}
+                          </div>
+              
+                          <div className="sn-action-bar">
+                            <div className="sn-action-bar-left">
+                              <span className="sn-action-dot" />
+                              <span>{busy ? '正在生成回答' : indexJob?.state === 'running' ? '后台索引任务执行中' : '工作台就绪'}</span>
+                            </div>
+                            <div className="sn-action-bar-right">
+                              <button className="sn-v1-pill" type="button" onClick={() => setDrawerOpen(true)}>任务详情</button>
+                            </div>
+                          </div>
+              
+                          {aiView === 'agent' && activeEditor && (
+                            <AgentEditPanel
+                              root={root}
+                              file={activeTab!}
+                              provider={provider}
+                              profileId={profileId}
+                              model={model}
+                              onSaved={() => { if (activeTab) void loadEditor(activeTab, true); }}
+                              onBack={() => setAiView('chat')}
+                            />
+                          )}
+                          {aiView === 'edit' && activeEditor && (
+                            <EditReviewPanel
+                              file={activeTab}
+                              hasEditor={Boolean(activeEditor)}
+                              editorDirty={Boolean(activeEditor.dirty)}
+                              version={activeEditor.version}
+                              selection={editorSelection}
+                              instruction={editInstruction}
+                              setInstruction={setEditInstruction}
+                              proposal={editProposal}
+                              transaction={editTransaction}
+                              busy={editBusy}
+                              error={editError}
+                              cloudConfirm={editCloudConfirm}
+                              onGenerate={() => void generateEditProposal()}
+                              onGenerateConfirmed={() => void generateEditProposal(true)}
+                              onCancelCloudConfirm={() => setEditCloudConfirm(false)}
+                              onReview={(decisions) => void reviewEditProposal(decisions)}
+                              onApply={() => void applyEditProposal()}
+                              onVerify={() => void verifyEditTransaction()}
+                              onSave={() => void saveEditTransaction()}
+                              onClear={() => { setEditProposal(null); setEditTransaction(null); setEditError(''); setEditCloudConfirm(false); }}
+                              onBack={() => setAiView('chat')}
+                            />
+                          )}
+                          <div className="messages" id="messages" ref={messagesRef} onClick={(event) => {
+                            const target = event.target as HTMLElement;
+                            const cite = target.closest('.cite[data-file]') as HTMLElement | null;
+                            if (cite) {
+                              openFile(cite.dataset.file!, cite.dataset.locator || '');
+                              return;
+                            }
+                            const suggestion = target.closest('[data-suggestion]') as HTMLElement | null;
+                            if (suggestion) {
+                              const message = messages.find((item) => item.id === suggestion.dataset.msgId);
+                              const keywords = message?.result?.searched?.keywords || [];
+                              if (suggestion.dataset.suggestion === 'keywords') {
+                                setComposer(keywords.join(' '));
+                                composerRef.current?.focus();
+                              } else if (suggestion.dataset.suggestion === 'project-scope') {
+                                setMode('auto');
+                                composerRef.current?.focus();
+                              } else if (suggestion.dataset.suggestion === 'reindex') {
+                                void startIndex();
+                              }
+                              return;
+                            }
+                            const action = target.closest('[data-msg-action], [data-action]') as HTMLElement | null;
+                            if (!action) return;
+                            const kind = action.dataset.msgAction || action.dataset.action;
+                            if (kind === 'trace') void openTrace(action.dataset.run!);
+                            if (kind === 'remember') {
+                              const message = messages.find((item) => item.id === action.dataset.msgId);
+                              if (message?.result?.answer) {
+                                openMemoryDialog(message.result.answer.slice(0, 1500), 'outcome', {
+                                  runId: message.result.runId,
+                                  chunkId: message.result.citations?.[0]?.chunkId,
+                                  chunkIds: message.result.citations?.map((citation: any) => citation.chunkId).filter(Boolean).slice(0, 6),
+                                });
+                              }
+                            }
+                            if (kind === 'open-memory') openMemoryDialog();
+                            if (kind === 'copy') {
+                              const message = messages.find((item) => item.id === action.dataset.msgId);
+                              if (message?.result?.answer) {
+                                navigator.clipboard.writeText(message.result.answer).then(() => pushToast('回答已复制。'));
+                              }
+                            }
+                          }}>
+                            {messages.length === 0
+                              ? <div className="empty-chat"><Icon name="logo" /><div>开始一段新对话</div></div>
+                              : messages.map(renderMessage)}
+                          </div>
+              
+                          <div className="composer-wrap">
+                            <div className="composer">
+                              <textarea
+                                id="composerInput"
+                                ref={composerRef}
+                                rows={2}
+                                value={composer}
+                                placeholder={mode === 'file' && activeTab ? `针对 ${basename(activeTab)} 提问…` : '输入问题，或选中文件内容后提问…'}
+                                spellCheck={false}
+                                onChange={(event) => setComposer(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter' && !event.shiftKey) {
+                                    event.preventDefault();
+                                    submitComposer();
+                                  }
+                                }}
+                              />
+                              <div className="composer-bar">
+                                <div className="composer-left">
+                                  <button className="icon-btn sm" type="button" title="附件（M1）" onClick={() => pushToast('附件将在 M1 开放', '', 'warn')}><Icon name="paperclip" /></button>
+                                  <button
+                                    className="mode-pill"
+                                    type="button"
+                                    onClick={() => setMode((prev) => (prev === 'auto' ? (activeTab ? 'file' : 'auto') : 'auto'))}
+                                  >
+                                    <span>{mode === 'file' ? '文件' : '项目'}</span>
+                                    <Icon name="chevron-down" className="chev" />
+                                  </button>
+                                </div>
+                                <div className="composer-right">
+                                  <span className="token-hint">证据优先</span>
+                                  <button className="send-btn" id="sendBtn" type="button" onClick={submitComposer} title={busy ? '停止生成' : '发送'}>
+                                    <Icon name={busy ? 'x' : 'arrow-up'} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="composer-hint">
+                              <span>Enter 发送 · Shift+Enter 换行</span>
+                              <span className="privacy-hint"><Icon name="lock" /> 本地优先</span>
+                            </div>
+                          </div>
+                        </aside>
+            </div>
           </main>
 
-          <aside className={`chat-panel${(aiView === 'edit' || aiView === 'agent') && activeEditor ? ' edit-view' : ''}`}>
-            <header className="chat-head">
-              <div className="chat-title">
-                <span className="ai-avatar"><Icon name="logo" /></span>
-                <div>
-                  <strong>AI 助手</strong>
-                  <small>
-                    {mode === 'file' && activeTab
-                      ? `基于 ${basename(activeTab)}`
-                      : project ? `项目 · ${project.name}` : '打开项目后基于本地资料回答'}
-                  </small>
-                </div>
-              </div>
-              <div className="chat-head-actions">
-                <button className="model-pill" id="modelPill" type="button" onClick={openModelMenu}>
-                  <Icon name="sparkles" />
-                  <span>{provider === 'mock' ? 'Mock（离线）' : model}</span>
-                  <Icon name="chevron-down" className="chev" />
-                </button>
-                {activeEditor && (
-                  <>
-                    <button
-                      className={`btn-ghost sm ${aiView === 'edit' ? 'active' : ''}`}
-                      type="button"
-                      onClick={() => setAiView((prev) => (prev === 'edit' ? 'chat' : 'edit'))}
-                    >
-                      修改
-                    </button>
-                    <button
-                      className={`btn-ghost sm ${aiView === 'agent' ? 'active' : ''}`}
-                      type="button"
-                      title="通过 Agent 工具链 Apply / Verify / Save，两次独立授权"
-                      onClick={() => setAiView((prev) => (prev === 'agent' ? 'chat' : 'agent'))}
-                    >
-                      Agent 编辑
-                    </button>
-                  </>
-                )}
-                <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
-                <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
-              </div>
-            </header>
-
-            <div className="context-chips">
-              {project && <span className="chip project"><Icon name="layers" /><span>{project.name}</span></span>}
-              {mode === 'file' && activeTab
-                ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
-                : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
-              {editorSelection && activeTab && (
-                <span className="chip selection"><Icon name="align" /><span>编辑器选区 {editorSelection.text.length} 字 · {editorSelection.locator}</span></span>
-              )}
-              {editorSelection && activeEditor?.version && (
-                <span className="chip">v{activeEditor.version.versionNumber}</span>
-              )}
-              {pendingQuote && (
-                <span className="chip selection"><Icon name="align" /><span>选中 {pendingQuote.text.length} 字</span></span>
-              )}
-            </div>
-
-            {aiView === 'agent' && activeEditor && (
-              <AgentEditPanel
-                root={root}
-                file={activeTab!}
-                provider={provider}
-                profileId={profileId}
-                model={model}
-                onSaved={() => { if (activeTab) void loadEditor(activeTab, true); }}
-                onBack={() => setAiView('chat')}
-              />
-            )}
-            {aiView === 'edit' && activeEditor && (
-              <EditReviewPanel
-                file={activeTab}
-                hasEditor={Boolean(activeEditor)}
-                editorDirty={Boolean(activeEditor.dirty)}
-                version={activeEditor.version}
-                selection={editorSelection}
-                instruction={editInstruction}
-                setInstruction={setEditInstruction}
-                proposal={editProposal}
-                transaction={editTransaction}
-                busy={editBusy}
-                error={editError}
-                cloudConfirm={editCloudConfirm}
-                onGenerate={() => void generateEditProposal()}
-                onGenerateConfirmed={() => void generateEditProposal(true)}
-                onCancelCloudConfirm={() => setEditCloudConfirm(false)}
-                onReview={(decisions) => void reviewEditProposal(decisions)}
-                onApply={() => void applyEditProposal()}
-                onVerify={() => void verifyEditTransaction()}
-                onSave={() => void saveEditTransaction()}
-                onClear={() => { setEditProposal(null); setEditTransaction(null); setEditError(''); setEditCloudConfirm(false); }}
-                onBack={() => setAiView('chat')}
-              />
-            )}
-            <div className="messages" id="messages" ref={messagesRef} onClick={(event) => {
-              const target = event.target as HTMLElement;
-              const cite = target.closest('.cite[data-file]') as HTMLElement | null;
-              if (cite) {
-                openFile(cite.dataset.file!, cite.dataset.locator || '');
-                return;
-              }
-              const suggestion = target.closest('[data-suggestion]') as HTMLElement | null;
-              if (suggestion) {
-                const message = messages.find((item) => item.id === suggestion.dataset.msgId);
-                const keywords = message?.result?.searched?.keywords || [];
-                if (suggestion.dataset.suggestion === 'keywords') {
-                  setComposer(keywords.join(' '));
-                  composerRef.current?.focus();
-                } else if (suggestion.dataset.suggestion === 'project-scope') {
-                  setMode('auto');
-                  composerRef.current?.focus();
-                } else if (suggestion.dataset.suggestion === 'reindex') {
-                  void startIndex();
-                }
-                return;
-              }
-              const action = target.closest('[data-msg-action], [data-action]') as HTMLElement | null;
-              if (!action) return;
-              const kind = action.dataset.msgAction || action.dataset.action;
-              if (kind === 'trace') void openTrace(action.dataset.run!);
-              if (kind === 'remember') {
-                const message = messages.find((item) => item.id === action.dataset.msgId);
-                if (message?.result?.answer) {
-                  openMemoryDialog(message.result.answer.slice(0, 1500), 'outcome', {
-                    runId: message.result.runId,
-                    chunkId: message.result.citations?.[0]?.chunkId,
-                    chunkIds: message.result.citations?.map((citation: any) => citation.chunkId).filter(Boolean).slice(0, 6),
-                  });
-                }
-              }
-              if (kind === 'open-memory') openMemoryDialog();
-              if (kind === 'copy') {
-                const message = messages.find((item) => item.id === action.dataset.msgId);
-                if (message?.result?.answer) {
-                  navigator.clipboard.writeText(message.result.answer).then(() => pushToast('回答已复制。'));
-                }
-              }
-            }}>
-              {messages.length === 0
-                ? <div className="empty-chat"><Icon name="logo" /><div>开始一段新对话</div></div>
-                : messages.map(renderMessage)}
-            </div>
-
-            <div className="composer-wrap">
-              <div className="composer">
-                <textarea
-                  id="composerInput"
-                  ref={composerRef}
-                  rows={2}
-                  value={composer}
-                  placeholder={mode === 'file' && activeTab ? `针对 ${basename(activeTab)} 提问…` : '输入问题，或选中文件内容后提问…'}
-                  spellCheck={false}
-                  onChange={(event) => setComposer(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      submitComposer();
-                    }
-                  }}
-                />
-                <div className="composer-bar">
-                  <div className="composer-left">
-                    <button className="icon-btn sm" type="button" title="附件（M1）" onClick={() => pushToast('附件将在 M1 开放', '', 'warn')}><Icon name="paperclip" /></button>
-                    <button
-                      className="mode-pill"
-                      type="button"
-                      onClick={() => setMode((prev) => (prev === 'auto' ? (activeTab ? 'file' : 'auto') : 'auto'))}
-                    >
-                      <span>{mode === 'file' ? '文件' : '项目'}</span>
-                      <Icon name="chevron-down" className="chev" />
-                    </button>
-                  </div>
-                  <div className="composer-right">
-                    <span className="token-hint">证据优先</span>
-                    <button className="send-btn" id="sendBtn" type="button" onClick={submitComposer} title={busy ? '停止生成' : '发送'}>
-                      <Icon name={busy ? 'x' : 'arrow-up'} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div className="composer-hint">
-                <span>Enter 发送 · Shift+Enter 换行</span>
-                <span className="privacy-hint"><Icon name="lock" /> 本地优先</span>
-              </div>
-            </div>
-          </aside>
+          
         </div>
 
         <footer className="statusbar">
@@ -3329,7 +3344,7 @@ export default function App() {
                     验收 · {indexJob.verification.passed ? '通过' : '未通过'}
                     {indexJob.verification.kind ? ` · ${indexJob.verification.kind}` : ''}
                   </summary>
-                  {(indexJob.verification.checks || []).map((check: JobVerification['checks'][number]) => (
+                  {(indexJob.verification.checks || []).map((check: NonNullable<JobVerification['checks']>[number]) => (
                     <div className={`sn-check ${check.passed ? 'ok' : 'bad'}`} key={check.name}>
                       <span>{check.passed ? '✓' : '✗'}</span>
                       <strong>{check.name}</strong>
