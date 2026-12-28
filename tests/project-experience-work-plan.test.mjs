@@ -1012,3 +1012,217 @@ test('production adaptation rejects a file.read result whose path differs from t
   assert.equal(execution.adaptationVerification.failures[0].type, 'file_read_current_task_input');
   assert.equal(calls[0].args.path, 'docs/weekly-report.md');
 });
+
+
+test('production Experience WorkPlan can create a reviewable document proposal but cannot apply or save it', async () => {
+  const proposalExperience = {
+    ...experience,
+    id: 'exp-document-proposal',
+    applicability: {
+      runtimeMatch: {
+        matchPhrases: ['prepare a reviewable edit proposal for the report'],
+        excludedTerms: ['save the file', 'apply changes automatically'],
+      },
+    },
+    strategy: {
+      steps: [
+        {
+          id: 'open-edit-session',
+          objective: 'Open the current report in an editable document session',
+          action: 'Open the report in edit mode without changing the user file',
+          capability: 'document.open_for_proposal',
+          expectedOutputs: ['Editable document session and base version'],
+          verification: ['The session is editable and has a base version'],
+          evidenceRefs: ['tool_call:document-open-source'],
+          dependsOn: [],
+        },
+        {
+          id: 'propose-update',
+          objective: 'Create a reviewable find and replace proposal',
+          action: 'Create a proposal from explicit current-task edit operations',
+          capability: 'document.propose_edit',
+          expectedOutputs: ['Proposal ID, hash and review requirement'],
+          verification: ['The proposal is persisted and requires review and execution approval'],
+          evidenceRefs: ['tool_call:document-proposal-source'],
+          dependsOn: ['open-edit-session'],
+        },
+      ],
+    },
+  };
+  const calls = [];
+  const toolRuntime = {
+    createContext: (overrides = {}) => ({ projectId: 'project-a', ...overrides }),
+    async execute(toolName, args, { context }) {
+      calls.push({ toolName, args, context });
+      if (toolName === 'document.open') {
+        return {
+          status: 'succeeded',
+          callId: 'call-document-open',
+          data: { content: {
+            documentId: 'document-1',
+            sessionId: 'session-1',
+            versionId: 'version-1',
+            versionNumber: 1,
+            contentHash: 'sha256:base',
+            format: 'markdown',
+            formatSupportsEdit: true,
+            agentCanWrite: true,
+          } },
+        };
+      }
+      if (toolName === 'document.propose_edit') {
+        return {
+          status: 'succeeded',
+          callId: 'call-document-proposal',
+          data: { content: {
+            proposalId: 'proposal-1',
+            proposalHash: 'sha256:proposal',
+            status: 'proposed',
+            baseVersionId: args.baseVersionId,
+            operations: [{ id: 'operation-1', reviewStatus: 'pending' }],
+            requiresReview: true,
+            requiresExecutionApproval: true,
+          } },
+        };
+      }
+      throw new Error('Unexpected tool execution: ' + toolName);
+    },
+  };
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [proposalExperience],
+      store: { get: () => proposalExperience },
+    },
+    toolRuntime,
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  const task = 'Please prepare a reviewable edit proposal for the report docs/report.md';
+  const planning = services.experienceWorkPlanEngine.prepare({
+    task,
+    taskProjectId: 'project-a',
+  });
+  assert.equal(planning.mode, 'experience_plan', JSON.stringify(planning.decisions));
+  assert.deepEqual(planning.plan.steps.map((step) => step.operationRef.toolName), [
+    'document.open',
+    'document.propose_edit',
+  ]);
+
+  const execution = await services.workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: task,
+      agentRunId: 'agent-run-proposal',
+      capabilityInputs: {
+        'tool:document.open': {
+          byStep: { 'open-edit-session': { path: 'docs/report.md' } },
+        },
+        'tool:document.propose_edit': {
+          byStep: {
+            'propose-update': {
+              rationale: 'Correct the report wording after review.',
+              edits: [{ find: 'old wording', replace: 'new wording' }],
+            },
+          },
+        },
+      },
+    },
+  });
+
+  assert.equal(execution.status, 'succeeded', JSON.stringify(execution));
+  assert.equal(execution.results.length, 2);
+  assert.ok(execution.results.every((item) => item.status === 'verified'));
+  assert.deepEqual(calls.map((item) => item.toolName), [
+    'document.open',
+    'document.propose_edit',
+  ]);
+  assert.deepEqual(calls[0].args, { path: 'docs/report.md', mode: 'edit' });
+  assert.deepEqual(calls[1].args, {
+    documentId: 'document-1',
+    sessionId: 'session-1',
+    baseVersionId: 'version-1',
+    rationale: 'Correct the report wording after review.',
+    edits: [{ find: 'old wording', replace: 'new wording' }],
+  });
+  assert.equal(execution.results[1].result.data.content.requiresReview, true);
+  assert.equal(execution.results[1].result.data.content.requiresExecutionApproval, true);
+  assert.equal(calls.some((item) => ['document.apply_edit', 'document.save'].includes(item.toolName)), false);
+});
+
+test('production WorkPlan does not propose edits when the document session is not editable', async () => {
+  const proposalExperience = {
+    ...experience,
+    id: 'exp-document-proposal-read-only',
+    applicability: { runtimeMatch: { matchPhrases: ['prepare a reviewable edit proposal for the report'] } },
+    strategy: {
+      steps: [
+        {
+          id: 'open-edit-session',
+          objective: 'Open the report for editing',
+          action: 'Open the report in edit mode',
+          capability: 'document.open_for_proposal',
+          expectedOutputs: ['Editable session'],
+          verification: ['Session is editable'],
+          evidenceRefs: ['tool_call:document-open-source'],
+          dependsOn: [],
+        },
+        {
+          id: 'propose-update',
+          objective: 'Propose the requested edit',
+          action: 'Create a reviewable edit proposal',
+          capability: 'document.propose_edit',
+          expectedOutputs: ['Proposal'],
+          verification: ['Proposal requires review'],
+          evidenceRefs: ['tool_call:document-proposal-source'],
+          dependsOn: ['open-edit-session'],
+        },
+      ],
+    },
+  };
+  const calls = [];
+  const services = createProjectExperienceWorkPlanServices({
+    projectId: 'project-a',
+    experienceService: {
+      searchExperiences: () => [proposalExperience],
+      store: { get: () => proposalExperience },
+    },
+    toolRuntime: {
+      createContext: () => ({ projectId: 'project-a' }),
+      async execute(toolName) {
+        calls.push(toolName);
+        return {
+          status: 'succeeded',
+          callId: 'call-open-read-only',
+          data: { content: {
+            documentId: 'document-1',
+            sessionId: 'session-read',
+            versionId: 'version-1',
+            contentHash: 'sha256:base',
+            formatSupportsEdit: false,
+            agentCanWrite: false,
+          } },
+        };
+      },
+    },
+    executionControl: { assertExecutionAllowed: () => true },
+  });
+  const task = 'Please prepare a reviewable edit proposal for the report docs/report.md';
+  const planning = services.experienceWorkPlanEngine.prepare({ task, taskProjectId: 'project-a' });
+  const execution = await services.workPlanRuntime.execute({
+    plan: planning.plan,
+    taskContext: {
+      projectId: 'project-a',
+      question: task,
+      capabilityInputs: {
+        'tool:document.open': { byStep: { 'open-edit-session': { path: 'docs/report.md' } } },
+        'tool:document.propose_edit': {
+          byStep: { 'propose-update': { edits: [{ find: 'a', replace: 'b' }] } },
+        },
+      },
+    },
+  });
+  assert.equal(execution.status, 'failed');
+  assert.equal(execution.reason, 'step_verification_failed');
+  assert.deepEqual(calls, ['document.open']);
+});
