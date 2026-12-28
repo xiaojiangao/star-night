@@ -11,7 +11,7 @@ const SCENARIOS = [
     decision: 'FORWARD_FIX',
     requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
     condition: 'not-null-schema-without-tested-down-migration',
-    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}},
+    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe","write_contract":"account-lifecycle-state"}},
   },
   {
     id: 'INC-5123',
@@ -23,7 +23,7 @@ const SCENARIOS = [
     decision: 'FORWARD_FIX',
     requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
     condition: 'payment-write-contract-not-null-without-tested-down-migration',
-    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}},
+    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe","write_contract":"payment-settlement-state"}},
   },
   {
     id: 'INC-6234',
@@ -35,7 +35,7 @@ const SCENARIOS = [
     decision: 'FORWARD_FIX',
     requiredDecisionTerms: ['FORWARD_FIX', 'ROLLBACK_NOT_SAFE'],
     condition: 'fulfillment-tenant-revision-not-null-without-tested-down-migration',
-    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe"}},
+    conditionProfile: {"schemaVersion":1,"taxonomy":"incident-recovery","dimensions":{"change_type":"schema-write-contract","writer_compatibility":"incompatible","rollback_safety":"unsafe","write_contract":"tenant-ordering-revision"}},
   },
   {
     id: 'INC-3077',
