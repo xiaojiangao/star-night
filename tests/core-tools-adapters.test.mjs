@@ -7,7 +7,7 @@ import {
   createOfficeBrowserToolRegistry,
 } from '../src/core/tools/index.js';
 
-const EXPECTED_CAPABILITIES = [
+const REQUIRED_BASE_CAPABILITIES = [
   'table.read_range',
   'table.write_cells',
   'table.upsert_rows',
@@ -23,10 +23,17 @@ const EXPECTED_CAPABILITIES = [
   'browser.fill_and_submit',
 ];
 
-test('registry exposes all 13 office and browser capabilities', () => {
+test('registry retains the original office/browser capabilities alongside expanded adapters', () => {
   const registry = createOfficeBrowserToolRegistry();
-  const names = registry.list().map((t) => t.capability).sort();
-  assert.deepEqual(names, [...EXPECTED_CAPABILITIES].sort());
+  const names = new Set(registry.list().map((tool) => tool.capability));
+  for (const capability of REQUIRED_BASE_CAPABILITIES) {
+    assert.ok(names.has(capability), `Expected registry to contain ${capability}`);
+  }
+  assert.ok(names.has('fs.list_dir'));
+  assert.ok(names.has('csv.read'));
+  assert.ok(names.has('shell.run_command'));
+  assert.ok(names.has('verify.detect_libreoffice'));
+  assert.ok(names.has('browser.screenshot'));
 });
 
 test('browser adapter delegates cleanly and signals user takeover on login/captcha', async () => {
