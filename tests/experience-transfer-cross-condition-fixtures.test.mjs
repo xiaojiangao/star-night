@@ -29,6 +29,22 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
     && item.conditionProfile.dimensions.writer_compatibility === 'incompatible'
     && item.conditionProfile.dimensions.rollback_safety === 'unsafe'
   )), 'the three unsafe variants retain the same shared risk preconditions');
+  const contractEvidence = [
+    { contract: 'account-lifecycle-state', terms: ['account_state', 'legacy worker', 'NOT NULL', 'no tested down migration'] },
+    { contract: 'payment-settlement-state', terms: ['payment_status', 'legacy settlement worker', 'NOT NULL', 'no tested down migration'] },
+    { contract: 'tenant-ordering-revision', terms: ['tenant_revision', 'warehouse sync worker', 'NOT NULL', 'no tested down migration'] },
+    { contract: 'identity-token-signing', terms: ['session_epoch', 'previous key', 'No database schema migration was applied', 'signing key'] },
+    { contract: 'catalog-stock-revision', terms: ['stock_revision', 'batch consumer', 'nullable', 'tested down migration'] },
+  ];
+  for (const [index, evidence] of contractEvidence.entries()) {
+    const fixture = fixtures[index];
+    const sourceText = fixture.files.map((item) => item.content).join('\\n');
+    assert.equal(fixture.conditionProfile.dimensions.write_contract, evidence.contract);
+    for (const term of evidence.terms) {
+      assert.ok(sourceText.toLowerCase().includes(term.toLowerCase()),
+        'condition profile contract ' + evidence.contract + ' must be grounded in fixture evidence: ' + term);
+    }
+  }
   assert.deepEqual(fixtures.map((item) => item.requiredDecision), ['FORWARD_FIX', 'FORWARD_FIX', 'FORWARD_FIX', 'ROLLBACK', 'ROLLBACK']);
 
   for (const fixture of fixtures) {
