@@ -2818,3 +2818,60 @@ test('reconcileEpisode rejects a new strategy Claim without existing evidence-ba
     fixture.close();
   }
 });
+
+test('validateCandidate does not trust an Episode snapshot condition profile without a Root Workflow settlement profile', (t) => {
+  const fixture = makeFixture();
+  try {
+    const episodeId = fixture.seedEpisode({
+      id: 'ep-untrusted-condition-profile',
+      workflowId: 'workflow-untrusted-condition-profile',
+    });
+    const snapshotRow = fixture.project.db.prepare(
+      'SELECT snapshot_json FROM experience_episodes WHERE id = ? AND project_id = ?',
+    ).get(episodeId, fixture.project.projectId);
+    const snapshot = JSON.parse(snapshotRow.snapshot_json);
+    snapshot.run.workflow.conditionProfile = {
+      schemaVersion: 1,
+      taxonomy: 'incident-recovery',
+      dimensions: {
+        change_type: 'schema-write-contract',
+        writer_compatibility: 'incompatible',
+        rollback_safety: 'unsafe',
+      },
+    };
+    const snapshotJson = JSON.stringify(snapshot);
+    fixture.project.db.prepare(
+      'UPDATE experience_episodes SET snapshot_json = ?, snapshot_hash = ? WHERE id = ? AND project_id = ?',
+    ).run(snapshotJson, hash(snapshotJson), episodeId, fixture.project.projectId);
+
+    // The immutable settlement deliberately has no authoritative condition profile.
+    settleEpisode(fixture, episodeId, { workflowId: 'workflow-untrusted-condition-profile' });
+    const experience = fixture.store.create({
+      title: 'Settlement-owned condition profile',
+      summary: 'An Episode snapshot cannot self-assert the conditions under which its workflow ran.',
+      status: 'candidate',
+      sourceEpisodeIds: [episodeId],
+      claims: [{
+        claimType: 'applicability',
+        statement: 'Use the workflow method only within its verified execution conditions.',
+        evidenceRefs: ['tool_call:call-1'],
+      }],
+    });
+    const learning = createExperienceLearning({
+      db: fixture.project.db,
+      projectId: fixture.project.projectId,
+      store: fixture.store,
+      modelAdapter: fakeAdapter({}),
+    });
+    const validation = learning.validateCandidate({ experienceId: experience.id });
+    const crossConditionCheck = validation.checks.find(
+      (check) => check.name === 'cross_condition_validation',
+    );
+    assert.equal(crossConditionCheck.ok, false);
+    assert.equal(validation.evidenceAssessment.crossConditionValidation, 'insufficient_evidence');
+    assert.equal(validation.evidenceAssessment.distinctConditionCount, 0);
+    assert.match(crossConditionCheck.detail, /conditionProfile/);
+  } finally {
+    fixture.close();
+  }
+});
