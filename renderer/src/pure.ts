@@ -340,6 +340,7 @@ export type XlsxCell = {
   row: number;
   col: number;
   value: string;
+  anchor?: string;
   type?: string;
   formula?: string;
   cachedValue?: string;
