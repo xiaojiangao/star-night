@@ -127,11 +127,12 @@
 
 ## 6. 实现状态复核（2026-12-29）
 
-本分支当前尚未完成第 4 节列出的 Shell 主界面接线：
+当前分支已补入一轮最小可运行的旧工作台 Shell 接线：
 
-- `renderer/src/App.tsx` 与目标基线中的文件内容相同，尚未包含 Shell v1 的根节点标记、三档模式开关、万能画布容器或底部胶囊结构。
-- `renderer/src/shell/*` 已创建并导出，但当前 `App.tsx` 未导入这些组件。
-- `shell-v1.css` 已在 `main.tsx` 引入；但其中依赖 `.app.sn-v1`、`.sn-canvas-card`、`.sn-capsule-dock` 等新结构的规则，不能仅凭 CSS 引入就完成设计稿中的交互与布局。
-- 因此，当前分支应视为“样式基础 + 组件草稿 + 工具/注册中心增量”，不能标记为 Shell v1 UI 验收完成。
+- `App.tsx` 根节点增加 `sn-v1`，默认主题改为浅色（仍允许用户已保存的主题偏好覆盖默认值）。
+- 主画布列增加 `sn-main-col`，预览工具栏与内容区包入 `sn-canvas-card`，使现有 DOM 能实际命中 Shell v1 的布局与画布样式。
+- `shell-v1.css` 已通过 `main.tsx` 引入；新增 CSS 模块声明，确保 TypeScript 能识别样式导入。
+- 新增 Shell React 组件仍未接入主工作台；当前 AI 对话面板仍位于右侧栏，尚未改造成底部一体化 Composer Capsule。
+- 三档权限开关、真实 Agent ActionStrip、审阅弹窗化、状态抽屉等交互仍未完成接线。
 
-合并前必须完成 App.tsx 接线、真实构建与 TypeScript 检查，并按第 5 节进行窗口尺寸与关键交互验收。
+因此目前属于“基础视觉接线已落地，完整 Shell 交互尚未验收”。合并前仍需完成 Composer/ActionStrip 与权限模式接线，并进行真实窗口尺寸与关键交互检查。
