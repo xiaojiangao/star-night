@@ -7,6 +7,7 @@ import path from 'node:path';
 import { AgentToolService } from '../src/core/agent-tool-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
 import { createJobService } from '../src/core/job-service.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
