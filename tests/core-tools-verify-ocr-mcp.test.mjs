@@ -22,9 +22,9 @@ async function withTempDir(fn) {
   }
 }
 
-test('registry exposes verify, formula recalc, and ocr capabilities', () => {
+test('registry exposes verify, formula recalc, OCR, and PDF screenshot capabilities', () => {
   const registry = createOfficeBrowserToolRegistry();
-  const names = new Set(registry.list().map((item) => item.name ?? item.id));
+  const names = new Set(registry.list().map((item) => item.capability));
 
   for (const name of [
     'verify.detect_libreoffice',
@@ -47,13 +47,17 @@ test('verify.detect_libreoffice returns structured availability without crashing
 
 test('verify.render_to_pdf and verify.pdf_to_images handle missing input cleanly', async () => {
   const registry = createOfficeBrowserToolRegistry();
-  const missingPdf = path.join(os.tmpdir(), 'does-not-exist-starnight.docx');
+  const missingDoc = path.join(os.tmpdir(), 'does-not-exist-starnight.docx');
 
-  const r1 = await registry.invoke('verify.render_to_pdf', { inputPath: missingPdf, path: missingPdf });
+  const r1 = await registry.invoke('verify.render_to_pdf', { file: missingDoc }, {
+    workspaceRoot: os.tmpdir(),
+  });
   assert.equal(r1.ok, false);
   assert.ok(r1.error);
 
-  const r2 = await registry.invoke('verify.pdf_to_images', { inputPath: missingPdf, path: missingPdf });
+  const r2 = await registry.invoke('verify.pdf_to_images', { file: missingDoc }, {
+    workspaceRoot: os.tmpdir(),
+  });
   assert.equal(r2.ok, false);
   assert.ok(r2.error);
 });
@@ -61,30 +65,30 @@ test('verify.render_to_pdf and verify.pdf_to_images handle missing input cleanly
 test('table.recalculate_check handles missing file gracefully', async () => {
   const registry = createOfficeBrowserToolRegistry();
   const res = await registry.invoke('table.recalculate_check', {
-    path: path.join(os.tmpdir(), 'missing-workbook.xlsx'),
-  });
+    file: 'missing-workbook.xlsx',
+  }, { workspaceRoot: os.tmpdir() });
   assert.equal(res.ok, false);
   assert.ok(res.error);
 });
 
 test('pdf.ocr_pages and image.extract_table degrade cleanly when OCR binaries are unavailable', async () => {
   const registry = createOfficeBrowserToolRegistry();
-  const dummy = path.join(os.tmpdir(), 'missing-scan.pdf');
+  const dummy = 'missing-scan.pdf';
 
-  const pdfRes = await registry.invoke('pdf.ocr_pages', { path: dummy, inputPath: dummy });
+  const pdfRes = await registry.invoke('pdf.ocr_pages', { file: dummy }, {
+    workspaceRoot: os.tmpdir(),
+  });
   assert.equal(typeof pdfRes.ok, 'boolean');
-  if (!pdfRes.ok) {
-    assert.ok(pdfRes.error);
-  }
+  if (!pdfRes.ok) assert.ok(pdfRes.error);
 
-  const imgRes = await registry.invoke('image.extract_table', { path: dummy, inputPath: dummy });
+  const imgRes = await registry.invoke('image.extract_table', { file: dummy }, {
+    workspaceRoot: os.tmpdir(),
+  });
   assert.equal(typeof imgRes.ok, 'boolean');
-  if (!imgRes.ok) {
-    assert.ok(imgRes.error);
-  }
+  if (!imgRes.ok) assert.ok(imgRes.error);
 });
 
-test('normalizeMcpTool and registerMcpTools wrap external MCP tools into registry', () => {
+test('normalizeMcpTool and registerMcpTools wrap external MCP tools into registry', async () => {
   const registry = createOfficeBrowserToolRegistry();
   const mcpDef = {
     name: 'get_invoice',
@@ -95,19 +99,23 @@ test('normalizeMcpTool and registerMcpTools wrap external MCP tools into registr
       required: ['invoiceId'],
     },
   };
-
-  const normalized = normalizeMcpTool('erp', mcpDef, async (args) => ({
+  const invokeRemote = async ({ serverName, toolName, args }) => ({
+    serverName,
+    toolName,
     invoiceId: args.invoiceId,
     status: 'paid',
-  }));
-  assert.ok(normalized);
-  assert.match(String(normalized.name ?? normalized.id), /erp.*get_invoice/i);
+  });
 
-  const count = registerMcpTools(registry, 'erp', [mcpDef], async (name, args) => ({
-    name,
-    args,
-  }));
-  assert.ok(count === undefined || count >= 1 || typeof count === 'object');
+  const normalized = normalizeMcpTool('erp', mcpDef, { invokeRemote });
+  assert.equal(normalized.capability, 'mcp.erp.get_invoice');
+  const direct = await normalized.run({ invoiceId: 'INV-1' }, {});
+  assert.equal(direct.data.status, 'paid');
+
+  const registered = registerMcpTools(registry, 'erp', [mcpDef], { invokeRemote });
+  assert.deepEqual(registered, ['mcp.erp.get_invoice']);
+  const invoked = await registry.invoke('mcp.erp.get_invoice', { invoiceId: 'INV-2' });
+  assert.equal(invoked.ok, true);
+  assert.equal(invoked.data.invoiceId, 'INV-2');
 });
 
 test('validateMcpConfig, saveMcpConfigs, and loadMcpConfigs round-trip configs cleanly', async () => {
@@ -130,7 +138,6 @@ test('validateMcpConfig, saveMcpConfigs, and loadMcpConfigs round-trip configs c
 
     await saveMcpConfigs(configPath, [valid]);
     const loaded = await loadMcpConfigs(configPath);
-    const serialized = JSON.stringify(loaded);
-    assert.match(serialized, /github-readonly/);
+    assert.match(JSON.stringify(loaded), /github-readonly/);
   });
 });
