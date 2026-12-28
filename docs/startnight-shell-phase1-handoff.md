@@ -136,3 +136,8 @@
 - 三档权限开关、真实 Agent ActionStrip、审阅弹窗化、状态抽屉等交互仍未完成接线。
 
 因此目前属于“基础视觉接线已落地，完整 Shell 交互尚未验收”。合并前仍需完成 Composer/ActionStrip 与权限模式接线，并进行真实窗口尺寸与关键交互检查。
+
+
+## 7. 集成分支收敛（2026-12-29）
+
+Shell UI 已从原混合分支拆分为独立 PR #35（`feat/shell-v1-integration`）。本 PR 只承载 renderer、Shell 样式和必要的 UI 类型修复；未接线的独立 Shell 组件、第二套 Office/Browser ToolRegistry、Cluster Registry、Desktop 脚手架均不随 UI 合入。
