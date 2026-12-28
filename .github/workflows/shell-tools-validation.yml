@@ -1,0 +1,65 @@
+name: Shell and Tools Validation
+
+on:
+  pull_request:
+    branches:
+      - m0a-runtime
+    paths:
+      - "renderer/**"
+      - "desktop/**"
+      - "src/core/registry/**"
+      - "src/core/tools/**"
+      - "tests/core-registry-*.test.mjs"
+      - "tests/core-tools-*.test.mjs"
+      - "tests/desktop-ipc-and-recovery.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/shell-tools-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  renderer-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build renderer
+        run: npm run build:renderer
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+  new-core-and-desktop-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test registry, tool adapters, and desktop bridges
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/core-registry.test.mjs
+          tests/core-registry-persistence.test.mjs
+          tests/core-registry-e2e.test.mjs
+          tests/core-tools-adapters.test.mjs
+          tests/core-tools-bridge.test.mjs
+          tests/core-tools-contract.test.mjs
+          tests/core-tools-fs-shell-csv-ppt.test.mjs
+          tests/core-tools-steering-pipeline.test.mjs
+          tests/core-tools-verify-ocr-mcp.test.mjs
+          tests/core-tools-video.test.mjs
+          tests/desktop-ipc-and-recovery.test.mjs
