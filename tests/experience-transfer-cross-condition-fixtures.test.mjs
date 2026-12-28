@@ -15,6 +15,10 @@ test('cross-condition fixtures vary facts, evidence paths and recovery constrain
   )), 'every fixture must carry a valid host-declared condition profile');
   assert.equal(new Set(fixtures.map((item) => JSON.stringify(item.conditionProfile))).size, 5,
     'five fixtures must represent five semantically distinct condition profiles');
+  assert.ok(fixtures.every((item) => (
+    JSON.stringify(Object.keys(item.conditionProfile.dimensions).sort())
+      === JSON.stringify(['change_type', 'rollback_safety', 'write_contract', 'writer_compatibility'])
+  )), 'all condition profiles must share one comparable semantic dimension schema');
   assert.deepEqual(fixtures.slice(0, 3).map((item) => item.conditionProfile.dimensions.write_contract), [
     'account-lifecycle-state',
     'payment-settlement-state',
