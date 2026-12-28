@@ -280,3 +280,86 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('production AgentTool settlement durably queues Experience learning from the immutable workflow package', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-agent-tool-settlement-learning-'));
+  const project = openProject(root);
+  project.lanes = createLaneScheduler();
+  const at = Date.now();
+  const workflowId = 'workflow-agent-tool-learning';
+  const toolRunId = 'agent-tool-run-learning';
+  const agentRunId = 'agent-run-learning';
+  const rootWorkflowService = createRootWorkflowService({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const episodeRecorder = createEpisodeRecorder({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  rootWorkflowService.create({
+    workflowId,
+    workflowType: 'agent_tool',
+    rootAgentToolRunId: toolRunId,
+  });
+  project.db.prepare(`
+    INSERT INTO agent_tool_runs
+      (id, project_id, agent_run_id, identity, device_id, status,
+       result_json, cleanup_json, error, created_at, updated_at, workflow_id)
+    VALUES (?, ?, ?, 'local-user', 'device-1', 'done', '{}', NULL, NULL, ?, ?, ?)
+  `).run(toolRunId, project.projectId, agentRunId, at, at + 2, workflowId);
+  project.db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, root_agent, status, outcome, question, answer,
+       workflow_id, created_at, finished_at)
+    VALUES (?, ?, 'query', 'done', 'success', '整理已验证的工作结果',
+            '结果已验证。', ?, ?, ?)
+  `).run(agentRunId, project.projectId, workflowId, at, at + 1);
+  rootWorkflowService.attachAgentRun(workflowId, agentRunId, { root: true });
+  const episode = episodeRecorder.recordFromRun({ agentRunId, workflowId });
+  assert.ok(episode?.id);
+
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    db: project.db,
+    projectId: project.projectId,
+    identity: 'local-user',
+    deviceId: 'device-1',
+    services: { rootWorkflowService },
+    experienceLearningScheduler: (request) => scheduleExperienceLearning({
+      project,
+      releaseProject() {},
+      provider: null,
+      model: null,
+      ...request,
+    }),
+  });
+
+  try {
+    const result = service.settleWorkflow({
+      runId: toolRunId,
+      outcome: 'success',
+      trigger: 'host_completed',
+    });
+    assert.equal(result.settlement.learningReady, true);
+    assert.equal(result.settlement.positiveLearningReady, true);
+    assert.equal(result.settlement.package.episodeRefs[0].episodeId, episode.id);
+    assert.equal(result.learningJob.status, 'queued');
+    assert.equal(result.learningJob.reason, 'provider_unavailable');
+
+    const jobs = createJobService({
+      db: project.db,
+      projectId: project.projectId,
+    }).list({ limit: 20 });
+    const learningJobs = jobs.filter((job) => job.kind === 'experience.learn');
+    assert.equal(learningJobs.length, 1);
+    assert.equal(learningJobs[0].status, 'queued');
+    assert.equal(learningJobs[0].payload.settlementId, result.settlement.id);
+    assert.equal(learningJobs[0].payload.workflowId, workflowId);
+  } finally {
+    project.lanes.close();
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
