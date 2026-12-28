@@ -425,6 +425,7 @@ export class ExperienceWorkPlanEngine {
           'file_read_current_task_input',
           'file_search_nonempty',
           'project_status_matches_current_project',
+          'document_proposal_created',
         ]);
         if (requiredChecks.some((check) => (
           !check || typeof check !== 'object' || Array.isArray(check)
@@ -455,6 +456,7 @@ export class ExperienceWorkPlanEngine {
           file_read_current_task_input: 'file.read',
           file_search_nonempty: 'file.search',
           project_status_matches_current_project: 'project.status',
+          document_proposal_created: 'document.propose_edit',
         };
         for (const check of requiredChecks) {
           const step = compiledPlan.steps.find((item) => item.id === check.stepId);
