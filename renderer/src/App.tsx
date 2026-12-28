@@ -204,7 +204,7 @@ export default function App() {
   const [recent, setRecent] = useState<Recent[]>(loadRecent);
   const [traceRunId, setTraceRunId] = useState<string | null>(null);
   const [trace, setTrace] = useState<any>(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('startnight.theme') || 'light');
   const [sessionId, setSessionId] = useState(() => uid('s'));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [selection, setSelection] = useState<(Quote & { rect: DOMRect }) | null>(null);
@@ -2610,7 +2610,7 @@ export default function App() {
   return (
     <>
       <a className="skip-link" href="#snMain">跳到主内容</a>
-      <div className="app">
+      <div className="app sn-v1">
         <header className="titlebar">
           <div className="brand">
             <span className="brand-mark"><Icon name="logo" /></span>
@@ -2793,7 +2793,7 @@ export default function App() {
             </div>
           </aside>
 
-          <main className="center" id="snMain" tabIndex={-1}>
+          <main className="center sn-main-col" id="snMain" tabIndex={-1}>
             <div className="tabs" id="tabs">
               {openTabs.map((rel) => (
                 <div className={`tab${activeTab === rel ? ' active' : ''}`} data-tab={rel} key={rel} title={rel} onClick={() => openFile(rel)}>
@@ -2815,6 +2815,7 @@ export default function App() {
               ))}
               <button className="icon-btn tab-plus" type="button" title="打开文件" onClick={() => setPaletteOpen(true)}><Icon name="plus" /></button>
             </div>
+            <section className="sn-canvas-card" aria-label="万能工作画布">
             <div className="preview-toolbar" id="previewToolbar">
               {activeTab && (
                 <>
@@ -3019,6 +3020,7 @@ export default function App() {
                 </>
               )}
             </div>
+            </section>
           </main>
 
           <aside className={`chat-panel${(aiView === 'edit' || aiView === 'agent') && activeEditor ? ' edit-view' : ''}`}>
