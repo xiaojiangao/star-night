@@ -359,6 +359,7 @@ export interface ProviderProfile {
   hasKey?: boolean;
   hasAuthToken?: boolean;
   keyMasked?: string | null;
+  keyError?: boolean;
 }
 
 export interface ProviderProfiles {
