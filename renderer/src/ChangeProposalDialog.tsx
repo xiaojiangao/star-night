@@ -723,9 +723,9 @@ export default function ChangeProposalDialog({
                       {selectedCandidate.checks.baselineTest.detail && (
                         <p className="help-text">{selectedCandidate.checks.baselineTest.detail}</p>
                       )}
-                      {selectedCandidate.checks.baselineTest.changedFiles?.length > 0 && (
+                      {(selectedCandidate.checks.baselineTest.changedFiles ?? []).length > 0 && (
                         <p className="sn-bad">
-                          原项目文件在基线测试期间发生变化：{selectedCandidate.checks.baselineTest.changedFiles.join('、')}
+                          原项目文件在基线测试期间发生变化：{(selectedCandidate.checks.baselineTest.changedFiles ?? []).join('、')}
                         </p>
                       )}
                       {selectedCandidate.error && (
