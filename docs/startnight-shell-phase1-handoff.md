@@ -123,3 +123,15 @@
 - [ ] `EditReviewPanel` 不常驻占屏，点击「查看改动 / 核验（可选）」才弹出。
 - [ ] 底部状态条固定 `28px`，点击可展开四步 Trace 与日志。
 - [ ] `git diff --stat` 确认**未修改 `src/core/` 下任何文件**，TypeScript 编译与 Vite 构建通过（`npm run build` / `tsc --noEmit`）。
+
+
+## 6. 实现状态复核（2026-12-29）
+
+本分支当前尚未完成第 4 节列出的 Shell 主界面接线：
+
+- `renderer/src/App.tsx` 与目标基线中的文件内容相同，尚未包含 Shell v1 的根节点标记、三档模式开关、万能画布容器或底部胶囊结构。
+- `renderer/src/shell/*` 已创建并导出，但当前 `App.tsx` 未导入这些组件。
+- `shell-v1.css` 已在 `main.tsx` 引入；但其中依赖 `.app.sn-v1`、`.sn-canvas-card`、`.sn-capsule-dock` 等新结构的规则，不能仅凭 CSS 引入就完成设计稿中的交互与布局。
+- 因此，当前分支应视为“样式基础 + 组件草稿 + 工具/注册中心增量”，不能标记为 Shell v1 UI 验收完成。
+
+合并前必须完成 App.tsx 接线、真实构建与 TypeScript 检查，并按第 5 节进行窗口尺寸与关键交互验收。
