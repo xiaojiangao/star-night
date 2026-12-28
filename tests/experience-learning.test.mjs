@@ -2916,7 +2916,7 @@ test('validateCandidate counts a reused evidence reference for only its first Ep
         evidenceRefs: [{
           sourceType: 'tool_call',
           sourceRef: 'shared-receipt',
-          episodeId: secondEpisodeId,
+          episodeId: firstEpisodeId,
         }],
       }],
     });
