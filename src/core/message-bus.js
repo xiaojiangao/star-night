@@ -1,3 +1,4 @@
+import { redactStructuredSecrets } from './secrets.js';
 import {
   OutboxService,
   enqueueOutboxEvent,
@@ -56,6 +57,7 @@ export class MessageBus {
   }
 
   publish(type, payload = {}, { dedupeKey = null } = {}) {
+    payload = redactStructuredSecrets(payload);
     validate(type, payload);
     const event = {
       type,
@@ -169,7 +171,7 @@ export class MessageBus {
     return rows.map((row) => {
       let payload = {};
       try {
-        payload = JSON.parse(row.payload || '{}');
+        payload = redactStructuredSecrets(JSON.parse(row.payload || '{}'));
       } catch {
         payload = {};
       }

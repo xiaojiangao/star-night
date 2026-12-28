@@ -1,0 +1,34 @@
+
+> startnight@0.1.0 experience:learning:deepseek:safe-storage
+> electron scripts/launch-experience-learning-deepseek-safe-storage.cjs
+
+
+DeepSeek credential loaded through StarNight safeStorage; starting production learning/adaptation test.
+✔ live DeepSeek does not create an ungrounded Candidate from a routine single-read Episode (76873.6815ms)
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (78700.3519ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155809.0573
+
+✖ failing tests:
+
+test at tests\experience-deepseek.integration.test.mjs:141:1
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (78700.3519ms)
+  AssertionError [ERR_ASSERTION]: the real DeepSeek comparison prompt must contain the Experience usage feedback
+      at TestContext.<anonymous> (file:///D:/AI%20workspace/startnight/tests/experience-deepseek.integration.test.mjs:536:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+Production learning/adaptation test child exited: 1

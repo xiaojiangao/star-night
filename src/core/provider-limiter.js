@@ -13,24 +13,70 @@ class Semaphore {
     this.waiters = [];
   }
 
-  acquire() {
+  acquire(signal = null) {
+    if (signal?.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
     if (this.active < this.limit) {
       this.active += 1;
       return Promise.resolve(() => this.release());
     }
-    return new Promise((resolve) => {
-      this.waiters.push(() => {
-        this.active += 1;
-        resolve(() => this.release());
-      });
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        active: true,
+        grant: () => {
+          if (!waiter.active) return;
+          waiter.active = false;
+          signal?.removeEventListener('abort', waiter.abort);
+          this.active += 1;
+          resolve(() => this.release());
+        },
+        abort: () => {
+          if (!waiter.active) return;
+          waiter.active = false;
+          this.waiters = this.waiters.filter((item) => item !== waiter);
+          signal?.removeEventListener('abort', waiter.abort);
+          reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+        },
+      };
+      this.waiters.push(waiter);
+      signal?.addEventListener('abort', waiter.abort, { once: true });
+      if (signal?.aborted) waiter.abort();
     });
   }
 
   release() {
     this.active = Math.max(0, this.active - 1);
-    const next = this.waiters.shift();
-    if (next) next();
+    while (this.waiters.length) {
+      const next = this.waiters.shift();
+      if (next.active) {
+        next.grant();
+        break;
+      }
+    }
   }
+}
+
+function waitForSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    const abort = () => {
+      cleanup();
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    Promise.resolve(promise).then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      },
+    );
+    if (signal.aborted) abort();
+  });
 }
 
 function retryable(err) {
@@ -66,7 +112,7 @@ export class ResilientProvider {
     // must remain unsupported instead of appearing tool-capable through this wrapper.
     if (typeof provider.generateToolTurn === 'function') {
       this.generateToolTurn = (options = {}) => (
-        this._run(() => this.provider.generateToolTurn(options))
+        this._run(() => this.provider.generateToolTurn(options), options.signal)
       );
     }
     this.semaphore = new Semaphore(maxConcurrency);
@@ -83,11 +129,11 @@ export class ResilientProvider {
   }
 
   async generate(options = {}) {
-    return this._run(() => this.provider.generate(options));
+    return this._run(() => this.provider.generate(options), options.signal);
   }
 
   async *generateStream(options = {}) {
-    const release = await this.semaphore.acquire();
+    const release = await this.semaphore.acquire(options.signal);
     try {
       if (this._circuitOpen()) {
         throw new RateLimitError('CIRCUIT_OPEN', 'Provider 熔断中，稍后重试。');
@@ -98,15 +144,18 @@ export class ResilientProvider {
     }
   }
 
-  async _run(fn) {
+  async _run(fn, signal = null) {
     this.stats.calls += 1;
     if (this._circuitOpen()) {
       throw new RateLimitError('CIRCUIT_OPEN', 'Provider 熔断中，稍后重试。');
     }
-    const release = await this.semaphore.acquire();
+    const release = await this.semaphore.acquire(signal);
     try {
       let attempt = 0;
       for (;;) {
+        if (signal?.aborted) {
+          throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+        }
         try {
           const result = await fn();
           this.failures = 0;
@@ -120,7 +169,7 @@ export class ResilientProvider {
           const jittered = delay + Math.floor(this.jitter() * this.baseDelayMs);
           this.stats.retries += 1;
           attempt += 1;
-          await this.sleep(jittered);
+          await waitForSignal(this.sleep(jittered), signal);
         }
       }
     } finally {

@@ -55,6 +55,7 @@ before(() => {
     'export const legacyClient = LegacyClient;\n',
   );
   writeFileSync(path.join(root, 'README.md'), '# Docs\n\nLegacyClient is used here.\n');
+  writeFileSync(path.join(root, 'secret-source.txt'), 'api_key=boundary-api-secret-123\nAuthorization: Bearer boundary-auth-secret-456\n');
   writeFileSync(path.join(root, 'big.txt'), 'x'.repeat(70 * 1024));
   project = openProject(root);
   const fileDiscovery = createFileDiscoveryService({
@@ -103,6 +104,8 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
       assert.equal(results[0].status, 'succeeded');
       assert.equal(results[0].data.authority, 'data');
       assert.equal(results[0].data.trustedForInstructions, false);
+      assert.match(p.lastSystem, /精确值.*逐字提取并在答案中呈现/);
+      assert.match(p.lastSystem, /证据缺失或工具失败.*不得推测或伪造/);
       assert.ok(results[0].data.content.hits.some((hit) => hit.path === 'src/A.java'));
       return { text: '找到 LegacyClient 的调用点。' };
     },
@@ -125,6 +128,93 @@ test('M5.3-A-10：模型提出工具调用，ToolRuntime 执行并回传结果',
   const callRow = project.db.prepare('SELECT * FROM tool_calls WHERE run_id = ?').get(result.agentRunId);
   assert.equal(callRow.tool, 'file.search');
   assert.equal(callRow.status, 'succeeded');
+});
+
+test('M5.3-A-10b：工具正文进入模型前脱敏，宿主证据保留原始内容', async () => {
+  let modelText = '';
+  const p = provider([
+    {
+      toolCalls: [{
+        callId: 'call_secret_source',
+        name: 'file.read',
+        arguments: { path: 'secret-source.txt' },
+      }],
+    },
+    ({ messages }) => {
+      const results = lastToolResults(messages);
+      modelText = results[0]?.data?.content?.text ?? '';
+      return { text: '读取结果已安全处理。' };
+    },
+  ]);
+
+  const result = await run(p);
+  assert.equal(result.status, 'succeeded');
+  assert.doesNotMatch(modelText, /boundary-api-secret-123/);
+  assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
+  assert.match(modelText, /REDACTED/);
+  assert.match(modelText, /\[REDACTED\]/);
+  const apiResult = JSON.stringify(result.toolResults);
+  assert.equal(apiResult.includes('boundary-api-secret-123'), false);
+  assert.equal(apiResult.includes('boundary-auth-secret-456'), false);
+  assert.match(apiResult, /REDACTED/);
+});
+
+test('M5.3-A-10c：用户问题、历史消息和系统规则进入模型前脱敏', async () => {
+  let observedMessages = [];
+  let observedSystem = '';
+  const p = provider([
+    ({ messages, system }) => {
+      observedMessages = messages;
+      observedSystem = system;
+      return { text: '已安全处理。' };
+    },
+  ]);
+  const result = await run(p, {
+    question: '检查配置 api_key=current-question-secret-123',
+    history: [{ role: 'user', content: 'token=history-message-secret-456' }],
+    systemRules: '项目规则中含 credential=project-rule-secret-789',
+  });
+  assert.equal(result.status, 'succeeded');
+  const serialized = JSON.stringify({ messages: observedMessages, system: observedSystem });
+  for (const secret of [
+    'current-question-secret-123',
+    'history-message-secret-456',
+    'project-rule-secret-789',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.match(serialized, /REDACTED/);
+});
+
+test('M5.3-A-10d：ToolRuntime 原始观察保留给宿主回调，模型收到脱敏副本', async () => {
+  let modelText = '';
+  let hostResult = null;
+  const p = provider([
+    {
+      toolCalls: [{
+        callId: 'call_secret_host',
+        name: 'file.read',
+        arguments: { path: 'secret-source.txt' },
+      }],
+    },
+    ({ messages }) => {
+      modelText = lastToolResults(messages)[0]?.data?.content?.text ?? '';
+      return { text: '已读取并安全处理。' };
+    },
+  ]);
+  const result = await runToolLoop({
+    question: '读取 secret-source.txt',
+    provider: p,
+    toolRuntime: runtime,
+    maxSteps: 3,
+    maxToolCalls: 3,
+    onToolResult: (toolResult) => { hostResult = toolResult; },
+  });
+  assert.equal(result.status, 'succeeded');
+  assert.doesNotMatch(modelText, /boundary-api-secret-123/);
+  assert.doesNotMatch(modelText, /boundary-auth-secret-456/);
+  assert.match(hostResult.data.content.text, /boundary-api-secret-123/);
+  assert.match(hostResult.data.content.text, /boundary-auth-secret-456/);
 });
 
 test('M5.3-A-11：达到 maxSteps 返回 partial，不伪造完成', async () => {

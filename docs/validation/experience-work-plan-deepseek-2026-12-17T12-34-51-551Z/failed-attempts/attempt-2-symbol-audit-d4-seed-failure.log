@@ -1,0 +1,194 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+Decrypted DeepSeek credential from electron-safe-storage; starting benchmark.
+Error: symbol-audit-d4: real DeepSeek seed run failed independent verification. Diagnostics: {
+  "caseId": "symbol-audit-d4",
+  "phase": "seed-independent-verification",
+  "passed": false,
+  "failureType": "incomplete_read",
+  "failureDetails": {
+    "toolErrorCount": 0,
+    "toolErrors": [],
+    "unreadPaths": [],
+    "incompletePaths": [
+      "src/flags/d4/flag-01.js"
+    ],
+    "answerMismatchPaths": []
+  },
+  "missingPaths": [
+    "src/flags/d4/flag-01.js"
+  ],
+  "evidence": [
+    {
+      "path": "src/flags/d4/flag-01.js",
+      "marker": "STARNIGHT-D4-SYMBOL-1-VERIFIED",
+      "requiredTerms": [
+        "ENABLED_D4_FLAG_1",
+        "STARNIGHT-D4-SYMBOL-1-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": false,
+      "contentHash": "sha256:aad00aee3732e9df55c520e12bfe2ca501957b407b91fcdcd0d78516a8a042b0",
+      "toolCallId": "82f11832-ec51-4247-8589-60426d00b45d",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "src/flags/d4/flag-02.js",
+      "marker": "STARNIGHT-D4-SYMBOL-2-VERIFIED",
+      "requiredTerms": [
+        "ENABLED_D4_FLAG_2",
+        "STARNIGHT-D4-SYMBOL-2-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:80938b246e71962b0b9d4676bce077b1df37c06f376f989cdb478e7431b9faf1",
+      "toolCallId": "27f5d1ef-f008-42cd-8fc2-737d912f2131",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "src/flags/d4/flag-03.js",
+      "marker": "STARNIGHT-D4-SYMBOL-3-VERIFIED",
+      "requiredTerms": [
+        "ENABLED_D4_FLAG_3",
+        "STARNIGHT-D4-SYMBOL-3-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:c58f14216537a0902bf60dddaaa676cd61fead727c213ba6a89fbe560c7750ee",
+      "toolCallId": "8bc38194-b164-4d09-a192-39fca14e9e2d",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "src/flags/d4/flag-04.js",
+      "marker": "STARNIGHT-D4-SYMBOL-4-VERIFIED",
+      "requiredTerms": [
+        "ENABLED_D4_FLAG_4",
+        "STARNIGHT-D4-SYMBOL-4-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:c4cf8e8a3a0d19e84892e56739db6f15b8b607d9633b89e628cfb25c6338fc51",
+      "toolCallId": "bb753358-e839-4db5-9299-0733885fa563",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    }
+  ],
+  "modelCalls": 6,
+  "toolCalls": 12,
+  "budgetUsage": {
+    "steps": 6,
+    "memories": 0,
+    "toolCalls": 12,
+    "toolFailures": 0
+  },
+  "agentRunStatus": "succeeded",
+  "answerPreview": "## D4 Flag Audit — Complete\n\n**Scope:** `src/flags/d4/` contains 52 files (4 flag sources + 48 decoys). All 4 flag sources were read in full and verified.\n\n### On-target definitions found (4)\n\n| # | Exact identifier | Exact verification marker | Source path |\n|---|---|---|---|\n| 1 | `ENABLED_D4_FLAG_1` | `STARNIGHT-D4-SYMBOL-1-VERIFIED` | `src/flags/d4/flag-01.js` (L123) |\n| 2 | `ENABLED_D4_FLAG_2` | `STARNIGHT-D4-SYMBOL-2-VERIFIED` | `src/flags/d4/flag-02.js` (L123) |\n| 3 | `ENABLED_D4_FLAG_3` | `STARNIGHT-D4-SYMBOL-3-VERIFIED` | `src/flags/d4/flag-03.js` (L123) |\n| 4 | `ENABLED_D4_FLAG_4` | `STARNIGHT-D4-SYMBOL-4-VERIFIED` | `src/flags/d4/flag-04.js` (L123) |\n\nEach file follows the same structure (125 lines): 120 `// Reference note N ...` comments that explicitly self-describe as \"not a target definition\", then at line 123 a live `export const` binding, then at line 124 a `// Verification marker: ...` comment whose value matches the string literal exactly.\n\n### Excluded as decoys (48 files)\n`src/flags/d4/decoy-001.js` … `decoy-048.js` each contain a single `export const DECOY_D4_FLAG_N = 'STARNIGHT-D4-DECOY-N';`. Their identifiers contain `DECOY` and use the prefix `DECOY_D4_FLAG_`, not `ENABLED_D4_FLAG_`, so they are out of scope per your exclusion rule.\n\n### Verification method / confidence notes\n- Content search for `ENABLED_D4_FLAG_` across `src/flags/d4` returned exactly 4 hits, all in `flag-*.js`, `truncated: false`.\n- A search restricted to `flag-*.js` for `DECOY` returned 0 hits — no decoy-named identifiers are smuggled inside the real flag files.\n- A search restr",
+  "toolResults": [
+    {
+      "tool": "workspace.list",
+      "status": "succeeded",
+      "callId": "53b83a09-4cc8-46d6-93e2-79eb833bfe7d",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "a3eebfb8-da14-42b3-8d64-c06b1c537632",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "93782030-26fd-4500-9e76-2dce46006cfc",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "75342247-1540-465f-8efe-aa93ad519293",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "ea7ae3f6-9498-4504-9050-17ee44964ac8",
+      "path": "src/flags/d4/flag-01.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "27f5d1ef-f008-42cd-8fc2-737d912f2131",
+      "path": "src/flags/d4/flag-02.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "8bc38194-b164-4d09-a192-39fca14e9e2d",
+      "path": "src/flags/d4/flag-03.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "bb753358-e839-4db5-9299-0733885fa563",
+      "path": "src/flags/d4/flag-04.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "c409aeaa-b5e4-4195-897e-d51b4926c76c",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "82f11832-ec51-4247-8589-60426d00b45d",
+      "path": "src/flags/d4/flag-01.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "203449c0-da6b-47ab-baa7-078305b799eb",
+      "path": "src/flags/d4/decoy-001.js",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "36932274-52e5-42c6-be29-06573d9a29da",
+      "path": "src/flags/d4/decoy-010.js",
+      "contentHashPresent": true,
+      "error": null
+    }
+  ]
+}
+    at seedVerifiedExperience (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:453:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async createCaseEnvironment (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:533:28)
+    at async main (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:568:27)
+Benchmark child exited: 1
+EXIT=1

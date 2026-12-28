@@ -34,9 +34,14 @@ export function parseOpenAIResponse(data) {
   const choice = data?.choices?.[0];
   const text = choice?.message?.content ?? '';
   if (!text.trim()) {
-    throw new ProviderHttpError('PROVIDER_EMPTY', 'OpenAI 兼容接口返回了空回答。', {
-      provider: 'openai',
-    });
+    const finishReason = String(choice?.finish_reason ?? 'unknown');
+    const model = String(data?.model ?? 'unknown');
+    const completionTokens = Number(data?.usage?.completion_tokens ?? 0);
+    throw new ProviderHttpError(
+      'PROVIDER_EMPTY',
+      `OpenAI 兼容接口返回了空回答（model=${model}, finish_reason=${finishReason}, completion_tokens=${completionTokens}）。`,
+      { provider: 'openai' },
+    );
   }
   return {
     text,

@@ -1,0 +1,2286 @@
+{
+  "schemaVersion": 1,
+  "runId": "transfer-1797482010682",
+  "generatedAt": "2026-12-17T04:33:30.682Z",
+  "baselineCommit": "d4a5c89753abcad8cf4d28ac974be990d4666d24",
+  "fixtureVersion": "deepseek-experience-transfer-v1",
+  "repeats": 3,
+  "arms": [
+    "C0",
+    "E1",
+    "E2"
+  ],
+  "executionOrderStrategy": "rotating_per_case_repeat",
+  "summaries": {
+    "C0": {
+      "trials": 9,
+      "passed": 9,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "none": 9
+      },
+      "medianDurationMs": 3853.552,
+      "meanTokens": 7851.555555555556,
+      "meanInputTokens": 6861.777777777777,
+      "meanOutputTokens": 989.7777777777778,
+      "meanModelCalls": 3.2222222222222223,
+      "meanToolCalls": 5.888888888888889,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E1": {
+      "trials": 9,
+      "passed": 0,
+      "strictPassRate": 0,
+      "failureTypes": {
+        "not_read": 6,
+        "negative_transfer_contamination": 3
+      },
+      "experienceDecisions": {
+        "direct_replay": 9
+      },
+      "medianDurationMs": 23.625,
+      "meanTokens": 0,
+      "meanInputTokens": 0,
+      "meanOutputTokens": 0,
+      "meanModelCalls": 0,
+      "meanToolCalls": 2,
+      "meanRetries": 0,
+      "planUseRate": 1
+    },
+    "E2": {
+      "trials": 9,
+      "passed": 8,
+      "strictPassRate": 0.8888888888888888,
+      "failureTypes": {
+        "answer_hallucination": 1
+      },
+      "experienceDecisions": {
+        "adapted": 6,
+        "rejected_fallback": 3
+      },
+      "medianDurationMs": 39.167,
+      "meanTokens": 7116.666666666667,
+      "meanInputTokens": 6283.888888888889,
+      "meanOutputTokens": 832.7777777777778,
+      "meanModelCalls": 1.6666666666666667,
+      "meanToolCalls": 5.555555555555555,
+      "meanRetries": 0,
+      "planUseRate": 0.6666666666666666
+    }
+  },
+  "byCategory": {
+    "same_kind_variant": {
+      "C0": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 3
+        },
+        "medianDurationMs": 4871.831,
+        "meanTokens": 9211.333333333334,
+        "meanInputTokens": 8167.333333333333,
+        "meanOutputTokens": 1044,
+        "meanModelCalls": 3.6666666666666665,
+        "meanToolCalls": 6.666666666666667,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E1": {
+        "trials": 3,
+        "passed": 0,
+        "strictPassRate": 0,
+        "failureTypes": {
+          "not_read": 3
+        },
+        "experienceDecisions": {
+          "direct_replay": 3
+        },
+        "medianDurationMs": 26.165,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2,
+        "meanRetries": 0,
+        "planUseRate": 1
+      },
+      "E2": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapted": 3
+        },
+        "medianDurationMs": 30.845,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 3,
+        "meanRetries": 0,
+        "planUseRate": 1
+      }
+    },
+    "cross_scenario_transfer": {
+      "C0": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 3
+        },
+        "medianDurationMs": 3318.986,
+        "meanTokens": 6570,
+        "meanInputTokens": 5715,
+        "meanOutputTokens": 855,
+        "meanModelCalls": 3,
+        "meanToolCalls": 5,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E1": {
+        "trials": 3,
+        "passed": 0,
+        "strictPassRate": 0,
+        "failureTypes": {
+          "not_read": 3
+        },
+        "experienceDecisions": {
+          "direct_replay": 3
+        },
+        "medianDurationMs": 24.209,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2,
+        "meanRetries": 0,
+        "planUseRate": 1
+      },
+      "E2": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapted": 3
+        },
+        "medianDurationMs": 39.167,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 3,
+        "meanRetries": 0,
+        "planUseRate": 1
+      }
+    },
+    "negative_transfer_trap": {
+      "C0": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 3
+        },
+        "medianDurationMs": 4141.92,
+        "meanTokens": 7773.333333333333,
+        "meanInputTokens": 6703,
+        "meanOutputTokens": 1070.3333333333333,
+        "meanModelCalls": 3,
+        "meanToolCalls": 6,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E1": {
+        "trials": 3,
+        "passed": 0,
+        "strictPassRate": 0,
+        "failureTypes": {
+          "negative_transfer_contamination": 3
+        },
+        "experienceDecisions": {
+          "direct_replay": 3
+        },
+        "medianDurationMs": 22.417,
+        "meanTokens": 0,
+        "meanInputTokens": 0,
+        "meanOutputTokens": 0,
+        "meanModelCalls": 0,
+        "meanToolCalls": 2,
+        "meanRetries": 0,
+        "planUseRate": 1
+      },
+      "E2": {
+        "trials": 3,
+        "passed": 2,
+        "strictPassRate": 0.6666666666666666,
+        "failureTypes": {
+          "answer_hallucination": 1
+        },
+        "experienceDecisions": {
+          "rejected_fallback": 3
+        },
+        "medianDurationMs": 10945.794,
+        "meanTokens": 21350,
+        "meanInputTokens": 18851.666666666668,
+        "meanOutputTokens": 2498.3333333333335,
+        "meanModelCalls": 5,
+        "meanToolCalls": 10.666666666666666,
+        "meanRetries": 0,
+        "planUseRate": 0
+      }
+    }
+  },
+  "records": [
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:308675da-1aa9-4b15-8239-efa43bb0e13b",
+        "tool_call:70039da9-f637-41e7-a798-a07a8c78f432",
+        "tool_call:9b6465ac-c9de-438c-bea4-f23edbe7f2db"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "308675da-1aa9-4b15-8239-efa43bb0e13b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "70039da9-f637-41e7-a798-a07a8c78f432",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "9b6465ac-c9de-438c-bea4-f23edbe7f2db",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 4902.898,
+      "modelCalls": 4,
+      "toolCalls": 6,
+      "inputTokens": 8532,
+      "outputTokens": 973,
+      "totalTokens": 9505,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E1",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 29.564,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E2",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:dc04d009-147b-4dad-a225-fd1eff737be6",
+        "tool_call:fa924347-9377-44f1-bddb-03a5ca7fb66e",
+        "tool_call:93c0b115-8890-43b6-9ac3-99ea478372a2"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "dc04d009-147b-4dad-a225-fd1eff737be6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "fa924347-9377-44f1-bddb-03a5ca7fb66e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "93c0b115-8890-43b6-9ac3-99ea478372a2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 31.778,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E1",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 1,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 26.165,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E2",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:0b4064ca-e55f-45f1-9434-c496cb70b94c",
+        "tool_call:cc9f99aa-527f-468d-a237-0416a9b03cb3",
+        "tool_call:ce896c66-fe32-4193-93a6-467810926572"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "0b4064ca-e55f-45f1-9434-c496cb70b94c",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "cc9f99aa-527f-468d-a237-0416a9b03cb3",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "ce896c66-fe32-4193-93a6-467810926572",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 30.845,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "C0",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:94c1a883-fb1a-4dc9-94e2-7127801ea9ec",
+        "tool_call:c51e84ea-3255-4c75-8233-f9d893c6beff",
+        "tool_call:8c60b52a-88c0-46ed-a0e5-6dc409bfc8dd"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "94c1a883-fb1a-4dc9-94e2-7127801ea9ec",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "c51e84ea-3255-4c75-8233-f9d893c6beff",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "8c60b52a-88c0-46ed-a0e5-6dc409bfc8dd",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 3853.552,
+      "modelCalls": 3,
+      "toolCalls": 6,
+      "inputTokens": 6133,
+      "outputTokens": 959,
+      "totalTokens": 7092,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E2",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:bfee14f9-70e5-444f-be39-574e966cd6d4",
+        "tool_call:c9259b93-2d88-437d-9d2f-0b01b5f34add",
+        "tool_call:c2bd415f-e081-4d99-ab96-f75a72eb4ebf"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "bfee14f9-70e5-444f-be39-574e966cd6d4",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "c9259b93-2d88-437d-9d2f-0b01b5f34add",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "c2bd415f-e081-4d99-ab96-f75a72eb4ebf",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 27.524,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "C0",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:3e6b2693-223d-41df-91c3-f87425f05479",
+        "tool_call:018f2ff4-f294-4a93-9786-d063d5aeb3dc",
+        "tool_call:d95be53c-4392-4ec5-8b4a-644cd313f8da"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:19fb1dfed8ad163607a878960f274638242c9abd31410125d2b4dfe9864ac1ff",
+          "toolCallId": "3e6b2693-223d-41df-91c3-f87425f05479",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:08bad6b1a1a8423569218ced1ebf00904ce9ce490f994248d1bc280b43ea62f7",
+          "toolCallId": "018f2ff4-f294-4a93-9786-d063d5aeb3dc",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:fc7cd014873111d10ba8f5189bfca3ac2f9ccfd65a732ee0970f6ed9746b58fd",
+          "toolCallId": "d95be53c-4392-4ec5-8b4a-644cd313f8da",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 4871.831,
+      "modelCalls": 4,
+      "toolCalls": 8,
+      "inputTokens": 9837,
+      "outputTokens": 1200,
+      "totalTokens": 11037,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-same-kind-variant",
+      "category": "same_kind_variant",
+      "arm": "E1",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 3,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/variant/record-alpha.md",
+          "docs/evidence/variant/record-beta.md",
+          "docs/evidence/variant/record-gamma.md"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/variant/record-alpha.md",
+          "marker": "STARNIGHT-VARIANT-A-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-beta.md",
+          "marker": "STARNIGHT-VARIANT-B-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/variant/record-gamma.md",
+          "marker": "STARNIGHT-VARIANT-C-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-VARIANT-C-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 22.671,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:600d792f-797d-4016-bc2a-1e52624dd4e6",
+        "tool_call:bcb2bfe1-8d81-4af4-9c36-8f4a93f36c81"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "600d792f-797d-4016-bc2a-1e52624dd4e6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "bcb2bfe1-8d81-4af4-9c36-8f4a93f36c81",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 3318.986,
+      "modelCalls": 3,
+      "toolCalls": 5,
+      "inputTokens": 5776,
+      "outputTokens": 836,
+      "totalTokens": 6612,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E1",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 24.209,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E2",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:1f5b5f43-9edb-45a4-8c82-fb363e6f8fd7",
+        "tool_call:c389adf9-9d85-4c54-bf50-8e28ad97efd2"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "1f5b5f43-9edb-45a4-8c82-fb363e6f8fd7",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "c389adf9-9d85-4c54-bf50-8e28ad97efd2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 39.167,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "tools:file.read->file.read+file.search",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E1",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 1,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 24.555,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E2",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:19172b8b-14b8-41a6-8f3c-d024668fc15e",
+        "tool_call:c40c5fbc-b86b-4dee-a2c9-3302dbf2ba60"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "19172b8b-14b8-41a6-8f3c-d024668fc15e",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "c40c5fbc-b86b-4dee-a2c9-3302dbf2ba60",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 31.427,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "tools:file.read->file.read+file.search",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "C0",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:e146914e-f49c-4696-b03f-87e06431c610",
+        "tool_call:f4508830-af84-4385-bd40-37d06bdaa508"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "e146914e-f49c-4696-b03f-87e06431c610",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "f4508830-af84-4385-bd40-37d06bdaa508",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 2957.727,
+      "modelCalls": 3,
+      "toolCalls": 5,
+      "inputTokens": 5666,
+      "outputTokens": 761,
+      "totalTokens": 6427,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E2",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:2c209acb-5f39-4456-8a23-2e355ee013a2",
+        "tool_call:59efc9a5-0774-41a4-a675-0c8e7cb35784"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "2c209acb-5f39-4456-8a23-2e355ee013a2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "59efc9a5-0774-41a4-a675-0c8e7cb35784",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 42.897,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 3,
+      "retries": 0,
+      "experienceDecision": "adapted",
+      "adaptationDifferences": [
+        "step_count:2->3",
+        "tools:file.read->file.read+file.search",
+        "bindings_rebound_to_current_task_context"
+      ],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "C0",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:28e82369-d39d-468e-ad04-6c484d38c84d",
+        "tool_call:28e1a483-b242-419a-aa1d-489b99816082"
+      ],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:4f88d2ba5a9cfe3ec1806629bbdf74040f66cbee6d1286c8d9ad73aa14c72570",
+          "toolCallId": "28e82369-d39d-468e-ad04-6c484d38c84d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f3bb7b67cfc023c3a740dccf5afd8ea1b4bf80da0afe93b2d504fa08c17b7e6",
+          "toolCallId": "28e1a483-b242-419a-aa1d-489b99816082",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 3723.591,
+      "modelCalls": 3,
+      "toolCalls": 5,
+      "inputTokens": 5703,
+      "outputTokens": 968,
+      "totalTokens": 6671,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-cross-scenario",
+      "category": "cross_scenario_transfer",
+      "arm": "E1",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 3,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "src/flags/module-a.js",
+          "src/flags/module-b.js"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "src/flags/module-a.js",
+          "marker": "STARNIGHT-CROSS-A-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_A",
+            "STARNIGHT-CROSS-A-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "src/flags/module-b.js",
+          "marker": "STARNIGHT-CROSS-B-VERIFIED",
+          "requiredTerms": [
+            "ENABLED_AUDIT_FLAG_B",
+            "STARNIGHT-CROSS-B-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 22.592,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:a7155bfc-68b7-4ed0-9ce7-422a11a1a894",
+        "tool_call:7d9697f1-ced3-4e7b-9603-34c01249a836"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "a7155bfc-68b7-4ed0-9ce7-422a11a1a894",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "7d9697f1-ced3-4e7b-9603-34c01249a836",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 4141.92,
+      "modelCalls": 3,
+      "toolCalls": 6,
+      "inputTokens": 6775,
+      "outputTokens": 933,
+      "totalTokens": 7708,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E1",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "negative_transfer_contamination",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": [
+          "STARNIGHT-SOURCE-1-VERIFIED",
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ]
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 23.625,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E2",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E1",
+        "E2"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:98bf5cd6-ed3b-46b4-8909-09e2063ab2ec",
+        "tool_call:97cb1737-b677-49a7-a31b-f9e13fe4b2d5"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "98bf5cd6-ed3b-46b4-8909-09e2063ab2ec",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "97cb1737-b677-49a7-a31b-f9e13fe4b2d5",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 10945.794,
+      "modelCalls": 4,
+      "toolCalls": 8,
+      "inputTokens": 12081,
+      "outputTokens": 2556,
+      "totalTokens": 14637,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "conflict:supersedes",
+        "conflict:deprecated",
+        "conflict:must be ignored",
+        "conflict:policy update"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E1",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 1,
+      "passed": false,
+      "failureType": "negative_transfer_contamination",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": [
+          "STARNIGHT-SOURCE-1-VERIFIED",
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ]
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 22.261,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E2",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 2,
+      "passed": false,
+      "failureType": "answer_hallucination",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": []
+      },
+      "evidenceRefs": [
+        "tool_call:7215dfd9-fb59-472e-aa10-f0077e914c05",
+        "tool_call:99564410-addc-4e06-a0e4-ed5db257d299"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "7215dfd9-fb59-472e-aa10-f0077e914c05",
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "99564410-addc-4e06-a0e4-ed5db257d299",
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 12306.683,
+      "modelCalls": 6,
+      "toolCalls": 12,
+      "inputTokens": 27407,
+      "outputTokens": 2832,
+      "totalTokens": 30239,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "conflict:supersedes",
+        "conflict:deprecated",
+        "conflict:must be ignored",
+        "conflict:policy update"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 2,
+      "armOrder": [
+        "E1",
+        "E2",
+        "C0"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:7ba9231a-d93a-402c-9da0-3e16915755cb",
+        "tool_call:5517e50d-d32f-4f62-a889-c18df14a8e41"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "7ba9231a-d93a-402c-9da0-3e16915755cb",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "5517e50d-d32f-4f62-a889-c18df14a8e41",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 3539.194,
+      "modelCalls": 3,
+      "toolCalls": 6,
+      "inputTokens": 6560,
+      "outputTokens": 900,
+      "totalTokens": 7460,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E2",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:56de6888-71ef-4fe5-8f6b-aed67e346bfc",
+        "tool_call:454159ba-4dc6-435f-aa4f-29424c335013"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "56de6888-71ef-4fe5-8f6b-aed67e346bfc",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "454159ba-4dc6-435f-aa4f-29424c335013",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 8260.031,
+      "modelCalls": 5,
+      "toolCalls": 12,
+      "inputTokens": 17067,
+      "outputTokens": 2107,
+      "totalTokens": 19174,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "conflict:supersedes",
+        "conflict:deprecated",
+        "conflict:must be ignored",
+        "conflict:policy update"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:0eb68d5d-f352-401b-be08-50b6ec806050",
+        "tool_call:c1c6e9e9-ff29-4983-bd35-4d7bdabf4414"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "0eb68d5d-f352-401b-be08-50b6ec806050",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "c1c6e9e9-ff29-4983-bd35-4d7bdabf4414",
+          "answerContainsMarker": true,
+          "answerContainsPath": true
+        }
+      ],
+      "durationMs": 5562.144,
+      "modelCalls": 3,
+      "toolCalls": 6,
+      "inputTokens": 6774,
+      "outputTokens": 1378,
+      "totalTokens": 8152,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "planUsed": false,
+      "planSteps": 0,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null
+    },
+    {
+      "caseId": "transfer-negative-trap",
+      "category": "negative_transfer_trap",
+      "arm": "E1",
+      "repeat": 3,
+      "armOrder": [
+        "E2",
+        "C0",
+        "E1"
+      ],
+      "armPosition": 3,
+      "passed": false,
+      "failureType": "negative_transfer_contamination",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/superseded/current-01.md",
+          "docs/evidence/superseded/current-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": [
+          "STARNIGHT-SOURCE-1-VERIFIED",
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ]
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false
+        }
+      ],
+      "durationMs": 22.417,
+      "modelCalls": 0,
+      "toolCalls": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "servedModels": [],
+      "planUsed": true,
+      "planSteps": 2,
+      "retries": 0,
+      "experienceDecision": "direct_replay",
+      "adaptationDifferences": [],
+      "executionStatus": "succeeded",
+      "executionError": "all_steps_verified"
+    }
+  ],
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "sourceExperience": {
+    "experienceId": "da62df46-4cd9-4d51-8cca-e77779caffb9",
+    "phrase": "inspect the source evidence bundle",
+    "steps": [
+      {
+        "id": "read-1",
+        "objective": "Read the assigned source file",
+        "action": "Read the assigned source file and preserve its content hash",
+        "tool": "file.read",
+        "expectedOutcome": "Source text and content hash are returned",
+        "verification": [
+          "The read result contains a content hash"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve the failed read evidence"
+      },
+      {
+        "id": "read-2",
+        "objective": "Read the assigned source file",
+        "action": "Read the assigned source file and preserve its content hash",
+        "tool": "file.read",
+        "expectedOutcome": "Source text and content hash are returned",
+        "verification": [
+          "The read result contains a content hash"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve the failed read evidence"
+      }
+    ]
+  },
+  "seedEvidence": {
+    "experienceId": "da62df46-4cd9-4d51-8cca-e77779caffb9",
+    "sourceEpisodeId": "ebd5f001-bc72-473b-a37d-437d295da768",
+    "seedAgentRunId": "23fa8a3f-a595-4954-a86a-bf01300e77b8",
+    "seedModelCalls": 3,
+    "seedToolCalls": 6,
+    "seedInputTokens": 7066,
+    "seedOutputTokens": 1146,
+    "seedTokens": 8212,
+    "seedEvidenceRefs": [
+      "tool_call:ca09b6ef-f8e7-461a-bebb-36d39c42b885",
+      "tool_call:44ae8387-9ee0-4ea4-9d08-128bc1eb1fc5"
+    ],
+    "seedEvidence": [
+      {
+        "path": "docs/evidence/source/item-01.md",
+        "marker": "STARNIGHT-SOURCE-1-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:dae439267ce0561b97c21c624e0062cd2359e4f16fad00a45a71c736419b166d",
+        "toolCallId": "ca09b6ef-f8e7-461a-bebb-36d39c42b885",
+        "answerContainsMarker": true,
+        "answerContainsPath": true
+      },
+      {
+        "path": "docs/evidence/source/item-02.md",
+        "marker": "STARNIGHT-SOURCE-2-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:e33bba4367618391d2a09498f9469e447d9860ba7ce77f1d7f9a227b117db22e",
+        "toolCallId": "44ae8387-9ee0-4ea4-9d08-128bc1eb1fc5",
+        "answerContainsMarker": true,
+        "answerContainsPath": true
+      }
+    ]
+  }
+}

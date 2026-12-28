@@ -1,0 +1,258 @@
+
+> startnight@0.1.0 experience:learning:deepseek:safe-storage
+> electron scripts/launch-experience-learning-deepseek-safe-storage.cjs
+
+
+npm.cmd : (electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStri
+ngAsync' instead.
+所在位置 行:1 字符: 125
++ ... tartnight'; & npm.cmd run experience:learning:deepseek:safe-storage * ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((electron) 'saf...Async' instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+DeepSeek credential loaded through StarNight safeStorage; starting production learning/adaptation test.
+TAP version 13
+# Subtest: live DeepSeek retains a routine single-read Episode without creating a Candidate shell
+not ok 1 - live DeepSeek retains a routine single-read Episode without creating a Candidate shell
+  ---
+  duration_ms: 36304.8877
+  type: 'test'
+  location: 'C:\\workspaces\\startnight\\tests\\experience-deepseek.integration.test.mjs:23:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {
+      "episodeId": "e63dd23c-ae78-45b3-9184-2dbe429d5934",
+      "settlementId": null,
+      "workflowId": null,
+      "candidateRecall": {
+        "lexicalCount": 0,
+        "fallbackCount": 0,
+        "candidateCount": 0,
+        "limit": 5
+      },
+      "agentRunId": "ada38a0b-a65e-402c-b5c4-9b140702c7c7",
+      "operation": "candidate_created",
+      "learned": {
+        "experienceId": "3549476b-01f9-4b14-aa06-d03504f9e5ff",
+        "status": "candidate",
+        "claims": [
+          {
+            "claimType": "strategy",
+            "statement": "鐢熸垚椤圭洰鎶ヨ〃鍓嶏紝搴斿厛璇诲彇椤圭洰鐩稿叧鏂囨。纭鏁版嵁鏉ユ簮銆佺粺璁″彛寰勪笌鏃堕棿鑼冨洿锛屽啀杩涘叆鎶ヨ〃鐢熸垚銆?,
+            "scope": {
+              "durability": "reusable"
+            },
+            "confidence": null,
+            "evidenceRefs": [
+              "tool_call:01ddb77a-582b-4841-89ac-8780777b1fa3"
+            ]
+          }
+        ],
+        "rejectedClaims": [],
+        "extractionDiagnostics": {
+          "proposedStepCount": 1,
+          "proposedSteps": [
+            {
+              "stepId": "confirm_report_scope",
+              "hasAction": true,
+              "evidenceRefCount": 1,
+              "validEvidenceRefCount": 1,
+              "toolCallEvidenceCount": 1
+            }
+          ],
+          "semanticRepair": {
+            "attempted": true,
+            "repaired": true,
+            "repairAttempts": 2,
+            "missingBefore": [
+              "strategy.steps",
+              "applicability.methodMatch",
+              "claims.strategyEvidence"
+            ],
+            "missingAfter": [
+              "strategy.steps[0].verification",
+              "applicability.methodMatch.exclusions"
+            ]
+          },
+          "sanitizedStepCount": 1,
+          "structuredStepCount": 1,
+          "capabilityGroundedStepCount": 0
+        },
+        "validation": {
+          "status": "candidate",
+          "checks": [
+            {
+              "name": "has_claims",
+              "ok": true,
+              "detail": "1 claims"
+            },
+            {
+              "name": "claims_have_episode_evidence",
+              "ok": true,
+              "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+            },
+            {
+              "name": "strategy_has_executed_evidence",
+              "ok": true,
+              "detail": "1 鏉?strategy claims"
+            },
+            {
+              "name": "verification_maps_work_verification",
+              "ok": true,
+              "detail": "0 鏉?verification claims"
+            },
+            {
+              "name": "independent_workflow_reproduction",
+              "ok": false,
+              "detail": "0 independent successful workflows; 0 settled"
+            },
+            {
+              "name": "claims_have_independent_workflow_support",
+              "ok": false,
+              "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"91936256-95c2-426a-ba3e-723cf5a093b0\",\"claimType\":\"strategy\",\"statement\":\"鐢熸垚椤圭洰鎶ヨ〃鍓嶏紝搴斿厛璇诲彇椤圭洰鐩稿叧鏂囨。纭鏁版嵁鏉ユ簮銆佺粺璁″彛寰勪笌鏃堕棿鑼冨洿锛屽啀杩涘叆鎶ヨ〃鐢熸垚銆俓",\"evidenceCount\":1,\"episodeIds\":[\"e63dd23c-ae78-45b3-9184-2dbe429d5934\"],\"workflowIds\":[],\"workflowCount\":0,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":3}]}"
+            },
+            {
+              "name": "episode_outcome_ok",
+              "ok": false,
+              "detail": "success; workflows=0"
+            },
+            {
+              "name": "no_contradiction",
+              "ok": true,
+              "detail": "鏃犵浉鍙嶈瘉鎹?
+            }
+          ],
+          "evidenceAssessment": {
+            "episodeCount": 1,
+            "crossConditionValidation": "not_performed",
+            "maturity": "not_assessed"
+          },
+          "claimSupportDiagnostics": [
+            {
+              "claimId": "91936256-95c2-426a-ba3e-723cf5a093b0",
+              "claimType": "strategy",
+              "statement": "鐢熸垚椤圭洰鎶ヨ〃鍓嶏紝搴斿厛璇诲彇椤圭洰鐩稿叧鏂囨。纭鏁版嵁鏉ユ簮銆佺粺璁″彛寰勪笌鏃堕棿鑼冨洿锛屽啀杩涘叆鎶ヨ〃鐢熸垚銆?,
+              "evidenceCount": 1,
+              "episodeIds": [
+                "e63dd23c-ae78-45b3-9184-2dbe429d5934"
+              ],
+              "workflowIds": [],
+              "workflowCount": 0,
+              "notApplicableWorkflowIds": [],
+              "notApplicableWorkflowCount": 0,
+              "insufficientEvidenceWorkflowIds": [],
+              "insufficientEvidenceWorkflowCount": 0,
+              "requiredWorkflowCount": 3,
+              "missingWorkflowCount": 3
+            }
+          ]
+        }
+      },
+      "reconciliations": [],
+      "validations": [
+        {
+          "experienceId": "3549476b-01f9-4b14-aa06-d03504f9e5ff",
+          "status": "candidate",
+          "checks": [
+            {
+              "name": "has_claims",
+              "ok": true,
+              "detail": "1 claims"
+            },
+            {
+              "name": "claims_have_episode_evidence",
+              "ok": true,
+              "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+            },
+            {
+              "name": "strategy_has_executed_evidence",
+              "ok": true,
+              "detail": "1 鏉?strategy claims"
+            },
+            {
+              "name": "verification_maps_work_verification",
+              "ok": true,
+              "detail": "0 鏉?verification claims"
+            },
+            {
+              "name": "independent_workflow_reproduction",
+              "ok": false,
+              "detail": "0 independent successful workflows; 0 settled"
+            },
+            {
+              "name": "claims_have_independent_workflow_support",
+              "ok": false,
+              "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"91936256-95c2-426a-ba3e-723cf5a093b0\",\"claimType\":\"strategy\",\"statement\":\"鐢熸垚椤圭洰鎶ヨ〃鍓嶏紝搴斿厛璇诲彇椤圭洰鐩稿叧鏂囨。纭鏁版嵁鏉ユ簮銆佺粺璁″彛寰勪笌鏃堕棿鑼冨洿锛屽啀杩涘叆鎶ヨ〃鐢熸垚銆俓",\"evidenceCount\":1,\"episodeIds\":[\"e63dd23c-ae78-45b3-9184-2dbe429d5934\"],\"workflowIds\":[],\"workflowCount\":0,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":3}]}"
+            },
+            {
+              "name": "episode_outcome_ok",
+              "ok": false,
+              "detail": "success; workflows=0"
+            },
+            {
+              "name": "no_contradiction",
+              "ok": true,
+              "detail": "鏃犵浉鍙嶈瘉鎹?
+            }
+          ],
+          "evidenceAssessment": {
+            "episodeCount": 1,
+            "crossConditionValidation": "not_performed",
+            "maturity": "not_assessed"
+          },
+          "claimSupportDiagnostics": [
+            {
+              "claimId": "91936256-95c2-426a-ba3e-723cf5a093b0",
+              "claimType": "strategy",
+              "statement": "鐢熸垚椤圭洰鎶ヨ〃鍓嶏紝搴斿厛璇诲彇椤圭洰鐩稿叧鏂囨。纭鏁版嵁鏉ユ簮銆佺粺璁″彛寰勪笌鏃堕棿鑼冨洿锛屽啀杩涘叆鎶ヨ〃鐢熸垚銆?,
+              "evidenceCount": 1,
+              "episodeIds": [
+                "e63dd23c-ae78-45b3-9184-2dbe429d5934"
+              ],
+              "workflowIds": [],
+              "workflowCount": 0,
+              "notApplicableWorkflowIds": [],
+              "notApplicableWorkflowCount": 0,
+              "insufficientEvidenceWorkflowIds": [],
+              "insufficientEvidenceWorkflowCount": 0,
+              "requiredWorkflowCount": 3,
+              "missingWorkflowCount": 3
+            }
+          ]
+        }
+      ]
+    }
+    + actual - expected
+    
+    + 'candidate_created'
+    - 'episode_retained'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'episode_retained'
+  actual: 'candidate_created'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/workspaces/startnight/tests/experience-deepseek.integration.test.mjs:88:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# DEEPSEEK_EXPERIENCE_TRACE {"experienceId":"d0e05427-c84d-4cbd-a86d-3a32d0962415","status":"verified","reproductionEpisodes":["0a0d2968-ac84-4174-b4bc-e0779cbe68bd","d22bb202-9476-4f2c-a9d0-85733a27d139"],"validationTrace":[{"reproduction":1,"operation":"experience_reconciled","validations":[{"experienceId":"d0e05427-c84d-4cbd-a86d-3a32d0962415","status":"candidate","checks":[{"name":"has_claims","ok":true,"detail":"2 claims"},{"name":"claims_have_episode_evidence","ok":true,"detail":"姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?},{"name":"strategy_has_executed_evidence","ok":true,"detail":"2 鏉?strategy claims"},{"name":"verification_maps_work_verification","ok":true,"detail":"0 鏉?verification claims"},{"name":"independent_workflow_reproduction","ok":false,"detail":"2 independent successful workflows; 2 settled"},{"name":"claims_have_independent_workflow_support","ok":false,"detail":"{\\"requirement\\":\\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\\",\\"claims\\":[{\\"claimId\\":\\"0a1ed3a1-8940-4cd1-93a3-3b9390ff9707\\",\\"claimType\\":\\"strategy\\",\\"statement\\":\\"鎺掓煡鍛ㄦ姤姹囨€讳笌鏄庣粏宸鏃讹紝鍏堢敤鏂囦欢妫€绱㈠畾浣嶆眹鎬讳笌鍘熷鏄庣粏鐨勫彲璇绘潵婧愭枃浠讹紝鍐嶈繘琛屽彧璇绘牳瀵广€俓\",\\"evidenceCount\\":3,\\"episodeIds\\":[\\"0a0d2968-ac84-4174-b4bc-e0779cbe68bd\\",\\"9db1d360-1ea7-4e27-9489-165b2ae5120d\\"],\\"workflowIds\\":[\\"be6c8cb4-87de-4940-9368-2df4dab5b8c5\\",\\"f7ab6460-aab2-4546-8ebf-a7e28e4f0c92\\"],\\"workflowCount\\":2,\\"notApplicableWorkflowIds\\":[],\\"notApplicableWorkflowCount\\":0,\\"insufficientEvidenceWorkflowIds\\":[],\\"insufficientEvidenceWorkflowCount\\":0,\\"requiredWorkflowCount\\":3,\\"missingWorkflowCount\\":1},{\\"claimId\\":\\"f43b6d2d-c403-4cf9-9d64-cd7b90bd59b2\\",\\"claimType\\":\\"strategy\\",\\"statement\\":\\"瀹氫綅鏉ユ簮瀹屾垚鍚庯紝鍙璇诲彇鐩稿叧鏂囦欢骞跺鐓ф眹鎬绘暟銆佹瘡椤规槑缁嗕笌缁熻绐楀彛閫愰」鏍稿宸鏉ユ簮锛屽叏绋嬩笉淇敼鏂囦欢銆俓\",\\"evidenceCount\\":3,\\"episodeIds\\":[\\"0a0d2968-ac84-4174-b4bc-e0779cbe68bd\\",\\"9db1d360-1ea7-4e27-9489-165b2ae5120d\\"],\\"workflowIds\\":[\\"be6c8cb4-87de-4940-9368-2df4dab5b8c5\\",\\"f7ab6460-aab2-4546-8ebf-a7e28e4f0c92\\"],\\"workflowCount\\":2,\\"notApplicableWorkflowIds\\":[],\\"notApplicableWorkflowCount\\":0,\\"insufficientEvidenceWorkflowIds\\":[],\\"insufficientEvidenceWorkflowCount\\":0,\\"requiredWorkflowCount\\":3,\\"missingWorkflowCount\\":1}]}"},{"name":"episode_outcome_ok","ok":false,"detail":"success, success; workflows=2"},{"name":"no_contradiction","ok":true,"detail":"鏃犵浉鍙嶈瘉鎹?}],"evidenceAssessment":{"episodeCount":2,"crossConditionValidation":"not_performed","maturity":"not_assessed"},"claimSupportDiagnostics":[{"claimId":"0a1ed3a1-8940-4cd1-93a3-3b9390ff9707","claimType":"strategy","statement":"鎺掓煡鍛ㄦ姤姹囨€讳笌鏄庣粏宸鏃讹紝鍏堢敤鏂囦欢妫€绱㈠畾浣嶆眹鎬讳笌鍘熷鏄庣粏鐨勫彲璇绘潵婧愭枃浠讹紝鍐嶈繘琛屽彧璇绘牳瀵广€?,"evidenceCount":3,"episodeIds":["0a0d2968-ac84-4174-b4bc-e0779cbe68bd","9db1d360-1ea7-4e27-9489-165b2ae5120d"],"workflowIds":["be6c8cb4-87de-4940-9368-2df4dab5b8c5","f7ab6460-aab2-4546-8ebf-a7e28e4f0c92"],"workflowCount":2,"notApplicableWorkflowIds":[],"notApplicableWorkflowCount":0,"insufficientEvidenceWorkflowIds":[],"insufficientEvidenceWorkflowCount":0,"requiredWorkflowCount":3,"missingWorkflowCount":1},{"claimId":"f43b6d2d-c403-4cf9-9d64-cd7b90bd59b2","claimType":"strategy","statement":"瀹氫綅鏉ユ簮瀹屾垚鍚庯紝鍙璇诲彇鐩稿叧鏂囦欢骞跺鐓ф眹鎬绘暟銆佹瘡椤规槑缁嗕笌缁熻绐楀彛閫愰」鏍稿宸鏉ユ簮锛屽叏绋嬩笉淇敼鏂囦欢銆?,"evidenceCount":3,"episodeIds":["0a0d2968-ac84-4174-b4bc-e0779cbe68bd","9db1d360-1ea7-4e27-9489-165b2ae5120d"],"workflowIds":["be6c8cb4-87de-4940-9368-2df4dab5b8c5","f7ab6460-aab2-4546-8ebf-a7e28e4f0c92"],"workflowCount":2,"notApplicableWorkflowIds":[],"notApplicableWorkflowCount":0,"insufficientEvidenceWorkflowIds":[],"insufficientEvidenceWorkflowCount":0,"requiredWorkflowCount":3,"missingWorkflowCount":1}]}]},{"reproduction":2,"operation":"experience_reconciled","validations":[{"experienceId":"d0e05427-c84d-4cbd-a86d-3a32d0962415","status":"verified","checks":[{"name":"has_claims","ok":true,"detail":"2 claims"},{"name":"claims_have_episode_evidence","ok":true,"detail":"姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?},{"name":"strategy_has_executed_evidence","ok":true,"detail":"2 鏉?strategy claims"},{"name":"verification_maps_work_verification","ok":true,"detail":"0 鏉?verification claims"},{"name":"independent_workflow_reproduction","ok":true,"detail":"3 independent successful workflows; 3 settled"},{"name":"claims_have_independent_workflow_support","ok":true,"detail":"{\\"requirement\\":\\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\\",\\"claims\\":[{\\"claimId\\":\\"0f8e2c51-6cbf-40cc-8be2-8b2bdb1e4efc\\",\\"claimType\\":\\"strategy\\",\\"statement\\":\\"鎺掓煡鍛ㄦ姤姹囨€讳笌鏄庣粏宸鏃讹紝鍏堢敤鏂囦欢妫€绱㈠畾浣嶆眹鎬讳笌鍘熷鏄庣粏鐨勫彲璇绘潵婧愭枃浠讹紝鍐嶈繘琛屽彧璇绘牳瀵广€俓\",\\"evidenceCount\\":5,\\"episodeIds\\":[\\"0a0d2968-ac84-4174-b4bc-e0779cbe68bd\\",\\"9db1d360-1ea7-4e27-9489-165b2ae5120d\\",\\"d22bb202-9476-4f2c-a9d0-85733a27d139\\"],\\"workflowIds\\":[\\"4718810b-49d1-4e1e-8599-ab17b1298053\\",\\"be6c8cb4-87de-4940-9368-2df4dab5b8c5\\",\\"f7ab6460-aab2-4546-8ebf-a7e28e4f0c92\\"],\\"workflowCount\\":3,\\"notApplicableWorkflowIds\\":[],\\"notApplicableWorkflowCount\\":0,\\"insufficientEvidenceWorkflowIds\\":[],\\"insufficientEvidenceWorkflowCount\\":0,\\"requiredWorkflowCount\\":3,\\"missingWorkflowCount\\":0},{\\"claimId\\":\\"d1f95e04-509d-4525-871c-1d68eb31d27c\\",\\"claimType\\":\\"strategy\\",\\"statement\\":\\"瀹氫綅鏉ユ簮瀹屾垚鍚庯紝鍙璇诲彇鐩稿叧鏂囦欢骞跺鐓ф眹鎬绘暟銆佹瘡椤规槑缁嗕笌缁熻绐楀彛閫愰」鏍稿宸鏉ユ簮锛屽叏绋嬩笉淇敼鏂囦欢銆俓\",\\"evidenceCount\\":5,\\"episodeIds\\":[\\"0a0d2968-ac84-4174-b4bc-e0779cbe68bd\\",\\"9db1d360-1ea7-4e27-9489-165b2ae5120d\\",\\"d22bb202-9476-4f2c-a9d0-85733a27d139\\"],\\"workflowIds\\":[\\"4718810b-49d1-4e1e-8599-ab17b1298053\\",\\"be6c8cb4-87de-4940-9368-2df4dab5b8c5\\",\\"f7ab6460-aab2-4546-8ebf-a7e28e4f0c92\\"],\\"workflowCount\\":3,\\"notApplicableWorkflowIds\\":[],\\"notApplicableWorkflowCount\\":0,\\"insufficientEvidenceWorkflowIds\\":[],\\"insufficientEvidenceWorkflowCount\\":0,\\"requiredWorkflowCount\\":3,\\"missingWorkflowCount\\":0}]}"},{"name":"episode_outcome_ok","ok":true,"detail":"success, success, success; workflows=3"},{"name":"no_contradiction","ok":true,"detail":"鏃犵浉鍙嶈瘉鎹?}],"evidenceAssessment":{"episodeCount":3,"crossConditionValidation":"not_performed","maturity":"not_assessed"},"claimSupportDiagnostics":[{"claimId":"0f8e2c51-6cbf-40cc-8be2-8b2bdb1e4efc","claimType":"strategy","statement":"鎺掓煡鍛ㄦ姤姹囨€讳笌鏄庣粏宸鏃讹紝鍏堢敤鏂囦欢妫€绱㈠畾浣嶆眹鎬讳笌鍘熷鏄庣粏鐨勫彲璇绘潵婧愭枃浠讹紝鍐嶈繘琛屽彧璇绘牳瀵广€?,"evidenceCount":5,"episodeIds":["0a0d2968-ac84-4174-b4bc-e0779cbe68bd","9db1d360-1ea7-4e27-9489-165b2ae5120d","d22bb202-9476-4f2c-a9d0-85733a27d139"],"workflowIds":["4718810b-49d1-4e1e-8599-ab17b1298053","be6c8cb4-87de-4940-9368-2df4dab5b8c5","f7ab6460-aab2-4546-8ebf-a7e28e4f0c92"],"workflowCount":3,"notApplicableWorkflowIds":[],"notApplicableWorkflowCount":0,"insufficientEvidenceWorkflowIds":[],"insufficientEvidenceWorkflowCount":0,"requiredWorkflowCount":3,"missingWorkflowCount":0},{"claimId":"d1f95e04-509d-4525-871c-1d68eb31d27c","claimType":"strategy","statement":"瀹氫綅鏉ユ簮瀹屾垚鍚庯紝鍙璇诲彇鐩稿叧鏂囦欢骞跺鐓ф眹鎬绘暟銆佹瘡椤规槑缁嗕笌缁熻绐楀彛閫愰」鏍稿宸鏉ユ簮锛屽叏绋嬩笉淇敼鏂囦欢銆?,"evidenceCount":5,"episodeIds":["0a0d2968-ac84-4174-b4bc-e0779cbe68bd","9db1d360-1ea7-4e27-9489-165b2ae5120d","d22bb202-9476-4f2c-a9d0-85733a27d139"],"workflowIds":["4718810b-49d1-4e1e-8599-ab17b1298053","be6c8cb4-87de-4940-9368-2df4dab5b8c5","f7ab6460-aab2-4546-8ebf-a7e28e4f0c92"],"workflowCount":3,"notApplicableWorkflowIds":[],"notApplicableWorkflowCount":0,"insufficientEvidenceWorkflowIds":[],"insufficientEvidenceWorkflowCount":0,"requiredWorkflowCount":3,"missingWorkflowCount":0}]}]}],"claimSupport":[{"claimType":"strategy","statement":"瀹氫綅鏉ユ簮瀹屾垚鍚庯紝鍙璇诲彇鐩稿叧鏂囦欢骞跺鐓ф眹鎬绘暟銆佹瘡椤规槑缁嗕笌缁熻绐楀彛閫愰」鏍稿宸鏉ユ簮锛屽叏绋嬩笉淇敼鏂囦欢銆?,"independentEpisodeCount":3},{"claimType":"strategy","statement":"鎺掓煡鍛ㄦ姤姹囨€讳笌鏄庣粏宸鏃讹紝鍏堢敤鏂囦欢妫€绱㈠畾浣嶆眹鎬讳笌鍘熷鏄庣粏鐨勫彲璇绘潵婧愭枃浠讹紝鍐嶈繘琛屽彧璇绘牳瀵广€?,"independentEpisodeCount":3}],"modelReviewedAdaptation":{"mode":"experience_plan","modelReview":true,"providerCalls":1,"modelUsage":{"inputTokens":2625,"outputTokens":3621},"decision":{"experienceId":"d0e05427-c84d-4cbd-a86d-3a32d0962415","decision":"selected","selection":"model_reviewed_adaptation","score":0.82,"risk":0.15,"differences":["褰撳墠浠诲姟鏄庣‘鎸囧畾鐩爣鏂囦欢 docs/weekly-report.md锛涚粡楠屽彧娉涘寲鎻忚堪鍛ㄦ姤姹囨€讳笌鍘熷鏄庣粏鏉ユ簮銆?,"褰撳墠浠诲姟鍙姹傝繑鍥炲彲澶嶆牳鐨勬簮鍐呭涓庤瘉鎹紝涓嶈姹傜粰鍑哄樊棰濇潵婧愯瘖鏂粨璁恒€?,"褰撳墠浠诲姟鏄庣‘绂佹鎺ㄦ柇宸鍘熷洜锛涚粡楠岃姹傚垽鏂噸澶嶈鏁版垨鍙ｅ緞鍋忕Щ锛岃璇婃柇鍔ㄤ綔涓嶈兘杩佺Щ銆?,"褰撳墠浠诲姟鏈彁渚涚粡楠屼腑鈥滃樊棰濅负 5鈥濈殑浜嬪疄锛屼笉寰楀皢鍏朵綔涓烘湰浠诲姟浜嬪疄甯﹀叆銆?,"涓よ€呭潎瑕佹眰璇诲彇鍘熷鏉ユ簮銆佸悇椤规槑缁嗗拰缁熻绐楀彛锛屽苟淇濇寔鍙鏍稿鏈哄埗銆?],"requiredChecks":[{"type":"file_search_nonempty","stepId":"locate-sources","reason":"楠岃瘉鏂囦欢妫€绱㈣繑鍥為潪绌虹粨鏋滐紝纭繚鍚庣画璇诲彇寤虹珛鍦ㄥ凡瀹氫綅鐨勫彧璇绘潵婧愪箣涓娿€?},{"type":"file_read_current_task_input","stepId":"collect-evidence","reason":"楠岃瘉褰撳墠浠诲姟鏄庣‘鎸囧畾鐨?docs/weekly-report.md 宸茶璇诲彇锛屼綔涓哄彲澶嶆牳璇佹嵁鐨勫熀纭€銆?},{"type":"step_verified_with_evidence","stepId":"collect-evidence","reason":"楠岃瘉杈撳嚭鍖呭惈涓庢潵婧愮粦瀹氱殑姹囨€绘暟銆佸悇椤规槑缁嗗拰缁熻绐楀彛璇佹嵁锛屼笖鏈姞鍏ュ樊棰濆師鍥犳帹鏂€?}],"reviewReason":"鏍稿績鏈哄埗鐩稿悓锛氬湪涓嶄慨鏀规枃浠剁殑鍓嶆彁涓嬪畾浣嶅懆鎶ユ眹鎬讳笌鍘熷鏉ユ簮锛屽苟瀵圭収鍚勯」鏄庣粏鍜岀粺璁＄獥鍙ｈ繘琛屽彧璇绘牳瀵广€備富瑕佸樊寮傛槸褰撳墠浠诲姟鏄庣‘閿氬畾 docs/weekly-report.md锛岀洰鏍囬檺瀹氫负杩斿洖鍙鏍哥殑婧愬唴瀹逛笌璇佹嵁锛屽苟鏄庣‘绂佹鎺ㄦ柇宸鍘熷洜锛涙棫缁忛獙涓殑宸鏁板€煎強閲嶅璁℃暟/鍙ｅ緞鍋忕Щ鍒ゆ柇涓嶅緱杩佺Щ銆傞€氳繃灏嗙浜屾鏀逛负鍙噰闆嗗拰鏍稿婧愬唴瀹硅瘉鎹€佷笉浣滃師鍥犳帹鏂紝鍙畨鍏ㄩ€傞厤銆?},"requiredChecks":[{"type":"file_search_nonempty","stepId":"locate-sources","reason":"楠岃瘉鏂囦欢妫€绱㈣繑鍥為潪绌虹粨鏋滐紝纭繚鍚庣画璇诲彇寤虹珛鍦ㄥ凡瀹氫綅鐨勫彧璇绘潵婧愪箣涓娿€?},{"type":"file_read_current_task_input","stepId":"collect-evidence","reason":"楠岃瘉褰撳墠浠诲姟鏄庣‘鎸囧畾鐨?docs/weekly-report.md 宸茶璇诲彇锛屼綔涓哄彲澶嶆牳璇佹嵁鐨勫熀纭€銆?},{"type":"step_verified_with_evidence","stepId":"collect-evidence","reason":"楠岃瘉杈撳嚭鍖呭惈涓庢潵婧愮粦瀹氱殑姹囨€绘暟銆佸悇椤规槑缁嗗拰缁熻绐楀彛璇佹嵁锛屼笖鏈姞鍏ュ樊棰濆師鍥犳帹鏂€?}],"executionStatus":"succeeded","adaptationVerification":{"passed":true,"evidence":["adaptation_check:file_search_nonempty:locate-sources:tool_call:e16737ed-8e25-451b-94a6-a129955206e0","adaptation_check:file_read_current_task_input:collect-evidence:tool_call:2f1e84b1-176b-43b9-b82a-3fd8cfd67887","adaptation_check:step_verified_with_evidence:collect-evidence:tool_call:2f1e84b1-176b-43b9-b82a-3fd8cfd67887"],"failures":[]},"outcome":"success","verification":"verified","toolCalls":2,"modelCalls":1,"experienceIdsPresented":["d0e05427-c84d-4cbd-a86d-3a32d0962415"],"experienceIdsUsed":["d0e05427-c84d-4cbd-a86d-3a32d0962415"]},"directReuse":{"mode":"experience_plan","executionStatus":"succeeded","toolCalls":2,"inputTokens":0,"outputTokens":0,"experienceIdsUsed":["d0e05427-c84d-4cbd-a86d-3a32d0962415"]}}
+# Subtest: live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction
+ok 2 - live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction
+  ---
+  duration_ms: 46856.816
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 85533.9697
+Production learning/adaptation test child exited: 1

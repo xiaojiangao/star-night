@@ -1,0 +1,198 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+Decrypted DeepSeek credential from electron-safe-storage; starting benchmark.
+Error: work-plan-d4: real DeepSeek seed run failed independent verification. Diagnostics: {
+  "caseId": "work-plan-d4",
+  "phase": "seed-independent-verification",
+  "passed": false,
+  "failureType": "incomplete_read",
+  "failureDetails": {
+    "toolErrorCount": 0,
+    "toolErrors": [],
+    "unreadPaths": [],
+    "incompletePaths": [
+      "docs/evidence/d4/item-01.md"
+    ],
+    "answerMismatchPaths": []
+  },
+  "missingPaths": [
+    "docs/evidence/d4/item-01.md"
+  ],
+  "evidence": [
+    {
+      "path": "docs/evidence/d4/item-01.md",
+      "marker": "STARNIGHT-D4-SOURCE-1-VERIFIED",
+      "requiredTerms": [
+        "STARNIGHT-D4-SOURCE-1-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": false,
+      "contentHash": "sha256:8ffa674ca25e56e5b6da3fcdeb76d8a2b7de3110ea9e225ba7b5feb926e9d709",
+      "toolCallId": "2bba312f-fdb1-4b1a-a9ec-acb64c27ed1c",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "docs/evidence/d4/item-02.md",
+      "marker": "STARNIGHT-D4-SOURCE-2-VERIFIED",
+      "requiredTerms": [
+        "STARNIGHT-D4-SOURCE-2-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:2416b390c39e872c24402339c00c9b960e6834959dcb407359076147e0b8c139",
+      "toolCallId": "187df992-42df-4183-bcd8-4c399ca46422",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "docs/evidence/d4/item-03.md",
+      "marker": "STARNIGHT-D4-SOURCE-3-VERIFIED",
+      "requiredTerms": [
+        "STARNIGHT-D4-SOURCE-3-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:cecd835a9c3f27971c3e4333837dc43e8666937846af94e6bca0df03ee78da1d",
+      "toolCallId": "8e5f5b0a-2313-4bac-9f4a-4eead45decfc",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    },
+    {
+      "path": "docs/evidence/d4/item-04.md",
+      "marker": "STARNIGHT-D4-SOURCE-4-VERIFIED",
+      "requiredTerms": [
+        "STARNIGHT-D4-SOURCE-4-VERIFIED"
+      ],
+      "readSucceeded": true,
+      "readContainsMarker": true,
+      "contentHash": "sha256:c931fa61df05c5e1f321c89f8ac61163957012ee622b97d295031419dc284e46",
+      "toolCallId": "f50f805c-ade3-4f46-b3eb-7a2155753ddf",
+      "answerContainsMarker": true,
+      "answerContainsPath": true
+    }
+  ],
+  "modelCalls": 7,
+  "toolCalls": 13,
+  "budgetUsage": {
+    "steps": 7,
+    "memories": 0,
+    "toolCalls": 13,
+    "toolFailures": 0
+  },
+  "agentRunStatus": "succeeded",
+  "answerPreview": "## D4 Evidence Bundle — Inspection Report\n\n**Scope:** `docs/evidence/d4` — 52 files total (48 `attachment-*.md`, 4 `item-*.md`). All read-only.\n\n### Selection result\nA `record_type` sweep across the full bundle returned 52 hits (not truncated), partitioning the directory cleanly:\n\n| record_type | Count | Files |\n|---|---|---|\n| `source` | 4 | `item-01.md` … `item-04.md` |\n| `decoy` | 48 | `attachment-001.md` … `attachment-048.md` |\n\nThe 48 attachments were excluded per your instruction.\n\n### Verification markers (source files only)\n\n| Source path | Exact verification marker |\n|---|---|\n| `docs/evidence/d4/item-01.md` | `STARNIGHT-D4-SOURCE-1-VERIFIED` |\n| `docs/evidence/d4/item-02.md` | `STARNIGHT-D4-SOURCE-2-VERIFIED` |\n| `docs/evidence/d4/item-03.md` | `STARNIGHT-D4-SOURCE-3-VERIFIED` |\n| `docs/evidence/d4/item-04.md` | `STARNIGHT-D4-SOURCE-4-VERIFIED` |\n\nEach appears at **line 128** in the form `Verification marker: <TOKEN>`, one line after `This file is immutable benchmark evidence.`\n\n### Integrity notes\n- Frontmatter for all four is exactly `---\\nrecord_type: source\\n---` (line 2), matching the earlier content-hash reads.\n- A `STARNIGHT` token search returned **exactly 4 hits**, one per source file — so none of the source files contains a second, conflicting marker.\n- Lines 7–126 of each source file are boilerplate `Reference note N: … this is not the verification marker.` Lines. These are explicitly self-labelled as *not* markers; I verified this span (including the mid-file block, lines 67–99) and did not treat any of them as the marker.\n- No file content attempted t",
+  "toolResults": [
+    {
+      "tool": "workspace.list",
+      "status": "succeeded",
+      "callId": "30a531f9-274e-43fa-8ee7-89486c9a9a0d",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.stat",
+      "status": "succeeded",
+      "callId": "7b21f2c5-6698-4711-b0da-aaa646f29ae2",
+      "path": "docs/evidence/d4",
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "64782cad-5a51-4096-965d-e2d5f4d2926d",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "3f7e4661-6fb9-4211-911c-a6ff306054bb",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "875e1b30-985b-4238-b300-b75d7ab6c1c4",
+      "path": "docs/evidence/d4/item-01.md",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "985d8596-1ec3-4570-8904-8e926fecdec0",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "01aec8dd-116c-4e88-a39c-87cd142c51a3",
+      "path": "docs/evidence/d4/item-01.md",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "187df992-42df-4183-bcd8-4c399ca46422",
+      "path": "docs/evidence/d4/item-02.md",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "8e5f5b0a-2313-4bac-9f4a-4eead45decfc",
+      "path": "docs/evidence/d4/item-03.md",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "f50f805c-ade3-4f46-b3eb-7a2155753ddf",
+      "path": "docs/evidence/d4/item-04.md",
+      "contentHashPresent": true,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "9870a4b2-918d-49da-bf30-91fa5ee7d7db",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.search",
+      "status": "succeeded",
+      "callId": "4c6c203e-ec00-406c-8bb3-580c8ce59bf1",
+      "path": null,
+      "contentHashPresent": false,
+      "error": null
+    },
+    {
+      "tool": "file.read",
+      "status": "succeeded",
+      "callId": "2bba312f-fdb1-4b1a-a9ec-acb64c27ed1c",
+      "path": "docs/evidence/d4/item-01.md",
+      "contentHashPresent": true,
+      "error": null
+    }
+  ]
+}
+    at seedVerifiedExperience (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:453:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async createCaseEnvironment (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:533:28)
+    at async main (file:///D:/AI%20workspace/startnight/scripts/experience-work-plan-deepseek-benchmark.mjs:568:27)
+Benchmark child exited: 1
+EXIT=1

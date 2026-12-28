@@ -105,7 +105,9 @@ import {
 import { MemoryError, createMemoryService } from './core/memory-service.js';
 import { createObservationRecorder } from './core/agent-tool-observation.js';
 import { createEpisodeRecorder } from './core/experience-episode.js';
+import { recoverPendingExperienceEpisodes } from './core/experience-episode-recovery.js';
 import {
+  getActiveExperienceLearningJobIds,
   resumePendingExperienceLearning,
   scheduleExperienceLearning,
 } from './core/experience-learning-runner.js';
@@ -123,6 +125,7 @@ import { search as searchKnowledge } from './core/retrieval.js';
 import { resumeRun } from './core/resume-service.js';
 import { listOllamaModels } from './core/provider.js';
 import { createSessionService } from './core/session-service.js';
+import { redactSecrets, redactStructuredSecrets } from './core/secrets.js';
 import { TodoError, createTodoService } from './core/todo-service.js';
 import { WorldModelError, createWorldModelService } from './core/world-model.js';
 import {
@@ -217,6 +220,35 @@ const pendingDisambiguations = createPendingDisambiguationStore();
 let defaultProjectRoot = process.cwd();
 let activeLan = null;
 let serverProcessInstanceId = null;
+const experienceRecoveryProjects = new Set();
+
+function recoverProjectExperienceOnOpen(root, project) {
+  if (experienceRecoveryProjects.has(project.projectId)) return null;
+  const services = executionServicesRegistry.get(root, project);
+  const result = recoverPendingExperienceEpisodes({
+    project,
+    episodeRecorder: services.episodeRecorder,
+    rootWorkflowService: services.rootWorkflowService,
+    schedule: (request) => {
+      const learningProject = projects.acquire(root);
+      try {
+        return scheduleExperienceLearning({
+          project: learningProject,
+          releaseProject: () => projects.release(learningProject),
+          provider: null,
+          model: null,
+          ...request,
+        });
+      } catch (error) {
+        projects.release(learningProject);
+        throw error;
+      }
+    },
+  });
+  if (result.status === 'completed') experienceRecoveryProjects.add(project.projectId);
+  return result;
+}
+
 function experienceLearningSchedulerFactory({ root }) {
   return (learningRequest) => {
     if (learningRequest.resumePendingOnly) {
@@ -227,6 +259,34 @@ function experienceLearningSchedulerFactory({ root }) {
         model: learningRequest.model,
       });
       return { status: 'resumed', resumedCount: resumed.length };
+    }
+    const recoveryProject = projects.acquire(root);
+    try {
+      const recoveryServices = executionServicesRegistry.get(root, recoveryProject);
+      recoverPendingExperienceEpisodes({
+        project: recoveryProject,
+        episodeRecorder: recoveryServices.episodeRecorder,
+        rootWorkflowService: recoveryServices.rootWorkflowService,
+        schedule: (request) => {
+          const learningProject = projects.acquire(root);
+          try {
+            return scheduleExperienceLearning({
+              project: learningProject,
+              releaseProject: () => projects.release(learningProject),
+              provider: learningRequest.provider,
+              model: learningRequest.model,
+              ...request,
+            });
+          } catch (error) {
+            projects.release(learningProject);
+            throw error;
+          }
+        },
+      });
+    } catch {
+      // Episode recovery is best-effort and must not affect a completed workflow.
+    } finally {
+      projects.release(recoveryProject);
     }
     const learningProject = projects.acquire(root);
     let scheduled;
@@ -418,7 +478,9 @@ function latestIndexJob(db, projectId) {
 function reconcileStaleJobs(db, projectId, root) {
   if (indexJobs.get(root)?.state === 'running') return;
   try {
-    createJobService({ db, projectId }).markStale();
+    createJobService({ db, projectId }).markStale({
+      excludeIds: getActiveExperienceLearningJobIds(),
+    });
   } catch {
     // Best-effort reconciliation.
   }
@@ -509,7 +571,7 @@ function startIndexJob(root, projectId = null) {
       job.projectRef = projects.acquire(root);
       job.db = job.projectRef.db;
       const service = createJobService({ db: job.db, projectId });
-      service.markStale();
+      service.markStale({ excludeIds: getActiveExperienceLearningJobIds() });
       const created = service.create({
         kind: 'index',
         lane: 'index',
@@ -977,6 +1039,11 @@ async function handleStatus(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
   try {
+    try {
+      recoverProjectExperienceOnOpen(root, project);
+    } catch (error) {
+      console.warn('Project Episode recovery deferred:', error?.message ?? String(error));
+    }
     ensureWatcher(context, root, project.projectId);
     const bus = createMessageBus({
       db: project.db,
@@ -1253,31 +1320,9 @@ async function handleAsk(url, req, res, context) {
       memoryService,
       experienceService,
       rootWorkflowService,
-      experienceLearningScheduler: (learningRequest) => {
-        const learningProject = projects.acquire(root);
-        let scheduled;
-        try {
-          scheduled = scheduleExperienceLearning({
-            project: learningProject,
-            releaseProject: () => projects.release(learningProject),
-            ...learningRequest,
-          });
-        } catch (error) {
-          projects.release(learningProject);
-          throw error;
-        }
-        try {
-          resumePendingExperienceLearning({
-            acquireProject: () => projects.acquire(root),
-            releaseProject: (pendingProject) => projects.release(pendingProject),
-            provider: learningRequest.provider,
-            model: learningRequest.model,
-          });
-        } catch {
-          // Backlog recovery must not affect the completed user task or current job.
-        }
-        return scheduled;
-      },
+      experienceLearningScheduler: (learningRequest) => (
+        experienceLearningSchedulerFactory({ root })(learningRequest)
+      ),
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
@@ -1404,31 +1449,9 @@ async function handleAskStream(url, req, res, context) {
       memoryService,
       experienceService,
       rootWorkflowService,
-      experienceLearningScheduler: (learningRequest) => {
-        const learningProject = projects.acquire(root);
-        let scheduled;
-        try {
-          scheduled = scheduleExperienceLearning({
-            project: learningProject,
-            releaseProject: () => projects.release(learningProject),
-            ...learningRequest,
-          });
-        } catch (error) {
-          projects.release(learningProject);
-          throw error;
-        }
-        try {
-          resumePendingExperienceLearning({
-            acquireProject: () => projects.acquire(root),
-            releaseProject: (pendingProject) => projects.release(pendingProject),
-            provider: learningRequest.provider,
-            model: learningRequest.model,
-          });
-        } catch {
-          // Backlog recovery must not affect the completed user task or current job.
-        }
-        return scheduled;
-      },
+      experienceLearningScheduler: (learningRequest) => (
+        experienceLearningSchedulerFactory({ root })(learningRequest)
+      ),
       episodeRecorder: createEpisodeRecorder({
         db: project.db,
         projectId: project.projectId,
@@ -1851,6 +1874,7 @@ function handleObservability(url, res) {
       ORDER BY created_at ASC
     `).all(project.projectId, runId).map((row) => ({
       ...row,
+      error: row.error == null ? null : redactSecrets(String(row.error)),
       executionState: executionState(row.status),
     }));
 
@@ -1873,16 +1897,16 @@ function handleObservability(url, res) {
           id: agentRow.id,
           status: agentRow.status,
           rootAgent: agentRow.root_agent,
-          verifySpec: parseJson(agentRow.verify_spec),
-          budget: parseJson(agentRow.budget),
-          used: parseJson(agentRow.used),
+          verifySpec: redactStructuredSecrets(parseJson(agentRow.verify_spec)),
+          budget: redactStructuredSecrets(parseJson(agentRow.budget)),
+          used: redactStructuredSecrets(parseJson(agentRow.used)),
           traceId: agentRow.trace_id,
         }
         : null,
       events,
-      executionView,
+      executionView: redactStructuredSecrets(executionView),
       toolCalls,
-      memories,
+      memories: redactStructuredSecrets(memories),
       writes: project.writes?.metrics() ?? null,
       lanes: project.lanes?.metrics() ?? null,
     });
@@ -1920,9 +1944,9 @@ async function handleResume(url, req, res, context) {
       model,
       messageBus,
     });
-    return sendJson(res, 200, { ...result, model });
+    return sendJson(res, 200, { ...redactStructuredSecrets(result), model });
   } catch (err) {
-    throw new HttpError(409, err.message);
+    throw new HttpError(409, redactSecrets(err.message));
   } finally {
     projects.release(project);
   }
@@ -2201,6 +2225,7 @@ async function handleAgentToolRun(url, req, res, context) {
       provider,
       model,
       toolBudget: body.toolBudget ?? { maxSteps: 12, maxToolCalls: 20 },
+      workPlanTaskContext: body.workPlanTaskContext ?? {},
       identity: context.hostIdentity.identity,
       deviceId: context.hostIdentity.deviceId,
       originRunId: body.originRunId ?? null,
@@ -4045,7 +4070,11 @@ function handleAgentTrace(url, res) {
     const agentRun = project.db.prepare(
       'SELECT * FROM agent_runs WHERE id = ? AND project_id = ?',
     ).get(runId, project.projectId);
-    return sendJson(res, 200, { root, replay, agentRun });
+    return sendJson(res, 200, {
+      root,
+      replay: redactStructuredSecrets(replay),
+      agentRun: redactStructuredSecrets(agentRun),
+    });
   } finally {
     projects.release(project);
   }
@@ -5801,6 +5830,41 @@ export function startServer({
       return Promise.reject(error);
     }
   }
+
+  // Recover completed Runs whose immutable Episode write failed before any
+  // subsequent user task is needed. Provider credentials are intentionally not
+  // loaded at startup; the durable Learning Job stays queued until an
+  // authorized request supplies the current provider.
+  let recoveryProject = null;
+  try {
+    recoveryProject = projects.acquire(defaultProjectRoot);
+    const recoveryServices = executionServicesRegistry.get(defaultProjectRoot, recoveryProject);
+    recoverPendingExperienceEpisodes({
+      project: recoveryProject,
+      episodeRecorder: recoveryServices.episodeRecorder,
+      rootWorkflowService: recoveryServices.rootWorkflowService,
+      schedule: (request) => {
+        const learningProject = projects.acquire(defaultProjectRoot);
+        try {
+          return scheduleExperienceLearning({
+            project: learningProject,
+            releaseProject: () => projects.release(learningProject),
+            provider: null,
+            model: null,
+            ...request,
+          });
+        } catch (error) {
+          projects.release(learningProject);
+          throw error;
+        }
+      },
+    });
+  } catch (error) {
+    console.warn('Startup Episode recovery deferred:', error?.message ?? String(error));
+  } finally {
+    if (recoveryProject) projects.release(recoveryProject);
+  }
+
   let server;
   try {
     server = createServer({

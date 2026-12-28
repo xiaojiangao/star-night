@@ -4,6 +4,7 @@ import {
   readFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { filterTaskDeniedPaths, isTaskPathDenied } from '../task-access-policy.js';
 
 import { resolveWorkspacePath } from '../tool-gateway.js';
 import {
@@ -34,7 +35,7 @@ function checkCursor(cursor) {
   return Number(cursor);
 }
 
-function listEntries({ root, relPath, depth, limit, cursor, indexed }) {
+function listEntries({ root, relPath, depth, limit, cursor, indexed, deniedPaths = [] }) {
   const baseRel = normalizeRelPath(relPath);
   const base = resolveWorkspacePath(root, baseRel || '.');
   const baseStat = lstatSync(base);
@@ -54,6 +55,8 @@ function listEntries({ root, relPath, depth, limit, cursor, indexed }) {
       if (entry.isSymbolicLink()) continue;
       const absolute = path.join(absoluteDir, entry.name);
       const relative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
+      // Prune denied subtrees before stat or recursive enumeration.
+      if (isTaskPathDenied(relative, deniedPaths)) continue;
       if (isSensitivePath(relative)) continue;
       let stat;
       try {
@@ -190,15 +193,20 @@ async function readFile({ root, db, projectId, args }) {
   };
 }
 
-async function searchFiles({ root, fileDiscovery, args }) {
+async function searchFiles({ root, fileDiscovery, args, context = {} }) {
   if (!fileDiscovery) {
     throw handlerError('FILE_DISCOVERY_REQUIRED', '文件搜索需要 FileDiscoveryService。');
   }
+  // Search must observe files created or changed since the last inventory
+  // snapshot (including files created by the current task). The cached
+  // FileDiscovery snapshot is still reused by other readers until this point.
+  fileDiscovery.invalidate?.();
   const query = String(args.query);
   const kind = args.kind ?? 'content';
   const maxResults = args.maxResults ?? 30;
   const glob = globToRegExp(args.glob);
   const files = fileDiscovery.list()
+    .filter((file) => !isTaskPathDenied(file.path, context.deniedPaths))
     .filter((file) => !isSensitivePath(file.path))
     .filter((file) => !glob || glob.test(file.path));
   const hits = [];
@@ -268,19 +276,24 @@ export function createWorkspaceHandlers({
   fileDiscovery = null,
 }) {
   return {
-    'workspace.list': async (args) => {
+    'workspace.list': async (args, context = {}) => {
       const limit = args.limit ?? 200;
       const depth = args.depth ?? 1;
       const indexed = indexedPaths(db, projectId);
+      const listing = listEntries({
+        root,
+        relPath: args.path ?? '',
+        depth,
+        limit,
+        cursor: args.cursor,
+        indexed,
+        deniedPaths: context.deniedPaths,
+      });
       return {
-        content: listEntries({
-          root,
-          relPath: args.path ?? '',
-          depth,
-          limit,
-          cursor: args.cursor,
-          indexed,
-        }),
+        content: {
+          ...listing,
+          entries: filterTaskDeniedPaths(listing.entries, context.deniedPaths),
+        },
         sourceRef: `workspace:${normalizeRelPath(args.path ?? '') || '.'}`,
       };
     },
@@ -293,7 +306,7 @@ export function createWorkspaceHandlers({
       };
     },
     'file.read': async (args) => readFile({ root, db, projectId, args }),
-    'file.search': async (args) => searchFiles({ root, fileDiscovery, args }),
+    'file.search': async (args, context = {}) => searchFiles({ root, fileDiscovery, args, context }),
   };
 }
 

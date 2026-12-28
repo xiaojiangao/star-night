@@ -83,6 +83,7 @@ function makeCandidate(overrides = {}) {
         evidenceRefs: [{
           sourceType: 'tool_call',
           sourceRef: 'tool_call:call-1',
+          sourceHash: 'a'.repeat(64),
           relation: 'supports',
         }],
       },
@@ -90,6 +91,7 @@ function makeCandidate(overrides = {}) {
     evidence: [{
       sourceType: 'tool_call',
       sourceRef: 'tool_call:call-2',
+      sourceHash: 'b'.repeat(64),
       relation: 'supports',
     }],
     sourceEpisodeIds: ['ep-1'],
@@ -110,6 +112,7 @@ test('experience store keeps immutable versions and filters by project', () => {
     }, { reason: 'refine', actor: 'test' });
     assert.equal(v2.current_version, 2);
     assert.equal(v2.summary, 'v2 summary');
+    assert.equal(v2.claims[0].evidence[0].sourceHash, 'a'.repeat(64));
 
     const versions = fixture.project.db.prepare(`
       SELECT version, content_json FROM experience_versions
@@ -136,8 +139,23 @@ test('experience lifecycle enforces allowed transitions', () => {
     const exp = fixture.store.create(makeCandidate());
     const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
     assert.equal(verified.status, 'verified');
-    const accepted = fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' });
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_REVIEW_REQUIRED',
+    );
+    const accepted = fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed the current method and its supporting evidence.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
     assert.equal(accepted.status, 'accepted');
+    const acceptanceEvent = accepted.events.find((item) => item.eventType === 'acceptance');
+    assert.equal(acceptanceEvent.actor, 'reviewer:human-1');
+    assert.equal(acceptanceEvent.impact.reviewedVersion, verified.currentVersion);
+    assert.equal(acceptanceEvent.impact.reviewerId, 'reviewer:human-1');
+    assert.deepEqual(acceptanceEvent.evidenceRefs, ['tool_call:call-1']);
 
     const contested = fixture.store.setStatus(exp.id, 'contested', { reason: 'counterexample' });
     assert.equal(contested.status, 'contested');
@@ -155,6 +173,122 @@ test('experience lifecycle enforces allowed transitions', () => {
       () => fixture.store.setStatus(second.id, 'accepted'),
       (error) => error instanceof ExperienceStoreError
         && error.code === 'EXPERIENCE_STATUS_TRANSITION',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('Verified to Accepted requires explicit reviewer, rationale, grounded evidence and current version', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate());
+    const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:call-1'],
+        expectedVersion: verified.currentVersion - 1,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_VERSION_CONFLICT',
+    );
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:not-in-current-claims'],
+        expectedVersion: verified.currentVersion,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_EVIDENCE_INVALID',
+    );
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'system',
+        reason: 'Reviewed the method.',
+        evidenceRefs: ['tool_call:call-1'],
+        expectedVersion: verified.currentVersion,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_ACCEPTANCE_REVIEWER_REQUIRED',
+    );
+    const accepted = fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed the current method and its source evidence.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
+    assert.equal(accepted.status, 'accepted');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('contested Experience cannot be promoted until the current Claim revision resolves contradictions', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-counterexample',
+          relation: 'contradicts',
+        }],
+      }],
+    }));
+    fixture.store.setStatus(exp.id, 'contested', { reason: 'counterexample recorded' });
+
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'verified', { reason: 'reviewed without revision' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_UNRESOLVED_CONTRADICTION',
+    );
+    assert.throws(
+      () => fixture.store.setStatus(exp.id, 'accepted', { reason: 'accept without revision' }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_STATUS_TRANSITION',
+    );
+
+    fixture.store.addVersion(exp.id, {
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-1',
+          relation: 'supports',
+        }],
+      }],
+    }, { reason: 'reviewed Claim revision removes superseded contradiction' });
+    const verified = fixture.store.setStatus(exp.id, 'verified', {
+      reason: 'reviewed Claim revision validated',
+    });
+    assert.equal(verified.status, 'verified');
+
+    fixture.store.addVersion(exp.id, {
+      claims: [{
+        claimType: 'strategy',
+        statement: '先统一日期格式，再修正合计行',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:new-counterexample',
+          relation: 'contradicts',
+        }],
+      }],
+    }, { reason: 'new contradiction requires renewed review' });
+    assert.throws(
+      () => fixture.store.accept(exp.id, {
+        reviewerId: 'reviewer:human-1',
+        reason: 'Attempt acceptance with unresolved contradictory evidence.',
+        evidenceRefs: ['tool_call:new-counterexample'],
+        expectedVersion: fixture.store.get(exp.id).currentVersion,
+      }),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_UNRESOLVED_CONTRADICTION',
     );
   } finally {
     fixture.close();
@@ -209,8 +343,13 @@ test('overturn records historical usage impact and is terminal', () => {
     seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-1');
     seedAgentRun(fixture.project.db, fixture.project.projectId, 'run-2');
     const exp = fixture.store.create(makeCandidate());
-    fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
-    fixture.store.setStatus(exp.id, 'accepted', { reason: 'user accepted' });
+    const verified = fixture.store.setStatus(exp.id, 'verified', { reason: 'evidence ok' });
+    fixture.store.accept(exp.id, {
+      reviewerId: 'reviewer:human-1',
+      reason: 'Reviewed before recording historical usage.',
+      evidenceRefs: ['tool_call:call-1'],
+      expectedVersion: verified.currentVersion,
+    });
     fixture.store.recordUsage({
       experienceId: exp.id,
       agentRunId: 'run-1',
@@ -332,7 +471,10 @@ test('experience store persists claims, evidence, relations and usage', () => {
       'SELECT * FROM experience_evidence WHERE experience_id = ? ORDER BY source_ref',
     ).all(exp.id);
     assert.equal(evidence.length, 2);
+    assert.equal(evidence.find((row) => row.source_ref === 'tool_call:call-1').source_hash, 'a'.repeat(64));
+    assert.equal(evidence.find((row) => row.source_ref === 'tool_call:call-2').source_hash, 'b'.repeat(64));
     assert.ok(evidence.some((row) => row.claim_id === claims[0].id));
+    assert.equal(exp.claims[0].evidence[0].sourceHash, 'a'.repeat(64));
     assert.equal(
       fixture.project.db.prepare(
         'SELECT COUNT(*) AS n FROM experience_relations WHERE from_experience_id = ?',
@@ -357,6 +499,39 @@ test('experience store persists claims, evidence, relations and usage', () => {
 });
 
 
+test('experience store preserves conditional Claim scope across version copies', () => {
+  const fixture = makeFixture();
+  try {
+    const scope = {
+      durability: 'reusable',
+      conditions: ['the primary source record is present'],
+      exclusions: ['decoy records are quarantined'],
+    };
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Compare primary source records only after checking metadata.',
+        scope,
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:call-1',
+          relation: 'supports',
+        }],
+      }],
+    }));
+    assert.deepEqual(exp.claims[0].scope, scope);
+    const updated = fixture.store.addVersion(exp.id, {
+      summary: 'Refined summary without changing the Claim.',
+    }, { reason: 'summary refinement' });
+    assert.deepEqual(updated.claims[0].scope, scope);
+    const stored = fixture.project.db.prepare(
+      'SELECT content_json FROM experience_claims WHERE experience_version_id = ?',
+    ).get(updated.version.id);
+    assert.deepEqual(JSON.parse(stored.content_json).scope, scope);
+  } finally {
+    fixture.close();
+  }
+});
 test('experience versions preserve evidence provenance across source episodes', () => {
   const fixture = makeFixture();
   try {
@@ -382,11 +557,19 @@ test('experience versions preserve evidence provenance across source episodes', 
           {
             sourceType: 'tool_call',
             sourceRef: 'tool_call:call-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+            observedAt: 1010,
+            limitations: ['captured before later edits'],
             episodeId: 'ep-1',
           },
           {
             sourceType: 'tool_call',
             sourceRef: 'tool_call:call-2',
+            sourceHash: 'b'.repeat(64),
+            relation: 'contradicts',
+            observedAt: 2020,
+            limitations: ['different source condition'],
             episodeId: 'ep-2',
           },
         ],
@@ -406,11 +589,204 @@ test('experience versions preserve evidence provenance across source episodes', 
       { source_ref: 'tool_call:call-1', episode_id: 'ep-1' },
       { source_ref: 'tool_call:call-2', episode_id: 'ep-2' },
     ]);
+
+    // A metadata-only version must copy provenance without changing source
+    // identity, relation, observation time, limitations, or Episode ownership.
+    const copied = fixture.store.addVersion(exp.id, {
+      summary: 'Metadata-only follow-up version.',
+    }, { reason: 'copy provenance regression' });
+    assert.deepEqual(copied.claims[0].evidence
+      .map((item) => ({
+        sourceRef: item.sourceRef,
+        sourceHash: item.sourceHash,
+        relation: item.relation,
+        observedAt: item.observedAt,
+        limitations: item.limitations,
+        episodeId: item.episodeId,
+      }))
+      .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef)), [
+      {
+        sourceRef: 'tool_call:call-1',
+        sourceHash: 'a'.repeat(64),
+        relation: 'supports',
+        observedAt: 1010,
+        limitations: ['captured before later edits'],
+        episodeId: 'ep-1',
+      },
+      {
+        sourceRef: 'tool_call:call-2',
+        sourceHash: 'b'.repeat(64),
+        relation: 'contradicts',
+        observedAt: 2020,
+        limitations: ['different source condition'],
+        episodeId: 'ep-2',
+      },
+    ]);
   } finally {
     fixture.close();
   }
 });
 
+
+test('experience store rejects conflicting duplicate evidence provenance within a Claim', () => {
+  const fixture = makeFixture();
+  try {
+    seedEpisode(fixture.project.db, fixture.project.projectId, 'ep-2');
+    const baseEvidence = {
+      sourceType: 'tool_call',
+      sourceRef: 'tool_call:duplicate-evidence',
+      sourceHash: 'a'.repeat(64),
+      relation: 'supports',
+      episodeId: 'ep-1',
+    };
+    const conflicts = [
+      { ...baseEvidence, sourceHash: 'b'.repeat(64) },
+      { ...baseEvidence, relation: 'contradicts' },
+      { ...baseEvidence, episodeId: 'ep-2' },
+    ];
+
+    for (const conflictingEvidence of conflicts) {
+      assert.throws(
+        () => fixture.store.create(makeCandidate({
+          claims: [{
+            claimType: 'strategy',
+            statement: 'A duplicate evidence identity must have one provenance.',
+            evidenceRefs: [baseEvidence, conflictingEvidence],
+          }],
+        })),
+        (error) => error instanceof ExperienceStoreError
+          && error.code === 'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+      );
+    }
+    assert.equal(
+      fixture.project.db.prepare('SELECT COUNT(*) AS count FROM experiences').get().count,
+      0,
+      'failed evidence validation must roll back the Experience transaction',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('experience store canonicalizes acceptance evidence aliases before duplicate validation', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'fact',
+        statement: 'An acceptance receipt has one canonical evidence identity.',
+        evidenceRefs: [
+          {
+            sourceType: 'acceptance',
+            sourceRef: 'a-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+          },
+          {
+            sourceType: 'task_acceptance',
+            sourceRef: 'a-1',
+            sourceHash: 'a'.repeat(64),
+            relation: 'supports',
+          },
+        ],
+      }],
+    }));
+    const evidence = fixture.project.db.prepare(`
+      SELECT source_type, source_ref
+      FROM experience_evidence
+      WHERE experience_id = ? AND claim_id IS NOT NULL
+`).all(exp.id).map((row) => ({ ...row }));
+    assert.deepEqual(evidence, [{ source_type: 'acceptance', source_ref: 'a-1' }]);
+
+    assert.throws(
+      () => fixture.store.create(makeCandidate({
+        claims: [{
+          claimType: 'fact',
+          statement: 'Alias collisions with conflicting provenance must fail closed.',
+          evidenceRefs: [
+            {
+              sourceType: 'acceptance',
+              sourceRef: 'acceptance:a-2',
+              relation: 'supports',
+            },
+            {
+              sourceType: 'task_acceptance',
+              sourceRef: 'task_acceptance:a-2',
+              relation: 'contradicts',
+            },
+          ],
+        }],
+      })),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('lifecycle status versions preserve complete Claim evidence provenance', () => {
+  const fixture = makeFixture();
+  try {
+    const exp = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Verify the source record before applying the procedure.',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:status-evidence-1',
+          sourceHash: 'c'.repeat(64),
+          relation: 'supports',
+          observedAt: 3030,
+          limitations: ['only valid for the captured source revision'],
+          episodeId: 'ep-1',
+        }, {
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:status-evidence-2',
+          sourceHash: 'd'.repeat(64),
+          relation: 'supports',
+          observedAt: 4040,
+          limitations: ['independent corroboration from a different condition'],
+          episodeId: 'ep-1',
+        }],
+      }],
+    }));
+    const expected = exp.claims[0].evidence
+      .map((item) => ({
+        sourceRef: item.sourceRef,
+        sourceHash: item.sourceHash,
+        relation: item.relation,
+        observedAt: item.observedAt,
+        limitations: item.limitations,
+        episodeId: item.episodeId,
+      }))
+      .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef));
+
+    for (const status of ['verified', 'accepted', 'contested', 'overturned']) {
+      const updated = status === 'accepted'
+        ? fixture.store.accept(exp.id, {
+          reviewerId: 'reviewer:human-1',
+          reason: 'Reviewed the preserved Claim evidence.',
+          evidenceRefs: [exp.claims[0].evidence[0].sourceRef],
+          expectedVersion: fixture.store.get(exp.id).currentVersion,
+        })
+        : fixture.store.setStatus(exp.id, status, { reason: 'lifecycle transition' });
+      assert.equal(updated.status, status);
+      assert.deepEqual(updated.claims[0].evidence
+        .map((item) => ({
+          sourceRef: item.sourceRef,
+          sourceHash: item.sourceHash,
+          relation: item.relation,
+          observedAt: item.observedAt,
+          limitations: item.limitations,
+          episodeId: item.episodeId,
+        }))
+        .sort((left, right) => left.sourceRef.localeCompare(right.sourceRef)), expected);
+    }
+  } finally {
+    fixture.close();
+  }
+});
 
 test('experience versions reject source Episodes outside the project', () => {
   const fixture = makeFixture();
@@ -420,6 +796,28 @@ test('experience versions reject source Episodes outside the project', () => {
       () => fixture.store.addVersion(exp.id, { sourceEpisodeIds: ['foreign-episode'] }),
       (error) => error instanceof ExperienceStoreError
         && error.code === 'EXPERIENCE_EPISODE_NOT_FOUND',
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('experience creation rejects any source Episode outside the project', () => {
+  const fixture = makeFixture();
+  try {
+    seedEpisode(fixture.project.db, fixture.project.projectId, 'ep-2');
+    assert.throws(
+      () => fixture.store.create(makeCandidate({
+        sourceEpisodeIds: ['ep-1', 'foreign-episode'],
+      })),
+      (error) => error instanceof ExperienceStoreError
+        && error.code === 'EXPERIENCE_EPISODE_NOT_FOUND',
+    );
+    assert.equal(
+      fixture.project.db.prepare('SELECT COUNT(*) AS count FROM experiences').get().count,
+      0,
+      'invalid source Episode ownership must prevent Experience persistence',
     );
   } finally {
     fixture.close();

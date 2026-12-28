@@ -14,6 +14,7 @@ import { createEpisodeRecorder } from './experience-episode.js';
 import { createRootWorkflowService } from './root-workflow-service.js';
 import { createExperienceService } from './experience-service.js';
 import { createExperienceStore } from './experience-store.js';
+import { createProjectExperienceWorkPlanServices } from './project-experience-work-plan.js';
 import { FileDiscoveryService } from './file-discovery.js';
 import { createKnowledgeService } from './knowledge-service.js';
 import { createMessageBus } from './message-bus.js';
@@ -173,6 +174,12 @@ export class ProjectExecutionServicesRegistry {
       identity: this.identity,
       deviceId: this.deviceId,
     });
+    const workPlanServices = createProjectExperienceWorkPlanServices({
+      projectId,
+      experienceService,
+      toolRuntime: built.runtime,
+      executionControl,
+    });
 
     const services = {
       docs,
@@ -196,6 +203,9 @@ export class ProjectExecutionServicesRegistry {
       rootWorkflowService,
       experienceStore,
       experienceService,
+      experienceWorkPlanEngine: workPlanServices.experienceWorkPlanEngine,
+      workPlanRuntime: workPlanServices.workPlanRuntime,
+      capabilityRuntime: workPlanServices.capabilityRuntime,
       acceptanceService,
       agentToolService: null,
     };

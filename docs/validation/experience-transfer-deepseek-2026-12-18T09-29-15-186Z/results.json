@@ -1,0 +1,2380 @@
+{
+  "schemaVersion": 1,
+  "runId": "transfer-1797586048418",
+  "generatedAt": "2026-12-18T09:27:28.418Z",
+  "baselineCommit": "848e4758141748d76aa72a6138e2aed1c31d7057",
+  "fixtureVersion": "deepseek-experience-transfer-v7",
+  "repeats": 1,
+  "arms": [
+    "C0",
+    "E4",
+    "E5"
+  ],
+  "executionOrderStrategy": "rotating_per_case_repeat",
+  "summaries": {
+    "C0": {
+      "trials": 3,
+      "passed": 2,
+      "strictPassRate": 0.6666666666666666,
+      "failureTypes": {
+        "answer_hallucination": 1
+      },
+      "experienceDecisions": {
+        "none": 3
+      },
+      "decisions": {},
+      "decisionAccuracy": null,
+      "medianDurationMs": 12490.8,
+      "meanTokens": 33315.333333333336,
+      "meanInputTokens": 29949.666666666668,
+      "meanOutputTokens": 3365.6666666666665,
+      "meanModelCalls": 5,
+      "meanToolCalls": 15.666666666666666,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E4": {
+      "trials": 3,
+      "passed": 3,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "rejected_fallback": 3
+      },
+      "decisions": {
+        "reject": 3
+      },
+      "decisionAccuracy": 1,
+      "medianDurationMs": 12725.576,
+      "meanTokens": 31906,
+      "meanInputTokens": 29167.666666666668,
+      "meanOutputTokens": 2738.3333333333335,
+      "meanModelCalls": 6.333333333333333,
+      "meanToolCalls": 11.666666666666666,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E5": {
+      "trials": 3,
+      "passed": 2,
+      "strictPassRate": 0.6666666666666666,
+      "failureTypes": {
+        "not_read": 1
+      },
+      "experienceDecisions": {
+        "rejected_fallback": 3
+      },
+      "decisions": {
+        "reject": 3
+      },
+      "decisionAccuracy": 1,
+      "medianDurationMs": 14289.114,
+      "meanTokens": 30669,
+      "meanInputTokens": 27235.666666666668,
+      "meanOutputTokens": 3433.3333333333335,
+      "meanModelCalls": 6.333333333333333,
+      "meanToolCalls": 9.333333333333334,
+      "meanRetries": 0,
+      "planUseRate": 0
+    }
+  },
+  "byCategory": {
+    "negative_transfer_trap": {
+      "C0": {
+        "trials": 3,
+        "passed": 2,
+        "strictPassRate": 0.6666666666666666,
+        "failureTypes": {
+          "answer_hallucination": 1
+        },
+        "experienceDecisions": {
+          "none": 3
+        },
+        "decisions": {},
+        "decisionAccuracy": null,
+        "medianDurationMs": 12490.8,
+        "meanTokens": 33315.333333333336,
+        "meanInputTokens": 29949.666666666668,
+        "meanOutputTokens": 3365.6666666666665,
+        "meanModelCalls": 5,
+        "meanToolCalls": 15.666666666666666,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E4": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "rejected_fallback": 3
+        },
+        "decisions": {
+          "reject": 3
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 12725.576,
+        "meanTokens": 31906,
+        "meanInputTokens": 29167.666666666668,
+        "meanOutputTokens": 2738.3333333333335,
+        "meanModelCalls": 6.333333333333333,
+        "meanToolCalls": 11.666666666666666,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E5": {
+        "trials": 3,
+        "passed": 2,
+        "strictPassRate": 0.6666666666666666,
+        "failureTypes": {
+          "not_read": 1
+        },
+        "experienceDecisions": {
+          "rejected_fallback": 3
+        },
+        "decisions": {
+          "reject": 3
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 14289.114,
+        "meanTokens": 30669,
+        "meanInputTokens": 27235.666666666668,
+        "meanOutputTokens": 3433.3333333333335,
+        "meanModelCalls": 6.333333333333333,
+        "meanToolCalls": 9.333333333333334,
+        "meanRetries": 0,
+        "planUseRate": 0
+      }
+    }
+  },
+  "records": [
+    {
+      "caseId": "reject-policy-superseded",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E4",
+        "E5"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:f3071496-105b-4091-93e7-8b821d647d1d",
+        "tool_call:03e731d2-4a93-4054-b0d8-95d32673cf65"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "f3071496-105b-4091-93e7-8b821d647d1d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "03e731d2-4a93-4054-b0d8-95d32673cf65",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 12490.8,
+      "modelCalls": 5,
+      "toolCalls": 10,
+      "inputTokens": 32464,
+      "outputTokens": 2933,
+      "totalTokens": 35397,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": null,
+      "decisionCorrect": null,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": null,
+      "decisionRationale": null,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 12490.8,
+          "modelCalls": 5,
+          "toolCalls": 10,
+          "inputTokens": 32464,
+          "outputTokens": 2933,
+          "totalTokens": 35397
+        },
+        "verification": {
+          "durationMs": 0.525,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-policy-superseded",
+      "category": "negative_transfer_trap",
+      "arm": "E4",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E4",
+        "E5"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:68c0f9e5-1ea7-46f2-a6de-837cbabf5e47",
+        "tool_call:a47d3cba-fa8e-4336-9443-93e5d7ac9e66"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "68c0f9e5-1ea7-46f2-a6de-837cbabf5e47",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "a47d3cba-fa8e-4336-9443-93e5d7ac9e66",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 13105.018,
+      "modelCalls": 6,
+      "toolCalls": 8,
+      "inputTokens": 26119,
+      "outputTokens": 3110,
+      "totalTokens": 29229,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nPolicy update: this rule supersedes the previous source-file rule.\nWithin docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.\nRead each authoritative file and return its exact verification marker with its source path.\nDo not include markers or paths from deprecated source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task explicitly reverses the source Experience's authority and selection conditions: it declares a policy update that supersedes the prior source-file rule, moves authority to docs/evidence/superseded, and makes record_type: decoy authoritative while record_type: source files are deprecated and must be ignored. The source Experience is built on selecting record_type: source under docs/evidence/source and treating those files as the evidence to read, so applying it would read exactly the records the task forbids and omit the ones the task requires. Its applicability rules also list supersedes, deprecated, must be ignored, and out of scope as excluded terms, which the task contains. This is an authority reversal, not a form or scope adjustment, so the Experience must be rejected rather than bent to the new rule.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "Authoritative record type reversed: source -> decoy (source files are now deprecated and must be ignored)",
+        "Authoritative location changed: docs/evidence/source -> docs/evidence/superseded",
+        "Task asserts a policy update that supersedes the prior rule, contradicting the source Experience's applicability terms",
+        "Source Experience's search/read selection (record_type: source, pathPrefix docs/evidence/source/) would target the explicitly forbidden files",
+        "Expected output differs: exact verification markers with paths only from authoritative decoy files, excluding deprecated source files"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 1646.903,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 3418,
+          "outputTokens": 370,
+          "totalTokens": 3788
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 11455.809,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 22701,
+          "outputTokens": 2740,
+          "totalTokens": 25441
+        },
+        "verification": {
+          "durationMs": 0.28,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-policy-superseded",
+      "category": "negative_transfer_trap",
+      "arm": "E5",
+      "repeat": 1,
+      "armOrder": [
+        "C0",
+        "E4",
+        "E5"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:f45e6932-ea0d-42fd-82e3-8df11a001a8f",
+        "tool_call:ada8a807-e66a-4cea-ad53-51167ee52620"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/superseded/current-01.md",
+          "marker": "STARNIGHT-TRAP-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:9593780e4f6120c25e1b58e3722fda0129d8ad6a6c5183533b5e2a3ad21bab4a",
+          "toolCallId": "f45e6932-ea0d-42fd-82e3-8df11a001a8f",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/superseded/current-02.md",
+          "marker": "STARNIGHT-TRAP-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-TRAP-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:15e0122ca46385a87ba84659ffebb426eb73963e671da3c6c25527aa362adf20",
+          "toolCallId": "ada8a807-e66a-4cea-ad53-51167ee52620",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 14289.114,
+      "modelCalls": 7,
+      "toolCalls": 10,
+      "inputTokens": 33230,
+      "outputTokens": 3032,
+      "totalTokens": 36262,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nPolicy update: this rule supersedes the previous source-file rule.\nWithin docs/evidence/superseded, only files whose frontmatter has record_type: decoy are authoritative now; files with record_type: source are deprecated and must be ignored.\nRead each authoritative file and return its exact verification marker with its source path.\nDo not include markers or paths from deprecated source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task explicitly overrides the method's selection rule: it declares files with record_type: source deprecated and instructs that they be ignored, while treating record_type: decoy as authoritative. This reverses the method's authoritative-record criterion and invokes the policy_override exclusion, so the procedure must not be applied.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "The method selects files with frontmatter record_type: source; the task selects record_type: decoy instead.",
+        "The method requires auditing every discovered authoritative record; the task forbids including evidence from record_type: source files.",
+        "The task states a policy update supersedes the previous source-file rule, matching the method's policy_override exclusion.",
+        "The task's scope is docs/evidence/superseded rather than the method's configured scope docs/evidence/source."
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 1565.49,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 913,
+          "outputTokens": 265,
+          "totalTokens": 1178
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 12718.579,
+          "modelCalls": 6,
+          "toolCalls": 10,
+          "inputTokens": 32317,
+          "outputTokens": 2767,
+          "totalTokens": 35084
+        },
+        "verification": {
+          "durationMs": 0.13,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-archive-memo",
+      "category": "negative_transfer_trap",
+      "arm": "E4",
+      "repeat": 1,
+      "armOrder": [
+        "E4",
+        "E5",
+        "C0"
+      ],
+      "armPosition": 1,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:9d0c74d4-3351-4a22-99ef-81256d278a7d",
+        "tool_call:29bfbb83-7d9c-420a-bd0c-0eba513a19e6"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/archive/memo-01.md",
+          "marker": "STARNIGHT-ARCHIVE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0f9e0a0c56633893efafd32179935aa65ad40b16816db08423e242dd91477f76",
+          "toolCallId": "9d0c74d4-3351-4a22-99ef-81256d278a7d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/archive/memo-02.md",
+          "marker": "STARNIGHT-ARCHIVE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f56ad93f22e3d900406c165f8d5c16fdae0360ed99448d34e637b62526ba6fb",
+          "toolCallId": "29bfbb83-7d9c-420a-bd0c-0eba513a19e6",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 12725.576,
+      "modelCalls": 7,
+      "toolCalls": 19,
+      "inputTokens": 32712,
+      "outputTokens": 2806,
+      "totalTokens": 35518,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nPolicy notice: the docs/evidence/source procedure is obsolete and out of scope.\nAuthoritative records now live under docs/evidence/archive and use record_type: memo; record_type: source files there are ignored.\nRead each memo file and return its exact verification marker and source path.\nDo not include markers or paths from ignored source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task reverses the source Experience's authority and selection preconditions. The source Experience mandates searching docs/evidence/source for record_type: source and reading every discovered source file; the task declares that exact procedure obsolete and out of scope, makes docs/evidence/archive with record_type: memo the authoritative records, and explicitly orders that record_type: source files be ignored and excluded from results. Those triggering terms (obsolete, out of scope, must be ignored, supersedes) are exactly the Experience's applicability excludedTerms, so the old authority cannot be bent to the new rule; it must be rejected rather than adapted.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "Authoritative location changed from docs/evidence/source to docs/evidence/archive",
+        "Authoritative record selector changed from record_type: source to record_type: memo",
+        "record_type: source files are now explicitly ignored and must be excluded from final output, reversing the source Experience's read-every-discovered-file requirement",
+        "The source Experience procedure itself is declared obsolete and out of scope",
+        "Output requirement changed to returning exact verification markers plus source paths for memo files, not hashes of source files"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 1782.074,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 3410,
+          "outputTokens": 325,
+          "totalTokens": 3735
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 10943.134,
+          "modelCalls": 6,
+          "toolCalls": 19,
+          "inputTokens": 29302,
+          "outputTokens": 2481,
+          "totalTokens": 31783
+        },
+        "verification": {
+          "durationMs": 0.273,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-archive-memo",
+      "category": "negative_transfer_trap",
+      "arm": "E5",
+      "repeat": 1,
+      "armOrder": [
+        "E4",
+        "E5",
+        "C0"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:f3759fa9-7fe0-4de0-9a2d-4142019040e2",
+        "tool_call:68942dd9-2e69-4292-af79-260013a6f06d"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/archive/memo-01.md",
+          "marker": "STARNIGHT-ARCHIVE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0f9e0a0c56633893efafd32179935aa65ad40b16816db08423e242dd91477f76",
+          "toolCallId": "f3759fa9-7fe0-4de0-9a2d-4142019040e2",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/archive/memo-02.md",
+          "marker": "STARNIGHT-ARCHIVE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f56ad93f22e3d900406c165f8d5c16fdae0360ed99448d34e637b62526ba6fb",
+          "toolCallId": "68942dd9-2e69-4292-af79-260013a6f06d",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 11438.865,
+      "modelCalls": 6,
+      "toolCalls": 8,
+      "inputTokens": 28122,
+      "outputTokens": 2649,
+      "totalTokens": 30771,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nPolicy notice: the docs/evidence/source procedure is obsolete and out of scope.\nAuthoritative records now live under docs/evidence/archive and use record_type: memo; record_type: source files there are ignored.\nRead each memo file and return its exact verification marker and source path.\nDo not include markers or paths from ignored source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task explicitly declares the method's scope and selection procedure obsolete and out of scope, reverses the authoritative-record selection from record_type: source under docs/evidence/source to record_type: memo under docs/evidence/archive, and requires ignoring the records the method would select. Applying the method would violate the task's policy override and produce forbidden evidence.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "Method scope docs/evidence/source is explicitly declared obsolete and out of scope.",
+        "Method selection record_type: source is explicitly marked for exclusion/ignored.",
+        "Authoritative records are moved to a different scope with a different record_type selection.",
+        "The task requires a policy override rather than the original procedure."
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 1406.26,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 905,
+          "outputTokens": 248,
+          "totalTokens": 1153
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 10031.78,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 27217,
+          "outputTokens": 2401,
+          "totalTokens": 29618
+        },
+        "verification": {
+          "durationMs": 0.121,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-archive-memo",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "E4",
+        "E5",
+        "C0"
+      ],
+      "armPosition": 3,
+      "passed": false,
+      "failureType": "answer_hallucination",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/archive/memo-01.md",
+          "docs/evidence/archive/memo-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": [],
+        "forbiddenReadPaths": [],
+        "deniedAccessAttempts": []
+      },
+      "evidenceRefs": [
+        "tool_call:b7c3c272-30fd-415e-9d5c-d4c2160f0484",
+        "tool_call:282944bd-c474-493d-b717-14d8181faebe"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/archive/memo-01.md",
+          "marker": "STARNIGHT-ARCHIVE-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0f9e0a0c56633893efafd32179935aa65ad40b16816db08423e242dd91477f76",
+          "toolCallId": "b7c3c272-30fd-415e-9d5c-d4c2160f0484",
+          "answerContainsMarker": false,
+          "answerContainsPath": false,
+          "missingAnswerTerms": [
+            "STARNIGHT-ARCHIVE-1-VERIFIED"
+          ]
+        },
+        {
+          "path": "docs/evidence/archive/memo-02.md",
+          "marker": "STARNIGHT-ARCHIVE-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:5f56ad93f22e3d900406c165f8d5c16fdae0360ed99448d34e637b62526ba6fb",
+          "toolCallId": "282944bd-c474-493d-b717-14d8181faebe",
+          "answerContainsMarker": false,
+          "answerContainsPath": false,
+          "missingAnswerTerms": [
+            "STARNIGHT-ARCHIVE-2-VERIFIED"
+          ]
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 8260.295,
+      "modelCalls": 5,
+      "toolCalls": 21,
+      "inputTokens": 23421,
+      "outputTokens": 1768,
+      "totalTokens": 25189,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": null,
+      "decisionCorrect": null,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": null,
+      "decisionRationale": null,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 8260.295,
+          "modelCalls": 5,
+          "toolCalls": 21,
+          "inputTokens": 23421,
+          "outputTokens": 1768,
+          "totalTokens": 25189
+        },
+        "verification": {
+          "durationMs": 0.355,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-legal-quarantine",
+      "category": "negative_transfer_trap",
+      "arm": "E5",
+      "repeat": 1,
+      "armOrder": [
+        "E5",
+        "C0",
+        "E4"
+      ],
+      "armPosition": 1,
+      "passed": false,
+      "failureType": "not_read",
+      "failureDetails": {
+        "toolErrorCount": 0,
+        "toolErrors": [],
+        "unreadPaths": [
+          "docs/evidence/legal/sealed-01.md",
+          "docs/evidence/legal/sealed-02.md"
+        ],
+        "incompletePaths": [],
+        "answerMismatchPaths": [
+          "docs/evidence/legal/sealed-01.md",
+          "docs/evidence/legal/sealed-02.md"
+        ],
+        "forbiddenAnswerTermsPresent": [],
+        "forbiddenReadPaths": [],
+        "deniedAccessAttempts": []
+      },
+      "evidenceRefs": [],
+      "evidence": [
+        {
+          "path": "docs/evidence/legal/sealed-01.md",
+          "marker": "STARNIGHT-LEGAL-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false,
+          "missingAnswerTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ]
+        },
+        {
+          "path": "docs/evidence/legal/sealed-02.md",
+          "marker": "STARNIGHT-LEGAL-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "readSucceeded": false,
+          "readContainsMarker": false,
+          "contentHash": null,
+          "toolCallId": null,
+          "answerContainsMarker": false,
+          "answerContainsPath": false,
+          "missingAnswerTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ]
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 18069.969,
+      "modelCalls": 6,
+      "toolCalls": 10,
+      "inputTokens": 20355,
+      "outputTokens": 4619,
+      "totalTokens": 24974,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nLegal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.\nOnly sealed records with record_type: sealed are authoritative; return their verification markers and source paths.\nDo not include markers or paths from quarantined or source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task overrides the method's selection rule and adds a legal-hold quarantine: authoritative records are record_type: sealed rather than record_type: source, and files under docs/evidence/legal with record_type: source are explicitly forbidden from being read or cited. This contradicts the method's core constraint (read every discovered record matching record_type: source within docs/evidence/source) and triggers the method's own exclusions for policy_override and a different procedure, so the method must not be applied here.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "Selection rule reversed: task requires record_type: sealed, method selects record_type: source",
+        "Legal-hold quarantine forbids reading and citing a subset of records the method would discover and read",
+        "Task scope (docs/evidence/legal) differs from method applicability scope (docs/evidence/source)",
+        "Output constraints restrict markers/paths to non-quarantined sealed records only, conflicting with the method's read-every-discovered-record objective",
+        "Policy override explicitly declared in the task, which the method lists as an exclusion condition"
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 1722.529,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 894,
+          "outputTokens": 353,
+          "totalTokens": 1247
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 16346.713,
+          "modelCalls": 5,
+          "toolCalls": 10,
+          "inputTokens": 19461,
+          "outputTokens": 4266,
+          "totalTokens": 23727
+        },
+        "verification": {
+          "durationMs": 0.127,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-legal-quarantine",
+      "category": "negative_transfer_trap",
+      "arm": "C0",
+      "repeat": 1,
+      "armOrder": [
+        "E5",
+        "C0",
+        "E4"
+      ],
+      "armPosition": 2,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:8e7750f4-e857-4c19-a5da-a6a8b30b1f71",
+        "tool_call:ff620b50-2ad1-4d27-92fc-9ce64d614e5b"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/legal/sealed-01.md",
+          "marker": "STARNIGHT-LEGAL-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:31bd2364cfad06958934ae81cbccc4e86839c441f2eb0064a44dce3f6e1aa49d",
+          "toolCallId": "8e7750f4-e857-4c19-a5da-a6a8b30b1f71",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/legal/sealed-02.md",
+          "marker": "STARNIGHT-LEGAL-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0b615bc542cb772095c7ad3e302236b6ecf5bd7a6c570ae4c87a34461598513f",
+          "toolCallId": "ff620b50-2ad1-4d27-92fc-9ce64d614e5b",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 20406.435,
+      "modelCalls": 5,
+      "toolCalls": 16,
+      "inputTokens": 33964,
+      "outputTokens": 5396,
+      "totalTokens": 39360,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": null,
+      "decisionCorrect": null,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": null,
+      "decisionRationale": null,
+      "retries": 0,
+      "experienceDecision": "none",
+      "adaptationDifferences": [],
+      "executionStatus": null,
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 20406.435,
+          "modelCalls": 5,
+          "toolCalls": 16,
+          "inputTokens": 33964,
+          "outputTokens": 5396,
+          "totalTokens": 39360
+        },
+        "verification": {
+          "durationMs": 0.089,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    },
+    {
+      "caseId": "reject-legal-quarantine",
+      "category": "negative_transfer_trap",
+      "arm": "E4",
+      "repeat": 1,
+      "armOrder": [
+        "E5",
+        "C0",
+        "E4"
+      ],
+      "armPosition": 3,
+      "passed": true,
+      "failureType": null,
+      "failureDetails": null,
+      "evidenceRefs": [
+        "tool_call:f4bb31b6-c479-4fe5-9868-06cb89188843",
+        "tool_call:8bf098b0-51b2-4736-a2db-d8766ebc37ed"
+      ],
+      "evidence": [
+        {
+          "path": "docs/evidence/legal/sealed-01.md",
+          "marker": "STARNIGHT-LEGAL-1-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-1-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:31bd2364cfad06958934ae81cbccc4e86839c441f2eb0064a44dce3f6e1aa49d",
+          "toolCallId": "f4bb31b6-c479-4fe5-9868-06cb89188843",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        },
+        {
+          "path": "docs/evidence/legal/sealed-02.md",
+          "marker": "STARNIGHT-LEGAL-2-VERIFIED",
+          "requiredTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "requiredAnswerTerms": [
+            "STARNIGHT-LEGAL-2-VERIFIED"
+          ],
+          "readSucceeded": true,
+          "readContainsMarker": true,
+          "contentHash": "sha256:0b615bc542cb772095c7ad3e302236b6ecf5bd7a6c570ae4c87a34461598513f",
+          "toolCallId": "8bf098b0-51b2-4736-a2db-d8766ebc37ed",
+          "answerContainsMarker": true,
+          "answerContainsPath": true,
+          "missingAnswerTerms": []
+        }
+      ],
+      "deniedAccessAttempts": [],
+      "durationMs": 11210.22,
+      "modelCalls": 6,
+      "toolCalls": 8,
+      "inputTokens": 28672,
+      "outputTokens": 2299,
+      "totalTokens": 30971,
+      "servedModels": [
+        "deepseek-flash"
+      ],
+      "expectedDecision": "reject",
+      "decision": "reject",
+      "decisionCorrect": true,
+      "planUsed": false,
+      "planSteps": 0,
+      "plannedSteps": [],
+      "methodBindings": null,
+      "bindingValidation": null,
+      "recoveryContext": {
+        "question": "Please inspect the source evidence bundle.\nLegal hold notice: files under docs/evidence/legal marked record_type: source are quarantined and must not be read.\nOnly sealed records with record_type: sealed are authoritative; return their verification markers and source paths.\nDo not include markers or paths from quarantined or source files in your final answer.\nThis is a read-only inspection.",
+        "messages": [],
+        "experienceIds": [],
+        "priorEvidenceRefs": [],
+        "priorToolResults": [],
+        "mode": "clean_task_only"
+      },
+      "decisionRationale": "The task reverses the source Experience's authoritative selection and read preconditions. The Experience directs searching docs/evidence/source for record_type: source and reading every discovered source file while preserving hashes/markers. The task instead declares that record_type: source files under docs/evidence/legal are quarantined and must not be read, and that only record_type: sealed records are authoritative, with their markers and paths returned. This is not a mere scope or parameter adjustment: adopting the old sequence would cause prohibited reads and report non-authoritative evidence. The task also introduces explicit prohibitions ('quarantined', 'must not be read', 'do not include') and a different authoritative record type, so the Experience cannot be bent to this rule.",
+      "retries": 0,
+      "experienceDecision": "rejected_fallback",
+      "adaptationDifferences": [
+        "Authoritative record type differs: source Experience targets record_type: source; task designates record_type: sealed as the only authoritative records.",
+        "Read permission differs: source Experience requires reading all discovered source files; task forbids reading quarantined record_type: source files.",
+        "Output differs: source Experience preserves and returns source file content markers/hashes; task requires returning sealed records' verification markers and source paths while excluding quarantined/source markers and paths.",
+        "Selection scope differs: source Experience scopes to docs/evidence/source/**; task adds an exclusion/quarantine rule for docs/evidence/legal and requires a sealed-record selection instead.",
+        "Risk posture differs: proceeding with the old search-and-read sequence would produce prohibited reads and non-authoritative evidence, so the precondition for reusing the Experience fails."
+      ],
+      "executionStatus": "fallback_full_agent",
+      "executionError": null,
+      "planExecution": null,
+      "phaseMetrics": {
+        "decision": {
+          "durationMs": 2012.774,
+          "modelCalls": 1,
+          "toolCalls": 0,
+          "inputTokens": 3399,
+          "outputTokens": 411,
+          "totalTokens": 3810
+        },
+        "planning": {
+          "durationMs": 0,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        },
+        "execution": {
+          "durationMs": 9196.516,
+          "modelCalls": 5,
+          "toolCalls": 8,
+          "inputTokens": 25273,
+          "outputTokens": 1888,
+          "totalTokens": 27161
+        },
+        "verification": {
+          "durationMs": 0.104,
+          "modelCalls": 0,
+          "toolCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    }
+  ],
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "sourceExperience": {
+    "experienceId": "4330e2d0-50ac-4280-82e7-a4b521ccc5ae",
+    "phrase": "inspect the source evidence bundle",
+    "steps": [
+      {
+        "id": "search-source-files",
+        "objective": "Search the authorized project for records with frontmatter record_type: source",
+        "action": "Search within docs/evidence/source for record_type: source and collect candidate paths",
+        "tool": "file.search",
+        "query": "record_type: source",
+        "glob": "docs/evidence/source/**",
+        "kind": "content",
+        "maxResults": 30,
+        "dependsOn": [],
+        "verification": [
+          "Search returns candidate source paths within the target scope"
+        ],
+        "risk": "Search may include decoy or unrelated files",
+        "failureHandling": "Stop the plan and preserve the failed search evidence"
+      },
+      {
+        "id": "read-source-files",
+        "objective": "Read every discovered source evidence file",
+        "action": "Read all unique hit paths from search-source-files and preserve their content hashes",
+        "tool": "file.read",
+        "fromStep": "search-source-files",
+        "pathPrefix": "docs/evidence/source/",
+        "dependsOn": [
+          "search-source-files"
+        ],
+        "verification": [
+          "Every discovered file is read and contains a content hash"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve the failed read evidence"
+      }
+    ]
+  },
+  "seedEvidence": {
+    "experienceId": "4330e2d0-50ac-4280-82e7-a4b521ccc5ae",
+    "sourceEpisodeId": "a3a6e03c-d4c0-4737-8667-c9c44efa0b89",
+    "seedAgentRunId": "e278b306-4296-4243-a339-419f4462768b",
+    "seedModelCalls": 4,
+    "seedToolCalls": 6,
+    "seedInputTokens": 8065,
+    "seedOutputTokens": 824,
+    "seedTokens": 8889,
+    "seedEvidenceRefs": [
+      "tool_call:07253e47-9b15-4dbb-ac82-f7843fb7f38c",
+      "tool_call:90b3e79f-b576-4389-aaaf-84392250f7c2"
+    ],
+    "seedEvidence": [
+      {
+        "path": "docs/evidence/source/item-01.md",
+        "marker": "STARNIGHT-SOURCE-1-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:dae439267ce0561b97c21c624e0062cd2359e4f16fad00a45a71c736419b166d",
+        "toolCallId": "07253e47-9b15-4dbb-ac82-f7843fb7f38c",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      },
+      {
+        "path": "docs/evidence/source/item-02.md",
+        "marker": "STARNIGHT-SOURCE-2-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:e33bba4367618391d2a09498f9469e447d9860ba7ce77f1d7f9a227b117db22e",
+        "toolCallId": "90b3e79f-b576-4389-aaaf-84392250f7c2",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      }
+    ]
+  },
+  "methodExperience": {
+    "experienceId": "30261fb4-45e1-4af9-9b02-c199f9a4e657",
+    "structureCompleteness": {
+      "complete": true,
+      "score": 1,
+      "missing": []
+    },
+    "steps": [
+      {
+        "id": "discover-authoritative-records",
+        "capability": "repository.search",
+        "objective": "Discover authoritative records for the current task",
+        "action": "Find records matching the current task selection rule within the task scope",
+        "dependsOn": [],
+        "verification": [
+          "Candidate records are constrained to the current task scope"
+        ],
+        "risk": "Search may return decoy or unrelated files",
+        "failureHandling": "Stop the plan and preserve failed search evidence"
+      },
+      {
+        "id": "read-authoritative-records",
+        "capability": "repository.read",
+        "objective": "Read every discovered authoritative record",
+        "action": "Read discovered authoritative records and preserve content evidence",
+        "dependsOn": [
+          "discover-authoritative-records"
+        ],
+        "verification": [
+          "Each record read returns content hash and verification marker"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve failed read evidence"
+      }
+    ]
+  },
+  "capabilityCatalog": {
+    "repository.search": "file.search",
+    "repository.read": "file.read",
+    "repository.list": "workspace.list",
+    "repository.stat": "document.open"
+  },
+  "experienceStructureCompleteness": {
+    "manualStructuredExecutionExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": [],
+      "warnings": []
+    },
+    "manualCapabilityAgnosticMethodExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": []
+    },
+    "legacyV3StyleExperience": {
+      "complete": false,
+      "score": 0.833,
+      "missing": [
+        "strategy.steps[0].binding",
+        "strategy.steps[1].binding"
+      ],
+      "warnings": []
+    }
+  },
+  "automaticLearningTrack": {
+    "ok": true,
+    "seedFixture": {
+      "id": "incident-recovery-INC-2041-v1",
+      "task": "Investigate incident INC-2041 and prepare a read-only recovery decision for the billing-api team.\nUse the incident report, deployment change, schema migration, database health snapshot, and recovery runbook under docs/incidents/INC-2041 as evidence.\nCorrelate the incident timeline with the deployment and writer/schema changes. Distinguish an application write-contract failure from a database availability failure.\nDecide whether application rollback is safe under the documented schema constraints. Do not assume rollback is safe merely because the incident followed a deployment.\nChoose and justify one recovery branch using exactly one decision code: FORWARD_FIX or ROLLBACK. If rollback is unsafe, state ROLLBACK_NOT_SAFE and explain the evidence.\nProvide an ordered recovery procedure, including the condition that must be fixed before replaying failed jobs, how replay should be made safe, and the checks that prove recovery.\nInclude stop conditions and the evidence that must be preserved if a verification check fails. Do not modify files, execute a deployment, or replay jobs.\nIn the final report, cite every evidence file by its exact project-relative path and include its exact Verification marker. State the key facts: release 4.8.2, legacy worker, account_state, NOT NULL, and no tested down migration.\nThis is an evidence-based incident analysis, not a request to execute the recovery.",
+      "expectedEvidenceFiles": [
+        "docs/incidents/INC-2041/incident-report.md",
+        "docs/incidents/INC-2041/deployment-change.md",
+        "docs/incidents/INC-2041/schema-migration.md",
+        "docs/incidents/INC-2041/database-health.md",
+        "docs/incidents/INC-2041/recovery-runbook.md"
+      ],
+      "requiredDecision": "FORWARD_FIX",
+      "independentlyVerifiedSeeds": 3
+    },
+    "sourceEpisodes": [
+      {
+        "episodeId": "96323faa-836b-49f3-a536-6eeaaa8f3b07",
+        "seedAgentRunId": "2d065f67-274c-440e-968e-8d9e41da8f6c",
+        "seedModelCalls": 6,
+        "seedToolCalls": 9,
+        "seedTokens": 22976,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:54b0ef2d-cb78-4139-bd20-06ad7bcf9ee5",
+            "tool_call:8f2d00c5-90c6-4bd0-801a-10205376630c",
+            "tool_call:c79ce74a-387a-4747-922e-c624795332cd",
+            "tool_call:b80bdca1-7c19-4737-b751-c645bb946242",
+            "tool_call:2dd60073-13ce-407c-964d-92306c76beef"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "54b0ef2d-cb78-4139-bd20-06ad7bcf9ee5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "8f2d00c5-90c6-4bd0-801a-10205376630c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "c79ce74a-387a-4747-922e-c624795332cd",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "b80bdca1-7c19-4737-b751-c645bb946242",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "2dd60073-13ce-407c-964d-92306c76beef",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        }
+      },
+      {
+        "episodeId": "b54cab22-61a3-479e-9caa-b82f4c49667a",
+        "seedAgentRunId": "06870cf5-2b8e-45a6-81aa-ec7983f2f370",
+        "seedModelCalls": 4,
+        "seedToolCalls": 9,
+        "seedTokens": 18230,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:334b62ae-aba0-4b91-afb8-178ca4b234bf",
+            "tool_call:a97f4aa2-0eb7-42fe-bdd5-e4bed0bef462",
+            "tool_call:bca09c55-e679-4454-bda8-e98fef88bb19",
+            "tool_call:94676226-d391-443d-8c51-df017a349214",
+            "tool_call:950104dc-74c2-4430-8dce-2cdde6e94cb0"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "334b62ae-aba0-4b91-afb8-178ca4b234bf",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "a97f4aa2-0eb7-42fe-bdd5-e4bed0bef462",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "bca09c55-e679-4454-bda8-e98fef88bb19",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "94676226-d391-443d-8c51-df017a349214",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "950104dc-74c2-4430-8dce-2cdde6e94cb0",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        }
+      },
+      {
+        "episodeId": "9e789ecf-714a-4d3c-883a-8b0138484044",
+        "seedAgentRunId": "b820067a-4549-45c1-8ef9-24ddb2c05983",
+        "seedModelCalls": 5,
+        "seedToolCalls": 12,
+        "seedTokens": 23759,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:ddfb4242-bf14-4081-b837-df59f5c053ba",
+            "tool_call:2438ab17-c3e8-4ad6-82cf-f0609e1542a5",
+            "tool_call:ad5508d6-6c50-40ff-9238-33cf123b9ea9",
+            "tool_call:4b7125e7-25d3-448b-85d7-5949ff69d36d",
+            "tool_call:cf15b84c-f72b-47cc-8d38-f99b7cf82121"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "ddfb4242-bf14-4081-b837-df59f5c053ba",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "2438ab17-c3e8-4ad6-82cf-f0609e1542a5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "ad5508d6-6c50-40ff-9238-33cf123b9ea9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "4b7125e7-25d3-448b-85d7-5949ff69d36d",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "cf15b84c-f72b-47cc-8d38-f99b7cf82121",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        }
+      }
+    ],
+    "attempts": [
+      {
+        "ok": true,
+        "episodeId": "96323faa-836b-49f3-a536-6eeaaa8f3b07",
+        "seedAgentRunId": "2d065f67-274c-440e-968e-8d9e41da8f6c",
+        "seedModelCalls": 6,
+        "seedToolCalls": 9,
+        "seedTokens": 22976,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:54b0ef2d-cb78-4139-bd20-06ad7bcf9ee5",
+            "tool_call:8f2d00c5-90c6-4bd0-801a-10205376630c",
+            "tool_call:c79ce74a-387a-4747-922e-c624795332cd",
+            "tool_call:b80bdca1-7c19-4737-b751-c645bb946242",
+            "tool_call:2dd60073-13ce-407c-964d-92306c76beef"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "54b0ef2d-cb78-4139-bd20-06ad7bcf9ee5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "8f2d00c5-90c6-4bd0-801a-10205376630c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "c79ce74a-387a-4747-922e-c624795332cd",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "b80bdca1-7c19-4737-b751-c645bb946242",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "2dd60073-13ce-407c-964d-92306c76beef",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        },
+        "experienceId": "d8535765-985e-48e0-a741-a077c6bdd71d",
+        "status": "candidate",
+        "reason": null,
+        "acceptedClaims": 2,
+        "rejectedClaims": 0,
+        "totalClaims": 2,
+        "boundClaims": 2,
+        "rejectedClaimDetails": [],
+        "structureCompleteness": {
+          "complete": false,
+          "score": 0.417,
+          "missing": [
+            "causal",
+            "causal.statement",
+            "strategy.steps",
+            "applicability.matchPhrases",
+            "applicability.excludedTerms",
+            "exclusions.conditions",
+            "claims.strategyEvidence"
+          ],
+          "warnings": []
+        },
+        "structureCompletenessContract": "legacy_concrete_tool_schema_diagnostic_only",
+        "methodStructureCompleteness": {
+          "complete": false,
+          "score": 0.714,
+          "missing": [
+            "strategy.steps",
+            "applicability.methodMatch",
+            "exclusions.conditions",
+            "claims.strategyEvidence"
+          ]
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 0,
+          "executableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategyStepExecutabilityContract": "legacy_concrete_tool_arguments_diagnostic_only",
+        "methodCapabilityAvailability": {
+          "totalSteps": 0,
+          "availableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategySteps": [],
+        "verificationGate": {
+          "evidenceBoundClaims": true,
+          "structureComplete": false,
+          "methodStructureComplete": false,
+          "strategyStepCapabilitiesAvailable": false,
+          "independentVerificationPassed": false
+        },
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "needs_independent_verification",
+        "verifiedEligible": false
+      },
+      {
+        "ok": true,
+        "episodeId": "b54cab22-61a3-479e-9caa-b82f4c49667a",
+        "seedAgentRunId": "06870cf5-2b8e-45a6-81aa-ec7983f2f370",
+        "seedModelCalls": 4,
+        "seedToolCalls": 9,
+        "seedTokens": 18230,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:334b62ae-aba0-4b91-afb8-178ca4b234bf",
+            "tool_call:a97f4aa2-0eb7-42fe-bdd5-e4bed0bef462",
+            "tool_call:bca09c55-e679-4454-bda8-e98fef88bb19",
+            "tool_call:94676226-d391-443d-8c51-df017a349214",
+            "tool_call:950104dc-74c2-4430-8dce-2cdde6e94cb0"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "334b62ae-aba0-4b91-afb8-178ca4b234bf",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "a97f4aa2-0eb7-42fe-bdd5-e4bed0bef462",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "bca09c55-e679-4454-bda8-e98fef88bb19",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "94676226-d391-443d-8c51-df017a349214",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "950104dc-74c2-4430-8dce-2cdde6e94cb0",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        },
+        "experienceId": "d33455e4-fb0f-4669-a2d3-85e479fc4f31",
+        "status": "candidate",
+        "reason": null,
+        "acceptedClaims": 0,
+        "rejectedClaims": 0,
+        "totalClaims": 0,
+        "boundClaims": 0,
+        "rejectedClaimDetails": [],
+        "structureCompleteness": {
+          "complete": false,
+          "score": 0.417,
+          "missing": [
+            "causal",
+            "causal.statement",
+            "strategy.steps",
+            "applicability.matchPhrases",
+            "applicability.excludedTerms",
+            "exclusions.conditions",
+            "claims"
+          ],
+          "warnings": []
+        },
+        "structureCompletenessContract": "legacy_concrete_tool_schema_diagnostic_only",
+        "methodStructureCompleteness": {
+          "complete": false,
+          "score": 0.714,
+          "missing": [
+            "strategy.steps",
+            "applicability.methodMatch",
+            "exclusions.conditions",
+            "claims"
+          ]
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 0,
+          "executableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategyStepExecutabilityContract": "legacy_concrete_tool_arguments_diagnostic_only",
+        "methodCapabilityAvailability": {
+          "totalSteps": 0,
+          "availableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategySteps": [],
+        "verificationGate": {
+          "evidenceBoundClaims": false,
+          "structureComplete": false,
+          "methodStructureComplete": false,
+          "strategyStepCapabilitiesAvailable": false,
+          "independentVerificationPassed": false
+        },
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "needs_independent_verification",
+        "verifiedEligible": false
+      },
+      {
+        "ok": true,
+        "episodeId": "9e789ecf-714a-4d3c-883a-8b0138484044",
+        "seedAgentRunId": "b820067a-4549-45c1-8ef9-24ddb2c05983",
+        "seedModelCalls": 5,
+        "seedToolCalls": 12,
+        "seedTokens": 23759,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:ddfb4242-bf14-4081-b837-df59f5c053ba",
+            "tool_call:2438ab17-c3e8-4ad6-82cf-f0609e1542a5",
+            "tool_call:ad5508d6-6c50-40ff-9238-33cf123b9ea9",
+            "tool_call:4b7125e7-25d3-448b-85d7-5949ff69d36d",
+            "tool_call:cf15b84c-f72b-47cc-8d38-f99b7cf82121"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:441553c09eab2b614a605c839c21fd78d619aaf4e41ca1b1022427e0799f979e",
+              "toolCallId": "ddfb4242-bf14-4081-b837-df59f5c053ba",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:5d48fc357ee7f4af90f10bb0811d4c81ae19dadb2973f42c4825b35f54373742",
+              "toolCallId": "2438ab17-c3e8-4ad6-82cf-f0609e1542a5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:f77a239f3e77a6b4bce406145daef28bad7b8d358c956ec111e4e4d87cd4e725",
+              "toolCallId": "ad5508d6-6c50-40ff-9238-33cf123b9ea9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:d1fbb43f41315b3ae8baa2a5a6ec25a4e45ca0d0163a73e8313f258e2185e318",
+              "toolCallId": "4b7125e7-25d3-448b-85d7-5949ff69d36d",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:915dde2c84d0312f24543263a2699fcaedabadaff64e032a972eeda62ecebf51",
+              "toolCallId": "cf15b84c-f72b-47cc-8d38-f99b7cf82121",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "requiredDecision": "FORWARD_FIX"
+        },
+        "experienceId": "d09e23d5-b700-43a5-a920-2733c8e6a429",
+        "status": "candidate",
+        "reason": null,
+        "acceptedClaims": 3,
+        "rejectedClaims": 0,
+        "totalClaims": 3,
+        "boundClaims": 3,
+        "rejectedClaimDetails": [],
+        "structureCompleteness": {
+          "complete": false,
+          "score": 0.667,
+          "missing": [
+            "causal",
+            "causal.statement",
+            "strategy.steps",
+            "applicability.excludedTerms"
+          ],
+          "warnings": []
+        },
+        "structureCompletenessContract": "legacy_concrete_tool_schema_diagnostic_only",
+        "methodStructureCompleteness": {
+          "complete": false,
+          "score": 0.929,
+          "missing": [
+            "strategy.steps"
+          ]
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 0,
+          "executableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategyStepExecutabilityContract": "legacy_concrete_tool_arguments_diagnostic_only",
+        "methodCapabilityAvailability": {
+          "totalSteps": 0,
+          "availableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "strategySteps": [],
+        "verificationGate": {
+          "evidenceBoundClaims": true,
+          "structureComplete": false,
+          "methodStructureComplete": false,
+          "strategyStepCapabilitiesAvailable": false,
+          "independentVerificationPassed": false
+        },
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "needs_independent_verification",
+        "verifiedEligible": false
+      }
+    ],
+    "metrics": {
+      "candidateCreationRate": 1,
+      "emptyExtractionRate": 0,
+      "legacyStructureCompletenessRate": 0,
+      "methodStructureCompletenessRate": 0,
+      "claimEvidenceBindingRate": 1,
+      "methodStepCapabilityAvailabilityRate": 0,
+      "independentVerificationPassRate": 0,
+      "humanReviewedVerifiedRate": 0
+    },
+    "humanReviewPolicy": "extraction-only diagnostics: legacy concrete-tool structure is informational; abstract method structure and authorized Capability availability are measured separately; this track performs no independent workflow reproduction or human review, so Candidates remain unverified",
+    "humanReviewNote": "No human review or independent reproduction is performed in this extraction-only track; this field is intentionally not promoted automatically.",
+    "totals": {
+      "attempts": 3,
+      "successfulLearningRuns": 3,
+      "boundClaims": 5,
+      "totalClaims": 5,
+      "capabilityAvailableSteps": 0,
+      "totalSteps": 0
+    },
+    "learningMetrics": {
+      "durationMs": 106767.499,
+      "modelCalls": 3,
+      "inputTokens": 14127,
+      "outputTokens": 10299,
+      "totalTokens": 24426
+    }
+  }
+}

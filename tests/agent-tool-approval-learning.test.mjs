@@ -7,10 +7,63 @@ import path from 'node:path';
 import { AgentToolService } from '../src/core/agent-tool-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
+import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
 import { scheduleExperienceLearning } from '../src/core/experience-learning-runner.js';
 import { createJobService } from '../src/core/job-service.js';
 import { createLaneScheduler } from '../src/core/lane-scheduler.js';
 import { toolArgsHash } from '../src/core/tool-runtime.js';
+
+test('AgentToolService getRun redacts legacy persisted tool results before returning them', () => {
+  const raw = {
+    status: 'succeeded',
+    toolResult: {
+      authorization: 'Bearer legacy-api-secret-123',
+      nested: { api_key: 'legacy-nested-secret-456' },
+      note: 'token=legacy-inline-secret-789',
+    },
+  };
+  const row = {
+    id: 'agent-tool-run-legacy',
+    project_id: 'project-legacy',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: null,
+    origin_run_id: null,
+    workflow_id: null,
+    proposal_id: null,
+    transaction_id: null,
+    status: 'done',
+    result_json: JSON.stringify(raw),
+    error: 'credential=legacy-error-secret-012',
+    created_at: 1,
+    updated_at: 2,
+  };
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: 'project-legacy',
+    identity: 'local-user',
+    deviceId: 'device-1',
+    db: {
+      prepare() {
+        return { get: () => row, all: () => [] };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: row.id });
+  const serialized = JSON.stringify(result);
+  for (const secret of [
+    'legacy-api-secret-123',
+    'legacy-nested-secret-456',
+    'legacy-inline-secret-789',
+    'legacy-error-secret-012',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(result.execution.result.toolResult.authorization, '[REDACTED]');
+  assert.equal(result.execution.result.toolResult.nested.api_key, '[REDACTED]');
+});
 
 test('approved AgentTool execution records an Episode and persists a learning job without its original provider', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-approved-learning-'));
@@ -177,6 +230,7 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     VALUES ('child-tool-run', ?, NULL, 'local-user', 'queued', NULL, ?, ?, 'parent-apply-run')
   `).run(project.projectId, at, at);
   let runnerOptions = null;
+  let runOptions = null;
   const service = Object.create(AgentToolService.prototype);
   Object.assign(service, {
     db: project.db,
@@ -185,7 +239,8 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
     runnerFactory(options) {
       runnerOptions = options;
       return {
-        async run() {
+        async run(options) {
+          runOptions = options;
           return {
             agentStatus: 'done',
             outcome: 'unverified',
@@ -210,16 +265,101 @@ test('AgentToolService passes workflow ancestry before AgentRuntime projection i
       provider: { name: 'test' },
       model: 'test-model',
       toolBudget: { maxSteps: 1, maxToolCalls: 1 },
+      workPlanTaskContext: { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } },
       identity: 'local-user',
       deviceId: 'device-1',
       controller: null,
     });
     assert.equal(runnerOptions.agentToolRunId, 'child-tool-run');
     assert.equal(runnerOptions.workflowParentRunId, 'parent-apply-run');
+    assert.deepEqual(runOptions.workPlanTaskContext, { capabilityInputs: { 'tool:file.read': { path: 'README.md' } } });
     assert.equal(project.db.prepare(
       'SELECT agent_run_id FROM agent_tool_runs WHERE id = ?',
     ).get('child-tool-run').agent_run_id, 'child-agent-run');
   } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
+test('production AgentTool settlement durably queues Experience learning from the immutable workflow package', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-agent-tool-settlement-learning-'));
+  const project = openProject(root);
+  project.lanes = createLaneScheduler();
+  const at = Date.now();
+  const workflowId = 'workflow-agent-tool-learning';
+  const toolRunId = 'agent-tool-run-learning';
+  const agentRunId = 'agent-run-learning';
+  const rootWorkflowService = createRootWorkflowService({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  const episodeRecorder = createEpisodeRecorder({
+    db: project.db,
+    projectId: project.projectId,
+  });
+  rootWorkflowService.create({
+    workflowId,
+    workflowType: 'agent_tool',
+    rootAgentToolRunId: toolRunId,
+  });
+  project.db.prepare(`
+    INSERT INTO agent_tool_runs
+      (id, project_id, agent_run_id, identity, device_id, status,
+       result_json, cleanup_json, error, created_at, updated_at, workflow_id)
+    VALUES (?, ?, ?, 'local-user', 'device-1', 'done', '{}', NULL, NULL, ?, ?, ?)
+  `).run(toolRunId, project.projectId, agentRunId, at, at + 2, workflowId);
+  project.db.prepare(`
+    INSERT INTO agent_runs
+      (id, project_id, root_agent, status, outcome, question, answer,
+       workflow_id, created_at, finished_at)
+    VALUES (?, ?, 'query', 'done', 'success', '整理已验证的工作结果',
+            '结果已验证。', ?, ?, ?)
+  `).run(agentRunId, project.projectId, workflowId, at, at + 1);
+  rootWorkflowService.attachAgentRun(workflowId, agentRunId, { root: true });
+  const episode = episodeRecorder.recordFromRun({ agentRunId, workflowId });
+  assert.ok(episode?.id);
+
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    db: project.db,
+    projectId: project.projectId,
+    identity: 'local-user',
+    deviceId: 'device-1',
+    services: { rootWorkflowService },
+    experienceLearningScheduler: (request) => scheduleExperienceLearning({
+      project,
+      releaseProject() {},
+      provider: null,
+      model: null,
+      ...request,
+    }),
+  });
+
+  try {
+    const result = service.settleWorkflow({
+      runId: toolRunId,
+      outcome: 'success',
+      trigger: 'host_completed',
+    });
+    assert.equal(result.settlement.learningReady, true);
+    assert.equal(result.settlement.positiveLearningReady, true);
+    assert.equal(result.settlement.package.episodeRefs[0].episodeId, episode.id);
+    assert.equal(result.learningJob.status, 'queued');
+    assert.equal(result.learningJob.reason, 'provider_unavailable');
+
+    const jobs = createJobService({
+      db: project.db,
+      projectId: project.projectId,
+    }).list({ limit: 20 });
+    const learningJobs = jobs.filter((job) => job.kind === 'experience.learn');
+    assert.equal(learningJobs.length, 1);
+    assert.equal(learningJobs[0].status, 'queued');
+    assert.equal(learningJobs[0].payload.settlementId, result.settlement.id);
+    assert.equal(learningJobs[0].payload.workflowId, workflowId);
+  } finally {
+    project.lanes.close();
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

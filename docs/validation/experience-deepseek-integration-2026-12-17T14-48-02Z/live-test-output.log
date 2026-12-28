@@ -1,0 +1,38 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+Decrypted DeepSeek credential from electron-safe-storage; starting live integration test.
+✔ live DeepSeek completes Episode → candidate Experience persistence (9291.8889ms)
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (23817.075ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33314.5472
+
+✖ failing tests:
+
+test at tests\experience-deepseek.integration.test.mjs:111:1
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (23817.075ms)
+  AssertionError [ERR_ASSERTION]: {"planning":{"mode":"full_exploration","reason":"no_candidate_selected","candidateCount":1,"candidateExperienceIds":["1d4a7e0a-d236-4888-ad4f-55cdce30842d"],"decisions":[{"experienceId":"1d4a7e0a-d236-4888-ad4f-55cdce30842d","decision":"rejected","reason":"no_explicit_runtime_match_rule","score":0}],"rejectedExperienceIds":["1d4a7e0a-d236-4888-ad4f-55cdce30842d"]},"plan":null,"execution":null}
+  + actual - expected
+  
+  + undefined
+  - 'succeeded'
+  
+      at TestContext.<anonymous> (file:///D:/AI%20workspace/startnight/tests/experience-deepseek.integration.test.mjs:299:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'succeeded',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+Test child exited: 1
+EXIT=1

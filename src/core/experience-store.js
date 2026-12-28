@@ -82,10 +82,17 @@ function inferSourceType(ref) {
 
 function normalizeSourceType(value, fallbackRef = '') {
   const text = String(value ?? '').trim();
-  if (SOURCE_TYPES.has(text)) return text;
   if (text === 'transaction') return 'edit_transaction';
   if (text === 'task_acceptance') return 'acceptance';
+  if (SOURCE_TYPES.has(text)) return text;
   return inferSourceType(fallbackRef);
+}
+
+function canonicalEvidenceRef(sourceRef) {
+  return String(sourceRef ?? '').trim().replace(
+    /^(task_acceptance|transaction):/,
+    (prefix) => prefix === 'task_acceptance:' ? 'acceptance:' : 'edit_transaction:',
+  );
 }
 
 function normalizeEvidence(ref, fallbackRelation = 'supports') {
@@ -98,6 +105,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
       relation: fallbackRelation,
       observedAt: null,
       limitations: null,
+      sourceHash: null,
     };
   }
   if (!ref || typeof ref !== 'object') return null;
@@ -110,6 +118,7 @@ function normalizeEvidence(ref, fallbackRelation = 'supports') {
     observedAt: ref.observedAt ?? ref.observed_at ?? null,
     limitations: ref.limitations ?? null,
     episodeId: ref.episodeId ?? ref.episode_id ?? null,
+    sourceHash: ref.sourceHash ?? ref.source_hash ?? null,
   };
 }
 
@@ -174,6 +183,7 @@ export class ExperienceStore {
             id: evidence.id,
             sourceType: evidence.source_type,
             sourceRef: evidence.source_ref,
+            sourceHash: evidence.source_hash ?? null,
             relation: metadata.relation ?? 'supports',
             observedAt: metadata.observedAt ?? null,
             limitations: metadata.limitations ?? null,
@@ -325,16 +335,37 @@ export class ExperienceStore {
         VALUES (?, ?, ?, ?, ?, ?)
       `).run(claimId, this.projectId, versionId, claim.claimType, contentJson, at);
       const refs = Array.isArray(claim.evidenceRefs) ? claim.evidenceRefs : [];
-      const seen = new Set();
+      const seen = new Map();
       for (const rawRef of refs) {
         const ev = normalizeEvidence(rawRef, 'supports');
         if (!ev) continue;
-        const uniqueKey = `${ev.sourceType}:${ev.sourceRef}`;
-        if (seen.has(uniqueKey)) continue;
-        seen.add(uniqueKey);
+        const uniqueKey = `${ev.sourceType}:${canonicalEvidenceRef(ev.sourceRef)}`;
         const evidenceEpisodeId = ev.episodeId == null
           ? episodeId
           : this._resolveOriginEpisode(ev.episodeId);
+        const provenance = {
+          episodeId: evidenceEpisodeId,
+          sourceHash: ev.sourceHash ?? null,
+          relation: ev.relation,
+          observedAt: ev.observedAt ?? null,
+          limitations: ev.limitations ?? null,
+        };
+        const previous = seen.get(uniqueKey);
+        if (previous) {
+          const sameProvenance = previous.episodeId === provenance.episodeId
+            && previous.sourceHash === provenance.sourceHash
+            && previous.relation === provenance.relation
+            && previous.observedAt === provenance.observedAt
+            && JSON.stringify(previous.limitations) === JSON.stringify(provenance.limitations);
+          if (!sameProvenance) {
+            throw new ExperienceStoreError(
+              'EXPERIENCE_EVIDENCE_DUPLICATE_CONFLICT',
+              `同一 Claim 的重复证据引用具有冲突的来源或溯源信息：${uniqueKey}`,
+            );
+          }
+          continue;
+        }
+        seen.set(uniqueKey, provenance);
         const metadataJson = JSON.stringify({
           relation: ev.relation,
           observedAt: ev.observedAt,
@@ -345,10 +376,10 @@ export class ExperienceStore {
           INSERT OR IGNORE INTO experience_evidence
             (id, project_id, experience_id, episode_id, claim_id, evidence_type,
              source_type, source_ref, source_hash, metadata_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           this.idFactory(), this.projectId, experienceId, evidenceEpisodeId, claimId,
-          ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+          ev.sourceType, ev.sourceType, ev.sourceRef, ev.sourceHash, metadataJson, at,
         );
       }
       insertedClaims.push({ id: claimId, contentJson });
@@ -369,10 +400,10 @@ export class ExperienceStore {
         INSERT OR IGNORE INTO experience_evidence
           (id, project_id, experience_id, episode_id, claim_id, evidence_type,
            source_type, source_ref, source_hash, metadata_json, created_at)
-        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)
+        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
       `).run(
         this.idFactory(), this.projectId, experienceId, evidenceEpisodeId,
-        ev.sourceType, ev.sourceType, ev.sourceRef, metadataJson, at,
+        ev.sourceType, ev.sourceType, ev.sourceRef, ev.sourceHash, metadataJson, at,
       );
     }
     return insertedClaims;
@@ -406,7 +437,15 @@ export class ExperienceStore {
     if (!Array.isArray(evidence)) {
       throw new ExperienceStoreError('EXPERIENCE_EVIDENCE_INVALID', 'evidence 必须是数组。');
     }
-    const origin = this._resolveOriginEpisode(originEpisodeId, sourceEpisodeIds);
+    const normalizedSourceEpisodeIds = Array.isArray(sourceEpisodeIds)
+      ? [...new Set(sourceEpisodeIds
+        .filter((id) => typeof id === 'string' && id.trim())
+        .map((id) => id.trim()))]
+      : [];
+    for (const sourceEpisodeId of normalizedSourceEpisodeIds) {
+      this._resolveOriginEpisode(sourceEpisodeId);
+    }
+    const origin = this._resolveOriginEpisode(originEpisodeId, normalizedSourceEpisodeIds);
     const content = {
       type,
       title: cleanTitle,
@@ -418,7 +457,7 @@ export class ExperienceStore {
       exclusions,
       qualityAssessment,
       scope,
-      sourceEpisodeIds: Array.isArray(sourceEpisodeIds) ? sourceEpisodeIds : [],
+      sourceEpisodeIds: normalizedSourceEpisodeIds,
     };
     const contentJson = JSON.stringify(content);
     assertNoSecret(cleanTitle, '经验标题');
@@ -475,6 +514,7 @@ export class ExperienceStore {
         return {
           sourceType: row.source_type,
           sourceRef: row.source_ref,
+          sourceHash: row.source_hash ?? null,
           relation: metadata.relation ?? 'supports',
           observedAt: metadata.observedAt ?? null,
           limitations: metadata.limitations ?? null,
@@ -585,10 +625,75 @@ export class ExperienceStore {
     return this.get(experienceId);
   }
 
+  accept(experienceId, {
+    reviewerId,
+    reason,
+    evidenceRefs = [],
+    expectedVersion,
+  } = {}) {
+    const row = this._requireRow(experienceId);
+    if (row.status !== 'verified') {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_STATUS',
+        '只有 Verified 经验可以进入 Accepted。',
+      );
+    }
+    const reviewer = typeof reviewerId === 'string' ? reviewerId.trim() : '';
+    if (!reviewer || reviewer === 'system' || reviewer.length > 256) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REVIEWER_REQUIRED',
+        'Accepted 必须由明确的审核者身份发起。',
+      );
+    }
+    const rationale = typeof reason === 'string' ? reason.trim() : '';
+    if (!rationale || rationale.length > 2000) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REASON_REQUIRED',
+        'Accepted 必须记录审核理由。',
+      );
+    }
+    if (!Number.isInteger(expectedVersion) || expectedVersion !== Number(row.current_version)) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_VERSION_CONFLICT',
+        '审核版本已过期；请基于当前 Verified 版本重新审核。',
+      );
+    }
+    const refs = [...new Set((Array.isArray(evidenceRefs) ? evidenceRefs : [])
+      .filter((ref) => typeof ref === 'string' && ref.trim())
+      .map((ref) => ref.trim()))];
+    if (!refs.length) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_EVIDENCE_REQUIRED',
+        'Accepted 必须引用至少一条当前 Claim 版本中的证据。',
+      );
+    }
+    const current = this._currentVersion(experienceId, row.current_version);
+    if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    const groundedRefs = new Set(this._claimViews(current.id)
+      .flatMap((claim) => claim.evidence.map((evidence) => evidence.sourceRef)));
+    const ungroundedRefs = refs.filter((ref) => !groundedRefs.has(ref));
+    if (ungroundedRefs.length) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_EVIDENCE_INVALID',
+        '审核证据必须来自当前 Claim 版本。',
+      );
+    }
+    return this.setStatus(experienceId, 'accepted', {
+      reason: rationale,
+      evidenceRefs: refs,
+      actor: reviewer,
+      acceptanceReview: {
+        reviewerId: reviewer,
+        reviewedVersion: expectedVersion,
+      },
+    });
+  }
+
   setStatus(experienceId, status, {
     reason = null,
     evidenceRefs = [],
     actor = 'system',
+    acceptanceReview = null,
   } = {}) {
     if (!STATUSES.has(status)) {
       throw new ExperienceStoreError('EXPERIENCE_STATUS_INVALID', `未知经验状态：${status}`);
@@ -600,8 +705,28 @@ export class ExperienceStore {
         `经验状态不能从 ${row.status} 变为 ${status}。`,
       );
     }
+    if (status === 'accepted'
+      && (!acceptanceReview
+        || acceptanceReview.reviewerId !== actor
+        || acceptanceReview.reviewedVersion !== Number(row.current_version))) {
+      throw new ExperienceStoreError(
+        'EXPERIENCE_ACCEPTANCE_REVIEW_REQUIRED',
+        'Accepted 必须通过 accept() 提交当前版本的明确审核。',
+      );
+    }
     const current = this._currentVersion(experienceId, row.current_version);
     if (!current) throw new ExperienceStoreError('EXPERIENCE_VERSION_NOT_FOUND', '找不到当前版本。');
+    if (['verified', 'accepted'].includes(status)) {
+      const unresolvedContradiction = this._claimViews(current.id).some((claim) => (
+        claim.evidence.some((evidence) => evidence.relation === 'contradicts')
+      ));
+      if (unresolvedContradiction) {
+        throw new ExperienceStoreError(
+          'EXPERIENCE_UNRESOLVED_CONTRADICTION',
+          '当前 Claim 版本仍包含相反证据，必须先修订 Claim 版本并明确处置。',
+        );
+      }
+    }
     const nextVersion = Number(row.current_version) + 1;
     const versionId = this.idFactory();
     const at = this.now();
@@ -624,6 +749,12 @@ export class ExperienceStore {
         affectedRunIds,
         usageCount: usages.length,
         distinctRunCount: affectedRunIds.length,
+      };
+    }
+    if (status === 'accepted') {
+      impact = {
+        reviewedVersion: Number(row.current_version),
+        reviewerId: actor,
       };
     }
     const eventId = this.idFactory();

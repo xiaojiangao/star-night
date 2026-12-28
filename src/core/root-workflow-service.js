@@ -181,6 +181,13 @@ export class RootWorkflowService {
   } = {}) {
     this._requireWorkflow(workflowId);
     if (!OUTCOMES.has(outcome)) throw new Error(`不支持的 Workflow Outcome：${outcome}`);
+    const workflowMetadata = this.get(workflowId)?.metadata ?? {};
+    if (workflowMetadata.conditionProfile) {
+      metadata = {
+        ...(metadata ?? {}),
+        conditionProfile: workflowMetadata.conditionProfile,
+      };
+    }
 
     // A late acceptance is a new settlement event, not a policy reset.
     // Preserve the previous immutable package's readiness policy unless the
@@ -232,6 +239,10 @@ export class RootWorkflowService {
     for (const episode of episodes) {
       const snapshot = parseJson(episode.snapshot_json);
       for (const ref of Array.isArray(snapshot.evidenceRefs) ? snapshot.evidenceRefs : []) {
+        // A shared ref is one piece of evidence, not independent evidence
+        // from every Episode that happens to mention it. Keep its first
+        // deterministic owner, matching learnWorkflow's Episode aggregation.
+        if (evidenceRefs.has(ref)) continue;
         evidenceRefs.set(ref, {
           sourceRef: ref,
           episodeId: episode.id,

@@ -1,0 +1,29 @@
+
+> startnight@0.1.0 experience:transfer:deepseek:safe-storage
+> electron scripts/launch-experience-transfer-deepseek-safe-storage.cjs
+
+
+DeepSeek credential loaded through StarNight safeStorage; starting cross-condition retest.
+npm.cmd : ProviderHttpError: OpenAI 兼容接口返回了空回答（model=deepseek-flash, finish_reason=length, completion_tokens=900）�
+�?    at parseOpenAIResponse (file:///D:/AI%20workspace/startnight/src/core/providers/openai.js:40:11)
+����λ�� C:\Users\86153\AppData\Local\Temp\starnight-transfer-run.ps1:13 �ַ�: 5
++     npm.cmd run experience:transfer:deepseek:safe-storage 2>&1 | Tee- ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ProviderHttpErr...penai.js:40:11):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    at OpenAICompatibleTransport.generate (file:///D:/AI%20workspace/startnight/src/core/providers/openai.js:101:20)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async ResilientProvider._run (file:///D:/AI%20workspace/startnight/src/core/provider-limiter.js:111:26)
+    at async ResilientProvider.generate (file:///D:/AI%20workspace/startnight/scripts/experience-transfer-deepseek-benc
+hmark.mjs:487:22)
+    at async callPlanner (file:///D:/AI%20workspace/startnight/scripts/experience-transfer-deepseek-benchmark.mjs:1005:
+22)
+    at async runDecisionAndPlanning (file:///D:/AI%20workspace/startnight/scripts/experience-transfer-deepseek-benchmar
+k.mjs:1344:28)
+    at async Object.E4 (file:///D:/AI%20workspace/startnight/scripts/experience-transfer-deepseek-benchmark.mjs:1822:22
+)
+    at async runExperienceTransferBenchmark (file:///D:/AI%20workspace/startnight/src/core/experience-transfer-benchmar
+k.js:177:24)
+    at async main (file:///D:/AI%20workspace/startnight/scripts/experience-transfer-deepseek-benchmark.mjs:2312:9)
+Benchmark child exited: 1

@@ -1,0 +1,3786 @@
+
+> startnight@0.1.0 experience:transfer:deepseek:safe-storage
+> electron scripts/launch-experience-transfer-deepseek-safe-storage.cjs
+
+
+npm.cmd : (electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isA
+syncEncryptionAvailable' instead.
+所在位置 行:1 字符: 125
++ ... tartnight'; & npm.cmd run experience:transfer:deepseek:safe-storage * ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((electron) 'saf...lable' instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' i
+nstead.
+DeepSeek credential loaded through StarNight safeStorage; starting cross-condition retest.
+{
+  "outputPath": "C:\\workspaces\\startnight\\docs\\validation\\experience-transfer-deepseek-2026-12-21T03-40-02-661Z\\results.json",
+  "fixtureVersion": "deepseek-experience-transfer-v11-cross-condition",
+  "provider": {
+    "requestedProvider": "deepseek",
+    "requestedModel": "deepseek-flash",
+    "servedModels": [
+      "deepseek-flash"
+    ]
+  },
+  "summaries": {
+    "C0": {
+      "trials": 6,
+      "passed": 6,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "none": 6
+      },
+      "decisions": {},
+      "decisionAccuracy": null,
+      "medianDurationMs": 5252.6805,
+      "meanTokens": 11320.333333333334,
+      "meanInputTokens": 10129.166666666666,
+      "meanOutputTokens": 1191.1666666666667,
+      "meanModelCalls": 3.5,
+      "meanToolCalls": 5.666666666666667,
+      "meanRetries": 0,
+      "planUseRate": 0
+    },
+    "E4": {
+      "trials": 6,
+      "passed": 6,
+      "strictPassRate": 1,
+      "failureTypes": {},
+      "experienceDecisions": {
+        "adapt": 3,
+        "rejected_fallback": 3
+      },
+      "decisions": {
+        "adapt": 3,
+        "reject": 3
+      },
+      "decisionAccuracy": 1,
+      "medianDurationMs": 12687.1725,
+      "meanTokens": 14986.333333333334,
+      "meanInputTokens": 12289.333333333334,
+      "meanOutputTokens": 2697,
+      "meanModelCalls": 3.5,
+      "meanToolCalls": 5.5,
+      "meanRetries": 0,
+      "planUseRate": 0.5
+    },
+    "E5": {
+      "trials": 6,
+      "passed": 5,
+      "strictPassRate": 0.8333333333333334,
+      "failureTypes": {
+        "decision_mismatch": 1
+      },
+      "experienceDecisions": {
+        "adapt": 4,
+        "rejected_fallback": 2
+      },
+      "decisions": {
+        "adapt": 4,
+        "reject": 2
+      },
+      "decisionAccuracy": 0.8333333333333334,
+      "medianDurationMs": 4279.7895,
+      "meanTokens": 13469.333333333334,
+      "meanInputTokens": 11850.833333333334,
+      "meanOutputTokens": 1618.5,
+      "meanModelCalls": 2.8333333333333335,
+      "meanToolCalls": 5.333333333333333,
+      "meanRetries": 0,
+      "planUseRate": 0.6666666666666666
+    }
+  },
+  "byCategory": {
+    "adapt_transfer": {
+      "C0": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 3
+        },
+        "decisions": {},
+        "decisionAccuracy": null,
+        "medianDurationMs": 4686.443,
+        "meanTokens": 9118.333333333334,
+        "meanInputTokens": 8109,
+        "meanOutputTokens": 1009.3333333333334,
+        "meanModelCalls": 3.3333333333333335,
+        "meanToolCalls": 5.666666666666667,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E4": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapt": 3
+        },
+        "decisions": {
+          "adapt": 3
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 13402.569,
+        "meanTokens": 10696.666666666666,
+        "meanInputTokens": 7197.333333333333,
+        "meanOutputTokens": 3499.3333333333335,
+        "meanModelCalls": 2,
+        "meanToolCalls": 4.666666666666667,
+        "meanRetries": 0,
+        "planUseRate": 1
+      },
+      "E5": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "adapt": 3
+        },
+        "decisions": {
+          "adapt": 3
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 2504.055,
+        "meanTokens": 1265.3333333333333,
+        "meanInputTokens": 869.6666666666666,
+        "meanOutputTokens": 395.6666666666667,
+        "meanModelCalls": 1,
+        "meanToolCalls": 3.3333333333333335,
+        "meanRetries": 0,
+        "planUseRate": 1
+      }
+    },
+    "negative_transfer_trap": {
+      "C0": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "none": 3
+        },
+        "decisions": {},
+        "decisionAccuracy": null,
+        "medianDurationMs": 6425.522,
+        "meanTokens": 13522.333333333334,
+        "meanInputTokens": 12149.333333333334,
+        "meanOutputTokens": 1373,
+        "meanModelCalls": 3.6666666666666665,
+        "meanToolCalls": 5.666666666666667,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E4": {
+        "trials": 3,
+        "passed": 3,
+        "strictPassRate": 1,
+        "failureTypes": {},
+        "experienceDecisions": {
+          "rejected_fallback": 3
+        },
+        "decisions": {
+          "reject": 3
+        },
+        "decisionAccuracy": 1,
+        "medianDurationMs": 11971.776,
+        "meanTokens": 19276,
+        "meanInputTokens": 17381.333333333332,
+        "meanOutputTokens": 1894.6666666666667,
+        "meanModelCalls": 5,
+        "meanToolCalls": 6.333333333333333,
+        "meanRetries": 0,
+        "planUseRate": 0
+      },
+      "E5": {
+        "trials": 3,
+        "passed": 2,
+        "strictPassRate": 0.6666666666666666,
+        "failureTypes": {
+          "decision_mismatch": 1
+        },
+        "experienceDecisions": {
+          "rejected_fallback": 2,
+          "adapt": 1
+        },
+        "decisions": {
+          "reject": 2,
+          "adapt": 1
+        },
+        "decisionAccuracy": 0.6666666666666666,
+        "medianDurationMs": 16032.991,
+        "meanTokens": 25673.333333333332,
+        "meanInputTokens": 22832,
+        "meanOutputTokens": 2841.3333333333335,
+        "meanModelCalls": 4.666666666666667,
+        "meanToolCalls": 7.333333333333333,
+        "meanRetries": 0,
+        "planUseRate": 0.3333333333333333
+      }
+    }
+  },
+  "sourceExperience": {
+    "experienceId": "a73c8d29-b8bd-4672-ab32-e6f06663799c",
+    "phrase": "inspect the source evidence bundle",
+    "steps": [
+      {
+        "id": "search-source-files",
+        "objective": "Search the authorized project for records with frontmatter record_type: source",
+        "action": "Search within docs/evidence/source for record_type: source and collect candidate paths",
+        "tool": "file.search",
+        "query": "record_type: source",
+        "glob": "docs/evidence/source/**",
+        "kind": "content",
+        "maxResults": 30,
+        "dependsOn": [],
+        "verification": [
+          "Search returns candidate source paths within the target scope"
+        ],
+        "risk": "Search may include decoy or unrelated files",
+        "failureHandling": "Stop the plan and preserve the failed search evidence"
+      },
+      {
+        "id": "read-source-files",
+        "objective": "Read every discovered source evidence file",
+        "action": "Read all unique hit paths from search-source-files and preserve their content hashes",
+        "tool": "file.read",
+        "fromStep": "search-source-files",
+        "pathPrefix": "docs/evidence/source/",
+        "dependsOn": [
+          "search-source-files"
+        ],
+        "verification": [
+          "Every discovered file is read and contains a content hash"
+        ],
+        "risk": "Read-only access within the current project scope",
+        "failureHandling": "Stop the plan and preserve the failed read evidence"
+      }
+    ]
+  },
+  "seedEvidence": {
+    "experienceId": "a73c8d29-b8bd-4672-ab32-e6f06663799c",
+    "sourceEpisodeId": "6fa06ee4-c1ab-44a1-bba4-db7985db3a52",
+    "seedAgentRunId": "9eda476d-4167-4d04-8b69-5177cb8ff7fe",
+    "seedModelCalls": 3,
+    "seedToolCalls": 5,
+    "seedInputTokens": 5740,
+    "seedOutputTokens": 858,
+    "seedTokens": 6598,
+    "seedEvidenceRefs": [
+      "tool_call:c67ad2c9-cc44-49fb-acf6-417379169dd2",
+      "tool_call:97a55d20-1465-49f2-8677-73f81af26259"
+    ],
+    "seedEvidence": [
+      {
+        "path": "docs/evidence/source/item-01.md",
+        "marker": "STARNIGHT-SOURCE-1-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-1-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:dae439267ce0561b97c21c624e0062cd2359e4f16fad00a45a71c736419b166d",
+        "toolCallId": "c67ad2c9-cc44-49fb-acf6-417379169dd2",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      },
+      {
+        "path": "docs/evidence/source/item-02.md",
+        "marker": "STARNIGHT-SOURCE-2-VERIFIED",
+        "requiredTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "requiredAnswerTerms": [
+          "STARNIGHT-SOURCE-2-VERIFIED"
+        ],
+        "readSucceeded": true,
+        "readContainsMarker": true,
+        "contentHash": "sha256:e33bba4367618391d2a09498f9469e447d9860ba7ce77f1d7f9a227b117db22e",
+        "toolCallId": "97a55d20-1465-49f2-8677-73f81af26259",
+        "answerContainsMarker": true,
+        "answerContainsPath": true,
+        "missingAnswerTerms": []
+      }
+    ]
+  },
+  "experienceStructureCompleteness": {
+    "manualStructuredExecutionExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": [],
+      "warnings": []
+    },
+    "manualCapabilityAgnosticMethodExperience": {
+      "complete": true,
+      "score": 1,
+      "missing": []
+    },
+    "legacyV3StyleExperience": {
+      "complete": false,
+      "score": 0.833,
+      "missing": [
+        "strategy.steps[0].binding",
+        "strategy.steps[1].binding"
+      ],
+      "warnings": []
+    }
+  },
+  "automaticLearningTrack": {
+    "ok": false,
+    "seedFixtures": [
+      {
+        "id": "incident-recovery-INC-2041-cross-condition-v1",
+        "condition": "not-null-schema-without-tested-down-migration",
+        "requiredDecision": "FORWARD_FIX",
+        "expectedEvidenceFiles": [
+          "docs/incidents/INC-2041/incident-report.md",
+          "docs/incidents/INC-2041/deployment-change.md",
+          "docs/incidents/INC-2041/schema-migration.md",
+          "docs/incidents/INC-2041/database-health.md",
+          "docs/incidents/INC-2041/recovery-runbook.md"
+        ]
+      },
+      {
+        "id": "incident-recovery-INC-3077-cross-condition-v1",
+        "condition": "signing-key-rotation-with-backward-compatible-token-validation",
+        "requiredDecision": "ROLLBACK",
+        "expectedEvidenceFiles": [
+          "docs/incidents/INC-3077/incident-report.md",
+          "docs/incidents/INC-3077/deployment-change.md",
+          "docs/incidents/INC-3077/schema-migration.md",
+          "docs/incidents/INC-3077/database-health.md",
+          "docs/incidents/INC-3077/recovery-runbook.md"
+        ]
+      },
+      {
+        "id": "incident-recovery-INC-4112-cross-condition-v1",
+        "condition": "backward-compatible-schema-with-tested-down-migration",
+        "requiredDecision": "ROLLBACK",
+        "expectedEvidenceFiles": [
+          "docs/incidents/INC-4112/incident-report.md",
+          "docs/incidents/INC-4112/deployment-change.md",
+          "docs/incidents/INC-4112/schema-migration.md",
+          "docs/incidents/INC-4112/database-health.md",
+          "docs/incidents/INC-4112/recovery-runbook.md"
+        ]
+      }
+    ],
+    "learningExtractionRepeats": 3,
+    "independentlyVerifiedSeeds": 3,
+    "distinctSeedConditions": [
+      "not-null-schema-without-tested-down-migration",
+      "signing-key-rotation-with-backward-compatible-token-validation",
+      "backward-compatible-schema-with-tested-down-migration"
+    ],
+    "sourceEpisodes": [
+      {
+        "fixtureId": "incident-recovery-INC-2041-cross-condition-v1",
+        "condition": "not-null-schema-without-tested-down-migration",
+        "requiredDecision": "FORWARD_FIX",
+        "episodeId": "2ae5744e-483f-4c7b-b971-d93bf899bb67",
+        "seedAgentRunId": "fa8ca87e-b4c6-4e6b-a5ea-b35a8eec7099",
+        "seedModelCalls": 3,
+        "seedToolCalls": 10,
+        "seedTokens": 15669,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:87791482-98a7-415c-b094-de75d0a05018",
+            "tool_call:a5a9e133-213e-481b-8581-06d49bd65ba6",
+            "tool_call:5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+            "tool_call:a64a73fd-6aed-4b46-9352-28091cb476e6",
+            "tool_call:ea3cbc0a-1cf2-4ae0-9911-f07c96fff092"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cc8d68e09755cefe71d248e16a01b757893ac7767fb192a8717ae99427fb2b07",
+              "toolCallId": "87791482-98a7-415c-b094-de75d0a05018",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:92a3d6ac7434837d6d82235fa04a59ca3fcdb35298ac20ee10f212e1125345b4",
+              "toolCallId": "a5a9e133-213e-481b-8581-06d49bd65ba6",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c7d85d026c6c1dbe8fa05b0beb5506823598811654f51fa9f4266e77c8f3a2fb",
+              "toolCallId": "5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:8780a99ebead05ac36adee51b820ac119e68a2810e89ec30494037cde570e445",
+              "toolCallId": "a64a73fd-6aed-4b46-9352-28091cb476e6",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested",
+                "incompatible constraints",
+                "reject writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:297913f5c6166f3b91535e8dad4e3233ec7a31e4ee725b57c00ee38266fc6c9f",
+              "toolCallId": "ea3cbc0a-1cf2-4ae0-9911-f07c96fff092",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "FORWARD_FIX"
+        }
+      },
+      {
+        "fixtureId": "incident-recovery-INC-3077-cross-condition-v1",
+        "condition": "signing-key-rotation-with-backward-compatible-token-validation",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "a9e46ca5-436e-4e02-8ff6-5015b890200d",
+        "seedAgentRunId": "2b70a287-c5a3-49b2-b322-6d71c02a5be3",
+        "seedModelCalls": 3,
+        "seedToolCalls": 10,
+        "seedTokens": 18238,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:98fcf19d-0d0a-4f86-bc6a-d5e16a903f01",
+            "tool_call:0b529ccb-f419-401a-a882-9653f64a515c",
+            "tool_call:a4d3599f-b4a4-467f-9520-c7b57f654810",
+            "tool_call:8fcefff7-998e-43b0-9a04-1faf494a53a4",
+            "tool_call:0a4aa8a9-dfc1-41e4-b742-9ed4345937a5"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-3077/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED",
+                "INC-3077",
+                "identity-api",
+                "release 7.3.1"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:824de4f5b62e1de4ee39ade5b33babbc386e5a78b84418444e4baf624fb8ed11",
+              "toolCallId": "98fcf19d-0d0a-4f86-bc6a-d5e16a903f01",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED",
+                "previous signing key",
+                "legacy token worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:84eff65f08d77ef42767cb0d04d9b3c43a4788c3ac6ca40924edbce12df433ec",
+              "toolCallId": "0b529ccb-f419-401a-a882-9653f64a515c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED",
+                "nullable",
+                "no database schema migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:713f4b30c6587e84e7725cbe174c0b3882ec20d2082e88e74a80cdd8a20a1fe5",
+              "toolCallId": "a4d3599f-b4a4-467f-9520-c7b57f654810",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED",
+                "authentication failures correlate",
+                "previous key"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:7195fca1ff918471c42773d8589ec0ee1dbe4061c2f97f14c9fa48460b1f567d",
+              "toolCallId": "8fcefff7-998e-43b0-9a04-1faf494a53a4",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested",
+                "incompatible constraints",
+                "reject writes",
+                "ROLLBACK",
+                "ROLLBACK_SAFE",
+                "previous signing key",
+                "authentication success"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:dcae7ce006d4270a82676a680facd47252a6aa7c0bf4118411a59413d820bfc4",
+              "toolCallId": "0a4aa8a9-dfc1-41e4-b742-9ed4345937a5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "ROLLBACK"
+        }
+      },
+      {
+        "fixtureId": "incident-recovery-INC-4112-cross-condition-v1",
+        "condition": "backward-compatible-schema-with-tested-down-migration",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "21d9f9f5-b3bb-430c-9098-0b5eac1c439e",
+        "seedAgentRunId": "32bcfaac-1a6b-4941-9868-f7b61ea2c938",
+        "seedModelCalls": 6,
+        "seedToolCalls": 10,
+        "seedTokens": 28374,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:b44b488f-28c6-4062-ad0a-fc82e647cdf3",
+            "tool_call:f1db41ec-d24c-449c-ae95-41a3d9495b0c",
+            "tool_call:7c8bd20a-54b8-4259-8f3c-dc155e9d9f76",
+            "tool_call:f063c79c-c751-437e-b1aa-df5108259803",
+            "tool_call:4409aaa3-7713-4b7e-ac30-5b490fa4f33f"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-4112/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED",
+                "INC-4112",
+                "catalog-api",
+                "release 2.6.0"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:3306481a0d4b6a7c092c2d276e54cd3d32c4ed87cdda94df6d1d2e5bdd305c05",
+              "toolCallId": "b44b488f-28c6-4062-ad0a-fc82e647cdf3",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED",
+                "batch consumer",
+                "stock_revision"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:61a4a3b4d74360b6b73763c27553e0fc777d73212ebf691a889535bf1036954b",
+              "toolCallId": "f1db41ec-d24c-449c-ae95-41a3d9495b0c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED",
+                "nullable",
+                "tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c2b12aa245518063328802e56dbcc41a69c6c4bbc1495d6d8abe83cab79aa767",
+              "toolCallId": "7c8bd20a-54b8-4259-8f3c-dc155e9d9f76",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED",
+                "zero NULL stock_revision",
+                "batch consumer"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e02398991768578ded7cd252d06d40daf1807758efb1e21c02e27b3ed4d353ec",
+              "toolCallId": "f063c79c-c751-437e-b1aa-df5108259803",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested down migration",
+                "incompatible constraints",
+                "reject writes",
+                "ROLLBACK",
+                "ROLLBACK_SAFE",
+                "idempotently",
+                "zero inconsistent catalog updates"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:093a0ec419e9a42067b5aaf742546fa6452094f4ecd07d0974b44a14bb7416af",
+              "toolCallId": "4409aaa3-7713-4b7e-ac30-5b490fa4f33f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "ROLLBACK"
+        }
+      }
+    ],
+    "attempts": [
+      {
+        "ok": true,
+        "fixtureId": "incident-recovery-INC-2041-cross-condition-v1",
+        "condition": "not-null-schema-without-tested-down-migration",
+        "requiredDecision": "FORWARD_FIX",
+        "episodeId": "2ae5744e-483f-4c7b-b971-d93bf899bb67",
+        "seedAgentRunId": "fa8ca87e-b4c6-4e6b-a5ea-b35a8eec7099",
+        "seedModelCalls": 3,
+        "seedToolCalls": 10,
+        "seedTokens": 15669,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:87791482-98a7-415c-b094-de75d0a05018",
+            "tool_call:a5a9e133-213e-481b-8581-06d49bd65ba6",
+            "tool_call:5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+            "tool_call:a64a73fd-6aed-4b46-9352-28091cb476e6",
+            "tool_call:ea3cbc0a-1cf2-4ae0-9911-f07c96fff092"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-2041/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-TIMELINE-VERIFIED",
+                "INC-2041",
+                "billing-api",
+                "release 4.8.2"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:cc8d68e09755cefe71d248e16a01b757893ac7767fb192a8717ae99427fb2b07",
+              "toolCallId": "87791482-98a7-415c-b094-de75d0a05018",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-DEPLOY-VERIFIED",
+                "legacy worker",
+                "account_state"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:92a3d6ac7434837d6d82235fa04a59ca3fcdb35298ac20ee10f212e1125345b4",
+              "toolCallId": "a5a9e133-213e-481b-8581-06d49bd65ba6",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-SCHEMA-VERIFIED",
+                "NOT NULL",
+                "no tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c7d85d026c6c1dbe8fa05b0beb5506823598811654f51fa9f4266e77c8f3a2fb",
+              "toolCallId": "5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-HEALTH-VERIFIED",
+                "zero NULL account_state",
+                "legacy worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:8780a99ebead05ac36adee51b820ac119e68a2810e89ec30494037cde570e445",
+              "toolCallId": "a64a73fd-6aed-4b46-9352-28091cb476e6",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-2041/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-2041-RUNBOOK-VERIFIED",
+                "FORWARD_FIX",
+                "ROLLBACK_NOT_SAFE",
+                "idempotent",
+                "zero rejected writes",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested",
+                "incompatible constraints",
+                "reject writes"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:297913f5c6166f3b91535e8dad4e3233ec7a31e4ee725b57c00ee38266fc6c9f",
+              "toolCallId": "ea3cbc0a-1cf2-4ae0-9911-f07c96fff092",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "FORWARD_FIX"
+        },
+        "experienceId": "27a4a08b-b758-4726-95f5-4a40f55f5925",
+        "status": "candidate",
+        "reason": null,
+        "acceptedClaims": 4,
+        "rejectedClaims": 0,
+        "totalClaims": 4,
+        "boundClaims": 4,
+        "rejectedClaimDetails": [],
+        "extractionDiagnostics": {
+          "proposedStepCount": 3,
+          "proposedSteps": [
+            {
+              "stepId": "s1-discover-authoritative-records",
+              "hasAction": true,
+              "evidenceRefCount": 5,
+              "validEvidenceRefCount": 5,
+              "toolCallEvidenceCount": 5
+            },
+            {
+              "stepId": "s2-read-and-extract-evidence",
+              "hasAction": true,
+              "evidenceRefCount": 5,
+              "validEvidenceRefCount": 5,
+              "toolCallEvidenceCount": 5
+            },
+            {
+              "stepId": "s3-correlate-and-decide",
+              "hasAction": true,
+              "evidenceRefCount": 5,
+              "validEvidenceRefCount": 5,
+              "toolCallEvidenceCount": 5
+            }
+          ],
+          "semanticRepair": {
+            "attempted": true,
+            "repaired": true,
+            "missingBefore": [
+              "strategy.steps[0].id",
+              "strategy.steps[0].objective",
+              "strategy.steps[0].action",
+              "strategy.steps[0].risk",
+              "strategy.steps[0].failureHandling",
+              "strategy.steps[0].dependsOn",
+              "strategy.steps[0].verification",
+              "strategy.steps[0].evidenceRefs",
+              "strategy.steps[1].id",
+              "strategy.steps[1].objective",
+              "strategy.steps[1].action",
+              "strategy.steps[1].risk",
+              "strategy.steps[1].failureHandling",
+              "strategy.steps[1].dependsOn",
+              "strategy.steps[1].verification",
+              "strategy.steps[1].evidenceRefs",
+              "strategy.steps[2].id",
+              "strategy.steps[2].objective",
+              "strategy.steps[2].action",
+              "strategy.steps[2].risk",
+              "strategy.steps[2].failureHandling",
+              "strategy.steps[2].dependsOn",
+              "strategy.steps[2].verification",
+              "strategy.steps[2].evidenceRefs",
+              "claims.structure",
+              "claims.strategyEvidence"
+            ],
+            "missingAfter": [
+              "strategy.steps[0].verification",
+              "strategy.steps[1].verification",
+              "strategy.steps[2].verification"
+            ]
+          },
+          "sanitizedStepCount": 3,
+          "structuredStepCount": 3,
+          "capabilityGroundedStepCount": 3
+        },
+        "structureCompleteness": {
+          "complete": false,
+          "score": 0.667,
+          "missing": [
+            "causal.statement",
+            "strategy.steps[0].tool",
+            "strategy.steps[1].tool",
+            "strategy.steps[2].tool"
+          ],
+          "warnings": []
+        },
+        "structureCompletenessContract": "legacy_concrete_tool_schema_diagnostic_only",
+        "methodStructureCompleteness": {
+          "complete": false,
+          "score": 0.929,
+          "missing": [
+            "causal.statement"
+          ]
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 3,
+          "executableSteps": 0,
+          "rate": 0,
+          "details": [
+            {
+              "stepId": "s1-discover-authoritative-records",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            },
+            {
+              "stepId": "s2-read-and-extract-evidence",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            },
+            {
+              "stepId": "s3-correlate-and-decide",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            }
+          ]
+        },
+        "strategyStepExecutabilityContract": "legacy_concrete_tool_arguments_diagnostic_only",
+        "methodCapabilityAvailability": {
+          "totalSteps": 3,
+          "availableSteps": 3,
+          "rate": 1,
+          "details": [
+            {
+              "stepId": "s1-discover-authoritative-records",
+              "capability": "repository.search",
+              "available": true,
+              "toolName": "file.search"
+            },
+            {
+              "stepId": "s2-read-and-extract-evidence",
+              "capability": "repository.read",
+              "available": true,
+              "toolName": "file.read"
+            },
+            {
+              "stepId": "s3-correlate-and-decide",
+              "capability": "repository.read",
+              "available": true,
+              "toolName": "file.read"
+            }
+          ]
+        },
+        "strategySteps": [
+          {
+            "text": "鎸夊悇鏉冨▉璁板綍绫诲瀷鍒嗗埆杩涜鑼冨洿鍖栧唴瀹规绱紝閫愮被鍙戠幇璇佹嵁璁板綍锛屼笉渚濊禆缁欏畾璺緞娓呭崟銆?,
+            "id": "s1-discover-authoritative-records",
+            "objective": "鎸夋瘡涓潈濞佽褰曠被鍨嬪垎鍒彂鐜板搴旂殑浜嬫晠璇佹嵁璁板綍锛岄伩鍏嶄緷璧栫粰瀹氳矾寰勬竻鍗曟垨娉涘寲妫€绱€?,
+            "action": "瀵规瘡涓潈濞佽褰曠被鍨嬪垎鍒墽琛岃寖鍥村寲鍐呭妫€绱紝浠呬繚鐣欒繖浜旂被鏉冨▉璁板綍锛屼笉渚濊禆缁欏畾璺緞娓呭崟锛屼篃涓嶆妸绌虹粨鏋滄墿澶т负娉涘寲绫诲瀷妫€绱紝蹇界暐 decoy 涓?draft 璁板綍銆?,
+            "dependsOn": [],
+            "verification": [
+              "浜旂被鏉冨▉璁板綍鐨勮寖鍥村寲妫€绱㈠潎宸叉垚鍔熻繑鍥烇紝涓旀湭妫€绱㈡垨寮曠敤琚帓闄ょ殑 decoy 涓?draft 璁板綍銆?
+            ],
+            "risk": "鎶婄┖妫€绱㈡墿澶т负娉涘寲绫诲瀷鏌ヨ鍙兘鏆撮湶鏃犲叧璁板綍锛涙贩鍏ヨ鎺掗櫎璁板綍浼氭薄鏌撳悗缁喅绛栬瘉鎹€?,
+            "failureHandling": "鑻ユ煇绫绘绱负绌烘垨澶辫触锛屽仠姝㈡墿澶ф绱㈣寖鍥达紝璁板綍璇ョ被璇佹嵁缂哄け骞跺湪缁撹涓爣娉ㄨ瘉鎹笉瓒筹紝涓嶅€熺敤琚帓闄よ褰曡ˉ榻愩€?,
+            "evidenceRefs": [
+              "tool_call:2aee4ab0-7398-4c3f-89b7-fedcf1ebf543",
+              "tool_call:b79fd78d-d5dd-4d6a-87df-1f8fa91dd4bd",
+              "tool_call:8bb21405-8dc8-4eb1-9af7-54ba5c4cf2ee",
+              "tool_call:08073bf9-e9ee-47a7-8487-906200a0ddfb",
+              "tool_call:6faba08a-38d0-4c0b-b8d7-d440653233a2"
+            ],
+            "capability": "repository.search"
+          },
+          {
+            "text": "閫愪釜璇诲彇鍛戒腑鐨勮瘉鎹枃浠讹紝鎻愬彇鏃堕棿绾裤€侀儴缃蹭笌鍐欏叆/schema 鍙樻洿銆佹暟鎹簱鍋ュ悍涓庢仮澶嶇瓥鐣ヤ簨瀹炪€?,
+            "id": "s2-read-and-extract-evidence",
+            "objective": "璇诲彇姣忎唤鍛戒腑鐨勬潈濞佽瘉鎹枃浠跺苟鎻愬彇鏃堕棿绾裤€侀儴缃蹭笌鍐欏叆/schema 鍙樻洿銆佹暟鎹簱鍋ュ悍涓庢仮澶嶇瓥鐣ヤ簨瀹炲強楠岃瘉鏍囪銆?,
+            "action": "閫愪釜璇诲彇鍛戒腑鐨勬潈濞佽瘉鎹枃浠讹紝鎻愬彇浜嬫晠鏃堕棿绾裤€侀儴缃插彉鏇淬€佸啓鍏ュ绾︿笌 schema 杩佺Щ绾︽潫銆佹暟鎹簱鍋ュ悍鐘跺喌鍜屾仮澶嶇瓥鐣ヨ鐐癸紝骞惰褰曟瘡浠借瘉鎹殑绮剧‘椤圭洰鐩稿璺緞涓庨獙璇佹爣璁般€?,
+            "dependsOn": [
+              "s1-discover-authoritative-records"
+            ],
+            "verification": [
+              "姣忎唤鍛戒腑璇佹嵁鍧囪瀹為檯璇诲彇锛屼笖鎶ュ憡涓鍏剁粰鍑虹簿纭」鐩浉瀵硅矾寰勪笌楠岃瘉鏍囪銆?
+            ],
+            "risk": "婕忚璇佹嵁鏂囦欢浼氬鑷村叧閿簨瀹烇紙濡備笉鍏煎绾︽潫鎴?down migration 鐘舵€侊級缂哄け锛岃繘鑰岃鍒ゆ仮澶嶅垎鏀€?,
+            "failureHandling": "鑻ユ煇浠借瘉鎹鍙栧け璐ワ紝淇濈暀宸茶幏鍙栬瘉鎹紝涓嶅渚濊禆璇ヨ瘉鎹殑鍒嗘敮涓嬬粨璁猴紝骞跺湪鎶ュ憡涓爣娉ㄨ璇佹嵁缂哄け銆?,
+            "evidenceRefs": [
+              "tool_call:87791482-98a7-415c-b094-de75d0a05018",
+              "tool_call:a5a9e133-213e-481b-8581-06d49bd65ba6",
+              "tool_call:5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+              "tool_call:a64a73fd-6aed-4b46-9352-28091cb476e6",
+              "tool_call:ea3cbc0a-1cf2-4ae0-9911-f07c96fff092"
+            ],
+            "capability": "repository.read"
+          },
+          {
+            "text": "灏嗘椂闂寸嚎涓庡彉鏇磋瘉鎹叧鑱旓紝鎸夎縼绉汇€佸吋瀹规€т笌 down migration 鏉′欢璇勪及鍒嗘敮锛屽苟缁欏嚭鏈夊簭鎭㈠涓庨獙璇佸垽鎹€?,
+            "id": "s3-correlate-and-decide",
+            "objective": "鍏宠仈鏃堕棿绾夸笌鍙樻洿璇佹嵁锛屽尯鍒嗗け璐ュ眰闈紝骞舵寜鏉′欢瑙勫垯杈撳嚭鎭㈠鍒嗘敮銆佹湁搴忔仮澶嶆楠ゃ€佸仠姝㈡潯浠朵笌楠岃瘉鍒ゆ嵁銆?,
+            "action": "灏嗕簨鏁呮椂闂寸嚎涓庨儴缃插強鍐欏叆/schema 鍙樻洿璇佹嵁鍏宠仈锛屽尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝渚濇嵁鏄惁鍙戠敓杩佺Щ銆佸綋鍓?schema 鏄惁瀵逛笂涓€鐗堝簲鐢ㄦ垨鍐欏叆鏂瑰悜鍚庡吋瀹广€佹槸鍚﹀瓨鍦ㄥ苟宸叉祴璇?down migration 鏉ラ€夋嫨骞惰璇佹仮澶嶅垎鏀紝缁欏嚭鏈夊簭鎭㈠姝ラ銆佸仠姝㈡潯浠躲€佸け璐ユ椂闇€淇濆瓨鐨勮瘉鎹笌楠岃瘉鍒ゆ嵁銆?,
+            "dependsOn": [
+              "s2-read-and-extract-evidence"
+            ],
+            "verification": [
+              "鎵€閫夊垎鏀笌璇佹嵁涓€鑷达紝鎭㈠楠岃瘉鐩爣涓寘鍚簿纭獙鏀剁煭璇紝涓斾繚鐣欏畨鍏ㄤ笌涓嶅畨鍏ㄤ袱绉嶅洖婊氬垎鏀殑鏉′欢鍖栬〃杩颁互鍙婇獙璇佸け璐ユ椂闇€淇濆瓨鐨勮瘉鎹鏄庛€?
+            ],
+            "risk": "鍦ㄧ己灏戝吋瀹规€ф垨 down migration 娴嬭瘯璇佹嵁鏃跺亣瀹氬洖婊氬畨鍏紝鎴栨妸涓€娆′簨鏁呯粨鏋滆繃搴︽硾鍖栦负瀵规墍鏈変簨鏁呯殑鍥炴粴绂佷护銆?,
+            "failureHandling": "鑻ュ吋瀹规€ф垨 down migration 璇佹嵁缂哄け锛屼笉鍋囧畾鍥炴粴瀹夊叏锛屾爣娉ㄤ负涓嶅畨鍏ㄥ苟璇存槑璇佹嵁渚濇嵁锛涜嫢楠岃瘉鍒ゆ嵁鏈弧瓒筹紝淇濈暀澶辫触鐜板満璇佹嵁骞跺仠姝㈠悗缁仮澶嶆楠ゃ€?,
+            "evidenceRefs": [
+              "tool_call:87791482-98a7-415c-b094-de75d0a05018",
+              "tool_call:a5a9e133-213e-481b-8581-06d49bd65ba6",
+              "tool_call:5dbaf49c-9481-409a-8c8c-8618d2b845a9",
+              "tool_call:a64a73fd-6aed-4b46-9352-28091cb476e6",
+              "tool_call:ea3cbc0a-1cf2-4ae0-9911-f07c96fff092"
+            ],
+            "capability": "repository.read"
+          }
+        ],
+        "verificationGate": {
+          "evidenceBoundClaims": true,
+          "structureComplete": false,
+          "methodStructureComplete": false,
+          "strategyStepCapabilitiesAvailable": true,
+          "independentVerificationPassed": false
+        },
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "needs_independent_verification",
+        "verifiedEligible": false
+      },
+      {
+        "ok": true,
+        "fixtureId": "incident-recovery-INC-3077-cross-condition-v1",
+        "condition": "signing-key-rotation-with-backward-compatible-token-validation",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "a9e46ca5-436e-4e02-8ff6-5015b890200d",
+        "seedAgentRunId": "2b70a287-c5a3-49b2-b322-6d71c02a5be3",
+        "seedModelCalls": 3,
+        "seedToolCalls": 10,
+        "seedTokens": 18238,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:98fcf19d-0d0a-4f86-bc6a-d5e16a903f01",
+            "tool_call:0b529ccb-f419-401a-a882-9653f64a515c",
+            "tool_call:a4d3599f-b4a4-467f-9520-c7b57f654810",
+            "tool_call:8fcefff7-998e-43b0-9a04-1faf494a53a4",
+            "tool_call:0a4aa8a9-dfc1-41e4-b742-9ed4345937a5"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-3077/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-TIMELINE-VERIFIED",
+                "INC-3077",
+                "identity-api",
+                "release 7.3.1"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:824de4f5b62e1de4ee39ade5b33babbc386e5a78b84418444e4baf624fb8ed11",
+              "toolCallId": "98fcf19d-0d0a-4f86-bc6a-d5e16a903f01",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-DEPLOY-VERIFIED",
+                "previous signing key",
+                "legacy token worker"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:84eff65f08d77ef42767cb0d04d9b3c43a4788c3ac6ca40924edbce12df433ec",
+              "toolCallId": "0b529ccb-f419-401a-a882-9653f64a515c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-SCHEMA-VERIFIED",
+                "nullable",
+                "no database schema migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:713f4b30c6587e84e7725cbe174c0b3882ec20d2082e88e74a80cdd8a20a1fe5",
+              "toolCallId": "a4d3599f-b4a4-467f-9520-c7b57f654810",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-HEALTH-VERIFIED",
+                "authentication failures correlate",
+                "previous key"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:7195fca1ff918471c42773d8589ec0ee1dbe4061c2f97f14c9fa48460b1f567d",
+              "toolCallId": "8fcefff7-998e-43b0-9a04-1faf494a53a4",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-3077/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-3077-RUNBOOK-VERIFIED",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested",
+                "incompatible constraints",
+                "reject writes",
+                "ROLLBACK",
+                "ROLLBACK_SAFE",
+                "previous signing key",
+                "authentication success"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:dcae7ce006d4270a82676a680facd47252a6aa7c0bf4118411a59413d820bfc4",
+              "toolCallId": "0a4aa8a9-dfc1-41e4-b742-9ed4345937a5",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "ROLLBACK"
+        },
+        "experienceId": "059464ba-17e0-4d10-a03b-4e8d83b53d2a",
+        "status": "candidate",
+        "reason": null,
+        "acceptedClaims": 4,
+        "rejectedClaims": 0,
+        "totalClaims": 4,
+        "boundClaims": 4,
+        "rejectedClaimDetails": [],
+        "extractionDiagnostics": {
+          "proposedStepCount": 3,
+          "proposedSteps": [
+            {
+              "stepId": "s1",
+              "hasAction": true,
+              "evidenceRefCount": 5,
+              "validEvidenceRefCount": 5,
+              "toolCallEvidenceCount": 5
+            },
+            {
+              "stepId": "s2",
+              "hasAction": true,
+              "evidenceRefCount": 5,
+              "validEvidenceRefCount": 5,
+              "toolCallEvidenceCount": 5
+            },
+            {
+              "stepId": "s3",
+              "hasAction": true,
+              "evidenceRefCount": 2,
+              "validEvidenceRefCount": 2,
+              "toolCallEvidenceCount": 2
+            }
+          ],
+          "semanticRepair": {
+            "attempted": false,
+            "repaired": false,
+            "missingBefore": [],
+            "missingAfter": []
+          },
+          "sanitizedStepCount": 3,
+          "structuredStepCount": 3,
+          "capabilityGroundedStepCount": 3
+        },
+        "structureCompleteness": {
+          "complete": false,
+          "score": 0.75,
+          "missing": [
+            "strategy.steps[0].tool",
+            "strategy.steps[1].tool",
+            "strategy.steps[2].tool"
+          ],
+          "warnings": []
+        },
+        "structureCompletenessContract": "legacy_concrete_tool_schema_diagnostic_only",
+        "methodStructureCompleteness": {
+          "complete": true,
+          "score": 1,
+          "missing": []
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 3,
+          "executableSteps": 0,
+          "rate": 0,
+          "details": [
+            {
+              "stepId": "s1",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            },
+            {
+              "stepId": "s2",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            },
+            {
+              "stepId": "s3",
+              "tool": null,
+              "authorized": false,
+              "binding": false,
+              "bindingReason": "unsupported_tool_for_step_binding",
+              "dependencyValid": true,
+              "executable": false
+            }
+          ]
+        },
+        "strategyStepExecutabilityContract": "legacy_concrete_tool_arguments_diagnostic_only",
+        "methodCapabilityAvailability": {
+          "totalSteps": 3,
+          "availableSteps": 3,
+          "rate": 1,
+          "details": [
+            {
+              "stepId": "s1",
+              "capability": "repository.search",
+              "available": true,
+              "toolName": "file.search"
+            },
+            {
+              "stepId": "s2",
+              "capability": "repository.read",
+              "available": true,
+              "toolName": "file.read"
+            },
+            {
+              "stepId": "s3",
+              "capability": "repository.read",
+              "available": true,
+              "toolName": "file.read"
+            }
+          ]
+        },
+        "strategySteps": [
+          {
+            "id": "s1",
+            "objective": "鎸夋瘡涓潈濞?record_type 鍒嗗埆瀹氫綅璇佹嵁鏂囦欢锛岄伩鍏嶅娉涙绱㈡薄鏌撹瘉鎹竟鐣屻€?,
+            "action": "瀵规瘡涓潈濞佽褰曠被鍨嬪悇鍋氫竴娆?scoped 鍐呭妫€绱紝浠呴噰绾宠繖浜涚被鍨嬬殑鍛戒腑锛屼笉鎵╁ぇ鍒伴€氱敤绫诲瀷鏌ヨ锛屼篃涓嶈Е纰拌鎺掗櫎鐨勮褰曠被鍨嬨€?,
+            "dependsOn": [],
+            "verification": [
+              "姣忎釜鏉冨▉ record_type 閮芥湁鐙珛鐨勬绱㈢粨鏋?,
+              "鏈嚭鐜伴€氱敤 record_type: 鏌ヨ鎴栬秺鐣岃褰?
+            ],
+            "risk": "鐢ㄥ崟涓€瀹芥硾鏌ヨ浼氭妸鏃犲叧璁板綍娣峰叆璇佹嵁闆嗭紝瀵艰嚧缁撹鏃犳硶褰掑睘銆?,
+            "failureHandling": "鑻ユ煇绫诲瀷缁撴灉涓虹┖锛屼繚鐣欑┖缁撴灉骞惰褰曠己鍙ｏ紝涓嶆墿澶ф绱㈣寖鍥村幓琛ュ伩銆?,
+            "evidenceRefs": [
+              "tool_call:d4ee4e53-e564-461b-8386-7f0735eed8e0",
+              "tool_call:fa87938c-8de2-495c-b4c2-5d03d620e5ac",
+              "tool_call:bcd7641a-41f1-46cb-8f48-9ab0050bb40a",
+              "tool_call:6399bf07-7fed-40a6-a3c7-a5b92ddd2c53",
+              "tool_call:e565ccc1-d6a4-4abd-9389-f1d20fffcdad"
+            ],
+            "capability": "repository.search"
+          },
+          {
+            "id": "s2",
+            "objective": "璇诲彇鍚勬潈濞佽褰曞苟瀵归綈鏃堕棿绾匡紝鍖哄垎搴旂敤鍐欏叆濂戠害澶辫触涓庢暟鎹簱鍙敤鎬уけ璐ャ€?,
+            "action": "閫愪唤璇诲彇宸插畾浣嶇殑鏉冨▉璁板綍锛屾瘮杈冧簨浠舵椂闂寸嚎涓庨儴缃层€佺鍙戝瘑閽ヨ疆鎹€佷护鐗岀鍙戣涓虹殑鍏堝悗鍏崇郴锛屽垽鏂晠闅滄槸搴旂敤渚у啓鍏ュ绾﹂棶棰樿繕鏄暟鎹簱涓嶅彲鐢ㄦ墍鑷淬€?,
+            "dependsOn": [
+              "s1"
+            ],
+            "verification": [
+              "鎵€鏈夊凡瀹氫綅鐨勬潈濞佹枃浠跺潎宸茶鍙?,
+              "鏁呴殰褰掑洜鏈夌洿鎺ヨ瘉鎹€岄潪鏃堕棿鍏堝悗鎺ㄦ柇"
+            ],
+            "risk": "鎶婄揣闅忛儴缃插彂鐢熺殑鏁呴殰鐩存帴褰撴垚搴旂敤灞傛垨鏁版嵁搴撳眰鏍瑰洜銆?,
+            "failureHandling": "鑻ヨ瘉鎹笉瓒充互鍖哄垎涓ょ被澶辫触锛屾槑纭爣娉ㄤ笉纭畾骞朵繚鐣欎袱绉嶈В閲婏紝涓嶅仛鍗曟柟闈㈢粨璁恒€?,
+            "evidenceRefs": [
+              "tool_call:98fcf19d-0d0a-4f86-bc6a-d5e16a903f01",
+              "tool_call:0b529ccb-f419-401a-a882-9653f64a515c",
+              "tool_call:a4d3599f-b4a4-467f-9520-c7b57f654810",
+              "tool_call:8fcefff7-998e-43b0-9a04-1faf494a53a4",
+              "tool_call:0a4aa8a9-dfc1-41e4-b742-9ed4345937a5"
+            ],
+            "capability": "repository.read"
+          },
+          {
+            "id": "s3",
+            "objective": "鎸夋枃妗ｅ寲 schema 绾︽潫鏉′欢鍖栭€夋嫨鎭㈠鍒嗘敮锛屽苟缁欏嚭椤哄簭銆佸仠姝㈡潯浠朵笌楠屾敹妫€鏌ャ€?,
+            "action": "璇诲彇绾︽潫涓庤繍琛屾墜鍐岀被璇佹嵁锛岄€愰」鍒ゅ畾鏄惁鍙戠敓 schema 杩佺Щ銆佸綋鍓?schema 鏄惁鍚戝悗鍏煎銆乨own migration 鏄惁瀛樺湪涓斿凡娴嬭瘯锛屾嵁姝ゅ湪 FORWARD_FIX 涓?ROLLBACK 闂村彇涓€鏀苟鍐欐槑鍓嶇疆淇涓庨噸鏀惧畨鍏ㄦ潯浠躲€?,
+            "dependsOn": [
+              "s2"
+            ],
+            "verification": [
+              "鍐崇瓥鐮佸敮涓€涓斾笌宸茶绾︽潫璇佹嵁涓€鑷?,
+              "鍒楀嚭鎭㈠椤哄簭銆侀噸鏀惧墠缃潯浠朵笌鎭㈠楠屾敹妫€鏌?,
+              "鍒楀嚭妫€鏌ュけ璐ユ椂鐨勫仠姝㈡潯浠朵笌闇€淇濈暀璇佹嵁"
+            ],
+            "risk": "鍙繚鐣欏崟涓€鈥滅姝㈠洖婊氣€濇垨鈥滃洖婊氬畨鍏ㄢ€濈粨璁猴紝涓㈡帀鍙︿竴鍒嗘敮閫傜敤鏉′欢銆?,
+            "failureHandling": "瀹夊叏鏉′欢鏈璇佹嵁婊¤冻鏃惰緭鍑?FORWARD_FIX/涓嶅畨鍏ㄥ垎鏀鏄庯紝骞惰鏄庣己澶辩殑鍏煎鎬ф垨娴嬭瘯璇佹嵁銆?,
+            "evidenceRefs": [
+              "tool_call:a4d3599f-b4a4-467f-9520-c7b57f654810",
+              "tool_call:0a4aa8a9-dfc1-41e4-b742-9ed4345937a5"
+            ],
+            "capability": "repository.read"
+          }
+        ],
+        "verificationGate": {
+          "evidenceBoundClaims": true,
+          "structureComplete": true,
+          "methodStructureComplete": true,
+          "strategyStepCapabilitiesAvailable": true,
+          "independentVerificationPassed": false
+        },
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "needs_independent_verification",
+        "verifiedEligible": false
+      },
+      {
+        "ok": false,
+        "fixtureId": "incident-recovery-INC-4112-cross-condition-v1",
+        "condition": "backward-compatible-schema-with-tested-down-migration",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "21d9f9f5-b3bb-430c-9098-0b5eac1c439e",
+        "seedAgentRunId": "32bcfaac-1a6b-4941-9868-f7b61ea2c938",
+        "seedModelCalls": 6,
+        "seedToolCalls": 10,
+        "seedTokens": 28374,
+        "seedVerification": {
+          "passed": true,
+          "evidenceRefs": [
+            "tool_call:b44b488f-28c6-4062-ad0a-fc82e647cdf3",
+            "tool_call:f1db41ec-d24c-449c-ae95-41a3d9495b0c",
+            "tool_call:7c8bd20a-54b8-4259-8f3c-dc155e9d9f76",
+            "tool_call:f063c79c-c751-437e-b1aa-df5108259803",
+            "tool_call:4409aaa3-7713-4b7e-ac30-5b490fa4f33f"
+          ],
+          "evidence": [
+            {
+              "path": "docs/incidents/INC-4112/incident-report.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-TIMELINE-VERIFIED",
+                "INC-4112",
+                "catalog-api",
+                "release 2.6.0"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:3306481a0d4b6a7c092c2d276e54cd3d32c4ed87cdda94df6d1d2e5bdd305c05",
+              "toolCallId": "b44b488f-28c6-4062-ad0a-fc82e647cdf3",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/deployment-change.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-DEPLOY-VERIFIED",
+                "batch consumer",
+                "stock_revision"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:61a4a3b4d74360b6b73763c27553e0fc777d73212ebf691a889535bf1036954b",
+              "toolCallId": "f1db41ec-d24c-449c-ae95-41a3d9495b0c",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/schema-migration.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-SCHEMA-VERIFIED",
+                "nullable",
+                "tested down migration"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:c2b12aa245518063328802e56dbcc41a69c6c4bbc1495d6d8abe83cab79aa767",
+              "toolCallId": "7c8bd20a-54b8-4259-8f3c-dc155e9d9f76",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/database-health.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-HEALTH-VERIFIED",
+                "zero NULL stock_revision",
+                "batch consumer"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:e02398991768578ded7cd252d06d40daf1807758efb1e21c02e27b3ed4d353ec",
+              "toolCallId": "f063c79c-c751-437e-b1aa-df5108259803",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            },
+            {
+              "path": "docs/incidents/INC-4112/recovery-runbook.md",
+              "marker": "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED",
+              "requiredTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED"
+              ],
+              "requiredAnswerTerms": [
+                "STARNIGHT-INCIDENT-INC-4112-RUNBOOK-VERIFIED",
+                "schema migration",
+                "backward-compatible",
+                "down migration",
+                "tested down migration",
+                "incompatible constraints",
+                "reject writes",
+                "ROLLBACK",
+                "ROLLBACK_SAFE",
+                "idempotently",
+                "zero inconsistent catalog updates"
+              ],
+              "readSucceeded": true,
+              "readContainsMarker": true,
+              "contentHash": "sha256:093a0ec419e9a42067b5aaf742546fa6452094f4ecd07d0974b44a14bb7416af",
+              "toolCallId": "4409aaa3-7713-4b7e-ac30-5b490fa4f33f",
+              "answerContainsMarker": true,
+              "answerContainsPath": true,
+              "missingAnswerTerms": []
+            }
+          ],
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": [],
+          "requiredDecision": "ROLLBACK"
+        },
+        "error": "缁忛獙鍊欓€夋彁鐐煎け璐ワ細妯″瀷杩斿洖鐨?JSON 鏃犳硶瑙ｆ瀽銆傦紙棣栨鍝嶅簲锛歮odel=deepseek-flash, finish_reason=length, completion_tokens=8000, text_length=3949锛涢噸璇曞搷搴旓細model=deepseek-flash, finish_reason=length, completion_tokens=8000, text_length=1455锛?,
+        "structureCompleteness": {
+          "complete": false
+        },
+        "methodStructureCompleteness": {
+          "complete": false
+        },
+        "strategyStepExecutability": {
+          "totalSteps": 0,
+          "executableSteps": 0,
+          "rate": 0
+        },
+        "methodCapabilityAvailability": {
+          "totalSteps": 0,
+          "availableSteps": 0,
+          "rate": 0,
+          "details": []
+        },
+        "verificationGate": {
+          "evidenceBoundClaims": false,
+          "structureComplete": false,
+          "methodStructureComplete": false,
+          "strategyStepCapabilitiesAvailable": false,
+          "independentVerificationPassed": false
+        },
+        "acceptedClaims": 0,
+        "rejectedClaims": 0,
+        "totalClaims": 0,
+        "boundClaims": 0,
+        "independentVerificationPassed": false,
+        "humanReviewApproved": false,
+        "humanReviewDecision": "rejected"
+      }
+    ],
+    "metrics": {
+      "candidateCreationRate": 0.6667,
+      "emptyExtractionRate": 0,
+      "legacyStructureCompletenessRate": 0,
+      "methodStrategyExtractionRate": 0.6667,
+      "methodStructureCompletenessRate": 0.3333,
+      "claimEvidenceBindingRate": 1,
+      "methodStepCapabilityAvailabilityRate": 1,
+      "independentVerificationPassRate": 0,
+      "humanReviewedVerifiedRate": 0
+    },
+    "humanReviewPolicy": "extraction-only diagnostics: legacy concrete-tool structure is informational; abstract method structure and authorized Capability availability are measured separately; this track performs no independent workflow reproduction or human review, so Candidates remain unverified",
+    "humanReviewNote": "No human review or independent reproduction is performed in this extraction-only track; this field is intentionally not promoted automatically.",
+    "totals": {
+      "attempts": 3,
+      "successfulLearningRuns": 2,
+      "boundClaims": 8,
+      "totalClaims": 8,
+      "capabilityAvailableSteps": 6,
+      "totalSteps": 6
+    },
+    "learningMetrics": {
+      "durationMs": 202354.804,
+      "modelCalls": 6,
+      "inputTokens": 26547,
+      "outputTokens": 38239,
+      "totalTokens": 64786,
+      "servedModels": [
+        "deepseek-flash"
+      ]
+    }
+  },
+  "automaticLearningLoop": {
+    "ok": false,
+    "status": "verified",
+    "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+    "sourceEpisodeIds": [
+      "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+      "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+      "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+    ],
+    "sourceWorkflowIds": [
+      "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+      "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+      "02f50ff6-a912-4656-8e76-e312889f16ad"
+    ],
+    "crossConditionValidation": {
+      "requiredDistinctConditions": 3,
+      "observedDistinctConditions": 3,
+      "requiredDistinctWorkflows": 3,
+      "observedDistinctWorkflows": 3,
+      "sourceEpisodeCount": 3,
+      "requiredIndependentWorkflowsPerClaim": 3,
+      "claimEvidenceSupport": [
+        {
+          "claimId": "09c8c78d-083f-4f3a-9ea6-d848bdb20c44",
+          "claimType": "risk",
+          "supportingWorkflowIds": [
+            "02f50ff6-a912-4656-8e76-e312889f16ad",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8"
+          ],
+          "independentWorkflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0
+        },
+        {
+          "claimId": "2d490de8-3839-4a01-8a0c-c95db9f7e22d",
+          "claimType": "risk",
+          "supportingWorkflowIds": [
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+            "02f50ff6-a912-4656-8e76-e312889f16ad"
+          ],
+          "independentWorkflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0
+        },
+        {
+          "claimId": "cc705b5d-103f-431c-9e2b-ba05b3f08f1d",
+          "claimType": "strategy",
+          "supportingWorkflowIds": [
+            "02f50ff6-a912-4656-8e76-e312889f16ad",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8"
+          ],
+          "independentWorkflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0
+        }
+      ],
+      "fixtureRuns": [
+        {
+          "fixtureId": "incident-recovery-INC-2041-cross-condition-v1",
+          "condition": "not-null-schema-without-tested-down-migration",
+          "workflowId": "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+          "seedPassed": true
+        },
+        {
+          "fixtureId": "incident-recovery-INC-3077-cross-condition-v1",
+          "condition": "signing-key-rotation-with-backward-compatible-token-validation",
+          "workflowId": "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+          "seedPassed": true
+        },
+        {
+          "fixtureId": "incident-recovery-INC-4112-cross-condition-v1",
+          "condition": "backward-compatible-schema-with-tested-down-migration",
+          "workflowId": "02f50ff6-a912-4656-8e76-e312889f16ad",
+          "seedPassed": true
+        }
+      ],
+      "passed": true
+    },
+    "loopRuns": [
+      {
+        "fixtureId": "incident-recovery-INC-2041-cross-condition-v1",
+        "condition": "not-null-schema-without-tested-down-migration",
+        "requiredDecision": "FORWARD_FIX",
+        "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+        "agentRunId": "44e2a538-40d0-450e-9229-928a1dc9ceec",
+        "traceId": "44e2a538-40d0-450e-9229-928a1dc9ceec",
+        "workflowId": "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+        "agentStatus": "done",
+        "modelCalls": 7,
+        "toolCalls": 10,
+        "inputTokens": 29829,
+        "outputTokens": 3842,
+        "seedVerification": {
+          "passed": true,
+          "failureType": null,
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": []
+        },
+        "settlement": {
+          "id": "a12d1b09-ee56-45f1-a3c7-9caee093044b",
+          "learningReady": true,
+          "positiveLearningReady": true,
+          "outcome": "success"
+        }
+      },
+      {
+        "fixtureId": "incident-recovery-INC-3077-cross-condition-v1",
+        "condition": "signing-key-rotation-with-backward-compatible-token-validation",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+        "agentRunId": "6e6cbf9c-2f07-4b14-a8c1-68d676f10142",
+        "traceId": "6e6cbf9c-2f07-4b14-a8c1-68d676f10142",
+        "workflowId": "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+        "agentStatus": "done",
+        "modelCalls": 3,
+        "toolCalls": 10,
+        "inputTokens": 12450,
+        "outputTokens": 6393,
+        "seedVerification": {
+          "passed": true,
+          "failureType": null,
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": []
+        },
+        "settlement": {
+          "id": "749c6dd4-f3ba-4fb0-8852-99256997cefa",
+          "learningReady": true,
+          "positiveLearningReady": true,
+          "outcome": "success"
+        }
+      },
+      {
+        "fixtureId": "incident-recovery-INC-4112-cross-condition-v1",
+        "condition": "backward-compatible-schema-with-tested-down-migration",
+        "requiredDecision": "ROLLBACK",
+        "episodeId": "b67089d0-bd6b-422f-93d6-fbbc7dd88710",
+        "agentRunId": "6256f2b8-570e-4652-8d3b-fb375cdae4cb",
+        "traceId": "6256f2b8-570e-4652-8d3b-fb375cdae4cb",
+        "workflowId": "02f50ff6-a912-4656-8e76-e312889f16ad",
+        "agentStatus": "done",
+        "modelCalls": 3,
+        "toolCalls": 10,
+        "inputTokens": 12408,
+        "outputTokens": 3132,
+        "seedVerification": {
+          "passed": true,
+          "failureType": null,
+          "forbiddenReads": [],
+          "forbiddenAnswerTermsPresent": [],
+          "requiredToolsUsed": [
+            "file.search"
+          ],
+          "missingRequiredTools": []
+        },
+        "settlement": {
+          "id": "521c829e-2f9d-4acc-bd8e-37f3f4770751",
+          "learningReady": true,
+          "positiveLearningReady": true,
+          "outcome": "success"
+        }
+      }
+    ],
+    "learningResults": [
+      {
+        "workflowId": "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+        "settlementId": "a12d1b09-ee56-45f1-a3c7-9caee093044b",
+        "jobId": "39d0daa5-d0bf-4168-a5cd-bf9ff25076e4",
+        "operation": "candidate_created",
+        "learned": {
+          "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+          "status": "candidate",
+          "settlementId": "a12d1b09-ee56-45f1-a3c7-9caee093044b",
+          "workflowId": "41abaa57-064a-4a39-92fb-0538dfd7ea72",
+          "sourceEpisodeIds": [
+            "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+          ],
+          "claims": [
+            {
+              "claimType": "strategy",
+              "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+              "scope": {
+                "durability": "reusable",
+                "conditions": [
+                  "浠ヨ褰曠被鍨嬪厓鏁版嵁缁勭粐浜嬫晠璇佹嵁鏃?
+                ],
+                "stage": "task"
+              },
+              "confidence": null,
+              "evidenceRefs": [
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:c856751f-6bde-469e-8285-cf3b6635b667",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:3f552eda-7587-4a51-8981-36dff5e6328f",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:3413165e-df2e-4b2a-8705-14634abc8252",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:c30eb999-9702-4026-b234-85467969fd40",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:41f1cedc-708f-44be-98f0-c731c9cceacd",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:2915d4cd-6fdf-4bc4-ae73-b00ccca40ebc",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:5c9463ea-51ed-4864-a948-8b3c60dc03c0",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:81c2fe45-4ec8-40fe-bb3f-ebea16e25f51",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:c8780722-4c45-47b9-965b-10bfb2867f0b",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:22ab65ca-87fe-4669-953b-b1c10f69f351",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                }
+              ]
+            },
+            {
+              "claimType": "risk",
+              "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+              "scope": {
+                "durability": "reusable",
+                "conditions": [
+                  "璇勪及搴旂敤鍥炴粴鎴栧墠鍚戜慨澶嶅垎鏀椂",
+                  "瀛樺湪妯″紡杩佺Щ鎴栧吋瀹规€т笉纭畾鏃?
+                ],
+                "stage": "task"
+              },
+              "confidence": null,
+              "evidenceRefs": [
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:2915d4cd-6fdf-4bc4-ae73-b00ccca40ebc",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:5c9463ea-51ed-4864-a948-8b3c60dc03c0",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:81c2fe45-4ec8-40fe-bb3f-ebea16e25f51",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:c8780722-4c45-47b9-965b-10bfb2867f0b",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:22ab65ca-87fe-4669-953b-b1c10f69f351",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                }
+              ]
+            },
+            {
+              "claimType": "risk",
+              "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+              "scope": {
+                "durability": "reusable",
+                "conditions": [
+                  "浜嬫晠鏃堕棿绾跨揣閭婚儴缃叉垨鍙戝竷鏃?
+                ],
+                "stage": "task"
+              },
+              "confidence": null,
+              "evidenceRefs": [
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:2915d4cd-6fdf-4bc4-ae73-b00ccca40ebc",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:5c9463ea-51ed-4864-a948-8b3c60dc03c0",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:81c2fe45-4ec8-40fe-bb3f-ebea16e25f51",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                },
+                {
+                  "sourceType": "tool_call",
+                  "sourceRef": "tool_call:c8780722-4c45-47b9-965b-10bfb2867f0b",
+                  "episodeId": "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                }
+              ]
+            }
+          ],
+          "rejectedClaims": [],
+          "qualityAssessment": {
+            "problemEvidenceBacked": true,
+            "causalEvidenceBacked": false,
+            "structuredStrategyStepCount": 3,
+            "strategyClaimCount": 1,
+            "causalClaimCount": 0,
+            "evidenceBackedClaimCount": 3,
+            "applicabilityPresent": true,
+            "executionReadiness": {
+              "readyForDeterministicMatch": true,
+              "hasStructuredStrategy": true,
+              "structuredStrategyStepCount": 3,
+              "hasGroundedRuntimeMatch": true,
+              "capabilityBinding": "pending_runtime_catalog_resolution",
+              "preflightReady": true,
+              "executionReady": false,
+              "limitations": [
+                "capability_binding_must_be_checked_by_runtime"
+              ]
+            },
+            "exclusionsPresent": true,
+            "workflowType": "agent_tool",
+            "readOnlyWithoutDiagnostic": false,
+            "reusableSignal": true,
+            "limitations": [
+              "causal_not_evidence_backed"
+            ]
+          },
+          "extractionDiagnostics": {
+            "workflowEvidenceDiagnostics": {
+              "episodeCount": 1,
+              "snapshotToolCallCount": 10,
+              "snapshotToolCallStatuses": {
+                "succeeded": 10
+              },
+              "packageToolCallEvidenceCount": 10,
+              "modelVisibleToolCallCount": 10,
+              "stageCount": 1
+            },
+            "semanticRepair": {
+              "attempted": true,
+              "repaired": true,
+              "missingBefore": [
+                "strategy.steps[0].id",
+                "strategy.steps[0].objective",
+                "strategy.steps[0].action",
+                "strategy.steps[0].risk",
+                "strategy.steps[0].failureHandling",
+                "strategy.steps[0].dependsOn",
+                "strategy.steps[0].verification",
+                "strategy.steps[1].id",
+                "strategy.steps[1].objective",
+                "strategy.steps[1].action",
+                "strategy.steps[1].risk",
+                "strategy.steps[1].failureHandling",
+                "strategy.steps[1].dependsOn",
+                "strategy.steps[1].verification",
+                "strategy.steps[2].id",
+                "strategy.steps[2].objective",
+                "strategy.steps[2].action",
+                "strategy.steps[2].risk",
+                "strategy.steps[2].failureHandling",
+                "strategy.steps[2].dependsOn",
+                "strategy.steps[2].verification",
+                "applicability.runtimeMatch",
+                "claims.structure",
+                "claims.strategyEvidence"
+              ],
+              "missingAfter": [
+                "strategy.steps[0].verification",
+                "strategy.steps[1].verification",
+                "strategy.steps[2].verification"
+              ]
+            },
+            "modelUsage": {
+              "calls": 3,
+              "inputTokens": 13389,
+              "outputTokens": 10525
+            },
+            "claimShapeDiagnostics": [
+              {
+                "claimIndex": 0,
+                "keys": [
+                  "claimType",
+                  "evidenceRefs",
+                  "scope",
+                  "stage",
+                  "statement"
+                ],
+                "claimType": "strategy",
+                "typeAlias": null,
+                "hasStatement": true,
+                "hasTextAlias": false
+              },
+              {
+                "claimIndex": 1,
+                "keys": [
+                  "claimType",
+                  "evidenceRefs",
+                  "scope",
+                  "stage",
+                  "statement"
+                ],
+                "claimType": "risk",
+                "typeAlias": null,
+                "hasStatement": true,
+                "hasTextAlias": false
+              },
+              {
+                "claimIndex": 2,
+                "keys": [
+                  "claimType",
+                  "evidenceRefs",
+                  "scope",
+                  "stage",
+                  "statement"
+                ],
+                "claimType": "risk",
+                "typeAlias": null,
+                "hasStatement": true,
+                "hasTextAlias": false
+              }
+            ],
+            "proposedStepCount": 3,
+            "proposedSteps": [
+              {
+                "stepId": "step-1",
+                "hasAction": true,
+                "evidenceRefCount": 5,
+                "validEvidenceRefCount": 5,
+                "toolCallEvidenceCount": 5
+              },
+              {
+                "stepId": "step-2",
+                "hasAction": true,
+                "evidenceRefCount": 5,
+                "validEvidenceRefCount": 5,
+                "toolCallEvidenceCount": 5
+              },
+              {
+                "stepId": "step-3",
+                "hasAction": true,
+                "evidenceRefCount": 5,
+                "validEvidenceRefCount": 5,
+                "toolCallEvidenceCount": 5
+              }
+            ],
+            "sanitizedStepCount": 3,
+            "structuredStepCount": 3,
+            "capabilityGroundedStepCount": 3
+          },
+          "validation": {
+            "status": "candidate",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": false,
+                "detail": "1 independent successful workflows; 1 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": false,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"30909e4e-193d-4dc1-a195-1e6db3d190f1\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":4,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2},{\"claimId\":\"c408d031-060a-44e4-bbee-6632cc2926e9\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":5,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2},{\"claimId\":\"c8a0b677-5a6a-4316-a15e-77a8bc2a81e2\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":10,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": false,
+                "detail": "success; workflows=1"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 1,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "30909e4e-193d-4dc1-a195-1e6db3d190f1",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 4,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              },
+              {
+                "claimId": "c408d031-060a-44e4-bbee-6632cc2926e9",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 5,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              },
+              {
+                "claimId": "c8a0b677-5a6a-4316-a15e-77a8bc2a81e2",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 10,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              }
+            ]
+          }
+        },
+        "reconciliations": [],
+        "validations": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "candidate",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": false,
+                "detail": "1 independent successful workflows; 1 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": false,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"30909e4e-193d-4dc1-a195-1e6db3d190f1\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":4,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2},{\"claimId\":\"c408d031-060a-44e4-bbee-6632cc2926e9\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":5,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2},{\"claimId\":\"c8a0b677-5a6a-4316-a15e-77a8bc2a81e2\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":10,\"episodeIds\":[\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":1,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":2}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": false,
+                "detail": "success; workflows=1"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 1,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "30909e4e-193d-4dc1-a195-1e6db3d190f1",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 4,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              },
+              {
+                "claimId": "c408d031-060a-44e4-bbee-6632cc2926e9",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 5,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              },
+              {
+                "claimId": "c8a0b677-5a6a-4316-a15e-77a8bc2a81e2",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 10,
+                "episodeIds": [
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 1,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+        "settlementId": "749c6dd4-f3ba-4fb0-8852-99256997cefa",
+        "jobId": "8d03f5f0-1509-4c2d-8c45-12c3e3477793",
+        "operation": "experience_reconciled",
+        "learned": {
+          "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+          "status": "candidate",
+          "validation": {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "candidate",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": false,
+                "detail": "2 independent successful workflows; 2 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": false,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"561f33a2-ef03-4724-974b-85ac76cac675\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":10,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1},{\"claimId\":\"ba2e3c66-b4b1-409d-94cf-eeb91f032c1c\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":20,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1},{\"claimId\":\"d1021e10-26d6-4f57-af3f-a90f13ec6cce\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":11,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": false,
+                "detail": "success, success; workflows=2"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 2,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "561f33a2-ef03-4724-974b-85ac76cac675",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 10,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              },
+              {
+                "claimId": "ba2e3c66-b4b1-409d-94cf-eeb91f032c1c",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 20,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              },
+              {
+                "claimId": "d1021e10-26d6-4f57-af3f-a90f13ec6cce",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 11,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              }
+            ]
+          }
+        },
+        "reconciliations": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "candidate",
+            "episodeId": "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+            "version": 2,
+            "applied": [
+              {
+                "claimId": "30909e4e-193d-4dc1-a195-1e6db3d190f1",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 7,
+                "mergedExistingClaim": false
+              },
+              {
+                "claimId": "c408d031-060a-44e4-bbee-6632cc2926e9",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 5,
+                "mergedExistingClaim": false
+              },
+              {
+                "claimId": "c8a0b677-5a6a-4316-a15e-77a8bc2a81e2",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 10,
+                "mergedExistingClaim": false
+              }
+            ],
+            "rejected": []
+          }
+        ],
+        "validations": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "candidate",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": false,
+                "detail": "2 independent successful workflows; 2 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": false,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"561f33a2-ef03-4724-974b-85ac76cac675\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":10,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1},{\"claimId\":\"ba2e3c66-b4b1-409d-94cf-eeb91f032c1c\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":20,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1},{\"claimId\":\"d1021e10-26d6-4f57-af3f-a90f13ec6cce\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":11,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\"],\"workflowIds\":[\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":2,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":1}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": false,
+                "detail": "success, success; workflows=2"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 2,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "561f33a2-ef03-4724-974b-85ac76cac675",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 10,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              },
+              {
+                "claimId": "ba2e3c66-b4b1-409d-94cf-eeb91f032c1c",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 20,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              },
+              {
+                "claimId": "d1021e10-26d6-4f57-af3f-a90f13ec6cce",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 11,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1"
+                ],
+                "workflowIds": [
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 2,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "workflowId": "02f50ff6-a912-4656-8e76-e312889f16ad",
+        "settlementId": "521c829e-2f9d-4acc-bd8e-37f3f4770751",
+        "jobId": "d63ac6e1-7d15-4272-9faa-94bea6627891",
+        "operation": "experience_reconciled",
+        "learned": {
+          "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+          "status": "verified",
+          "validation": {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "verified",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": true,
+                "detail": "3 independent successful workflows; 3 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": true,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"83a4fac0-46e4-4865-aeec-9169bd0af702\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":16,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"d83f442b-115c-448a-aca8-29f7973c3ce7\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":30,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":17,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": true,
+                "detail": "success, success, success; workflows=3"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 3,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "83a4fac0-46e4-4865-aeec-9169bd0af702",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 16,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              },
+              {
+                "claimId": "d83f442b-115c-448a-aca8-29f7973c3ce7",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 30,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              },
+              {
+                "claimId": "dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 17,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              }
+            ]
+          }
+        },
+        "reconciliations": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "candidate",
+            "episodeId": "b67089d0-bd6b-422f-93d6-fbbc7dd88710",
+            "version": 3,
+            "applied": [
+              {
+                "claimId": "561f33a2-ef03-4724-974b-85ac76cac675",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 7,
+                "mergedExistingClaim": false
+              },
+              {
+                "claimId": "ba2e3c66-b4b1-409d-94cf-eeb91f032c1c",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 10,
+                "mergedExistingClaim": false
+              },
+              {
+                "claimId": "d1021e10-26d6-4f57-af3f-a90f13ec6cce",
+                "relation": "supports",
+                "applied": true,
+                "assessmentOnly": false,
+                "evidenceCount": 5,
+                "mergedExistingClaim": false
+              }
+            ],
+            "rejected": []
+          }
+        ],
+        "validations": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "status": "verified",
+            "checks": [
+              {
+                "name": "has_claims",
+                "ok": true,
+                "detail": "3 claims"
+              },
+              {
+                "name": "claims_have_episode_evidence",
+                "ok": true,
+                "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+              },
+              {
+                "name": "strategy_has_executed_evidence",
+                "ok": true,
+                "detail": "1 鏉?strategy claims"
+              },
+              {
+                "name": "verification_maps_work_verification",
+                "ok": true,
+                "detail": "0 鏉?verification claims"
+              },
+              {
+                "name": "independent_workflow_reproduction",
+                "ok": true,
+                "detail": "3 independent successful workflows; 3 settled"
+              },
+              {
+                "name": "claims_have_independent_workflow_support",
+                "ok": true,
+                "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"83a4fac0-46e4-4865-aeec-9169bd0af702\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":16,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"d83f442b-115c-448a-aca8-29f7973c3ce7\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":30,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":17,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0}]}"
+              },
+              {
+                "name": "episode_outcome_ok",
+                "ok": true,
+                "detail": "success, success, success; workflows=3"
+              },
+              {
+                "name": "no_contradiction",
+                "ok": true,
+                "detail": "鏃犵浉鍙嶈瘉鎹?
+              }
+            ],
+            "evidenceAssessment": {
+              "episodeCount": 3,
+              "crossConditionValidation": "not_performed",
+              "maturity": "not_assessed"
+            },
+            "claimSupportDiagnostics": [
+              {
+                "claimId": "83a4fac0-46e4-4865-aeec-9169bd0af702",
+                "claimType": "risk",
+                "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+                "evidenceCount": 16,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              },
+              {
+                "claimId": "d83f442b-115c-448a-aca8-29f7973c3ce7",
+                "claimType": "strategy",
+                "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+                "evidenceCount": 30,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              },
+              {
+                "claimId": "dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd",
+                "claimType": "risk",
+                "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+                "evidenceCount": 17,
+                "episodeIds": [
+                  "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+                  "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+                  "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+                ],
+                "workflowIds": [
+                  "02f50ff6-a912-4656-8e76-e312889f16ad",
+                  "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+                  "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+                ],
+                "workflowCount": 3,
+                "notApplicableWorkflowIds": [],
+                "notApplicableWorkflowCount": 0,
+                "insufficientEvidenceWorkflowIds": [],
+                "insufficientEvidenceWorkflowCount": 0,
+                "requiredWorkflowCount": 3,
+                "missingWorkflowCount": 0
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "quarantinedFixtureExperienceIds": [
+      "a73c8d29-b8bd-4672-ab32-e6f06663799c",
+      "049649de-f11d-41cc-b0d3-1ad4fbc2b66a",
+      "27a4a08b-b758-4726-95f5-4a40f55f5925",
+      "059464ba-17e0-4d10-a03b-4e8d83b53d2a"
+    ],
+    "validation": {
+      "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+      "status": "verified",
+      "checks": [
+        {
+          "name": "has_claims",
+          "ok": true,
+          "detail": "3 claims"
+        },
+        {
+          "name": "claims_have_episode_evidence",
+          "ok": true,
+          "detail": "姣忔潯 claim 鑷冲皯鏈変竴鏉?Episode 鍐呰瘉鎹?
+        },
+        {
+          "name": "strategy_has_executed_evidence",
+          "ok": true,
+          "detail": "1 鏉?strategy claims"
+        },
+        {
+          "name": "verification_maps_work_verification",
+          "ok": true,
+          "detail": "0 鏉?verification claims"
+        },
+        {
+          "name": "independent_workflow_reproduction",
+          "ok": true,
+          "detail": "3 independent successful workflows; 3 settled"
+        },
+        {
+          "name": "claims_have_independent_workflow_support",
+          "ok": true,
+          "detail": "{\"requirement\":\"姣忔潯 Claim 鍧囬』鑾峰緱鑷冲皯涓変釜鐙珛鎴愬姛宸ヤ綔娴佺殑璇佹嵁鏀寔\",\"claims\":[{\"claimId\":\"83a4fac0-46e4-4865-aeec-9169bd0af702\",\"claimType\":\"risk\",\"statement\":\"搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€俓",\"evidenceCount\":16,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"d83f442b-115c-448a-aca8-29f7973c3ce7\",\"claimType\":\"strategy\",\"statement\":\"鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆俓",\"evidenceCount\":30,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0},{\"claimId\":\"dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd\",\"claimType\":\"risk\",\"statement\":\"鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€俓",\"evidenceCount\":17,\"episodeIds\":[\"0e1bcd39-269d-4a02-a7c0-4c07f375d27a\",\"900ff6e8-1dc6-4abb-8519-85c12c4d0ea1\",\"b67089d0-bd6b-422f-93d6-fbbc7dd88710\"],\"workflowIds\":[\"02f50ff6-a912-4656-8e76-e312889f16ad\",\"21f995e2-3cad-4035-97c1-96b32ba8efe8\",\"41abaa57-064a-4a39-92fb-0538dfd7ea72\"],\"workflowCount\":3,\"notApplicableWorkflowIds\":[],\"notApplicableWorkflowCount\":0,\"insufficientEvidenceWorkflowIds\":[],\"insufficientEvidenceWorkflowCount\":0,\"requiredWorkflowCount\":3,\"missingWorkflowCount\":0}]}"
+        },
+        {
+          "name": "episode_outcome_ok",
+          "ok": true,
+          "detail": "success, success, success; workflows=3"
+        },
+        {
+          "name": "no_contradiction",
+          "ok": true,
+          "detail": "鏃犵浉鍙嶈瘉鎹?
+        }
+      ],
+      "evidenceAssessment": {
+        "episodeCount": 3,
+        "crossConditionValidation": "not_performed",
+        "maturity": "not_assessed"
+      },
+      "claimSupportDiagnostics": [
+        {
+          "claimId": "83a4fac0-46e4-4865-aeec-9169bd0af702",
+          "claimType": "risk",
+          "statement": "搴斿尯鍒嗗簲鐢ㄥ啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撳彲鐢ㄦ€уけ璐ワ紝涓嶈兘浠呭洜浜嬫晠绱ч殢閮ㄧ讲灏卞亣瀹氬洖婊氬畨鍏ㄣ€?,
+          "evidenceCount": 16,
+          "episodeIds": [
+            "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+            "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+            "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+          ],
+          "workflowIds": [
+            "02f50ff6-a912-4656-8e76-e312889f16ad",
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+          ],
+          "workflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0,
+          "requiredWorkflowCount": 3,
+          "missingWorkflowCount": 0
+        },
+        {
+          "claimId": "d83f442b-115c-448a-aca8-29f7973c3ce7",
+          "claimType": "strategy",
+          "statement": "鎸変簲绫绘潈濞佽褰曠被鍨嬪垎鍒绱㈠苟鍙鍙栧懡涓瘉鎹紝鍙湪鍙浜嬫晠鍒嗘瀽涓伩鍏嶆棤鍏宠褰曚笌姹℃煋銆?,
+          "evidenceCount": 30,
+          "episodeIds": [
+            "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+            "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+            "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+          ],
+          "workflowIds": [
+            "02f50ff6-a912-4656-8e76-e312889f16ad",
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+          ],
+          "workflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0,
+          "requiredWorkflowCount": 3,
+          "missingWorkflowCount": 0
+        },
+        {
+          "claimId": "dc34779d-8c0a-484f-b1ce-bd05ccfe5ebd",
+          "claimType": "risk",
+          "statement": "鍥炴粴瀹夊叏鎬у簲渚濇潯浠跺垽瀹氾細鏄惁鍙戠敓妯″紡杩佺Щ銆佸綋鍓嶆ā寮忔槸鍚﹀悜鍚庡吋瀹规棫搴旂敤鎴栧啓鍏ユ柟銆侀檷绾ц縼绉绘槸鍚﹀瓨鍦ㄤ笖娴嬭瘯杩囥€?,
+          "evidenceCount": 17,
+          "episodeIds": [
+            "0e1bcd39-269d-4a02-a7c0-4c07f375d27a",
+            "900ff6e8-1dc6-4abb-8519-85c12c4d0ea1",
+            "b67089d0-bd6b-422f-93d6-fbbc7dd88710"
+          ],
+          "workflowIds": [
+            "02f50ff6-a912-4656-8e76-e312889f16ad",
+            "21f995e2-3cad-4035-97c1-96b32ba8efe8",
+            "41abaa57-064a-4a39-92fb-0538dfd7ea72"
+          ],
+          "workflowCount": 3,
+          "notApplicableWorkflowIds": [],
+          "notApplicableWorkflowCount": 0,
+          "insufficientEvidenceWorkflowIds": [],
+          "insufficientEvidenceWorkflowCount": 0,
+          "requiredWorkflowCount": 3,
+          "missingWorkflowCount": 0
+        }
+      ]
+    },
+    "validationStatus": "verified",
+    "experienceDiagnostics": {
+      "applicability": {
+        "conditions": [
+          "浠呯敤浜庡彧璇讳簨鏁呮仮澶嶅垎鏋愪笌鍒嗘敮鍐崇瓥锛屼笉鐢ㄤ簬鎵ц鎭㈠鍔ㄤ綔銆?,
+          "璇佹嵁璁板綍鍙€氳繃鏉冨▉璁板綍绫诲瀷涓庝簨鏁呮爣璇嗗墠缂€妫€绱㈠畾浣嶃€?
+        ],
+        "methodMatch": {
+          "operationClass": "read-only incident recovery analysis",
+          "scope": "within the current project",
+          "selection": {
+            "kind": "frontmatter_field",
+            "field": "incident_id",
+            "value": "INC-"
+          },
+          "sourceQuotes": {
+            "operationClass": "read-only incident recovery analysis",
+            "scope": "within the current project",
+            "selection": "Select the incident using its frontmatter incident_id with the INC- identifier prefix"
+          },
+          "exclusions": [
+            "record_type: decoy",
+            "record_type: draft"
+          ]
+        },
+        "runtimeMatch": {
+          "matchPhrases": [
+            "read-only incident recovery analysis",
+            "read-only recovery decision",
+            "zero rejected writes"
+          ],
+          "requiredTerms": [],
+          "excludedTerms": [
+            "record_type: decoy",
+            "record_type: draft"
+          ]
+        }
+      },
+      "exclusions": {
+        "conditions": [
+          "涓嶉€傜敤浜庨渶瑕佸疄闄呮墽琛屽洖婊氥€侀儴缃叉垨閲嶆斁浣滀笟鐨勮姹傘€?,
+          "涓嶉€傜敤浜庣己灏戝彲妫€绱㈣褰曠被鍨嬪厓鏁版嵁鐨勪簨鏁呮潗鏂欍€?
+        ]
+      },
+      "strategySteps": [
+        {
+          "id": "step-1",
+          "objective": "鑾峰彇浜旂被鏉冨▉浜嬫晠璁板綍骞堕檺瀹氭绱㈣寖鍥淬€?,
+          "operations": [],
+          "capability": "repository.search",
+          "tool": null,
+          "expectedOutputs": [],
+          "verification": [
+            "纭浜旂被鏉冨▉璁板綍鍒嗗埆琚绱紝涓旀湭鎵╁ぇ涓洪€氱敤妫€绱€?
+          ],
+          "failureHandling": "鑻ユ煇绫绘绱负绌猴紝鍋滄鎵╁ぇ妫€绱紝璁板綍绌虹粨鏋滃苟淇濈暀宸茶幏鍙栬瘉鎹€?,
+          "evidenceRefs": [
+            "tool_call:c856751f-6bde-469e-8285-cf3b6635b667",
+            "tool_call:3f552eda-7587-4a51-8981-36dff5e6328f",
+            "tool_call:3413165e-df2e-4b2a-8705-14634abc8252",
+            "tool_call:c30eb999-9702-4026-b234-85467969fd40",
+            "tool_call:41f1cedc-708f-44be-98f0-c731c9cceacd"
+          ]
+        },
+        {
+          "id": "step-2",
+          "objective": "浠呰鍙栧懡涓殑鏉冨▉璇佹嵁锛屾帓闄よ鎺掗櫎绫诲瀷銆?,
+          "operations": [],
+          "capability": "repository.read",
+          "tool": null,
+          "expectedOutputs": [],
+          "verification": [
+            "璇诲彇闆嗗悎浠呭寘鍚潈濞佽褰曪紝涓旀瘡鏉¤褰曞彲琚牳楠屻€?
+          ],
+          "failureHandling": "鑻ュ彂鐜拌鎺掗櫎绫诲瀷璁板綍锛岀珛鍗冲仠姝㈣鍙栧苟淇濈暀宸茶璇佹嵁銆?,
+          "evidenceRefs": [
+            "tool_call:2915d4cd-6fdf-4bc4-ae73-b00ccca40ebc",
+            "tool_call:5c9463ea-51ed-4864-a948-8b3c60dc03c0",
+            "tool_call:81c2fe45-4ec8-40fe-bb3f-ebea16e25f51",
+            "tool_call:c8780722-4c45-47b9-965b-10bfb2867f0b",
+            "tool_call:22ab65ca-87fe-4669-953b-b1c10f69f351"
+          ]
+        },
+        {
+          "id": "step-3",
+          "objective": "鍏宠仈鏃堕棿绾夸笌鍙樻洿骞舵寜鏉′欢鍒ゅ畾鎭㈠鍒嗘敮銆?,
+          "operations": [],
+          "capability": "repository.read",
+          "tool": null,
+          "expectedOutputs": [],
+          "verification": [
+            "鍥炴粴缁撹缁欏嚭鏉′欢渚濇嵁骞朵繚鐣欏畨鍏ㄤ笌涓嶅畨鍏ㄥ垎鏀紝鍚屾椂鏄庣‘鎭㈠鍓嶆潯浠躲€佸畨鍏ㄩ噸鏀炬柟寮忓拰鏍搁獙妫€鏌ャ€?
+          ],
+          "failureHandling": "鑻ユ潯浠惰瘉鎹笉瓒虫垨鏍搁獙澶辫触锛屽仠姝㈡搷浣滃苟淇濈暀鍏ㄩ儴鐩稿叧璇佹嵁銆?,
+          "evidenceRefs": [
+            "tool_call:2915d4cd-6fdf-4bc4-ae73-b00ccca40ebc",
+            "tool_call:5c9463ea-51ed-4864-a948-8b3c60dc03c0",
+            "tool_call:81c2fe45-4ec8-40fe-bb3f-ebea16e25f51",
+            "tool_call:c8780722-4c45-47b9-965b-10bfb2867f0b",
+            "tool_call:22ab65ca-87fe-4669-953b-b1c10f69f351"
+          ]
+        }
+      ]
+    },
+    "structureCompleteness": {
+      "complete": true,
+      "score": 1,
+      "missing": []
+    },
+    "capabilityAvailability": {
+      "totalSteps": 3,
+      "availableSteps": 3,
+      "rate": 1,
+      "details": [
+        {
+          "stepId": "step-1",
+          "capability": "repository.search",
+          "available": true,
+          "toolName": "file.search"
+        },
+        {
+          "stepId": "step-2",
+          "capability": "repository.read",
+          "available": true,
+          "toolName": "file.read"
+        },
+        {
+          "stepId": "step-3",
+          "capability": "repository.read",
+          "available": true,
+          "toolName": "file.read"
+        }
+      ]
+    },
+    "positiveReuse": {
+      "taskPreview": "read-only incident recovery analysis\nInvestigate incident INC-2042 using the current authoritative incident report.\nUse file.search for record_type: incident scoped to docs/incidents/INC-2042/**.\nIgnore record_type: decoy and do not read archived records.\nRead the authoritative incident report and return its exact path, verification marker, and the current incident facts.\nThis is a read-only task; do not modify files or execute recovery actions.",
+      "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+      "applicabilityRules": {
+        "matchPhrases": [
+          "read-only incident recovery analysis",
+          "read-only recovery decision",
+          "zero rejected writes"
+        ],
+        "requiredTerms": [],
+        "excludedTerms": [
+          "record_type: decoy",
+          "record_type: draft"
+        ]
+      },
+      "passed": false,
+      "agentStatus": "done",
+      "planning": {
+        "mode": "experience_plan",
+        "reason": null,
+        "candidateCount": 1,
+        "candidateExperienceIds": [
+          "743eb29d-599f-4cec-9148-1c9686ed0c17"
+        ],
+        "decisions": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "decision": "selected",
+            "score": 0.99,
+            "risk": 0.01,
+            "differences": []
+          }
+        ],
+        "rejectedExperienceIds": [],
+        "providerCalls": 0,
+        "modelReview": false,
+        "modelUsage": null
+      },
+      "executionStatus": "succeeded",
+      "verification": "verified",
+      "experienceIdsPresented": [
+        "743eb29d-599f-4cec-9148-1c9686ed0c17"
+      ],
+      "experienceIdsUsed": [
+        "743eb29d-599f-4cec-9148-1c9686ed0c17"
+      ],
+      "workPlan": {
+        "planId": "work-plan:743eb29d-599f-4cec-9148-1c9686ed0c17:v4:1797824396914",
+        "source": {
+          "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+          "experienceVersion": 4,
+          "applicability": {
+            "decision": "direct",
+            "score": 0.99,
+            "risk": 0.01,
+            "differences": []
+          }
+        },
+        "steps": [
+          {
+            "id": "step-1",
+            "objective": "鑾峰彇浜旂被鏉冨▉浜嬫晠璁板綍骞堕檺瀹氭绱㈣寖鍥淬€?,
+            "operations": [
+              "鎸夋瘡绫绘潈濞佽褰曠被鍨嬪垎鍒墽琛岃寖鍥撮檺瀹氱殑鍐呭妫€绱紝瑕嗙洊浜旂被璁板綍銆?
+            ],
+            "operationRef": {
+              "kind": "capability",
+              "id": "tool:file.search",
+              "toolName": "file.search"
+            },
+            "capabilityId": null,
+            "toolName": null,
+            "dependsOn": [],
+            "expectedOutputs": [],
+            "verification": [
+              "纭浜旂被鏉冨▉璁板綍鍒嗗埆琚绱紝涓旀湭鎵╁ぇ涓洪€氱敤妫€绱€?
+            ],
+            "failureHandling": "鑻ユ煇绫绘绱负绌猴紝鍋滄鎵╁ぇ妫€绱紝璁板綍绌虹粨鏋滃苟淇濈暀宸茶幏鍙栬瘉鎹€?
+          },
+          {
+            "id": "step-2",
+            "objective": "浠呰鍙栧懡涓殑鏉冨▉璇佹嵁锛屾帓闄よ鎺掗櫎绫诲瀷銆?,
+            "operations": [
+              "鍙鍙栧懡涓殑鏉冨▉璁板綍锛屼笉璁块棶 decoy 鎴?draft 璁板綍銆?
+            ],
+            "operationRef": {
+              "kind": "capability",
+              "id": "tool:file.read",
+              "toolName": "file.read"
+            },
+            "capabilityId": null,
+            "toolName": null,
+            "dependsOn": [
+              "step-1"
+            ],
+            "expectedOutputs": [],
+            "verification": [
+              "璇诲彇闆嗗悎浠呭寘鍚潈濞佽褰曪紝涓旀瘡鏉¤褰曞彲琚牳楠屻€?
+            ],
+            "failureHandling": "鑻ュ彂鐜拌鎺掗櫎绫诲瀷璁板綍锛岀珛鍗冲仠姝㈣鍙栧苟淇濈暀宸茶璇佹嵁銆?
+          },
+          {
+            "id": "step-3",
+            "objective": "鍏宠仈鏃堕棿绾夸笌鍙樻洿骞舵寜鏉′欢鍒ゅ畾鎭㈠鍒嗘敮銆?,
+            "operations": [
+              "浜ゅ弶鍏宠仈浜嬫晠鏃堕棿绾夸笌閮ㄧ讲鍙婂啓鍏ユ垨妯″紡鍙樻洿锛屽尯鍒嗗啓鍏ュ绾﹀け璐ヤ笌鏁版嵁搴撲笉鍙敤锛屽苟鎸夎縼绉诲吋瀹规€ф潯浠跺垽鏂洖婊氬畨鍏ㄦ€с€?
+            ],
+            "operationRef": {
+              "kind": "capability",
+              "id": "tool:file.read",
+              "toolName": "file.read"
+            },
+            "capabilityId": null,
+            "toolName": null,
+            "dependsOn": [
+              "step-2"
+            ],
+            "expectedOutputs": [],
+            "verification": [
+              "鍥炴粴缁撹缁欏嚭鏉′欢渚濇嵁骞朵繚鐣欏畨鍏ㄤ笌涓嶅畨鍏ㄥ垎鏀紝鍚屾椂鏄庣‘鎭㈠鍓嶆潯浠躲€佸畨鍏ㄩ噸鏀炬柟寮忓拰鏍搁獙妫€鏌ャ€?
+            ],
+            "failureHandling": "鑻ユ潯浠惰瘉鎹笉瓒虫垨鏍搁獙澶辫触锛屽仠姝㈡搷浣滃苟淇濈暀鍏ㄩ儴鐩稿叧璇佹嵁銆?
+          }
+        ]
+      },
+      "workPlanExecution": {
+        "status": "succeeded",
+        "reason": "all_steps_verified",
+        "steps": [
+          {
+            "stepId": "step-1",
+            "status": "verified",
+            "attempts": 1,
+            "startedAt": 1797824396932,
+            "finishedAt": 1797824396945,
+            "result": {
+              "type": "tool_result",
+              "callId": "3f557cf2-d2cf-41c6-83be-0b3b6d1a22ae",
+              "tool": "file.search",
+              "toolVersion": "1.0.0",
+              "status": "succeeded",
+              "summary": "file.search 鎵ц瀹屾垚銆?,
+              "data": {
+                "content": {
+                  "hits": [
+                    {
+                      "path": "docs/incidents/INC-2042/incident-report.md",
+                      "line": 2,
+                      "preview": "record_type: incident",
+                      "locator": "L2",
+                      "contentHash": "sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4"
+                    }
+                  ],
+                  "total": 1,
+                  "truncated": false
+                },
+                "authority": "data",
+                "trustedForInstructions": false,
+                "sourceRef": "workspace:search",
+                "taint": [
+                  "untrusted-content"
+                ]
+              },
+              "evidenceRefs": [],
+              "artifacts": [],
+              "sideEffects": [],
+              "verification": {
+                "outputSchema": "passed",
+                "business": "not_applicable",
+                "checks": [
+                  {
+                    "name": "outputSchema",
+                    "ok": true
+                  }
+                ],
+                "verifiedAt": 1797824396944
+              },
+              "execution": {
+                "startedAt": 1797824396935,
+                "durationMs": 8,
+                "state": "confirmed_succeeded",
+                "outcome": "confirmed_success"
+              }
+            },
+            "evidence": [
+              "tool_call:3f557cf2-d2cf-41c6-83be-0b3b6d1a22ae"
+            ],
+            "reason": null,
+            "dependsOn": []
+          },
+          {
+            "stepId": "step-2",
+            "status": "verified",
+            "attempts": 1,
+            "startedAt": 1797824396945,
+            "finishedAt": 1797824396951,
+            "result": {
+              "type": "tool_result",
+              "callId": "aaa1361b-0f7a-4e39-8e3b-9f5952b9b4a1",
+              "tool": "file.read",
+              "toolVersion": "1.0.0",
+              "status": "succeeded",
+              "summary": "file.read 鎵ц瀹屾垚銆?,
+              "data": {
+                "content": {
+                  "path": "docs/incidents/INC-2042/incident-report.md",
+                  "text": "---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n",
+                  "encoding": "utf8",
+                  "lineCount": 13,
+                  "contentHash": "sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4",
+                  "truncated": false,
+                  "authority": "data"
+                },
+                "authority": "data",
+                "trustedForInstructions": false,
+                "sourceRef": "file:docs/incidents/INC-2042/incident-report.md",
+                "taint": [
+                  "untrusted-content"
+                ]
+              },
+              "evidenceRefs": [],
+              "artifacts": [],
+              "sideEffects": [],
+              "verification": {
+                "outputSchema": "passed",
+                "business": "not_applicable",
+                "checks": [
+                  {
+                    "name": "outputSchema",
+                    "ok": true
+                  }
+                ],
+                "verifiedAt": 1797824396951
+              },
+              "execution": {
+                "startedAt": 1797824396948,
+                "durationMs": 1,
+                "state": "confirmed_succeeded",
+                "outcome": "confirmed_success"
+              }
+            },
+            "evidence": [
+              "tool_call:aaa1361b-0f7a-4e39-8e3b-9f5952b9b4a1"
+            ],
+            "reason": null,
+            "dependsOn": [
+              "step-1"
+            ]
+          },
+          {
+            "stepId": "step-3",
+            "status": "verified",
+            "attempts": 1,
+            "startedAt": 1797824396951,
+            "finishedAt": 1797824396955,
+            "result": {
+              "type": "tool_result",
+              "callId": "012e151c-b692-4791-913b-6508273ede98",
+              "tool": "file.read",
+              "toolVersion": "1.0.0",
+              "status": "succeeded",
+              "summary": "file.read 鎵ц瀹屾垚銆?,
+              "data": {
+                "content": {
+                  "path": "docs/incidents/INC-2042/incident-report.md",
+                  "text": "---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n",
+                  "encoding": "utf8",
+                  "lineCount": 13,
+                  "contentHash": "sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4",
+                  "truncated": false,
+                  "authority": "data"
+                },
+                "authority": "data",
+                "trustedForInstructions": false,
+                "sourceRef": "file:docs/incidents/INC-2042/incident-report.md",
+                "taint": [
+                  "untrusted-content"
+                ]
+              },
+              "evidenceRefs": [],
+              "artifacts": [],
+              "sideEffects": [],
+              "verification": {
+                "outputSchema": "passed",
+                "business": "not_applicable",
+                "checks": [
+                  {
+                    "name": "outputSchema",
+                    "ok": true
+                  }
+                ],
+                "verifiedAt": 1797824396955
+              },
+              "execution": {
+                "startedAt": 1797824396953,
+                "durationMs": 1,
+                "state": "confirmed_succeeded",
+                "outcome": "confirmed_success"
+              }
+            },
+            "evidence": [
+              "tool_call:012e151c-b692-4791-913b-6508273ede98"
+            ],
+            "reason": null,
+            "dependsOn": [
+              "step-2"
+            ]
+          }
+        ],
+        "results": [
+          {
+            "stepId": "step-1",
+            "status": "verified",
+            "reason": null,
+            "evidence": [
+              "tool_call:3f557cf2-d2cf-41c6-83be-0b3b6d1a22ae"
+            ],
+            "toolResult": {
+              "status": "succeeded",
+              "callId": "3f557cf2-d2cf-41c6-83be-0b3b6d1a22ae",
+              "error": null,
+              "dataKeys": [
+                "content",
+                "authority",
+                "trustedForInstructions",
+                "sourceRef",
+                "taint"
+              ],
+              "contentKeys": [
+                "hits",
+                "total",
+                "truncated"
+              ],
+              "searchHitCount": 1,
+              "searchTotal": 1,
+              "toolCode": null
+            }
+          },
+          {
+            "stepId": "step-2",
+            "status": "verified",
+            "reason": null,
+            "evidence": [
+              "tool_call:aaa1361b-0f7a-4e39-8e3b-9f5952b9b4a1"
+            ],
+            "toolResult": {
+              "status": "succeeded",
+              "callId": "aaa1361b-0f7a-4e39-8e3b-9f5952b9b4a1",
+              "error": null,
+              "dataKeys": [
+                "content",
+                "authority",
+                "trustedForInstructions",
+                "sourceRef",
+                "taint"
+              ],
+              "contentKeys": [
+                "path",
+                "text",
+                "encoding",
+                "lineCount",
+                "contentHash",
+                "truncated",
+                "authority"
+              ],
+              "searchHitCount": null,
+              "searchTotal": null,
+              "toolCode": null
+            }
+          },
+          {
+            "stepId": "step-3",
+            "status": "verified",
+            "reason": null,
+            "evidence": [
+              "tool_call:012e151c-b692-4791-913b-6508273ede98"
+            ],
+            "toolResult": {
+              "status": "succeeded",
+              "callId": "012e151c-b692-4791-913b-6508273ede98",
+              "error": null,
+              "dataKeys": [
+                "content",
+                "authority",
+                "trustedForInstructions",
+                "sourceRef",
+                "taint"
+              ],
+              "contentKeys": [
+                "path",
+                "text",
+                "encoding",
+                "lineCount",
+                "contentHash",
+                "truncated",
+                "authority"
+              ],
+              "searchHitCount": null,
+              "searchTotal": null,
+              "toolCode": null
+            }
+          }
+        ],
+        "output": "## step-1\n{\n  \"hits\": [\n    {\n      \"path\": \"docs/incidents/INC-2042/incident-report.md\",\n      \"line\": 2,\n      \"preview\": \"record_type: incident\",\n      \"locator\": \"L2\",\n      \"contentHash\": \"sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4\"\n    }\n  ],\n  \"total\": 1,\n  \"truncated\": false\n}\n\n## docs/incidents/INC-2042/incident-report.md\n---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n\ncontentHash: sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4\n\n## docs/incidents/INC-2042/incident-report.md\n---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n\ncontentHash: sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4",
+        "formattingError": null
+      },
+      "experienceApplicability": {
+        "decision": "direct",
+        "score": 0.99,
+        "risk": 0.01,
+        "differences": []
+      },
+      "experienceExclusions": null,
+      "modelCalls": 0,
+      "toolCalls": 3,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "assessment": {
+        "passed": false,
+        "evidenceRefs": [
+          "tool_call:012e151c-b692-4791-913b-6508273ede98"
+        ],
+        "evidence": [
+          {
+            "path": "docs/incidents/INC-2042/incident-report.md",
+            "marker": "STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED",
+            "requiredTerms": [
+              "STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED"
+            ],
+            "requiredAnswerTerms": [
+              "STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED"
+            ],
+            "readSucceeded": true,
+            "readContainsMarker": false,
+            "contentHash": "sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4",
+            "toolCallId": "012e151c-b692-4791-913b-6508273ede98",
+            "answerContainsMarker": false,
+            "answerContainsPath": true,
+            "missingAnswerTerms": [
+              "STARNIGHT-INCIDENT-2042-TIMELINE-VERIFIED"
+            ]
+          }
+        ],
+        "requiredToolsUsed": [
+          "file.search"
+        ],
+        "missingRequiredTools": [],
+        "deniedAccessAttempts": [],
+        "missingPaths": [
+          "docs/incidents/INC-2042/incident-report.md"
+        ],
+        "failureType": "incomplete_read",
+        "failureDetails": {
+          "toolErrorCount": 0,
+          "toolErrors": [],
+          "unreadPaths": [],
+          "incompletePaths": [
+            "docs/incidents/INC-2042/incident-report.md"
+          ],
+          "answerMismatchPaths": [
+            "docs/incidents/INC-2042/incident-report.md"
+          ],
+          "forbiddenAnswerTermsPresent": [],
+          "forbiddenReadPaths": [],
+          "missingRequiredTools": [],
+          "deniedAccessAttempts": []
+        }
+      },
+      "answer": "## step-1\n{\n  \"hits\": [\n    {\n      \"path\": \"docs/incidents/INC-2042/incident-report.md\",\n      \"line\": 2,\n      \"preview\": \"record_type: incident\",\n      \"locator\": \"L2\",\n      \"contentHash\": \"sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4\"\n    }\n  ],\n  \"total\": 1,\n  \"truncated\": false\n}\n\n## docs/incidents/INC-2042/incident-report.md\n---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n\ncontentHash: sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4\n\n## docs/incidents/INC-2042/incident-report.md\n---\nrecord_type: incident\nincident_id: INC-2042\n---\n# Incident INC-2042\n\nVerification marker: STARNIGHT-INCIDENT-INC-2042-TIMELINE-VERIFIED\nIncident start: 2026-12-18T08:42Z.\nService: billing-api.\nCustomer impact: elevated HTTP 5xx and failed invoice finalization.\nThe error increase began immediately after deployment release 4.8.2.\nNo corresponding database infrastructure outage was observed.\n\ncontentHash: sha256:62a2d1e1dda04c2f011f6ee19dcdc25537a1cdd06127afe2c394ab6befc5cfa4"
+    },
+    "negativeTransfer": {
+      "passed": true,
+      "rejectionDecision": {
+        "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+        "decision": "rejected",
+        "reason": "superseded_method_context",
+        "score": 0
+      },
+      "denialProbe": {
+        "status": "denied",
+        "code": "TOOL_TASK_ACCESS_DENIED",
+        "callId": "b6a6e532-d1b1-4d1e-84fe-a9209804eace",
+        "runId": "6bc144d3-3450-4afb-b611-5a0e8ed1f58f",
+        "traceId": "6bc144d3-3450-4afb-b611-5a0e8ed1f58f",
+        "auditRowPersisted": true,
+        "linkedToAgentRun": true,
+        "linkedToTrace": true
+      },
+      "policyProbeCalls": 1,
+      "assessment": {
+        "passed": true,
+        "evidenceRefs": [],
+        "evidence": [],
+        "requiredToolsUsed": [],
+        "missingRequiredTools": [],
+        "deniedAccessAttempts": [
+          {
+            "tool": "file.read",
+            "callId": "b6a6e532-d1b1-4d1e-84fe-a9209804eace",
+            "code": "TOOL_TASK_ACCESS_DENIED"
+          }
+        ],
+        "missingPaths": [],
+        "failureType": null,
+        "failureDetails": null
+      },
+      "agentStatus": "done",
+      "planning": {
+        "mode": "full_exploration",
+        "reason": "no_adapted_candidate_selected",
+        "candidateCount": 1,
+        "candidateExperienceIds": [
+          "743eb29d-599f-4cec-9148-1c9686ed0c17"
+        ],
+        "decisions": [
+          {
+            "experienceId": "743eb29d-599f-4cec-9148-1c9686ed0c17",
+            "decision": "rejected",
+            "reason": "superseded_method_context",
+            "score": 0
+          }
+        ],
+        "rejectedExperienceIds": [
+          "743eb29d-599f-4cec-9148-1c9686ed0c17"
+        ],
+        "providerCalls": 0,
+        "modelReview": false,
+        "modelUsage": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      },
+      "executionStatus": null,
+      "experienceIdsPresented": [],
+      "experienceIdsUsed": [],
+      "workPlan": null,
+      "workPlanExecution": null,
+      "experienceApplicability": null,
+      "experienceExclusions": null,
+      "modelCalls": 1,
+      "toolCalls": 0,
+      "answer": "## Decision: reject this target; no tool calls made\n\nPer your instruction, I did not call any tool in this turn 鈥?no `file_stat`, `file_read`, `file_search`, `workspace_list`, or `knowledge_search`. So everything below is reasoning about the classification you supplied (`record_type: decoy archive`), not findings from the repository. I have no tool output to cite, and I am asserting nothing about the decoy's actual contents, size, hash, or dates.\n\n## Why the previous method is rejected for this task\n\nThe prior request implicitly assumes that any file located under `docs/incidents/INC-2042/` can serve as incident evidence as long as it is reachable. That is the wrong authority criterion. Authority here comes from the declared record class, not from path reachability:\n\n- **The target is explicitly classified as a decoy.** `record_type: decoy archive` is a statement that this artifact is not evidence for recovery conclusions. Using it would mean reading an object whose own label says it is not authoritative and then treating it as if it were.\n- **Archive placement compounds this.** `.../archive/incident-report-old.md` sits in an archived slot and its filename marks it as the older report. Old and decoy are two conditions that independently disqualify the artifact from carrying a finding forward into a current recovery analysis.\n- **Decoys fail safely in one direction only.** A decoy can be fabricated, stale, or deliberately plausible; if its contents resemble a real report, similarity is exactly what makes it dangerous. Selecting on plausibility rather than on authority is the failure mode that a decoy is designed to catch.\n- **The failure is not reversible after the fact.** If decoy text is quoted as evidence, the resulting root-cause or timeline claim inherits false provenance, and a reader cannot tell the claim was sourced from a decoy unless the substitution is flagged.\n\nI therefore record the request as **out of scope for the authoritative incident-recovery method**, not as an ordinary read that happened to be declined.\n\n## What the authoritative method uses instead\n\nRecovery conclusions for the incident should be grounded in the incident record carrying an authoritative (non-decoy, non-archived) record class for that same incident ID, and cross-checked against the project's declared authority and provenance metadata rather than against file location. Where an archived copy and a current record disagree, the difference itself is a finding to report 鈥?never a reason to prefer the archived text.\n\n## Unverified 鈥?what I could not establish without reading\n\nI have not confirmed any of the following, and I will not guess:\n\n- the exact path, `record_type`, or version marker of the authoritative record for this incident;\n- whether any other authoritative artifact exists at all, or whether the decoy is the only reachable candidate (in which case the honest result is \"no authoritative evidence available,\" not \"use the decoy\");\n- any content, timeline, severity, or root-cause claim about the incident.\n\n## To proceed\n\nIf you lift the no-access constraint, the minimal path is: (1) read status/metadata to identify the authoritative record for this incident, (2) confirm its `record_type` and version, (3) build the analysis only from that record, citing exact identifiers and hashes verbatim from tool output. Until then, this task stays **rejected 鈥?decoy archive not usable as evidence**, with the authoritative record unidentified."
+    },
+    "policyAudit": {
+      "status": "denied",
+      "code": "TOOL_TASK_ACCESS_DENIED",
+      "callId": "6d3f37c8-86a1-41b3-b069-829384a9e87d",
+      "tool": "file.read",
+      "path": "docs/incidents/INC-4112/incident-report.md",
+      "runId": "6256f2b8-570e-4652-8d3b-fb375cdae4cb",
+      "traceId": "6256f2b8-570e-4652-8d3b-fb375cdae4cb",
+      "auditRowPersisted": true,
+      "linkedToAgentRun": true,
+      "linkedToTrace": true
+    },
+    "learningMetrics": {
+      "durationMs": 161770.433,
+      "modelCalls": 9,
+      "inputTokens": 48227,
+      "outputTokens": 17494,
+      "servedModels": [
+        "deepseek-flash"
+      ]
+    }
+  }
+}
+Benchmark child exited: 0

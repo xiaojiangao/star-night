@@ -29,3 +29,57 @@ test('ResilientProvider does not advertise tool calling for providers without it
   });
   assert.equal(typeof provider.generateToolTurn, 'undefined');
 });
+
+
+test('ResilientProvider removes an aborted call from the semaphore queue', async () => {
+  let releaseFirst;
+  let calls = 0;
+  const provider = createResilientProvider({
+    name: 'queued-abort',
+    async generate() {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+      return { text: 'ok' };
+    },
+  }, { maxConcurrency: 1, maxRetries: 0 });
+
+  const first = provider.generate();
+  const controller = new AbortController();
+  const second = provider.generate({ signal: controller.signal });
+  controller.abort(new Error('learning deadline exceeded'));
+
+  await assert.rejects(second, /learning deadline exceeded/);
+  releaseFirst({ text: 'first' });
+  assert.equal((await first).text, 'first');
+  assert.equal((await provider.generate()).text, 'ok');
+  assert.equal(calls, 2);
+});
+
+
+test('ResilientProvider stops retry backoff when the request is aborted', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const provider = createResilientProvider({
+    name: 'retry-abort',
+    async generate() {
+      calls += 1;
+      const error = new Error('upstream unavailable');
+      error.status = 503;
+      throw error;
+    },
+  }, {
+    maxRetries: 2,
+    baseDelayMs: 1,
+    sleep: () => new Promise(() => {}),
+  });
+
+  const pending = provider.generate({ signal: controller.signal });
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort(new Error('learning deadline exceeded'));
+  await assert.rejects(pending, /learning deadline exceeded/);
+  assert.equal(calls, 1);
+});

@@ -1,0 +1,33 @@
+
+(electron) 'safeStorage.isEncryptionAvailable' is deprecated and will be removed. Please use 'safeStorage.isAsyncEncryptionAvailable' instead.
+(electron) 'safeStorage.decryptString' is deprecated and will be removed. Please use 'safeStorage.decryptStringAsync' instead.
+Decrypted DeepSeek credential from electron-safe-storage; starting live integration test.
+✔ live DeepSeek completes Episode → candidate Experience persistence (9971.1901ms)
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (23806.3506ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34030.3523
+
+✖ failing tests:
+
+test at tests\experience-deepseek.integration.test.mjs:111:1
+✖ live DeepSeek learns from one settled workflow and promotes only after independent workflow reproduction (23806.3506ms)
+  AssertionError [ERR_ASSERTION]: [{"experienceId":"7017188b-6682-42e8-bed5-97d6b6038398","status":"candidate","checks":[{"name":"has_claims","ok":true,"detail":"5 claims"},{"name":"claims_have_episode_evidence","ok":true,"detail":"每条 claim 至少有一条 Episode 内证据"},{"name":"strategy_has_executed_evidence","ok":true,"detail":"1 条 strategy claims"},{"name":"verification_maps_work_verification","ok":true,"detail":"0 条 verification claims"},{"name":"independent_workflow_reproduction","ok":true,"detail":"2 independent successful workflows; 2 settled"},{"name":"claims_have_independent_workflow_support","ok":false,"detail":"{\"requirement\":\"每条 Claim 均须获得至少两个独立成功工作流的证据支持\",\"claims\":[{\"claimId\":\"3dc4ccc6-ce62-4660-9868-975b376582a8\",\"claimType\":\"strategy\",\"statement\":\"先定位汇总和原始来源，再按同一统计窗口逐项核对明细合计，可以复算出汇总与明细的差额，避免在窗口未对齐时直接下结论。\",\"evidenceCount\":8,\"episodeIds\":[\"2a7338af-edc2-4447-8461-2b3397f306e5\",\"a77a3651-ebaf-4c7f-8e55-2372764a9f1e\"],\"workflowIds\":[\"71ab8b9f-4599-47e3-8a27-c4f97a7673ac\",\"86fefa46-c939-4603-bc2a-b23b6ee33f92\"],\"workflowCount\":2,\"requiredWorkflowCount\":2,\"missingWorkflowCount\":0},{\"claimId\":\"5be4c78f-62ed-4ad1-aede-ef6a226d6a8d\",\"claimType\":\"risk\",\"statement\":\"现有证据只确认周报汇总125与明细合计120之间存在差额5，不能据此直接判定该差额由重复计数或口径偏移造成。\",\"evidenceCount\":2,\"episodeIds\":[\"2a7338af-edc2-4447-8461-2b3397f306e5\",\"a77a3651-ebaf-4c7f-8e55-2372764a9f1e\"],\"workflowIds\":[\"71ab8b9f-4599-47e3-8a27-c4f97a7673ac\",\"86fefa46-c939-4603-bc2a-b23b6ee33f92\"],\"workflowCount\":2,\"requiredWorkflowCount\":2,\"missingWorkflowCount\":0},{\"claimId\":\"6c479f2c-481b-4535-a2c5-6e758067c1bb\",\"claimType\":\"fact\",\"statement\":\"读取周报与原始明细并逐项核对 A/B/C 合计及同一统计窗口后，观察到周报汇总为125、明细合计为120，差额为5。\",\"evidenceCount\":4,\"episodeIds\":[\"2a7338af-edc2-4447-8461-2b3397f306e5\",\"a77a3651-ebaf-4c7f-8e55-2372764a9f1e\"],\"workflowIds\":[\"71ab8b9f-4599-47e3-8a27-c4f97a7673ac\",\"86fefa46-c939-4603-bc2a-b23b6ee33f92\"],\"workflowCount\":2,\"requiredWorkflowCount\":2,\"missingWorkflowCount\":0},{\"claimId\":\"e26b744c-f00b-4b41-bc17-11b4634ff874\",\"claimType\":\"fact\",\"statement\":\"本次核对过程中已记录的调用仅为 file.search 与 file.read，未观察到写入操作。\",\"evidenceCount\":4,\"episodeIds\":[\"2a7338af-edc2-4447-8461-2b3397f306e5\"],\"workflowIds\":[\"71ab8b9f-4599-47e3-8a27-c4f97a7673ac\"],\"workflowCount\":1,\"requiredWorkflowCount\":2,\"missingWorkflowCount\":1},{\"claimId\":\"fa9b9a00-f15a-4ef3-a119-5fcabbded83a\",\"claimType\":\"fact\",\"statement\":\"file.search 定位到了周报汇总字段、明细记录及统计窗口。\",\"evidenceCount\":4,\"episodeIds\":[\"2a7338af-edc2-4447-8461-2b3397f306e5\",\"a77a3651-ebaf-4c7f-8e55-2372764a9f1e\"],\"workflowIds\":[\"71ab8b9f-4599-47e3-8a27-c4f97a7673ac\",\"86fefa46-c939-4603-bc2a-b23b6ee33f92\"],\"workflowCount\":2,\"requiredWorkflowCount\":2,\"missingWorkflowCount\":0}]}"},{"name":"episode_outcome_ok","ok":true,"detail":"success, success; workflows=2"},{"name":"no_contradiction","ok":true,"detail":"无相反证据"}],"evidenceAssessment":{"episodeCount":2,"crossConditionValidation":"not_performed","maturity":"not_assessed"},"claimSupportDiagnostics":[{"claimId":"3dc4ccc6-ce62-4660-9868-975b376582a8","claimType":"strategy","statement":"先定位汇总和原始来源，再按同一统计窗口逐项核对明细合计，可以复算出汇总与明细的差额，避免在窗口未对齐时直接下结论。","evidenceCount":8,"episodeIds":["2a7338af-edc2-4447-8461-2b3397f306e5","a77a3651-ebaf-4c7f-8e55-2372764a9f1e"],"workflowIds":["71ab8b9f-4599-47e3-8a27-c4f97a7673ac","86fefa46-c939-4603-bc2a-b23b6ee33f92"],"workflowCount":2,"requiredWorkflowCount":2,"missingWorkflowCount":0},{"claimId":"5be4c78f-62ed-4ad1-aede-ef6a226d6a8d","claimType":"risk","statement":"现有证据只确认周报汇总125与明细合计120之间存在差额5，不能据此直接判定该差额由重复计数或口径偏移造成。","evidenceCount":2,"episodeIds":["2a7338af-edc2-4447-8461-2b3397f306e5","a77a3651-ebaf-4c7f-8e55-2372764a9f1e"],"workflowIds":["71ab8b9f-4599-47e3-8a27-c4f97a7673ac","86fefa46-c939-4603-bc2a-b23b6ee33f92"],"workflowCount":2,"requiredWorkflowCount":2,"missingWorkflowCount":0},{"claimId":"6c479f2c-481b-4535-a2c5-6e758067c1bb","claimType":"fact","statement":"读取周报与原始明细并逐项核对 A/B/C 合计及同一统计窗口后，观察到周报汇总为125、明细合计为120，差额为5。","evidenceCount":4,"episodeIds":["2a7338af-edc2-4447-8461-2b3397f306e5","a77a3651-ebaf-4c7f-8e55-2372764a9f1e"],"workflowIds":["71ab8b9f-4599-47e3-8a27-c4f97a7673ac","86fefa46-c939-4603-bc2a-b23b6ee33f92"],"workflowCount":2,"requiredWorkflowCount":2,"missingWorkflowCount":0},{"claimId":"e26b744c-f00b-4b41-bc17-11b4634ff874","claimType":"fact","statement":"本次核对过程中已记录的调用仅为 file.search 与 file.read，未观察到写入操作。","evidenceCount":4,"episodeIds":["2a7338af-edc2-4447-8461-2b3397f306e5"],"workflowIds":["71ab8b9f-4599-47e3-8a27-c4f97a7673ac"],"workflowCount":1,"requiredWorkflowCount":2,"missingWorkflowCount":1},{"claimId":"fa9b9a00-f15a-4ef3-a119-5fcabbded83a","claimType":"fact","statement":"file.search 定位到了周报汇总字段、明细记录及统计窗口。","evidenceCount":4,"episodeIds":["2a7338af-edc2-4447-8461-2b3397f306e5","a77a3651-ebaf-4c7f-8e55-2372764a9f1e"],"workflowIds":["71ab8b9f-4599-47e3-8a27-c4f97a7673ac","86fefa46-c939-4603-bc2a-b23b6ee33f92"],"workflowCount":2,"requiredWorkflowCount":2,"missingWorkflowCount":0}]}]
+      at TestContext.<anonymous> (file:///D:/AI%20workspace/startnight/tests/experience-deepseek.integration.test.mjs:230:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+Test child exited: 1
+EXIT=1

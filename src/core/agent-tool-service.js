@@ -7,6 +7,7 @@ import { executeResumedToolCall } from './resumed-tool-executor.js';
 import { runInTransaction } from './transaction.js';
 import { toolArgsHash } from './tool-runtime.js';
 import { verifyWork } from './work-verification.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 
 export class AgentToolError extends Error {
   constructor(code, message, details = {}) {
@@ -87,6 +88,7 @@ export class AgentToolService {
     provider,
     model = null,
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
+    workPlanTaskContext = {},
     identity = this.identity,
     deviceId = this.deviceId,
     originRunId = null,
@@ -97,8 +99,19 @@ export class AgentToolService {
     requiredString(requestId, 'requestId');
     requiredString(question, 'question');
     if (!provider) fail('AGENT_TOOL_PROVIDER_REQUIRED', '缺少 Provider。');
+    if (!workPlanTaskContext || typeof workPlanTaskContext !== 'object' || Array.isArray(workPlanTaskContext)) {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是对象。');
+    }
+    let taskContextJson;
+    try { taskContextJson = JSON.stringify(workPlanTaskContext); } catch {
+      fail('WORK_PLAN_TASK_CONTEXT_INVALID', 'workPlanTaskContext 必须是可序列化对象。');
+    }
+    if (taskContextJson.length > 32768) {
+      fail('WORK_PLAN_TASK_CONTEXT_TOO_LARGE', 'workPlanTaskContext 超过 32 KB 限制。');
+    }
+    const normalizedWorkPlanTaskContext = JSON.parse(taskContextJson);
     const paramsHash = toolArgsHash({
-      question, role, model, toolBudget, root: this.root,
+      question, role, model, toolBudget, workPlanTaskContext: normalizedWorkPlanTaskContext, root: this.root,
       originRunId, proposalId, transactionId,
     });
     const existing = this._operation(requestId);
@@ -112,7 +125,7 @@ export class AgentToolService {
           inProgress: true,
         };
       }
-      const stored = parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' });
+      const stored = redactStructuredSecrets(parseJson(existing.result_json, { runId: existing.run_id, status: 'queued' }));
       const run = existing.run_id ? this._runRow(existing.run_id) : null;
       const workflowId = existing.run_id
         ? (this.services.rootWorkflowService?.resolveForToolRun({
@@ -196,6 +209,7 @@ export class AgentToolService {
         provider,
         model,
         toolBudget,
+        workPlanTaskContext: normalizedWorkPlanTaskContext,
         identity,
         deviceId,
         controller,
@@ -354,8 +368,8 @@ export class AgentToolService {
       status: run.status,
       execution: {
         status: run.status,
-        result: parseJson(run.result_json, null),
-        error: run.error ?? null,
+        result: redactStructuredSecrets(parseJson(run.result_json, null)),
+        error: redactStructuredSecrets(run.error ?? null),
       },
       cleanup: {
         status: cleanup.length ? 'recorded' : 'none',
@@ -581,8 +595,8 @@ export class AgentToolService {
       executionStatus: executed.execution?.status ?? null,
       verification: settledWork,
       outcome: settledWork.outcome,
-      toolResult: executed.result?.data?.content ?? null,
-      error: executed.result?.error ?? null,
+      toolResult: redactStructuredSecrets(executed.result?.data?.content ?? null),
+      error: redactStructuredSecrets(executed.result?.error ?? null),
     };
     let cleanup = null;
     try {
@@ -639,6 +653,7 @@ export class AgentToolService {
     provider,
     model,
     toolBudget,
+    workPlanTaskContext = {},
     identity,
     deviceId,
     controller,
@@ -672,6 +687,8 @@ export class AgentToolService {
           observationRecorder: this.services.observationRecorder ?? null,
           episodeRecorder: this.services.episodeRecorder ?? null,
           experienceService: this.services.experienceService ?? null,
+          experienceWorkPlanEngine: this.services.experienceWorkPlanEngine ?? null,
+          workPlanRuntime: this.services.workPlanRuntime ?? null,
           experienceLearningScheduler: this.experienceLearningScheduler,
           agentToolRunId: runId,
           workflowParentRunId,
@@ -687,6 +704,7 @@ export class AgentToolService {
         role,
         useTools: true,
         toolBudget,
+        workPlanTaskContext,
         signal: controller?.signal ?? null,
       });
       const status = result.agentStatus === 'waiting_approval'
@@ -703,6 +721,23 @@ export class AgentToolService {
           waitId: result.waitId ?? null,
           proposalId: result.wait?.proposalId ?? null,
           answer: typeof result.answer === 'string' ? result.answer : null,
+          experienceIdsUsed: Array.isArray(result.experienceIdsUsed) ? result.experienceIdsUsed : [],
+          workPlan: result.workPlan ? {
+            planId: result.workPlan.planId ?? null,
+            experienceId: result.workPlan.source?.experienceId ?? result.experienceIdsUsed?.[0] ?? null,
+            stepCount: Array.isArray(result.workPlan.steps) ? result.workPlan.steps.length : 0,
+          } : null,
+          workPlanExecution: result.workPlanExecution ? {
+            status: result.workPlanExecution.status ?? null,
+            reason: result.workPlanExecution.reason ?? null,
+            steps: (result.workPlanExecution.steps ?? []).map((step) => ({
+              stepId: step.stepId,
+              status: step.status,
+              reason: step.reason ?? null,
+              evidence: Array.isArray(step.evidence) ? step.evidence : [],
+            })),
+          } : null,
+          used: result.used ?? null,
         },
         cleanup: result.sessionCleanup ?? null,
       });
@@ -918,9 +953,9 @@ export class AgentToolService {
     `).run(
       agentRunId,
       status,
-      result == null ? null : JSON.stringify(result),
-      cleanup == null ? null : JSON.stringify(cleanup),
-      error,
+      result == null ? null : JSON.stringify(redactStructuredSecrets(result)),
+      cleanup == null ? null : JSON.stringify(redactStructuredSecrets(cleanup)),
+      error == null ? null : redactSecrets(String(error)),
       this.now(),
       runId,
       this.projectId,

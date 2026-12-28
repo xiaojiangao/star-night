@@ -13,7 +13,7 @@ import { AuditLog } from './audit-log.js';
 import { extractPdfPages } from './indexer.js';
 import { createPolicyEngine } from './policy-engine.js';
 import { fileProvenance } from './provenance.js';
-import { redactSecrets } from './secrets.js';
+import { redactSecrets, redactStructuredSecrets } from './secrets.js';
 import { assertTransition } from './state-machine.js';
 import { runInTransaction } from './transaction.js';
 
@@ -116,17 +116,18 @@ function sha256(value) {
 }
 
 function redactArgs(args) {
-  const redacted = {};
-  for (const [key, value] of Object.entries(args || {})) {
+  const redacted = redactStructuredSecrets(args ?? {});
+  if (!redacted || typeof redacted !== 'object' || Array.isArray(redacted)) {
+    return JSON.stringify({});
+  }
+  for (const key of Object.keys(redacted)) {
     if (/key|token|secret|password/i.test(key)) {
       redacted[key] = '***';
-    } else if (typeof value === 'string') {
-      const masked = redactSecrets(value);
+    } else if (typeof redacted[key] === 'string') {
+      const masked = redactSecrets(redacted[key]);
       redacted[key] = masked.length > 200
         ? `${masked.slice(0, 200)}…(${masked.length} chars)`
         : masked;
-    } else {
-      redacted[key] = value;
     }
   }
   return JSON.stringify(redacted);
@@ -255,6 +256,7 @@ export class ToolGateway {
       LIMIT ?
     `).all(this.projectId, limit).map((row) => ({
       ...row,
+      error: row.error == null ? null : redactSecrets(String(row.error)),
       execution_state: executionState(row.status),
     }));
   }
@@ -604,7 +606,12 @@ export class ToolGateway {
       FROM tool_calls
       WHERE project_id = ? AND status IN ('awaiting_approval', 'approved')
       ORDER BY created_at DESC LIMIT ?
-    `).all(this.projectId, limit);
+    `).all(this.projectId, limit).map((row) => ({
+      ...row,
+      args_redacted: row.args_redacted == null
+        ? null
+        : redactStructuredSecrets(row.args_redacted),
+    }));
   }
 
   createApproval(tool, args = {}, {
@@ -1063,7 +1070,7 @@ export class ToolGateway {
       UPDATE tool_calls
       SET status = ?, result_hash = ?, error = ?, duration_ms = ?, taint = ?, finished_at = ?
       WHERE id = ? AND status = 'executing'
-    `).run(status, resultHash, error, durationMs, taint, Date.now(), callId);
+    `).run(status, resultHash, error == null ? null : redactSecrets(String(error)), durationMs, taint, Date.now(), callId);
     this._audit('tool.result', { callId, status, error, durationMs });
   }
 

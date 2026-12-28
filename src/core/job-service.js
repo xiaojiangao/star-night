@@ -167,7 +167,20 @@ export class JobService {
   }
 
   start(id) {
-    return this.transition(id, 'running', { startedAt: Date.now() });
+    const job = this.get(id);
+    if (!job) throw new Error(`找不到 Job：${id}`);
+    // Claim is a single compare-and-set write. Multiple processes may have
+    // observed the same queued row, but only one can move its version forward.
+    if (job.status !== 'queued') return null;
+    assertTransition('job', job.status, 'running');
+    const now = Date.now();
+    const result = this.db.prepare(`
+      UPDATE jobs
+      SET status = 'running', started_at = ?, finished_at = NULL,
+          error = NULL, updated_at = ?, state_version = state_version + 1
+      WHERE id = ? AND project_id = ? AND status = 'queued' AND state_version = ?
+    `).run(now, now, id, this.projectId, job.stateVersion);
+    return Number(result.changes) === 1 ? this.get(id) : null;
   }
 
   /** running → verifying. No job may go from running straight to done. */
@@ -298,9 +311,12 @@ export class JobService {
     return expired;
   }
 
-  markStale({ error = '服务重启，任务未完成' } = {}) {
-    const running = this.list({ status: 'running', limit: 1000 });
-    const verifying = this.list({ status: 'verifying', limit: 1000 });
+  markStale({ error = '服务重启，任务未完成', excludeIds = [] } = {}) {
+    const excluded = new Set(excludeIds);
+    const running = this.list({ status: 'running', limit: 1000 })
+      .filter((job) => !excluded.has(job.id));
+    const verifying = this.list({ status: 'verifying', limit: 1000 })
+      .filter((job) => !excluded.has(job.id));
     for (const job of [...running, ...verifying]) {
       this.transition(job.id, 'interrupted', { error });
     }
