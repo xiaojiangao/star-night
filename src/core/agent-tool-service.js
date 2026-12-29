@@ -219,7 +219,7 @@ export class AgentToolService {
     return { runId, status: 'queued', originRunId, proposalId, transactionId };
   }
 
-  cancelRun({ runId, identity = this.identity, deviceId = this.deviceId } = {}) {
+  cancelRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(runId, 'runId');
     const run = this.getRun({ runId, identity, deviceId });
     if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
