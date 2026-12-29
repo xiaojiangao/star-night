@@ -219,7 +219,7 @@ test('host can cancel an approved long-running project command', async () => {
       requestId: 'agent-command-cancel-approve',
       waitId: run.wait.waitId,
       runId: started.runId,
-    });
+    }).then((value) => ({ value }), (error) => ({ error: { code: error?.code, message: error?.message } }));
     let controllerReady = false;
     for (let attempt = 0; attempt < 100; attempt += 1) {
       if (services.agentToolService.controllers.has(started.runId)) {
@@ -228,11 +228,17 @@ test('host can cancel an approved long-running project command', async () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    assert.equal(controllerReady, true, 'approval execution should expose a cancellable controller');
+    if (!controllerReady) {
+      const outcome = await approvalPromise;
+      const current = services.agentToolService.getRun({ runId: started.runId });
+      assert.fail(JSON.stringify({ controllerReady, outcome, current }));
+    }
     await new Promise((resolve) => setTimeout(resolve, 150));
     const cancellation = services.agentToolService.cancelRun({ runId: started.runId });
     assert.equal(cancellation.canceled, true);
-    const approved = await approvalPromise;
+    const approvalOutcome = await approvalPromise;
+    assert.ok(approvalOutcome.value, JSON.stringify(approvalOutcome));
+    const approved = approvalOutcome.value;
     assert.equal(approved.status, 'canceled');
     assert.equal(approved.toolStatus, 'cancelled');
     await new Promise((resolve) => setTimeout(resolve, 2700));
