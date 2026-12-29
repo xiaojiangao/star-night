@@ -229,6 +229,7 @@ test('host can cancel an approved long-running project command', async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     assert.equal(controllerReady, true, 'approval execution should expose a cancellable controller');
+    await new Promise((resolve) => setTimeout(resolve, 150));
     const cancellation = services.agentToolService.cancelRun({ runId: started.runId });
     assert.equal(cancellation.canceled, true);
     const approved = await approvalPromise;
