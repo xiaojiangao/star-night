@@ -21,7 +21,7 @@ function sha256(value) {
 
 function assertSafeRelativePath(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 512
-    || path.isAbsolute(value) || value.includes('\\0')) {
+    || path.isAbsolute(value) || value.includes('\0')) {
     fail('BAD_PATH', '文件路径必须是项目内的相对路径。');
   }
   const segments = value.replace(/\\/g, '/').split('/');
