@@ -40,7 +40,9 @@ test('production EEP reads CSV through CapabilityRuntime and ToolRuntime with pr
     assert.deepEqual(content.rows, [['alpha', '12'], ['beta', '18']]);
     assert.equal(content.totalRows, 2);
     assert.match(content.contentHash, /^sha256:[a-f0-9]{64}$/);
-    assert.ok(execution.steps[0].evidence?.some((ref) => ref.startsWith('tool_call:')));
+    assert.equal(execution.steps[0].verificationEvidence?.source, 'csv.read');
+    assert.equal(execution.steps[0].verificationEvidence?.callId, execution.steps[0].toolResult.callId);
+    assert.match(execution.steps[0].toolResult.callId, /^tool_/);
 
     const escaped = await services.toolRuntime.execute('csv.read', { path: '../outside.csv' }, {
       context: services.toolRuntime.createContext({ runId: 'csv-path-escape' }),
