@@ -90,16 +90,52 @@ function terminate(child) {
   if (process.platform !== 'win32') {
     try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
     const force = setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null) {
-        try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      // A descendant may outlive the direct child after ignoring SIGTERM.
+      try { process.kill(-child.pid, 'SIGKILL'); } catch {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       }
     }, 1500);
     force.unref?.();
     return;
   }
-  try { child.kill(); } catch { /* process may have exited */ }
-  const killer = spawn('taskkill.exe', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-  killer.unref?.();
+  // Kill the tree before terminating the wrapper: npm.cmd may own node.exe
+  // descendants, and killing cmd.exe first makes taskkill lose its tree root.
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(fallback);
+  };
+  const fallback = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill(); } catch { /* process may have exited */ }
+    }
+    finish();
+  }, 5000);
+  fallback.unref?.();
+  try {
+    const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    killer.once('error', () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try { child.kill(); } catch { /* process may have exited */ }
+      }
+      finish();
+    });
+    killer.once('close', (code) => {
+      if (code !== 0 && child.exitCode === null && child.signalCode === null) {
+        try { child.kill(); } catch { /* process may have exited */ }
+      }
+      finish();
+    });
+  } catch {
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill(); } catch { /* process may have exited */ }
+    }
+    finish();
+  }
 }
 
 /**

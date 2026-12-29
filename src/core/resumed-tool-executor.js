@@ -56,7 +56,7 @@ export function executeResumedToolCall({
     callId: pending.callId,
   }).then((result) => {
     let settleStatus = 'unknown';
-    if (result?.status === 'succeeded') settleStatus = 'settled';
+    if (result?.status === 'succeeded' || result?.executionState === 'confirmed_failed') settleStatus = 'settled';
     else if (result?.status === 'denied' || result?.status === 'cancelled' || result?.status === 'canceled') settleStatus = 'canceled';
     let execution = null;
     let settleError = null;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -76,4 +78,43 @@ test('rejects malformed arguments before starting a process', async () => {
     runProjectCommand({ root, command: 'npm', args: ['run', 'build\n& whoami'] }),
     (error) => error.code === 'PROJECT_COMMAND_ARGS_INVALID',
   );
+});
+
+
+test('cancellation terminates the full descendant process tree', async () => {
+  const root = await project();
+  const controller = new AbortController();
+  const pidFile = path.join(root, 'descendant.pid');
+  const source = [
+    "const { spawn } = require('node:child_process');",
+    "const fs = require('node:fs');",
+    "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
+    "fs.writeFileSync(process.argv[1], String(child.pid));",
+    "setInterval(() => {}, 1000);",
+  ].join('');
+  const pending = runProjectCommand({
+    root, command: process.execPath, args: ['-e', source, pidFile], signal: controller.signal,
+  });
+  let descendantPid = null;
+  for (let i = 0; i < 100 && !existsSync(pidFile); i += 1) await delay(20);
+  if (existsSync(pidFile)) descendantPid = Number(await readFile(pidFile, 'utf8'));
+  assert.ok(Number.isInteger(descendantPid) && descendantPid > 0, 'child process must start before cancellation');
+
+  controller.abort();
+  await assert.rejects(pending, (error) => error.code === 'TOOL_CANCELLED');
+  let alive = true;
+  for (let i = 0; i < 100; i += 1) {
+    try {
+      process.kill(descendantPid, 0);
+      alive = true;
+    } catch (error) {
+      if (error?.code === 'ESRCH') {
+        alive = false;
+        break;
+      }
+      throw error;
+    }
+    await delay(30);
+  }
+  assert.equal(alive, false, 'descendant process must be terminated along with its parent');
 });

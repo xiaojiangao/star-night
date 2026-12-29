@@ -364,3 +364,52 @@ test('production AgentTool settlement durably queues Experience learning from th
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+
+test('getRun exposes only the active Wait and hides resolved Waits for terminal runs', () => {
+  const baseRun = {
+    id: 'tool-run-active-wait',
+    project_id: 'project-active-wait',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: 'agent-run-active-wait',
+    origin_run_id: null,
+    workflow_id: null,
+    proposal_id: null,
+    transaction_id: null,
+    result_json: '{}',
+    error: null,
+    created_at: 1,
+    updated_at: 2,
+  };
+  const approvedWait = { id: 'wait-old', status: 'approved', tool: 'project.command' };
+  const pendingWait = { id: 'wait-current', status: 'pending', tool: 'project.file_update' };
+  function readRun(status, waits) {
+    const row = { ...baseRun, status };
+    const service = Object.create(AgentToolService.prototype);
+    Object.assign(service, {
+      projectId: row.project_id,
+      identity: row.identity,
+      deviceId: row.device_id,
+      db: {
+        prepare(sql) {
+          return {
+            get() {
+              if (sql.includes('FROM agent_tool_runs')) return row;
+              if (sql.includes('SELECT question FROM agent_runs')) return { question: 'continue project work' };
+              return null;
+            },
+            all() { return []; },
+          };
+        },
+      },
+      services: { waitService: { listForRun: () => waits } },
+    });
+    return service.getRun({ runId: row.id });
+  }
+
+  assert.equal(readRun('done', [approvedWait]).wait, null);
+  assert.equal(readRun('failed', [approvedWait]).wait, null);
+  assert.equal(readRun('waiting_approval', [approvedWait, pendingWait]).wait.waitId, 'wait-current');
+  assert.equal(readRun('waiting_approval', [approvedWait]).wait.waitId, 'wait-old');
+});

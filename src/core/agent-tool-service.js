@@ -363,7 +363,11 @@ export class AgentToolService {
     const waits = run.agent_run_id
       ? this.services.waitService.listForRun(run.agent_run_id)
       : [];
-    const wait = waits[0] ?? null;
+    const latestWait = waits.at(-1) ?? null;
+    const wait = waits.find((item) => item.status === 'pending')
+      ?? (run.status === 'waiting_approval' && latestWait?.status === 'approved'
+        ? latestWait
+        : null);
     const agentRun = run.agent_run_id
       ? this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
         .get(run.agent_run_id, this.projectId)
@@ -530,43 +534,44 @@ export class AgentToolService {
         processInstanceId: this.processInstanceId,
       });
     }
-    const ticket = this.services.resumeService.resumeApproved({
-      waitId,
-      runId: wait.runId,
-      approvalId: issued.approval.id,
-      token: issued.approval.token,
-      modelCallId: wait.modelCallId,
-      tool: wait.tool,
-      argsHash: wait.argsHash,
-      kind: wait.approvalKind,
-      contentHash: wait.approvalKind === 'exec' ? wait.commandHash : null,
-      identity,
-      deviceId,
-      processInstanceId: this.processInstanceId,
-    });
-    const resumed = resumeAgentToolLoop({
-      ticket,
-      executionService: this.services.executionService,
-      processInstanceId: this.processInstanceId,
-    });
-    if (resumed.status !== 'ready_to_execute') {
-      const result = {
-        status: resumed.status,
-        runId,
-        waitId,
-        action: resumed.action ?? null,
-        execution: resumed.execution ?? null,
-        error: resumed.error ?? null,
-      };
-      this._updateRun(runId, { status: this._mapExecutionStatus(resumed), result });
-      return result;
-    }
-
     this.approvalControllers ??= new Map();
     const controller = new AbortController();
     this.approvalControllers.set(runId, controller);
+    let resumed;
     let executed;
     try {
+      const ticket = this.services.resumeService.resumeApproved({
+        waitId,
+        runId: wait.runId,
+        approvalId: issued.approval.id,
+        token: issued.approval.token,
+        modelCallId: wait.modelCallId,
+        tool: wait.tool,
+        argsHash: wait.argsHash,
+        kind: wait.approvalKind,
+        contentHash: wait.approvalKind === 'exec' ? wait.commandHash : null,
+        identity,
+        deviceId,
+        processInstanceId: this.processInstanceId,
+      });
+      resumed = resumeAgentToolLoop({
+        ticket,
+        executionService: this.services.executionService,
+        processInstanceId: this.processInstanceId,
+      });
+      if (resumed.status !== 'ready_to_execute') {
+        const result = {
+          status: resumed.status,
+          runId,
+          waitId,
+          action: resumed.action ?? null,
+          execution: resumed.execution ?? null,
+          error: resumed.error ?? null,
+        };
+        this._updateRun(runId, { status: this._mapExecutionStatus(resumed), result });
+        return result;
+      }
+
       const context = this.services.toolRuntime.createContext({
         runId: wait.runId,
         traceId: wait.runId,
@@ -897,7 +902,8 @@ export class AgentToolService {
     if (value?.status === 'ready_to_execute' && value?.result?.status === 'succeeded') {
       return 'done';
     }
-    if (value?.status === 'already_settled' || executionStatus === 'settled') return 'done';
+    if (value?.status === 'already_settled') return 'done';
+    if (executionStatus === 'settled') return value?.status === 'failed' ? 'failed' : 'done';
     if (value?.status === 'succeeded') return 'done';
     if (value?.status === 'partial') return 'partial';
     if (value?.status === 'unknown') return 'unknown';
