@@ -53,6 +53,10 @@ function runStorageKey(root: string) {
   return `startnight.agentTask:${root}:run`;
 }
 
+function questionStorageKey(root: string) {
+  return `startnight.agentTask:${root}:question`;
+}
+
 function newKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -74,7 +78,7 @@ export default function AgentTaskPanel({
   model: string;
   onBack: () => void;
 }) {
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(() => root ? localStorage.getItem(questionStorageKey(root)) || '' : '');
   const [runId, setRunId] = useState(() => root ? localStorage.getItem(runStorageKey(root)) || '' : '');
   const [run, setRun] = useState<AgentTaskRun | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,6 +138,48 @@ export default function AgentTaskPanel({
           profileId: profileId || undefined,
           model: provider === 'mock' ? 'mock' : model,
           toolBudget: { maxSteps: 12, maxToolCalls: 20 },
+          workPlanTaskContext: fileContext ? { filePath: fileContext } : {},
+        }),
+      });
+      setRunId(data.runId);
+      localStorage.setItem(runStorageKey(root), data.runId);
+      localStorage.setItem(questionStorageKey(root), question.trim());
+      setRun(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const continueTask = async () => {
+    if (!root || !runId || !question.trim()) return;
+    setBusy(true);
+    setError('');
+    setAcceptance(null);
+    try {
+      const previousEvidence = JSON.stringify({
+        answer: result?.answer ?? null,
+        toolResult: result?.toolResult ?? null,
+        verification: result?.verification ?? null,
+      }).slice(0, 16000);
+      const continuationQuestion = [
+        '继续完成以下原始任务。不要重复已经成功完成的操作。',
+        '原始任务：' + question.trim(),
+        '上一轮执行结果与验证证据：' + previousEvidence,
+        '如果上一步失败，请先分析错误输出，再决定如何修复；修改后重新运行相关测试或构建。每次文件写入和命令执行仍须等待用户审批。',
+      ].join('\\n\\n');
+      const data = await api<{ runId: string }>('/api/agent-tools/run', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          question: continuationQuestion,
+          idempotencyKey: newKey(),
+          provider,
+          profileId: profileId || undefined,
+          model: provider === 'mock' ? 'mock' : model,
+          toolBudget: { maxSteps: 12, maxToolCalls: 20 },
+          originRunId: runId,
           workPlanTaskContext: fileContext ? { filePath: fileContext } : {},
         }),
       });
@@ -369,6 +415,14 @@ export default function AgentTaskPanel({
           )}
           {run?.execution?.error && <div className="edit-warning error">{run.execution.error}</div>}
           {error && <div className="edit-warning error">{error}</div>}
+          {['done', 'partial', 'failed'].includes(run?.status || '') && !run.wait && (
+            <div className="agent-task-actions">
+              <button className="btn-primary sm" type="button" onClick={() => void continueTask()} disabled={busy}>
+                {busy ? '继续中…' : '继续任务'}
+              </button>
+              <span className="agent-task-muted">可基于上一轮命令输出继续定位、修复和复测。</span>
+            </div>
+          )}
           {run?.status === 'done' && !run.wait && (
             <div className="agent-task-actions">
               <span className="agent-task-muted">任务已完成，记录你的验收结果：</span>
