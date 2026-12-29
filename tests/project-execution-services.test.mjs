@@ -153,7 +153,8 @@ test('Agent file updates surface an exec Wait preview and apply only after host 
       run = services.agentToolService.getRun({ runId: started.runId });
       if (run.status !== 'queued' && run.status !== 'running') break;
     }
-    assert.equal(run?.status, 'waiting_approval', JSON.stringify(run?.execution));
+    const toolCalls = run?.agentRunId ? project.db.prepare('SELECT tool, status, error FROM tool_calls WHERE run_id = ? ORDER BY created_at').all(run.agentRunId) : [];
+    assert.equal(run?.status, 'waiting_approval', JSON.stringify({ execution: run?.execution, toolCalls }));
     assert.equal(run.wait?.approvalKind, 'exec');
     assert.match(run.wait?.commandSummary || '', /修改前/);
     assert.match(run.wait?.commandSummary || '', /修改后/);
