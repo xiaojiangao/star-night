@@ -342,7 +342,7 @@ export default function AgentTaskPanel({
               <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={canceling}>取消任务</button>
             </div>
           )}
-          {(run?.wait?.status === 'pending' || approvedExecution) && (
+          {run?.wait && (run.wait.status === 'pending' || approvedExecution) && (
             <div className="agent-task-result">
               {run.wait.approvalKind === 'exec' ? (
                 <>
