@@ -100,8 +100,12 @@ function summarizeFileCreate(args) {
 }
 
 function summarizeFileUpdate(args = {}) {
-  return ('修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(String(args.content ?? ''), 'utf8')
-    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')).slice(0, 1200);
+  const content = String(args.content ?? '');
+  const preview = content.slice(0, 1400);
+  const suffix = content.length > preview.length ? '\n…（新内容预览已截断）' : '';
+  return ('修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
+    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')
+    + '\n\n' + preview + suffix).slice(0, 2200);
 }
 
 function consumeExecutionApproval(approvals, tool, args, context) {
