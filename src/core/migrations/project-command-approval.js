@@ -5,7 +5,7 @@
  * authority. It preserves existing durable rows while widening the Wait kind.
  */
 export function migrateProjectCommandWaits(db) {
-  db.exec(\`
+  db.exec(`
     CREATE TABLE agent_run_executions_backup AS SELECT * FROM agent_run_executions;
     DROP TABLE agent_run_executions;
     ALTER TABLE agent_run_waits RENAME TO agent_run_waits_legacy;
@@ -79,5 +79,5 @@ export function migrateProjectCommandWaits(db) {
     DROP TABLE agent_run_executions_backup;
     CREATE INDEX idx_agent_run_executions_project_status
       ON agent_run_executions(project_id, status, updated_at);
-  \`);
+  `);
 }
