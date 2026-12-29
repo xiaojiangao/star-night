@@ -78,11 +78,18 @@ async function proposalWithAcceptance() {
     runId: 'run-doc-resume',
     traceId: 'trace-doc-resume',
   });
-  const opened = await runtime.execute('document.open', { path: 'src/A.java', mode: 'edit' }, { context });
+  // This suite exercises approval/resume, not the document.open IPC contract.
+  // Create the required edit-mode session directly to keep the fixture independent
+  // from the read-only default of the document.open tool.
+  const opened = built.documentService.open({
+    relPath: 'src/A.java',
+    mode: 'edit',
+    runId: context.runId,
+  });
   const proposed = await runtime.execute('document.propose_edit', {
-    documentId: opened.data.content.documentId,
-    sessionId: opened.data.content.sessionId,
-    baseVersionId: opened.data.content.versionId,
+    documentId: opened.document.documentId,
+    sessionId: opened.session.sessionId,
+    baseVersionId: opened.version.id,
     rationale: 'Resume 测试',
     edits: [{ find: 'class A { void x() {} }', replace: 'class A { void y() {} }' }],
   }, { context });
