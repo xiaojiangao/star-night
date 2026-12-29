@@ -357,7 +357,7 @@ export class ToolRuntime {
     }
 
     if (typeof args.path === 'string'
-      && ['document.open', 'file.stat', 'file.read', 'workspace.list'].includes(name)
+      && ['document.open', 'file.stat', 'file.read', 'workspace.list', 'csv.read'].includes(name)
       && isTaskPathDenied(args.path, ctx.value.deniedPaths)) {
       return this._deny({
         name, args, ctx: ctx.value, definition,
@@ -366,7 +366,7 @@ export class ToolRuntime {
       });
     }
 
-    if (typeof args.path === 'string' && ['workspace.list', 'file.stat', 'file.read'].includes(name)
+    if (typeof args.path === 'string' && ['workspace.list', 'file.stat', 'file.read', 'csv.read'].includes(name)
       && (name !== 'workspace.list' || args.path.trim())) {
       try {
         resolveWorkspacePath(this.root, args.path);

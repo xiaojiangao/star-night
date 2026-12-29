@@ -450,6 +450,35 @@ function createReadCapabilities() {
       }),
     },
     {
+      id: 'tool:csv.read',
+      abstractId: 'table.read_range',
+      toolName: 'csv.read',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:csv.read', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative CSV/TSV path is required for csv.read.');
+        }
+        return {
+          path: path.trim(),
+          maxRows: input.maxRows ?? 500,
+          ...(typeof input.delimiter === 'string' ? { delimiter: input.delimiter } : {}),
+        };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.headers)
+            && Array.isArray(content?.rows)
+            && Number.isInteger(content?.totalRows)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'csv.read', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:document.open',
       abstractId: 'document.open_for_proposal',
       toolName: 'document.open',

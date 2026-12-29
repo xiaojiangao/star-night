@@ -17,6 +17,8 @@ import { createToolRegistry } from './tool-registry.js';
 import { ToolRuntime } from './tool-runtime.js';
 import { createResultVerifier } from './result-verifier.js';
 import { createToolGateway } from './tool-gateway.js';
+import { readCsvFile } from './tools/csv-adapter.js';
+import { CSV_TOOL_DEFINITIONS } from './tool-catalog-csv.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
   ...READ_ONLY_TOOL_NAMES,
@@ -100,6 +102,9 @@ export function createDocumentToolRuntime({
       editService: edit,
       reviewAcceptanceService: reviews,
     }),
+    'csv.read': async (args, context) => ({
+      content: await readCsvFile(args, { workspaceRoot: root, signal: context.signal }),
+    }),
   };
   const writeTools = enableSaveTool
     ? [...WRITE_DOCUMENT_TOOLS]
@@ -108,6 +113,7 @@ export function createDocumentToolRuntime({
   for (const name of READ_ONLY_TOOL_NAMES) {
     registry.register(READ_ONLY_TOOL_DEFINITIONS[name], { handler: handlers[name] });
   }
+  registry.register(CSV_TOOL_DEFINITIONS['csv.read'], { handler: handlers['csv.read'] });
   const documentTools = enableWriteTools
     ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...REGISTERED_DOCUMENT_TOOLS];
@@ -116,8 +122,8 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
-    : [...DOCUMENT_SESSION_TOOL_NAMES];
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read'];
 
   const runtime = new ToolRuntime({
     db,
