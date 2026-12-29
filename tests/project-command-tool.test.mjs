@@ -50,6 +50,7 @@ test('user-confirmed project.command executes through ToolRuntime and returns pr
   assert.equal(result.data.content.success, true);
   assert.equal(result.data.content.exitCode, 0);
   assert.equal(result.data.content.stdout, 'compile-ok');
+  assert.equal(result.verification.business, 'verified');
   assert.equal(result.callId, 'audit-call');
 });
 test('non-zero build/test exit is returned as process evidence', async () => {

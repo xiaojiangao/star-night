@@ -1874,7 +1874,6 @@ const MIGRATIONS = [
       `);
     },
   },
-,
   {
     // Project command Waits use the existing approval/resume authority.
     // Rebuild the child execution table first so the Wait kind constraint can
@@ -1883,9 +1882,7 @@ const MIGRATIONS = [
     up(db) {
       migrateProjectCommandWaits(db);
     },
-    },
-  }
-
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -549,7 +549,12 @@ export class ToolRuntime {
           executionState: 'confirmed_failed',
         });
       }
-      let businessVerification = null;
+      let businessVerification = definition.proofKind === 'process-exit'
+        ? {
+          status: 'verified',
+          checks: [{ name: 'process_exit_code', ok: true, detail: '进程以退出码 0 正常结束。' }],
+        }
+        : null;
       if (this.resultVerifier && definition.verification === 'business-proof'
         && definition.proofKind !== 'process-exit') {
         try {
