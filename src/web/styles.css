@@ -2221,3 +2221,13 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 }
 .sn-agent-wait-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
 @media (max-width: 720px) { .sn-agent-diff-grid { grid-template-columns:1fr; } }
+
+
+.sn-git-import {
+  display: grid; gap: 10px; margin-top: 18px; padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.sn-git-import > strong { font-size: 13px; }
+.sn-git-import .help-text { margin: 0; }
+.sn-git-import #gitCloneBtn { justify-self: start; }
+#gitImportStatus { overflow-wrap: anywhere; }

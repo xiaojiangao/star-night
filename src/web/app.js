@@ -73,6 +73,12 @@ const el = {
   rootInput: $('#rootInput'),
   rootOpenBtn: $('#rootOpenBtn'),
   rootBrowseBtn: $('#rootBrowseBtn'),
+  gitRepoUrl: $('#gitRepoUrl'),
+  gitParentRoot: $('#gitParentRoot'),
+  gitParentBrowseBtn: $('#gitParentBrowseBtn'),
+  gitFolderName: $('#gitFolderName'),
+  gitCloneBtn: $('#gitCloneBtn'),
+  gitImportStatus: $('#gitImportStatus'),
   commandDialog: $('#commandDialog'),
   projectCommandExecutable: $('#projectCommandExecutable'),
   projectCommandArgs: $('#projectCommandArgs'),
@@ -2513,6 +2519,54 @@ el.recentProjects.addEventListener('click', (event) => {
   const item = event.target.closest('[data-recent]');
   if (item) openRoot(item.dataset.recent);
 });
+el.gitParentBrowseBtn?.addEventListener('click', async () => {
+  try {
+    const result = await window.startnight?.chooseFolder();
+    if (result?.folderPath) el.gitParentRoot.value = result.folderPath;
+  } catch (error) {
+    toast('选择目录失败', error.message);
+  }
+});
+
+el.gitCloneBtn?.addEventListener('click', async () => {
+  const parentRoot = el.gitParentRoot.value.trim();
+  const repositoryUrl = el.gitRepoUrl.value.trim();
+  const folderName = el.gitFolderName.value.trim();
+  if (!parentRoot) {
+    toast('请选择导入父目录', '需要先指定仓库克隆到哪个本地目录。');
+    return;
+  }
+  if (!repositoryUrl) {
+    toast('请填写 HTTPS 仓库地址');
+    return;
+  }
+  el.gitCloneBtn.disabled = true;
+  el.gitImportStatus.textContent = '正在克隆仓库，请稍候…';
+  try {
+    const response = await api('/api/project/import/git', {
+      method: 'POST',
+      body: JSON.stringify({ parentRoot, repositoryUrl, folderName, confirm: true }),
+    });
+    if (response.result?.status !== 'succeeded' || response.result?.data?.content?.success !== true) {
+      const content = response.result?.data?.content;
+      throw new Error(content?.stderr || response.result?.error?.message || 'Git 克隆未成功。');
+    }
+    el.gitImportStatus.textContent = '克隆完成，正在打开项目…';
+    el.rootInput.value = response.targetRoot;
+    await openRoot(response.targetRoot);
+    toast('项目导入成功', response.targetRoot);
+    el.gitRepoUrl.value = '';
+    el.gitFolderName.value = '';
+    el.gitParentRoot.value = '';
+    el.gitImportStatus.textContent = '';
+  } catch (error) {
+    el.gitImportStatus.textContent = error.message;
+    toast('项目导入失败', error.message);
+  } finally {
+    el.gitCloneBtn.disabled = false;
+  }
+});
+
 el.rootBrowseBtn?.addEventListener('click', async () => {
   try {
     const result = await window.startnight?.chooseFolder();
@@ -2908,6 +2962,7 @@ applyTheme(localStorage.getItem('startnight.theme') || 'dark');
 if (window.startnight?.isDesktop) {
   document.body.classList.add('desktop');
   el.rootBrowseBtn.hidden = false;
+  if (el.gitParentBrowseBtn) el.gitParentBrowseBtn.hidden = false;
   const badge = $('.brand-badge');
   if (badge) badge.textContent = 'DESKTOP · M0-A';
   for (const id of ['winMin', 'winMax', 'winClose']) {

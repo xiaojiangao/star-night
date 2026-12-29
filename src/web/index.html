@@ -363,10 +363,18 @@
         </span>
       </label>
       <p class="help-text">
-        StartNight 只读取该目录下的文本、代码与 PDF，并在 <code>.startnight/</code> 建立本地索引；
-        不写项目文件、不访问外网。默认只读。
+        本地项目默认只读索引；从 Git 导入时，只会在你点击克隆后访问下面填写的 HTTPS 仓库。
       </p>
       <div class="sn-recent-projects" id="recentProjects"></div>
+      <section class="sn-git-import">
+        <strong>从 Git 仓库导入</strong>
+        <p class="help-text">先选择目标父目录，再填写公开或已配置凭据的 HTTPS 仓库地址。StarNight 会克隆到父目录下的新文件夹。</p>
+        <label class="field"><span>HTTPS 仓库地址</span><input class="input" id="gitRepoUrl" type="url" placeholder="https://github.com/owner/repository.git" spellcheck="false" /></label>
+        <label class="field"><span>导入到父目录</span><span class="sn-root-row"><input class="input" id="gitParentRoot" type="text" placeholder="选择克隆目标目录" spellcheck="false" /><button class="btn-ghost" id="gitParentBrowseBtn" type="button" hidden>浏览…</button></span></label>
+        <label class="field"><span>项目文件夹名（可选）</span><input class="input" id="gitFolderName" type="text" placeholder="默认使用仓库名称" spellcheck="false" /></label>
+        <p class="help-text" id="gitImportStatus" aria-live="polite"></p>
+        <button class="btn-ghost" id="gitCloneBtn" type="button">克隆并打开项目</button>
+      </section>
     </div>
     <div class="sn-dialog-foot">
       <button class="btn-ghost" type="button" data-close-dialog="rootDialog">取消</button>
