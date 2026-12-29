@@ -37,6 +37,7 @@ type AgentTaskResult = {
 type AgentTaskRun = {
   runId: string;
   status: string;
+  question?: string | null;
   wait?: {
     waitId: string;
     status: string;
@@ -53,9 +54,6 @@ function runStorageKey(root: string) {
   return `startnight.agentTask:${root}:run`;
 }
 
-function questionStorageKey(root: string) {
-  return `startnight.agentTask:${root}:question`;
-}
 
 function newKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -78,7 +76,7 @@ export default function AgentTaskPanel({
   model: string;
   onBack: () => void;
 }) {
-  const [question, setQuestion] = useState(() => root ? localStorage.getItem(questionStorageKey(root)) || '' : '');
+  const [question, setQuestion] = useState('');
   const [runId, setRunId] = useState(() => root ? localStorage.getItem(runStorageKey(root)) || '' : '');
   const [run, setRun] = useState<AgentTaskRun | null>(null);
   const [busy, setBusy] = useState(false);
@@ -145,7 +143,6 @@ export default function AgentTaskPanel({
       });
       setRunId(data.runId);
       localStorage.setItem(runStorageKey(root), data.runId);
-      localStorage.setItem(questionStorageKey(root), question.trim());
       setRun(null);
     } catch (err) {
       setError((err as Error).message);
@@ -171,7 +168,8 @@ export default function AgentTaskPanel({
   };
 
   const continueTask = async () => {
-    if (!root || !runId || !question.trim()) return;
+    const originalQuestion = question.trim() || run?.question || '';
+    if (!root || !runId || !originalQuestion) return;
     setBusy(true);
     setError('');
     setAcceptance(null);
@@ -187,7 +185,7 @@ export default function AgentTaskPanel({
       }).slice(0, 16000);
       const continuationQuestion = [
         '继续完成以下原始任务。不要重复已经成功完成的操作。',
-        '原始任务：' + question.trim(),
+        '原始任务：' + originalQuestion,
         '上一轮执行结果与验证证据：' + previousEvidence,
         '如果上一步失败，请先分析错误输出，再决定如何修复；修改后重新运行相关测试或构建。每次文件写入和命令执行仍须等待用户审批。',
       ].join('\\n\\n');

@@ -362,6 +362,10 @@ export class AgentToolService {
       ? this.services.waitService.listForRun(run.agent_run_id)
       : [];
     const wait = waits[0] ?? null;
+    const agentRun = run.agent_run_id
+      ? this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
+        .get(run.agent_run_id, this.projectId)
+      : null;
     const cleanup = run.agent_run_id
       ? this.db.prepare(`
         SELECT status, COUNT(*) AS count
@@ -373,6 +377,7 @@ export class AgentToolService {
     return {
       runId: run.id,
       agentRunId: run.agent_run_id ?? null,
+      question: redactStructuredSecrets(agentRun?.question ?? null),
       originRunId: run.origin_run_id ?? null,
       workflowId: run.workflow_id ?? null,
       proposalId: run.proposal_id ?? null,
