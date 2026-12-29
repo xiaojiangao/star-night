@@ -215,6 +215,12 @@ test('host can cancel an approved long-running project command', async () => {
     assert.equal(run?.status, 'waiting_approval');
     assert.equal(run.wait?.approvalKind, 'exec');
 
+    let approvalFailureStack = null;
+    const originalApproveInternal = services.agentToolService._approveInternal.bind(services.agentToolService);
+    services.agentToolService._approveInternal = async (...args) => {
+      try { return await originalApproveInternal(...args); }
+      catch (error) { approvalFailureStack = error?.stack ?? String(error); throw error; }
+    };
     const approvalPromise = services.agentToolService.approve({
       requestId: 'agent-command-cancel-approve',
       waitId: run.wait.waitId,
@@ -231,7 +237,7 @@ test('host can cancel an approved long-running project command', async () => {
     if (!controllerReady) {
       const outcome = await approvalPromise;
       const current = services.agentToolService.getRun({ runId: started.runId });
-      assert.fail(JSON.stringify({ controllerReady, outcome, current }));
+      assert.fail(JSON.stringify({ controllerReady, outcome, current, approvalFailureStack }));
     }
     await new Promise((resolve) => setTimeout(resolve, 150));
     const cancellation = services.agentToolService.cancelRun({ runId: started.runId });
