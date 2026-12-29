@@ -144,6 +144,8 @@ test('Agent file updates surface an exec Wait preview and apply only after host 
       requestId: 'agent-project-flow-start',
       question: '把 src/agent.mjs 中的 agentValue 改成 2。',
       role: 'developer',
+      identity: 'local-user',
+      deviceId: null,
       provider,
       model: 'mock',
       toolBudget: { maxSteps: 5, maxToolCalls: 5 },
@@ -225,6 +227,8 @@ test('host can cancel an approved long-running project command', async () => {
       requestId: 'agent-command-cancel-approve',
       waitId: run.wait.waitId,
       runId: started.runId,
+      identity: 'local-user',
+      deviceId: null,
     }).then((value) => ({ value }), (error) => ({ error: { code: error?.code, message: error?.message } }));
     let controllerReady = false;
     for (let attempt = 0; attempt < 100; attempt += 1) {
@@ -240,7 +244,7 @@ test('host can cancel an approved long-running project command', async () => {
       assert.fail(JSON.stringify({ controllerReady, outcome, current, approvalFailureStack }));
     }
     await new Promise((resolve) => setTimeout(resolve, 150));
-    const cancellation = services.agentToolService.cancelRun({ runId: started.runId });
+    const cancellation = services.agentToolService.cancelRun({ runId: started.runId, identity: 'local-user', deviceId: null });
     assert.equal(cancellation.canceled, true);
     const approvalOutcome = await approvalPromise;
     assert.ok(approvalOutcome.value, JSON.stringify(approvalOutcome));
