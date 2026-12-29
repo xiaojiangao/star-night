@@ -23,6 +23,7 @@ test('production document runtime injects dependencies for registered workspace 
     assert.deepEqual(
       services.capabilityRuntime.listCapabilityIds(),
       [
+        'tool:csv.read',
         'tool:document.open',
         'tool:document.propose_edit',
         'tool:file.read',
