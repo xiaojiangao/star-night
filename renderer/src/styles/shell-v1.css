@@ -628,3 +628,57 @@
   align-items: center;
   gap: 6px;
 }
+
+
+/* Production Agent task surface: reuse the existing project-scoped AgentTool API. */
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view {
+  max-height: min(62vh, 620px);
+}
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view .messages,
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view .composer-wrap {
+  display: none;
+}
+.app.sn-v1 .agent-task-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+.app.sn-v1 .agent-task-panel textarea {
+  width: 100%;
+  min-height: 86px;
+  resize: vertical;
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  color: var(--sn-text);
+  padding: 10px 12px;
+  font: inherit;
+}
+.app.sn-v1 .agent-task-panel .agent-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.app.sn-v1 .agent-task-panel .agent-task-result {
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app.sn-v1 .agent-task-panel .agent-task-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.app.sn-v1 .agent-task-panel .agent-task-muted {
+  color: var(--sn-text-muted);
+  font-size: 12px;
+}

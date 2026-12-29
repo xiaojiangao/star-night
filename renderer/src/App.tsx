@@ -11,6 +11,7 @@ import WorkbenchHome from './WorkbenchHome';
 import DockingDialog from './DockingDialog';
 import EditReviewPanel, { type EditProposalView } from './EditReviewPanel';
 import AgentEditPanel from './AgentEditPanel';
+import AgentTaskPanel from './AgentTaskPanel';
 import WorkspaceEditor, { type EditorViewState } from './WorkspaceEditor';
 import EvolutionDialog from './EvolutionDialog';
 import TodoDialog from './TodoDialog';
@@ -268,7 +269,7 @@ export default function App() {
   const [backupHint, setBackupHint] = useState('');
   const [editorModes, setEditorModes] = useState<Record<string, boolean>>({});
   const [editorStates, setEditorStates] = useState<Record<string, EditorViewState>>({});
-  const [aiView, setAiView] = useState<'chat' | 'edit' | 'agent'>('chat');
+  const [aiView, setAiView] = useState<'chat' | 'edit' | 'agent' | 'agent-task'>('chat');
   const [editInstruction, setEditInstruction] = useState('');
   const [editProposal, setEditProposal] = useState<EditProposalView | null>(null);
   const [editTransaction, setEditTransaction] = useState<any>(null);
@@ -3022,7 +3023,7 @@ export default function App() {
             </div>
             </section>
             <div className="sn-capsule-dock">
-              <aside className={`chat-panel sn-capsule${busy ? ' is-running' : ''}${(aiView === 'edit' || aiView === 'agent') && activeEditor ? ' edit-view' : ''}`}>
+              <aside className={`chat-panel sn-capsule${busy ? ' is-running' : ''}${(aiView === 'edit' || aiView === 'agent' || aiView === 'agent-task') && activeEditor ? ' edit-view' : ''}${aiView === 'agent-task' ? ' agent-task-view' : ''}`}>
                           <header className="chat-head">
                             <div className="chat-title">
                               <span className="ai-avatar"><Icon name="logo" /></span>
@@ -3060,6 +3061,14 @@ export default function App() {
                                   </button>
                                 </>
                               )}
+                              <button
+                                className={`btn-ghost sm ${aiView === 'agent-task' ? 'active' : ''}`}
+                                type="button"
+                                title="通过生产 AgentRuntime 执行项目任务，优先使用 Experience 与已授权工具"
+                                onClick={() => setAiView((prev) => (prev === 'agent-task' ? 'chat' : 'agent-task'))}
+                              >
+                                Agent 任务
+                              </button>
                               <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
                               <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
                             </div>
@@ -3099,6 +3108,16 @@ export default function App() {
                               profileId={profileId}
                               model={model}
                               onSaved={() => { if (activeTab) void loadEditor(activeTab, true); }}
+                              onBack={() => setAiView('chat')}
+                            />
+                          )}
+                          {aiView === 'agent-task' && (
+                            <AgentTaskPanel
+                              root={root}
+                              fileContext={mode === 'file' ? activeTab : null}
+                              provider={provider}
+                              profileId={profileId}
+                              model={model}
                               onBack={() => setAiView('chat')}
                             />
                           )}

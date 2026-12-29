@@ -1,0 +1,275 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { api } from './api';
+
+type AgentTaskStep = {
+  stepId?: string;
+  status?: string;
+  reason?: string | null;
+  evidence?: string[];
+};
+
+type AgentTaskResult = {
+  status?: string;
+  outcome?: string;
+  answer?: string | null;
+  error?: string | null;
+  experienceIdsUsed?: string[];
+  workPlan?: { planId?: string | null; experienceId?: string | null; stepCount?: number } | null;
+  workPlanExecution?: { status?: string | null; reason?: string | null; steps?: AgentTaskStep[] } | null;
+  used?: { modelCalls?: number; toolCalls?: number; steps?: number; inputTokens?: number; outputTokens?: number } | null;
+  verification?: { status?: string; outcome?: string } | null;
+};
+
+type AgentTaskRun = {
+  runId: string;
+  status: string;
+  wait?: {
+    waitId: string;
+    status: string;
+    approvalKind: 'apply' | 'save';
+    proposalId?: string | null;
+    transactionId?: string | null;
+  } | null;
+  execution?: { result?: AgentTaskResult | null; error?: string | null };
+};
+
+function runStorageKey(root: string) {
+  return `startnight.agentTask:${root}:run`;
+}
+
+function newKey() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export default function AgentTaskPanel({
+  root,
+  fileContext,
+  provider,
+  profileId,
+  model,
+  onBack,
+}: {
+  root: string;
+  fileContext?: string | null;
+  provider: string;
+  profileId: string;
+  model: string;
+  onBack: () => void;
+}) {
+  const [question, setQuestion] = useState('');
+  const [runId, setRunId] = useState(() => root ? localStorage.getItem(runStorageKey(root)) || '' : '');
+  const [run, setRun] = useState<AgentTaskRun | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [acceptance, setAcceptance] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!runId || !root) return undefined;
+    let cancelled = false;
+    let inFlight = false;
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const data = await api<AgentTaskRun>(
+          `/api/agent-tools/run?root=${encodeURIComponent(root)}&runId=${encodeURIComponent(runId)}`,
+        );
+        if (!cancelled) setRun(data);
+      } catch (err) {
+        if (!cancelled) setError((err as Error).message);
+      } finally {
+        inFlight = false;
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => { void tick(); }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [runId, root]);
+
+  const result = run?.execution?.result ?? null;
+  const steps = useMemo(() => result?.workPlanExecution?.steps ?? [], [result?.workPlanExecution?.steps]);
+
+  const startRun = async () => {
+    if (!root) {
+      setError('请先打开一个项目。');
+      return;
+    }
+    if (!question.trim()) {
+      setError('请先描述要完成的任务。');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setAcceptance(null);
+    try {
+      const data = await api<{ runId: string }>('/api/agent-tools/run', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          question: question.trim(),
+          idempotencyKey: newKey(),
+          provider,
+          profileId: profileId || undefined,
+          model: provider === 'mock' ? 'mock' : model,
+          toolBudget: { maxSteps: 12, maxToolCalls: 20 },
+          workPlanTaskContext: fileContext ? { filePath: fileContext } : {},
+        }),
+      });
+      setRunId(data.runId);
+      localStorage.setItem(runStorageKey(root), data.runId);
+      setRun(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const denyWait = async () => {
+    if (!run?.wait || !runId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/agent-tools/wait/deny', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          idempotencyKey: newKey(),
+          waitId: run.wait.waitId,
+          runId,
+          reason: 'generic_agent_task_panel_does_not_approve_write_operations',
+        }),
+      });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const recordAcceptance = async (decision: 'accepted' | 'rejected') => {
+    if (!runId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/agent-tools/run/accept', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          runId,
+          decision,
+          idempotencyKey: newKey(),
+        }),
+      });
+      setAcceptance(decision);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearRun = () => {
+    if (root) localStorage.removeItem(runStorageKey(root));
+    setRunId('');
+    setRun(null);
+    setAcceptance(null);
+    setError('');
+  };
+
+  return (
+    <section className="agent-task-panel">
+      <div className="edit-panel-head">
+        <div>
+          <strong>Agent 任务</strong>
+          <small>{fileContext ? `当前文件 · ${fileContext}` : '当前项目范围'}</small>
+        </div>
+        <button className="btn-ghost sm" type="button" onClick={onBack}>返回对话</button>
+      </div>
+
+      {!runId && (
+        <>
+          <textarea
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder="描述要完成的项目任务。Agent 会优先检查适用的 Experience，经授权工具执行，并返回结果与证据。"
+            spellCheck={false}
+          />
+          <div className="agent-task-actions">
+            <button className="btn-primary sm" type="button" onClick={() => void startRun()} disabled={busy || !question.trim()}>
+              {busy ? '启动中…' : '启动 Agent 任务'}
+            </button>
+            <span className="agent-task-muted">文件写入与外部操作仍需独立授权。</span>
+          </div>
+        </>
+      )}
+
+      {runId && (
+        <>
+          <div className="agent-task-actions">
+            <span className="chip">Run {runId.slice(0, 8)}</span>
+            <span className="chip">{run?.status || '连接中'}</span>
+            <button className="btn-ghost sm" type="button" onClick={clearRun} disabled={busy}>清除本次任务</button>
+          </div>
+          {(run?.status === 'queued' || run?.status === 'running') && (
+            <div className="agent-task-muted">Agent 正在执行；关闭此面板后重新进入，可从服务端恢复任务状态。</div>
+          )}
+          {run?.wait && (
+            <div className="agent-task-result">
+              <strong>等待 {run.wait.approvalKind === 'apply' ? 'Apply' : 'Save'} 授权</strong>
+              <p>通用任务面板不会批准文件写入。请在专门的审阅流程中处理，或拒绝本次授权。</p>
+              <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝本次授权</button>
+            </div>
+          )}
+          {result?.workPlan && (
+            <div className="agent-task-result">
+              <strong>Experience WorkPlan</strong>
+              <div className="agent-task-muted">
+                Experience {result.workPlan.experienceId || '未知'} · {result.workPlan.stepCount ?? 0} 步 · {result.workPlanExecution?.status || '未执行'}
+              </div>
+              {steps.length > 0 && (
+                <ol className="agent-task-steps">
+                  {steps.map((step, index) => (
+                    <li key={step.stepId || index}>
+                      <strong>{step.status || 'unknown'}</strong> · {step.stepId || `step ${index + 1}`}
+                      {step.reason ? ` · ${step.reason}` : ''}
+                      {step.evidence?.length ? <div className="agent-task-muted">证据：{step.evidence.join('、')}</div> : null}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )}
+          {result?.answer && (
+            <div className="agent-task-result">
+              <strong>执行结果</strong>
+              <p>{result.answer}</p>
+            </div>
+          )}
+          {result?.used && (
+            <div className="agent-task-muted">
+              模型调用 {result.used.modelCalls ?? 0} · 工具调用 {result.used.toolCalls ?? 0} · 步骤 {result.used.steps ?? 0}
+            </div>
+          )}
+          {run?.execution?.error && <div className="edit-warning error">{run.execution.error}</div>}
+          {error && <div className="edit-warning error">{error}</div>}
+          {run?.status === 'done' && !run.wait && (
+            <div className="agent-task-actions">
+              <span className="agent-task-muted">任务已完成，记录你的验收结果：</span>
+              <button className="btn-primary sm" type="button" onClick={() => void recordAcceptance('accepted')} disabled={busy || acceptance === 'accepted'}>验收通过</button>
+              <button className="btn-ghost sm" type="button" onClick={() => void recordAcceptance('rejected')} disabled={busy || acceptance === 'rejected'}>退回</button>
+              {acceptance && <span className="chip">已{acceptance === 'accepted' ? '验收' : '退回'}</span>}
+            </div>
+          )}
+        </>
+      )}
+      {!runId && error && <div className="edit-warning error">{error}</div>}
+    </section>
+  );
+}
