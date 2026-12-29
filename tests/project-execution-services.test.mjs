@@ -222,7 +222,7 @@ test('host can cancel an approved long-running project command', async () => {
     }).then((value) => ({ value }), (error) => ({ error: { code: error?.code, message: error?.message } }));
     let controllerReady = false;
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (services.agentToolService.controllers.has(started.runId)) {
+      if (services.agentToolService.approvalControllers?.has(started.runId)) {
         controllerReady = true;
         break;
       }

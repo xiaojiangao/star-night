@@ -225,7 +225,8 @@ export class AgentToolService {
     if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
       return { runId, status: run.status, canceled: false };
     }
-    const controller = this.controllers.get(runId);
+    const approvalController = this.approvalControllers?.get(runId);
+    const controller = approvalController ?? (run.status === 'waiting_approval' ? null : this.controllers?.get(runId));
     if (!controller) return { runId, status: run.status, canceled: false };
     controller.abort();
     return { runId, status: 'canceling', canceled: true };
@@ -561,9 +562,9 @@ export class AgentToolService {
       return result;
     }
 
-    this.controllers ??= new Map();
+    this.approvalControllers ??= new Map();
     const controller = new AbortController();
-    this.controllers.set(runId, controller);
+    this.approvalControllers.set(runId, controller);
     let executed;
     try {
       const context = this.services.toolRuntime.createContext({
@@ -584,7 +585,7 @@ export class AgentToolService {
         approvalToken: issued.approval.token,
       });
     } finally {
-      if (this.controllers.get(runId) === controller) this.controllers.delete(runId);
+      if (this.approvalControllers?.get(runId) === controller) this.approvalControllers.delete(runId);
     }
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
