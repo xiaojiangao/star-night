@@ -30,6 +30,7 @@ export const TOOL_PROOF_KINDS = new Set([
   'working-hash',
   'verification-record',
   'process-exit',
+  'tool-success',
 ]);
 const IDEMPOTENCY = new Set(['none', 'read-only', 'content-equal', 'call-id']);
 const RECONCILIATION = new Set(['none', 'content-hash', 'state-query', 'manual']);
