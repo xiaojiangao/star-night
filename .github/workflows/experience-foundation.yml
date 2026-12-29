@@ -131,6 +131,10 @@ jobs:
           tests/experience-transfer-repeat-config.test.mjs
           tests/experience-transfer-deepseek-harness-contract.test.mjs
 
+      - name: Full deterministic product regression (assembly PR only)
+        if: github.event.pull_request.number == 36
+        run: npm test
+
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs
 
