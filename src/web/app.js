@@ -16,6 +16,7 @@ const el = {
   railTasksBtn: $('#railTasksBtn'),
   settingsBtn: $('#settingsBtn'),
   newProjectBtn: $('#newProjectBtn'),
+  projectCommandBtn: $('#projectCommandBtn'),
   fileSearch: $('#fileSearch'),
   indexDot: $('#indexDot'),
   indexLabel: $('#indexLabel'),
@@ -71,6 +72,13 @@ const el = {
   rootInput: $('#rootInput'),
   rootOpenBtn: $('#rootOpenBtn'),
   rootBrowseBtn: $('#rootBrowseBtn'),
+  commandDialog: $('#commandDialog'),
+  projectCommandExecutable: $('#projectCommandExecutable'),
+  projectCommandArgs: $('#projectCommandArgs'),
+  projectCommandCwd: $('#projectCommandCwd'),
+  projectCommandOutput: $('#projectCommandOutput'),
+  projectCommandRunBtn: $('#projectCommandRunBtn'),
+  projectCommandSendBtn: $('#projectCommandSendBtn'),
   traceDialog: $('#traceDialog'),
   traceBody: $('#traceBody'),
   settingsDialog: $('#settingsDialog'),
@@ -2182,11 +2190,82 @@ function applySelectionAction(action) {
   sendMessage(prompts[action] || '请解释这段内容。', { quote });
 }
 
+function openProjectCommandDialog() {
+  if (!state.root) {
+    toast('请先打开项目', '运行命令需要一个已授权的项目目录。', 'warn');
+    openRootDialog();
+    return;
+  }
+  el.projectCommandOutput.textContent = '尚未执行命令。';
+  el.projectCommandSendBtn.disabled = true;
+  el.projectCommandExecutable.value = 'npm';
+  el.projectCommandArgs.value = 'run\nbuild';
+  el.projectCommandCwd.value = '.';
+  if (!el.commandDialog.open) el.commandDialog.showModal();
+  el.projectCommandExecutable.focus();
+}
+
+async function runProjectCommandFromWorkbench() {
+  if (!state.root) return toast('请先打开项目', '', 'warn');
+  const command = el.projectCommandExecutable.value.trim();
+  if (!command) return toast('请填写可执行程序', '', 'warn');
+  const args = el.projectCommandArgs.value.split(/\r?\n/).filter((value) => value.length > 0);
+  el.projectCommandRunBtn.disabled = true;
+  el.projectCommandSendBtn.disabled = true;
+  el.projectCommandOutput.textContent = '正在执行……';
+  try {
+    const response = await api('/api/project/command', {
+      method: 'POST',
+      body: JSON.stringify({
+        root: state.root,
+        confirm: true,
+        command,
+        args,
+        cwd: el.projectCommandCwd.value.trim() || '.',
+        timeoutMs: 600000,
+        maxOutputBytes: 512 * 1024,
+      }),
+    });
+    const resultContent = response.result?.data?.content;
+    if (!resultContent) throw new Error(response.result?.error?.message || '命令没有返回执行结果。');
+    const status = resultContent.success ? '成功' : '失败';
+    const output = [
+      '[StarNight] ' + status + ' · exit=' + resultContent.exitCode + ' · ' + resultContent.durationMs + ' ms',
+      '',
+      '--- stdout ---',
+      resultContent.stdout || '(空)',
+      '',
+      '--- stderr ---',
+      resultContent.stderr || '(空)',
+      resultContent.stdoutTruncated || resultContent.stderrTruncated ? '\n[输出已截断]' : '',
+    ].filter(Boolean).join('\n');
+    el.projectCommandOutput.textContent = output;
+    el.projectCommandSendBtn.disabled = false;
+    el.projectCommandSendBtn.dataset.result = output.slice(0, 24000);
+    toast(resultContent.success ? '命令执行完成' : '命令执行失败', '退出码 ' + resultContent.exitCode, resultContent.success ? 'success' : 'warn');
+  } catch (error) {
+    el.projectCommandOutput.textContent = error.message;
+    toast('命令执行失败', error.message, 'warn');
+  } finally {
+    el.projectCommandRunBtn.disabled = false;
+  }
+}
+
 /* ---------- events ---------- */
 
 el.projectSwitchBtn.addEventListener('click', openRootDialog);
 el.projectSwitcher.addEventListener('click', openRootDialog);
 el.newProjectBtn.addEventListener('click', openRootDialog);
+el.projectCommandBtn?.addEventListener('click', openProjectCommandDialog);
+el.projectCommandRunBtn?.addEventListener('click', runProjectCommandFromWorkbench);
+el.projectCommandSendBtn?.addEventListener('click', () => {
+  const result = el.projectCommandSendBtn.dataset.result || '';
+  if (!result) return;
+  el.composerInput.value = '请根据以下项目构建/测试结果分析问题，并提出或实施修复：\n\n' + result;
+  updateSendState();
+  el.commandDialog.close();
+  el.composerInput.focus();
+});
 el.railProjectBtn.addEventListener('click', openRootDialog);
 el.emptyOpenBtn?.addEventListener('click', openRootDialog);
 el.emptyPaletteBtn?.addEventListener('click', () => openPalette());

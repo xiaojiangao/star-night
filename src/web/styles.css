@@ -2182,3 +2182,12 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .env-answer pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.7; }
 .env-fix { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .env-proposal, .env-verdict { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg-elev); }
+
+
+.sn-command-output {
+  min-height: 150px; max-height: 38vh; overflow: auto; white-space: pre-wrap;
+  overflow-wrap: anywhere; border: 1px solid var(--border-soft); border-radius: 8px;
+  background: var(--bg-base); color: var(--text-2); padding: 12px;
+  font: 11px/1.55 var(--font-mono, ui-monospace, monospace);
+}
+#projectCommandArgs { width: 100%; resize: vertical; min-height: 92px; }

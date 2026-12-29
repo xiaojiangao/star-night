@@ -150,6 +150,9 @@
           <button class="icon-btn" id="newProjectBtn" title="打开项目">
             <svg><use href="#i-plus"/></svg>
           </button>
+          <button class="icon-btn" id="projectCommandBtn" title="运行项目命令">
+            <svg><use href="#i-code"/></svg>
+          </button>
         </div>
 
         <div class="sidebar-search">
@@ -367,6 +370,34 @@
     <div class="sn-dialog-foot">
       <button class="btn-ghost" type="button" data-close-dialog="rootDialog">取消</button>
       <button class="btn-primary" id="rootOpenBtn" type="button"><svg><use href="#i-folder-open"/></svg>打开并后台索引</button>
+    </div>
+  </dialog>
+
+  <dialog class="sn-dialog wide" id="commandDialog">
+    <div class="sn-dialog-head">
+      <strong>项目终端 · 运行构建 / 测试命令</strong>
+      <button class="icon-btn" type="button" data-close-dialog="commandDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <p class="help-text">命令在当前项目目录或指定子目录执行。每个参数单独占一行，不启用交互式 Shell。运行可能修改项目文件；只有点击“运行命令”后才会执行，Agent 不会绕过你的确认。</p>
+      <label class="field">
+        <span>可执行程序</span>
+        <input class="input" id="projectCommandExecutable" type="text" placeholder="npm / mvn / python / cargo / git" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>参数（每行一个参数）</span>
+        <textarea class="input" id="projectCommandArgs" rows="4" placeholder="run&#10;build" spellcheck="false"></textarea>
+      </label>
+      <label class="field">
+        <span>项目内工作目录</span>
+        <input class="input" id="projectCommandCwd" type="text" value="." spellcheck="false" />
+      </label>
+      <div class="sn-command-output" id="projectCommandOutput" aria-live="polite">尚未执行命令。</div>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" id="projectCommandSendBtn" type="button" disabled>将结果带入 Agent 对话</button>
+      <button class="btn-ghost" type="button" data-close-dialog="commandDialog">关闭</button>
+      <button class="btn-primary" id="projectCommandRunBtn" type="button">运行命令</button>
     </div>
   </dialog>
 
