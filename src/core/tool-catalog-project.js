@@ -73,6 +73,33 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
     }, ['success', 'created', 'path', 'sizeBytes', 'contentHash']),
   }),
 
+  'project.files_update': Object.freeze({
+    name: 'project.files_update', version: '1.0.0', title: '批量修改项目文件',
+    description: '在一次 Wait 审批中修改 1 到 20 个项目内现有文本或代码文件。所有文件先进行路径与 SHA-256 预检；执行中失败时尝试按原内容回滚。Agent 调用必须经过 Wait 审批。',
+    category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
+    approval: 'always',
+    capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'automatic-best-effort', exactlyOnce: false },
+    requiredCapabilities: ['project.execute'], scopes: ['project', 'file'],
+    timeoutMs: 120000, maxConcurrent: 1, resultLimitBytes: 65536,
+    redact: ['files'], enabledByDefault: true, verification: 'business-proof',
+    proofKind: 'tool-success', audit: 'runtime',
+    inputSchema: objectSchema({
+      files: arraySchema(objectSchema({
+        path: { type: 'string', minLength: 1, maxLength: 512 },
+        content: { type: 'string', maxLength: 524288 },
+        expectedContentHash: { type: 'string', minLength: 64, maxLength: 64 },
+      }, ['path', 'content', 'expectedContentHash']), { minItems: 1, maxItems: 20 }),
+    }, ['files']),
+    outputSchema: objectSchema({
+      success: { type: 'boolean' }, count: { type: 'integer', minimum: 1 },
+      totalBytes: { type: 'integer', minimum: 0 },
+      updated: arraySchema(objectSchema({
+        path: { type: 'string' }, previousContentHash: { type: 'string' },
+        contentHash: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
+        changed: { type: 'boolean' },
+      }, ['path', 'previousContentHash', 'contentHash', 'sizeBytes', 'changed'])),
+    }, ['success', 'count', 'totalBytes', 'updated']),
+  }),
   'project.file_update': Object.freeze({
     name: 'project.file_update', version: '1.0.0', title: '修改项目代码文件',
     description: '按读取时的 SHA-256 前置条件更新项目内现有文本或代码文件；文件变化时拒绝覆盖。Agent 调用必须经过 Wait 审批。',

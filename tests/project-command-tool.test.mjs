@@ -9,7 +9,7 @@ import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
 import { summarizeProjectCommand, summarizeFileUpdate } from '../src/core/document-tool-runtime.js';
-import { updateProjectFileOnDisk } from '../src/core/project-file-update.js';
+import { updateProjectFileOnDisk, updateProjectFilesOnDisk } from '../src/core/project-file-update.js';
 import { createHash } from 'node:crypto';
 import { writeFile, readFile, symlink, mkdir } from 'node:fs/promises';
 
@@ -85,6 +85,40 @@ test('project command approval preview shows arguments while masking common secr
   );
 });
 
+
+test('project.files_update preflights and updates multiple files as one batch', async () => {
+  const root = await makeProject();
+  const first = 'export const first = 1;\n';
+  const second = 'export const second = 2;\n';
+  await writeFile(path.join(root, 'first.mjs'), first);
+  await writeFile(path.join(root, 'second.mjs'), second);
+  const result = await updateProjectFilesOnDisk({
+    files: [
+      { path: 'first.mjs', content: 'export const first = 10;\n', expectedContentHash: createHash('sha256').update(first).digest('hex') },
+      { path: 'second.mjs', content: 'export const second = 20;\n', expectedContentHash: createHash('sha256').update(second).digest('hex') },
+    ],
+  }, { workspaceRoot: root });
+  assert.equal(result.success, true);
+  assert.equal(result.count, 2);
+  assert.equal(await readFile(path.join(root, 'first.mjs'), 'utf8'), 'export const first = 10;\n');
+  assert.equal(await readFile(path.join(root, 'second.mjs'), 'utf8'), 'export const second = 20;\n');
+});
+
+test('project.files_update rejects a stale member before changing any file', async () => {
+  const root = await makeProject();
+  const first = 'export const first = 1;';
+  const second = 'export const second = 2;';
+  await writeFile(path.join(root, 'first.mjs'), first);
+  await writeFile(path.join(root, 'second.mjs'), second);
+  await assert.rejects(updateProjectFilesOnDisk({
+    files: [
+      { path: 'first.mjs', content: 'export const first = 10;', expectedContentHash: createHash('sha256').update(first).digest('hex') },
+      { path: 'second.mjs', content: 'export const second = 20;', expectedContentHash: '0'.repeat(64) },
+    ],
+  }, { workspaceRoot: root }), (error) => error.code === 'FILE_CHANGED');
+  assert.equal(await readFile(path.join(root, 'first.mjs'), 'utf8'), first);
+  assert.equal(await readFile(path.join(root, 'second.mjs'), 'utf8'), second);
+});
 
 test('project.file_update approval preview shows bounded before/after content', async () => {
   const root = await makeProject();

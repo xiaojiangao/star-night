@@ -29,7 +29,7 @@ import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
 import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
 import { runProjectCommand } from './project-command-runner.js';
-import { updateProjectFileOnDisk } from './project-file-update.js';
+import { updateProjectFileOnDisk, updateProjectFilesOnDisk } from './project-file-update.js';
 import { inspectProject } from './project-inspector.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
@@ -130,6 +130,11 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
   ).slice(0, 3000);
 }
 
+export async function summarizeFileUpdates(args = {}, workspaceRoot) {
+  const files = Array.isArray(args.files) ? args.files : [];
+  const summaries = await Promise.all(files.slice(0, 20).map((item) => summarizeFileUpdate(item, workspaceRoot)));
+  return ('批量修改文件（' + files.length + ' 个）\n\n' + summaries.join('\n\n')).slice(0, 12000);
+}
 function consumeExecutionApproval(approvals, tool, args, context) {
   if (context.userInitiated === true) return;
   if (!approvals || !context.approvalGrant || !context.approvalToken) {
@@ -229,12 +234,13 @@ export function createDocumentToolRuntime({
   const writeGate = approvalGate ?? (enableWriteTools
     ? async ({ tool, args }) => (tool === 'document.apply_edit'
       ? { kind: 'apply', proposalId: args.proposalId }
-      : ['project.command', 'project.file_create', 'project.file_update'].includes(tool)
+      : ['project.command', 'project.file_create', 'project.file_update', 'project.files_update'].includes(tool)
         ? {
           kind: 'exec',
           commandHash: toolArgsHash(args),
           commandSummary: tool === 'project.command' ? summarizeProjectCommand(args)
-            : tool === 'project.file_create' ? summarizeFileCreate(args) : await summarizeFileUpdate(args, root),
+            : tool === 'project.file_create' ? summarizeFileCreate(args)
+            : tool === 'project.files_update' ? await summarizeFileUpdates(args, root) : await summarizeFileUpdate(args, root),
         }
         : { kind: 'save', transactionId: args.transactionId })
     : null);
@@ -267,6 +273,11 @@ export function createDocumentToolRuntime({
       const created = await createProjectFileOnDisk(args, { workspaceRoot: root });
       return { content: { success: true, created: true, ...created } };
     },
+    'project.files_update': async (args, context) => {
+      consumeExecutionApproval(approvals, 'project.files_update', args, context);
+      const updated = await updateProjectFilesOnDisk(args, { workspaceRoot: root });
+      return { content: updated };
+    },
     'project.file_update': async (args, context) => {
       consumeExecutionApproval(approvals, 'project.file_update', args, context);
       const updated = await updateProjectFileOnDisk(args, { workspaceRoot: root });
@@ -287,6 +298,7 @@ export function createDocumentToolRuntime({
   registry.register(PROJECT_TOOL_DEFINITIONS['project.inspect'], { handler: handlers['project.inspect'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.file_create'], { handler: handlers['project.file_create'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.file_update'], { handler: handlers['project.file_update'] });
+  registry.register(PROJECT_TOOL_DEFINITIONS['project.files_update'], { handler: handlers['project.files_update'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.command'], { handler: handlers['project.command'] });
   const documentTools = enableWriteTools
     ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
@@ -296,7 +308,7 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect', 'project.command', 'project.file_create', 'project.file_update', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect', 'project.command', 'project.file_create', 'project.file_update', 'project.files_update', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect'];
 
   const runtime = new ToolRuntime({

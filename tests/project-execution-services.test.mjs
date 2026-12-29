@@ -48,24 +48,31 @@ test('production document runtime injects dependencies for registered workspace 
     );
 
     const source = path.join(root, 'docs', 'editable.mjs');
+    const secondSource = path.join(root, 'docs', 'second.mjs');
     const original = 'export const flag = false;\n';
+    const secondOriginal = 'export const second = false;\n';
     writeFileSync(source, original);
+    writeFileSync(secondSource, secondOriginal);
     const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
+    const secondExpectedHash = createHash('sha256').update(secondOriginal, 'utf8').digest('hex');
     const updateContext = services.toolRuntime.createContext({
       agentRole: 'operator',
       userInitiated: true,
     });
-    const updated = await services.toolRuntime.execute('project.file_update', {
-      path: 'docs/editable.mjs',
-      content: 'export const flag = true;\n',
-      expectedContentHash,
+    const updated = await services.toolRuntime.execute('project.files_update', {
+      files: [
+        { path: 'docs/editable.mjs', content: 'export const flag = true;\n', expectedContentHash },
+        { path: 'docs/second.mjs', content: 'export const second = true;\n', expectedContentHash: secondExpectedHash },
+      ],
     }, { context: updateContext });
     assert.equal(updated.status, 'succeeded', JSON.stringify(updated.error ?? updated));
-    assert.equal(updated.data?.content?.changed, true);
+    assert.equal(updated.data?.content?.success, true);
+    assert.equal(updated.data?.content?.count, 2);
     assert.equal(readFileSync(source, 'utf8'), 'export const flag = true;\n');
+    assert.equal(readFileSync(secondSource, 'utf8'), 'export const second = true;\n');
     const checked = await services.toolRuntime.execute('project.command', {
       command: process.execPath,
-      args: ['--check', 'docs/editable.mjs'],
+      args: ['--check', 'docs/editable.mjs', 'docs/second.mjs'],
       cwd: '.',
     }, { context: updateContext });
     assert.equal(checked.status, 'succeeded', JSON.stringify(checked.data?.content ?? checked.error ?? checked));
