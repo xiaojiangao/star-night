@@ -198,6 +198,7 @@ export class AgentToolService {
         'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
       ).run(workflowId, runId, this.projectId);
     }
+    this.controllers ??= new Map();
     const controller = new AbortController();
     this.controllers.set(runId, controller);
     setImmediate(() => {
@@ -218,7 +219,7 @@ export class AgentToolService {
     return { runId, status: 'queued', originRunId, proposalId, transactionId };
   }
 
-  cancelRun({ runId, identity, deviceId = null } = {}) {
+  cancelRun({ runId, identity = this.identity, deviceId = this.deviceId } = {}) {
     requiredString(runId, 'runId');
     const run = this.getRun({ runId, identity, deviceId });
     if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
@@ -560,6 +561,7 @@ export class AgentToolService {
       return result;
     }
 
+    this.controllers ??= new Map();
     const controller = new AbortController();
     this.controllers.set(runId, controller);
     let executed;
@@ -795,7 +797,7 @@ export class AgentToolService {
         });
       }
     } finally {
-      if (controller && this.controllers.get(runId) === controller) this.controllers.delete(runId);
+      if (controller && this.controllers?.get(runId) === controller) this.controllers.delete(runId);
     }
   }
 
