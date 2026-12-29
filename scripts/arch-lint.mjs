@@ -141,13 +141,13 @@ const RULES = [
   {
     name: 'write-authority-agent-run-waits',
     pattern: /(?:INSERT\s+INTO|UPDATE)\s+agent_run_waits\b/i,
-    allow: ['src/core/agent-run-wait-service.js'],
+    allow: ['src/core/agent-run-wait-service.js', 'src/core/migrations/project-command-approval.js'],
     message: 'AgentRun Wait 只能由 AgentRunWaitService 写入。',
   },
   {
     name: 'write-authority-agent-run-executions',
     pattern: /(?:INSERT\s+INTO|UPDATE)\s+agent_run_executions\b/i,
-    allow: ['src/core/agent-run-execution-service.js'],
+    allow: ['src/core/agent-run-execution-service.js', 'src/core/migrations/project-command-approval.js'],
     message: 'AgentRun Execution 只能由 AgentRunExecutionService 写入。',
   },
   {
