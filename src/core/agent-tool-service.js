@@ -834,7 +834,11 @@ export class AgentToolService {
     for (const controller of this.controllers.values()) {
       try { controller.abort(); } catch { /* already aborted */ }
     }
+    for (const controller of this.approvalControllers?.values() ?? []) {
+      try { controller.abort(); } catch { /* already aborted */ }
+    }
     this.controllers.clear();
+    this.approvalControllers?.clear();
   }
 
   _assertWaitAccess(wait, toolRunId, identity, deviceId) {
