@@ -247,7 +247,7 @@ export function createDocumentToolRuntime({
     'project.file_update': async (args, context) => {
       consumeExecutionApproval(approvals, 'project.file_update', args, context);
       const updated = await updateProjectFileOnDisk(args, { workspaceRoot: root });
-      return { content: updated };
+      return { content: { success: true, ...updated } };
     },
   };
   const writeTools = enableSaveTool
