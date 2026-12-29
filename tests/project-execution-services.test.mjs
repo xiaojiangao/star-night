@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -37,6 +39,24 @@ test('production document runtime injects dependencies for registered workspace 
         'tool:workspace.list',
       ],
     );
+
+    const source = path.join(root, 'docs', 'editable.mjs');
+    const original = 'export const flag = false;\\n';
+    writeFileSync(source, original);
+    const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
+    const updateContext = services.toolRuntime.createContext({
+      agentRole: 'operator',
+      userInitiated: true,
+    });
+    const updated = await services.toolRuntime.execute('project.file_update', {
+      path: 'docs/editable.mjs',
+      content: 'export const flag = true;\\n',
+      expectedContentHash,
+    }, { context: updateContext });
+    assert.equal(updated.status, 'succeeded', JSON.stringify(updated.error ?? updated));
+    assert.equal(updated.data?.content?.changed, true);
+    assert.equal(readFileSync(source, 'utf8'), 'export const flag = true;\\n');
+
     const context = services.toolRuntime.createContext({
       runId: 'search-run',
       traceId: 'search-trace',
