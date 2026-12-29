@@ -461,6 +461,7 @@ test('already-settled confirmed tool failure maps to a failed Agent Tool Run', (
   const service = Object.create(AgentToolService.prototype);
   const result = service._mapExecutionStatus({
     status: 'already_settled',
+    action: 'already_settled',
     execution: { status: 'settled', evidence: { toolStatus: 'failed' } },
   });
   assert.equal(result, 'failed');

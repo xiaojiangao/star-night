@@ -896,7 +896,9 @@ export class AgentToolService {
     if (value?.status === 'denied' || value?.action === 'denied') return 'denied';
     if (value?.action === 'recovery_required') return 'recovery_required';
     if (value?.action === 'unknown') return 'unknown';
-    if (value?.action === 'already_settled') return 'done';
+    if (value?.action === 'already_settled') {
+      return value.execution?.evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+    }
     if (value?.action === 'in_progress') return 'unknown';
     const executionStatus = value?.execution?.status ?? value?.settleStatus ?? null;
     if (executionStatus === 'unknown') return 'unknown';
