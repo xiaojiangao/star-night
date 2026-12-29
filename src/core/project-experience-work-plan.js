@@ -534,6 +534,30 @@ function createReadCapabilities() {
       },
     },
     {
+      id: 'tool:ppt.read_slides',
+      abstractId: 'ppt.read_slides',
+      toolName: 'ppt.read_slides',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:ppt.read_slides', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative PPTX path is required for ppt.read_slides.');
+        }
+        return { path: path.trim(), maxSlides: input.maxSlides ?? 100, maxChars: input.maxChars ?? 20000 };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.slides)
+            && Number.isInteger(content?.slideCount)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'ppt.read_slides', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:document.open',
       abstractId: 'document.open_for_proposal',
       toolName: 'document.open',

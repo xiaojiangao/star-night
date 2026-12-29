@@ -438,6 +438,7 @@ const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
   'csv.read': 'csv.read',
   'table.read_range': 'table.read_range',
   'doc.read_sections': 'doc.read_sections',
+  'ppt.read_slides': 'ppt.read_slides',
 });
 
 function groundStrategyToolChoices(strategy, toolCalls = []) {
