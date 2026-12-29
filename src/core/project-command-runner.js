@@ -115,7 +115,7 @@ export async function runProjectCommand({
     fail('PROJECT_COMMAND_INVALID', '命令必须是有效的可执行文件名称或路径。');
   }
   if (!Array.isArray(args) || args.length > MAX_ARGS
-    || args.some((item) => typeof item !== 'string' || item.length > MAX_ARGUMENT_CHARS || /\0/.test(item))) {
+    || args.some((item) => typeof item !== 'string' || item.length > MAX_ARGUMENT_CHARS || /[\0\r\n]/.test(item))) {
     fail('PROJECT_COMMAND_ARGS_INVALID', '命令参数数量或长度超出限制。');
   }
   if (signal?.aborted) fail('TOOL_CANCELLED', '命令执行前已取消。');
