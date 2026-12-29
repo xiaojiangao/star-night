@@ -20,7 +20,7 @@ export const TOOL_SIDE_EFFECTS = new Set([
 export const TOOL_REVERSIBILITY = new Set([
   'read-only', 'reversible', 'irreversible', 'unknown',
 ]);
-export const TOOL_APPROVAL = new Set(['never', 'when-write', 'always']);
+export const TOOL_APPROVAL = new Set(['never', 'when-write', 'always', 'user-confirmed']);
 export const TOOL_SCOPES = new Set(['project', 'collection', 'file', 'task']);
 export const TOOL_VERIFICATION = new Set(['schema-only', 'business-proof']);
 export const TOOL_AUDIT_OWNERS = new Set(['runtime', 'handler']);
@@ -236,12 +236,17 @@ export function validateToolDefinition(definition) {
     assertEnum(definition.proofKind, 'proofKind', TOOL_PROOF_KINDS);
   }
 
+  if (definition.sideEffect === 'write' && definition.approval !== 'always') {
+    fail('TOOL_DEFINITION_INVALID', 'write 工具必须 approval=always。', { field: 'approval' });
+  }
+  if (definition.sideEffect === 'exec'
+    && !['always', 'user-confirmed'].includes(definition.approval)) {
+    fail('TOOL_DEFINITION_INVALID', 'exec 工具必须由 Wait 审批或用户明确发起。', { field: 'approval' });
+  }
+  if (definition.approval === 'user-confirmed' && definition.sideEffect !== 'exec') {
+    fail('TOOL_DEFINITION_INVALID', 'user-confirmed 只允许 exec 工具。', { field: 'approval' });
+  }
   if (definition.sideEffect === 'write' || definition.sideEffect === 'exec') {
-    if (definition.approval !== 'always') {
-      fail('TOOL_DEFINITION_INVALID', 'write/exec 工具必须 approval=always。', {
-        field: 'approval',
-      });
-    }
     if (definition.verification !== 'business-proof') {
       fail('TOOL_DEFINITION_INVALID', 'write/exec 工具必须 verification=business-proof。', {
         field: 'verification',

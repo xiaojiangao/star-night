@@ -242,6 +242,7 @@ export class ToolRuntime {
       waitId: null,
       toolHooks: null,
       deniedPaths: [],
+      userInitiated: false,
       ...this.contextDefaults,
       ...overrides,
     };
@@ -284,7 +285,7 @@ export class ToolRuntime {
       });
     }
     if (this.allowWrite) {
-      const allowedEffects = new Set(['none', 'read', 'proposal', 'session', 'write']);
+      const allowedEffects = new Set(['none', 'read', 'proposal', 'session', 'write', 'exec']);
       if (!allowedEffects.has(definition.sideEffect)) {
         return this._deny({
           name,
@@ -523,7 +524,8 @@ export class ToolRuntime {
         });
       }
       let businessVerification = null;
-      if (this.resultVerifier && definition.verification === 'business-proof') {
+      if (this.resultVerifier && definition.verification === 'business-proof'
+        && definition.proofKind !== 'process-exit') {
         try {
           businessVerification = await this.resultVerifier.verify({
             tool: name,
@@ -660,6 +662,10 @@ export class ToolRuntime {
   }
 
   async _approvalFor(definition, name, args, context, callId) {
+    if (definition.approval === 'user-confirmed') {
+      if (context.userInitiated !== true) return { ok: false, code: 'TOOL_USER_CONFIRMATION_REQUIRED', message: '该工具只能由用户在工作台中明确发起。' };
+      return { ok: true, granted: true, wait: null };
+    }
     if (definition.approval === 'never') {
       return { ok: true, granted: false, wait: null };
     }
@@ -844,6 +850,9 @@ export class ToolRuntime {
     if (typeof context.identity !== 'string' || !context.identity) {
       return { ok: false, message: 'identity 必须是非空字符串。' };
     }
+    if (context.userInitiated != null && typeof context.userInitiated !== 'boolean') {
+      return { ok: false, message: 'userInitiated 必须是 boolean。' };
+    }
     if (context.deviceId != null && typeof context.deviceId !== 'string') {
       return { ok: false, message: 'deviceId 必须是字符串或 null。' };
     }
@@ -894,6 +903,7 @@ export class ToolRuntime {
         )),
         identity: context.identity,
         deviceId: context.deviceId ?? null,
+        userInitiated: context.userInitiated === true,
         signal: context.signal ?? null,
         idempotencyKey: context.idempotencyKey ?? null,
         approvalGrant,

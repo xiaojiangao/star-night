@@ -58,6 +58,7 @@ async function inspect(root) {
     ['.sln', 'Microsoft .NET'],
   ];
   const detected = markers.filter(([name]) => names.includes(name)).map(([, type]) => type);
+  if (names.some((name) => name.toLowerCase().endsWith('.sln'))) detected.push('Microsoft .NET');
   const info = await stat(root);
   if (!info.isDirectory()) throw new Error('项目根目录不是文件夹。');
   process.stdout.write(JSON.stringify({

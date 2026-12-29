@@ -23,6 +23,8 @@ import { readExcelRange } from './tools/excel-adapter.js';
 import { OFFICE_TOOL_DEFINITIONS } from './tool-catalog-office.js';
 import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
+import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
+import { runProjectCommand } from './project-command-runner.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
   ...READ_ONLY_TOOL_NAMES,
@@ -118,6 +120,14 @@ export function createDocumentToolRuntime({
     'ppt.read_slides': async (args, context) => ({
       content: await readPptxSlides(args, { workspaceRoot: root, signal: context.signal }),
     }),
+    'project.command': async (args, context) => {
+      if (context.userInitiated !== true) {
+        const error = new Error('项目命令只能由用户在工作台中明确发起。');
+        error.code = 'TOOL_USER_CONFIRMATION_REQUIRED';
+        throw error;
+      }
+      return { content: await runProjectCommand({ ...args, root, signal: context.signal }) };
+    },
   };
   const writeTools = enableSaveTool
     ? [...WRITE_DOCUMENT_TOOLS]
@@ -130,6 +140,7 @@ export function createDocumentToolRuntime({
   registry.register(OFFICE_TOOL_DEFINITIONS['table.read_range'], { handler: handlers['table.read_range'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['doc.read_sections'], { handler: handlers['doc.read_sections'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['ppt.read_slides'], { handler: handlers['ppt.read_slides'] });
+  registry.register(PROJECT_TOOL_DEFINITIONS['project.command'], { handler: handlers['project.command'] });
   const documentTools = enableWriteTools
     ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...REGISTERED_DOCUMENT_TOOLS];
@@ -138,8 +149,8 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
-    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'];
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command'];
 
   const runtime = new ToolRuntime({
     db,
@@ -158,6 +169,7 @@ export function createDocumentToolRuntime({
         'workspace.read',
         'workspace.search',
         'project.metadata',
+        'project.execute',
         'document.read',
         'document.propose',
         ...(enableWriteTools

@@ -163,7 +163,8 @@ export async function runProjectCommand({
   }
   return {
     command, args, cwd: path.relative(resolved.root, resolved.cwd) || '.',
-    exitCode: outcome.code, signal: outcome.closeSignal, durationMs: Date.now() - startedAt,
+    exitCode: Number.isInteger(outcome.code) ? outcome.code : -1,
+    signal: outcome.closeSignal ?? '', durationMs: Date.now() - startedAt,
     stdout: out.text, stderr: err.text, stdoutBytes: out.bytes, stderrBytes: err.bytes,
     stdoutTruncated: out.truncated, stderrTruncated: err.truncated, success: outcome.code === 0,
   };

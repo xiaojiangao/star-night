@@ -2189,6 +2189,40 @@ function agentToolServiceFor(root, project) {
   return services.agentToolService;
 }
 
+async function handleProjectCommand(url, req, res) {
+  const remote = String(req.socket?.remoteAddress ?? '');
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
+    throw new HttpError(403, '项目命令只能从本机工作台发起。');
+  }
+  const origin = String(req.headers.origin ?? '');
+  let sameOrigin = false;
+  try { sameOrigin = Boolean(origin) && new URL(origin).host === req.headers.host; } catch { sameOrigin = false; }
+  if (!sameOrigin) throw new HttpError(403, '项目命令请求必须来自当前工作台。');
+  const body = await readJson(req);
+  if (body.confirm !== true) throw new HttpError(400, '执行项目命令必须由用户明确确认。');
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const services = executionServicesRegistry.get(root, project);
+    services.executionControl.assertExecutionAllowed({ action: 'project.command' });
+    const context = services.toolRuntime.createContext({
+      agentRole: 'operator',
+      capabilities: ['workspace.read', 'workspace.search', 'project.metadata', 'project.execute',
+        'document.read', 'document.propose', 'document.apply', 'document.verify', 'document.save'],
+      scopes: [{ type: 'project', id: project.projectId }],
+      identity: services.toolRuntime.identity,
+      userInitiated: true,
+    });
+    const result = await services.toolRuntime.execute('project.command', {
+      command: body.command, args: body.args ?? [], cwd: body.cwd ?? '.',
+      timeoutMs: body.timeoutMs, maxOutputBytes: body.maxOutputBytes,
+    }, { context });
+    return sendJson(res, result.status === 'succeeded' ? 200 : 422, { root, result });
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleAgentToolRun(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -5414,6 +5448,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project/command') {
+    return handleProjectCommand(url, req, res);
   }
   if (req.method === 'POST' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRun(url, req, res, context);
