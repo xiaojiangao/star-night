@@ -29,6 +29,7 @@ import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
 import { runProjectCommand } from './project-command-runner.js';
 import { updateProjectFileOnDisk } from './project-file-update.js';
+import { inspectProject } from './project-inspector.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
   ...READ_ONLY_TOOL_NAMES,
@@ -235,6 +236,7 @@ export function createDocumentToolRuntime({
     'ppt.read_slides': async (args, context) => ({
       content: await readPptxSlides(args, { workspaceRoot: root, signal: context.signal }),
     }),
+    'project.inspect': async () => ({ content: await inspectProject(root) }),
     'project.command': async (args, context) => {
       consumeExecutionApproval(approvals, 'project.command', args, context);
       return { content: await runProjectCommand({ ...args, root, signal: context.signal }) };
@@ -261,6 +263,7 @@ export function createDocumentToolRuntime({
   registry.register(OFFICE_TOOL_DEFINITIONS['table.read_range'], { handler: handlers['table.read_range'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['doc.read_sections'], { handler: handlers['doc.read_sections'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['ppt.read_slides'], { handler: handlers['ppt.read_slides'] });
+  registry.register(PROJECT_TOOL_DEFINITIONS['project.inspect'], { handler: handlers['project.inspect'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.file_create'], { handler: handlers['project.file_create'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.file_update'], { handler: handlers['project.file_update'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.command'], { handler: handlers['project.command'] });
@@ -272,7 +275,7 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', 'project.file_create', 'project.file_update', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect', 'project.command', 'project.file_create', 'project.file_update', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect'];
 
   const runtime = new ToolRuntime({

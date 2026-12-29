@@ -4,6 +4,24 @@ function objectSchema(properties, required = []) {
 function arraySchema(items, extra = {}) { return { type: 'array', items, ...extra }; }
 
 export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
+  'project.inspect': Object.freeze({
+    name: 'project.inspect', version: '1.0.0', title: '识别项目类型与开发命令',
+    description: '只读取项目根目录的有限清单文件，识别技术栈并建议构建、测试和检查命令；不会执行任何命令。',
+    category: 'project', risk: 'low', sideEffect: 'read', reversibility: 'read-only',
+    approval: 'never',
+    capabilities: { idempotency: 'read-only', reconciliation: 'none', compensation: 'none', exactlyOnce: false },
+    requiredCapabilities: ['workspace.read'], scopes: ['project'],
+    timeoutMs: 10000, maxConcurrent: 2, resultLimitBytes: 65536,
+    redact: [], enabledByDefault: true, verification: 'schema-only', audit: 'runtime',
+    inputSchema: objectSchema({}),
+    outputSchema: objectSchema({
+      projectTypes: arraySchema({ type: 'string' }),
+      manifests: arraySchema({ type: 'string' }),
+      suggestedCommands: arraySchema({ type: 'object', additionalProperties: true }),
+      executed: { type: 'boolean' }, note: { type: 'string' },
+    }, ['projectTypes', 'manifests', 'suggestedCommands', 'executed', 'note']),
+  }),
+
   'project.command': Object.freeze({
     name: 'project.command', version: '1.0.0', title: '运行项目命令',
     description: '在当前项目目录内提出构建、测试、Lint 或诊断命令；Agent 必须经过 Wait 审批，工作台用户直接发起时按用户明确操作执行。命令不启用任意 Shell，执行结果包含退出码和有界输出。',
