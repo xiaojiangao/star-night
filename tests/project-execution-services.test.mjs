@@ -247,7 +247,7 @@ test('host can cancel an approved long-running project command', async () => {
     const cancellation = services.agentToolService.cancelRun({ runId: started.runId, identity: 'local-user', deviceId: null });
     assert.equal(cancellation.canceled, true);
     const approvalOutcome = await approvalPromise;
-    assert.ok(approvalOutcome.value, JSON.stringify(approvalOutcome));
+    assert.ok(approvalOutcome.value, JSON.stringify({ approvalOutcome, approvalFailureStack }));
     const approved = approvalOutcome.value;
     assert.equal(approved.status, 'canceled');
     assert.equal(approved.toolStatus, 'cancelled');
