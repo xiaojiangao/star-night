@@ -23,7 +23,7 @@ import { validateValue } from './tool-schema.js';
 import { createToolRegistry } from './tool-registry.js';
 import { createReadOnlyHandlers } from './tool-handlers/index.js';
 
-const ROLES = new Set(['query', 'researcher', 'operator', 'reviewer', 'supervisor']);
+const ROLES = new Set(['query', 'researcher', 'operator', 'developer', 'reviewer', 'supervisor']);
 const SCOPE_TYPES = new Set(['project', 'collection', 'file', 'task']);
 const HANDLER_CODES = new Set([
   'FILE_TOO_LARGE',
