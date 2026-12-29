@@ -33,6 +33,30 @@ permissions:
   contents: read
 
 jobs:
+  windows-desktop-package:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 36
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build Windows desktop installers
+        run: npm run dist
+      - name: Upload Windows desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: starnight-windows-desktop
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
   experience-foundation:
     runs-on: ubuntu-latest
     steps:
