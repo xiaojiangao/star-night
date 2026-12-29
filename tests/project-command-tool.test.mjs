@@ -143,6 +143,19 @@ test('project.file_update approval preview shows bounded before/after content', 
   assert.ok(summary.includes('+export const mode = "new"'));
 });
 
+test('project.file_update diff preview is bounded for very large line-heavy files', async () => {
+  const root = await makeProject();
+  const original = 'old line\n'.repeat(70000);
+  await writeFile(path.join(root, 'module.mjs'), original);
+  const summary = await summarizeFileUpdate({
+    path: 'module.mjs',
+    content: 'new line\n'.repeat(70000),
+    expectedContentHash: createHash('sha256').update(original).digest('hex'),
+  }, root);
+  assert.ok(summary.length <= 3000);
+  assert.ok(summary.includes('Diff 预览达到安全上限'));
+});
+
 test('project.file_update replaces an existing source file only when its read hash is current', async () => {
   const root = await makeProject();
   const sourcePath = path.join(root, 'src', 'main.mjs');

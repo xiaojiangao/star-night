@@ -102,8 +102,14 @@ export function summarizeFileCreate(args = {}) {
 }
 
 function buildUnifiedTextDiff(filePath, beforeText, afterText) {
-  const oldLines = String(beforeText).split(/\r?\n/);
-  const newLines = String(afterText).split(/\r?\n/);
+  const maxSourceChars = 128 * 1024;
+  const maxLines = 2000;
+  const oldSource = String(beforeText);
+  const newSource = String(afterText);
+  const sourceTruncated = oldSource.length > maxSourceChars || newSource.length > maxSourceChars;
+  const oldLines = oldSource.slice(0, maxSourceChars).split(/\r?\n/, maxLines);
+  const newLines = newSource.slice(0, maxSourceChars).split(/\r?\n/, maxLines);
+  const lineTruncated = oldLines.length === maxLines || newLines.length === maxLines;
   let prefix = 0;
   while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix += 1;
   let suffix = 0;
@@ -130,6 +136,7 @@ function buildUnifiedTextDiff(filePath, beforeText, afterText) {
   ];
   if (removed.length > maxChangedLines) lines.push('-…（删除行已截断）');
   if (added.length > maxChangedLines) lines.push('+…（新增行已截断）');
+  if (sourceTruncated || lineTruncated) lines.push('…（Diff 预览达到安全上限，后续内容未展开）');
   return lines.join('\n');
 }
 export async function summarizeFileUpdate(args = {}, workspaceRoot) {
