@@ -61,7 +61,7 @@ test('production document runtime injects dependencies for registered workspace 
       args: ['--check', 'docs/editable.mjs'],
       cwd: '.',
     }, { context: updateContext });
-    assert.equal(checked.status, 'succeeded', JSON.stringify(checked.error ?? checked));
+    assert.equal(checked.status, 'succeeded', JSON.stringify(checked.data?.content ?? checked.error ?? checked));
     assert.equal(checked.data?.content?.success, true);
     assert.equal(checked.data?.content?.exitCode, 0);
 
