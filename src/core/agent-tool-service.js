@@ -90,7 +90,7 @@ export class AgentToolService {
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
     workPlanTaskContext = {},
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     originRunId = null,
     workflowType = 'agent_tool',
     proposalId = null,
@@ -298,7 +298,7 @@ export class AgentToolService {
     runId,
     reason = 'denied by host',
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
   } = {}) {
     requiredString(requestId, 'requestId');
     requiredString(waitId, 'waitId');
@@ -353,7 +353,7 @@ export class AgentToolService {
     }
   }
 
-  getRun({ runId, identity = this.identity, deviceId = this.deviceId } = {}) {
+  getRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(runId, 'runId');
     const run = this._runRow(runId);
     if (!run) fail('AGENT_TOOL_RUN_NOT_FOUND', 'Agent Run 不存在。');
@@ -406,7 +406,7 @@ export class AgentToolService {
     trigger = 'host_completed',
     requireAcceptance = false,
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     metadata = {},
     provider = null,
     model = null,
@@ -457,7 +457,7 @@ export class AgentToolService {
     return { settlement, learningJob };
   }
 
-  getWait({ waitId, identity = this.identity, deviceId = this.deviceId } = {}) {
+  getWait({ waitId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(waitId, 'waitId');
     const wait = this.services.waitService.get(waitId);
     if (wait.identity !== identity || (wait.deviceId ?? null) !== (deviceId ?? null)) {
