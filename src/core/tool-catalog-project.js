@@ -78,7 +78,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
     description: '在一次 Wait 审批中修改 1 到 20 个项目内现有文本或代码文件。所有文件先进行路径与 SHA-256 预检；执行中失败时尝试按原内容回滚。Agent 调用必须经过 Wait 审批。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
     approval: 'always',
-    capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'automatic-best-effort', exactlyOnce: false },
+    capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'restore-snapshot', exactlyOnce: false },
     requiredCapabilities: ['project.execute'], scopes: ['project', 'file'],
     timeoutMs: 120000, maxConcurrent: 1, resultLimitBytes: 65536,
     redact: ['files'], enabledByDefault: true, verification: 'business-proof',

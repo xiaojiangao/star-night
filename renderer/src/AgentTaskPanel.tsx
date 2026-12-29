@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from './api';
 import { renderMarkdown } from './pure';
@@ -21,7 +21,10 @@ type AgentTaskResult = {
   used?: { modelCalls?: number; toolCalls?: number; steps?: number; inputTokens?: number; outputTokens?: number } | null;
   toolResult?: {
     command?: string; args?: string[]; cwd?: string; exitCode?: number; signal?: string;
-    stdout?: string; stderr?: string; success?: boolean; path?: string; sizeBytes?: number; changed?: boolean;
+    stdout?: string; stderr?: string; stdoutTruncated?: boolean; stderrTruncated?: boolean;
+    success?: boolean; path?: string; sizeBytes?: number; changed?: boolean;
+    count?: number; totalBytes?: number;
+    updated?: { path?: string; sizeBytes?: number; changed?: boolean; contentHash?: string }[];
   } | null;
   verification?: {
     status?: string;
@@ -77,6 +80,7 @@ export default function AgentTaskPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [acceptance, setAcceptance] = useState<string | null>(null);
+  const approveKeyRef = useRef<{ waitId: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!runId || !root) return undefined;
@@ -170,15 +174,20 @@ export default function AgentTaskPanel({
     setBusy(true);
     setError('');
     try {
+      const idempotencyKey = approveKeyRef.current?.waitId === run.wait.waitId
+        ? approveKeyRef.current.key
+        : newKey();
+      approveKeyRef.current = { waitId: run.wait.waitId, key: idempotencyKey };
       await api('/api/agent-tools/wait/approve', {
         method: 'POST',
         body: JSON.stringify({
           root,
-          idempotencyKey: newKey(),
+          idempotencyKey,
           waitId: run.wait.waitId,
           runId,
         }),
       });
+      approveKeyRef.current = null;
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -213,6 +222,7 @@ export default function AgentTaskPanel({
     setRunId('');
     setRun(null);
     setAcceptance(null);
+    approveKeyRef.current = null;
     setError('');
   };
 
@@ -308,16 +318,21 @@ export default function AgentTaskPanel({
               {result.toolResult.path && (
                 <div className="agent-task-muted">{result.toolResult.path} · {result.toolResult.sizeBytes ?? 0} bytes · {result.toolResult.changed ? '已修改' : '无变化'}</div>
               )}
+              {result.toolResult.updated?.map((item) => (
+                <div className="agent-task-muted" key={item.path}>
+                  {item.path} · {item.sizeBytes ?? 0} bytes · {item.changed ? '已修改' : '无变化'}
+                </div>
+              ))}
               {result.toolResult.stdout && (
                 <details open>
                   <summary>标准输出</summary>
-                  <pre className="agent-task-command">{result.toolResult.stdout}</pre>
+                  <pre className="agent-task-command">{result.toolResult.stdout}{result.toolResult.stdoutTruncated ? '\n…（输出已截断）' : ''}</pre>
                 </details>
               )}
               {result.toolResult.stderr && (
                 <details open>
                   <summary>错误输出</summary>
-                  <pre className="agent-task-command">{result.toolResult.stderr}</pre>
+                  <pre className="agent-task-command">{result.toolResult.stderr}{result.toolResult.stderrTruncated ? '\n…（输出已截断）' : ''}</pre>
                 </details>
               )}
             </div>
