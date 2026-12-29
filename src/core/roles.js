@@ -43,6 +43,21 @@ export const DEFAULT_ROLES = {
     capabilities: { read: true, write: true, execute: false, spawn: false },
     tools: ['file.read', 'file.write'],
   },
+  developer: {
+    name: 'developer',
+    label: 'Developer Agent',
+    maxSteps: 12,
+    maxMemories: 6,
+    maxToolCalls: 20,
+    systemRules: '你是开发代理：可以检查项目、读取代码、创建和批量修改文件，并提出构建/测试/Lint 命令。所有文件写入和命令执行必须经过用户逐次审批；不调用任意 Shell，不启动子代理。',
+    capabilities: { read: true, write: true, execute: true, spawn: false },
+    tools: [
+      'workspace.list', 'file.stat', 'file.read', 'file.search', 'knowledge.search',
+      'project.status', 'project.inspect', 'project.command', 'project.file_create',
+      'project.file_update', 'project.files_update',
+      'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides',
+    ],
+  },
   reviewer: {
     name: 'reviewer',
     label: 'Reviewer',

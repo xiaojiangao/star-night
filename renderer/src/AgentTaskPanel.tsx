@@ -133,6 +133,7 @@ export default function AgentTaskPanel({
         body: JSON.stringify({
           root,
           question: question.trim(),
+          role: 'developer',
           idempotencyKey: newKey(),
           provider,
           profileId: profileId || undefined,
@@ -190,6 +191,7 @@ export default function AgentTaskPanel({
         body: JSON.stringify({
           root,
           question: continuationQuestion,
+          role: 'developer',
           idempotencyKey: newKey(),
           provider,
           profileId: profileId || undefined,

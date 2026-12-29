@@ -143,6 +143,7 @@ test('Agent file updates surface an exec Wait preview and apply only after host 
     const started = services.agentToolService.startRun({
       requestId: 'agent-project-flow-start',
       question: '把 src/agent.mjs 中的 agentValue 改成 2。',
+      role: 'developer',
       provider,
       model: 'mock',
       toolBudget: { maxSteps: 5, maxToolCalls: 5 },
