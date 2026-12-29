@@ -26,8 +26,8 @@ function assertSafeRelativePath(value) {
   }
   const segments = value.replace(/\\/g, '/').split('/');
   if (segments.some((segment) => SENSITIVE_SEGMENTS.has(segment.toLowerCase())
-    || /^\\.env(?:\\.|$)/i.test(segment)
-    || /(?:^|\\.)(?:pem|key|p12|pfx)$/i.test(segment))) {
+    || /^\.env(?:\.|$)/i.test(segment)
+    || /(?:^|\.)(?:pem|key|p12|pfx)$/i.test(segment))) {
     fail('SENSITIVE_PATH', '不允许通过代码编辑工具修改凭据或内部目录。');
   }
 }
