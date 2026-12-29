@@ -129,12 +129,12 @@ export function createDocumentToolRuntime({
     }),
     'project.command': async (args, context) => {
       if (context.userInitiated !== true) {
-        if (!approvalService || !context.approvalGrant || !context.approvalToken) {
+        if (!approvals || !context.approvalGrant || !context.approvalToken) {
           const error = new Error('项目命令需要有效的宿主 ApprovalGrant。');
           error.code = 'APPROVAL_GRANT_REQUIRED';
           throw error;
         }
-        approvalService.consume({
+        approvals.consume({
           approvalId: context.approvalGrant.approvalId,
           token: context.approvalToken,
           kind: 'exec',
