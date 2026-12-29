@@ -451,7 +451,7 @@ function createReadCapabilities() {
     },
     {
       id: 'tool:csv.read',
-      abstractId: 'table.read_range',
+      abstractId: 'csv.read',
       toolName: 'csv.read',
       bindArguments: ({ taskContext, step }) => {
         const input = inputFor(taskContext, 'tool:csv.read', step);

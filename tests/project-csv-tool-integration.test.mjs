@@ -15,7 +15,7 @@ test('production EEP reads CSV through CapabilityRuntime and ToolRuntime with pr
   try {
     const services = servicesRegistry.get(root, project);
     assert.ok(services.capabilityRuntime.listCapabilityIds().includes('tool:csv.read'));
-    assert.equal(services.capabilityRuntime.resolveCapabilityForAbstractId('table.read_range')?.toolName, 'csv.read');
+    assert.equal(services.capabilityRuntime.resolveCapabilityForAbstractId('csv.read')?.toolName, 'csv.read');
     const taskContext = {
       projectId: project.projectId,
       question: 'Read metrics.csv and report its rows.',

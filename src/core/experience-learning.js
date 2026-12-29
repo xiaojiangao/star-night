@@ -435,6 +435,7 @@ const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
   'file.stat': 'repository.stat',
   'document.open': 'document.open_for_proposal',
   'document.propose_edit': 'document.propose_edit',
+  'csv.read': 'csv.read',
 });
 
 function groundStrategyToolChoices(strategy, toolCalls = []) {
