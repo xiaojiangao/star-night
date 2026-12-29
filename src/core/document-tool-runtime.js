@@ -94,8 +94,8 @@ export async function createProjectFileOnDisk({ path: relativePath, content }, {
   };
 }
 
-function summarizeFileCreate(args) {
-  const preview = String(args.content ?? '').slice(0, 1600);
+export function summarizeFileCreate(args = {}) {
+  const preview = redactSecrets(String(args.content ?? '').slice(0, 1600));
   const suffix = String(args.content ?? '').length > preview.length ? '\n…（预览已截断）' : '';
   return ('创建文件：' + String(args.path) + ' (' + Buffer.byteLength(String(args.content ?? ''), 'utf8')
     + ' bytes)\n\n' + preview + suffix).slice(0, 2200);

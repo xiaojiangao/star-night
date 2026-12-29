@@ -8,7 +8,7 @@ import { PROJECT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-project.js';
 import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
-import { summarizeProjectCommand, summarizeFileUpdate } from '../src/core/document-tool-runtime.js';
+import { summarizeProjectCommand, summarizeFileCreate, summarizeFileUpdate } from '../src/core/document-tool-runtime.js';
 import { updateProjectFileOnDisk, updateProjectFilesOnDisk } from '../src/core/project-file-update.js';
 import { createHash } from 'node:crypto';
 import { writeFile, readFile, symlink, mkdir } from 'node:fs/promises';
@@ -118,6 +118,15 @@ test('project.files_update rejects a stale member before changing any file', asy
   }, { workspaceRoot: root }), (error) => error.code === 'FILE_CHANGED');
   assert.equal(await readFile(path.join(root, 'first.mjs'), 'utf8'), first);
   assert.equal(await readFile(path.join(root, 'second.mjs'), 'utf8'), second);
+});
+
+test('project.file_create approval preview redacts credential-like source content', () => {
+  const summary = summarizeFileCreate({
+    path: 'config.mjs',
+    content: 'export const api_key = "do-not-display-this-secret";\\n',
+  });
+  assert.doesNotMatch(summary, /do-not-display-this-secret/);
+  assert.match(summary, /REDACTED/);
 });
 
 test('project.file_update approval preview shows bounded before/after content', async () => {
