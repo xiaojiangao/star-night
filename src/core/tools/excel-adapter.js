@@ -89,9 +89,12 @@ export async function readExcelRange(input = {}, ctx = {}) {
     return values;
   };
   const rows = selected.rows ?? [];
-  const formulaCells = rows.flatMap((row) => row.cells
+  const allFormulaCells = rows.flatMap((row) => row.cells
     .filter((cell) => typeof cell.formula === 'string' && cell.formula)
     .map((cell) => ({ cell: cell.ref, formula: cell.formula })));
+  const formulaCells = allFormulaCells.slice(0, 10000);
+  const warnings = (parsed.warnings ?? []).slice(0, 200);
+  if (allFormulaCells.length > formulaCells.length) warnings.push('公式单元格列表已截断');
   return {
     path: relPath,
     sheets: parsed.sheets,
@@ -100,8 +103,8 @@ export async function readExcelRange(input = {}, ctx = {}) {
     rows: rows.slice(1).map(valuesOf),
     totalRows: selected.rowCount ?? rows.length,
     formulaCells,
-    warnings: parsed.warnings ?? [],
-    truncated: parsed.status !== 'ready',
+    warnings,
+    truncated: parsed.status !== 'ready' || allFormulaCells.length > formulaCells.length,
     contentHash: `sha256:${createHash('sha256').update(buffer).digest('hex')}`,
   };
 }
