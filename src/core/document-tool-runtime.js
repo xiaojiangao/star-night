@@ -133,7 +133,7 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
 export async function summarizeFileUpdates(args = {}, workspaceRoot) {
   const files = Array.isArray(args.files) ? args.files : [];
   const summaries = await Promise.all(files.slice(0, 20).map((item) => summarizeFileUpdate(item, workspaceRoot)));
-  return ('批量修改文件（' + files.length + ' 个）\n\n' + summaries.join('\n\n')).slice(0, 12000);
+  return ('批量修改文件（' + files.length + ' 个）\n\n' + summaries.join('\n\n')).slice(0, 64000);
 }
 function consumeExecutionApproval(approvals, tool, args, context) {
   if (context.userInitiated === true) return;

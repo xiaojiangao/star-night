@@ -85,6 +85,7 @@ export default function AgentTaskPanel({
   const [error, setError] = useState('');
   const [acceptance, setAcceptance] = useState<string | null>(null);
   const approveKeyRef = useRef<{ waitId: string; key: string } | null>(null);
+  const continueKeyRef = useRef<{ originRunId: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!runId || !root) return undefined;
@@ -175,6 +176,10 @@ export default function AgentTaskPanel({
     setError('');
     setAcceptance(null);
     try {
+      const idempotencyKey = continueKeyRef.current?.originRunId === runId
+        ? continueKeyRef.current.key
+        : newKey();
+      continueKeyRef.current = { originRunId: runId, key: idempotencyKey };
       const previousEvidence = JSON.stringify({
         answer: result?.answer ?? null,
         toolResult: result?.toolResult ?? null,
@@ -192,7 +197,7 @@ export default function AgentTaskPanel({
           root,
           question: continuationQuestion,
           role: 'developer',
-          idempotencyKey: newKey(),
+          idempotencyKey,
           provider,
           profileId: profileId || undefined,
           model: provider === 'mock' ? 'mock' : model,
@@ -203,6 +208,7 @@ export default function AgentTaskPanel({
       });
       setRunId(data.runId);
       localStorage.setItem(runStorageKey(root), data.runId);
+      continueKeyRef.current = null;
       setRun(null);
     } catch (err) {
       setError((err as Error).message);
@@ -287,6 +293,7 @@ export default function AgentTaskPanel({
     setRun(null);
     setAcceptance(null);
     approveKeyRef.current = null;
+    continueKeyRef.current = null;
     setError('');
   };
 
