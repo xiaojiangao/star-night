@@ -479,6 +479,37 @@ function createReadCapabilities() {
       },
     },
     {
+      id: 'tool:table.read_range',
+      abstractId: 'table.read_range',
+      toolName: 'table.read_range',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:table.read_range', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative XLSX path is required for table.read_range.');
+        }
+        return {
+          path: path.trim(),
+          maxRows: input.maxRows ?? 200,
+          maxCols: input.maxCols ?? 100,
+          ...(typeof input.sheet === 'string' ? { sheet: input.sheet } : {}),
+        };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.sheets)
+            && typeof content?.activeSheet === 'string'
+            && Array.isArray(content?.headers)
+            && Array.isArray(content?.rows)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'table.read_range', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:document.open',
       abstractId: 'document.open_for_proposal',
       toolName: 'document.open',

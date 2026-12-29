@@ -98,7 +98,7 @@ jobs:
 
       - name: Test production WorkPlan integration
         if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
-        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs tests/project-csv-tool-integration.test.mjs
+        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs tests/project-csv-tool-integration.test.mjs tests/project-office-tool-integration.test.mjs
 
       - name: Test workspace file search semantics
         run: node --no-warnings --test tests/workspace-file-search.test.mjs

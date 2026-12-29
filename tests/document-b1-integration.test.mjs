@@ -142,6 +142,7 @@ test('B1.5-02：循环暴露的工具集不包含 Apply/Verify/Save', async () =
     'file.stat',
     'knowledge.search',
     'project.status',
+    'table.read_range',
     'workspace.list',
   ].sort());
 });

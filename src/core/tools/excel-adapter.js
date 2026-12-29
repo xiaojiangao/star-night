@@ -4,6 +4,8 @@
  */
 
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { parseXlsx } from '../xlsx.js';
 import { ERROR_CODES, RISK_LEVELS, errResult, okResult } from './contract.js';
 import { createFileBackup, resolveWorkspacePath, writeFileAtomic } from './atomic-io.js';
 import {
@@ -55,6 +57,53 @@ function cloneRowStyle(sourceRow, targetRow, maxCol) {
       dstCell.numFmt = srcCell.numFmt;
     }
   }
+}
+
+/**
+ * Dependency-free, bounded XLSX read path for production ToolRuntime.
+ * Uses StarNight's hardened ZIP/XLSX parser rather than loading ExcelJS.
+ */
+export async function readExcelRange(input = {}, ctx = {}) {
+  const file = typeof input.path === 'string' ? input.path : input.file;
+  if (typeof file !== 'string' || !file.trim()) {
+    throw Object.assign(new Error('Excel 文件路径不能为空。'), { code: ERROR_CODES.E_INVALID_INPUT });
+  }
+  if (typeof ctx.workspaceRoot !== 'string' || !ctx.workspaceRoot) {
+    throw new Error('Excel reader requires a project workspace root.');
+  }
+  const { absPath, relPath } = resolveWorkspacePath(ctx.workspaceRoot, file);
+  const buffer = await fs.readFile(absPath, { signal: ctx.signal });
+  const maxRows = Math.min(Math.max(1, Number(input.maxRows) || 200), 1000);
+  const maxCols = Math.min(Math.max(1, Number(input.maxCols) || 100), 100);
+  const parsed = parseXlsx(buffer, { maxRows, maxCols });
+  const selected = input.sheet
+    ? parsed.worksheets.find((sheet) => sheet.name === input.sheet || sheet.key === input.sheet)
+    : parsed.worksheets[0];
+  if (!selected) {
+    throw Object.assign(new Error(`未找到工作表：${input.sheet || '(default)'}`), { code: 'INVALID_RANGE' });
+  }
+  const valuesOf = (row) => {
+    const width = row.cells.reduce((max, cell) => Math.max(max, cell.col + 1), 0);
+    const values = Array(width).fill('');
+    for (const cell of row.cells) values[cell.col] = String(cell.value ?? '');
+    return values;
+  };
+  const rows = selected.rows ?? [];
+  const formulaCells = rows.flatMap((row) => row.cells
+    .filter((cell) => typeof cell.formula === 'string' && cell.formula)
+    .map((cell) => ({ cell: cell.ref, formula: cell.formula })));
+  return {
+    path: relPath,
+    sheets: parsed.sheets,
+    activeSheet: selected.name,
+    headers: rows[0] ? valuesOf(rows[0]) : [],
+    rows: rows.slice(1).map(valuesOf),
+    totalRows: selected.rowCount ?? rows.length,
+    formulaCells,
+    warnings: parsed.warnings ?? [],
+    truncated: parsed.status !== 'ready',
+    contentHash: `sha256:${createHash('sha256').update(buffer).digest('hex')}`,
+  };
 }
 
 export function registerExcelTools(registry) {
