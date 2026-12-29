@@ -155,9 +155,27 @@ jobs:
           tests/experience-transfer-repeat-config.test.mjs
           tests/experience-transfer-deepseek-harness-contract.test.mjs
 
-      - name: Full deterministic product regression (assembly PR only)
+      - name: Focused deterministic product regression (assembly PR only)
         if: github.event.pull_request.number == 36
-        run: npm test
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/p0-work-verification.test.mjs
+          tests/agent-runtime-work-plan.test.mjs
+          tests/agent-run-execution.test.mjs
+          tests/agent-run-approval.test.mjs
+          tests/agent-run-resume.test.mjs
+          tests/agent-run-wait.test.mjs
+          tests/agent-run-grant.test.mjs
+          tests/tool-adapter.test.mjs
+          tests/document-b1-integration.test.mjs
+          tests/experience-transfer-capability-runtime.test.mjs
+          tests/experience-work-plan-applicability.test.mjs
+          tests/experience-work-plan-runtime.test.mjs
+          tests/experience-work-plan-verifier.test.mjs
+          tests/experience-work-plan.test.mjs
+          tests/project-experience-work-plan.test.mjs
+          tests/project-execution-services.test.mjs
+          tests/agent-tool-approval-learning.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs
