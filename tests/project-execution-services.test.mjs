@@ -41,7 +41,7 @@ test('production document runtime injects dependencies for registered workspace 
     );
 
     const source = path.join(root, 'docs', 'editable.mjs');
-    const original = 'export const flag = false;\\n';
+    const original = 'export const flag = false;\n';
     writeFileSync(source, original);
     const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
     const updateContext = services.toolRuntime.createContext({
@@ -50,12 +50,12 @@ test('production document runtime injects dependencies for registered workspace 
     });
     const updated = await services.toolRuntime.execute('project.file_update', {
       path: 'docs/editable.mjs',
-      content: 'export const flag = true;\\n',
+      content: 'export const flag = true;\n',
       expectedContentHash,
     }, { context: updateContext });
     assert.equal(updated.status, 'succeeded', JSON.stringify(updated.error ?? updated));
     assert.equal(updated.data?.content?.changed, true);
-    assert.equal(readFileSync(source, 'utf8'), 'export const flag = true;\\n');
+    assert.equal(readFileSync(source, 'utf8'), 'export const flag = true;\n');
     const checked = await services.toolRuntime.execute('project.command', {
       command: process.execPath,
       args: ['--check', 'docs/editable.mjs'],
