@@ -27,7 +27,6 @@ import { OFFICE_TOOL_DEFINITIONS } from './tool-catalog-office.js';
 import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
 import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
-import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
 import { runProjectCommand } from './project-command-runner.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
