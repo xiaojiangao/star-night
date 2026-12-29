@@ -6,7 +6,7 @@ function arraySchema(items, extra = {}) { return { type: 'array', items, ...extr
 export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
   'project.command': Object.freeze({
     name: 'project.command', version: '1.0.0', title: '运行项目命令',
-    description: '在当前项目目录内运行用户明确发起的构建、测试、Lint 或诊断命令。仅工作台用户操作可调用；Agent 模型工具循环不可直接调用。命令不启用任意 Shell，执行结果包含退出码和有界输出。',
+    description: '在当前项目目录内提出构建、测试、Lint 或诊断命令；Agent 必须经过 Wait 审批，工作台用户直接发起时按用户明确操作执行。命令不启用任意 Shell，执行结果包含退出码和有界输出。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'unknown',
     approval: 'always',
     capabilities: { idempotency: 'call-id', reconciliation: 'manual', compensation: 'manual', exactlyOnce: false },
@@ -29,5 +29,26 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
       stdoutTruncated: { type: 'boolean' }, stderrTruncated: { type: 'boolean' }, success: { type: 'boolean' },
     }, ['command', 'args', 'cwd', 'exitCode', 'signal', 'durationMs', 'stdout', 'stderr',
       'stdoutBytes', 'stderrBytes', 'stdoutTruncated', 'stderrTruncated', 'success']),
+  }),
+
+  'project.file_create': Object.freeze({
+    name: 'project.file_create', version: '1.0.0', title: '创建项目文件',
+    description: '在当前项目内创建一个新文本或代码文件；不会覆盖已存在文件。Agent 调用必须经过 Wait 审批，批准后才写入。',
+    category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
+    approval: 'always',
+    capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'none', exactlyOnce: false },
+    requiredCapabilities: ['project.execute'], scopes: ['project', 'file'],
+    timeoutMs: 15000, maxConcurrent: 1, resultLimitBytes: 65536,
+    redact: ['content'], enabledByDefault: true, verification: 'business-proof',
+    proofKind: 'tool-success', audit: 'runtime',
+    inputSchema: objectSchema({
+      path: { type: 'string', minLength: 1, maxLength: 512 },
+      content: { type: 'string', maxLength: 524288 },
+    }, ['path', 'content']),
+    outputSchema: objectSchema({
+      success: { type: 'boolean' }, created: { type: 'boolean' },
+      path: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
+      contentHash: { type: 'string' },
+    }, ['success', 'created', 'path', 'sizeBytes', 'contentHash']),
   }),
 });

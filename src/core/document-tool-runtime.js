@@ -15,12 +15,16 @@ import { DOCUMENT_TOOL_DEFINITIONS } from './tool-catalog-document.js';
 import { READ_ONLY_TOOL_DEFINITIONS, READ_ONLY_TOOL_NAMES } from './tool-catalog.js';
 import { createToolRegistry } from './tool-registry.js';
 import { ToolRuntime, toolArgsHash } from './tool-runtime.js';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { createResultVerifier } from './result-verifier.js';
-import { createToolGateway } from './tool-gateway.js';
+import { createToolGateway, resolveWorkspacePath } from './tool-gateway.js';
 import { readCsvFile } from './tools/csv-adapter.js';
 import { CSV_TOOL_DEFINITIONS } from './tool-catalog-csv.js';
 import { readExcelRange } from './tools/excel-adapter.js';
 import { OFFICE_TOOL_DEFINITIONS } from './tool-catalog-office.js';
+import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
 import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
 import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
@@ -40,6 +44,80 @@ const REGISTERED_DOCUMENT_TOOLS = Object.freeze([
 ]);
 
 const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit', 'document.save']);
+export async function createProjectFileOnDisk({ path: relativePath, content }, { workspaceRoot } = {}) {
+  if (typeof content !== 'string') {
+    const error = new Error('新文件内容必须是 UTF-8 文本。');
+    error.code = 'UNSUPPORTED_CONTENT';
+    throw error;
+  }
+  const sizeBytes = Buffer.byteLength(content, 'utf8');
+  if (sizeBytes > 512 * 1024) {
+    const error = new Error('新文件不能超过 512 KiB。');
+    error.code = 'FILE_TOO_LARGE';
+    throw error;
+  }
+  const absolutePath = resolveWorkspacePath(workspaceRoot, relativePath);
+  const rootReal = await fs.realpath(workspaceRoot);
+  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+  const parentReal = await fs.realpath(path.dirname(absolutePath));
+  const parentRelative = path.relative(rootReal, parentReal);
+  if (parentRelative.startsWith('..') || path.isAbsolute(parentRelative)) {
+    const error = new Error('新文件父目录超出当前项目范围。');
+    error.code = 'PATH_OUTSIDE_WORKSPACE';
+    throw error;
+  }
+  let handle;
+  let opened = false;
+  try {
+    handle = await fs.open(absolutePath, 'wx');
+    opened = true;
+    await handle.writeFile(content, 'utf8');
+    await handle.close();
+    handle = null;
+  } catch (cause) {
+    if (opened) await fs.unlink(absolutePath).catch(() => {});
+    if (cause?.code === 'EEXIST') {
+      const error = new Error('目标文件已经存在，不能覆盖。');
+      error.code = 'FILE_EXISTS';
+      throw error;
+    }
+    throw cause;
+  } finally {
+    await handle?.close();
+  }
+  return {
+    path: relativePath,
+    sizeBytes,
+    contentHash: createHash('sha256').update(content, 'utf8').digest('hex'),
+  };
+}
+
+function summarizeFileCreate(args) {
+  const preview = String(args.content ?? '').slice(0, 1600);
+  const suffix = String(args.content ?? '').length > preview.length ? '\n…（预览已截断）' : '';
+  return ('创建文件：' + String(args.path) + ' (' + Buffer.byteLength(String(args.content ?? ''), 'utf8')
+    + ' bytes)\n\n' + preview + suffix).slice(0, 2200);
+}
+
+function consumeExecutionApproval(approvals, tool, args, context) {
+  if (context.userInitiated === true) return;
+  if (!approvals || !context.approvalGrant || !context.approvalToken) {
+    const error = new Error('项目操作需要有效的宿主 ApprovalGrant。');
+    error.code = 'APPROVAL_GRANT_REQUIRED';
+    throw error;
+  }
+  approvals.consume({
+    approvalId: context.approvalGrant.approvalId,
+    token: context.approvalToken,
+    kind: 'exec',
+    toolName: tool,
+    contentHash: toolArgsHash(args),
+    identity: context.identity,
+    deviceId: context.deviceId,
+    callId: context.approvalGrant.modelCallId,
+  });
+}
+
 export function summarizeProjectCommand(args = {}) {
   const values = [String(args.command ?? ''), ...(Array.isArray(args.args) ? args.args.map(String) : [])];
   let maskNext = false;
@@ -120,11 +198,11 @@ export function createDocumentToolRuntime({
   const writeGate = approvalGate ?? (enableWriteTools
     ? async ({ tool, args }) => (tool === 'document.apply_edit'
       ? { kind: 'apply', proposalId: args.proposalId }
-      : tool === 'project.command'
+      : ['project.command', 'project.file_create'].includes(tool)
         ? {
           kind: 'exec',
           commandHash: toolArgsHash(args),
-          commandSummary: summarizeProjectCommand(args),
+          commandSummary: tool === 'project.command' ? summarizeProjectCommand(args) : summarizeFileCreate(args),
         }
         : { kind: 'save', transactionId: args.transactionId })
     : null);
@@ -148,24 +226,13 @@ export function createDocumentToolRuntime({
       content: await readPptxSlides(args, { workspaceRoot: root, signal: context.signal }),
     }),
     'project.command': async (args, context) => {
-      if (context.userInitiated !== true) {
-        if (!approvals || !context.approvalGrant || !context.approvalToken) {
-          const error = new Error('项目命令需要有效的宿主 ApprovalGrant。');
-          error.code = 'APPROVAL_GRANT_REQUIRED';
-          throw error;
-        }
-        approvals.consume({
-          approvalId: context.approvalGrant.approvalId,
-          token: context.approvalToken,
-          kind: 'exec',
-          toolName: 'project.command',
-          contentHash: toolArgsHash(args),
-          identity: context.identity,
-          deviceId: context.deviceId,
-          callId: context.approvalGrant.modelCallId,
-        });
-      }
+      consumeExecutionApproval(approvals, 'project.command', args, context);
       return { content: await runProjectCommand({ ...args, root, signal: context.signal }) };
+    },
+    'project.file_create': async (args, context) => {
+      consumeExecutionApproval(approvals, 'project.file_create', args, context);
+      const created = await createProjectFileOnDisk(args, { workspaceRoot: root });
+      return { content: { success: true, created: true, ...created } };
     },
   };
   const writeTools = enableSaveTool
@@ -179,6 +246,7 @@ export function createDocumentToolRuntime({
   registry.register(OFFICE_TOOL_DEFINITIONS['table.read_range'], { handler: handlers['table.read_range'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['doc.read_sections'], { handler: handlers['doc.read_sections'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['ppt.read_slides'], { handler: handlers['ppt.read_slides'] });
+  registry.register(PROJECT_TOOL_DEFINITIONS['project.file_create'], { handler: handlers['project.file_create'] });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.command'], { handler: handlers['project.command'] });
   const documentTools = enableWriteTools
     ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
@@ -188,7 +256,7 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', 'project.file_create', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'];
 
   const runtime = new ToolRuntime({

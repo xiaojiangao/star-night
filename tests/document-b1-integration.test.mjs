@@ -144,6 +144,7 @@ test('B1.5-02：循环暴露的工具集不包含 Apply/Verify/Save', async () =
     'knowledge.search',
     'ppt.read_slides',
     'project.command',
+    'project.file_create',
     'project.status',
     'table.read_range',
     'workspace.list',

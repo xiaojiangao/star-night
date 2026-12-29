@@ -1400,7 +1400,7 @@ function renderAgentWaitCard(result) {
       : kind === 'save' ? '请求保存文件' : '请求执行受控操作';
   let detail = '';
   if (kind === 'exec') {
-    detail = '<div class="sn-agent-command">' + escapeHtml(wait.commandSummary || wait.tool) + '</div>';
+    detail = '<pre class="sn-agent-command">' + escapeHtml(wait.commandSummary || wait.tool) + '</pre>';
   } else if (kind === 'apply') {
     const operations = wait.proposal?.operations || [];
     detail = operations.length

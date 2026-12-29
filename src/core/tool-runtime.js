@@ -27,6 +27,7 @@ const ROLES = new Set(['query', 'researcher', 'operator', 'reviewer', 'superviso
 const SCOPE_TYPES = new Set(['project', 'collection', 'file', 'task']);
 const HANDLER_CODES = new Set([
   'FILE_TOO_LARGE',
+  'FILE_EXISTS',
   'UNSUPPORTED_FORMAT',
   'NOT_A_FILE',
   'NOT_A_DIRECTORY',
@@ -519,6 +520,30 @@ export class ToolRuntime {
           executionState: 'confirmed_failed',
         });
       }
+      if (definition.proofKind === 'tool-success' && content?.success !== true) {
+        const message = '项目文件操作未成功完成。';
+        if (auditOwner === 'runtime') {
+          this.gateway.finishCall(auditCallId, {
+            status: 'failed',
+            error: 'PROJECT_TOOL_FAILED: ' + message,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+        return this._failure({
+          callId: auditOwner === 'handler' ? (output?.auditCallId ?? callId ?? null) : auditCallId,
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code: 'PROJECT_TOOL_FAILED',
+          message,
+          verification: {
+            status: 'verification_failed',
+            checks: [{ name: 'tool_success', ok: false, detail: message }],
+          },
+          data: { content },
+          executionState: 'confirmed_failed',
+        });
+      }
       if (definition.proofKind === 'verification-record'
         && content?.status
         && content.status !== 'verified') {
@@ -554,9 +579,11 @@ export class ToolRuntime {
           status: 'verified',
           checks: [{ name: 'process_exit_code', ok: true, detail: '进程以退出码 0 正常结束。' }],
         }
-        : null;
+        : definition.proofKind === 'tool-success'
+          ? { status: 'verified', checks: [{ name: 'tool_success', ok: true, detail: '项目文件操作已完成。' }] }
+          : null;
       if (this.resultVerifier && definition.verification === 'business-proof'
-        && definition.proofKind !== 'process-exit') {
+        && !['process-exit', 'tool-success'].includes(definition.proofKind)) {
         try {
           businessVerification = await this.resultVerifier.verify({
             tool: name,

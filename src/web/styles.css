@@ -2209,6 +2209,7 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   margin-top: 10px; padding: 10px 12px; border-radius: 7px;
   background: var(--bg-base); color: var(--text-2);
   font: 12px/1.55 var(--font-mono, ui-monospace, monospace); overflow-wrap:anywhere;
+  white-space:pre-wrap; max-height:280px; overflow:auto;
 }
 .sn-agent-diffs { display:grid; gap:10px; margin-top:10px; }
 .sn-agent-diff { min-width:0; padding:10px; border:1px solid var(--border-soft); border-radius:8px; }
