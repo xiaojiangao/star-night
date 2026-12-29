@@ -104,6 +104,24 @@ test('project.files_update preflights and updates multiple files as one batch', 
   assert.equal(await readFile(path.join(root, 'second.mjs'), 'utf8'), 'export const second = 20;\n');
 });
 
+test('project.files_update rolls back earlier files when a later batch step is canceled', async () => {
+  const root = await makeProject();
+  const first = 'export const first = 1;\n';
+  const second = 'export const second = 2;\n';
+  await writeFile(path.join(root, 'first.mjs'), first);
+  await writeFile(path.join(root, 'second.mjs'), second);
+  let signalReads = 0;
+  const signal = { get aborted() { signalReads += 1; return signalReads >= 4; } };
+  await assert.rejects(updateProjectFilesOnDisk({
+    files: [
+      { path: 'first.mjs', content: 'export const first = 10;\n', expectedContentHash: createHash('sha256').update(first).digest('hex') },
+      { path: 'second.mjs', content: 'export const second = 20;\n', expectedContentHash: createHash('sha256').update(second).digest('hex') },
+    ],
+  }, { workspaceRoot: root, signal }), (error) => error.code === 'TOOL_CANCELLED');
+  assert.equal(await readFile(path.join(root, 'first.mjs'), 'utf8'), first);
+  assert.equal(await readFile(path.join(root, 'second.mjs'), 'utf8'), second);
+});
+
 test('project.files_update rejects a stale member before changing any file', async () => {
   const root = await makeProject();
   const first = 'export const first = 1;';
