@@ -560,22 +560,30 @@ export class AgentToolService {
       return result;
     }
 
-    const context = this.services.toolRuntime.createContext({
-      runId: wait.runId,
-      traceId: wait.runId,
-      identity,
-      deviceId,
-      toolHooks: this.hooksFactory
-        ? this.hooksFactory({ wait, runId, identity, deviceId })
-        : null,
-    });
-    const executed = await executeResumedToolCall({
-      resumed,
-      toolRuntime: this.services.toolRuntime,
-      executionService: this.services.executionService,
-      context,
-      approvalToken: issued.approval.token,
-    });
+    const controller = new AbortController();
+    this.controllers.set(runId, controller);
+    let executed;
+    try {
+      const context = this.services.toolRuntime.createContext({
+        runId: wait.runId,
+        traceId: wait.runId,
+        identity,
+        deviceId,
+        signal: controller.signal,
+        toolHooks: this.hooksFactory
+          ? this.hooksFactory({ wait, runId, identity, deviceId })
+          : null,
+      });
+      executed = await executeResumedToolCall({
+        resumed,
+        toolRuntime: this.services.toolRuntime,
+        executionService: this.services.executionService,
+        context,
+        approvalToken: issued.approval.token,
+      });
+    } finally {
+      if (this.controllers.get(runId) === controller) this.controllers.delete(runId);
+    }
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
     try {
