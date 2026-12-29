@@ -38,6 +38,10 @@ function assertSafeRelativePath(value) {
   }
 }
 
+export function assertSafeProjectFilePath(value) {
+  assertSafeRelativePath(value);
+}
+
 export async function updateProjectFileOnDisk({
   path: relativePath,
   content,

@@ -147,6 +147,26 @@ test('project.file_create approval preview redacts credential-like source conten
   assert.match(summary, /REDACTED/);
 });
 
+test('project edit approval preview rejects stale hashes and sensitive paths', async () => {
+  const root = await makeProject();
+  const original = 'export const safe = true;\n';
+  await writeFile(path.join(root, 'module.mjs'), original);
+  await assert.rejects(summarizeFileUpdate({
+    path: 'module.mjs',
+    content: 'export const safe = false;\n',
+    expectedContentHash: '0'.repeat(64),
+  }, root), (error) => error.code === 'FILE_CHANGED');
+  await assert.rejects(summarizeFileUpdate({
+    path: '.env',
+    content: 'SECRET=value\n',
+    expectedContentHash: '0'.repeat(64),
+  }, root), (error) => error.code === 'SENSITIVE_PATH');
+  assert.throws(() => summarizeFileCreate({
+    path: '.env',
+    content: 'SECRET=value\n',
+  }), (error) => error.code === 'SENSITIVE_PATH');
+});
+
 test('project.file_create refuses content that cannot be fully reviewed', () => {
   assert.throws(() => summarizeFileCreate({
     path: 'large.mjs',

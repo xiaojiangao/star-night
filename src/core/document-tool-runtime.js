@@ -29,7 +29,7 @@ import { PROJECT_TOOL_DEFINITIONS } from './tool-catalog-project.js';
 import { readDocxSections } from './tools/word-adapter.js';
 import { readPptxSlides } from './tools/pptx-read-adapter.js';
 import { runProjectCommand } from './project-command-runner.js';
-import { updateProjectFileOnDisk, updateProjectFilesOnDisk } from './project-file-update.js';
+import { assertSafeProjectFilePath, updateProjectFileOnDisk, updateProjectFilesOnDisk } from './project-file-update.js';
 import { inspectProject } from './project-inspector.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
@@ -95,6 +95,7 @@ export async function createProjectFileOnDisk({ path: relativePath, content }, {
 }
 
 export function summarizeFileCreate(args = {}) {
+  assertSafeProjectFilePath(args.path);
   const content = String(args.content ?? '');
   const preview = redactSecrets(content);
   if (Buffer.byteLength(preview, 'utf8') > 16 * 1024) {
@@ -149,6 +150,7 @@ function buildUnifiedTextDiff(filePath, beforeText, afterText) {
 }
 
 export async function summarizeFileUpdate(args = {}, workspaceRoot) {
+  assertSafeProjectFilePath(args.path);
   const content = String(args.content ?? '');
   let previousContent = '';
   let previousAvailable = false;
@@ -161,10 +163,29 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
     if (fileInfo.isFile() && !fileInfo.isSymbolicLink()
       && fileInfo.size <= 2 * 1024 * 1024
       && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
-      previousContent = await fs.readFile(absolutePath, 'utf8');
+      const previousBytes = await fs.readFile(absolutePath);
+      previousContent = previousBytes.toString('utf8');
+      if (!Buffer.from(previousContent, 'utf8').equals(previousBytes)) {
+        const error = new Error('原文件不是 UTF-8 文本，不能生成可靠的 Diff 审批预览。');
+        error.code = 'UNSUPPORTED_ENCODING';
+        throw error;
+      }
+      const expectedHash = String(args.expectedContentHash ?? '').replace(/^sha256:/i, '').toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
+        const error = new Error('修改现有文件必须提供读取时获得的 SHA-256。');
+        error.code = 'EXPECTED_HASH_REQUIRED';
+        throw error;
+      }
+      const actualHash = createHash('sha256').update(previousBytes).digest('hex');
+      if (actualHash !== expectedHash) {
+        const error = new Error('文件自 Agent 读取后已发生变化，请重新读取并生成修改。');
+        error.code = 'FILE_CHANGED';
+        throw error;
+      }
       previousAvailable = true;
     }
-  } catch {
+  } catch (error) {
+    if (['UNSUPPORTED_ENCODING', 'EXPECTED_HASH_REQUIRED', 'FILE_CHANGED'].includes(error?.code)) throw error;
     previousAvailable = false;
   }
   if (!previousAvailable) {
