@@ -273,7 +273,7 @@ export function createDocumentToolRuntime({
   registry.assertComplete();
   const allowedTools = enableWriteTools
     ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', 'project.file_create', 'project.file_update', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
-    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'];
+    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.inspect'];
 
   const runtime = new ToolRuntime({
     db,

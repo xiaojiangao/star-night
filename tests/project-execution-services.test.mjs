@@ -12,6 +12,7 @@ import { createProjectExecutionServicesRegistry } from '../src/core/project-exec
 test('production document runtime injects dependencies for registered workspace search tools', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-execution-services-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', scripts: { build: 'node build.mjs', test: 'node --test' } }));
   writeFileSync(path.join(root, 'docs', 'needle.md'), '# needle\nsearchable runtime evidence\n');
   const project = openProject(root);
   const registry = createProjectExecutionServicesRegistry({
@@ -22,6 +23,11 @@ test('production document runtime injects dependencies for registered workspace 
     assert.ok(services.experienceWorkPlanEngine);
     assert.ok(services.workPlanRuntime);
     assert.ok(services.capabilityRuntime);
+    const inspection = await services.toolRuntime.execute('project.inspect', {}, { context: services.toolRuntime.createContext() });
+    assert.equal(inspection.status, 'succeeded');
+    assert.equal(inspection.data.content.executed, false);
+    assert.ok(inspection.data.content.projectTypes.includes('node'));
+    assert.ok(inspection.data.content.suggestedCommands.some((item) => item.label === 'test' && item.command === 'npm'));
     assert.deepEqual(
       services.capabilityRuntime.listCapabilityIds(),
       [
