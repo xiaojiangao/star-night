@@ -85,7 +85,7 @@ async function proposalWithAcceptance() {
     runId: 'run-doc-exec',
     traceId: 'trace-doc-exec',
   });
-  const opened = await runtime.execute('document.open', { path: 'src/A.java' }, { context });
+  const opened = await runtime.execute('document.open', { path: 'src/A.java', mode: 'edit' }, { context });
   const proposed = await runtime.execute('document.propose_edit', {
     documentId: opened.data.content.documentId,
     sessionId: opened.data.content.sessionId,
