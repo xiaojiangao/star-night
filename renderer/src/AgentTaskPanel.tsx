@@ -152,6 +152,22 @@ export default function AgentTaskPanel({
     }
   };
 
+  const cancelRun = async () => {
+    if (!runId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/agent-tools/run/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ root, runId }),
+      });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const continueTask = async () => {
     if (!root || !runId || !question.trim()) return;
     setBusy(true);
@@ -307,7 +323,10 @@ export default function AgentTaskPanel({
             <button className="btn-ghost sm" type="button" onClick={clearRun} disabled={busy}>清除本次任务</button>
           </div>
           {(run?.status === 'queued' || run?.status === 'running') && (
-            <div className="agent-task-muted">Agent 正在执行；关闭此面板后重新进入，可从服务端恢复任务状态。</div>
+            <div className="agent-task-actions">
+              <span className="agent-task-muted">Agent 正在执行；可以取消任务，或关闭面板后稍后恢复查看。</span>
+              <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={busy}>取消任务</button>
+            </div>
           )}
           {run?.wait?.status === 'pending' && (
             <div className="agent-task-result">
