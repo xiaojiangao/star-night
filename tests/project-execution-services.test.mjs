@@ -70,14 +70,16 @@ test('production document runtime injects dependencies for registered workspace 
     assert.equal(updated.data?.content?.count, 2);
     assert.equal(readFileSync(source, 'utf8'), 'export const flag = true;\n');
     assert.equal(readFileSync(secondSource, 'utf8'), 'export const second = true;\n');
-    const checked = await services.toolRuntime.execute('project.command', {
-      command: process.execPath,
-      args: ['--check', 'docs/editable.mjs', 'docs/second.mjs'],
-      cwd: '.',
-    }, { context: updateContext });
-    assert.equal(checked.status, 'succeeded', JSON.stringify(checked.data?.content ?? checked.error ?? checked));
-    assert.equal(checked.data?.content?.success, true);
-    assert.equal(checked.data?.content?.exitCode, 0);
+    for (const sourcePath of ['docs/editable.mjs', 'docs/second.mjs']) {
+      const checked = await services.toolRuntime.execute('project.command', {
+        command: process.execPath,
+        args: ['--check', sourcePath],
+        cwd: '.',
+      }, { context: updateContext });
+      assert.equal(checked.status, 'succeeded', JSON.stringify(checked.data?.content ?? checked.error ?? checked));
+      assert.equal(checked.data?.content?.success, true);
+      assert.equal(checked.data?.content?.exitCode, 0);
+    }
 
     const context = services.toolRuntime.createContext({
       runId: 'search-run',
