@@ -68,9 +68,9 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
       expectedContentHash: { type: 'string', minLength: 64, maxLength: 64 },
     }, ['path', 'content', 'expectedContentHash']),
     outputSchema: objectSchema({
-      path: { type: 'string' }, previousContentHash: { type: 'string' },
+      success: { type: 'boolean' }, path: { type: 'string' }, previousContentHash: { type: 'string' },
       contentHash: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
       changed: { type: 'boolean' },
-    }, ['path', 'previousContentHash', 'contentHash', 'sizeBytes', 'changed']),
+    }, ['success', 'path', 'previousContentHash', 'contentHash', 'sizeBytes', 'changed']),
   }),
 });
