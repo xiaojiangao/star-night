@@ -239,7 +239,7 @@ export class AgentToolService {
     decisions = null,
     acceptanceId = null,
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     provider = null,
     model = null,
   } = {}) {
