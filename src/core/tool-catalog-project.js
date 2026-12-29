@@ -17,7 +17,10 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
     outputSchema: objectSchema({
       projectTypes: arraySchema({ type: 'string' }),
       manifests: arraySchema({ type: 'string' }),
-      suggestedCommands: arraySchema({ type: 'object', additionalProperties: true }),
+      suggestedCommands: arraySchema(objectSchema({
+        label: { type: 'string' }, command: { type: 'string' },
+        args: arraySchema({ type: 'string' }), cwd: { type: 'string' }, source: { type: 'string' },
+      }, ['label', 'command', 'args', 'cwd', 'source'])),
       executed: { type: 'boolean' }, note: { type: 'string' },
     }, ['projectTypes', 'manifests', 'suggestedCommands', 'executed', 'note']),
   }),
