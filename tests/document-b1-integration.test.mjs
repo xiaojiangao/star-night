@@ -133,6 +133,7 @@ test('B1.5-01：Agent 循环使用 edit 会话完成 open → propose → get，
 test('B1.5-02：循环暴露的工具集不包含 Apply/Verify/Save', async () => {
   const tools = runtime.registry.list().map((definition) => definition.name);
   assert.deepEqual(tools.sort(), [
+    'csv.read',
     'document.get_proposal',
     'document.open',
     'document.propose_edit',
