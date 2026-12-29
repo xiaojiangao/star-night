@@ -184,11 +184,10 @@ export class AgentRunApprovalService {
       proposalId: kind === 'apply' ? wait.proposalId : null,
       transactionId: kind === 'save' ? wait.transactionId : null,
       toolName: kind === 'exec' ? tool : null,
-      contentHash: kind === 'exec' ? wait.commandHash : contentHash,
       proposalHash,
       acceptedOperationsHash,
       expectedVersionId,
-      contentHash,
+      contentHash: kind === 'exec' ? wait.commandHash : contentHash,
     });
 
     return {

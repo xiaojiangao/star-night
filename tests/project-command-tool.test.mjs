@@ -8,6 +8,7 @@ import { PROJECT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-project.js';
 import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
+import { summarizeProjectCommand } from '../src/core/document-tool-runtime.js';
 
 const roots = [];
 async function makeProject() {
@@ -65,4 +66,15 @@ test('non-zero build/test exit is returned as process evidence', async () => {
   assert.equal(result.data.content.success, false);
   assert.equal(result.data.content.exitCode, 4);
   assert.equal(result.data.content.stderr, 'test failed');
+});
+
+test('project command approval preview shows arguments while masking common secrets', () => {
+  assert.equal(
+    summarizeProjectCommand({
+      command: 'npm',
+      args: ['run', 'build', '--token=do-not-show', '--password', 'private-value'],
+      cwd: 'apps/web',
+    }),
+    'npm run build --token=*** --password *** · cwd=apps/web',
+  );
 });

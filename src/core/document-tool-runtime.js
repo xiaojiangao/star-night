@@ -40,6 +40,27 @@ const REGISTERED_DOCUMENT_TOOLS = Object.freeze([
 ]);
 
 const WRITE_DOCUMENT_TOOLS = Object.freeze(['document.apply_edit', 'document.save']);
+export function summarizeProjectCommand(args = {}) {
+  const values = [String(args.command ?? ''), ...(Array.isArray(args.args) ? args.args.map(String) : [])];
+  let maskNext = false;
+  const safe = values.map((value) => {
+    if (maskNext) {
+      maskNext = false;
+      return '***';
+    }
+    if (/^--?(?:token|password|passwd|secret|api[-_]?key|access[-_]?key|authorization)$/i.test(value)) {
+      maskNext = true;
+      return value;
+    }
+    return value
+      .replace(/^(--?(?:token|password|passwd|secret|api[-_]?key|access[-_]?key|authorization)=).*/i, '$1***')
+      .replace(/((?:token|password|passwd|secret|api[-_]?key|access[-_]?key|authorization)=)[^\s]+/ig, '$1***')
+      .replace(/(authorization:\s*bearer\s+)\S+/ig, '$1***')
+      .replace(/(^|[^\w])([A-Z_]*(?:TOKEN|PASSWORD|SECRET|API_KEY)=)[^\s]+/ig, '$1$2***');
+  });
+  return (safe.join(' ') + ' · cwd=' + String(args.cwd ?? '.')).slice(0, 1200);
+}
+
 const VERIFY_DOCUMENT_TOOLS = Object.freeze(['document.verify_edit']);
 
 export function createDocumentToolRuntime({
@@ -103,8 +124,7 @@ export function createDocumentToolRuntime({
         ? {
           kind: 'exec',
           commandHash: toolArgsHash(args),
-          commandSummary: String(args.command) + ' · ' + (args.args?.length ?? 0)
-            + ' args · cwd=' + (args.cwd ?? '.'),
+          commandSummary: summarizeProjectCommand(args),
         }
         : { kind: 'save', transactionId: args.transactionId })
     : null);
