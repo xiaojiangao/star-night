@@ -19,6 +19,12 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function normalizeExpectedHash(value) {
+  const normalized = String(value ?? '').toLowerCase();
+  return normalized.startsWith('sha256:') ? normalized.slice(7) : normalized;
+}
+
+
 function assertSafeRelativePath(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 512
     || path.isAbsolute(value) || value.includes('\0')) {
@@ -42,7 +48,7 @@ export async function updateProjectFileOnDisk({
   if (Buffer.byteLength(content, 'utf8') > MAX_CONTENT_BYTES) {
     fail('FILE_TOO_LARGE', '单次代码修改不能超过 512 KiB。');
   }
-  if (typeof expectedContentHash !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedContentHash)) {
+  if (typeof expectedContentHash !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/i.test(expectedContentHash)) {
     fail('EXPECTED_HASH_REQUIRED', '修改现有文件必须提供读取时获得的 SHA-256。');
   }
 
@@ -70,7 +76,7 @@ export async function updateProjectFileOnDisk({
     fail('UNSUPPORTED_ENCODING', '只允许修改 UTF-8 文本或代码文件。');
   }
   const actualHash = sha256(before);
-  if (actualHash !== expectedContentHash.toLowerCase()) {
+  if (actualHash !== normalizeExpectedHash(expectedContentHash)) {
     fail('FILE_CHANGED', '文件自 Agent 读取后已发生变化，请重新读取并生成修改。');
   }
 
@@ -129,7 +135,7 @@ export async function updateProjectFilesOnDisk({ files }, { workspaceRoot } = {}
     if (sizeBytes > MAX_CONTENT_BYTES) fail('FILE_TOO_LARGE', '单个文件修改不能超过 512 KiB。');
     totalBytes += sizeBytes;
     if (totalBytes > 2 * 1024 * 1024) fail('BATCH_TOO_LARGE', '批量修改的总新内容不能超过 2 MiB。');
-    if (typeof item.expectedContentHash !== 'string' || !/^[a-f0-9]{64}$/i.test(item.expectedContentHash)) {
+    if (typeof item.expectedContentHash !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/i.test(item.expectedContentHash)) {
       fail('EXPECTED_HASH_REQUIRED', '批量修改中的每个文件都必须提供读取时的 SHA-256。');
     }
 
@@ -157,7 +163,7 @@ export async function updateProjectFilesOnDisk({ files }, { workspaceRoot } = {}
       fail('UNSUPPORTED_ENCODING', '只允许修改 UTF-8 文本或代码文件：' + item.path);
     }
     const actualHash = sha256(before);
-    if (actualHash !== item.expectedContentHash.toLowerCase()) {
+    if (actualHash !== normalizeExpectedHash(item.expectedContentHash)) {
       fail('FILE_CHANGED', '文件自 Agent 读取后已发生变化：' + item.path);
     }
     snapshots.push({ item, before: beforeText, actualHash, sizeBytes });

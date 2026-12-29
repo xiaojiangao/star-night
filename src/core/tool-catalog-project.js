@@ -87,7 +87,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
       files: arraySchema(objectSchema({
         path: { type: 'string', minLength: 1, maxLength: 512 },
         content: { type: 'string', maxLength: 524288 },
-        expectedContentHash: { type: 'string', minLength: 64, maxLength: 64 },
+        expectedContentHash: { type: 'string', minLength: 64, maxLength: 71 },
       }, ['path', 'content', 'expectedContentHash']), { minItems: 1, maxItems: 20 }),
     }, ['files']),
     outputSchema: objectSchema({
@@ -113,7 +113,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
     inputSchema: objectSchema({
       path: { type: 'string', minLength: 1, maxLength: 512 },
       content: { type: 'string', maxLength: 524288 },
-      expectedContentHash: { type: 'string', minLength: 64, maxLength: 64 },
+      expectedContentHash: { type: 'string', minLength: 64, maxLength: 71, pattern: '^(?:sha256:)?[a-fA-F0-9]{64}$' },
     }, ['path', 'content', 'expectedContentHash']),
     outputSchema: objectSchema({
       success: { type: 'boolean' }, path: { type: 'string' }, previousContentHash: { type: 'string' },
