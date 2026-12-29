@@ -115,9 +115,10 @@ export default function AgentTaskPanel({
 
   const result = run?.execution?.result ?? null;
   const steps = useMemo(() => result?.workPlanExecution?.steps ?? [], [result?.workPlanExecution?.steps]);
-  const approvedExecution = run?.wait?.approvalKind === 'exec'
-    && run.wait.status === 'approved'
-    && run.status === 'waiting_approval';
+  const visibleWait = run?.wait ?? null;
+  const approvedExecution = visibleWait?.approvalKind === 'exec'
+    && visibleWait.status === 'approved'
+    && run?.status === 'waiting_approval';
 
   const startRun = async () => {
     if (!root) {
@@ -342,15 +343,15 @@ export default function AgentTaskPanel({
               <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={canceling}>取消任务</button>
             </div>
           )}
-          {run?.wait && (run.wait.status === 'pending' || approvedExecution) && (
+          {visibleWait && (visibleWait.status === 'pending' || approvedExecution) && (
             <div className="agent-task-result">
-              {run.wait.approvalKind === 'exec' ? (
+              {visibleWait.approvalKind === 'exec' ? (
                 <>
-                  <strong>{approvedExecution ? '正在执行 · ' : '待确认执行 · '}{run.wait.tool || '项目操作'}</strong>
+                  <strong>{approvedExecution ? '正在执行 · ' : '待确认执行 · '}{visibleWait.tool || '项目操作'}</strong>
                   <p>{approvedExecution
                     ? '操作已获批准，进程仍在执行。可以随时取消；取消会终止命令及其子进程。'
                     : '请先检查下面的命令或文件变更预览。确认后才会执行；拒绝不会修改项目。'}</p>
-                  <pre className="agent-task-command">{run.wait.commandSummary || run.wait.tool || '未提供操作摘要'}</pre>
+                  <pre className="agent-task-command">{visibleWait.commandSummary || visibleWait.tool || '未提供操作摘要'}</pre>
                   <div className="agent-task-actions">
                     {approvedExecution ? (
                       <>
@@ -371,7 +372,7 @@ export default function AgentTaskPanel({
                 </>
               ) : (
                 <>
-                  <strong>等待 {run.wait.approvalKind === 'apply' ? 'Apply' : 'Save'} 授权</strong>
+                  <strong>等待 {visibleWait.approvalKind === 'apply' ? 'Apply' : 'Save'} 授权</strong>
                   <p>通用任务面板不代替文档审阅流程。请在专门的审阅流程中处理，或拒绝本次授权。</p>
                   <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝本次授权</button>
                 </>
