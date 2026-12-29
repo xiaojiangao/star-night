@@ -274,7 +274,9 @@ export class ToolRuntime {
       });
     }
 
-    if (!this.allowedTools.has(name)) {
+    const hostInitiatedTool = definition.approval === 'user-confirmed'
+      && ctx.value.userInitiated === true;
+    if (!this.allowedTools.has(name) && !hostInitiatedTool) {
       return this._deny({
         name,
         args,

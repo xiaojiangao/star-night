@@ -26,7 +26,7 @@ function createRuntime(root, projectId) {
   return new ToolRuntime({
     db: {}, projectId, root, registry,
     gateway: { beginCall: () => 'audit-call', finishCall: () => true },
-    allowedTools: ['project.command'], allowWrite: true,
+    allowedTools: [], allowWrite: true,
     contextDefaults: { capabilities: ['project.execute'], scopes: [{ type: 'project', id: projectId }] },
   });
 }
@@ -36,7 +36,7 @@ test('project.command cannot execute from an Agent/model context', async () => {
     command: process.execPath, args: ['-e', 'process.stdout.write("should-not-run")'],
   });
   assert.equal(result.status, 'denied');
-  assert.equal(result.error.code, 'TOOL_USER_CONFIRMATION_REQUIRED');
+  assert.equal(result.error.code, 'TOOL_NOT_ALLOWED');
 });
 test('user-confirmed project.command executes through ToolRuntime and returns process evidence', async () => {
   const root = await makeProject();
