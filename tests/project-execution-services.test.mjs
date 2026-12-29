@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { MockToolProvider } from '../src/core/provider.js';
 
 import { closeProject, openProject } from '../src/core/db.js';
 import { createProjectExecutionServicesRegistry } from '../src/core/project-execution-services.js';
@@ -92,6 +93,80 @@ test('production document runtime injects dependencies for registered workspace 
     );
     assert.equal(result.status, 'succeeded', JSON.stringify(result.error ?? result));
     assert.ok(result.data?.content?.hits?.some((hit) => hit.path === 'docs/needle.md'));
+  } finally {
+    registry.closeAll();
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
+test('Agent file updates surface an exec Wait preview and apply only after host approval', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-agent-project-flow-'));
+  mkdirSync(path.join(root, 'src'), { recursive: true });
+  const file = path.join(root, 'src', 'agent.mjs');
+  const original = 'export const agentValue = 1;\n';
+  writeFileSync(file, original);
+  const project = openProject(root);
+  const registry = createProjectExecutionServicesRegistry({ processInstanceId: 'agent-project-flow' });
+  try {
+    const services = registry.get(root, project);
+    const provider = new MockToolProvider({
+      script: [
+        {
+          toolCalls: [{
+            callId: 'read-agent-file',
+            name: 'file.read',
+            arguments: { path: 'src/agent.mjs' },
+          }],
+        },
+        ({ messages }) => {
+          const toolTurn = [...messages].reverse().find((message) => message.role === 'tool');
+          const read = toolTurn?.results?.[0]?.data?.content;
+          assert.equal(typeof read?.contentHash, 'string');
+          return {
+            toolCalls: [{
+              callId: 'update-agent-file',
+              name: 'project.files_update',
+              arguments: {
+                files: [{
+                  path: 'src/agent.mjs',
+                  content: 'export const agentValue = 2;\n',
+                  expectedContentHash: read.contentHash,
+                }],
+              },
+            }],
+          };
+        },
+      ],
+    });
+    const started = services.agentToolService.startRun({
+      requestId: 'agent-project-flow-start',
+      question: '把 src/agent.mjs 中的 agentValue 改成 2。',
+      provider,
+      model: 'mock',
+      toolBudget: { maxSteps: 5, maxToolCalls: 5 },
+    });
+    let run = null;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      run = services.agentToolService.getRun({ runId: started.runId });
+      if (run.status !== 'queued' && run.status !== 'running') break;
+    }
+    assert.equal(run?.status, 'waiting_approval', JSON.stringify(run?.execution));
+    assert.equal(run.wait?.approvalKind, 'exec');
+    assert.match(run.wait?.commandSummary || '', /修改前/);
+    assert.match(run.wait?.commandSummary || '', /修改后/);
+    assert.equal(readFileSync(file, 'utf8'), original);
+
+    const approved = await services.agentToolService.approve({
+      requestId: 'agent-project-flow-approve',
+      waitId: run.wait.waitId,
+      runId: started.runId,
+    });
+    assert.equal(approved.toolResult?.success, true);
+    assert.equal(approved.toolResult?.count, 1);
+    assert.equal(readFileSync(file, 'utf8'), 'export const agentValue = 2;\n');
   } finally {
     registry.closeAll();
     closeProject(project);
