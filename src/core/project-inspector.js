@@ -17,7 +17,9 @@ async function readRootFile(root, name) {
 }
 
 function addCommand(commands, label, command, args, source) {
-  if (commands.some((item) => item.label === label)) return;
+  if (commands.some((item) => item.command === command
+    && item.cwd === '.'
+    && JSON.stringify(item.args) === JSON.stringify(args))) return;
   commands.push({ label, command, args, cwd: '.', source });
 }
 
@@ -112,10 +114,13 @@ export async function inspectProject(root) {
     }
   }
 
+  const manifests = ['package.json', 'pyproject.toml', 'setup.cfg', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'Cargo.toml', 'go.mod']
+    .filter((name) => names.has(name.toLowerCase()) || (name === 'build.gradle' && names.has('settings.gradle')));
+  if (dotnetProject) manifests.push(dotnetProject.name);
+
   return {
     projectTypes: detected,
-    manifests: ['package.json', 'pyproject.toml', 'setup.cfg', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'Cargo.toml', 'go.mod']
-      .filter((name) => names.has(name.toLowerCase()) || (name === 'build.gradle' && names.has('settings.gradle'))),
+    manifests,
     suggestedCommands: commands,
     executed: false,
     note: '命令仅为基于项目根目录清单的确定性建议；未执行。执行前仍须通过 project.command 的现有审批流程。',
