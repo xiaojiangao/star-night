@@ -9,6 +9,9 @@ import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
 import { summarizeProjectCommand } from '../src/core/document-tool-runtime.js';
+import { updateProjectFileOnDisk } from '../src/core/project-file-update.js';
+import { createHash } from 'node:crypto';
+import { writeFile, readFile, symlink, mkdir } from 'node:fs/promises';
 
 const roots = [];
 async function makeProject() {
@@ -24,11 +27,14 @@ function createRuntime(root, projectId) {
   registry.register(PROJECT_TOOL_DEFINITIONS['project.command'], {
     handler: async (args, context) => ({ content: await runProjectCommand({ ...args, root, signal: context.signal }) }),
   });
+  registry.register(PROJECT_TOOL_DEFINITIONS['project.file_update'], {
+    handler: async (args) => ({ content: await updateProjectFileOnDisk(args, { workspaceRoot: root }) }),
+  });
   return new ToolRuntime({
     db: {}, projectId, root, registry,
     gateway: { beginCall: () => 'audit-call', finishCall: () => true },
     approvalGate: ({ args }) => ({ kind: 'exec', commandHash: toolArgsHash(args) }),
-    allowedTools: ['project.command'], allowWrite: true,
+    allowedTools: ['project.command', 'project.file_update'], allowWrite: true,
     contextDefaults: { capabilities: ['project.execute'], scopes: [{ type: 'project', id: projectId }] },
   });
 }
@@ -79,14 +85,11 @@ test('project command approval preview shows arguments while masking common secr
   );
 });
 
-import { writeFile, readFile, symlink } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { updateProjectFileOnDisk } from '../src/core/project-file-update.js';
 
 test('project.file_update replaces an existing source file only when its read hash is current', async () => {
   const root = await makeProject();
   const sourcePath = path.join(root, 'src', 'main.mjs');
-  await (await import('node:fs/promises')).mkdir(path.dirname(sourcePath), { recursive: true });
+  await mkdir(path.dirname(sourcePath), { recursive: true });
   const original = 'export const answer = 41;\\n';
   await writeFile(sourcePath, original, 'utf8');
   const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
@@ -121,4 +124,24 @@ test('project.file_update rejects sensitive paths, missing hashes, and symlinks'
   await assert.rejects(updateProjectFileOnDisk({
     path: 'linked.mjs', content: 'changed', expectedContentHash: hash,
   }, { workspaceRoot: root }));
+});
+
+test('project.file_update executes through ToolRuntime only with user initiation or approval', async () => {
+  const root = await makeProject();
+  const sourcePath = path.join(root, 'main.mjs');
+  const original = 'export const value = 1;\\n';
+  await writeFile(sourcePath, original, 'utf8');
+  const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
+  const runtime = createRuntime(root, 'project-update-1');
+  const modelResult = await runtime.execute('project.file_update', {
+    path: 'main.mjs', content: 'export const value = 2;\\n', expectedContentHash,
+  }, { callId: 'model-update-1' });
+  assert.equal(modelResult.status, 'awaiting_approval');
+  const userContext = runtime.createContext({ userInitiated: true, agentRole: 'operator' });
+  const userResult = await runtime.execute('project.file_update', {
+    path: 'main.mjs', content: 'export const value = 2;\\n', expectedContentHash,
+  }, { context: userContext });
+  assert.equal(userResult.status, 'succeeded');
+  assert.equal(userResult.data.content.changed, true);
+  assert.equal(await readFile(sourcePath, 'utf8'), 'export const value = 2;\\n');
 });
