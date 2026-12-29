@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { AgentToolService } from '../src/core/agent-tool-service.js';
+import { AgentToolService, reconcileAgentToolState } from '../src/core/agent-tool-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
@@ -412,4 +412,56 @@ test('getRun exposes only the active Wait and hides resolved Waits for terminal 
   assert.equal(readRun('failed', [approvedWait]).wait, null);
   assert.equal(readRun('waiting_approval', [approvedWait, pendingWait]).wait.waitId, 'wait-current');
   assert.equal(readRun('waiting_approval', [approvedWait]).wait.waitId, 'wait-old');
+});
+
+
+test('confirmed failed execution evidence remains failed through startup reconciliation', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-reconcile-confirmed-failure-'));
+  const project = openProject(root);
+  const at = Date.now();
+  const agentRunId = 'agent-run-confirmed-failure';
+  const toolRunId = 'agent-tool-run-confirmed-failure';
+  try {
+    project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, created_at, finished_at)
+      VALUES (?, ?, 'query', 'failed', 'failure', 'npm test failed', ?, ?)
+    `).run(agentRunId, project.projectId, at, at + 1);
+    project.db.prepare(`
+      INSERT INTO agent_tool_runs
+        (id, project_id, agent_run_id, identity, device_id, status,
+         result_json, cleanup_json, error, created_at, updated_at)
+      VALUES (?, ?, ?, 'local-user', 'device-1', 'waiting_approval',
+              NULL, NULL, NULL, ?, ?)
+    `).run(toolRunId, project.projectId, agentRunId, at, at + 1);
+    project.db.prepare(`
+      INSERT INTO agent_run_executions
+        (id, project_id, run_id, wait_id, model_call_id, tool, args_hash,
+         approval_id, status, transaction_id, evidence_json,
+         process_instance_id, created_at, updated_at, error)
+      VALUES ('execution-confirmed-failure', ?, ?, 'wait-confirmed-failure',
+              'call-confirmed-failure', 'project.command', 'args-hash',
+              'approval-confirmed-failure', 'settled', NULL,
+              '{"toolStatus":"failed","code":"PROJECT_COMMAND_FAILED"}',
+              'process-1', ?, ?, NULL)
+    `).run(project.projectId, agentRunId, at, at + 2);
+
+    const result = reconcileAgentToolState({ db: project.db, projectId: project.projectId });
+    assert.equal(result.recoveredRuns, 1);
+    assert.equal(project.db.prepare(
+      'SELECT status FROM agent_tool_runs WHERE id = ?',
+    ).get(toolRunId).status, 'failed');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('already-settled confirmed tool failure maps to a failed Agent Tool Run', () => {
+  const service = Object.create(AgentToolService.prototype);
+  const result = service._mapExecutionStatus({
+    status: 'already_settled',
+    execution: { status: 'settled', evidence: { toolStatus: 'failed' } },
+  });
+  assert.equal(result, 'failed');
 });

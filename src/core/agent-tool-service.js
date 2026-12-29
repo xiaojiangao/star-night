@@ -813,12 +813,14 @@ export class AgentToolService {
     let status = 'canceled';
     if (run.agent_run_id) {
       const claim = this.db.prepare(`
-        SELECT status, error FROM agent_run_executions
+        SELECT status, error, evidence_json FROM agent_run_executions
         WHERE project_id = ? AND run_id = ?
         ORDER BY updated_at DESC LIMIT 1
       `).get(this.projectId, run.agent_run_id);
-      if (claim?.status === 'settled') status = 'done';
-      else if (claim?.status === 'recovery_required') status = 'recovery_required';
+      if (claim?.status === 'settled') {
+        const evidence = parseJson(claim.evidence_json, {});
+        status = evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+      } else if (claim?.status === 'recovery_required') status = 'recovery_required';
       else if (claim?.status === 'unknown') status = 'unknown';
       else if (claim?.status === 'claimed' || claim?.status === 'started') status = 'unknown';
       else {
@@ -902,8 +904,16 @@ export class AgentToolService {
     if (value?.status === 'ready_to_execute' && value?.result?.status === 'succeeded') {
       return 'done';
     }
-    if (value?.status === 'already_settled') return 'done';
-    if (executionStatus === 'settled') return value?.status === 'failed' ? 'failed' : 'done';
+    if (value?.status === 'already_settled') {
+      return value.execution?.evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+    }
+    if (executionStatus === 'settled') {
+      return value?.status === 'failed'
+        || value?.result?.status === 'failed'
+        || value?.execution?.evidence?.toolStatus === 'failed'
+        ? 'failed'
+        : 'done';
+    }
     if (value?.status === 'succeeded') return 'done';
     if (value?.status === 'partial') return 'partial';
     if (value?.status === 'unknown') return 'unknown';
@@ -1086,7 +1096,7 @@ export function reconcileAgentToolState({
       error = blocked ? 'KILL_RECOVERY' : 'PROCESS_EXITED_BEFORE_START';
     } else {
       const claim = db.prepare(`
-        SELECT status, error FROM agent_run_executions
+        SELECT status, error, evidence_json FROM agent_run_executions
         WHERE project_id = ? AND run_id = ?
         ORDER BY updated_at DESC LIMIT 1
       `).get(projectId, run.agent_run_id);
@@ -1100,7 +1110,8 @@ export function reconcileAgentToolState({
       ).get(run.agent_run_id, projectId);
 
       if (claim?.status === 'settled') {
-        status = 'done';
+        const evidence = parseJson(claim.evidence_json, {});
+        status = evidence?.toolStatus === 'failed' ? 'failed' : 'done';
       } else if (claim?.status === 'recovery_required') {
         status = 'recovery_required';
         error = claim.error ?? 'RECOVERY_REQUIRED';
