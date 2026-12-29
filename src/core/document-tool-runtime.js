@@ -98,7 +98,7 @@ export function summarizeFileCreate(args = {}) {
   assertSafeProjectFilePath(args.path);
   const content = String(args.content ?? '');
   const preview = redactSecrets(content);
-  if (Buffer.byteLength(preview, 'utf8') > 16 * 1024) {
+  if (Buffer.byteLength(content, 'utf8') > 16 * 1024) {
     const error = new Error('新文件内容超过 16 KiB 的完整审批预览上限，请拆分创建步骤。');
     error.code = 'APPROVAL_PREVIEW_TOO_LARGE';
     throw error;
@@ -199,14 +199,14 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
     error.code = 'APPROVAL_PREVIEW_TRUNCATED';
     throw error;
   }
-  const summary = '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
-    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '') + '\n\n' + redactSecrets(diff);
-  if (Buffer.byteLength(summary, 'utf8') > 16 * 1024) {
+  const rawSummary = '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
+    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '') + '\n\n' + diff;
+  if (Buffer.byteLength(rawSummary, 'utf8') > 16 * 1024) {
     const error = new Error('单文件 Diff 超过 16 KiB 的完整审批预览上限，请拆分变更。');
     error.code = 'APPROVAL_PREVIEW_TOO_LARGE';
     throw error;
   }
-  return summary;
+  return redactSecrets(rawSummary);
 }
 
 export async function summarizeFileUpdates(args = {}, workspaceRoot) {
