@@ -24,6 +24,7 @@ test('production document runtime injects dependencies for registered workspace 
       services.capabilityRuntime.listCapabilityIds(),
       [
         'tool:csv.read',
+        'tool:doc.read_sections',
         'tool:document.open',
         'tool:document.propose_edit',
         'tool:file.read',

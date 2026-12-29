@@ -134,6 +134,7 @@ test('B1.5-02：循环暴露的工具集不包含 Apply/Verify/Save', async () =
   const tools = runtime.registry.list().map((definition) => definition.name);
   assert.deepEqual(tools.sort(), [
     'csv.read',
+    'doc.read_sections',
     'document.get_proposal',
     'document.open',
     'document.propose_edit',

@@ -21,6 +21,7 @@ import { readCsvFile } from './tools/csv-adapter.js';
 import { CSV_TOOL_DEFINITIONS } from './tool-catalog-csv.js';
 import { readExcelRange } from './tools/excel-adapter.js';
 import { OFFICE_TOOL_DEFINITIONS } from './tool-catalog-office.js';
+import { readDocxSections } from './tools/word-adapter.js';
 
 export const DOCUMENT_SESSION_TOOL_NAMES = Object.freeze([
   ...READ_ONLY_TOOL_NAMES,
@@ -110,6 +111,9 @@ export function createDocumentToolRuntime({
     'table.read_range': async (args, context) => ({
       content: await readExcelRange(args, { workspaceRoot: root, signal: context.signal }),
     }),
+    'doc.read_sections': async (args, context) => ({
+      content: await readDocxSections(args, { workspaceRoot: root, signal: context.signal }),
+    }),
   };
   const writeTools = enableSaveTool
     ? [...WRITE_DOCUMENT_TOOLS]
@@ -120,6 +124,7 @@ export function createDocumentToolRuntime({
   }
   registry.register(CSV_TOOL_DEFINITIONS['csv.read'], { handler: handlers['csv.read'] });
   registry.register(OFFICE_TOOL_DEFINITIONS['table.read_range'], { handler: handlers['table.read_range'] });
+  registry.register(OFFICE_TOOL_DEFINITIONS['doc.read_sections'], { handler: handlers['doc.read_sections'] });
   const documentTools = enableWriteTools
     ? [...REGISTERED_DOCUMENT_TOOLS, ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...REGISTERED_DOCUMENT_TOOLS];
@@ -128,8 +133,8 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
-    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range'];
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections'];
 
   const runtime = new ToolRuntime({
     db,

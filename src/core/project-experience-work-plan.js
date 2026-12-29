@@ -510,6 +510,30 @@ function createReadCapabilities() {
       },
     },
     {
+      id: 'tool:doc.read_sections',
+      abstractId: 'doc.read_sections',
+      toolName: 'doc.read_sections',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:doc.read_sections', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative DOCX path is required for doc.read_sections.');
+        }
+        return { path: path.trim(), maxChars: input.maxChars ?? 12000 };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.sections)
+            && Number.isInteger(content?.charCount)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'doc.read_sections', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:document.open',
       abstractId: 'document.open_for_proposal',
       toolName: 'document.open',
