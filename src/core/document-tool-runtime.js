@@ -101,9 +101,41 @@ export function summarizeFileCreate(args = {}) {
     + ' bytes)\n\n' + preview + suffix).slice(0, 2200);
 }
 
+function buildUnifiedTextDiff(filePath, beforeText, afterText) {
+  const oldLines = String(beforeText).split(/\r?\n/);
+  const newLines = String(afterText).split(/\r?\n/);
+  let prefix = 0;
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix
+    && oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix += 1;
+  if (prefix === oldLines.length && prefix === newLines.length) return '（文件内容没有变化）';
+  const oldChangeEnd = oldLines.length - suffix;
+  const newChangeEnd = newLines.length - suffix;
+  const contextStart = Math.max(0, prefix - 3);
+  const oldContextEnd = Math.min(oldLines.length, oldChangeEnd + 3);
+  const newContextEnd = Math.min(newLines.length, newChangeEnd + 3);
+  const maxChangedLines = 80;
+  const removed = oldLines.slice(prefix, oldChangeEnd);
+  const added = newLines.slice(prefix, newChangeEnd);
+  const lines = [
+    '--- a/' + String(filePath),
+    '+++ b/' + String(filePath),
+    '@@ -' + (contextStart + 1) + ',' + (oldContextEnd - contextStart)
+      + ' +' + (contextStart + 1) + ',' + (newContextEnd - contextStart) + ' @@',
+    ...oldLines.slice(contextStart, prefix).map((line) => ' ' + line),
+    ...removed.slice(0, maxChangedLines).map((line) => '-' + line),
+    ...added.slice(0, maxChangedLines).map((line) => '+' + line),
+    ...oldLines.slice(oldChangeEnd, oldContextEnd).map((line) => ' ' + line),
+  ];
+  if (removed.length > maxChangedLines) lines.push('-…（删除行已截断）');
+  if (added.length > maxChangedLines) lines.push('+…（新增行已截断）');
+  return lines.join('\n');
+}
 export async function summarizeFileUpdate(args = {}, workspaceRoot) {
   const content = String(args.content ?? '');
   let previousContent = '';
+  let previousAvailable = false;
   try {
     const absolutePath = resolveWorkspacePath(workspaceRoot, args.path);
     const rootReal = await fs.realpath(workspaceRoot);
@@ -114,19 +146,18 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
       && fileInfo.size <= 2 * 1024 * 1024
       && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
       previousContent = await fs.readFile(absolutePath, 'utf8');
+      previousAvailable = true;
     }
   } catch {
-    previousContent = '';
+    previousAvailable = false;
   }
-  const beforePreview = redactSecrets(previousContent.slice(0, 650));
-  const afterPreview = redactSecrets(content.slice(0, 650));
-  const beforeSuffix = previousContent.length > 650 ? '\n…（旧内容预览已截断）' : '';
-  const afterSuffix = content.length > 650 ? '\n…（新内容预览已截断）' : '';
+  const diff = previousAvailable
+    ? buildUnifiedTextDiff(args.path, previousContent, content)
+    : '（无法读取修改前内容；仅显示新内容预览）\n' + buildUnifiedTextDiff(args.path, '', content);
   return (
     '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
     + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')
-    + '\n\n--- 修改前 ---\n' + beforePreview + beforeSuffix
-    + '\n\n--- 修改后 ---\n' + afterPreview + afterSuffix
+    + '\n\n' + redactSecrets(diff)
   ).slice(0, 3000);
 }
 

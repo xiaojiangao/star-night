@@ -131,17 +131,16 @@ test('project.file_create approval preview redacts credential-like source conten
 
 test('project.file_update approval preview shows bounded before/after content', async () => {
   const root = await makeProject();
-  const original = 'export const mode = "old";\\n';
+  const original = 'export const mode = "old";\n';
   await writeFile(path.join(root, 'module.mjs'), original);
   const summary = await summarizeFileUpdate({
     path: 'module.mjs',
-    content: 'export const mode = "new";\\n',
+    content: 'export const mode = "new";\n',
     expectedContentHash: createHash('sha256').update(original).digest('hex'),
   }, root);
-  assert.match(summary, /修改前/);
-  assert.match(summary, /mode = "old"/);
-  assert.match(summary, /修改后/);
-  assert.match(summary, /mode = "new"/);
+  assert.ok(summary.includes('--- a/module.mjs'));
+  assert.ok(summary.includes('-export const mode = "old"'));
+  assert.ok(summary.includes('+export const mode = "new"'));
 });
 
 test('project.file_update replaces an existing source file only when its read hash is current', async () => {
