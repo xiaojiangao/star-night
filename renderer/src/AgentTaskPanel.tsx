@@ -15,8 +15,8 @@ type AgentTaskResult = {
   answer?: string | null;
   error?: string | null;
   experienceIdsUsed?: string[];
-  workPlan?: { planId?: string | null; experienceId?: string | null; stepCount?: number } | null;
-  workPlanExecution?: { status?: string | null; reason?: string | null; steps?: AgentTaskStep[] } | null;
+  workPlan?: { planId?: string | null; source?: { experienceId?: string | null } | null; steps?: unknown[] } | null;
+  workPlanExecution?: { status?: string | null; reason?: string | null; results?: AgentTaskStep[] } | null;
   used?: { modelCalls?: number; toolCalls?: number; steps?: number; inputTokens?: number; outputTokens?: number } | null;
   verification?: { status?: string; outcome?: string } | null;
 };
@@ -93,7 +93,7 @@ export default function AgentTaskPanel({
   }, [runId, root]);
 
   const result = run?.execution?.result ?? null;
-  const steps = useMemo(() => result?.workPlanExecution?.steps ?? [], [result?.workPlanExecution?.steps]);
+  const steps = useMemo(() => result?.workPlanExecution?.results ?? [], [result?.workPlanExecution?.results]);
 
   const startRun = async () => {
     if (!root) {
@@ -231,7 +231,7 @@ export default function AgentTaskPanel({
             <div className="agent-task-result">
               <strong>Experience WorkPlan</strong>
               <div className="agent-task-muted">
-                Experience {result.workPlan.experienceId || '未知'} · {result.workPlan.stepCount ?? 0} 步 · {result.workPlanExecution?.status || '未执行'}
+                Experience {result.workPlan.source?.experienceId || '未知'} · {result.workPlan.steps?.length ?? 0} 步 · {result.workPlanExecution?.status || '未执行'}
               </div>
               {steps.length > 0 && (
                 <ol className="agent-task-steps">
