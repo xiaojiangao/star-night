@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { api } from './api';
+import { renderMarkdown } from './pure';
 
 type AgentTaskStep = {
   stepId?: string;
@@ -15,10 +16,15 @@ type AgentTaskResult = {
   answer?: string | null;
   error?: string | null;
   experienceIdsUsed?: string[];
-  workPlan?: { planId?: string | null; source?: { experienceId?: string | null } | null; steps?: unknown[] } | null;
-  workPlanExecution?: { status?: string | null; reason?: string | null; results?: AgentTaskStep[] } | null;
+  workPlan?: { planId?: string | null; experienceId?: string | null; stepCount?: number } | null;
+  workPlanExecution?: { status?: string | null; reason?: string | null; steps?: AgentTaskStep[] } | null;
   used?: { modelCalls?: number; toolCalls?: number; steps?: number; inputTokens?: number; outputTokens?: number } | null;
-  verification?: { status?: string; outcome?: string } | null;
+  verification?: {
+    status?: string;
+    outcome?: string;
+    evidenceRefs?: string[];
+    technical?: { status?: string; checks?: { name?: string; ok?: boolean; detail?: string }[]; evidenceRefs?: string[] };
+  } | null;
 };
 
 type AgentTaskRun = {
@@ -93,7 +99,7 @@ export default function AgentTaskPanel({
   }, [runId, root]);
 
   const result = run?.execution?.result ?? null;
-  const steps = useMemo(() => result?.workPlanExecution?.results ?? [], [result?.workPlanExecution?.results]);
+  const steps = useMemo(() => result?.workPlanExecution?.steps ?? [], [result?.workPlanExecution?.steps]);
 
   const startRun = async () => {
     if (!root) {
@@ -231,7 +237,7 @@ export default function AgentTaskPanel({
             <div className="agent-task-result">
               <strong>Experience WorkPlan</strong>
               <div className="agent-task-muted">
-                Experience {result.workPlan.source?.experienceId || '未知'} · {result.workPlan.steps?.length ?? 0} 步 · {result.workPlanExecution?.status || '未执行'}
+                Experience {result.workPlan.experienceId || '未知'} · {result.workPlan.stepCount ?? steps.length} 步 · {result.workPlanExecution?.status || '未执行'}
               </div>
               {steps.length > 0 && (
                 <ol className="agent-task-steps">
@@ -249,7 +255,32 @@ export default function AgentTaskPanel({
           {result?.answer && (
             <div className="agent-task-result">
               <strong>执行结果</strong>
-              <p>{result.answer}</p>
+              <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(result.answer) }} />
+            </div>
+          )}
+          {result?.verification && (
+            <div className="agent-task-result">
+              <strong>技术验证 · {result.verification.technical?.status || result.verification.status || 'unknown'}</strong>
+              {result.verification.technical?.checks?.length ? (
+                <ul className="agent-task-steps">
+                  {result.verification.technical.checks.map((item, index) => (
+                    <li key={item.name || index}>
+                      <strong>{item.ok ? '通过' : '未通过'}</strong> · {item.name || `check ${index + 1}`}
+                      {item.detail ? ` · ${item.detail}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {(result.verification.technical?.evidenceRefs || result.verification.evidenceRefs || []).length > 0 && (
+                <details>
+                  <summary>执行证据（{(result.verification.technical?.evidenceRefs || result.verification.evidenceRefs || []).length}）</summary>
+                  <ul className="agent-task-steps">
+                    {(result.verification.technical?.evidenceRefs || result.verification.evidenceRefs || []).map((ref) => (
+                      <li key={ref}><code>{ref}</code></li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           )}
           {result?.used && (

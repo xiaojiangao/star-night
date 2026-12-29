@@ -253,6 +253,39 @@ test('loop succeeded without any task evidence is unverified', () => {
   }
 });
 
+
+test('supported read-only Office runs verify without edit transactions or Apply review', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    for (const [index, tool] of [
+      'csv.read',
+      'table.read_range',
+      'doc.read_sections',
+      'ppt.read_slides',
+      'workspace.list',
+      'project.status',
+    ].entries()) {
+      seedToolCall(fixture, agentRunId, `readonly-${index}`, tool);
+    }
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.technical.status, 'verified');
+    assert.equal(result.status, 'verified');
+    assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.technical.checks.find((item) => item.name === 'edit_transactions').ok, true);
+    assert.equal(result.technical.checks.find((item) => item.name === 'review_acceptance').ok, true);
+    assert.match(result.technical.checks.find((item) => item.name === 'edit_transactions').detail, /只读任务/);
+    assert.equal(result.technical.evidenceRefs.length, 7);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('multi-transaction: one saved and one applied cannot become success even when accepted', () => {
   const fixture = makeProject();
   try {
