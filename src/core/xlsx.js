@@ -90,10 +90,15 @@ export function unzip(buffer, {
     const raw = buffer.subarray(dataStart, dataStart + compressedSize);
     let content;
     try {
-      content = method === 0 ? raw : inflateRawSync(raw);
-    } catch {
-      // Skip unreadable entries rather than failing the whole archive.
-      continue;
+      content = method === 0
+        ? raw
+        : inflateRawSync(raw, Number.isFinite(maxEntryBytes)
+          ? { maxOutputLength: maxEntryBytes }
+          : undefined);
+    } catch (error) {
+      // Fail closed: do not skip malformed entries or allocate an unbounded
+      // decompression result before checking its actual size.
+      throw new Error(`ZIP 条目解压失败：${name}（${error.message}）`);
     }
     if (content.length > maxEntryBytes) {
       throw new Error(`ZIP 条目超过解压大小限制：${name}`);
