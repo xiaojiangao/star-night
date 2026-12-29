@@ -434,7 +434,7 @@ export default function AgentTaskPanel({
           )}
           {run?.execution?.error && <div className="edit-warning error">{run.execution.error}</div>}
           {error && <div className="edit-warning error">{error}</div>}
-          {['done', 'partial', 'failed'].includes(run?.status || '') && !run.wait && (
+          {['done', 'partial', 'failed'].includes(run?.status || '') && !run?.wait && (
             <div className="agent-task-actions">
               <button className="btn-primary sm" type="button" onClick={() => void continueTask()} disabled={busy}>
                 {busy ? '继续中…' : '继续任务'}
