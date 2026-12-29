@@ -29,7 +29,7 @@ export async function readPptxSlides(input = {}, ctx = {}) {
     remaining -= text.length;
     const notes = [];
     for (const note of slide.notes ?? []) {
-      if (remaining <= 0) { truncated = true; break; }
+      if (notes.length >= 50 || remaining <= 0) { truncated = true; break; }
       const value = String(note.text ?? '').slice(0, remaining);
       if (value) notes.push(value);
       remaining -= value.length;
