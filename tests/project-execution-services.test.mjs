@@ -157,8 +157,9 @@ test('Agent file updates surface an exec Wait preview and apply only after host 
     const toolCalls = run?.agentRunId ? project.db.prepare('SELECT tool, status, error FROM tool_calls WHERE run_id = ? ORDER BY created_at').all(run.agentRunId) : [];
     assert.equal(run?.status, 'waiting_approval', JSON.stringify({ execution: run?.execution, toolCalls }));
     assert.equal(run.wait?.approvalKind, 'exec');
-    assert.match(run.wait?.commandSummary || '', /修改前/);
-    assert.match(run.wait?.commandSummary || '', /修改后/);
+    assert.ok((run.wait?.commandSummary || '').includes('--- a/src/agent.mjs'));
+    assert.ok((run.wait?.commandSummary || '').includes('-export const agentValue = 1;'));
+    assert.ok((run.wait?.commandSummary || '').includes('+export const agentValue = 2;'));
     assert.equal(readFileSync(file, 'utf8'), original);
 
     const approved = await services.agentToolService.approve({
