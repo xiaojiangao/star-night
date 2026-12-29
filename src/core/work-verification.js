@@ -236,16 +236,20 @@ export function verifyTechnicalWork({
   const incomplete = evaluated.filter((item) => item.outcome === 'incomplete');
   const ok = evaluated.filter((item) => item.outcome === 'ok');
 
-  const readOnlyTools = new Set([
+  const readOnlyContentTools = new Set([
     'csv.read',
     'table.read_range',
     'doc.read_sections',
     'ppt.read_slides',
+  ]);
+  const readOnlyTools = new Set([
+    ...readOnlyContentTools,
     'workspace.list',
     'project.status',
   ]);
   const readOnlyDelivery = evaluated.length === 0
     && toolCalls.length > 0
+    && toolCalls.some((call) => readOnlyContentTools.has(call.tool))
     && toolCalls.every((call) => (
       call.status === 'succeeded' && readOnlyTools.has(call.tool)
     ));

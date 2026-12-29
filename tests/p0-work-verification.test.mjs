@@ -254,6 +254,25 @@ test('loop succeeded without any task evidence is unverified', () => {
 });
 
 
+test('workspace inventory alone is not sufficient read-only delivery evidence', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedToolCall(fixture, agentRunId, 'list-call', 'workspace.list');
+    seedToolCall(fixture, agentRunId, 'status-call', 'project.status');
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.technical.status, 'unverified');
+    assert.equal(result.outcome, 'unverified');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('supported read-only Office runs verify without edit transactions or Apply review', () => {
   const fixture = makeProject();
   try {
