@@ -28,7 +28,7 @@ function createRuntime(root, projectId) {
     handler: async (args, context) => ({ content: await runProjectCommand({ ...args, root, signal: context.signal }) }),
   });
   registry.register(PROJECT_TOOL_DEFINITIONS['project.file_update'], {
-    handler: async (args) => ({ content: await updateProjectFileOnDisk(args, { workspaceRoot: root }) }),
+    handler: async (args) => ({ content: { success: true, ...await updateProjectFileOnDisk(args, { workspaceRoot: root }) } }),
   });
   return new ToolRuntime({
     db: {}, projectId, root, registry,
