@@ -147,6 +147,13 @@ test('project.file_create approval preview redacts credential-like source conten
   assert.match(summary, /REDACTED/);
 });
 
+test('project.file_create refuses content that cannot be fully reviewed', () => {
+  assert.throws(() => summarizeFileCreate({
+    path: 'large.mjs',
+    content: 'x'.repeat(17 * 1024),
+  }), (error) => error.code === 'APPROVAL_PREVIEW_TOO_LARGE');
+});
+
 test('project.file_update approval preview shows bounded before/after content', async () => {
   const root = await makeProject();
   const original = 'export const mode = "old";\n';
@@ -161,17 +168,15 @@ test('project.file_update approval preview shows bounded before/after content', 
   assert.ok(summary.includes('+export const mode = "new"'));
 });
 
-test('project.file_update diff preview is bounded for very large line-heavy files', async () => {
+test('project.file_update rejects a truncated diff preview for very large line-heavy files', async () => {
   const root = await makeProject();
   const original = 'old line\n'.repeat(70000);
   await writeFile(path.join(root, 'module.mjs'), original);
-  const summary = await summarizeFileUpdate({
+  await assert.rejects(summarizeFileUpdate({
     path: 'module.mjs',
     content: 'new line\n'.repeat(70000),
     expectedContentHash: createHash('sha256').update(original).digest('hex'),
-  }, root);
-  assert.ok(summary.length <= 3000);
-  assert.ok(summary.includes('Diff 预览达到安全上限'));
+  }, root), (error) => error.code === 'APPROVAL_PREVIEW_TRUNCATED');
 });
 
 test('project.file_update replaces an existing source file only when its read hash is current', async () => {

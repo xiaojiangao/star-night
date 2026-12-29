@@ -158,9 +158,12 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
   } catch {
     previousAvailable = false;
   }
-  const diff = previousAvailable
-    ? buildUnifiedTextDiff(args.path, previousContent, content)
-    : '（无法读取修改前内容；仅显示新内容预览）\n' + buildUnifiedTextDiff(args.path, '', content);
+  if (!previousAvailable) {
+    const error = new Error('无法读取原文件，不能提供完整 Diff 审批预览。');
+    error.code = 'APPROVAL_PREVIEW_UNAVAILABLE';
+    throw error;
+  }
+  const diff = buildUnifiedTextDiff(args.path, previousContent, content);
   return (
     '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
     + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')

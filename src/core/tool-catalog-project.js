@@ -54,7 +54,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
 
   'project.file_create': Object.freeze({
     name: 'project.file_create', version: '1.0.0', title: '创建项目文件',
-    description: '在当前项目内创建一个新文本或代码文件；不会覆盖已存在文件。Agent 调用必须经过 Wait 审批，批准后才写入。',
+    description: '在当前项目内创建一个新文本或代码文件；不会覆盖已存在文件。完整审批预览上限 16 KiB，超限拒绝并要求拆分。Agent 调用必须经过 Wait 审批，批准后才写入。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
     approval: 'always',
     capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'none', exactlyOnce: false },
@@ -75,7 +75,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
 
   'project.files_update': Object.freeze({
     name: 'project.files_update', version: '1.0.0', title: '批量修改项目文件',
-    description: '在一次 Wait 审批中修改 1 到 20 个项目内现有文本或代码文件。所有文件先进行路径与 SHA-256 预检；执行中失败时尝试按原内容回滚。Agent 调用必须经过 Wait 审批。',
+    description: '在一次 Wait 审批中修改 1 到 20 个项目内现有文本或代码文件。所有文件先进行路径与 SHA-256 预检；执行中失败时尝试按原内容回滚。单文件完整 Diff 预览上限 16 KiB，批次总预览上限 64 KiB，超限拒绝并要求拆分。Agent 调用必须经过 Wait 审批。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
     approval: 'always',
     capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'restore-snapshot', exactlyOnce: false },
@@ -102,7 +102,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
   }),
   'project.file_update': Object.freeze({
     name: 'project.file_update', version: '1.0.0', title: '修改项目代码文件',
-    description: '按读取时的 SHA-256 前置条件更新项目内现有文本或代码文件；文件变化时拒绝覆盖。Agent 调用必须经过 Wait 审批。',
+    description: '按读取时的 SHA-256 前置条件更新项目内现有文本或代码文件；文件变化时拒绝覆盖。完整 Diff 审批预览上限 16 KiB，超限拒绝并要求拆分。Agent 调用必须经过 Wait 审批。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
     approval: 'always',
     capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'manual', exactlyOnce: false },
