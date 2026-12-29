@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 import {
   mkdirSync,
   mkdtempSync,
@@ -42,6 +43,38 @@ function budgetWorkbook(extra = {}) {
     ],
     ...extra,
   });
+}
+
+function zipDeflatedWithDeclaredSize(name, content, declaredSize) {
+  const nameBuffer = Buffer.from(name, 'utf8');
+  const raw = Buffer.from(content, 'utf8');
+  const compressed = deflateRawSync(raw);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(declaredSize, 22);
+  local.writeUInt16LE(nameBuffer.length, 26);
+  const localPart = Buffer.concat([local, nameBuffer, compressed]);
+
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(declaredSize, 24);
+  central.writeUInt16LE(nameBuffer.length, 28);
+  const centralPart = Buffer.concat([central, nameBuffer]);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(centralPart.length, 12);
+  end.writeUInt32LE(localPart.length, 16);
+  return Buffer.concat([localPart, centralPart, end]);
 }
 
 test('D2-1 parser：多 Sheet、公式/缓存值、合并区域、隐藏与空 Sheet', () => {
@@ -202,6 +235,14 @@ test('D2-1 安全边界：损坏 ZIP、缺 workbook、条目/解压/路径限制
     () => parseXlsx(zipStored({
       'xl/workbook.xml': '<workbook><sheets/></workbook>',
     }, { encryptedNames: ['xl/workbook.xml'] })),
+    (error) => error instanceof XlsxError && error.code === 'XLSX_ZIP_INVALID',
+  );
+});
+
+test('D2-1 安全边界：ZIP 声明小于真实解压体积时仍受实际输出上限保护', () => {
+  const bomb = zipDeflatedWithDeclaredSize('xl/workbook.xml', 'x'.repeat(2048), 1);
+  assert.throws(
+    () => parseXlsx(bomb, { limits: { maxEntryBytes: 1024 } }),
     (error) => error instanceof XlsxError && error.code === 'XLSX_ZIP_INVALID',
   );
 });
