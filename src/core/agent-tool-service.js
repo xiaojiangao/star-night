@@ -795,7 +795,7 @@ export class AgentToolService {
         });
       }
     } finally {
-      if (controller) this.controllers.delete(runId);
+      if (controller && this.controllers.get(runId) === controller) this.controllers.delete(runId);
     }
   }
 
