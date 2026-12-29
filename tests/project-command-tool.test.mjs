@@ -7,7 +7,7 @@ import { afterEach, test } from 'node:test';
 import { PROJECT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-project.js';
 import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
-import { ToolRuntime } from '../src/core/tool-runtime.js';
+import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
 
 const roots = [];
 async function makeProject() {
@@ -26,7 +26,8 @@ function createRuntime(root, projectId) {
   return new ToolRuntime({
     db: {}, projectId, root, registry,
     gateway: { beginCall: () => 'audit-call', finishCall: () => true },
-    allowedTools: [], allowWrite: true,
+    approvalGate: ({ args }) => ({ kind: 'exec', commandHash: toolArgsHash(args) }),
+    allowedTools: ['project.command'], allowWrite: true,
     contextDefaults: { capabilities: ['project.execute'], scopes: [{ type: 'project', id: projectId }] },
   });
 }
@@ -34,9 +35,9 @@ test('project.command cannot execute from an Agent/model context', async () => {
   const root = await makeProject();
   const result = await createRuntime(root, 'project-1').execute('project.command', {
     command: process.execPath, args: ['-e', 'process.stdout.write("should-not-run")'],
-  });
-  assert.equal(result.status, 'denied');
-  assert.equal(result.error.code, 'TOOL_NOT_ALLOWED');
+  }, { callId: 'model-call-1' });
+  assert.equal(result.status, 'awaiting_approval');
+  assert.equal(result.approval.kind, 'exec');
 });
 test('user-confirmed project.command executes through ToolRuntime and returns process evidence', async () => {
   const root = await makeProject();
@@ -58,7 +59,8 @@ test('non-zero build/test exit is returned as process evidence', async () => {
   const result = await runtime.execute('project.command', {
     command: process.execPath, args: ['-e', 'process.stderr.write("test failed"); process.exit(4)'],
   }, { context });
-  assert.equal(result.status, 'succeeded');
+  assert.equal(result.status, 'failed');
+  assert.equal(result.error.code, 'PROJECT_COMMAND_FAILED');
   assert.equal(result.data.content.success, false);
   assert.equal(result.data.content.exitCode, 4);
   assert.equal(result.data.content.stderr, 'test failed');

@@ -34,7 +34,7 @@ const TOOL_SYSTEM_RULES = [
 
 const READ_ONLY_NEXT_RULE = '本轮只有只读工具，不得尝试写入或修改用户文件。';
 const SESSION_PROPOSAL_RULE = '本轮可以调用只读、会话和提案工具；不得直接写入用户文件；Apply/Save 必须由宿主逐次授权。';
-const EXPOSED_WRITE_SAFE_EFFECTS = new Set(['none', 'read', 'proposal', 'session', 'write']);
+const EXPOSED_WRITE_SAFE_EFFECTS = new Set(['none', 'read', 'proposal', 'session', 'write', 'exec']);
 
 function isAbort(error, signal) {
   if (signal?.aborted) return true;

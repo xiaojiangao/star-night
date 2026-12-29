@@ -82,7 +82,8 @@ export class AgentRunApprovalService {
     if (!projectId) throw new Error('AgentRunApprovalService 需要 projectId。');
     if (!waitService) throw new Error('AgentRunApprovalService 需要 AgentRunWaitService。');
     if (!approvalIssuer || typeof approvalIssuer.issueApplyApproval !== 'function'
-      || typeof approvalIssuer.issueSaveApproval !== 'function') {
+      || typeof approvalIssuer.issueSaveApproval !== 'function'
+      || typeof approvalIssuer.issueCommandApproval !== 'function') {
       throw new Error('AgentRunApprovalService 需要宿主 ApprovalIssuer。');
     }
     this.db = db;
@@ -120,8 +121,8 @@ export class AgentRunApprovalService {
     optionalString(deviceId, 'deviceId');
     optionalString(processInstanceId, 'processInstanceId');
     optionalString(runId, 'runId');
-    if (kind !== 'apply' && kind !== 'save') {
-      fail('GRANT_ARGUMENT_INVALID', 'kind 必须是 apply 或 save。', { field: 'kind' });
+    if (kind !== 'apply' && kind !== 'save' && kind !== 'exec') {
+      fail('GRANT_ARGUMENT_INVALID', 'kind 必须是 apply、save 或 exec。', { field: 'kind' });
     }
     if (!this.approvalService
       || typeof this.approvalService.assertUsable !== 'function'
@@ -182,6 +183,8 @@ export class AgentRunApprovalService {
       kind,
       proposalId: kind === 'apply' ? wait.proposalId : null,
       transactionId: kind === 'save' ? wait.transactionId : null,
+      toolName: kind === 'exec' ? tool : null,
+      contentHash: kind === 'exec' ? wait.commandHash : contentHash,
       proposalHash,
       acceptedOperationsHash,
       expectedVersionId,
@@ -241,6 +244,26 @@ export class AgentRunApprovalService {
         approvalId: approval.id,
         reviewAcceptanceId: acceptanceId,
       });
+      return { approval, wait: boundWait };
+    });
+  }
+
+  issueCommand({
+    waitId, identity, deviceId = null, processInstanceId, ttlMs = null,
+  } = {}) {
+    requiredString(waitId, 'waitId');
+    requiredString(identity, 'identity');
+    requiredString(processInstanceId, 'processInstanceId');
+    optionalString(deviceId, 'deviceId');
+    const wait = this.waitService.get(waitId);
+    assertWaitUsable(wait, { kind: 'exec', processInstanceId, identity, deviceId, now: this.now() });
+    requiredString(wait.commandHash, 'wait.commandHash');
+    return runInTransaction(this.db, () => {
+      const approval = this.approvalIssuer.issueCommandApproval({
+        toolName: wait.tool, commandHash: wait.commandHash, identity, deviceId, ttlMs,
+        controlGeneration: Number(wait.controlGeneration ?? 0),
+      });
+      const boundWait = this.waitService.bindApproval({ waitId, approvalId: approval.id });
       return { approval, wait: boundWait };
     });
   }

@@ -463,9 +463,17 @@ export class AgentToolService {
       fail('RESUME_ALREADY_RESOLVED', `Wait 已结算为 ${wait.status}。`);
     }
 
+    const isExec = wait.approvalKind === 'exec';
     const isSave = wait.approvalKind === 'save';
     let issued;
-    if (isSave) {
+    if (isExec) {
+      if (acceptanceId || (Array.isArray(decisions) && decisions.length > 0)) {
+        fail('AGENT_TOOL_COMMAND_ACCEPTANCE_NOT_APPLICABLE', '命令执行审批不接受文档审阅决定。');
+      }
+      issued = this.services.approvalHost.issueCommand({
+        waitId, identity, deviceId, processInstanceId: this.processInstanceId,
+      });
+    } else if (isSave) {
       if (acceptanceId || (Array.isArray(decisions) && decisions.length > 0)) {
         fail(
           'AGENT_TOOL_SAVE_ACCEPTANCE_NOT_APPLICABLE',
@@ -512,6 +520,7 @@ export class AgentToolService {
       tool: wait.tool,
       argsHash: wait.argsHash,
       kind: wait.approvalKind,
+      contentHash: wait.approvalKind === 'exec' ? wait.commandHash : null,
       identity,
       deviceId,
       processInstanceId: this.processInstanceId,
@@ -970,6 +979,7 @@ export class AgentToolService {
       tool: wait.tool,
       modelCallId: wait.modelCallId,
       approvalKind: wait.approvalKind,
+      commandSummary: wait.commandSummary ?? null,
       proposalId: wait.proposalId ?? null,
       transactionId: wait.transactionId ?? null,
       expiresAt: wait.expiresAt,

@@ -2217,7 +2217,7 @@ async function handleProjectCommand(url, req, res) {
       command: body.command, args: body.args ?? [], cwd: body.cwd ?? '.',
       timeoutMs: body.timeoutMs, maxOutputBytes: body.maxOutputBytes,
     }, { context });
-    return sendJson(res, result.status === 'succeeded' ? 200 : 422, { root, result });
+    return sendJson(res, result.data?.content ? 200 : (result.status === 'succeeded' ? 200 : 422), { root, result });
   } finally {
     projects.release(project);
   }

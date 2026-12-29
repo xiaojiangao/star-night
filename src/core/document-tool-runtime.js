@@ -14,7 +14,7 @@ import { createReadOnlyHandlers } from './tool-handlers/index.js';
 import { DOCUMENT_TOOL_DEFINITIONS } from './tool-catalog-document.js';
 import { READ_ONLY_TOOL_DEFINITIONS, READ_ONLY_TOOL_NAMES } from './tool-catalog.js';
 import { createToolRegistry } from './tool-registry.js';
-import { ToolRuntime } from './tool-runtime.js';
+import { ToolRuntime, toolArgsHash } from './tool-runtime.js';
 import { createResultVerifier } from './result-verifier.js';
 import { createToolGateway } from './tool-gateway.js';
 import { readCsvFile } from './tools/csv-adapter.js';
@@ -99,7 +99,14 @@ export function createDocumentToolRuntime({
   const writeGate = approvalGate ?? (enableWriteTools
     ? async ({ tool, args }) => (tool === 'document.apply_edit'
       ? { kind: 'apply', proposalId: args.proposalId }
-      : { kind: 'save', transactionId: args.transactionId })
+      : tool === 'project.command'
+        ? {
+          kind: 'exec',
+          commandHash: toolArgsHash(args),
+          commandSummary: String(args.command) + ' · ' + (args.args?.length ?? 0)
+            + ' args · cwd=' + (args.cwd ?? '.'),
+        }
+        : { kind: 'save', transactionId: args.transactionId })
     : null);
   const handlers = {
     ...createReadOnlyHandlers({ db, projectId, root, knowledge, fileDiscovery }),
@@ -122,9 +129,21 @@ export function createDocumentToolRuntime({
     }),
     'project.command': async (args, context) => {
       if (context.userInitiated !== true) {
-        const error = new Error('项目命令只能由用户在工作台中明确发起。');
-        error.code = 'TOOL_USER_CONFIRMATION_REQUIRED';
-        throw error;
+        if (!approvalService || !context.approvalGrant || !context.approvalToken) {
+          const error = new Error('项目命令需要有效的宿主 ApprovalGrant。');
+          error.code = 'APPROVAL_GRANT_REQUIRED';
+          throw error;
+        }
+        approvalService.consume({
+          approvalId: context.approvalGrant.approvalId,
+          token: context.approvalToken,
+          kind: 'exec',
+          toolName: 'project.command',
+          contentHash: toolArgsHash(args),
+          identity: context.identity,
+          deviceId: context.deviceId,
+          callId: context.approvalGrant.modelCallId,
+        });
       }
       return { content: await runProjectCommand({ ...args, root, signal: context.signal }) };
     },
@@ -149,7 +168,7 @@ export function createDocumentToolRuntime({
   }
   registry.assertComplete();
   const allowedTools = enableWriteTools
-    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
+    ? [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides', 'project.command', ...writeTools, ...VERIFY_DOCUMENT_TOOLS]
     : [...DOCUMENT_SESSION_TOOL_NAMES, 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'];
 
   const runtime = new ToolRuntime({

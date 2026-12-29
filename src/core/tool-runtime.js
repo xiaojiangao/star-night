@@ -142,7 +142,7 @@ export function toolArgsHash(args) {
   return `sha256:${sha256(stableStringify(args ?? {}))}`;
 }
 
-const APPROVAL_KINDS = new Set(['apply', 'save']);
+const APPROVAL_KINDS = new Set(['apply', 'save', 'exec']);
 
 function validateApprovalGrant(value) {
   if (!isPlainObject(value)) return null;
@@ -495,6 +495,30 @@ export class ToolRuntime {
         );
       }
 
+      if (definition.proofKind === 'process-exit' && content?.success !== true) {
+        const message = '项目命令执行失败，退出码：' + String(content?.exitCode ?? 'unknown');
+        if (auditOwner === 'runtime') {
+          this.gateway.finishCall(auditCallId, {
+            status: 'failed',
+            error: 'PROJECT_COMMAND_FAILED: ' + message,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+        return this._failure({
+          callId: auditOwner === 'handler' ? (output?.auditCallId ?? callId ?? null) : auditCallId,
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code: 'PROJECT_COMMAND_FAILED',
+          message,
+          verification: {
+            status: 'verification_failed',
+            checks: [{ name: 'process_exit_code', ok: false, detail: message }],
+          },
+          data: { content },
+          executionState: 'confirmed_failed',
+        });
+      }
       if (definition.proofKind === 'verification-record'
         && content?.status
         && content.status !== 'verified') {
@@ -664,8 +688,7 @@ export class ToolRuntime {
   }
 
   async _approvalFor(definition, name, args, context, callId) {
-    if (definition.approval === 'user-confirmed') {
-      if (context.userInitiated !== true) return { ok: false, code: 'TOOL_USER_CONFIRMATION_REQUIRED', message: '该工具只能由用户在工作台中明确发起。' };
+    if (definition.sideEffect === 'exec' && context.userInitiated === true) {
       return { ok: true, granted: true, wait: null };
     }
     if (definition.approval === 'never') {
@@ -712,7 +735,7 @@ export class ToolRuntime {
       return {
         ok: false,
         code: 'APPROVAL_GATE_INVALID',
-        message: 'ApprovalGate 必须返回 apply/save 描述。',
+        message: 'ApprovalGate 必须返回 apply/save/exec 描述。',
       };
     }
     if (descriptor.kind === 'apply'
@@ -722,6 +745,10 @@ export class ToolRuntime {
         code: 'APPROVAL_GATE_INVALID',
         message: 'Apply 审批缺少 proposalId。',
       };
+    }
+    if (descriptor.kind === 'exec'
+      && (typeof descriptor.commandHash !== 'string' || descriptor.commandHash !== toolArgsHash(args))) {
+      return { ok: false, code: 'APPROVAL_GATE_INVALID', message: '命令审批缺少或不匹配 commandHash。' };
     }
     if (descriptor.kind === 'save'
       && (typeof descriptor.transactionId !== 'string' || !descriptor.transactionId)) {

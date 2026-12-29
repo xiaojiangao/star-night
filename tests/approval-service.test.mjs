@@ -572,3 +572,33 @@ test('C1-09：HTTP body 不能伪造 reviewer / identity / deviceId', async () =
     closeProject(project);
   }
 });
+
+
+test('C1-EXEC：命令 Approval 绑定工具名和参数 Hash，并且只能消费一次', () => {
+  const fixture = setup();
+  const commandHash = 'sha256:project-command-args';
+  const approval = fixture.approvals.issueCommand({
+    toolName: 'project.command',
+    commandHash,
+    identity: 'local-user',
+  });
+  assert.equal(approval.kind, 'exec');
+  assert.equal(approval.toolName, 'project.command');
+  fixture.approvals.assertUsable({
+    approvalId: approval.id, token: approval.token, kind: 'exec', identity: 'local-user',
+  });
+  fixture.approvals.assertBinding({
+    approvalId: approval.id, kind: 'exec', toolName: 'project.command', contentHash: commandHash,
+  });
+  assert.throws(() => fixture.approvals.assertBinding({
+    approvalId: approval.id, kind: 'exec', toolName: 'project.command', contentHash: 'sha256:wrong',
+  }), (error) => error.code === 'APPROVAL_BINDING');
+  fixture.approvals.consume({
+    approvalId: approval.id, token: approval.token, kind: 'exec',
+    toolName: 'project.command', contentHash: commandHash,
+    identity: 'local-user', callId: 'model-call-1',
+  });
+  assert.throws(() => fixture.approvals.assertUsable({
+    approvalId: approval.id, token: approval.token, kind: 'exec', identity: 'local-user',
+  }), (error) => error.code === 'APPROVAL_USED');
+});

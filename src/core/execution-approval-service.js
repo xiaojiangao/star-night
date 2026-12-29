@@ -9,7 +9,7 @@ import { AuditLog } from './audit-log.js';
 import { runInTransaction } from './transaction.js';
 import { ReviewAcceptanceError } from './review-acceptance-service.js';
 
-const APPROVAL_KINDS = new Set(['apply', 'save']);
+const APPROVAL_KINDS = new Set(['apply', 'save', 'exec']);
 const TTL_DEFAULT_MS = 5 * 60 * 1000;
 const TTL_MAX_MS = 24 * 60 * 60 * 1000;
 
@@ -208,6 +208,41 @@ export class ExecutionApprovalService {
     });
   }
 
+  issueCommand({
+    toolName, commandHash, identity, deviceId = null, ttlMs = null, controlGeneration = null,
+  } = {}) {
+    requiredString(toolName, 'toolName');
+    requiredString(commandHash, 'commandHash');
+    requiredString(identity, 'identity');
+    optionalDevice(deviceId);
+    optionalGeneration(controlGeneration);
+    const token = this.tokenFactory();
+    const id = this.idFactory();
+    const issuedAt = this.now();
+    const expiresAt = issuedAt + ttl(ttlMs);
+    let effectiveGeneration = controlGeneration ?? 0;
+    this._transaction(() => {
+      const fence = this._executionFence({ generation: controlGeneration, action: 'approval.issue.command' });
+      effectiveGeneration = fence.generation;
+      this._insert({
+        id, kind: 'exec', toolName, proposalId: null, transactionId: null,
+        reviewAcceptanceId: null, proposalHash: null, acceptedOperationsHash: null,
+        expectedVersionId: null, contentHash: commandHash, identity, deviceId,
+        tokenHash: sha256(token), issuedAt, expiresAt, controlGeneration: effectiveGeneration,
+      });
+      this._audit('project.command.approval.issued', {
+        approvalId: id, kind: 'exec', toolName, commandHash, identity, deviceId,
+        controlGeneration: effectiveGeneration, expiresAt,
+      });
+    });
+    return this._issuedView({
+      id, token, kind: 'exec', toolName, proposalId: null, transactionId: null,
+      acceptanceId: null, proposalHash: null, acceptedOperationsHash: null,
+      expectedVersionId: null, contentHash: commandHash, identity, deviceId,
+      controlGeneration: effectiveGeneration, expiresAt,
+    });
+  }
+
   issueSave({
     transactionId,
     identity,
@@ -317,6 +352,7 @@ export class ExecutionApprovalService {
     acceptedOperationsHash = null,
     expectedVersionId = null,
     contentHash = null,
+    toolName = null,
     callId = null,
   } = {}) {
     requiredString(approvalId, 'approvalId');
@@ -324,7 +360,7 @@ export class ExecutionApprovalService {
     requiredString(identity, 'identity');
     optionalDevice(deviceId);
     if (!APPROVAL_KINDS.has(kind)) {
-      fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
+      fail('APPROVAL_KIND', 'Approval kind 必须是 apply、save 或 exec。');
     }
     const at = this.now();
     return runInTransaction(this.db, () => {
@@ -400,7 +436,7 @@ export class ExecutionApprovalService {
           && row.target_identity_hash !== expectedIdentity) {
           fail('APPROVAL_STALE', '文件身份已变化。');
         }
-      } else {
+      } else if (kind === 'save') {
         requiredString(transactionId, 'transactionId');
         if (row.transaction_id !== transactionId) {
           fail('APPROVAL_BINDING', 'Save Approval 与 transactionId 不匹配。');
@@ -432,6 +468,12 @@ export class ExecutionApprovalService {
           && row.target_identity_hash !== transaction.base_identity_hash) {
           fail('APPROVAL_STALE', '文件身份绑定不一致。');
         }
+      } else {
+        requiredString(toolName, 'toolName');
+        requiredString(contentHash, 'contentHash');
+        if (row.tool_name !== toolName || row.content_hash !== contentHash) {
+          fail('APPROVAL_BINDING', '命令 Approval 与工具或参数 Hash 不匹配。');
+        }
       }
 
       const result = this.db.prepare(`
@@ -451,7 +493,7 @@ export class ExecutionApprovalService {
         if (latest && Number(latest.expires_at) <= at) fail('APPROVAL_EXPIRED', 'Approval 已过期。');
         fail('APPROVAL_CONSUME_FAILED', 'Approval 原子消费失败。');
       }
-      this._audit('document.approval.consumed', {
+      this._audit(kind === 'exec' ? 'project.command.approval.consumed' : 'document.approval.consumed', {
         approvalId,
         kind,
         proposalId: row.proposal_id,
@@ -488,7 +530,7 @@ export class ExecutionApprovalService {
     requiredString(identity, 'identity');
     optionalDevice(deviceId);
     if (!APPROVAL_KINDS.has(kind)) {
-      fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
+      fail('APPROVAL_KIND', 'Approval kind 必须是 apply、save 或 exec。');
     }
     const row = this._row(approvalId);
     if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');
@@ -519,10 +561,11 @@ export class ExecutionApprovalService {
     acceptedOperationsHash = null,
     expectedVersionId = null,
     contentHash = null,
+    toolName = null,
   } = {}) {
     requiredString(approvalId, 'approvalId');
     if (!APPROVAL_KINDS.has(kind)) {
-      fail('APPROVAL_KIND', 'Approval kind 必须是 apply 或 save。');
+      fail('APPROVAL_KIND', 'Approval kind 必须是 apply、save 或 exec。');
     }
     const row = this._row(approvalId);
     if (!row) fail('APPROVAL_NOT_FOUND', 'Approval 不存在。');
@@ -575,7 +618,7 @@ export class ExecutionApprovalService {
         && row.target_identity_hash !== expectedIdentity) {
         fail('APPROVAL_STALE', '文件身份已变化。');
       }
-    } else {
+    } else if (kind === 'save') {
       requiredString(transactionId, 'transactionId');
       if (row.transaction_id !== transactionId) {
         fail('APPROVAL_BINDING', 'Save Approval 与 transactionId 不匹配。');
@@ -606,6 +649,12 @@ export class ExecutionApprovalService {
         && transaction.base_identity_hash != null
         && row.target_identity_hash !== transaction.base_identity_hash) {
         fail('APPROVAL_STALE', '文件身份绑定不一致。');
+      }
+    } else {
+      requiredString(toolName, 'toolName');
+      requiredString(contentHash, 'contentHash');
+      if (row.tool_name !== toolName || row.content_hash !== contentHash) {
+        fail('APPROVAL_BINDING', '命令 Approval 与工具或参数 Hash 不匹配。');
       }
     }
     return this._view(row);

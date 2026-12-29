@@ -8,7 +8,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
     name: 'project.command', version: '1.0.0', title: '运行项目命令',
     description: '在当前项目目录内运行用户明确发起的构建、测试、Lint 或诊断命令。仅工作台用户操作可调用；Agent 模型工具循环不可直接调用。命令不启用任意 Shell，执行结果包含退出码和有界输出。',
     category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'unknown',
-    approval: 'user-confirmed',
+    approval: 'always',
     capabilities: { idempotency: 'call-id', reconciliation: 'manual', compensation: 'manual', exactlyOnce: false },
     requiredCapabilities: ['project.execute'], scopes: ['project'],
     timeoutMs: 600000, maxConcurrent: 1, resultLimitBytes: 3 * 1024 * 1024,
