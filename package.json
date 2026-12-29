@@ -124,7 +124,8 @@
     "experience:transfer:deepseek:safe-storage": "electron scripts/launch-experience-transfer-deepseek-safe-storage.cjs",
     "experience:adaptation:deepseek:safe-storage": "electron scripts/launch-experience-adaptation-deepseek-safe-storage.cjs",
     "experience:learning:deepseek:safe-storage": "electron scripts/launch-experience-learning-deepseek-safe-storage.cjs",
-    "experience:acceptance:deepseek:safe-storage": "electron scripts/launch-experience-module-final-acceptance-safe-storage.cjs"
+    "experience:acceptance:deepseek:safe-storage": "electron scripts/launch-experience-module-final-acceptance-safe-storage.cjs",
+    "dev:project": "node --no-warnings src/project-dev-cli.js"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

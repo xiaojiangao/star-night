@@ -172,6 +172,7 @@ jobs:
           tests/experience-work-plan.test.mjs
           tests/project-experience-work-plan.test.mjs
           tests/project-execution-services.test.mjs
+          tests/project-command-runner.test.mjs
           tests/agent-tool-approval-learning.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
