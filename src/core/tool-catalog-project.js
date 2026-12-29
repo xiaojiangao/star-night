@@ -50,5 +50,27 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
       path: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
       contentHash: { type: 'string' },
     }, ['success', 'created', 'path', 'sizeBytes', 'contentHash']),
+  }),,
+
+  'project.file_update': Object.freeze({
+    name: 'project.file_update', version: '1.0.0', title: '修改项目代码文件',
+    description: '按读取时的 SHA-256 前置条件更新项目内现有文本或代码文件；文件变化时拒绝覆盖。Agent 调用必须经过 Wait 审批。',
+    category: 'project', risk: 'medium', sideEffect: 'exec', reversibility: 'reversible',
+    approval: 'always',
+    capabilities: { idempotency: 'call-id', reconciliation: 'state-query', compensation: 'manual', exactlyOnce: false },
+    requiredCapabilities: ['project.execute'], scopes: ['project', 'file'],
+    timeoutMs: 30000, maxConcurrent: 1, resultLimitBytes: 65536,
+    redact: ['content'], enabledByDefault: true, verification: 'business-proof',
+    proofKind: 'tool-success', audit: 'runtime',
+    inputSchema: objectSchema({
+      path: { type: 'string', minLength: 1, maxLength: 512 },
+      content: { type: 'string', maxLength: 524288 },
+      expectedContentHash: { type: 'string', minLength: 64, maxLength: 64 },
+    }, ['path', 'content', 'expectedContentHash']),
+    outputSchema: objectSchema({
+      path: { type: 'string' }, previousContentHash: { type: 'string' },
+      contentHash: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
+      changed: { type: 'boolean' },
+    }, ['path', 'previousContentHash', 'contentHash', 'sizeBytes', 'changed']),
   }),
 });
