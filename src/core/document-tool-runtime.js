@@ -16,6 +16,7 @@ import { READ_ONLY_TOOL_DEFINITIONS, READ_ONLY_TOOL_NAMES } from './tool-catalog
 import { createToolRegistry } from './tool-registry.js';
 import { ToolRuntime, toolArgsHash } from './tool-runtime.js';
 import { createHash } from 'node:crypto';
+import { redactSecrets } from './secrets.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createResultVerifier } from './result-verifier.js';
@@ -100,13 +101,33 @@ function summarizeFileCreate(args) {
     + ' bytes)\n\n' + preview + suffix).slice(0, 2200);
 }
 
-function summarizeFileUpdate(args = {}) {
+export async function summarizeFileUpdate(args = {}, workspaceRoot) {
   const content = String(args.content ?? '');
-  const preview = content.slice(0, 1400);
-  const suffix = content.length > preview.length ? '\n…（新内容预览已截断）' : '';
-  return ('修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
+  let previousContent = '';
+  try {
+    const absolutePath = resolveWorkspacePath(workspaceRoot, args.path);
+    const rootReal = await fs.realpath(workspaceRoot);
+    const fileInfo = await fs.lstat(absolutePath);
+    const fileReal = await fs.realpath(absolutePath);
+    const relative = path.relative(rootReal, fileReal);
+    if (fileInfo.isFile() && !fileInfo.isSymbolicLink()
+      && fileInfo.size <= 2 * 1024 * 1024
+      && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
+      previousContent = await fs.readFile(absolutePath, 'utf8');
+    }
+  } catch {
+    previousContent = '';
+  }
+  const beforePreview = redactSecrets(previousContent.slice(0, 650));
+  const afterPreview = redactSecrets(content.slice(0, 650));
+  const beforeSuffix = previousContent.length > 650 ? '\n…（旧内容预览已截断）' : '';
+  const afterSuffix = content.length > 650 ? '\n…（新内容预览已截断）' : '';
+  return (
+    '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
     + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')
-    + '\n\n' + preview + suffix).slice(0, 2200);
+    + '\n\n--- 修改前 ---\n' + beforePreview + beforeSuffix
+    + '\n\n--- 修改后 ---\n' + afterPreview + afterSuffix
+  ).slice(0, 3000);
 }
 
 function consumeExecutionApproval(approvals, tool, args, context) {
@@ -213,7 +234,7 @@ export function createDocumentToolRuntime({
           kind: 'exec',
           commandHash: toolArgsHash(args),
           commandSummary: tool === 'project.command' ? summarizeProjectCommand(args)
-            : tool === 'project.file_create' ? summarizeFileCreate(args) : summarizeFileUpdate(args),
+            : tool === 'project.file_create' ? summarizeFileCreate(args) : await summarizeFileUpdate(args, root),
         }
         : { kind: 'save', transactionId: args.transactionId })
     : null);

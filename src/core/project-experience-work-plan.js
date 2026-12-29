@@ -350,6 +350,22 @@ function createReadCapabilities() {
       }),
     },
     {
+      id: 'tool:project.inspect',
+      abstractId: 'project.inspect',
+      toolName: 'project.inspect',
+      bindArguments: () => ({}),
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && content?.executed === false
+            && Array.isArray(content?.projectTypes)
+            && Array.isArray(content?.suggestedCommands),
+          evidence: { source: 'project.inspect', callId: toolResult?.callId ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:file.stat',
       abstractId: 'repository.stat',
       toolName: 'file.stat',

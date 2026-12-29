@@ -682,3 +682,17 @@
   color: var(--sn-text-muted);
   font-size: 12px;
 }
+
+.app.sn-v1 .agent-task-panel .agent-task-command {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--sn-border);
+  border-radius: 8px;
+  background: var(--sn-panel-bg);
+  color: var(--sn-text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

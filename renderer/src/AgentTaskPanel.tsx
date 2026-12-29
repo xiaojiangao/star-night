@@ -19,6 +19,10 @@ type AgentTaskResult = {
   workPlan?: { planId?: string | null; experienceId?: string | null; stepCount?: number } | null;
   workPlanExecution?: { status?: string | null; reason?: string | null; steps?: AgentTaskStep[] } | null;
   used?: { modelCalls?: number; toolCalls?: number; steps?: number; inputTokens?: number; outputTokens?: number } | null;
+  toolResult?: {
+    command?: string; args?: string[]; cwd?: string; exitCode?: number; signal?: string;
+    stdout?: string; stderr?: string; success?: boolean; path?: string; sizeBytes?: number; changed?: boolean;
+  } | null;
   verification?: {
     status?: string;
     outcome?: string;
@@ -33,7 +37,9 @@ type AgentTaskRun = {
   wait?: {
     waitId: string;
     status: string;
-    approvalKind: 'apply' | 'save';
+    approvalKind: 'apply' | 'save' | 'exec';
+    tool?: string;
+    commandSummary?: string | null;
     proposalId?: string | null;
     transactionId?: string | null;
   } | null;
@@ -159,6 +165,27 @@ export default function AgentTaskPanel({
     }
   };
 
+  const approveWait = async () => {
+    if (!run?.wait || !runId || run.wait.approvalKind !== 'exec') return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/agent-tools/wait/approve', {
+        method: 'POST',
+        body: JSON.stringify({
+          root,
+          idempotencyKey: newKey(),
+          waitId: run.wait.waitId,
+          runId,
+        }),
+      });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const recordAcceptance = async (decision: 'accepted' | 'rejected') => {
     if (!runId) return;
     setBusy(true);
@@ -226,11 +253,25 @@ export default function AgentTaskPanel({
           {(run?.status === 'queued' || run?.status === 'running') && (
             <div className="agent-task-muted">Agent 正在执行；关闭此面板后重新进入，可从服务端恢复任务状态。</div>
           )}
-          {run?.wait && (
+          {run?.wait?.status === 'pending' && (
             <div className="agent-task-result">
-              <strong>等待 {run.wait.approvalKind === 'apply' ? 'Apply' : 'Save'} 授权</strong>
-              <p>通用任务面板不会批准文件写入。请在专门的审阅流程中处理，或拒绝本次授权。</p>
-              <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝本次授权</button>
+              {run.wait.approvalKind === 'exec' ? (
+                <>
+                  <strong>待确认执行 · {run.wait.tool || '项目操作'}</strong>
+                  <p>请先检查下面的命令或文件变更预览。确认后才会执行；拒绝不会修改项目。</p>
+                  <pre className="agent-task-command">{run.wait.commandSummary || run.wait.tool || '未提供操作摘要'}</pre>
+                  <div className="agent-task-actions">
+                    <button className="btn-primary sm" type="button" onClick={() => void approveWait()} disabled={busy}>确认执行</button>
+                    <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <strong>等待 {run.wait.approvalKind === 'apply' ? 'Apply' : 'Save'} 授权</strong>
+                  <p>通用任务面板不代替文档审阅流程。请在专门的审阅流程中处理，或拒绝本次授权。</p>
+                  <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝本次授权</button>
+                </>
+              )}
             </div>
           )}
           {result?.workPlan && (
@@ -256,6 +297,29 @@ export default function AgentTaskPanel({
             <div className="agent-task-result">
               <strong>执行结果</strong>
               <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(result.answer) }} />
+            </div>
+          )}
+          {result?.toolResult && (
+            <div className="agent-task-result">
+              <strong>工具执行结果 · {result.toolResult.command || result.toolResult.path || '项目操作'}</strong>
+              {typeof result.toolResult.exitCode === 'number' && (
+                <div className="agent-task-muted">退出码 {result.toolResult.exitCode} · {result.toolResult.success ? '成功' : '失败'}</div>
+              )}
+              {result.toolResult.path && (
+                <div className="agent-task-muted">{result.toolResult.path} · {result.toolResult.sizeBytes ?? 0} bytes · {result.toolResult.changed ? '已修改' : '无变化'}</div>
+              )}
+              {result.toolResult.stdout && (
+                <details open>
+                  <summary>标准输出</summary>
+                  <pre className="agent-task-command">{result.toolResult.stdout}</pre>
+                </details>
+              )}
+              {result.toolResult.stderr && (
+                <details open>
+                  <summary>错误输出</summary>
+                  <pre className="agent-task-command">{result.toolResult.stderr}</pre>
+                </details>
+              )}
             </div>
           )}
           {result?.verification && (

@@ -40,6 +40,7 @@ test('production document runtime injects dependencies for registered workspace 
         'tool:file.stat',
         'tool:knowledge.search',
         'tool:ppt.read_slides',
+        'tool:project.inspect',
         'tool:project.status',
         'tool:table.read_range',
         'tool:workspace.list',

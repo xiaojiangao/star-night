@@ -8,7 +8,7 @@ import { PROJECT_TOOL_DEFINITIONS } from '../src/core/tool-catalog-project.js';
 import { runProjectCommand } from '../src/core/project-command-runner.js';
 import { createToolRegistry } from '../src/core/tool-registry.js';
 import { ToolRuntime, toolArgsHash } from '../src/core/tool-runtime.js';
-import { summarizeProjectCommand } from '../src/core/document-tool-runtime.js';
+import { summarizeProjectCommand, summarizeFileUpdate } from '../src/core/document-tool-runtime.js';
 import { updateProjectFileOnDisk } from '../src/core/project-file-update.js';
 import { createHash } from 'node:crypto';
 import { writeFile, readFile, symlink, mkdir } from 'node:fs/promises';
@@ -85,6 +85,21 @@ test('project command approval preview shows arguments while masking common secr
   );
 });
 
+
+test('project.file_update approval preview shows bounded before/after content', async () => {
+  const root = await makeProject();
+  const original = 'export const mode = "old";\\n';
+  await writeFile(path.join(root, 'module.mjs'), original);
+  const summary = await summarizeFileUpdate({
+    path: 'module.mjs',
+    content: 'export const mode = "new";\\n',
+    expectedContentHash: createHash('sha256').update(original).digest('hex'),
+  }, root);
+  assert.match(summary, /修改前/);
+  assert.match(summary, /mode = "old"/);
+  assert.match(summary, /修改后/);
+  assert.match(summary, /mode = "new"/);
+});
 
 test('project.file_update replaces an existing source file only when its read hash is current', async () => {
   const root = await makeProject();
