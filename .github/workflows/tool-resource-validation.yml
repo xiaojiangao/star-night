@@ -1,0 +1,48 @@
+name: Tool Resource Regression
+
+on:
+  pull_request:
+    branches:
+      - m0a-runtime
+    paths:
+      - "src/core/xlsx.js"
+      - "src/core/docx.js"
+      - "src/core/pptx.js"
+      - "src/core/tools/**"
+      - "tests/xlsx-d2.test.mjs"
+      - "tests/docx.test.mjs"
+      - "tests/pptx.test.mjs"
+      - "tests/project-csv-tool-integration.test.mjs"
+      - "tests/project-office-tool-integration.test.mjs"
+      - "tests/project-docx-tool-integration.test.mjs"
+      - "tests/project-pptx-tool-integration.test.mjs"
+      - ".github/workflows/tool-resource-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  resource-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test bounded document parsers and production adapters
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/xlsx-d2.test.mjs
+          tests/docx.test.mjs
+          tests/pptx.test.mjs
+          tests/project-csv-tool-integration.test.mjs
+          tests/project-office-tool-integration.test.mjs
+          tests/project-docx-tool-integration.test.mjs
+          tests/project-pptx-tool-integration.test.mjs
+          tests/tool-adapter.test.mjs
