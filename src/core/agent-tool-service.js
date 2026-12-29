@@ -954,14 +954,22 @@ export class AgentToolService {
 
   _finishOperation(requestId, status, result) {
     const at = this.now();
+    const errorValue = result?.message ?? result?.error ?? null;
+    const errorText = errorValue == null
+      ? null
+      : typeof errorValue === 'string'
+        ? redactSecrets(errorValue)
+        : errorValue instanceof Error
+          ? redactSecrets(errorValue.message)
+          : redactSecrets(JSON.stringify(redactStructuredSecrets(errorValue)) ?? String(errorValue));
     this.db.prepare(`
       UPDATE agent_tool_operations
       SET status = ?, result_json = ?, error = ?, updated_at = ?
       WHERE project_id = ? AND request_id = ?
     `).run(
       status,
-      result == null ? null : JSON.stringify(result),
-      result?.message ?? result?.error ?? null,
+      result == null ? null : JSON.stringify(redactStructuredSecrets(result)),
+      errorText,
       at,
       this.projectId,
       requestId,
