@@ -870,6 +870,7 @@ export class AgentToolService {
   }
 
   _mapExecutionStatus(value) {
+    if (value?.status === 'cancelled' || value?.status === 'canceled') return 'canceled';
     if (value?.status === 'denied' || value?.action === 'denied') return 'denied';
     if (value?.action === 'recovery_required') return 'recovery_required';
     if (value?.action === 'unknown') return 'unknown';

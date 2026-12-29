@@ -119,7 +119,7 @@ export async function updateProjectFileOnDisk({
  * hashes are preflighted before the first write; if a later write fails,
  * already-applied files are restored with the same hash-CAS primitive.
  */
-export async function updateProjectFilesOnDisk({ files }, { workspaceRoot } = {}) {
+export async function updateProjectFilesOnDisk({ files }, { workspaceRoot, signal = null } = {}) {
   if (!Array.isArray(files) || files.length < 1 || files.length > 20) {
     fail('INVALID_BATCH', '批量修改必须包含 1 到 20 个文件。');
   }
@@ -129,6 +129,7 @@ export async function updateProjectFilesOnDisk({ files }, { workspaceRoot } = {}
   const snapshots = [];
 
   for (const item of files) {
+    if (signal?.aborted) fail('TOOL_CANCELLED', '批量修改在预检期间已取消。');
     assertSafeRelativePath(item?.path);
     if (typeof item.content !== 'string') fail('UNSUPPORTED_CONTENT', '批量修改中的文件内容必须是 UTF-8 文本。');
     const sizeBytes = Buffer.byteLength(item.content, 'utf8');
@@ -172,8 +173,10 @@ export async function updateProjectFilesOnDisk({ files }, { workspaceRoot } = {}
   const applied = [];
   try {
     for (const snapshot of snapshots) {
+      if (signal?.aborted) fail('TOOL_CANCELLED', '批量修改在写入期间已取消。');
       const updated = await updateProjectFileOnDisk(snapshot.item, { workspaceRoot });
       applied.push({ snapshot, updated });
+      if (signal?.aborted) fail('TOOL_CANCELLED', '批量修改在写入期间已取消。');
     }
   } catch (cause) {
     const rollbackFailures = [];

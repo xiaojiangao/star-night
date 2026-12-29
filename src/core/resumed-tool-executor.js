@@ -57,7 +57,7 @@ export function executeResumedToolCall({
   }).then((result) => {
     let settleStatus = 'unknown';
     if (result?.status === 'succeeded') settleStatus = 'settled';
-    else if (result?.status === 'denied') settleStatus = 'canceled';
+    else if (result?.status === 'denied' || result?.status === 'cancelled' || result?.status === 'canceled') settleStatus = 'canceled';
     let execution = null;
     let settleError = null;
     try {

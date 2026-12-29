@@ -313,7 +313,7 @@ export function createDocumentToolRuntime({
     },
     'project.files_update': async (args, context) => {
       consumeExecutionApproval(approvals, 'project.files_update', args, context);
-      const updated = await updateProjectFilesOnDisk(args, { workspaceRoot: root });
+      const updated = await updateProjectFilesOnDisk(args, { workspaceRoot: root, signal: context.signal });
       return { content: updated };
     },
     'project.file_update': async (args, context) => {

@@ -82,6 +82,8 @@ export default function AgentTaskPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [acceptance, setAcceptance] = useState<string | null>(null);
+  const [approvalExecuting, setApprovalExecuting] = useState(false);
+  const [canceling, setCanceling] = useState(false);
   const approveKeyRef = useRef<{ waitId: string; key: string } | null>(null);
   const continueKeyRef = useRef<{ originRunId: string; key: string } | null>(null);
 
@@ -153,7 +155,7 @@ export default function AgentTaskPanel({
 
   const cancelRun = async () => {
     if (!runId) return;
-    setBusy(true);
+    setCanceling(true);
     setError('');
     try {
       await api('/api/agent-tools/run/cancel', {
@@ -163,7 +165,7 @@ export default function AgentTaskPanel({
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setBusy(false);
+      setCanceling(false);
     }
   };
 
@@ -240,6 +242,7 @@ export default function AgentTaskPanel({
   const approveWait = async () => {
     if (!run?.wait || !runId || run.wait.approvalKind !== 'exec') return;
     setBusy(true);
+    setApprovalExecuting(true);
     setError('');
     try {
       const idempotencyKey = approveKeyRef.current?.waitId === run.wait.waitId
@@ -260,6 +263,7 @@ export default function AgentTaskPanel({
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      setApprovalExecuting(false);
     }
   };
 
@@ -332,7 +336,7 @@ export default function AgentTaskPanel({
           {(run?.status === 'queued' || run?.status === 'running') && (
             <div className="agent-task-actions">
               <span className="agent-task-muted">Agent 正在执行；可以取消任务，或关闭面板后稍后恢复查看。</span>
-              <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={busy}>取消任务</button>
+              <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={canceling}>取消任务</button>
             </div>
           )}
           {run?.wait?.status === 'pending' && (
@@ -343,8 +347,19 @@ export default function AgentTaskPanel({
                   <p>请先检查下面的命令或文件变更预览。确认后才会执行；拒绝不会修改项目。</p>
                   <pre className="agent-task-command">{run.wait.commandSummary || run.wait.tool || '未提供操作摘要'}</pre>
                   <div className="agent-task-actions">
-                    <button className="btn-primary sm" type="button" onClick={() => void approveWait()} disabled={busy}>确认执行</button>
-                    <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝</button>
+                    {approvalExecuting ? (
+                      <>
+                        <span className="agent-task-muted">操作正在执行，可以取消。</span>
+                        <button className="btn-ghost sm" type="button" onClick={() => void cancelRun()} disabled={canceling}>
+                          {canceling ? '正在取消…' : '取消执行'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn-primary sm" type="button" onClick={() => void approveWait()} disabled={busy}>确认执行</button>
+                        <button className="btn-ghost sm" type="button" onClick={() => void denyWait()} disabled={busy}>拒绝</button>
+                      </>
+                    )}
                   </div>
                 </>
               ) : (
