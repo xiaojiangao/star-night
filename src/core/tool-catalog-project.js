@@ -50,7 +50,7 @@ export const PROJECT_TOOL_DEFINITIONS = Object.freeze({
       path: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 },
       contentHash: { type: 'string' },
     }, ['success', 'created', 'path', 'sizeBytes', 'contentHash']),
-  }),,
+  }),
 
   'project.file_update': Object.freeze({
     name: 'project.file_update', version: '1.0.0', title: '修改项目代码文件',
