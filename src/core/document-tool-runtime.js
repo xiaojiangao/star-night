@@ -95,17 +95,23 @@ export async function createProjectFileOnDisk({ path: relativePath, content }, {
 }
 
 export function summarizeFileCreate(args = {}) {
-  const preview = redactSecrets(String(args.content ?? '').slice(0, 1600));
-  const suffix = String(args.content ?? '').length > preview.length ? '\n…（预览已截断）' : '';
-  return ('创建文件：' + String(args.path) + ' (' + Buffer.byteLength(String(args.content ?? ''), 'utf8')
-    + ' bytes)\n\n' + preview + suffix).slice(0, 2200);
+  const content = String(args.content ?? '');
+  const preview = redactSecrets(content);
+  if (Buffer.byteLength(preview, 'utf8') > 16 * 1024) {
+    const error = new Error('新文件内容超过 16 KiB 的完整审批预览上限，请拆分创建步骤。');
+    error.code = 'APPROVAL_PREVIEW_TOO_LARGE';
+    throw error;
+  }
+  return '创建文件：' + String(args.path) + ' (' + Buffer.byteLength(content, 'utf8')
+    + ' bytes)\n\n' + preview;
 }
 
 function buildUnifiedTextDiff(filePath, beforeText, afterText) {
-  const maxSourceChars = 128 * 1024;
-  const maxLines = 2000;
   const oldSource = String(beforeText);
   const newSource = String(afterText);
+  if (oldSource === newSource) return '（文件内容没有变化）';
+  const maxSourceChars = 128 * 1024;
+  const maxLines = 2000;
   const sourceTruncated = oldSource.length > maxSourceChars || newSource.length > maxSourceChars;
   const oldLines = oldSource.slice(0, maxSourceChars).split(/\r?\n/, maxLines);
   const newLines = newSource.slice(0, maxSourceChars).split(/\r?\n/, maxLines);
@@ -115,7 +121,9 @@ function buildUnifiedTextDiff(filePath, beforeText, afterText) {
   let suffix = 0;
   while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix
     && oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix += 1;
-  if (prefix === oldLines.length && prefix === newLines.length) return '（文件内容没有变化）';
+  if (prefix === oldLines.length && prefix === newLines.length && !sourceTruncated && !lineTruncated) {
+    return '（文件内容没有变化）';
+  }
   const oldChangeEnd = oldLines.length - suffix;
   const newChangeEnd = newLines.length - suffix;
   const contextStart = Math.max(0, prefix - 3);
@@ -139,6 +147,7 @@ function buildUnifiedTextDiff(filePath, beforeText, afterText) {
   if (sourceTruncated || lineTruncated) lines.push('…（Diff 预览达到安全上限，后续内容未展开）');
   return lines.join('\n');
 }
+
 export async function summarizeFileUpdate(args = {}, workspaceRoot) {
   const content = String(args.content ?? '');
   let previousContent = '';
@@ -164,18 +173,33 @@ export async function summarizeFileUpdate(args = {}, workspaceRoot) {
     throw error;
   }
   const diff = buildUnifiedTextDiff(args.path, previousContent, content);
-  return (
-    '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
-    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '')
-    + '\n\n' + redactSecrets(diff)
-  ).slice(0, 3000);
+  if (/截断|安全上限/.test(diff)) {
+    const error = new Error('Diff 预览无法完整展示本次修改；请缩小单次变更范围后重试。');
+    error.code = 'APPROVAL_PREVIEW_TRUNCATED';
+    throw error;
+  }
+  const summary = '修改文件：' + String(args.path ?? '') + ' · ' + Buffer.byteLength(content, 'utf8')
+    + ' bytes · expected sha256=' + String(args.expectedContentHash ?? '') + '\n\n' + redactSecrets(diff);
+  if (Buffer.byteLength(summary, 'utf8') > 16 * 1024) {
+    const error = new Error('单文件 Diff 超过 16 KiB 的完整审批预览上限，请拆分变更。');
+    error.code = 'APPROVAL_PREVIEW_TOO_LARGE';
+    throw error;
+  }
+  return summary;
 }
 
 export async function summarizeFileUpdates(args = {}, workspaceRoot) {
   const files = Array.isArray(args.files) ? args.files : [];
   const summaries = await Promise.all(files.slice(0, 20).map((item) => summarizeFileUpdate(item, workspaceRoot)));
-  return ('批量修改文件（' + files.length + ' 个）\n\n' + summaries.join('\n\n')).slice(0, 64000);
+  const summary = '批量修改文件（' + files.length + ' 个）\n\n' + summaries.join('\n\n');
+  if (Buffer.byteLength(summary, 'utf8') > 64 * 1024) {
+    const error = new Error('批量 Diff 超过 64 KiB 的完整审批预览上限，请拆分文件批次。');
+    error.code = 'APPROVAL_PREVIEW_TOO_LARGE';
+    throw error;
+  }
+  return summary;
 }
+
 function consumeExecutionApproval(approvals, tool, args, context) {
   if (context.userInitiated === true) return;
   if (!approvals || !context.approvalGrant || !context.approvalToken) {
