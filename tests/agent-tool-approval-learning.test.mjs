@@ -435,6 +435,15 @@ test('confirmed failed execution evidence remains failed through startup reconci
               NULL, NULL, NULL, ?, ?)
     `).run(toolRunId, project.projectId, agentRunId, at, at + 1);
     project.db.prepare(`
+      INSERT INTO agent_run_waits
+        (id, project_id, run_id, status, tool, tool_version, model_call_id,
+         args_hash, approval_kind, identity, device_id, conversation_json,
+         counters_json, created_at, expires_at, process_instance_id)
+      VALUES ('wait-confirmed-failure', ?, ?, 'approved', 'project.command', '1.0.0',
+              'call-confirmed-failure', 'args-hash', 'apply', 'local-user', 'device-1',
+              '{}', '{}', ?, ?, 'process-1')
+    `).run(project.projectId, agentRunId, at, at + 60000);
+    project.db.prepare(`
       INSERT INTO agent_run_executions
         (id, project_id, run_id, wait_id, model_call_id, tool, args_hash,
          approval_id, status, transaction_id, evidence_json,
@@ -461,7 +470,6 @@ test('already-settled confirmed tool failure maps to a failed Agent Tool Run', (
   const service = Object.create(AgentToolService.prototype);
   const result = service._mapExecutionStatus({
     status: 'already_settled',
-    action: 'already_settled',
     execution: { status: 'settled', evidence: { toolStatus: 'failed' } },
   });
   assert.equal(result, 'failed');
