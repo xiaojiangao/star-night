@@ -2275,6 +2275,25 @@ async function handleAgentToolRun(url, req, res, context) {
   }
 }
 
+async function handleAgentToolRunCancel(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = service.cancelRun({
+      runId: String(body.runId ?? ''),
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, 200, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
 function handleAgentToolRunGet(url, res, context) {
   const root = resolveRoot(url.searchParams.get('root'));
   const project = projects.acquire(root);
@@ -5451,6 +5470,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/project/command') {
     return handleProjectCommand(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/run/cancel') {
+    return handleAgentToolRunCancel(url, req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRun(url, req, res, context);

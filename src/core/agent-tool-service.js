@@ -78,7 +78,7 @@ export class AgentToolService {
     this.now = now;
     this.idFactory = idFactory;
     this.audit = new AuditLog({ db, projectId });
-    this.controllers = new Set();
+    this.controllers = new Map();
   }
 
   startRun({
@@ -199,7 +199,7 @@ export class AgentToolService {
       ).run(workflowId, runId, this.projectId);
     }
     const controller = new AbortController();
-    this.controllers.add(controller);
+    this.controllers.set(runId, controller);
     setImmediate(() => {
       this._runBackground({
         runId,
@@ -216,6 +216,18 @@ export class AgentToolService {
       });
     });
     return { runId, status: 'queued', originRunId, proposalId, transactionId };
+  }
+
+  cancelRun({ runId, identity, deviceId = null } = {}) {
+    requiredString(runId, 'runId');
+    const run = this.getRun({ runId, identity, deviceId });
+    if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
+      return { runId, status: run.status, canceled: false };
+    }
+    const controller = this.controllers.get(runId);
+    if (!controller) return { runId, status: run.status, canceled: false };
+    controller.abort();
+    return { runId, status: 'canceling', canceled: true };
   }
 
   async approve({
@@ -770,7 +782,7 @@ export class AgentToolService {
         });
       }
     } finally {
-      if (controller) this.controllers.delete(controller);
+      if (controller) this.controllers.delete(runId);
     }
   }
 
@@ -803,7 +815,7 @@ export class AgentToolService {
   }
 
   close() {
-    for (const controller of this.controllers) {
+    for (const controller of this.controllers.values()) {
       try { controller.abort(); } catch { /* already aborted */ }
     }
     this.controllers.clear();
@@ -972,6 +984,27 @@ export class AgentToolService {
   }
 
   _waitView(wait) {
+    let proposal = null;
+    if (wait.proposalId && this.services.editService?.getProposal) {
+      try {
+        const value = this.services.editService.getProposal(wait.proposalId);
+        proposal = {
+          proposalId: value.proposalId,
+          status: value.status,
+          rationale: String(value.rationale ?? '').slice(0, 1200),
+          operations: (value.operations ?? []).slice(0, 50).map((operation) => ({
+            id: operation.id,
+            op: operation.op,
+            locator: operation.locator,
+            before: String(operation.before ?? '').slice(0, 1800),
+            after: String(operation.after ?? '').slice(0, 1800),
+            reviewStatus: operation.reviewStatus ?? 'pending',
+          })),
+        };
+      } catch {
+        proposal = null;
+      }
+    }
     return {
       waitId: wait.id,
       runId: wait.runId,
@@ -980,6 +1013,7 @@ export class AgentToolService {
       modelCallId: wait.modelCallId,
       approvalKind: wait.approvalKind,
       commandSummary: wait.commandSummary ?? null,
+      proposal,
       proposalId: wait.proposalId ?? null,
       transactionId: wait.transactionId ?? null,
       expiresAt: wait.expiresAt,

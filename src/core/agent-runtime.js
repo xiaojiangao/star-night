@@ -547,7 +547,7 @@ export class AgentRuntime {
             throw new Error('AgentRuntime 进入 waiting_approval 需要 processInstanceId。');
           }
           const approval = loop.wait;
-          if (!approval || !['apply', 'save'].includes(approval.kind)) {
+          if (!approval || !['apply', 'save', 'exec'].includes(approval.kind)) {
             throw new Error('ToolRuntime 返回了无效的审批描述。');
           }
           const controlState = this.executionControl
