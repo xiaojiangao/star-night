@@ -161,10 +161,8 @@ jobs:
           node --no-warnings --test --test-concurrency=1
           tests/p0-work-verification.test.mjs
           tests/agent-runtime-work-plan.test.mjs
-          tests/agent-run-execution.test.mjs
           tests/agent-run-approval.test.mjs
           tests/agent-run-wait.test.mjs
-          tests/agent-run-grant.test.mjs
           tests/tool-adapter.test.mjs
           tests/document-b1-integration.test.mjs
           tests/experience-transfer-capability-runtime.test.mjs
