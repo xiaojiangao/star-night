@@ -78,3 +78,47 @@ test('project command approval preview shows arguments while masking common secr
     'npm run build --token=*** --password *** · cwd=apps/web',
   );
 });
+
+import { writeFile, readFile, symlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { updateProjectFileOnDisk } from '../src/core/project-file-update.js';
+
+test('project.file_update replaces an existing source file only when its read hash is current', async () => {
+  const root = await makeProject();
+  const sourcePath = path.join(root, 'src', 'main.mjs');
+  await (await import('node:fs/promises')).mkdir(path.dirname(sourcePath), { recursive: true });
+  const original = 'export const answer = 41;\\n';
+  await writeFile(sourcePath, original, 'utf8');
+  const expectedContentHash = createHash('sha256').update(original, 'utf8').digest('hex');
+  const updated = await updateProjectFileOnDisk({
+    path: 'src/main.mjs',
+    content: 'export const answer = 42;\\n',
+    expectedContentHash,
+  }, { workspaceRoot: root });
+  assert.equal(updated.changed, true);
+  assert.equal(updated.previousContentHash, expectedContentHash);
+  assert.equal(await readFile(sourcePath, 'utf8'), 'export const answer = 42;\\n');
+  await assert.rejects(updateProjectFileOnDisk({
+    path: 'src/main.mjs',
+    content: 'stale overwrite',
+    expectedContentHash,
+  }, { workspaceRoot: root }), (error) => error.code === 'FILE_CHANGED');
+  assert.equal(await readFile(sourcePath, 'utf8'), 'export const answer = 42;\\n');
+});
+
+test('project.file_update rejects sensitive paths, missing hashes, and symlinks', async () => {
+  const root = await makeProject();
+  await writeFile(path.join(root, '.env'), 'SECRET=value', 'utf8');
+  await writeFile(path.join(root, 'source.mjs'), 'safe', 'utf8');
+  await symlink(path.join(root, 'source.mjs'), path.join(root, 'linked.mjs'));
+  const hash = createHash('sha256').update('safe').digest('hex');
+  await assert.rejects(updateProjectFileOnDisk({
+    path: '.env', content: 'changed', expectedContentHash: hash,
+  }, { workspaceRoot: root }), (error) => error.code === 'SENSITIVE_PATH');
+  await assert.rejects(updateProjectFileOnDisk({
+    path: 'source.mjs', content: 'changed',
+  }, { workspaceRoot: root }), (error) => error.code === 'EXPECTED_HASH_REQUIRED');
+  await assert.rejects(updateProjectFileOnDisk({
+    path: 'linked.mjs', content: 'changed', expectedContentHash: hash,
+  }, { workspaceRoot: root }));
+});
