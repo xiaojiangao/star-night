@@ -209,9 +209,11 @@ async function searchFiles({ root, fileDiscovery, args, context = {} }) {
   const glob = globToRegExp(args.glob);
   // Search only needs candidate paths. Prefer the fresh lightweight scan
   // to avoid loading registry rows and hashing every project file first.
-  const candidates = typeof fileDiscovery.listPaths === 'function'
-    ? fileDiscovery.listPaths()
-    : fileDiscovery.list();
+  const candidates = typeof fileDiscovery.listPathsAsync === 'function'
+    ? await fileDiscovery.listPathsAsync()
+    : typeof fileDiscovery.listPaths === 'function'
+      ? fileDiscovery.listPaths()
+      : fileDiscovery.list();
   const files = candidates
     .filter((file) => !isTaskPathDenied(file.path, context.deniedPaths))
     .filter((file) => !isSensitivePath(file.path))
