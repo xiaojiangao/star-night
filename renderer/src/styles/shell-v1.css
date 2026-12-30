@@ -696,3 +696,84 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
+/* Unified document canvas and assistant composer geometry. */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  padding-inline: 0;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule {
+  width: 100%;
+  max-width: none;
+  border-radius: var(--sn-radius-canvas);
+  box-shadow: var(--sn-shadow-canvas);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .chat-head,
+.app.sn-v1 .chat-panel.sn-capsule .context-chips,
+.app.sn-v1 .chat-panel.sn-capsule .sn-action-bar,
+.app.sn-v1 .chat-panel.sn-capsule .messages {
+  padding-inline: 16px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer {
+  padding: 7px 10px 6px;
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-panel-bg);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer:focus-within {
+  border-color: color-mix(in srgb, var(--sn-accent) 52%, var(--sn-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sn-accent) 10%, transparent);
+  background: var(--sn-surface-elevated);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer textarea {
+  min-height: 48px;
+  max-height: 180px;
+  padding: 4px 2px 7px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-bar {
+  min-height: 32px;
+  align-items: center;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .mode-pill {
+  background: var(--sn-surface-elevated);
+  border: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+@media (max-width: 900px) {
+  .app.sn-v1 .center.sn-main-col {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .chat-head,
+  .app.sn-v1 .chat-panel.sn-capsule .context-chips,
+  .app.sn-v1 .chat-panel.sn-capsule .sn-action-bar,
+  .app.sn-v1 .chat-panel.sn-capsule .messages {
+    padding-inline: 10px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+    padding: 7px 8px 9px;
+  }
+}
