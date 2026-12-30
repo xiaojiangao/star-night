@@ -2593,6 +2593,7 @@ export default function App() {
       abortRef.current?.abort();
       return;
     }
+    if (!composer.trim() && !pendingQuote && !(editorSelection && activeTab && activeEditor)) return;
     if (!pendingQuote && editorSelection && activeTab && activeEditor) {
       const question = [
         `当前文件：${activeTab}`,
@@ -3226,7 +3227,7 @@ export default function App() {
                                 </div>
                                 <div className="composer-right">
                                   <span className="token-hint">证据优先</span>
-                                  <button className="send-btn" id="sendBtn" type="button" onClick={submitComposer} title={busy ? '停止生成' : '发送'}>
+                                  <button className="send-btn" id="sendBtn" type="button" onClick={submitComposer} disabled={!busy && !composer.trim() && !pendingQuote && !(editorSelection && activeTab && activeEditor)} title={busy ? '停止生成' : '发送'}>
                                     <Icon name={busy ? 'x' : 'arrow-up'} />
                                   </button>
                                 </div>

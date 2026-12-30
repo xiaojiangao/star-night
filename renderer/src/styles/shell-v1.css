@@ -777,3 +777,45 @@
     padding: 7px 8px 9px;
   }
 }
+
+
+/* Compact viewport resilience and truthful empty-composer affordance. */
+.app.sn-v1 .chat-panel.sn-capsule {
+  max-height: min(52vh, 420px);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .messages {
+  max-height: none;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .send-btn:disabled {
+  opacity: 0.42;
+  filter: saturate(0.45);
+  cursor: not-allowed;
+}
+
+@media (max-height: 640px) {
+  .app.sn-v1 .chat-panel.sn-capsule {
+    max-height: min(56vh, 360px);
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .chat-head {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .context-chips {
+    min-height: 26px;
+    padding-block: 2px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+    padding-block: 6px 8px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer textarea {
+    min-height: 40px;
+  }
+}
