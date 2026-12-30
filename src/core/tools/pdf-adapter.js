@@ -53,6 +53,35 @@ function validatePdfFileSize(stat) {
   }
 }
 
+export function normalizePdfFormFields(input = {}) {
+  const source = input.fields && typeof input.fields === 'object' && !Array.isArray(input.fields)
+    ? Object.entries(input.fields)
+    : [];
+  if (source.length > PDF_LIMITS.maxFormFields) {
+    const error = new Error(\`表单字段数超过上限（\${PDF_LIMITS.maxFormFields}）。\`);
+    error.code = 'PDF_FORM_FIELDS_TOO_MANY';
+    throw error;
+  }
+  for (const [name, value] of source) {
+    if (!name.trim() || name.length > PDF_LIMITS.maxFormFieldNameChars) {
+      const error = new Error('表单字段名称为空或超过长度限制。');
+      error.code = 'PDF_FORM_FIELD_NAME_INVALID';
+      throw error;
+    }
+    if (typeof value !== 'string' && typeof value !== 'boolean') {
+      const error = new Error('PDF 表单字段值只允许字符串或布尔值。');
+      error.code = 'PDF_FORM_FIELD_VALUE_INVALID';
+      throw error;
+    }
+    if (typeof value === 'string' && value.length > PDF_LIMITS.maxFormFieldValueChars) {
+      const error = new Error('表单字段值超过长度限制。');
+      error.code = 'PDF_FORM_FIELD_VALUE_TOO_LONG';
+      throw error;
+    }
+  }
+  return source;
+}
+
 export function registerPdfTools(registry, {
   pdfjsLoader = () => import('pdfjs-dist/legacy/build/pdf.mjs'),
   pdfLibLoader = () => import('pdf-lib'),
@@ -121,6 +150,19 @@ export function registerPdfTools(registry, {
     description: '填充 PDF 表单字段并原子写回（写前自动备份）',
     async run(input, ctx) {
       const capability = 'pdf.fill_form';
+      let fields;
+      try {
+        // Reject malformed or excessive input before loading the parser or
+        // materializing the PDF in memory.
+        fields = normalizePdfFormFields(input);
+      } catch (error) {
+        return errResult({
+          capability,
+          code: ERROR_CODES.E_INVALID_INPUT,
+          message: error.message,
+        });
+      }
+
       let pdfLib;
       try {
         pdfLib = await pdfLibLoader();
@@ -144,16 +186,6 @@ export function registerPdfTools(registry, {
       const pdfDoc = await pdfLib.PDFDocument.load(bytes);
       const form = pdfDoc.getForm();
 
-      const fields = input.fields && typeof input.fields === 'object' && !Array.isArray(input.fields)
-        ? Object.entries(input.fields)
-        : [];
-      if (fields.length > PDF_LIMITS.maxFormFields) {
-        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: `表单字段数超过上限（${PDF_LIMITS.maxFormFields}）。` });
-      }
-      if (fields.some(([name, value]) => name.length > PDF_LIMITS.maxFormFieldNameChars
-        || (typeof value !== 'boolean' && String(value ?? '').length > PDF_LIMITS.maxFormFieldValueChars))) {
-        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: '表单字段名称或字段值超过长度限制。' });
-      }
       const filledFields = [];
       for (const [name, value] of fields) {
         try {
@@ -162,7 +194,7 @@ export function registerPdfTools(registry, {
             if (value) checkbox.check();
             else checkbox.uncheck();
           } else {
-            form.getTextField(name).setText(String(value ?? ''));
+            form.getTextField(name).setText(value);
           }
           filledFields.push(name);
         } catch {
@@ -179,7 +211,7 @@ export function registerPdfTools(registry, {
       return okResult({
         capability,
         backupId: backup?.backupId,
-        changedFiles: [{ path: out.relPath, summary: `已填充 ${filledFields.length} 个 PDF 表单字段` }],
+        changedFiles: [{ path: out.relPath, summary: \`已填充 \${filledFields.length} 个 PDF 表单字段\` }],
         data: { filledFields },
       });
     },
