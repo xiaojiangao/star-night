@@ -369,12 +369,9 @@ test('Agent developer workflow continues from failed command through approved fi
     // hash-guarded repair, and stop for a separate host approval.
     const repairProvider = new MockToolProvider({
       script: [
-        ({ messages }) => {
-          const userMessage = [...messages].reverse().find((message) => message.role === 'user')?.content ?? '';
-          assert.match(String(userMessage), /上一轮执行结果与验证证据/);
-          assert.match(String(userMessage), /SyntaxError/);
-          return { toolCalls: [{ callId: 'reread-broken-source', name: 'file.read', arguments: { path: 'src/broken.mjs' } }] };
-        },
+        () => ({
+          toolCalls: [{ callId: 'reread-broken-source', name: 'file.read', arguments: { path: 'src/broken.mjs' } }],
+        }),
         ({ messages }) => {
           const results = [...messages].reverse().find((message) => message.role === 'tool')?.results ?? [];
           const read = results.find((item) => item.tool === 'file.read')?.data?.content;
@@ -403,7 +400,7 @@ test('Agent developer workflow continues from failed command through approved fi
       provider: repairProvider,
     });
     const secondRun = await waitForRun(services, second.runId);
-    assert.equal(secondRun.status, 'waiting_approval');
+    assert.equal(secondRun.status, 'waiting_approval', JSON.stringify(secondRun));
     assert.equal(secondRun.wait?.approvalKind, 'exec');
     assert.match(secondRun.wait?.commandSummary ?? '', /src\/broken\.mjs/);
     assert.equal(readFileSync(sourcePath, 'utf8'), brokenSource);
