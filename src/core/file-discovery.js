@@ -6,6 +6,8 @@ import {
   statSync,
 } from 'node:fs';
 import path from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
 import { isIgnoredRelPath, isIndexable } from './indexer.js';
 
@@ -168,6 +170,41 @@ function scan(root) {
 }
 
 /**
+ * Async path-only scan for latency-sensitive search. It avoids per-file stat
+ * calls and periodically yields so large workspaces do not monopolize the
+ * Electron main process / Node event loop.
+ */
+async function scanPaths(root) {
+  const files = [];
+  const errors = [];
+  let visited = 0;
+  const visit = async (dir, prefix) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      errors.push({ path: prefix || '.', code: err.code ?? 'READ_ERROR', message: err.message });
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      visited += 1;
+      if (visited % 256 === 0) await yieldToEventLoop();
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (isIgnoredRelPath(rel) || entry.isSymbolicLink()) continue;
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await visit(abs, rel);
+      } else if (entry.isFile()) {
+        files.push({ relPath: rel });
+      }
+    }
+  };
+  await visit(root, '');
+  return { files, errors, scanComplete: errors.length === 0 };
+}
+
+/**
  * P0-1: the file inventory is the filesystem, not the index table. The index
  * registry only contributes status and chunk counts. This is what lets a
  * .docx/.xyz file be reported as NOT_INDEXED instead of silently disappearing.
@@ -180,6 +217,7 @@ export class FileDiscoveryService {
     collectionId = null,
     hash = true,
     scanner = scan,
+    pathScanner = scanPaths,
   }) {
     if (!db) throw new FileDiscoveryError('DB_REQUIRED', '文件发现需要数据库连接。');
     this.db = db;
@@ -188,6 +226,7 @@ export class FileDiscoveryService {
     this.collectionId = collectionId || projectId;
     this.hash = hash;
     this.scanner = scanner;
+    this.pathScanner = pathScanner;
     this._snapshot = null;
     this._scope = null;
   }
@@ -474,6 +513,20 @@ export class FileDiscoveryService {
    * names. Unlike inventory(), this avoids registry queries and per-file
    * content hashing while preserving current-disk visibility and Scope rules.
    */
+  async listPathsAsync() {
+    const scope = this._loadScope();
+    const scanned = await this.pathScanner(this.root);
+    if (!scanned.scanComplete) {
+      throw new FileDiscoveryError(
+        'SCAN_INCOMPLETE',
+        '项目文件扫描不完整，不能把部分结果当作完整搜索结果。',
+      );
+    }
+    return scanned.files
+      .filter((file) => !exclusionFor(file.relPath, scope).excluded)
+      .map((file) => ({ path: normalizeRel(file.relPath) }));
+  }
+
   listPaths() {
     const scope = this._loadScope();
     const scanned = this.scanner(this.root);
