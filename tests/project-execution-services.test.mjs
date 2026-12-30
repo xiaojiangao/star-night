@@ -319,12 +319,12 @@ test('Agent developer workflow continues from failed command through approved fi
         { toolCalls: [{ callId: 'inspect-project', name: 'project.inspect', arguments: {} }] },
         ({ messages }) => {
           const results = [...messages].reverse().find((message) => message.role === 'tool')?.results ?? [];
-          assert.ok(results.some((item) => item.tool === 'project.inspect' && item.status === 'succeeded'));
+          assert.ok(results[0]?.data?.content?.projectTypes?.includes('node'));
           return { toolCalls: [{ callId: 'read-broken-source', name: 'file.read', arguments: { path: 'src/broken.mjs' } }] };
         },
         ({ messages }) => {
           const results = [...messages].reverse().find((message) => message.role === 'tool')?.results ?? [];
-          const read = results.find((item) => item.tool === 'file.read')?.data?.content;
+          const read = results[0]?.data?.content;
           assert.equal(read?.text, brokenSource);
           assert.equal(typeof read?.contentHash, 'string');
           return {
@@ -381,7 +381,7 @@ test('Agent developer workflow continues from failed command through approved fi
         }),
         ({ messages }) => {
           const results = [...messages].reverse().find((message) => message.role === 'tool')?.results ?? [];
-          const read = results.find((item) => item.tool === 'file.read')?.data?.content;
+          const read = results[0]?.data?.content;
           assert.equal(read?.text, brokenSource);
           return {
             toolCalls: [{
