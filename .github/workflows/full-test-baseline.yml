@@ -8,55 +8,129 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: full-test-baseline-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  compare:
+  baseline:
     if: github.event.pull_request.number == 36
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - name: Checkout baseline parent
         uses: actions/checkout@v4
         with:
           ref: 1f8b32fc2f7a7037ab450291e7a05e2629c89692
-          path: baseline
-
-      - name: Checkout candidate
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: candidate
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            baseline/package-lock.json
-            candidate/package-lock.json
 
-      - name: Install baseline dependencies
-        working-directory: baseline
+      - name: Install dependencies
         run: npm ci
 
-      - name: Install candidate dependencies
-        working-directory: candidate
-        run: npm ci
-
-      - name: Run identical full test command on both revisions
+      - name: Run full deterministic suite (TAP)
         shell: bash
         run: |
           set +e
-          (cd baseline && npm test) > baseline-test.log 2>&1
-          baseline_status=$?
-          (cd candidate && npm test) > candidate-test.log 2>&1
-          candidate_status=$?
-          set -e
+          npm run build:renderer > baseline-test.log 2>&1
+          build_status=$?
+          if [ "$build_status" -eq 0 ]; then
+            node --no-warnings --test --test-concurrency=1 --test-reporter=tap "tests/*.test.mjs" >> baseline-test.log 2>&1
+            test_status=$?
+          else
+            test_status=$build_status
+          fi
+          echo "$test_status" > baseline-exit-code.txt
+          echo "Baseline exit code: $test_status" >> baseline-test.log
 
-          grep -E '^not ok [0-9]+' baseline-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > baseline-failures.txt || true
-          grep -E '^not ok [0-9]+' candidate-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > candidate-failures.txt || true
+      - name: Upload baseline result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-test-baseline
+          path: |
+            baseline-test.log
+            baseline-exit-code.txt
+          retention-days: 14
+
+  candidate:
+    if: github.event.pull_request.number == 36
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full deterministic suite (TAP)
+        shell: bash
+        run: |
+          set +e
+          npm run build:renderer > candidate-test.log 2>&1
+          build_status=$?
+          if [ "$build_status" -eq 0 ]; then
+            node --no-warnings --test --test-concurrency=1 --test-reporter=tap "tests/*.test.mjs" >> candidate-test.log 2>&1
+            test_status=$?
+          else
+            test_status=$build_status
+          fi
+          echo "$test_status" > candidate-exit-code.txt
+          echo "Candidate exit code: $test_status" >> candidate-test.log
+
+      - name: Upload candidate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-test-candidate
+          path: |
+            candidate-test.log
+            candidate-exit-code.txt
+          retention-days: 14
+
+  compare:
+    if: always() && github.event.pull_request.number == 36
+    needs:
+      - baseline
+      - candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download baseline result
+        uses: actions/download-artifact@v4
+        with:
+          name: full-test-baseline
+          path: baseline
+
+      - name: Download candidate result
+        uses: actions/download-artifact@v4
+        with:
+          name: full-test-candidate
+          path: candidate
+
+      - name: Compare failure sets
+        shell: bash
+        run: |
+          set -e
+          grep -E '^not ok [0-9]+' baseline/baseline-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > baseline-failures.txt || true
+          grep -E '^not ok [0-9]+' candidate/candidate-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > candidate-failures.txt || true
           comm -13 baseline-failures.txt candidate-failures.txt > new-failures.txt
           comm -23 baseline-failures.txt candidate-failures.txt > resolved-failures.txt
+          baseline_status=$(cat baseline/baseline-exit-code.txt)
+          candidate_status=$(cat candidate/candidate-exit-code.txt)
 
           {
             echo "Baseline (1f8b32fc2f7a7037ab450291e7a05e2629c89692) exit code: $baseline_status"
@@ -83,19 +157,19 @@ jobs:
             echo "Candidate full suite failed while baseline passed."
             exit 1
           fi
+          if [ "$baseline_status" -eq 0 ] && [ "$candidate_status" -eq 0 ]; then
+            echo "Both full suites passed."
+          fi
 
-      - name: Upload full test logs and comparison
+      - name: Upload comparison
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: full-test-baseline-comparison
+          name: full-test-comparison
           path: |
-            baseline-test.log
-            candidate-test.log
             baseline-failures.txt
             candidate-failures.txt
             new-failures.txt
             resolved-failures.txt
             comparison-summary.txt
-          if-no-files-found: warn
           retention-days: 14
