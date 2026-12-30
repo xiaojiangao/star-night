@@ -251,6 +251,23 @@ export class ExperienceStore {
     };
   }
 
+  _versionViews(experienceId) {
+    return this.db.prepare(`
+      SELECT * FROM experience_versions
+      WHERE project_id = ? AND experience_id = ?
+      ORDER BY version ASC, created_at ASC, id ASC
+    `).all(this.projectId, experienceId).map((row) => ({
+      id: row.id,
+      number: row.version,
+      status: row.lifecycle_status,
+      content: parseJson(row.content_json, {}) ?? {},
+      contentHash: row.content_hash,
+      changeNote: row.change_note,
+      createdAt: row.created_at,
+      claims: this._claimViews(row.id),
+    }));
+  }
+
   _view(row) {
     if (!row) return null;
     const version = this._currentVersion(row.id, row.current_version);
@@ -286,6 +303,7 @@ export class ExperienceStore {
         createdAt: version.created_at,
       } : null,
       claims: version ? this._claimViews(version.id) : [],
+      versions: this._versionViews(row.id),
       events: this._eventViews(row.id),
       relations: this._relationViews(row.id),
       createdAt: row.created_at,
