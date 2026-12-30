@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { createToolRegistry } from '../src/core/tools/registry.js';
-import { normalizePdfReadRequest, PDF_LIMITS, registerPdfTools } from '../src/core/tools/pdf-adapter.js';
+import { normalizePdfFormFields, normalizePdfReadRequest, PDF_LIMITS, registerPdfTools } from '../src/core/tools/pdf-adapter.js';
 
 function makeRegistry(options = {}) {
   const registry = createToolRegistry();
@@ -63,14 +63,23 @@ test('pdf.read_pages uses injected parser, enforces output budget and releases d
   }
 });
 
-test('pdf.fill_form rejects excessive field counts before backup or write', async () => {
+test('PDF form fields accept only bounded strings and booleans', () => {
+  assert.deepEqual(normalizePdfFormFields({ fields: { name: 'Ada', active: true } }), [['name', 'Ada'], ['active', true]]);
+  assert.throws(() => normalizePdfFormFields({ fields: { name: { nested: 'value' } } }), (error) => error.code === 'PDF_FORM_FIELD_VALUE_INVALID');
+  assert.throws(() => normalizePdfFormFields({ fields: { '': 'value' } }), (error) => error.code === 'PDF_FORM_FIELD_NAME_INVALID');
+  assert.throws(() => normalizePdfFormFields({ fields: { name: 'x'.repeat(PDF_LIMITS.maxFormFieldValueChars + 1) } }), (error) => error.code === 'PDF_FORM_FIELD_VALUE_TOO_LONG');
+});
+
+test('pdf.fill_form rejects excessive field counts before loading the parser, backup or write', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-pdf-form-'));
   writeFileSync(path.join(root, 'sample.pdf'), '%PDF-test');
   let backupCalled = false;
+  let loaderCalled = false;
   const registry = makeRegistry({
-    pdfLibLoader: async () => ({
-      PDFDocument: { load: async () => ({ getForm: () => ({}) }) },
-    }),
+    pdfLibLoader: async () => {
+      loaderCalled = true;
+      return { PDFDocument: { load: async () => ({ getForm: () => ({}) }) } };
+    },
   });
   try {
     const result = await registry.invoke('pdf.fill_form', {
@@ -82,7 +91,27 @@ test('pdf.fill_form rejects excessive field counts before backup or write', asyn
     });
     assert.equal(result.ok, false);
     assert.equal(result.error.code, 'E_INVALID_INPUT');
+    assert.equal(loaderCalled, false);
     assert.equal(backupCalled, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+
+test('pdf.fill_form rejects non-string values before parser load and file materialization', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-pdf-form-type-'));
+  writeFileSync(path.join(root, 'sample.pdf'), '%PDF-test');
+  let loaderCalled = false;
+  const registry = makeRegistry({ pdfLibLoader: async () => { loaderCalled = true; return {}; } });
+  try {
+    const result = await registry.invoke('pdf.fill_form', {
+      file: 'sample.pdf', fields: { field: { unexpected: 'object' } },
+    }, { workspaceRoot: root });
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, 'E_INVALID_INPUT');
+    assert.match(result.error.message, /字符串或布尔值/);
+    assert.equal(loaderCalled, false);
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
