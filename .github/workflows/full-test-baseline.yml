@@ -1,0 +1,83 @@
+name: Full Test Baseline Comparison
+
+on:
+  pull_request:
+    branches:
+      - m0a-runtime
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.number == 36
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout baseline parent
+        uses: actions/checkout@v4
+        with:
+          ref: 1f8b32f
+          path: baseline
+
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            baseline/package-lock.json
+            candidate/package-lock.json
+
+      - name: Install baseline dependencies
+        working-directory: baseline
+        run: npm ci
+
+      - name: Install candidate dependencies
+        working-directory: candidate
+        run: npm ci
+
+      - name: Run identical full test command on both revisions
+        shell: bash
+        run: |
+          set +e
+          (cd baseline && npm test) > baseline-test.log 2>&1
+          baseline_status=$?
+          (cd candidate && npm test) > candidate-test.log 2>&1
+          candidate_status=$?
+          {
+            echo "Baseline (1f8b32f) exit code: $baseline_status"
+            echo "Candidate (${{ github.event.pull_request.head.sha }}) exit code: $candidate_status"
+            echo
+            echo "Baseline failed tests:"
+            grep -E '^not ok [0-9]+' baseline-test.log || true
+            echo
+            echo "Candidate failed tests:"
+            grep -E '^not ok [0-9]+' candidate-test.log || true
+          } | tee comparison-summary.txt
+          if [ "$baseline_status" -ne "$candidate_status" ]; then
+            echo "The full-suite exit status differs between baseline and candidate."
+            exit 1
+          fi
+          if [ "$candidate_status" -ne 0 ]; then
+            echo "At least one revision has full-suite failures; inspect the attached logs and compare failed test names."
+            exit 1
+          fi
+
+      - name: Upload full test logs and comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-test-baseline-comparison
+          path: |
+            baseline-test.log
+            candidate-test.log
+            comparison-summary.txt
+          if-no-files-found: warn
+          retention-days: 14
