@@ -13,7 +13,7 @@ test('TAP failure identities preserve file and nested suite context', () => {
     'not ok 1 - tests/a.test.mjs',
     '# Subtest: tests/b.test.mjs',
     '    not ok 1 - same test name',
-  ].join('\\n');
+  ].join(String.fromCharCode(10));
   assert.deepEqual(parseTapFailures(tap), [
     'tests/a.test.mjs > suite one > same test name',
     'tests/a.test.mjs > suite two > same test name',
@@ -27,7 +27,7 @@ test('TAP failure identities deduplicate repeated wrapper records', () => {
     '    # Subtest: nested failure',
     '        not ok 1 - assertion failed',
     'not ok 1 - tests/failure.test.mjs',
-  ].join('\\n');
+  ].join(String.fromCharCode(10));
   assert.deepEqual(parseTapFailures(tap), [
     'tests/failure.test.mjs',
     'tests/failure.test.mjs > nested failure > assertion failed',
