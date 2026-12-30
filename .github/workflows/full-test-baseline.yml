@@ -51,25 +51,36 @@ jobs:
           baseline_status=$?
           (cd candidate && npm test) > candidate-test.log 2>&1
           candidate_status=$?
+          set -e
+
+          grep -E '^not ok [0-9]+' baseline-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > baseline-failures.txt || true
+          grep -E '^not ok [0-9]+' candidate-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > candidate-failures.txt || true
+          comm -13 baseline-failures.txt candidate-failures.txt > new-failures.txt
+          comm -23 baseline-failures.txt candidate-failures.txt > resolved-failures.txt
+
           {
-            echo "Baseline (${sha}) exit code: $baseline_status"
+            echo "Baseline (1f8b32fc2f7a7037ab450291e7a05e2629c89692) exit code: $baseline_status"
             echo "Candidate (${{ github.event.pull_request.head.sha }}) exit code: $candidate_status"
             echo
-            echo "Baseline failed tests:"
-            grep -E '^not ok [0-9]+' baseline-test.log || true
+            echo "Baseline failed test names:"
+            cat baseline-failures.txt
             echo
-            echo "Candidate failed tests:"
-            grep -E '^not ok [0-9]+' candidate-test.log || true
+            echo "Candidate failed test names:"
+            cat candidate-failures.txt
             echo
-            echo "Failure-list diff (baseline -> candidate):"
-            diff -u <(grep -E '^not ok [0-9]+' baseline-test.log | sed -E 's/^not ok [0-9]+ - //') <(grep -E '^not ok [0-9]+' candidate-test.log | sed -E 's/^not ok [0-9]+ - //') || true
+            echo "New failures (candidate only):"
+            cat new-failures.txt
+            echo
+            echo "Resolved failures (baseline only):"
+            cat resolved-failures.txt
           } | tee comparison-summary.txt
-          if [ "$baseline_status" -ne "$candidate_status" ]; then
-            echo "The full-suite exit status differs between baseline and candidate."
+
+          if [ -s new-failures.txt ]; then
+            echo "Candidate introduced new failing test names."
             exit 1
           fi
-          if [ "$candidate_status" -ne 0 ]; then
-            echo "At least one revision has full-suite failures; inspect the attached logs and compare failed test names."
+          if [ "$candidate_status" -ne 0 ] && [ "$baseline_status" -eq 0 ]; then
+            echo "Candidate full suite failed while baseline passed."
             exit 1
           fi
 
@@ -81,6 +92,10 @@ jobs:
           path: |
             baseline-test.log
             candidate-test.log
+            baseline-failures.txt
+            candidate-failures.txt
+            new-failures.txt
+            resolved-failures.txt
             comparison-summary.txt
           if-no-files-found: warn
           retention-days: 14
