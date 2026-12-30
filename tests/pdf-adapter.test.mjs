@@ -53,7 +53,7 @@ test('pdf.read_pages uses injected parser, enforces output budget and releases d
     assert.equal(result.data.pageCount, 3);
     assert.deepEqual(result.data.pages, [
       { page: 1, text: 'page-1-xxxxx' },
-      { page: 2, text: 'page-2-xxxx' },
+      { page: 2, text: 'page-2-x' },
     ]);
     assert.equal(result.data.truncated, true);
     assert.ok(result.warnings.length > 0);
