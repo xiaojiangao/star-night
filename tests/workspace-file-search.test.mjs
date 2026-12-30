@@ -10,7 +10,11 @@ function withWorkspace(files, run) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-workspace-search-'));
   const fileDiscovery = {
     invalidate() {},
-    list: () => Object.keys(files).map((filePath) => ({ path: filePath })),
+    listPaths: () => Object.keys(files).map((filePath) => ({ path: filePath })),
+    // Search must not materialize the full indexed inventory.
+    list() {
+      throw new Error('file.search should use listPaths()');
+    },
   };
   for (const [filePath, content] of Object.entries(files)) {
     const absolute = path.join(root, filePath);
