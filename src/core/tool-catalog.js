@@ -144,7 +144,7 @@ export const READ_ONLY_TOOL_DEFINITIONS = Object.freeze({
   'file.search': readDefinition({
     name: 'file.search',
     title: '搜索文件',
-    description: '只读按文件名或内容搜索项目文件，返回 locator 与预览。',
+    description: '只读按文件名、内容或 JS/TS 语法树符号定义搜索项目文件，返回 locator 与预览。',
     requiredCapabilities: ['workspace.search'],
     scopes: ['project'],
     inputSchema: objectSchema({

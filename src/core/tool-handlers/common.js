@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const TEXT_EXTENSIONS = new Set([
   '.txt', '.log', '.md', '.markdown', '.mdx', '.json', '.jsonc',
-  '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.java', '.kt', '.kts',
+  '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', '.jsx', '.java', '.kt', '.kts',
   '.py', '.rb', '.go', '.rs', '.cs', '.cpp', '.cc', '.c', '.h', '.hpp',
   '.xml', '.html', '.htm', '.css', '.scss', '.less', '.yaml', '.yml',
   '.toml', '.ini', '.conf', '.properties', '.gradle', '.sql', '.sh',

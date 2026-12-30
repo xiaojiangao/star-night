@@ -185,6 +185,8 @@
   },
   "author": "xiaojiangao",
   "dependencies": {
+    "acorn": "^8.19.2",
+    "acorn-typescript": "^1.4.13",
     "word-extractor": "^1.0.4"
   }
 }
