@@ -469,6 +469,19 @@ export class FileDiscoveryService {
     };
   }
 
+  /**
+   * Fresh, lightweight filesystem paths for tools that only need candidate
+   * names. Unlike inventory(), this avoids registry queries and per-file
+   * content hashing while preserving current-disk visibility and Scope rules.
+   */
+  listPaths() {
+    const scope = this._loadScope();
+    const scanned = this.scanner(this.root);
+    return scanned.files
+      .filter((file) => !exclusionFor(file.relPath, scope).excluded)
+      .map((file) => ({ path: normalizeRel(file.relPath) }));
+  }
+
   list(extensions = null) {
     return this.inventory({ extensions });
   }
