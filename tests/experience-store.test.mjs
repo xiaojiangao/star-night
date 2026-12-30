@@ -725,6 +725,38 @@ test('experience store canonicalizes acceptance evidence aliases before duplicat
   }
 });
 
+test('experience views expose incoming and outgoing persisted relations', () => {
+  const fixture = makeFixture();
+  try {
+    const source = fixture.store.create(makeCandidate({
+      title: 'Source experience',
+      summary: 'Reusable source method.',
+    }));
+    const related = fixture.store.create(makeCandidate({
+      title: 'Related experience',
+      summary: 'A specialized follow-up method.',
+    }));
+    fixture.store.addRelation(source.id, related.id, 'specializes', {
+      reason: 'The related method narrows the source method.',
+      evidenceRefs: ['tool_call:relation-evidence'],
+      confidence: 0.9,
+    });
+
+    const sourceView = fixture.store.get(source.id);
+    const relatedView = fixture.store.get(related.id);
+    assert.equal(sourceView.relations.length, 1);
+    assert.equal(relatedView.relations.length, 1);
+    assert.deepEqual(sourceView.relations[0], relatedView.relations[0]);
+    assert.equal(sourceView.relations[0].fromId, source.id);
+    assert.equal(sourceView.relations[0].toId, related.id);
+    assert.equal(sourceView.relations[0].relationType, 'specializes');
+    assert.deepEqual(sourceView.relations[0].evidenceRefs, ['tool_call:relation-evidence']);
+    assert.equal(fixture.store.list().find((item) => item.id === source.id).relations.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('lifecycle status versions preserve complete Claim evidence provenance', () => {
   const fixture = makeFixture();
   try {
