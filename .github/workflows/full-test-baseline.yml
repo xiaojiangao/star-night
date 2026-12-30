@@ -17,7 +17,7 @@ jobs:
       - name: Checkout baseline parent
         uses: actions/checkout@v4
         with:
-          ref: 1f8b32f
+          ref: 1f8b32fc2f7a7037ab450291e7a05e2629c89692
           path: baseline
 
       - name: Checkout candidate
@@ -52,7 +52,7 @@ jobs:
           (cd candidate && npm test) > candidate-test.log 2>&1
           candidate_status=$?
           {
-            echo "Baseline (1f8b32f) exit code: $baseline_status"
+            echo "Baseline (${sha}) exit code: $baseline_status"
             echo "Candidate (${{ github.event.pull_request.head.sha }}) exit code: $candidate_status"
             echo
             echo "Baseline failed tests:"
