@@ -6,44 +6,107 @@ import fs from 'node:fs/promises';
 import { ERROR_CODES, RISK_LEVELS, errResult, okResult } from './contract.js';
 import { createFileBackup, resolveWorkspacePath, writeFileAtomic } from './atomic-io.js';
 
-export function registerPdfTools(registry) {
+export const PDF_LIMITS = Object.freeze({
+  maxFileBytes: 128 * 1024 * 1024,
+  maxPagesPerRead: 100,
+  defaultPagesPerRead: 20,
+  maxCharsPerPage: 20_000,
+  defaultTotalChars: 200_000,
+  maxTotalChars: 400_000,
+  maxFormFields: 100,
+  maxFormFieldNameChars: 256,
+  maxFormFieldValueChars: 10_000,
+});
+
+export function normalizePdfReadRequest(input = {}, pageCount = 0) {
+  const requested = Array.isArray(input.pages) && input.pages.length > 0;
+  const maxPages = Math.min(
+    Math.max(Math.trunc(Number(input.maxPages) || PDF_LIMITS.defaultPagesPerRead), 1),
+    PDF_LIMITS.maxPagesPerRead,
+  );
+  const pages = requested
+    ? [...new Set(input.pages.filter((page) => Number.isSafeInteger(page) && page >= 1 && page <= pageCount))].slice(0, maxPages)
+    : Array.from({ length: Math.min(pageCount, maxPages) }, (_, index) => index + 1);
+  const maxCharsPerPage = Math.min(
+    Math.max(Math.trunc(Number(input.maxCharsPerPage) || 4000), 1),
+    PDF_LIMITS.maxCharsPerPage,
+  );
+  const maxTotalChars = Math.min(
+    Math.max(Math.trunc(Number(input.maxTotalChars) || PDF_LIMITS.defaultTotalChars), 1),
+    PDF_LIMITS.maxTotalChars,
+  );
+  return {
+    pages,
+    maxCharsPerPage,
+    maxTotalChars,
+    truncated: pages.length < (requested
+      ? new Set(input.pages.filter((page) => Number.isSafeInteger(page) && page >= 1 && page <= pageCount)).size
+      : pageCount),
+  };
+}
+
+function validatePdfFileSize(stat) {
+  if (stat.size > PDF_LIMITS.maxFileBytes) {
+    const error = new Error(`PDF 文件超过读取上限（${PDF_LIMITS.maxFileBytes} bytes）。`);
+    error.code = 'PDF_FILE_TOO_LARGE';
+    throw error;
+  }
+}
+
+export function registerPdfTools(registry, {
+  pdfjsLoader = () => import('pdfjs-dist/legacy/build/pdf.mjs'),
+  pdfLibLoader = () => import('pdf-lib'),
+} = {}) {
   registry.register({
     capability: 'pdf.read_pages',
     riskLevel: RISK_LEVELS.L0,
-    description: '按页提取 PDF 文本内容与页码',
+    description: '按页提取 PDF 文本内容与页码（受文件大小、页数和输出字符预算限制）',
     async run(input, ctx) {
       const capability = 'pdf.read_pages';
       let pdfjs;
       try {
-        pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        pdfjs = await pdfjsLoader();
       } catch {
         return errResult({
           capability,
           code: ERROR_CODES.E_MISSING_DEPENDENCY,
-          message: '未安装 pdfjs-dist，请先运行 npm install pdfjs-dist',
+          message: '未安装 pdfjs-dist，请先安装 PDF 读取依赖',
         });
       }
 
       const { absPath } = resolveWorkspacePath(ctx.workspaceRoot, input.file);
-      const data = new Uint8Array(await fs.readFile(absPath));
-      const doc = await pdfjs.getDocument({ data }).promise;
-      const requested = Array.isArray(input.pages) && input.pages.length
-        ? input.pages.filter((p) => p >= 1 && p <= doc.numPages)
-        : Array.from({ length: doc.numPages }, (_, i) => i + 1);
-
-      const maxChars = Math.min(Number(input.maxCharsPerPage) || 4000, 20000);
-      const pages = [];
-      for (const pageNum of requested) {
-        const page = await doc.getPage(pageNum);
-        const content = await page.getTextContent();
-        const text = content.items.map((it) => it.str || '').join(' ').slice(0, maxChars);
-        pages.push({ page: pageNum, text });
+      const stat = await fs.stat(absPath);
+      try {
+        validatePdfFileSize(stat);
+      } catch (error) {
+        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: error.message });
       }
-
-      return okResult({
-        capability,
-        data: { pageCount: doc.numPages, pages },
-      });
+      const data = new Uint8Array(await fs.readFile(absPath));
+      const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
+      try {
+        const request = normalizePdfReadRequest(input, doc.numPages);
+        const pages = [];
+        let remainingChars = request.maxTotalChars;
+        for (const pageNum of request.pages) {
+          if (remainingChars <= 0) break;
+          const page = await doc.getPage(pageNum);
+          const content = await page.getTextContent();
+          const text = content.items.map((item) => item.str || '').join(' ')
+            .slice(0, Math.min(request.maxCharsPerPage, remainingChars));
+          pages.push({ page: pageNum, text });
+          remainingChars -= text.length;
+        }
+        const outputTruncated = request.truncated
+          || pages.length < request.pages.length
+          || remainingChars <= 0 && pages.length < request.pages.length;
+        return okResult({
+          capability,
+          data: { pageCount: doc.numPages, pages, truncated: outputTruncated },
+          warnings: outputTruncated ? ['PDF 输出受页数或字符预算限制，未提取全部请求内容。'] : [],
+        });
+      } finally {
+        await doc.destroy?.();
+      }
     },
   });
 
@@ -55,43 +118,56 @@ export function registerPdfTools(registry) {
       const capability = 'pdf.fill_form';
       let pdfLib;
       try {
-        pdfLib = await import('pdf-lib');
+        pdfLib = await pdfLibLoader();
       } catch {
         return errResult({
           capability,
           code: ERROR_CODES.E_MISSING_DEPENDENCY,
-          message: '未安装 pdf-lib，请先运行 npm install pdf-lib',
+          message: '未安装 pdf-lib，请先安装 PDF 表单依赖',
         });
       }
 
       const src = resolveWorkspacePath(ctx.workspaceRoot, input.file);
       const out = resolveWorkspacePath(ctx.workspaceRoot, input.outputFile || input.file);
+      const stat = await fs.stat(src.absPath);
+      try {
+        validatePdfFileSize(stat);
+      } catch (error) {
+        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: error.message });
+      }
       const bytes = await fs.readFile(src.absPath);
       const pdfDoc = await pdfLib.PDFDocument.load(bytes);
       const form = pdfDoc.getForm();
 
-      const fields = input.fields && typeof input.fields === 'object' ? input.fields : {};
+      const fields = input.fields && typeof input.fields === 'object' && !Array.isArray(input.fields)
+        ? Object.entries(input.fields)
+        : [];
+      if (fields.length > PDF_LIMITS.maxFormFields) {
+        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: `表单字段数超过上限（${PDF_LIMITS.maxFormFields}）。` });
+      }
+      if (fields.some(([name, value]) => name.length > PDF_LIMITS.maxFormFieldNameChars
+        || (typeof value !== 'boolean' && String(value ?? '').length > PDF_LIMITS.maxFormFieldValueChars))) {
+        return errResult({ capability, code: ERROR_CODES.E_INVALID_INPUT, message: '表单字段名称或字段值超过长度限制。' });
+      }
       const filledFields = [];
-      for (const [name, value] of Object.entries(fields)) {
+      for (const [name, value] of fields) {
         try {
           if (typeof value === 'boolean') {
-            const cb = form.getCheckBox(name);
-            if (value) cb.check();
-            else cb.uncheck();
+            const checkbox = form.getCheckBox(name);
+            if (value) checkbox.check();
+            else checkbox.uncheck();
           } else {
-            const tf = form.getTextField(name);
-            tf.setText(String(value ?? ''));
+            form.getTextField(name).setText(String(value ?? ''));
           }
           filledFields.push(name);
         } catch {
-          // skip unmatched field names and report in summary
+          // Skip unmatched field names and report only fields actually filled.
         }
       }
 
       const backup = ctx.backupFn
         ? await ctx.backupFn(out.absPath)
         : await createFileBackup(out.absPath, ctx.backupDir);
-
       const saved = await pdfDoc.save();
       await writeFileAtomic(out.absPath, Buffer.from(saved));
 
