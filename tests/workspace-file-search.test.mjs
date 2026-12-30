@@ -173,3 +173,32 @@ test('file.search kind=symbol respects task permissions, sensitive paths and fil
     assert.deepEqual(limited.content.hits, []);
   });
 });
+
+
+test('file.search prefers the asynchronous path-only scanner when available', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-workspace-async-search-'));
+  writeFileSync(path.join(root, 'fresh.mjs'), 'export const searchable = true;');
+  let asyncCalls = 0;
+  const handlers = createWorkspaceHandlers({
+    db: null,
+    projectId: 'workspace-async-search-test',
+    root,
+    fileDiscovery: {
+      invalidate() {},
+      async listPathsAsync() {
+        asyncCalls += 1;
+        return [{ path: 'fresh.mjs' }];
+      },
+      listPaths() { throw new Error('sync scanner must not be used'); },
+      list() { throw new Error('inventory must not be used'); },
+    },
+  });
+  try {
+    const result = await handlers['file.search']({ query: 'searchable', kind: 'name' });
+    assert.equal(asyncCalls, 1);
+    assert.equal(result.content.total, 1);
+    assert.equal(result.content.hits[0].path, 'fresh.mjs');
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
