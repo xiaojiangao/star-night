@@ -58,7 +58,7 @@ test('P0-1：文件清单来自真实文件系统，未索引格式不消失', a
 test('listPaths returns fresh in-scope paths without requiring an inventory snapshot', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-paths-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
-  writeFileSync(path.join(root, 'docs', 'first.md'), '# First\\n');
+  writeFileSync(path.join(root, 'docs', 'first.md'), '# First');
   const project = openProject(root);
   try {
     writeFileSync(path.join(root, '.startnight', 'scope.json'), JSON.stringify({
@@ -72,7 +72,7 @@ test('listPaths returns fresh in-scope paths without requiring an inventory snap
 
     // Prime the heavier inventory, then create a file after its snapshot.
     discovery.snapshot();
-    writeFileSync(path.join(root, 'docs', 'fresh.md'), '# Fresh\\n');
+    writeFileSync(path.join(root, 'docs', 'fresh.md'), '# Fresh');
     mkdirSync(path.join(root, 'private'), { recursive: true });
     writeFileSync(path.join(root, 'private', 'secret.md'), '# Secret\\n');
 
