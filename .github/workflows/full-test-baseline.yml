@@ -109,6 +109,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Require both test jobs to finish
+        env:
+          BASELINE_RESULT: ${{ needs.baseline.result }}
+          CANDIDATE_RESULT: ${{ needs.candidate.result }}
+        run: |
+          if [ "$BASELINE_RESULT" != "success" ] || [ "$CANDIDATE_RESULT" != "success" ]; then
+            echo "Full-suite comparison is incomplete."
+            echo "Baseline job result: $BASELINE_RESULT"
+            echo "Candidate job result: $CANDIDATE_RESULT"
+            exit 1
+          fi
+
       - name: Download baseline result
         uses: actions/download-artifact@v4
         with:
