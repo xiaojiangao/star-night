@@ -194,7 +194,7 @@ test('file.search prefers the asynchronous path-only scanner when available', as
     },
   });
   try {
-    const result = await handlers['file.search']({ query: 'searchable', kind: 'name' });
+    const result = await handlers['file.search']({ query: 'fresh', kind: 'name' });
     assert.equal(asyncCalls, 1);
     assert.equal(result.content.total, 1);
     assert.equal(result.content.hits[0].path, 'fresh.mjs');
