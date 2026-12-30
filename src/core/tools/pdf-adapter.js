@@ -87,18 +87,23 @@ export function registerPdfTools(registry, {
         const request = normalizePdfReadRequest(input, doc.numPages);
         const pages = [];
         let remainingChars = request.maxTotalChars;
+        let contentTruncated = false;
         for (const pageNum of request.pages) {
-          if (remainingChars <= 0) break;
+          if (remainingChars <= 0) {
+            contentTruncated = true;
+            break;
+          }
           const page = await doc.getPage(pageNum);
           const content = await page.getTextContent();
-          const text = content.items.map((item) => item.str || '').join(' ')
-            .slice(0, Math.min(request.maxCharsPerPage, remainingChars));
+          const rawText = content.items.map((item) => item.str || '').join(' ');
+          const allowedChars = Math.min(request.maxCharsPerPage, remainingChars);
+          const text = rawText.slice(0, allowedChars);
+          if (rawText.length > allowedChars) contentTruncated = true;
           pages.push({ page: pageNum, text });
           remainingChars -= text.length;
         }
-        const outputTruncated = request.truncated
-          || pages.length < request.pages.length
-          || remainingChars <= 0 && pages.length < request.pages.length;
+        const outputTruncated = request.truncated || contentTruncated
+          || pages.length < request.pages.length;
         return okResult({
           capability,
           data: { pageCount: doc.numPages, pages, truncated: outputTruncated },
