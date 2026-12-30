@@ -486,7 +486,10 @@ test('confirmed tool failure settles the execution claim instead of marking it u
       async execute() {
         return {
           status: 'failed',
-          executionState: 'confirmed_failed',
+          execution: {
+            state: 'confirmed_failed',
+            outcome: 'confirmed_failure',
+          },
           error: { code: 'PROJECT_COMMAND_FAILED', message: 'test failed' },
         };
       },

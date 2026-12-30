@@ -56,7 +56,12 @@ export function executeResumedToolCall({
     callId: pending.callId,
   }).then((result) => {
     let settleStatus = 'unknown';
-    if (result?.status === 'succeeded' || result?.executionState === 'confirmed_failed') settleStatus = 'settled';
+    // ToolRuntime exposes execution evidence under result.execution, not a
+    // top-level executionState field. A confirmed non-zero process exit is a
+    // settled outcome (failed), not an ambiguous execution.
+    if (result?.status === 'succeeded'
+      || result?.execution?.state === 'confirmed_failed'
+      || result?.execution?.outcome === 'confirmed_failure') settleStatus = 'settled';
     else if (result?.status === 'denied' || result?.status === 'cancelled' || result?.status === 'canceled') settleStatus = 'canceled';
     let execution = null;
     let settleError = null;

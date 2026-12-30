@@ -900,6 +900,10 @@ export class AgentToolService {
       return value.execution?.evidence?.toolStatus === 'failed' ? 'failed' : 'done';
     }
     if (value?.action === 'in_progress') return 'unknown';
+    const confirmedToolFailure = value?.result?.execution?.state === 'confirmed_failed'
+      || value?.result?.execution?.outcome === 'confirmed_failure'
+      || value?.execution?.evidence?.toolStatus === 'failed';
+    if (confirmedToolFailure) return 'failed';
     const executionStatus = value?.execution?.status ?? value?.settleStatus ?? null;
     if (executionStatus === 'unknown') return 'unknown';
     if (executionStatus === 'recovery_required') return 'recovery_required';

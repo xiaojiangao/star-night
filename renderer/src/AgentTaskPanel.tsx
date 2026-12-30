@@ -189,11 +189,21 @@ export default function AgentTaskPanel({
         toolResult: result?.toolResult ?? null,
         verification: result?.verification ?? null,
       }).slice(0, 16000);
+      const lastCommand = result?.toolResult;
+      const commandAlreadyPassed = lastCommand?.success === true
+        && lastCommand?.exitCode === 0
+        && typeof lastCommand?.command === 'string';
+      const passedCommand = commandAlreadyPassed
+        ? [lastCommand.command, ...(lastCommand.args ?? [])].join(' ')
+        : null;
       const continuationQuestion = [
-        '继续完成以下原始任务。不要重复已经成功完成的操作。',
+        '继续完成以下原始任务。必须把上一轮工具结果作为已经发生的事实，不得把它当作建议或待执行步骤。',
         '原始任务：' + originalQuestion,
         '上一轮执行结果与验证证据：' + previousEvidence,
-        '如果上一步失败，请先分析错误输出，再决定如何修复；修改后重新运行相关测试或构建。每次文件写入和命令执行仍须等待用户审批。',
+        commandAlreadyPassed
+          ? '重要：上一轮已实际执行命令 "' + passedCommand + '"，退出码为 0，工具 success=true。这是已完成的验证，不要再次执行该命令、不要再次申请相同命令的审批，也不要为了生成总结而重复测试。若此后没有修改被测代码/配置，直接基于已有成功证据完成任务并给出最终总结。只有后续确实发生了相关代码变更，才需要重新验证。'
+          : '如果上一步失败，请先分析错误输出，再决定如何修复；修改后重新运行相关测试或构建。若上一轮工具已经成功完成，不要重复相同操作。',
+        '每次文件写入和命令执行仍须等待用户审批。',
       ].join('\\n\\n');
       const data = await api<{ runId: string }>('/api/agent-tools/run', {
         method: 'POST',
