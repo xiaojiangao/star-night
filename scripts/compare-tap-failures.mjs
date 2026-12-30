@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 /**
  * Extract stable hierarchical test identities from Node's nested TAP output.
@@ -28,6 +29,7 @@ export function parseTapFailures(input) {
   return [...failures].sort((left, right) => left.localeCompare(right));
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  process.stdout.write(`${parseTapFailures(readFileSync(0, 'utf8')).join('\\n')}\\n`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const newline = String.fromCharCode(10);
+  process.stdout.write(parseTapFailures(readFileSync(0, 'utf8')).join(newline) + newline);
 }
