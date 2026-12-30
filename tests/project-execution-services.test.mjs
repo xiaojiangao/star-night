@@ -350,7 +350,14 @@ test('Agent developer workflow continues from failed command through approved fi
       toolBudget: { maxSteps: 6, maxToolCalls: 6 },
     });
     const firstRun = await waitForRun(services, first.runId);
-    assert.equal(firstRun.status, 'waiting_approval');
+    const firstToolCalls = firstRun?.agentRunId
+      ? project.db.prepare('SELECT tool, status, error FROM tool_calls WHERE run_id = ? ORDER BY created_at').all(firstRun.agentRunId)
+      : [];
+    assert.equal(firstRun.status, 'waiting_approval', JSON.stringify({
+      firstRun,
+      providerTurnIndex: diagnoseProvider.turnIndex,
+      toolCalls: firstToolCalls,
+    }));
     assert.equal(firstRun.wait?.approvalKind, 'exec');
     assert.equal(readFileSync(sourcePath, 'utf8'), brokenSource);
 
