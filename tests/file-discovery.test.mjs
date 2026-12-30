@@ -55,6 +55,37 @@ test('P0-1：文件清单来自真实文件系统，未索引格式不消失', a
   }
 });
 
+test('listPaths returns fresh in-scope paths without requiring an inventory snapshot', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-paths-'));
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'first.md'), '# First\\n');
+  const project = openProject(root);
+  try {
+    writeFileSync(path.join(root, '.startnight', 'scope.json'), JSON.stringify({
+      exclude: ['private'],
+    }));
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+    });
+
+    // Prime the heavier inventory, then create a file after its snapshot.
+    discovery.snapshot();
+    writeFileSync(path.join(root, 'docs', 'fresh.md'), '# Fresh\\n');
+    mkdirSync(path.join(root, 'private'), { recursive: true });
+    writeFileSync(path.join(root, 'private', 'secret.md'), '# Secret\\n');
+
+    assert.deepEqual(
+      discovery.listPaths().map((file) => file.path).sort(),
+      ['docs/first.md', 'docs/fresh.md'],
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('ROUTER-002：Scope 排除规则可见且不硬编码证据目录', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-scope-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
