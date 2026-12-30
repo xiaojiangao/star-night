@@ -477,6 +477,13 @@ export class FileDiscoveryService {
   listPaths() {
     const scope = this._loadScope();
     const scanned = this.scanner(this.root);
+    if (!scanned.scanComplete) {
+      throw new FileDiscoveryError(
+        'SCAN_INCOMPLETE',
+        '项目文件扫描不完整，不能把部分结果当作完整搜索结果。',
+        { errors: scanned.errors ?? [] },
+      );
+    }
     return scanned.files
       .filter((file) => !exclusionFor(file.relPath, scope).excluded)
       .map((file) => ({ path: normalizeRel(file.relPath) }));
