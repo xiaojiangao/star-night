@@ -58,7 +58,7 @@ export function normalizePdfFormFields(input = {}) {
     ? Object.entries(input.fields)
     : [];
   if (source.length > PDF_LIMITS.maxFormFields) {
-    const error = new Error(\`表单字段数超过上限（\${PDF_LIMITS.maxFormFields}）。\`);
+    const error = new Error('表单字段数超过上限（' + PDF_LIMITS.maxFormFields + '）。');
     error.code = 'PDF_FORM_FIELDS_TOO_MANY';
     throw error;
   }
