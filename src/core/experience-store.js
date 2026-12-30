@@ -213,6 +213,26 @@ export class ExperienceStore {
     }));
   }
 
+  _relationViews(experienceId) {
+    return this.db.prepare(`
+      SELECT * FROM experience_relations
+      WHERE project_id = ?
+        AND (from_experience_id = ? OR to_experience_id = ?)
+      ORDER BY created_at ASC, id ASC
+    `).all(this.projectId, experienceId, experienceId).map((row) => ({
+      id: row.id,
+      projectId: row.project_id,
+      fromId: row.from_experience_id,
+      toId: row.to_experience_id,
+      relationType: row.relation_type,
+      reason: row.reason,
+      evidenceRefs: parseJson(row.evidence_refs_json, []),
+      confidence: row.confidence,
+      createdAt: row.created_at,
+    }));
+  }
+
+
   _usageView(row) {
     if (!row) return null;
     return {
@@ -267,6 +287,7 @@ export class ExperienceStore {
       } : null,
       claims: version ? this._claimViews(version.id) : [],
       events: this._eventViews(row.id),
+      relations: this._relationViews(row.id),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
