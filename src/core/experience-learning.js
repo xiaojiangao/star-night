@@ -2126,14 +2126,22 @@ export class ExperienceLearning {
       };
     }
     if (checks.every((check) => check.ok)) {
-      if (experience.status === 'candidate') {
+      // A contested Experience may return to Verified only after its current
+      // Claim revision no longer contains contradictions and the complete
+      // validation gate passes again. This is the normal recovery path after
+      // a counterexample has been reviewed and explicitly superseded.
+      if (['candidate', 'contested'].includes(experience.status)) {
         this.store.setStatus(experienceId, 'verified', {
-          reason: 'validateCandidate: evidence complete',
+          reason: experience.status === 'contested'
+            ? 'validateCandidate: contested Claim revision revalidated'
+            : 'validateCandidate: evidence complete',
           evidenceRefs: [...allowedMap.keys()],
         });
       }
       return {
-        status: experience.status === 'candidate' ? 'verified' : experience.status,
+        status: ['candidate', 'contested'].includes(experience.status)
+          ? 'verified'
+          : experience.status,
         checks,
         evidenceAssessment,
         claimSupportDiagnostics,
