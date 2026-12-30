@@ -211,7 +211,7 @@ export function registerPdfTools(registry, {
       return okResult({
         capability,
         backupId: backup?.backupId,
-        changedFiles: [{ path: out.relPath,         changedFiles: [{ path: out.relPath, summary: '已填充 ' + filledFields.length + ' 个 PDF 表单字段' }],
+        changedFiles: [{ path: out.relPath, summary: '已填充 ' + filledFields.length + ' 个 PDF 表单字段' }],
         data: { filledFields },
       });
     },
