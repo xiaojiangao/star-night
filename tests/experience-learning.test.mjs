@@ -1395,16 +1395,19 @@ test('validateCandidate respects the current Claim revision when a contradiction
       reason: 'reviewed Claim revision supersedes the contradicted method',
       actor: 'reviewer',
     });
-    fixture.store.setStatus(learned.experienceId, 'verified', {
-      reason: 'reviewed Claim revision accepted',
-      evidenceRefs: ['edit_verification:v-2'],
-      actor: 'reviewer',
-    });
-
+    // The production validation path, not a manual status override, must
+    // restore a contested Experience after its current Claim revision
+    // explicitly supersedes the contradiction and every gate passes.
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
     assert.equal(validation.status, 'verified');
     assert.equal(validation.checks.find((check) => check.name === 'no_contradiction').ok, true);
-    assert.equal(fixture.store.get(learned.experienceId).status, 'verified');
+    const restored = fixture.store.get(learned.experienceId);
+    assert.equal(restored.status, 'verified');
+    assert.ok(restored.events.some((event) => (
+      event.eventType === 'validation'
+      && event.status === 'verified'
+      && event.reason === 'validateCandidate: contested Claim revision revalidated'
+    )));
   } finally {
     fixture.close();
   }
