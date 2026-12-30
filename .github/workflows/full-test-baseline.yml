@@ -60,6 +60,9 @@ jobs:
             echo
             echo "Candidate failed tests:"
             grep -E '^not ok [0-9]+' candidate-test.log || true
+            echo
+            echo "Failure-list diff (baseline -> candidate):"
+            diff -u <(grep -E '^not ok [0-9]+' baseline-test.log | sed -E 's/^not ok [0-9]+ - //') <(grep -E '^not ok [0-9]+' candidate-test.log | sed -E 's/^not ok [0-9]+ - //') || true
           } | tee comparison-summary.txt
           if [ "$baseline_status" -ne "$candidate_status" ]; then
             echo "The full-suite exit status differs between baseline and candidate."
