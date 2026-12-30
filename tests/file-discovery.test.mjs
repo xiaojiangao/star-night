@@ -86,6 +86,30 @@ test('listPaths returns fresh in-scope paths without requiring an inventory snap
   }
 });
 
+test('listPaths refuses incomplete scans instead of returning misleading partial search results', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-partial-paths-'));
+  const project = openProject(root);
+  try {
+    const discovery = createFileDiscoveryService({
+      db: project.db,
+      projectId: project.projectId,
+      root,
+      scanner: () => ({
+        files: [],
+        errors: [{ path: 'locked', code: 'EACCES', message: 'access denied' }],
+        scanComplete: false,
+      }),
+    });
+    assert.throws(
+      () => discovery.listPaths(),
+      (error) => error.code === 'SCAN_INCOMPLETE',
+    );
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 test('ROUTER-002：Scope 排除规则可见且不硬编码证据目录', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'startnight-discovery-scope-'));
   mkdirSync(path.join(root, 'docs'), { recursive: true });
