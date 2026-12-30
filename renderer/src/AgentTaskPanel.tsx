@@ -210,12 +210,17 @@ export default function AgentTaskPanel({
         body: JSON.stringify({
           root,
           question: continuationQuestion,
-          role: 'developer',
+          // A successful final command is the verification checkpoint. The
+          // follow-up is a report-only turn, not another developer execution
+          // loop that can re-run the same test/build command.
+          role: commandAlreadyPassed ? 'query' : 'developer',
           idempotencyKey,
           provider,
           profileId: profileId || undefined,
           model: provider === 'mock' ? 'mock' : model,
-          toolBudget: { maxSteps: 12, maxToolCalls: 20 },
+          toolBudget: commandAlreadyPassed
+            ? { maxSteps: 1, maxToolCalls: 0 }
+            : { maxSteps: 12, maxToolCalls: 20 },
           originRunId: runId,
           workPlanTaskContext: fileContext ? { filePath: fileContext } : {},
         }),
