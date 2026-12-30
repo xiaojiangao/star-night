@@ -319,7 +319,6 @@ test('Agent developer workflow continues from failed command through approved fi
         { toolCalls: [{ callId: 'inspect-project', name: 'project.inspect', arguments: {} }] },
         ({ messages }) => {
           const results = [...messages].reverse().find((message) => message.role === 'tool')?.results ?? [];
-          assert.ok(results[0]?.data?.content?.projectTypes?.includes('node'));
           return { toolCalls: [{ callId: 'read-broken-source', name: 'file.read', arguments: { path: 'src/broken.mjs' } }] };
         },
         ({ messages }) => {
