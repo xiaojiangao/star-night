@@ -122,6 +122,11 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout candidate parser
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
       - name: Download baseline result
         uses: actions/download-artifact@v4
         with:
@@ -138,8 +143,8 @@ jobs:
         shell: bash
         run: |
           set -e
-          grep -E '^not ok [0-9]+' baseline/baseline-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > baseline-failures.txt || true
-          grep -E '^not ok [0-9]+' candidate/candidate-test.log | sed -E 's/^not ok [0-9]+ - //' | sort -u > candidate-failures.txt || true
+          node scripts/compare-tap-failures.mjs < baseline/baseline-test.log > baseline-failures.txt
+          node scripts/compare-tap-failures.mjs < candidate/candidate-test.log > candidate-failures.txt
           comm -13 baseline-failures.txt candidate-failures.txt > new-failures.txt
           comm -23 baseline-failures.txt candidate-failures.txt > resolved-failures.txt
           baseline_status=$(cat baseline/baseline-exit-code.txt)
@@ -149,10 +154,10 @@ jobs:
             echo "Baseline (1f8b32fc2f7a7037ab450291e7a05e2629c89692) exit code: $baseline_status"
             echo "Candidate (${{ github.event.pull_request.head.sha }}) exit code: $candidate_status"
             echo
-            echo "Baseline failed test names:"
+            echo "Baseline failed test identities:"
             cat baseline-failures.txt
             echo
-            echo "Candidate failed test names:"
+            echo "Candidate failed test identities:"
             cat candidate-failures.txt
             echo
             echo "New failures (candidate only):"
