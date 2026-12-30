@@ -1342,41 +1342,143 @@ test('reconcileEpisode marks an experience contested when a later Episode contra
   }
 });
 
-test('validateCandidate respects the current Claim revision when a contradiction is explicitly superseded', async () => {
+test('validateCandidate restores a contested Experience only after a revised Claim passes every gate', async () => {
   const fixture = makeFixture();
   try {
-    const firstEpisodeId = fixture.seedEpisode();
+    const profile = (changeType) => ({
+      schemaVersion: 1,
+      taxonomy: 'incident-recovery',
+      dimensions: {
+        change_type: changeType,
+        writer_compatibility: 'compatible',
+        rollback_safety: 'safe',
+      },
+    });
+    const seedPositiveWorkflow = (index, changeType) => {
+      const episodeId = fixture.seedEpisode({
+        id: `ep-revalidation-${index}`,
+        workflowId: `workflow-revalidation-${index}`,
+        outcome: 'success',
+        evidenceRefs: [
+          `tool_call:call-${index}a`,
+          `tool_call:call-${index}b`,
+          `edit_verification:v-${index}`,
+          `task_acceptance:a-${index}`,
+        ],
+        toolCalls: [
+          { id: `call-${index}a`, tool: 'file.read', status: 'succeeded' },
+          { id: `call-${index}b`, tool: 'file.read', status: 'succeeded' },
+        ],
+      });
+      settleEpisode(fixture, episodeId, {
+        workflowId: `workflow-revalidation-${index}`,
+        outcome: 'success',
+        conditionProfile: profile(changeType),
+      });
+      return episodeId;
+    };
+
+    const firstEpisodeId = seedPositiveWorkflow(1, 'schema-write');
+    const candidate = {
+      ...VALID_CANDIDATE,
+      strategy: {
+        steps: [
+          { id: 'read-primary', action: 'Read primary source', verification: ['Primary source is present'], evidenceRefs: ['tool_call:call-1a'] },
+          { id: 'cross-check', action: 'Cross-check source', verification: ['Values agree'], evidenceRefs: ['tool_call:call-1b'] },
+        ],
+      },
+      claims: VALID_CANDIDATE.claims.map((claim) => ({
+        ...claim,
+        evidenceRefs: claim.claimType === 'strategy'
+          ? ['tool_call:call-1a', 'tool_call:call-1b']
+          : claim.claimType === 'verification'
+            ? ['edit_verification:v-1']
+            : ['task_acceptance:a-1'],
+      })),
+    };
     const learning = createExperienceLearning({
       db: fixture.project.db,
       projectId: fixture.project.projectId,
       store: fixture.store,
       modelAdapter: {
-        ...fakeAdapter(VALID_CANDIDATE),
+        ...fakeAdapter(candidate),
         async compareEpisode({ experience }) {
           return {
             assessments: [{
               claimId: experience.claims.find((claim) => claim.claimType === 'strategy').id,
               relation: 'contradicts',
-              evidenceRefs: ['edit_verification:v-2'],
+              evidenceRefs: ['edit_verification:v-4'],
             }],
           };
         },
       },
     });
     const learned = await learning.learn({ episodeId: firstEpisodeId });
-    const contradictoryEpisodeId = fixture.seedEpisode({
-      id: 'ep-contradiction-to-supersede',
-      outcome: 'failed',
-      evidenceRefs: ['edit_verification:v-2'],
+    assert.ok(learned.experienceId);
+
+    const secondEpisodeId = seedPositiveWorkflow(2, 'key-rotation');
+    const thirdEpisodeId = seedPositiveWorkflow(3, 'compatible-migration');
+    const current = fixture.store.get(learned.experienceId);
+    const support = (sourceType, sourceRef, episodeId) => ({
+      sourceType,
+      sourceRef,
+      episodeId,
+      relation: 'supports',
+    });
+    const expandedClaims = current.claims.map((claim) => {
+      const additions = claim.claimType === 'strategy'
+        ? [
+          support('tool_call', 'tool_call:call-2a', secondEpisodeId),
+          support('tool_call', 'tool_call:call-2b', secondEpisodeId),
+          support('tool_call', 'tool_call:call-3a', thirdEpisodeId),
+          support('tool_call', 'tool_call:call-3b', thirdEpisodeId),
+        ]
+        : claim.claimType === 'verification'
+          ? [
+            support('edit_verification', 'edit_verification:v-2', secondEpisodeId),
+            support('edit_verification', 'edit_verification:v-3', thirdEpisodeId),
+          ]
+          : [
+            support('task_acceptance', 'task_acceptance:a-2', secondEpisodeId),
+            support('task_acceptance', 'task_acceptance:a-3', thirdEpisodeId),
+          ];
+      return {
+        claimType: claim.claimType,
+        statement: claim.statement,
+        scope: claim.scope,
+        confidence: claim.confidence,
+        evidenceRefs: [...claim.evidence, ...additions],
+      };
+    });
+    fixture.store.addVersion(learned.experienceId, {
+      claims: expandedClaims,
+      sourceEpisodeIds: [secondEpisodeId, thirdEpisodeId],
+    }, { reason: 'add independent positive workflow support' });
+    const firstValidation = learning.validateCandidate({ experienceId: learned.experienceId });
+    assert.equal(firstValidation.status, 'verified');
+    assert.ok(firstValidation.checks.every((check) => check.ok));
+
+    const fourthEpisodeId = fixture.seedEpisode({
+      id: 'ep-revalidation-4',
+      workflowId: 'workflow-revalidation-4',
+      outcome: 'success',
+      evidenceRefs: ['edit_verification:v-4'],
+      toolCalls: [],
+    });
+    settleEpisode(fixture, fourthEpisodeId, {
+      workflowId: 'workflow-revalidation-4',
+      outcome: 'success',
+      conditionProfile: profile('concurrent-write'),
     });
     const contested = await learning.reconcileEpisode({
       experienceId: learned.experienceId,
-      episodeId: contradictoryEpisodeId,
+      episodeId: fourthEpisodeId,
     });
     assert.equal(contested.status, 'contested');
+    assert.equal(fixture.store.get(learned.experienceId).status, 'contested');
 
-    const current = fixture.store.get(learned.experienceId);
-    const revisedClaims = current.claims.map((claim) => ({
+    const disputed = fixture.store.get(learned.experienceId);
+    const revisedClaims = disputed.claims.map((claim) => ({
       claimType: claim.claimType,
       statement: claim.statement,
       scope: claim.scope,
@@ -1392,15 +1494,13 @@ test('validateCandidate respects the current Claim revision when a contradiction
         })),
     }));
     fixture.store.addVersion(learned.experienceId, { claims: revisedClaims }, {
-      reason: 'reviewed Claim revision supersedes the contradicted method',
+      reason: 'reviewed Claim revision explicitly supersedes the counterexample',
       actor: 'reviewer',
     });
-    // The production validation path, not a manual status override, must
-    // restore a contested Experience after its current Claim revision
-    // explicitly supersedes the contradiction and every gate passes.
+
     const validation = learning.validateCandidate({ experienceId: learned.experienceId });
-    assert.equal(validation.status, 'verified');
-    assert.equal(validation.checks.find((check) => check.name === 'no_contradiction').ok, true);
+    assert.equal(validation.status, 'verified', JSON.stringify(validation.checks));
+    assert.ok(validation.checks.every((check) => check.ok));
     const restored = fixture.store.get(learned.experienceId);
     assert.equal(restored.status, 'verified');
     assert.ok(restored.events.some((event) => (
