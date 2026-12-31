@@ -23,6 +23,10 @@ The Agent task continuation no longer slices the serialized evidence at an arbit
 - `tests/chat-experience.test.mjs`: centered new-chat state, full conversation stage, in-flow project dock, composer growth, and task queue layering.
 - `tests/agent-tool-approval-learning.test.mjs`: root run with oversized observations must not erase later `project.file_update` and successful `project.command` observations.
 
+## CI follow-up
+
+The Shell Renderer test contract was updated to assert the stateful `is-chat-stage` / `is-home` composer layout instead of the removed static dock markup.
+
 ## Acceptance status
 
 Code is committed on `integration/product-assembly`. CI and a new Windows desktop artifact are pending. Desktop acceptance is still required for visual balance, task queue visibility, document workspace behavior, and the full syntax-error repair/report workflow.
