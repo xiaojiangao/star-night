@@ -355,14 +355,32 @@ export class AgentToolService {
 
   _workflowHistory(workflowId) {
     if (typeof workflowId !== 'string' || !workflowId) return [];
-    const runs = this.db.prepare(`
+    const rootWorkflow = this.db.prepare(`
+      SELECT root_agent_run_id
+      FROM root_workflows
+      WHERE project_id = ? AND id = ?
+    `).get(this.projectId, workflowId);
+    const recentRuns = this.db.prepare(`
       SELECT id, question, status, outcome, answer, verification,
              technical_verification, created_at
       FROM agent_runs
       WHERE project_id = ? AND workflow_id = ?
-      ORDER BY created_at ASC, id ASC
+      ORDER BY created_at DESC, id DESC
       LIMIT 12
     `).all(this.projectId, workflowId);
+    const runsById = new Map(recentRuns.map((row) => [row.id, row]));
+    const rootRunId = rootWorkflow?.root_agent_run_id ?? null;
+    if (rootRunId && !runsById.has(rootRunId)) {
+      const rootRun = this.db.prepare(`
+        SELECT id, question, status, outcome, answer, verification,
+               technical_verification, created_at
+        FROM agent_runs
+        WHERE project_id = ? AND id = ? AND workflow_id = ?
+      `).get(this.projectId, rootRunId, workflowId);
+      if (rootRun) runsById.set(rootRun.id, rootRun);
+    }
+    const runs = [...runsById.values()].sort((a, b) =>
+      Number(a.created_at) - Number(b.created_at) || String(a.id).localeCompare(String(b.id)));
     const history = [];
     let remainingChars = 18000;
     for (const row of runs) {
