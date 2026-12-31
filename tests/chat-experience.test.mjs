@@ -59,6 +59,10 @@ test('ordinary chat defaults to conversational UI and uses a floating, auto-grow
   const styles = readFileSync(new URL('../renderer/src/styles/shell-v1.css', import.meta.url), 'utf8');
   assert.match(app, /useState<'chat' \| 'auto' \| 'file'>\('chat'\)/);
   assert.match(app, /requestChatStream\(payload/);
+  assert.match(app, /mode === 'chat' \|\| !root \|\| quoteArg \? null : parseRemember\(text\)/);
+  assert.match(app, /if \(root\) localStorage\.setItem\(\x60startnight\.since:/);
+  assert.match(app, /<strong>StarNight<\/strong>/);
+  assert.doesNotMatch(app, /<strong>StartNight<\/strong>/);
   assert.match(app, /input\.style\.height = 'auto'/);
   assert.match(styles, /sn-capsule-dock \{\s*position: fixed/);
   assert.match(styles, /max-height: 220px/);

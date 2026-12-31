@@ -430,7 +430,7 @@ export default function App() {
         );
         try {
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification('StartNight 待办提醒', { body: titles });
+            new Notification('StarNight 待办提醒', { body: titles });
           }
         } catch {
           // Browser notifications are optional.
@@ -1168,7 +1168,8 @@ export default function App() {
       return;
     }
 
-    const remembered = quoteArg ? null : parseRemember(text);
+    // Ordinary chat is isolated from project memory; only project/file workflows may write it.
+    const remembered = mode === 'chat' || !root || quoteArg ? null : parseRemember(text);
     if (remembered) {
       try {
         const data = await api<{ memory: { content: string }; conflict: boolean }>('/api/memory', {
@@ -1304,7 +1305,7 @@ export default function App() {
     setPendingQuote(null);
     setSessionId(uid('s'));
     const since = Date.now();
-    localStorage.setItem(`startnight.since:${root}`, String(since));
+    if (root) localStorage.setItem(`startnight.since:${root}`, String(since));
   }
 
   async function resumeTrace(runId: string) {
@@ -2217,7 +2218,7 @@ export default function App() {
           <div className="avatar"><Icon name="logo" /></div>
           <div className="msg-main">
             <div className="msg-meta">
-              <strong>StartNight</strong><span className="dot">·</span><span>项目记忆</span>
+              <strong>StarNight</strong><span className="dot">·</span><span>项目记忆</span>
               <span className="verify-badge verified">已写入</span>
             </div>
             <div className="msg-body"><p>已记住：</p><blockquote>{message.content}</blockquote></div>
@@ -2237,7 +2238,7 @@ export default function App() {
           <div className="avatar"><Icon name="logo" /></div>
           <div className="msg-main">
             <div className="msg-meta">
-              <strong>StartNight</strong><span className="dot">·</span>
+              <strong>StarNight</strong><span className="dot">·</span>
               <span className="verify-badge stopped">已停止</span>
             </div>
             <div className="msg-body">{message.streamText}</div>
@@ -2252,7 +2253,7 @@ export default function App() {
         <div className="msg assistant" key={message.id}>
           <div className="avatar"><Icon name="logo" /></div>
           <div className="msg-main">
-            <div className="msg-meta"><strong>StartNight</strong><span className="dot">·</span><span className="sn-bad">请求失败</span></div>
+            <div className="msg-meta"><strong>StarNight</strong><span className="dot">·</span><span className="sn-bad">请求失败</span></div>
             <div className="msg-body"><p>{message.error}</p></div>
           </div>
         </div>
@@ -2264,7 +2265,7 @@ export default function App() {
         <div className="msg assistant" key={message.id} data-msg-id={message.id}>
           <div className="avatar"><Icon name="logo" /></div>
           <div className="msg-main">
-            <div className="msg-meta"><strong>StartNight</strong><span className="dot">·</span><span>{provider === 'mock' ? 'Mock（离线）' : model}</span></div>
+            <div className="msg-meta"><strong>StarNight</strong><span className="dot">·</span><span>{provider === 'mock' ? 'Mock（离线）' : model}</span></div>
             {message.streamText
               ? <div className="msg-body streaming">{message.streamText}</div>
               : <div className="msg-body"><div className="typing"><i /><i /><i /></div>{message.note && <p className="sn-note">{message.note}</p>}</div>}
@@ -2281,7 +2282,7 @@ export default function App() {
           <div className="avatar"><Icon name="logo" /></div>
           <div className="msg-main">
             <div className="msg-meta">
-              <strong>StartNight</strong><span className="dot">·</span>
+              <strong>StarNight</strong><span className="dot">·</span>
               <span className="verify-badge partial">{result.clarify.kind === 'high-risk' ? '等待确认' : '需要澄清'}</span>
             </div>
             <div className="sn-clarify">
@@ -2347,7 +2348,7 @@ export default function App() {
         <div className="avatar"><Icon name="logo" /></div>
         <div className="msg-main">
           <div className="msg-meta">
-            <strong>StartNight</strong><span className="dot">·</span>
+            <strong>StarNight</strong><span className="dot">·</span>
             <span>{result.model || provider}</span><span className="dot">·</span>
             <span>{message.time}</span>
             {message.durationMs ? (
@@ -2644,7 +2645,7 @@ export default function App() {
         <header className="titlebar">
           <div className="brand">
             <span className="brand-mark"><Icon name="logo" /></span>
-            <span className="brand-name">StartNight</span>
+            <span className="brand-name">StarNight</span>
             <span className="brand-badge">{desktop ? 'DESKTOP · M4' : 'REACT · M4'}</span>
           </div>
           <div className="titlebar-divider" />
@@ -3525,7 +3526,7 @@ export default function App() {
               <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
               <span><kbd>↵</kbd> 执行</span>
               <span><kbd>Esc</kbd> 关闭</span>
-              <span className="palette-brand"><Icon name="logo" /> StartNight</span>
+              <span className="palette-brand"><Icon name="logo" /> StarNight</span>
             </div>
           </div>
         </div>
