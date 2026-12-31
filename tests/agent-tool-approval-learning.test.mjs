@@ -564,3 +564,59 @@ test('getRun exposes ordered, redacted Root Workflow history for continuation re
   assert.match(result.workflowHistory[0].observations[0].content, /SyntaxError/);
   assert.equal(JSON.stringify(result).includes('workflow-secret-123'), false);
 });
+
+test('workflow history keeps the root run and latest runs when a task exceeds the history window', () => {
+  const run = {
+    id: 'tool-run-long-history',
+    project_id: 'project-long-history',
+    identity: 'local-user',
+    device_id: null,
+    agent_run_id: 'run-14',
+    workflow_id: 'workflow-long',
+    status: 'done',
+    result_json: '{}',
+    created_at: 14,
+    updated_at: 14,
+  };
+  const makeRun = (n) => ({
+    id: `run-${n}`,
+    question: `round ${n}`,
+    status: 'done',
+    outcome: 'success',
+    answer: `answer ${n}`,
+    verification: null,
+    technical_verification: null,
+    created_at: n,
+  });
+  const rootRun = makeRun(1);
+  const recentRuns = Array.from({ length: 12 }, (_, index) => makeRun(index + 3));
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('FROM root_workflows')) return { root_agent_run_id: rootRun.id };
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: 'round 14' };
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id') && sql.includes('id = ?')) return rootRun;
+            return null;
+          },
+          all() {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) return recentRuns;
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  assert.equal(result.workflowHistory.length, 13);
+  assert.equal(result.workflowHistory[0].agentRunId, 'run-1');
+  assert.equal(result.workflowHistory.at(-1).agentRunId, 'run-14');
+});
