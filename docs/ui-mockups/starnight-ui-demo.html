@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>StarNight UI 示例 — Plan A / Plan B</title>
+<style>
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 1440px;
+  height: 900px;
+  overflow: hidden;
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  color: #111827;
+  background: #e9edf4;
+}
+.app {
+  width: 1440px;
+  height: 900px;
+  display: flex;
+  flex-direction: column;
+  background: #eef1f6;
+}
+.titlebar {
+  height: 46px;
+  flex: 0 0 46px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 14px;
+  background: linear-gradient(180deg, #f8f9fc, #eef1f6);
+  border-bottom: 1px solid #e1e6ee;
+  position: relative;
+  z-index: 5;
+}
+.logo {
+  width: 28px; height: 28px; border-radius: 9px;
+  background: linear-gradient(135deg, #7c6df2 0%, #4c8df6 100%);
+  color: #fff; display: grid; place-items: center; font-size: 15px;
+  box-shadow: 0 4px 12px rgba(93, 104, 222, 0.28);
+}
+.brand { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+.m4 { font-size: 9px; color: #6b7280; border: 1px solid #d7dde9; border-radius: 5px; padding: 2px 5px; background: #fff; letter-spacing: 0.03em; }
+.project-pill { margin-left: 8px; font-size: 12px; color: #374151; background: #fff; border: 1px solid #e1e6ee; border-radius: 8px; padding: 5px 10px; }
+.search {
+  margin-left: 8px; height: 28px; width: 320px; border-radius: 8px;
+  background: #fff; border: 1px solid #e1e6ee; display: flex; align-items: center;
+  padding: 0 10px; gap: 8px; color: #9ca3af; font-size: 12px;
+}
+.search .kbd { margin-left: auto; font-size: 10px; border: 1px solid #e5e7eb; border-radius: 4px; padding: 1px 5px; color: #9ca3af; }
+.plan-badge {
+  margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: #4f46e5; background: #eef2ff; border: 1px solid #c7d2fe;
+  border-radius: 999px; padding: 4px 10px;
+}
+.plan-badge.b { color: #0f766e; background: #ecfdf5; border-color: #99f6e4; }
+.win-ctl { display: flex; align-items: center; gap: 14px; color: #6b7280; font-size: 13px; margin-left: 8px; }
+.body { flex: 1 1 auto; display: flex; min-height: 0; }
+.rail {
+  width: 46px; flex: 0 0 46px; background: #eef1f6; border-right: 1px solid #e1e6ee;
+  display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 6px;
+}
+.rail .item {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  color: #6b7280; font-size: 16px;
+}
+.rail .item.active { background: #fff; color: #4f46e5; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08); }
+.rail .spacer { flex: 1; }
+.files {
+  width: 236px; flex: 0 0 236px; background: #f7f8fb; border-right: 1px solid #e1e6ee;
+  display: flex; flex-direction: column; padding: 12px 10px 10px;
+}
+.proj-switch { display: flex; align-items: center; gap: 9px; padding: 4px 4px 12px; }
+.avatar { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #dbeafe, #e0e7ff); color: #4f46e5; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.proj-name { font-size: 13px; font-weight: 700; }
+.proj-sub { font-size: 10px; color: #9ca3af; margin-top: 2px; }
+.tree-search { height: 28px; border: 1px solid #e1e6ee; background: #fff; border-radius: 8px; display: flex; align-items: center; padding: 0 9px; gap: 6px; font-size: 11px; color: #9ca3af; margin-bottom: 12px; }
+.tree-search .kbd { margin-left: auto; font-size: 9px; color: #b0b7c3; }
+.tree-title { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #6b7280; padding: 0 4px 7px; font-weight: 700; }
+.tree-title span:last-child { color: #9ca3af; font-weight: 400; }
+.tree-item { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px; font-size: 12px; color: #374151; }
+.tree-item .ico { width: 16px; text-align: center; font-size: 12px; color: #8b95a7; }
+.tree-item.selected { background: #eef2ff; color: #4338ca; font-weight: 600; }
+.tree-item.selected .ico { color: #4f46e5; }
+.tree-sub { margin-left: 17px; }
+.files .footer { margin-top: auto; border-top: 1px solid #e5e9f0; padding-top: 9px; font-size: 10px; color: #9ca3af; display: flex; justify-content: space-between; }
+.main { flex: 1 1 auto; min-width: 0; padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
+.doc-card {
+  flex: 1 1 auto; min-height: 0; background: #fff; border: 1px solid #e2e7ef;
+  border-radius: 14px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+.doc-tabs { height: 42px; flex: 0 0 42px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid #edf0f5; background: #fbfcfe; }
+.doc-tab { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #374151; padding: 6px 10px; border-radius: 8px; background: #fff; border: 1px solid #e5e9f0; }
+.doc-tab.active { color: #111827; font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05); }
+.doc-tab .x { color: #9ca3af; font-size: 12px; margin-left: 6px; }
+.tab-plus { color: #9ca3af; font-size: 18px; margin-left: 4px; }
+.doc-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.doc-scroll { flex: 1 1 auto; overflow: hidden; padding: 22px 48px 0; }
+.doc-kicker { display: flex; align-items: center; gap: 9px; color: #6b7280; font-size: 11px; margin-bottom: 22px; }
+.doc-icon { width: 28px; height: 28px; border-radius: 8px; background: #f1f4fa; display: grid; place-items: center; color: #4f46e5; font-size: 14px; }
+.doc-kicker strong { display: block; color: #111827; font-size: 13px; }
+.doc-kicker small { font-size: 10px; color: #9ca3af; }
+.doc-h1 { margin: 0 0 14px; font-size: 27px; letter-spacing: -0.03em; }
+.doc-p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.78; color: #374151; }
+.doc-sub { margin: 16px 0 6px; font-size: 14px; color: #111827; }
+.doc-list { margin: 4px 0 12px; padding-left: 18px; font-size: 13.5px; line-height: 1.85; color: #374151; }
+.doc-quote { border-left: 3px solid #c7d2fe; background: #f8faff; padding: 10px 14px; border-radius: 0 8px 8px 0; color: #4b5563; font-size: 12.5px; margin: 12px 0; }
+.selectable { border-radius: 4px; padding: 1px 0; }
+.selected-text { background: #dbeafe; box-shadow: 0 0 0 1px #93c5fd; }
+/* Plan A inline composer */
+.inline-composer-wrap { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: 640px; z-index: 4; }
+.inline-composer {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px 0 14px;
+  background: #fff; border: 1px solid #d7ddea; border-radius: 17px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.13); font-size: 12.5px; color: #9ca3af;
+}
+.inline-composer .spark { color: #4f46e5; font-size: 15px; }
+.inline-composer .placeholder { flex: 1; }
+.mini-chip { height: 26px; padding: 0 9px; border: 1px solid #e1e6ee; border-radius: 8px; display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #4b5563; background: #fafbfd; }
+.send-mini { width: 30px; height: 30px; border-radius: 10px; background: linear-gradient(135deg, #7c6df2, #5b7ff0); color: #fff; display: grid; place-items: center; font-size: 13px; }
+.inline-hint { text-align: center; margin-top: 6px; font-size: 10px; color: #9ca3af; }
+/* Plan B */
+.quick-strip { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid #edf0f5; background: #fbfcfe; }
+.quick-label { font-size: 10.5px; color: #9ca3af; margin-right: 2px; }
+.quick-btn { display: inline-flex; align-items: center; gap: 6px; height: 29px; padding: 0 11px; border-radius: 9px; border: 1px solid #e1e6ee; background: #fff; color: #374151; font-size: 11.5px; cursor: default; }
+.quick-btn .key { font-size: 9px; color: #9ca3af; border: 1px solid #e5e7eb; border-radius: 4px; padding: 0 4px; margin-left: 2px; }
+.quick-btn.primary { color: #4338ca; border-color: #c7d2fe; background: #eef2ff; font-weight: 600; }
+.quick-btn .em { font-size: 12px; }
+.quick-more { margin-left: auto; font-size: 11px; color: #6b7280; }
+.ai-fab {
+  position: absolute; right: 22px; bottom: 22px; z-index: 3;
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
+  border-radius: 999px; background: #111827; color: #fff; font-size: 12px; font-weight: 600;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);
+}
+.ai-fab .dot { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #8b7cf6, #4f8df7); display: grid; place-items: center; font-size: 10px; }
+.ai-fab .key { font-size: 9px; color: #cbd5e1; border: 1px solid #374151; border-radius: 4px; padding: 1px 4px; }
+.hint-bubble { position: absolute; right: 24px; bottom: 72px; z-index: 3; background: #fff; border: 1px solid #e1e6ee; border-radius: 10px; padding: 8px 11px; font-size: 10.5px; color: #6b7280; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.09); }
+.hint-bubble b { color: #374151; }
+/* context menu */
+.context-menu { position: absolute; width: 188px; padding: 6px; background: #fff; border: 1px solid #dfe4ee; border-radius: 11px; box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18); font-size: 12px; z-index: 8; }
+.cm-item { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 7px; color: #374151; }
+.cm-item.hover { background: #eef2ff; color: #4338ca; font-weight: 600; }
+.cm-item .icon { width: 16px; text-align: center; color: #6b7280; }
+.cm-item.hover .icon { color: #4f46e5; }
+.cm-sep { height: 1px; background: #edf0f5; margin: 4px 4px; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.22); backdrop-filter: blur(2px); z-index: 7; display: flex; align-items: center; justify-content: center; }
+.ai-modal { width: 600px; background: #fff; border: 1px solid #dfe4ee; border-radius: 16px; box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28); overflow: hidden; }
+.modal-head { display: flex; align-items: center; gap: 9px; padding: 14px 16px 11px; border-bottom: 1px solid #edf0f5; }
+.modal-head .badge-icon { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #7c6df2, #4c8df6); color: #fff; display: grid; place-items: center; font-size: 12px; }
+.modal-head strong { font-size: 13px; }
+.modal-head small { font-size: 10px; color: #9ca3af; margin-left: 2px; }
+.modal-close { margin-left: auto; color: #9ca3af; font-size: 16px; }
+.modal-quote { margin: 14px 16px 10px; padding: 10px 12px; background: #f8faff; border: 1px solid #e3e9f6; border-radius: 10px; font-size: 11.5px; color: #4b5563; line-height: 1.6; }
+.modal-quote b { display: block; font-size: 10px; color: #6b7280; font-weight: 600; margin-bottom: 4px; }
+.modal-answer { padding: 4px 18px 8px; font-size: 12.5px; line-height: 1.75; color: #374151; }
+.modal-answer h4 { margin: 0 0 5px; font-size: 12.5px; color: #111827; }
+.modal-answer ul { margin: 4px 0 0; padding-left: 16px; }
+.modal-answer li { margin-bottom: 3px; }
+.modal-suggestions { display: flex; gap: 6px; padding: 4px 16px 12px; flex-wrap: wrap; }
+.suggestion { border: 1px solid #e1e6ee; background: #fafbfd; color: #4b5563; border-radius: 999px; padding: 5px 10px; font-size: 10.5px; }
+.modal-composer { margin: 0 14px 14px; display: flex; align-items: center; gap: 8px; border: 1px solid #d7ddea; border-radius: 12px; padding: 8px 8px 8px 12px; background: #fafbfd; }
+.modal-composer .input { flex: 1; font-size: 12px; color: #9ca3af; }
+.modal-composer .send-mini { width: 28px; height: 28px; border-radius: 8px; }
+.page-note { position: fixed; left: 64px; bottom: 16px; font-size: 11px; color: #6b7280; background: rgba(255,255,255,.86); border: 1px solid #e1e6ee; border-radius: 999px; padding: 6px 12px; z-index: 20; box-shadow: 0 4px 12px rgba(15,23,42,.08); }
+
+</style>
+<style>
+.app.mode-a .quick-strip,
+.app.mode-a .ai-fab,
+.app.mode-a .hint-bubble { display: none; }
+.app.mode-b .inline-composer-wrap { display: none; }
+.demo-switch { display: flex; align-items: center; gap: 4px; margin-left: auto; background: #fff; border: 1px solid #d9dfea; border-radius: 10px; padding: 3px; }
+.demo-switch button { border: 0; background: transparent; border-radius: 7px; height: 24px; padding: 0 10px; font: inherit; font-size: 11px; color: #6b7280; cursor: pointer; }
+.demo-switch button.active { background: #4f46e5; color: #fff; font-weight: 600; }
+.app .plan-badge { margin-left: 8px; }
+.app.mode-a .quick-strip { padding: 0; }
+.inline-composer input {
+  border: 0; outline: none; background: transparent; flex: 1;
+  font: inherit; font-size: 12.5px; color: #374151; min-width: 0;
+}
+.inline-composer input::placeholder { color: #9ca3af; }
+.inline-composer .send-mini, .modal-composer .send-mini, .chat-popover .send-mini { cursor: pointer; user-select: none; }
+.modal-composer input.input { border: 0; outline: none; background: transparent; flex: 1; font: inherit; font-size: 12px; color: #374151; min-width: 0; }
+.modal-composer input.input::placeholder { color: #9ca3af; }
+.context-menu .cm-item { cursor: pointer; user-select: none; }
+.context-menu { display: none; }
+.modal-backdrop { display: none; }
+.ai-fab, .quick-btn, .suggestion, .modal-close, .mode-pill, .send-mini { cursor: pointer; user-select: none; }
+.ai-fab { border: 0; }
+.quick-btn:hover { border-color: #c7d2fe; background: #f5f7ff; }
+.quick-btn.primary:hover { background: #e3e9ff; }
+.suggestion:hover { border-color: #c7d2fe; color: #4338ca; background: #f5f7ff; }
+.chat-popover {
+  position: absolute; left: 0; right: 0; bottom: 84px;
+  background: #fff; border: 1px solid #dfe4ee; border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22); overflow: hidden; z-index: 5;
+}
+.chat-pop-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid #edf0f5; font-size: 12px; font-weight: 700; color: #111827; }
+.chat-pop-head .dot { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, #7c6df2, #4c8df6); color: #fff; display: grid; place-items: center; font-size: 11px; }
+.chat-pop-head .pop-close { margin-left: auto; color: #9ca3af; font-weight: 400; cursor: pointer; padding: 2px 5px; }
+.chat-pop-body { padding: 12px 14px; max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.pop-msg { max-width: 88%; padding: 8px 11px; border-radius: 10px; font-size: 12px; line-height: 1.65; }
+.pop-msg.user { align-self: flex-end; background: #eef2ff; color: #3730a3; border-bottom-right-radius: 3px; }
+.pop-msg.ai { align-self: flex-start; background: #f6f8fb; color: #374151; border-bottom-left-radius: 3px; }
+.toast {
+  position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%) translateY(12px);
+  background: #111827; color: #fff; font-size: 12px; padding: 9px 14px; border-radius: 10px;
+  opacity: 0; transition: all .2s ease; pointer-events: none; z-index: 99;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.modal-quote { display: none; }
+.modal-quote.visible { display: block; }
+.selectable { cursor: text; }
+.doc-scroll { user-select: text; }
+.quick-btn.flash { animation: flash .35s ease; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(79,70,229,.35); } 100% { box-shadow: 0 0 0 8px rgba(79,70,229,0); } }
+</style>
+
+</head>
+<body>
+<div class="app sn-v1 mode-b" id="app">
+  <div class="titlebar">
+    <div class="logo">☾</div>
+    <div class="brand">StarNight</div>
+    <div class="m4">REACT · M4</div>
+    <div class="project-pill">starnight-acceptance-project</div>
+    <div class="search">🔍 搜索文件或向 AI 提问… <span class="kbd">Ctrl K</span></div>
+    <div class="demo-switch" id="demoSwitch">
+      <button type="button" data-mode="a">Plan A · 内嵌输入</button>
+      <button type="button" data-mode="b" class="active">Plan B · 收起 + 右键</button>
+    </div>
+    <div class="plan-badge b" id="planBadge">PLAN B · 对话框收起 · 右键唤起</div>
+    <div class="win-ctl"><span>—</span><span>▢</span><span>×</span></div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="item active">☰</div>
+      <div class="item">▤</div>
+      <div class="item">◫</div>
+      <div class="item">☑</div>
+      <div class="item">◈</div>
+      <div class="item">◎</div>
+      <div class="item">▦</div>
+      <div class="spacer"></div>
+      <div class="item">⚙</div>
+    </div>
+    <div class="files">
+      <div class="proj-switch">
+        <div class="avatar">ST</div>
+        <div><div class="proj-name">starnight-acceptance-project</div><div class="proj-sub">项目 · 4 文件 · 16 片段</div></div>
+      </div>
+      <div class="tree-search">⌕ 搜索项目文件 <span class="kbd">Ctrl P</span></div>
+      <div class="tree-title"><span>文件</span><span>＋ ＋</span></div>
+      <div class="tree-item selected"><span class="ico">W</span>project_summary.docx</div>
+      <div class="tree-item"><span class="ico">X</span>quarterly_report.xlsx</div>
+      <div class="tree-item"><span class="ico">P</span>product_launch.pptx</div>
+      <div class="tree-item"><span class="ico">C</span>sales_report.csv</div>
+      <div class="footer"><span>项目规则</span><span>.startnight/rules.md</span></div>
+    </div>
+    <div class="main">
+      <div class="doc-card" id="docCard">
+        <div class="doc-tabs">
+          <div class="doc-tab active">▤ project_summary.docx <span class="x">×</span></div>
+          <div class="tab-plus">＋</div>
+        </div>
+        <div class="quick-strip" id="quickStrip">
+          <span class="quick-label">快捷任务</span>
+          <span class="quick-btn primary" data-task="summary"><span class="em">✦</span>总结全文<span class="key">⌘1</span></span>
+          <span class="quick-btn" data-task="explain"><span class="em">✎</span>解释选中<span class="key">⌘2</span></span>
+          <span class="quick-btn" data-task="risk"><span class="em">⚠</span>检查风险<span class="key">⌘3</span></span>
+          <span class="quick-btn" data-task="extract"><span class="em">❐</span>提取要点<span class="key">⌘4</span></span>
+          <span class="quick-btn" data-task="translate"><span class="em">⇄</span>翻译<span class="key">⌘5</span></span>
+          <span class="quick-more">更多任务 ⌄</span>
+        </div>
+        <div class="doc-body" id="docBody">
+          <div class="doc-scroll" id="docScroll">
+            <div class="doc-kicker">
+              <div class="doc-icon">W</div>
+              <div><strong>project_summary.docx</strong><small>project_summary.docx · 36.1 KB · Word</small></div>
+            </div>
+            <h1 class="doc-h1">星夜项目验收总结</h1>
+            <p class="doc-p doc-selectable">项目背景：<span class="selectable selected-text" id="defaultQuote">星夜项目于2026年9月启动，目标是完成办公文档读取与综合摘要能力。</span></p>
+            <div class="doc-sub">已完成事项：</div>
+            <ol class="doc-list doc-selectable">
+              <li>支持读取 CSV、XLSX、DOCX、PPTX 四类办公文件。</li>
+              <li>完成 Agent 任务面板与 WorkPlan 步骤、证据展示。</li>
+            </ol>
+            <p class="doc-p doc-selectable">结论：项目达到验收标准，后续进入试运行阶段。</p>
+            <div class="doc-quote doc-selectable">选中文字后右键，选择「问 AI」或「解释这段」，以模态卡片查看结果；快捷任务按钮固定在上方，一键触发。</div>
+          </div>
+
+          <div class="context-menu" id="contextMenu">
+            <div class="cm-item hover" data-action="ask"><span class="icon">✦</span>问 AI</div>
+            <div class="cm-item" data-action="explain"><span class="icon">✎</span>解释这段</div>
+            <div class="cm-item" data-action="addtask"><span class="icon">☰</span>加入快捷任务</div>
+            <div class="cm-sep"></div>
+            <div class="cm-item" data-action="copy"><span class="icon">⧉</span>复制</div>
+          </div>
+
+          <div class="modal-backdrop" id="modalBackdrop">
+            <div class="ai-modal" role="dialog" aria-modal="true">
+              <div class="modal-head">
+                <div class="badge-icon">✦</div>
+                <strong id="modalTitle">解释这段</strong><small>· StarNight AI · 只读上下文</small>
+                <span class="modal-close" id="modalClose">×</span>
+              </div>
+              <div class="modal-quote" id="modalQuote">
+                <b id="modalQuoteLabel">选中内容 · project_summary.docx</b>
+                <span id="modalQuoteText"></span>
+              </div>
+              <div class="modal-answer" id="modalAnswer"></div>
+              <div class="modal-suggestions" id="modalSuggestions">
+                <span class="suggestion" data-suggest="用一句话概括">用一句话概括</span>
+                <span class="suggestion" data-suggest="提炼成摘要要点">提炼成摘要要点</span>
+                <span class="suggestion" data-suggest="翻译成英文">翻译成英文</span>
+              </div>
+              <div class="modal-composer">
+                <input class="input" id="modalInput" placeholder="继续追问，或 / 让 AI 改写…">
+                <span class="mini-chip">聊天 ⌄</span>
+                <span class="send-mini" id="modalSend">↑</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint-bubble">💡 选中文本后右键：<b>问 AI</b> / <b>解释这段</b></div>
+          <div class="ai-fab" id="aiFab"><span class="dot">✦</span>问 AI <span class="key">⌘ K</span></div>
+
+          <div class="inline-composer-wrap" id="inlineWrap">
+            <div class="chat-popover" id="chatPopover">
+              <div class="chat-pop-head"><span class="dot">✦</span>StarNight · 普通对话 <span class="pop-close" id="popClose">×</span></div>
+              <div class="chat-pop-body" id="chatPopBody">
+                <div class="pop-msg ai">你好，我是 StarNight。可以在这里直接问这份文档，或选中文字后输入 / 解释。</div>
+              </div>
+            </div>
+            <div class="inline-composer">
+              <span class="spark">✦</span>
+              <input id="inlineInput" placeholder="问 AI，或选中内容后输入 / 解释…">
+              <span class="mini-chip">＋ 添加文件</span>
+              <span class="mini-chip">聊天 ⌄</span>
+              <span class="send-mini" id="inlineSend">↑</span>
+            </div>
+            <div class="inline-hint">内嵌精简输入 · 点击展开完整对话 · 默认不抢文档空间</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const docCard = document.getElementById('docCard');
+  const contextMenu = document.getElementById('contextMenu');
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalQuote = document.getElementById('modalQuote');
+  const modalQuoteText = document.getElementById('modalQuoteText');
+  const modalAnswer = document.getElementById('modalAnswer');
+  const modalInput = document.getElementById('modalInput');
+  const quickStrip = document.getElementById('quickStrip');
+  const inlineInput = document.getElementById('inlineInput');
+  const chatPopover = document.getElementById('chatPopover');
+  const chatPopBody = document.getElementById('chatPopBody');
+  const toast = document.getElementById('toast');
+  const planBadge = document.getElementById('planBadge');
+  const defaultQuoteText = document.getElementById('defaultQuote').textContent.trim();
+  let selectedText = '';
+  let toastTimer = null;
+
+  function toggleToast(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
+  }
+
+  function getSelectedText() {
+    const text = window.getSelection ? window.getSelection().toString().trim() : '';
+    return text || selectedText || defaultQuoteText;
+  }
+
+  function closeContextMenu() { contextMenu.style.display = 'none'; }
+
+  function closeModal() {
+    modalBackdrop.style.display = 'none';
+    modalInput.value = '';
+  }
+
+  function openModal({ title, quoteLabel, quote, answerHtml }) {
+    modalTitle.textContent = title;
+    if (quote) {
+      modalQuote.classList.add('visible');
+      document.getElementById('modalQuoteLabel').textContent = quoteLabel || '选中内容 · project_summary.docx';
+      modalQuoteText.textContent = quote;
+    } else {
+      modalQuote.classList.remove('visible');
+    }
+    modalAnswer.innerHTML = answerHtml;
+    modalBackdrop.style.display = 'flex';
+    modalInput.value = '';
+  }
+
+  const answers = {
+    explain: (quote) => `
+      <h4>这段话说明了项目的起点和核心目标：</h4>
+      <ul>
+        <li><b>时间：</b>项目于 2026 年 9 月启动。</li>
+        <li><b>目标：</b>让 StarNight 能读取办公文档并整理综合摘要。</li>
+        <li><b>与后文关系：</b>下面列出的 CSV / XLSX / DOCX / PPTX 读取能力，正是实现这个目标的具体范围。</li>
+      </ul>`,
+    ask: (quote) => `
+      <h4>针对选中内容，可以这样拆解：</h4>
+      <ul>
+        <li>核心事件：项目启动时间与项目目标。</li>
+        <li>写作重点：把“办公文档读取”和“综合摘要”并列说明。</li>
+        <li>可追问方向：具体覆盖哪些文件格式、验收标准是什么。</li>
+      </ul>`,
+    summary: () => `
+      <h4>文档摘要</h4>
+      <ul>
+        <li><b>项目：</b>星夜项目于 2026 年 9 月启动，目标是办公文档读取与综合摘要。</li>
+        <li><b>进展：</b>已支持 CSV、XLSX、DOCX、PPTX 四类文件，并完成 Agent 任务面板与 WorkPlan 证据展示。</li>
+        <li><b>结论：</b>达到验收标准，后续进入试运行阶段。</li>
+      </ul>`,
+    risk: () => `
+      <h4>识别到的风险点</h4>
+      <ul>
+        <li>验收结论缺少可量化指标与复测记录。</li>
+        <li>未列出负责人、时间计划与回滚方案。</li>
+        <li>试运行阶段的监控与问题反馈渠道未说明。</li>
+      </ul>`,
+    extract: () => `
+      <h4>关键要点</h4>
+      <ul>
+        <li>2026 年 9 月启动；目标为文档读取 + 综合摘要。</li>
+        <li>支持 CSV / XLSX / DOCX / PPTX。</li>
+        <li>完成 Agent 任务面板、WorkPlan 步骤与证据展示。</li>
+        <li>项目达到验收标准，进入试运行。</li>
+      </ul>`,
+    translate: () => `
+      <h4>English translation</h4>
+      <p>The StarNight project started in September 2026, aiming to deliver office document reading and comprehensive summarization capabilities.</p>`
+  };
+
+  function openTaskModal(type) {
+    const titles = { summary: '总结全文', explain: '解释选中', risk: '检查风险', extract: '提取要点', translate: '翻译' };
+    const quote = getSelectedText();
+    const useQuote = type === 'explain' || (type === 'translate' && quote !== defaultQuoteText);
+    openModal({
+      title: titles[type] || '问 AI',
+      quoteLabel: '选中内容 · project_summary.docx',
+      quote: useQuote ? quote : (type === 'explain' ? defaultQuoteText : '文档全文 · project_summary.docx'),
+      answerHtml: (answers[type] || answers.ask)(quote),
+    });
+  }
+
+  // Mode switcher
+  document.getElementById('demoSwitch').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-mode]');
+    if (!button) return;
+    const mode = button.dataset.mode;
+    app.classList.remove('mode-a', 'mode-b');
+    app.classList.add('mode-' + mode);
+    document.querySelectorAll('#demoSwitch button').forEach((b) => b.classList.toggle('active', b === button));
+    if (mode === 'a') {
+      planBadge.textContent = 'PLAN A · 文件为主 + 内嵌精简输入';
+      planBadge.classList.remove('b');
+    } else {
+      planBadge.textContent = 'PLAN B · 对话框收起 · 右键唤起';
+      planBadge.classList.add('b');
+    }
+    closeContextMenu();
+    closeModal();
+    chatPopover.style.display = 'none';
+  });
+
+  // Selection capture on document
+  document.getElementById('docScroll').addEventListener('mouseup', () => {
+    const text = window.getSelection ? window.getSelection().toString().trim() : '';
+    if (text) selectedText = text;
+  });
+
+  document.getElementById('docScroll').addEventListener('contextmenu', (event) => {
+    if (!app.classList.contains('mode-b')) return;
+    event.preventDefault();
+    const text = window.getSelection ? window.getSelection().toString().trim() : '';
+    if (text) selectedText = text;
+    const cardRect = docCard.getBoundingClientRect();
+    const menuWidth = 188;
+    const menuHeight = 158;
+    const left = Math.min(Math.max(8, event.clientX - cardRect.left + 2), Math.max(8, cardRect.width - menuWidth - 8));
+    const top = Math.min(Math.max(8, event.clientY - cardRect.top + 2), Math.max(8, cardRect.height - menuHeight - 8));
+    contextMenu.style.left = left + 'px';
+    contextMenu.style.top = top + 'px';
+    contextMenu.style.display = 'block';
+    contextMenu.querySelectorAll('.cm-item').forEach((item) => item.classList.toggle('hover', item.dataset.action === 'ask'));
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('#contextMenu')) closeContextMenu();
+  });
+
+  contextMenu.addEventListener('click', (event) => {
+    const item = event.target.closest('.cm-item');
+    if (!item) return;
+    const action = item.dataset.action;
+    const quote = getSelectedText();
+    closeContextMenu();
+    if (action === 'ask' || action === 'explain') {
+      openModal({
+        title: action === 'ask' ? '问 AI' : '解释这段',
+        quoteLabel: '选中内容 · project_summary.docx',
+        quote,
+        answerHtml: (answers[action] || answers.explain)(quote),
+      });
+    } else if (action === 'addtask') {
+      const btn = document.createElement('span');
+      btn.className = 'quick-btn';
+      btn.dataset.task = 'explain';
+      btn.innerHTML = '<span class="em">✎</span>解释选中<span class="key">⌘2</span>';
+      quickStrip.insertBefore(btn, quickStrip.querySelector('.quick-more'));
+      btn.classList.add('flash');
+      toggleToast('已加入快捷任务：解释选中');
+    } else if (action === 'copy') {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(quote).catch(() => {});
+      toggleToast('已复制选中内容');
+    }
+  });
+
+  // Quick task buttons
+  quickStrip.addEventListener('click', (event) => {
+    const btn = event.target.closest('.quick-btn[data-task]');
+    if (!btn) return;
+    openTaskModal(btn.dataset.task);
+  });
+
+  // AI FAB opens Ask modal
+  document.getElementById('aiFab').addEventListener('click', () => {
+    openTaskModal('ask');
+  });
+
+  // Modal close / suggestion / send
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  modalBackdrop.addEventListener('click', (event) => {
+    if (event.target === modalBackdrop) closeModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { closeModal(); closeContextMenu(); }
+  });
+  document.getElementById('modalSuggestions').addEventListener('click', (event) => {
+    const chip = event.target.closest('.suggestion');
+    if (!chip) return;
+    modalInput.value = chip.dataset.suggest;
+    modalInput.focus();
+  });
+  function sendModalFollowup() {
+    const text = modalInput.value.trim();
+    if (!text) return;
+    const p1 = document.createElement('p');
+    p1.innerHTML = '<b>你：</b>' + text.replace(/</g, '&lt;');
+    const p2 = document.createElement('p');
+    p2.innerHTML = '<b>StarNight：</b>（示例回复）可以基于当前文档上下文继续展开说明。';
+    modalAnswer.appendChild(p1);
+    modalAnswer.appendChild(p2);
+    modalInput.value = '';
+    modalAnswer.scrollTop = modalAnswer.scrollHeight;
+  }
+  document.getElementById('modalSend').addEventListener('click', sendModalFollowup);
+  modalInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendModalFollowup(); }
+  });
+
+  // Plan A inline composer popover
+  function showChatPopover() {
+    if (app.classList.contains('mode-a')) chatPopover.style.display = 'block';
+  }
+  function appendPopMessage(role, text) {
+    const div = document.createElement('div');
+    div.className = 'pop-msg ' + role;
+    div.textContent = text;
+    chatPopBody.appendChild(div);
+    chatPopBody.scrollTop = chatPopBody.scrollHeight;
+  }
+  function sendInline() {
+    const text = inlineInput.value.trim();
+    if (!text) return;
+    showChatPopover();
+    appendPopMessage('user', text);
+    inlineInput.value = '';
+    setTimeout(() => {
+      appendPopMessage('ai', text === 'hello' || text.toLowerCase() === 'hi'
+        ? '你好！我是 StarNight，可以帮你阅读和解释这份文档。'
+        : '收到。我会结合当前文档的上下文来回答：这是 UI 示例回复。');
+    }, 250);
+  }
+  inlineInput.addEventListener('focus', showChatPopover);
+  inlineInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendInline(); }
+  });
+  document.getElementById('inlineSend').addEventListener('click', sendInline);
+  document.getElementById('popClose').addEventListener('click', () => { chatPopover.style.display = 'none'; });
+})();
+</script>
+</body>
+</html>
