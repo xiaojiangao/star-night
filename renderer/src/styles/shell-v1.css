@@ -1114,3 +1114,29 @@
     inset: 48px 10px 34px;
   }
 }
+
+
+/* Plan A-style compact composer: start as a single line, grow with the draft,
+   then cap the editor so long prompts scroll without pushing the conversation away. */
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-wrap {
+  padding: 7px 12px 9px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer textarea {
+  box-sizing: border-box;
+  field-sizing: content;
+  min-height: 28px;
+  max-height: 132px;
+  height: auto;
+  padding: 3px 4px 5px;
+  line-height: 1.5;
+  overflow-y: auto;
+  resize: none;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-bar {
+  padding-top: 2px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 3px 4px 5px;
+}
