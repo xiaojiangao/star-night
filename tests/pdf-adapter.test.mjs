@@ -116,3 +116,44 @@ test('pdf.fill_form rejects non-string values before parser load and file materi
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test('PDF adapters read text and fill AcroForm fields with real PDF libraries', async () => {
+  const { PDFDocument, StandardFonts } = await import('pdf-lib');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-pdf-real-'));
+  const sourcePath = path.join(root, 'source.pdf');
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([400, 300]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawText('StarNight PDF integration fixture', { x: 30, y: 250, size: 14, font });
+  const form = pdf.getForm();
+  form.createTextField('customer.name').setText('Before');
+  form.createCheckBox('customer.active');
+  writeFileSync(sourcePath, await pdf.save());
+
+  const registry = makeRegistry();
+  try {
+    const read = await registry.invoke('pdf.read_pages', {
+      file: 'source.pdf', pages: [1], maxTotalChars: 20000,
+    }, { workspaceRoot: root });
+    assert.equal(read.ok, true);
+    assert.match(read.data.pages[0].text, /StarNight PDF integration fixture/);
+
+    const filled = await registry.invoke('pdf.fill_form', {
+      file: 'source.pdf',
+      fields: { 'customer.name': 'After', 'customer.active': true },
+    }, {
+      workspaceRoot: root,
+      backupDir: path.join(root, 'backups'),
+      backupFn: async () => ({ backupId: 'pdf-integration-backup' }),
+    });
+    assert.equal(filled.ok, true);
+    assert.deepEqual(filled.data.filledFields, ['customer.name', 'customer.active']);
+
+    const saved = await PDFDocument.load(await import('node:fs/promises').then((fs) => fs.readFile(sourcePath)));
+    const savedForm = saved.getForm();
+    assert.equal(savedForm.getTextField('customer.name').getText(), 'After');
+    assert.equal(savedForm.getCheckBox('customer.active').isChecked(), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
