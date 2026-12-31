@@ -48,6 +48,23 @@ type AgentTaskRun = {
     transactionId?: string | null;
   } | null;
   execution?: { result?: AgentTaskResult | null; error?: string | null };
+  workflowHistory?: {
+    agentRunId: string;
+    question?: string;
+    status?: string;
+    outcome?: string | null;
+    answer?: string | null;
+    verification?: unknown;
+    technicalVerification?: unknown;
+    observations?: {
+      tool?: string;
+      status?: string;
+      summary?: string | null;
+      content?: string | null;
+      contentHash?: string | null;
+      truncated?: boolean;
+    }[];
+  }[];
 };
 
 function runStorageKey(root: string) {
@@ -184,11 +201,18 @@ export default function AgentTaskPanel({
         ? continueKeyRef.current.key
         : newKey();
       continueKeyRef.current = { originRunId: runId, key: idempotencyKey };
+      // Continue from the durable root-workflow ledger, not just the latest
+      // child run's projection. Earlier diagnosis, approved edits, command
+      // outputs and verification remain available across multiple Continue
+      // Task turns.
       const previousEvidence = JSON.stringify({
-        answer: result?.answer ?? null,
-        toolResult: result?.toolResult ?? null,
-        verification: result?.verification ?? null,
-      }).slice(0, 16000);
+        workflowHistory: run?.workflowHistory ?? [],
+        latestRun: {
+          answer: result?.answer ?? null,
+          toolResult: result?.toolResult ?? null,
+          verification: result?.verification ?? null,
+        },
+      }).slice(0, 20000);
       const lastCommand = result?.toolResult;
       const commandAlreadyPassed = lastCommand?.success === true
         && lastCommand?.exitCode === 0
@@ -199,7 +223,8 @@ export default function AgentTaskPanel({
       const continuationQuestion = [
         '继续完成以下原始任务。必须把上一轮工具结果作为已经发生的事实，不得把它当作建议或待执行步骤。',
         '原始任务：' + originalQuestion,
-        '上一轮执行结果与验证证据：' + previousEvidence,
+        '整个 Root Workflow 的有序执行历史与验证证据（包含此前轮次，不只最后一轮）：' + previousEvidence,
+        '最终报告必须根据完整历史回顾：初始问题与诊断、每次审批和实际执行、文件变更、失败与成功输出、最终验证。区分已执行事实、未执行建议和未完成事项；若历史证据与最新回答冲突，以持久化工具观察和验证记录为准，不得声称“未发现问题”来抹去已记录的失败或修复。',
         commandAlreadyPassed
           ? '重要：上一轮已实际执行命令 "' + passedCommand + '"，退出码为 0，工具 success=true。这是已完成的验证，不要再次执行该命令、不要再次申请相同命令的审批，也不要为了生成总结而重复测试。若此后没有修改被测代码/配置，直接基于已有成功证据完成任务并给出最终总结。只有后续确实发生了相关代码变更，才需要重新验证。'
           : '如果上一步失败，请先分析错误输出，再决定如何修复；修改后重新运行相关测试或构建。若上一轮工具已经成功完成，不要重复相同操作。',
