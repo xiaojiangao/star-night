@@ -212,7 +212,7 @@ export default function AgentTaskPanel({
           toolResult: result?.toolResult ?? null,
           verification: result?.verification ?? null,
         },
-      }).slice(0, 20000);
+      });
       const lastCommand = result?.toolResult;
       const commandAlreadyPassed = lastCommand?.success === true
         && lastCommand?.exitCode === 0
