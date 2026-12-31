@@ -620,3 +620,99 @@ test('workflow history keeps the root run and latest runs when a task exceeds th
   assert.equal(result.workflowHistory[0].agentRunId, 'run-1');
   assert.equal(result.workflowHistory.at(-1).agentRunId, 'run-14');
 });
+
+
+test('workflow history keeps later approved edits and verification when the root run has oversized observations', () => {
+  const run = {
+    id: 'tool-run-oversized-root-history',
+    project_id: 'project-oversized-root-history',
+    identity: 'local-user',
+    device_id: null,
+    agent_run_id: 'agent-run-final-report',
+    workflow_id: 'workflow-oversized-root',
+    status: 'done',
+    result_json: '{}',
+    created_at: 4,
+    updated_at: 4,
+  };
+  const makeRun = (id, question, answer, created_at, status = 'done', outcome = 'success') => ({
+    id, question, answer, created_at, status, outcome,
+    verification: null,
+    technical_verification: null,
+  });
+  const rows = [
+    makeRun('agent-run-root', '修复 src/parser.js 的语法错误', '原始诊断 '.repeat(5000), 1, 'failed', 'failure'),
+    makeRun('agent-run-diagnosis', '确认 missing ) 根因', '已定位 parser.js 第 2 行。', 2, 'done', 'failure'),
+    makeRun('agent-run-update', '批准并修改文件', 'project.file_update 已成功修改 src/parser.js。', 3),
+    makeRun('agent-run-final-report', '复测并生成最终报告', 'npm run check 退出码 0。', 4),
+  ];
+  const observations = {
+    'agent-run-root': Array.from({ length: 8 }, (_, index) => ({
+      tool: 'project.command',
+      status: 'failed',
+      summary: '初始检查输出 '.repeat(100),
+      content_json: JSON.stringify({ stderr: 'SyntaxError: missing ) '.repeat(400) }),
+      content_hash: 'sha256:root-' + index,
+      truncated: 0,
+      created_at: index + 1,
+    })).reverse(),
+    'agent-run-diagnosis': [{
+      tool: 'project.command',
+      status: 'failed',
+      summary: 'npm run check exited with code 1',
+      content_json: JSON.stringify({ stderr: 'SyntaxError: missing ) after argument list' }),
+      content_hash: 'sha256:diagnosis',
+      truncated: 0,
+      created_at: 20,
+    }],
+    'agent-run-update': [{
+      tool: 'project.file_update',
+      status: 'succeeded',
+      summary: 'Updated src/parser.js after approval',
+      content_json: JSON.stringify({ path: 'src/parser.js', changed: true, expectedSha256: 'sha256:before', newSha256: 'sha256:after' }),
+      content_hash: 'sha256:update',
+      truncated: 0,
+      created_at: 30,
+    }],
+    'agent-run-final-report': [{
+      tool: 'project.command',
+      status: 'succeeded',
+      summary: 'npm run check exited with code 0',
+      content_json: JSON.stringify({ command: 'npm run check', exitCode: 0, success: true, stdout: 'check passed' }),
+      content_hash: 'sha256:verification',
+      truncated: 0,
+      created_at: 40,
+    }],
+  };
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('FROM root_workflows')) return { root_agent_run_id: 'agent-run-root' };
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: '修复语法错误并复测' };
+            return null;
+          },
+          all(...args) {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) return [...rows].reverse();
+            if (sql.includes('FROM agent_tool_observations')) return observations[args[1]] ?? [];
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  const history = result.workflowHistory;
+  assert.deepEqual(history.map((entry) => entry.agentRunId), rows.map((entry) => entry.id));
+  assert.ok(history.some((entry) => entry.observations.some((item) => item.tool === 'project.file_update' && item.status === 'succeeded')));
+  assert.ok(history.some((entry) => entry.observations.some((item) => item.tool === 'project.command' && item.status === 'succeeded')));
+  assert.ok(JSON.stringify(history).length <= 18000);
+});
