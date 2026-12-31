@@ -494,20 +494,20 @@ export async function requestChatStream(payload: Record<string, unknown>, onToke
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    let separator = buffer.indexOf('\\n\\n');
+    let separator = buffer.indexOf('\n\n');
     while (separator >= 0) {
       const block = buffer.slice(0, separator);
       buffer = buffer.slice(separator + 2);
-      separator = buffer.indexOf('\\n\\n');
+      separator = buffer.indexOf('\n\n');
       let event = 'message';
       const dataLines: string[] = [];
-      for (const line of block.split('\\n')) {
+      for (const line of block.split('\n')) {
         if (line.startsWith('event:')) event = line.slice(6).trim();
         else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
       }
       if (!dataLines.length) continue;
       let parsed: Record<string, unknown>;
-      try { parsed = JSON.parse(dataLines.join('\\n')); } catch { continue; }
+      try { parsed = JSON.parse(dataLines.join('\n')); } catch { continue; }
       if (event === 'token') onToken(String(parsed.delta || ''));
       else if (event === 'done') result = parsed as unknown as AskResult;
       else if (event === 'error') failure = String(parsed.error || '生成失败');

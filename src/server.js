@@ -1237,15 +1237,15 @@ async function handleChatStream(req, res, context) {
     role: turn?.role === 'user' ? 'user' : 'assistant',
     content: String(turn?.content ?? '').slice(0, 4000),
   })) : [];
-  const historyText = history.map((turn) => `${turn.role === 'user' ? '用户' : '助手'}：${turn.content}`).join('\\n\\n');
+  const historyText = history.map((turn) => `${turn.role === 'user' ? '用户' : '助手'}：${turn.content}`).join('\n\n');
   const prompt = {
     system: [
       '你是 StarNight 的通用 AI 助手。',
       '当前是普通对话模式：直接理解并回答用户，不要执行项目资料检索，不要声称读取了本地文件或项目。',
       '只有用户明确切换到项目/文件检索模式时，才使用项目资料检索能力。',
       '使用用户当前语言回答；表达自然、清楚、简洁。',
-    ].join('\\n'),
-    user: `${historyText ? `以下是最近对话：\\n${historyText}\\n\\n` : ''}用户：${question}`,
+    ].join('\n'),
+    user: `${historyText ? `以下是最近对话：\n${historyText}\n\n` : ''}用户：${question}`,
   };
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
@@ -1260,7 +1260,7 @@ async function handleChatStream(req, res, context) {
     if (!res.writableEnded) { closed = true; controller.abort(); }
   });
   const send = (event, data) => {
-    if (!closed && !res.writableEnded) res.write(`event: ${event}\\ndata: ${JSON.stringify(data)}\\n\\n`);
+    if (!closed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   let answer = '';
   let usage = null;
