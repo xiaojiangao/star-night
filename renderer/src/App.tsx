@@ -204,8 +204,6 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
-        const target = event.target as HTMLElement | null;
-        if (target?.matches('input, textarea, [contenteditable="true"]')) return;
         event.preventDefault();
         setAssistantExpanded((value) => !value);
       }
@@ -3068,7 +3066,7 @@ export default function App() {
               )}
             </div>
             </section>
-            <div className={`sn-capsule-dock${!root && !activeTab ? ' is-chat-stage' : ''}${!root && !activeTab && messages.length === 0 && aiView === 'chat' ? ' is-home' : ''}${assistantExpanded ? ' assistant-expanded' : ' assistant-collapsed'}`}>
+            <div className={`sn-capsule-dock${assistantExpanded && !root && !activeTab ? ' is-chat-stage' : ''}${assistantExpanded && !root && !activeTab && messages.length === 0 && aiView === 'chat' ? ' is-home' : ''}${assistantExpanded ? ' assistant-expanded' : ' assistant-collapsed'}`}>
               {!assistantExpanded && (
                 <div className="sn-assistant-launcher" aria-label="AI 能力入口">
                   <button className="sn-assistant-launch" type="button" onClick={() => setAssistantExpanded(true)} title="展开 AI 助手（Ctrl+J）">
