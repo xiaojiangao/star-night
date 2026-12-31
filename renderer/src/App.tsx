@@ -20,6 +20,7 @@ import EnvironmentDialog from './EnvironmentDialog';
 import {
   api,
   requestAskStream,
+  requestChatStream,
   type AskResult,
   type ClarificationCard,
   type ClarificationOption,
@@ -187,7 +188,7 @@ export default function App() {
   const [defaultProfileId, setDefaultProfileId] = useState('');
   const [providersInitialized, setProvidersInitialized] = useState(true);
   const [models, setModels] = useState<string[]>([]);
-  const [mode, setMode] = useState<'auto' | 'file'>('auto');
+  const [mode, setMode] = useState<'chat' | 'auto' | 'file'>('chat');
   const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
   const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
   const [pendingQuote, setPendingQuote] = useState<Quote | null>(null);
@@ -291,6 +292,13 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const openedRef = useRef(false);
+
+  useEffect(() => {
+    const input = composerRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
+  }, [composer]);
 
   const files = project?.files || [];
   const personalFiles = project?.personalFiles || [];
@@ -1155,7 +1163,7 @@ export default function App() {
   ) {
     const text = rawText.trim();
     if ((!text && !quoteArg) || busyRef.current) return;
-    if (!root) {
+    if (!root && mode !== 'chat') {
       openRootDialog();
       return;
     }
@@ -1210,7 +1218,7 @@ export default function App() {
     abortRef.current = controller;
 
     const payload: Record<string, unknown> = {
-      root,
+      ...(root ? { root } : {}),
       question: quoteArg ? `我选中了这段内容：\n“${quoteArg.text}”\n\n${text}` : text,
       provider,
       profileId: profileId || undefined,
@@ -1235,21 +1243,19 @@ export default function App() {
 
     const askStartedAt = Date.now();
     try {
-      const result = await requestAskStream(
-        payload,
-        (delta) => {
-          setMessages((prev) => prev.map((message) => (
-            message.id === assistantId
-              ? { ...message, streamText: `${message.streamText || ''}${delta}` }
-              : message
-          )));
-        },
-        async (message) => {
+      const onToken = (delta: string) => {
+        setMessages((prev) => prev.map((message) => (
+          message.id === assistantId
+            ? { ...message, streamText: `${message.streamText || ''}${delta}` }
+            : message
+        )));
+      };
+      const result = mode === 'chat'
+        ? await requestChatStream(payload, onToken, controller.signal)
+        : await requestAskStream(payload, onToken, async (message) => {
           updateAssistant({ note: message });
           await waitForIndex();
-        },
-        controller.signal,
-      );
+        }, controller.signal);
       updateAssistant({
         status: 'done',
         result,
@@ -1259,7 +1265,7 @@ export default function App() {
       if (result.action?.type === 'open-file' && result.action.path) {
         void openFile(result.action.path);
       }
-      await refreshStatus(true);
+      if (mode !== 'chat') await refreshStatus(true);
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
         updateAssistant({ status: 'stopped', error: '已停止生成' });
@@ -2309,6 +2315,28 @@ export default function App() {
         </div>
       );
     }
+    if (result.chat) {
+      return (
+        <div className="msg assistant chat-message" key={message.id} data-msg-id={message.id}>
+          <div className="avatar"><Icon name="logo" /></div>
+          <div className="msg-main">
+            <div className="msg-meta">
+              <strong>StarNight</strong><span className="dot">·</span>
+              <span>{result.model || provider}</span><span className="dot">·</span>
+              <span>{message.time}</span>
+              {message.durationMs ? <><span className="dot">·</span><span>{(message.durationMs / 1000).toFixed(1)}s</span></> : null}
+            </div>
+            <div className="msg-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(result.answer) }} />
+            <div className="msg-actions">
+              <button className="action-btn" type="button" data-msg-action="copy" data-action="copy" data-msg-id={message.id}>
+                <Icon name="copy" />复制
+              </button>
+              <span className="msg-time">{message.time}</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
     const status = result.verification?.status || 'failed';
     const dimensions = result.verification?.dimensions;
     const cited = (result.citations || [])
@@ -3031,9 +3059,9 @@ export default function App() {
                               <div>
                                 <strong>AI 助手</strong>
                                 <small>
-                                  {mode === 'file' && activeTab
+                                  {mode === 'chat' ? '普通对话' : mode === 'file' && activeTab
                                     ? `基于 ${basename(activeTab)}`
-                                    : project ? `项目 · ${project.name}` : '打开项目后基于本地资料回答'}
+                                    : project ? `项目检索 · ${project.name}` : '选择项目范围检索'}
                                 </small>
                               </div>
                             </div>
@@ -3077,9 +3105,11 @@ export default function App() {
               
                           <div className="context-chips">
                             {project && <span className="chip project"><Icon name="layers" /><span>{project.name}</span></span>}
-                            {mode === 'file' && activeTab
-                              ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
-                              : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
+                            {mode === 'chat'
+                              ? <span className="chip"><Icon name="message-circle" /><span>普通对话</span></span>
+                              : mode === 'file' && activeTab
+                                ? <span className="chip file"><Icon name={iconFor(activeTab)} className={iconClass(activeTab)} /><span>{basename(activeTab)}</span></span>
+                                : <span className="chip"><Icon name="search" /><span>项目范围</span></span>}
                             {editorSelection && activeTab && (
                               <span className="chip selection"><Icon name="align" /><span>编辑器选区 {editorSelection.text.length} 字 · {editorSelection.locator}</span></span>
                             )}
@@ -3203,7 +3233,8 @@ export default function App() {
                                 ref={composerRef}
                                 rows={2}
                                 value={composer}
-                                placeholder={mode === 'file' && activeTab ? `针对 ${basename(activeTab)} 提问…` : '输入问题，或选中文件内容后提问…'}
+                                placeholder={mode === 'chat' ? '像平常聊天一样提问…' : mode === 'file' && activeTab
+                                  ? `针对 ${basename(activeTab)} 提问…` : '在当前项目资料中检索…'}
                                 spellCheck={false}
                                 onChange={(event) => setComposer(event.target.value)}
                                 onKeyDown={(event) => {
@@ -3219,9 +3250,11 @@ export default function App() {
                                   <button
                                     className="mode-pill"
                                     type="button"
-                                    onClick={() => setMode((prev) => (prev === 'auto' ? (activeTab ? 'file' : 'auto') : 'auto'))}
+                                    onClick={() => setMode((prev) => (
+                                      prev === 'chat' ? 'auto' : prev === 'auto' ? (activeTab ? 'file' : 'chat') : 'chat'
+                                    ))}
                                   >
-                                    <span>{mode === 'file' ? '文件' : '项目'}</span>
+                                    <span>{mode === 'chat' ? '聊天' : mode === 'file' ? '文件' : '项目'}</span>
                                     <Icon name="chevron-down" className="chev" />
                                   </button>
                                 </div>

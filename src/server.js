@@ -1221,6 +1221,68 @@ function defaultAskLimit(question) {
   return 8;
 }
 
+
+async function handleChatStream(req, res, context) {
+  const body = await readJson(req);
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+  let route;
+  try { route = routeFor(body, context); }
+  catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = context.modelRouter.create(route);
+  const history = Array.isArray(body.history) ? body.history.slice(-10).map((turn) => ({
+    role: turn?.role === 'user' ? 'user' : 'assistant',
+    content: String(turn?.content ?? '').slice(0, 4000),
+  })) : [];
+  const historyText = history.map((turn) => `${turn.role === 'user' ? '用户' : '助手'}：${turn.content}`).join('\\n\\n');
+  const prompt = {
+    system: [
+      '你是 StarNight 的通用 AI 助手。',
+      '当前是普通对话模式：直接理解并回答用户，不要执行项目资料检索，不要声称读取了本地文件或项目。',
+      '只有用户明确切换到项目/文件检索模式时，才使用项目资料检索能力。',
+      '使用用户当前语言回答；表达自然、清楚、简洁。',
+    ].join('\\n'),
+    user: `${historyText ? `以下是最近对话：\\n${historyText}\\n\\n` : ''}用户：${question}`,
+  };
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  const controller = new AbortController();
+  activeControllers.add(controller);
+  let closed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) { closed = true; controller.abort(); }
+  });
+  const send = (event, data) => {
+    if (!closed && !res.writableEnded) res.write(`event: ${event}\\ndata: ${JSON.stringify(data)}\\n\\n`);
+  };
+  let answer = '';
+  let usage = null;
+  try {
+    if (route.provider === 'mock') {
+      answer = '当前选择的是离线 Mock 模型，它不支持自然语言对话。请切换到已配置的模型后重试。';
+      send('token', { delta: answer });
+    } else {
+      for await (const part of provider.generateStream({ prompt, model, signal: controller.signal })) {
+        if (part.delta) { answer += part.delta; send('token', { delta: part.delta }); }
+        if (part.usage) usage = part.usage;
+      }
+    }
+    if (!closed) send('done', { runId: null, chat: true, answer, citations: [], evidence: [], model, usage });
+  } catch (err) {
+    if (!closed && err?.name !== 'AbortError') send('error', { error: err.message || '聊天生成失败' });
+  } finally {
+    activeControllers.delete(controller);
+    if (!res.writableEnded) res.end();
+  }
+}
+
 async function handleAsk(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -5769,6 +5831,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/index/cancel') {
     return handleIndexCancel(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/chat/stream') {
+    return handleChatStream(req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/ask') {
     return handleAsk(url, req, res, context);

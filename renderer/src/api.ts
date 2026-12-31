@@ -185,6 +185,7 @@ export interface ImpactResult {
 
 export interface AskResult {
   runId: string;
+  chat?: boolean;
   clarify?: ClarificationCard | null;
   answer: string;
   citations: Citation[];
@@ -470,5 +471,49 @@ export async function requestAskStream(
   }
   if (failure) throw new Error(failure);
   if (!result) throw new Error('流式回答未正常结束。');
+  return result;
+}
+
+
+/** Ordinary conversation never waits for or reads a project index. */
+export async function requestChatStream(payload: Record<string, unknown>, onToken: (delta: string) => void, signal?: AbortSignal): Promise<AskResult> {
+  const response = await fetch('/api/chat/stream', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload), signal,
+  });
+  const type = response.headers.get('content-type') || '';
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error || `请求失败（HTTP ${response.status}）`);
+  }
+  if (!type.includes('text/event-stream')) return await response.json() as AskResult;
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '', result: AskResult | null = null, failure: string | null = null;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let separator = buffer.indexOf('\\n\\n');
+    while (separator >= 0) {
+      const block = buffer.slice(0, separator);
+      buffer = buffer.slice(separator + 2);
+      separator = buffer.indexOf('\\n\\n');
+      let event = 'message';
+      const dataLines: string[] = [];
+      for (const line of block.split('\\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) continue;
+      let parsed: Record<string, unknown>;
+      try { parsed = JSON.parse(dataLines.join('\\n')); } catch { continue; }
+      if (event === 'token') onToken(String(parsed.delta || ''));
+      else if (event === 'done') result = parsed as unknown as AskResult;
+      else if (event === 'error') failure = String(parsed.error || '生成失败');
+    }
+  }
+  if (failure) throw new Error(failure);
+  if (!result) throw new Error('聊天流式响应未正常结束。');
   return result;
 }
