@@ -253,6 +253,58 @@ test('loop succeeded without any task evidence is unverified', () => {
   }
 });
 
+
+test('workspace inventory alone is not sufficient read-only delivery evidence', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    seedToolCall(fixture, agentRunId, 'list-call', 'workspace.list');
+    seedToolCall(fixture, agentRunId, 'status-call', 'project.status');
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.technical.status, 'unverified');
+    assert.equal(result.outcome, 'unverified');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('supported read-only Office runs verify without edit transactions or Apply review', () => {
+  const fixture = makeProject();
+  try {
+    const agentRunId = seedRun(fixture);
+    for (const [index, tool] of [
+      'csv.read',
+      'table.read_range',
+      'doc.read_sections',
+      'ppt.read_slides',
+      'workspace.list',
+      'project.status',
+    ].entries()) {
+      seedToolCall(fixture, agentRunId, `readonly-${index}`, tool);
+    }
+    const result = verifyWork({
+      db: fixture.db,
+      projectId: fixture.projectId,
+      agentRunId,
+      loopStatus: 'succeeded',
+    });
+    assert.equal(result.technical.status, 'verified');
+    assert.equal(result.status, 'verified');
+    assert.equal(result.outcome, 'partial_success');
+    assert.equal(result.technical.checks.find((item) => item.name === 'edit_transactions').ok, true);
+    assert.equal(result.technical.checks.find((item) => item.name === 'review_acceptance').ok, true);
+    assert.match(result.technical.checks.find((item) => item.name === 'edit_transactions').detail, /只读任务/);
+    assert.equal(result.technical.evidenceRefs.length, 7);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('multi-transaction: one saved and one applied cannot become success even when accepted', () => {
   const fixture = makeProject();
   try {

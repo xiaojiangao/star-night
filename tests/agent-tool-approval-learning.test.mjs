@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { AgentToolService } from '../src/core/agent-tool-service.js';
+import { AgentToolService, reconcileAgentToolState } from '../src/core/agent-tool-service.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createEpisodeRecorder } from '../src/core/experience-episode.js';
 import { createRootWorkflowService } from '../src/core/root-workflow-service.js';
@@ -363,4 +363,356 @@ test('production AgentTool settlement durably queues Experience learning from th
     closeProject(project);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
+});
+
+
+test('getRun exposes only the active Wait and hides resolved Waits for terminal runs', () => {
+  const baseRun = {
+    id: 'tool-run-active-wait',
+    project_id: 'project-active-wait',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: 'agent-run-active-wait',
+    origin_run_id: null,
+    workflow_id: null,
+    proposal_id: null,
+    transaction_id: null,
+    result_json: '{}',
+    error: null,
+    created_at: 1,
+    updated_at: 2,
+  };
+  const approvedWait = { id: 'wait-old', status: 'approved', tool: 'project.command' };
+  const pendingWait = { id: 'wait-current', status: 'pending', tool: 'project.file_update' };
+  function readRun(status, waits) {
+    const row = { ...baseRun, status };
+    const service = Object.create(AgentToolService.prototype);
+    Object.assign(service, {
+      projectId: row.project_id,
+      identity: row.identity,
+      deviceId: row.device_id,
+      db: {
+        prepare(sql) {
+          return {
+            get() {
+              if (sql.includes('FROM agent_tool_runs')) return row;
+              if (sql.includes('SELECT question FROM agent_runs')) return { question: 'continue project work' };
+              return null;
+            },
+            all() { return []; },
+          };
+        },
+      },
+      services: { waitService: { listForRun: () => waits } },
+    });
+    return service.getRun({ runId: row.id });
+  }
+
+  assert.equal(readRun('done', [approvedWait]).wait, null);
+  assert.equal(readRun('failed', [approvedWait]).wait, null);
+  assert.equal(readRun('waiting_approval', [approvedWait, pendingWait]).wait.waitId, 'wait-current');
+  assert.equal(readRun('waiting_approval', [approvedWait]).wait.waitId, 'wait-old');
+});
+
+
+test('confirmed failed execution evidence remains failed through startup reconciliation', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'starnight-reconcile-confirmed-failure-'));
+  const project = openProject(root);
+  const at = Date.now();
+  const agentRunId = 'agent-run-confirmed-failure';
+  const toolRunId = 'agent-tool-run-confirmed-failure';
+  try {
+    project.db.prepare(`
+      INSERT INTO agent_runs
+        (id, project_id, root_agent, status, outcome, question, created_at, finished_at)
+      VALUES (?, ?, 'query', 'failed', 'failure', 'npm test failed', ?, ?)
+    `).run(agentRunId, project.projectId, at, at + 1);
+    project.db.prepare(`
+      INSERT INTO agent_tool_runs
+        (id, project_id, agent_run_id, identity, device_id, status,
+         result_json, cleanup_json, error, created_at, updated_at)
+      VALUES (?, ?, ?, 'local-user', 'device-1', 'waiting_approval',
+              NULL, NULL, NULL, ?, ?)
+    `).run(toolRunId, project.projectId, agentRunId, at, at + 1);
+    project.db.prepare(`
+      INSERT INTO agent_run_waits
+        (id, project_id, run_id, status, tool, tool_version, model_call_id,
+         args_hash, approval_kind, identity, device_id, conversation_json,
+         counters_json, created_at, expires_at, process_instance_id)
+      VALUES ('wait-confirmed-failure', ?, ?, 'approved', 'project.command', '1.0.0',
+              'call-confirmed-failure', 'args-hash', 'apply', 'local-user', 'device-1',
+              '{}', '{}', ?, ?, 'process-1')
+    `).run(project.projectId, agentRunId, at, at + 60000);
+    project.db.prepare(`
+      INSERT INTO agent_run_executions
+        (id, project_id, run_id, wait_id, model_call_id, tool, args_hash,
+         approval_id, status, transaction_id, evidence_json,
+         process_instance_id, created_at, updated_at, error)
+      VALUES ('execution-confirmed-failure', ?, ?, 'wait-confirmed-failure',
+              'call-confirmed-failure', 'project.command', 'args-hash',
+              'approval-confirmed-failure', 'settled', NULL,
+              '{"toolStatus":"failed","code":"PROJECT_COMMAND_FAILED"}',
+              'process-1', ?, ?, NULL)
+    `).run(project.projectId, agentRunId, at, at + 2);
+
+    const result = reconcileAgentToolState({ db: project.db, projectId: project.projectId });
+    assert.equal(result.recoveredRuns, 1);
+    assert.equal(project.db.prepare(
+      'SELECT status FROM agent_tool_runs WHERE id = ?',
+    ).get(toolRunId).status, 'failed');
+  } finally {
+    closeProject(project);
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test('already-settled confirmed tool failure maps to a failed Agent Tool Run', () => {
+  const service = Object.create(AgentToolService.prototype);
+  const result = service._mapExecutionStatus({
+    status: 'already_settled',
+    execution: { status: 'settled', evidence: { toolStatus: 'failed' } },
+  });
+  assert.equal(result, 'failed');
+});
+
+test('getRun exposes ordered, redacted Root Workflow history for continuation reports', () => {
+  const run = {
+    id: 'tool-run-history',
+    project_id: 'project-history',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: 'agent-run-latest',
+    origin_run_id: null,
+    workflow_id: 'workflow-history',
+    proposal_id: null,
+    transaction_id: null,
+    status: 'done',
+    result_json: JSON.stringify({ status: 'done', answer: '只包含最后一轮的回答' }),
+    error: null,
+    created_at: 1,
+    updated_at: 3,
+  };
+  const historyRows = [
+    {
+      id: 'agent-run-diagnosis',
+      question: '定位语法错误',
+      status: 'done',
+      outcome: 'failure',
+      answer: '发现 parser.js 括号失配。',
+      verification: JSON.stringify({ status: 'failed' }),
+      technical_verification: JSON.stringify({ status: 'failed' }),
+      created_at: 1,
+    },
+    {
+      id: 'agent-run-latest',
+      question: '生成最终报告',
+      status: 'done',
+      outcome: 'success',
+      answer: '最新一轮只生成了报告。',
+      verification: JSON.stringify({ status: 'verified' }),
+      technical_verification: JSON.stringify({ status: 'passed' }),
+      created_at: 3,
+    },
+  ];
+  const observations = [{
+    tool: 'project.command',
+    status: 'failed',
+    summary: 'npm run check exited with code 1',
+    content_json: JSON.stringify({
+      tool: 'project.command',
+      status: 'failed',
+      data: { content: { exitCode: 1, stderr: 'SyntaxError: missing )', api_key: 'workflow-secret-123' } },
+    }),
+    content_hash: 'sha256:observation',
+    truncated: 0,
+    created_at: 2,
+  }];
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: '原始开发任务' };
+            return null;
+          },
+          all(...args) {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) {
+              assert.deepEqual(args, [run.project_id, run.workflow_id]);
+              return historyRows;
+            }
+            if (sql.includes('FROM agent_tool_observations')) {
+              return args[1] === historyRows[0].id ? observations : [];
+            }
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  assert.equal(result.workflowHistory.length, 2);
+  assert.equal(result.workflowHistory[0].agentRunId, 'agent-run-diagnosis');
+  assert.match(result.workflowHistory[0].answer, /括号失配/);
+  assert.equal(result.workflowHistory[0].observations[0].tool, 'project.command');
+  assert.match(result.workflowHistory[0].observations[0].content, /SyntaxError/);
+  assert.equal(JSON.stringify(result).includes('workflow-secret-123'), false);
+});
+
+test('workflow history keeps the root run and latest runs when a task exceeds the history window', () => {
+  const run = {
+    id: 'tool-run-long-history',
+    project_id: 'project-long-history',
+    identity: 'local-user',
+    device_id: null,
+    agent_run_id: 'run-14',
+    workflow_id: 'workflow-long',
+    status: 'done',
+    result_json: '{}',
+    created_at: 14,
+    updated_at: 14,
+  };
+  const makeRun = (n) => ({
+    id: `run-${n}`,
+    question: `round ${n}`,
+    status: 'done',
+    outcome: 'success',
+    answer: `answer ${n}`,
+    verification: null,
+    technical_verification: null,
+    created_at: n,
+  });
+  const rootRun = makeRun(1);
+  const recentRuns = Array.from({ length: 12 }, (_, index) => makeRun(index + 3));
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('FROM root_workflows')) return { root_agent_run_id: rootRun.id };
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: 'round 14' };
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id') && sql.includes('id = ?')) return rootRun;
+            return null;
+          },
+          all() {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) return recentRuns;
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  assert.equal(result.workflowHistory.length, 13);
+  assert.equal(result.workflowHistory[0].agentRunId, 'run-1');
+  assert.equal(result.workflowHistory.at(-1).agentRunId, 'run-14');
+});
+
+
+test('workflow history keeps later approved edits and verification when the root run has oversized observations', () => {
+  const run = {
+    id: 'tool-run-oversized-root-history',
+    project_id: 'project-oversized-root-history',
+    identity: 'local-user',
+    device_id: null,
+    agent_run_id: 'agent-run-final-report',
+    workflow_id: 'workflow-oversized-root',
+    status: 'done',
+    result_json: '{}',
+    created_at: 4,
+    updated_at: 4,
+  };
+  const makeRun = (id, question, answer, created_at, status = 'done', outcome = 'success') => ({
+    id, question, answer, created_at, status, outcome,
+    verification: null,
+    technical_verification: null,
+  });
+  const rows = [
+    makeRun('agent-run-root', '修复 src/parser.js 的语法错误', '原始诊断 '.repeat(5000), 1, 'failed', 'failure'),
+    makeRun('agent-run-diagnosis', '确认 missing ) 根因', '已定位 parser.js 第 2 行。', 2, 'done', 'failure'),
+    makeRun('agent-run-update', '批准并修改文件', 'project.file_update 已成功修改 src/parser.js。', 3),
+    makeRun('agent-run-final-report', '复测并生成最终报告', 'npm run check 退出码 0。', 4),
+  ];
+  const observations = {
+    'agent-run-root': Array.from({ length: 8 }, (_, index) => ({
+      tool: 'project.command',
+      status: 'failed',
+      summary: '初始检查输出 '.repeat(100),
+      content_json: JSON.stringify({ stderr: 'SyntaxError: missing ) '.repeat(400) }),
+      content_hash: 'sha256:root-' + index,
+      truncated: 0,
+      created_at: index + 1,
+    })).reverse(),
+    'agent-run-diagnosis': [{
+      tool: 'project.command',
+      status: 'failed',
+      summary: 'npm run check exited with code 1',
+      content_json: JSON.stringify({ stderr: 'SyntaxError: missing ) after argument list' }),
+      content_hash: 'sha256:diagnosis',
+      truncated: 0,
+      created_at: 20,
+    }],
+    'agent-run-update': [{
+      tool: 'project.file_update',
+      status: 'succeeded',
+      summary: 'Updated src/parser.js after approval',
+      content_json: JSON.stringify({ path: 'src/parser.js', changed: true, expectedSha256: 'sha256:before', newSha256: 'sha256:after' }),
+      content_hash: 'sha256:update',
+      truncated: 0,
+      created_at: 30,
+    }],
+    'agent-run-final-report': [{
+      tool: 'project.command',
+      status: 'succeeded',
+      summary: 'npm run check exited with code 0',
+      content_json: JSON.stringify({ command: 'npm run check', exitCode: 0, success: true, stdout: 'check passed' }),
+      content_hash: 'sha256:verification',
+      truncated: 0,
+      created_at: 40,
+    }],
+  };
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('FROM root_workflows')) return { root_agent_run_id: 'agent-run-root' };
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: '修复语法错误并复测' };
+            return null;
+          },
+          all(...args) {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) return [...rows].reverse();
+            if (sql.includes('FROM agent_tool_observations')) return observations[args[1]] ?? [];
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  const history = result.workflowHistory;
+  assert.deepEqual(history.map((entry) => entry.agentRunId), rows.map((entry) => entry.id));
+  assert.ok(history.some((entry) => entry.observations.some((item) => item.tool === 'project.file_update' && item.status === 'succeeded')));
+  assert.ok(history.some((entry) => entry.observations.some((item) => item.tool === 'project.command' && item.status === 'succeeded')));
+  assert.ok(JSON.stringify(history).length <= 18000);
 });

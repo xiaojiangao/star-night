@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -9,6 +9,7 @@ import { createAgentRunWaitService } from '../src/core/agent-run-wait-service.js
 import { createApprovalIssuer } from '../src/core/approval-issuer.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createDocumentToolRuntime } from '../src/core/document-tool-runtime.js';
+import { toolArgsHash } from '../src/core/tool-runtime.js';
 
 let root = '';
 let project = null;
@@ -163,6 +164,7 @@ before(async () => {
     db: project.db,
     projectId: project.projectId,
     root,
+    enableWriteTools: true,
   });
   runtime = built.runtime;
 });
@@ -395,4 +397,75 @@ test('B2.2.1-05：签发与绑定在同一事务；绑定失败回滚 Approval',
     before,
   );
   assert.equal(waits.get(wait.id).approvalId, null);
+});
+
+
+test('B2.2.1-EXEC：项目命令 Wait 经宿主审批、Grant 校验和一次性消费后执行', async () => {
+  const runId = newRun();
+  const waits = waitService();
+  const args = {
+    command: process.execPath,
+    args: ['-e', 'process.stdout.write("approved-command")'],
+  };
+  const commandHash = toolArgsHash(args);
+  const wait = waits.createPending({
+    runId,
+    tool: 'project.command',
+    toolVersion: '1.0.0',
+    modelCallId: 'model-command-1',
+    argsHash: commandHash,
+    approval: {
+      kind: 'exec',
+      commandHash,
+      commandSummary: 'node · 2 args · cwd=.',
+    },
+    conversation: { messages: [{ role: 'user', content: '运行构建测试' }] },
+    counters: { steps: 1, toolCalls: 1, toolFailures: 0 },
+    identity: 'local-user',
+    deviceId: 'dev-1',
+    processInstanceId: 'proc-1',
+  });
+  const host = hostService(waits);
+  const issued = host.issueCommand({
+    waitId: wait.id,
+    identity: 'local-user',
+    deviceId: 'dev-1',
+    processInstanceId: 'proc-1',
+  });
+  const validated = host.validateGrant({
+    waitId: wait.id,
+    approvalId: issued.approval.id,
+    token: issued.approval.token,
+    modelCallId: wait.modelCallId,
+    tool: wait.tool,
+    argsHash: wait.argsHash,
+    kind: 'exec',
+    identity: 'local-user',
+    deviceId: 'dev-1',
+    processInstanceId: 'proc-1',
+    runId,
+    contentHash: commandHash,
+  });
+  const context = runtime.createContext({
+    runId,
+    waitId: wait.id,
+    identity: 'local-user',
+    deviceId: 'dev-1',
+    approvalGrant: validated.grant,
+    approvalToken: issued.approval.token,
+  });
+  const result = await runtime.execute('project.command', args, {
+    context,
+    callId: wait.modelCallId,
+  });
+  assert.equal(result.status, 'succeeded', result.error?.message);
+  assert.equal(result.data.content.stdout, 'approved-command');
+  assert.equal(result.verification.business, 'verified');
+  assert.throws(() => host.approvalService.assertUsable({
+    approvalId: issued.approval.id,
+    token: issued.approval.token,
+    kind: 'exec',
+    identity: 'local-user',
+    deviceId: 'dev-1',
+  }), (error) => error.code === 'APPROVAL_USED');
 });

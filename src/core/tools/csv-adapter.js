@@ -4,6 +4,7 @@
  */
 
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { ERROR_CODES, RISK_LEVELS, errResult, okResult } from './contract.js';
 import { createFileBackup, resolveWorkspacePath, writeFileAtomic } from './atomic-io.js';
 
@@ -39,6 +40,32 @@ function escapeCell(value, delim) {
   return str;
 }
 
+/** Shared CSV reader for the adapter registry and production ToolRuntime. */
+export async function readCsvFile(input = {}, ctx = {}) {
+  const file = typeof input.path === 'string' ? input.path : input.file;
+  if (typeof file !== 'string' || !file.trim()) {
+    throw Object.assign(new Error('CSV 文件路径不能为空。'), { code: ERROR_CODES.E_INVALID_INPUT });
+  }
+  if (typeof ctx.workspaceRoot !== 'string' || !ctx.workspaceRoot) {
+    throw new Error('CSV reader requires a project workspace root.');
+  }
+  const { absPath, relPath } = resolveWorkspacePath(ctx.workspaceRoot, file);
+  const delim = file.toLowerCase().endsWith('.tsv') ? '\t' : (input.delimiter || ',');
+  if (typeof delim !== 'string' || delim.length !== 1) {
+    throw Object.assign(new Error('CSV 分隔符必须是单个字符。'), { code: ERROR_CODES.E_INVALID_INPUT });
+  }
+  const raw = await fs.readFile(absPath, { encoding: 'utf8', signal: ctx.signal });
+  const lines = raw.replace(/\r\n/g, '\n').split('\n').filter((line) => line.length > 0);
+  const maxRows = Math.min(Math.max(1, Number(input.maxRows) || 500), 5000);
+  const headers = lines[0] ? parseDelimitedLine(lines[0], delim) : [];
+  const totalRows = Math.max(0, lines.length - 1);
+  const rows = lines.slice(1, 1 + maxRows).map((line) => parseDelimitedLine(line, delim));
+  return {
+    path: relPath, headers, rows, totalRows, truncated: totalRows > rows.length,
+    contentHash: `sha256:${createHash('sha256').update(raw, 'utf8').digest('hex')}`,
+  };
+}
+
 export function registerCsvTools(registry) {
   registry.register({
     capability: 'csv.read',
@@ -46,17 +73,8 @@ export function registerCsvTools(registry) {
     description: '读取 CSV / TSV 文件并返回表头与数据行（零依赖）',
     async run(input, ctx) {
       const capability = 'csv.read';
-      const { absPath } = resolveWorkspacePath(ctx.workspaceRoot, input.file);
-      const delim = input.file.toLowerCase().endsWith('.tsv') ? '\t' : (input.delimiter || ',');
-      const raw = await fs.readFile(absPath, 'utf8');
-      const lines = raw.replace(/\r\n/g, '\n').split('\n').filter((l) => l.length > 0);
-      const maxRows = Math.min(Number(input.maxRows) || 500, 5000);
-      const headers = lines[0] ? parseDelimitedLine(lines[0], delim) : [];
-      const rows = lines.slice(1, 1 + maxRows).map((l) => parseDelimitedLine(l, delim));
-      return okResult({
-        capability,
-        data: { headers, rows, totalRows: Math.max(0, lines.length - 1) },
-      });
+      const data = await readCsvFile(input, ctx);
+      return okResult({ capability, data });
     },
   });
 

@@ -33,6 +33,43 @@ permissions:
   contents: read
 
 jobs:
+  windows-desktop-package:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 36
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test PDF adapters with real libraries on Windows
+        run: node --no-warnings --test tests/pdf-adapter.test.mjs
+      - name: Test Windows project command cancellation and process-tree termination
+        run: node --no-warnings --test tests/project-command-runner.test.mjs
+      - name: Build Windows desktop installers
+        run: npm run dist
+      - name: Generate Windows artifact checksum manifest
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem release -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - name: Upload Windows desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: starnight-windows-desktop
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
   experience-foundation:
     runs-on: ubuntu-latest
     steps:
@@ -45,6 +82,20 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Resolve pinned PDF dependencies for integration validation
+        run: npm install --package-lock-only --ignore-scripts --save-exact pdfjs-dist@6.5.438 pdf-lib@1.17.1
+      - name: Upload generated PDF dependency manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-dependency-manifests
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+      - name: Install resolved PDF dependencies
+        run: npm install --ignore-scripts
+      - name: Test PDF adapter contracts
+        run: node --no-warnings --test tests/pdf-adapter.test.mjs
       - name: Architecture lint
         run: npm run arch:lint
       - name: Test experience foundation
@@ -98,7 +149,7 @@ jobs:
 
       - name: Test production WorkPlan integration
         if: ${{ hashFiles('tests/project-experience-work-plan.test.mjs') != '' }}
-        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs
+        run: node --no-warnings --test --test-concurrency=1 tests/project-experience-work-plan.test.mjs tests/project-csv-tool-integration.test.mjs tests/project-office-tool-integration.test.mjs tests/project-docx-tool-integration.test.mjs tests/project-pptx-tool-integration.test.mjs
 
       - name: Test workspace file search semantics
         run: node --no-warnings --test tests/workspace-file-search.test.mjs
@@ -130,6 +181,29 @@ jobs:
           tests/experience-transfer-benchmark.test.mjs
           tests/experience-transfer-repeat-config.test.mjs
           tests/experience-transfer-deepseek-harness-contract.test.mjs
+
+      - name: Focused deterministic product regression (assembly PR only)
+        if: github.event.pull_request.number == 36
+        run: >-
+          node --no-warnings --test --test-concurrency=1
+          tests/p0-work-verification.test.mjs
+          tests/agent-runtime-work-plan.test.mjs
+          tests/agent-run-approval.test.mjs
+          tests/agent-run-execution.test.mjs
+          tests/agent-run-wait.test.mjs
+          tests/tool-adapter.test.mjs
+          tests/document-b1-integration.test.mjs
+          tests/experience-transfer-capability-runtime.test.mjs
+          tests/experience-work-plan-applicability.test.mjs
+          tests/experience-work-plan-runtime.test.mjs
+          tests/experience-work-plan-verifier.test.mjs
+          tests/experience-work-plan.test.mjs
+          tests/project-experience-work-plan.test.mjs
+          tests/project-execution-services.test.mjs
+          tests/project-command-runner.test.mjs
+          tests/project-command-tool.test.mjs
+          tests/project-inspector.test.mjs
+          tests/agent-tool-approval-learning.test.mjs
 
       - name: Syntax-check Experience transfer seed fixtures
         run: node --check scripts/experience-transfer-seed-fixtures.mjs

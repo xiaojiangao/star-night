@@ -628,3 +628,543 @@
   align-items: center;
   gap: 6px;
 }
+
+
+/* Production Agent task surface: reuse the existing project-scoped AgentTool API. */
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view {
+  max-height: min(62vh, 620px);
+}
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view .messages,
+.app.sn-v1 .chat-panel.sn-capsule.agent-task-view .composer-wrap {
+  display: none;
+}
+.app.sn-v1 .agent-task-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+.app.sn-v1 .agent-task-panel textarea {
+  width: 100%;
+  min-height: 86px;
+  resize: vertical;
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  color: var(--sn-text);
+  padding: 10px 12px;
+  font: inherit;
+}
+.app.sn-v1 .agent-task-panel .agent-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.app.sn-v1 .agent-task-panel .agent-task-result {
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-surface);
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app.sn-v1 .agent-task-panel .agent-task-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.app.sn-v1 .agent-task-panel .agent-task-muted {
+  color: var(--sn-text-muted);
+  font-size: 12px;
+}
+
+.app.sn-v1 .agent-task-panel .agent-task-command {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--sn-border);
+  border-radius: 8px;
+  background: var(--sn-panel-bg);
+  color: var(--sn-text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+
+/* Unified document canvas and assistant composer geometry. */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  padding-inline: 0;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule {
+  width: 100%;
+  max-width: none;
+  border-radius: var(--sn-radius-canvas);
+  box-shadow: var(--sn-shadow-canvas);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .chat-head,
+.app.sn-v1 .chat-panel.sn-capsule .context-chips,
+.app.sn-v1 .chat-panel.sn-capsule .sn-action-bar,
+.app.sn-v1 .chat-panel.sn-capsule .messages {
+  padding-inline: 16px;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer {
+  padding: 7px 10px 6px;
+  border: 1px solid var(--sn-border);
+  border-radius: 10px;
+  background: var(--sn-panel-bg);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer:focus-within {
+  border-color: color-mix(in srgb, var(--sn-accent) 52%, var(--sn-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sn-accent) 10%, transparent);
+  background: var(--sn-surface-elevated);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer textarea {
+  min-height: 48px;
+  max-height: 180px;
+  padding: 4px 2px 7px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer-bar {
+  min-height: 32px;
+  align-items: center;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .mode-pill {
+  background: var(--sn-surface-elevated);
+  border: 1px solid var(--sn-border);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+@media (max-width: 900px) {
+  .app.sn-v1 .center.sn-main-col {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .chat-head,
+  .app.sn-v1 .chat-panel.sn-capsule .context-chips,
+  .app.sn-v1 .chat-panel.sn-capsule .sn-action-bar,
+  .app.sn-v1 .chat-panel.sn-capsule .messages {
+    padding-inline: 10px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+    padding: 7px 8px 9px;
+  }
+}
+
+
+/* Compact viewport resilience and truthful empty-composer affordance. */
+.app.sn-v1 .chat-panel.sn-capsule {
+  max-height: min(52vh, 420px);
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .messages {
+  max-height: none;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.app.sn-v1 .chat-panel.sn-capsule .composer .send-btn:disabled {
+  opacity: 0.42;
+  filter: saturate(0.45);
+  cursor: not-allowed;
+}
+
+@media (max-height: 640px) {
+  .app.sn-v1 .chat-panel.sn-capsule {
+    max-height: min(56vh, 360px);
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .chat-head {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .context-chips {
+    min-height: 26px;
+    padding-block: 2px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer-wrap {
+    padding-block: 6px 8px;
+  }
+
+  .app.sn-v1 .chat-panel.sn-capsule .composer textarea {
+    min-height: 40px;
+  }
+}
+
+
+/* Centered assistant workspace: reserve real layout space instead of covering files. */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 0 0 auto;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 4px;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule {
+  width: min(920px, 100%);
+  min-height: 0;
+  max-height: min(42vh, 420px);
+  margin: 0 auto;
+  border-radius: 18px;
+  box-shadow: var(--sn-shadow-capsule);
+  backdrop-filter: none;
+  background: var(--sn-surface-elevated);
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer textarea {
+  min-height: 50px;
+  max-height: 220px;
+  height: auto;
+  overflow-y: auto;
+  resize: none;
+  line-height: 1.55;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule.agent-task-view {
+  max-height: min(62vh, 620px);
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule.agent-task-view .agent-task-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.app.sn-v1 .drawer {
+  z-index: 70;
+}
+/* The task queue owns the foreground while open; never leave the composer
+   layered over its task details. */
+.app.sn-v1:has(.drawer.open) .center.sn-main-col > .sn-capsule-dock {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+    width: 100%;
+    padding-inline: 0;
+  }
+  .app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule {
+    width: 100%;
+    max-height: min(44vh, 380px);
+  }
+}
+@media (max-height: 640px) {
+  .app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule {
+    max-height: 40vh;
+  }
+}
+
+
+/* A no-project conversation becomes the primary center stage, like Manus.
+   Once a message exists, the transcript fills the stage and the composer stays
+   in-flow at its bottom; the file/workbench canvas is not painted underneath. */
+.app.sn-v1 .center.sn-main-col:has(> .sn-capsule-dock.is-chat-stage) > .sn-canvas-card {
+  display: none;
+}
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock.is-chat-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  align-items: stretch;
+}
+.app.sn-v1 .sn-capsule-dock.is-chat-stage .chat-panel.sn-capsule {
+  flex: 1 1 auto;
+  width: min(860px, 100%);
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  margin: 0 auto;
+}
+.app.sn-v1 .sn-capsule-dock.is-chat-stage .chat-panel.sn-capsule .messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.app.sn-v1 .sn-capsule-dock.is-home {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  padding: 0 18px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home::before {
+  content: "我能帮你做什么？";
+  display: block;
+  color: var(--sn-text);
+  font-size: clamp(24px, 2.5vw, 34px);
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule {
+  flex: 0 1 auto;
+  width: min(760px, 100%);
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .chat-head,
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .context-chips,
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .sn-action-bar,
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .messages {
+  display: none;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer-wrap {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer {
+  padding: 12px 14px 9px;
+  border: 1px solid var(--sn-border);
+  border-radius: 18px;
+  background: var(--sn-surface-elevated);
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.1);
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer textarea {
+  min-height: 64px;
+  max-height: 180px;
+  padding: 5px 3px 9px;
+  font-size: 14px;
+}
+@media (max-width: 900px) {
+  .app.sn-v1 .sn-capsule-dock.is-chat-stage .chat-panel.sn-capsule {
+    width: 100%;
+  }
+  .app.sn-v1 .sn-capsule-dock.is-home {
+    padding-inline: 10px;
+  }
+}
+
+
+/* User-controlled assistant visibility: workspace first, AI on demand. */
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed {
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 14px 10px;
+  min-height: 48px;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed > .chat-panel.sn-capsule {
+  display: none;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed.is-home {
+  flex: 0 0 auto;
+  min-height: 0;
+  gap: 0;
+  padding: 0 14px 10px;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed.is-home::before {
+  display: none;
+}
+.app.sn-v1 .sn-assistant-launcher {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.app.sn-v1 .sn-assistant-launch,
+.app.sn-v1 .sn-assistant-history {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--sn-border);
+  border-radius: 999px;
+  background: var(--sn-surface-elevated);
+  color: var(--sn-text);
+  box-shadow: var(--sn-shadow-capsule);
+  cursor: pointer;
+}
+.app.sn-v1 .sn-assistant-launch {
+  padding: 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.app.sn-v1 .sn-assistant-launch svg {
+  width: 15px;
+  height: 15px;
+  color: var(--sn-accent);
+}
+.app.sn-v1 .sn-assistant-launch kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--sn-border);
+  border-radius: 5px;
+  color: var(--sn-text-muted);
+  font: 10px/1.5 inherit;
+}
+.app.sn-v1 .sn-assistant-history {
+  width: 38px;
+  padding: 0;
+  color: var(--sn-text-secondary);
+}
+.app.sn-v1 .sn-assistant-history svg {
+  width: 16px;
+  height: 16px;
+}
+.app.sn-v1 .sn-assistant-launch:hover,
+.app.sn-v1 .sn-assistant-history:hover {
+  border-color: color-mix(in srgb, var(--sn-accent) 45%, var(--sn-border));
+  background: var(--sn-surface);
+}
+
+
+/* Assistant is a floating capability layer: it must not consume workspace layout. */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  position: fixed;
+  right: 24px;
+  bottom: 40px;
+  z-index: 60;
+  width: min(920px, calc(100vw - 48px));
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.app.sn-v1 .sn-capsule-dock > .chat-panel.sn-capsule {
+  pointer-events: auto;
+  width: 100%;
+  max-height: min(48vh, 460px);
+  margin: 0;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed {
+  width: auto;
+  min-height: 0;
+  right: 22px;
+  bottom: 36px;
+  padding: 0;
+  pointer-events: auto;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed .sn-assistant-launcher {
+  pointer-events: auto;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded {
+  justify-content: center;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage {
+  position: fixed;
+  inset: 54px 24px 40px;
+  width: auto;
+  z-index: 60;
+  align-items: stretch;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage > .chat-panel.sn-capsule {
+  width: min(860px, 100%);
+  max-height: none;
+}
+.app.sn-v1 .sn-assistant-launcher kbd {
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 900px) {
+  .app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+    right: 10px;
+    bottom: 34px;
+    width: calc(100vw - 20px);
+  }
+  .app.sn-v1 .sn-capsule-dock.assistant-collapsed {
+    right: 12px;
+    bottom: 32px;
+    width: auto;
+  }
+  .app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage {
+    inset: 48px 10px 34px;
+  }
+}
+
+
+/* Plan A-style compact composer: start as a single line, grow with the draft,
+   then cap the editor so long prompts scroll without pushing the conversation away. */
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-wrap {
+  padding: 7px 12px 9px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer textarea {
+  box-sizing: border-box;
+  field-sizing: content;
+  min-height: 28px;
+  max-height: 132px;
+  height: auto;
+  padding: 3px 4px 5px;
+  line-height: 1.5;
+  overflow-y: auto;
+  resize: none;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-bar {
+  padding-top: 2px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 3px 4px 5px;
+}
+
+/* Hard compact composer sizing: keep the empty prompt visually small and cap
+   both CSS and React's measured textarea height at the same 132px limit. */
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer {
+  padding: 5px 8px 4px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 2px 3px;
+  line-height: 1.45;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-bar {
+  min-height: 26px;
+  padding-top: 1px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer .send-btn {
+  width: 28px;
+  height: 28px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer {
+  padding: 5px 8px 4px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 2px 3px;
+}

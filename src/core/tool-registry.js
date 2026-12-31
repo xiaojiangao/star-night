@@ -30,6 +30,7 @@ export const TOOL_PROOF_KINDS = new Set([
   'working-hash',
   'verification-record',
   'process-exit',
+  'tool-success',
 ]);
 const IDEMPOTENCY = new Set(['none', 'read-only', 'content-equal', 'call-id']);
 const RECONCILIATION = new Set(['none', 'content-hash', 'state-query', 'manual']);
@@ -238,9 +239,7 @@ export function validateToolDefinition(definition) {
 
   if (definition.sideEffect === 'write' || definition.sideEffect === 'exec') {
     if (definition.approval !== 'always') {
-      fail('TOOL_DEFINITION_INVALID', 'write/exec 工具必须 approval=always。', {
-        field: 'approval',
-      });
+      fail('TOOL_DEFINITION_INVALID', 'write/exec 工具必须 approval=always。', { field: 'approval' });
     }
     if (definition.verification !== 'business-proof') {
       fail('TOOL_DEFINITION_INVALID', 'write/exec 工具必须 verification=business-proof。', {

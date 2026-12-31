@@ -350,6 +350,22 @@ function createReadCapabilities() {
       }),
     },
     {
+      id: 'tool:project.inspect',
+      abstractId: 'project.inspect',
+      toolName: 'project.inspect',
+      bindArguments: () => ({}),
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && content?.executed === false
+            && Array.isArray(content?.projectTypes)
+            && Array.isArray(content?.suggestedCommands),
+          evidence: { source: 'project.inspect', callId: toolResult?.callId ?? null },
+        };
+      },
+    },
+    {
       id: 'tool:file.stat',
       abstractId: 'repository.stat',
       toolName: 'file.stat',
@@ -448,6 +464,114 @@ function createReadCapabilities() {
           && contentOf(toolResult)?.projectId === taskContext.projectId,
         evidence: { source: 'project.status', callId: toolResult?.callId ?? null },
       }),
+    },
+    {
+      id: 'tool:csv.read',
+      abstractId: 'csv.read',
+      toolName: 'csv.read',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:csv.read', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative CSV/TSV path is required for csv.read.');
+        }
+        return {
+          path: path.trim(),
+          maxRows: input.maxRows ?? 500,
+          ...(typeof input.delimiter === 'string' ? { delimiter: input.delimiter } : {}),
+        };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.headers)
+            && Array.isArray(content?.rows)
+            && Number.isInteger(content?.totalRows)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'csv.read', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
+      id: 'tool:table.read_range',
+      abstractId: 'table.read_range',
+      toolName: 'table.read_range',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:table.read_range', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative XLSX path is required for table.read_range.');
+        }
+        return {
+          path: path.trim(),
+          maxRows: input.maxRows ?? 200,
+          maxCols: input.maxCols ?? 100,
+          ...(typeof input.sheet === 'string' ? { sheet: input.sheet } : {}),
+        };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.sheets)
+            && typeof content?.activeSheet === 'string'
+            && Array.isArray(content?.headers)
+            && Array.isArray(content?.rows)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'table.read_range', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
+      id: 'tool:doc.read_sections',
+      abstractId: 'doc.read_sections',
+      toolName: 'doc.read_sections',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:doc.read_sections', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative DOCX path is required for doc.read_sections.');
+        }
+        return { path: path.trim(), maxChars: input.maxChars ?? 12000 };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.sections)
+            && Number.isInteger(content?.charCount)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'doc.read_sections', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
+    },
+    {
+      id: 'tool:ppt.read_slides',
+      abstractId: 'ppt.read_slides',
+      toolName: 'ppt.read_slides',
+      bindArguments: ({ taskContext, step }) => {
+        const input = inputFor(taskContext, 'tool:ppt.read_slides', step);
+        const path = input.path ?? taskPath(taskContext, step);
+        if (typeof path !== 'string' || !path.trim()) {
+          throw new Error('A project-relative PPTX path is required for ppt.read_slides.');
+        }
+        return { path: path.trim(), maxSlides: input.maxSlides ?? 100, maxChars: input.maxChars ?? 20000 };
+      },
+      verify: async ({ toolResult }) => {
+        const content = contentOf(toolResult);
+        return {
+          ok: toolResult?.status === 'succeeded'
+            && typeof content?.path === 'string'
+            && Array.isArray(content?.slides)
+            && Number.isInteger(content?.slideCount)
+            && typeof content?.contentHash === 'string',
+          evidence: { source: 'ppt.read_slides', callId: toolResult?.callId ?? null, contentHash: content?.contentHash ?? null },
+        };
+      },
     },
     {
       id: 'tool:document.open',

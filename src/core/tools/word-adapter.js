@@ -8,6 +8,8 @@
  */
 
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { parseDocx } from '../docx.js';
 import { ERROR_CODES, RISK_LEVELS, errResult, okResult } from './contract.js';
 import { createFileBackup, resolveWorkspacePath, writeFileAtomic } from './atomic-io.js';
 import { findLeftoverPlaceholders } from './template-audit.js';
@@ -29,6 +31,50 @@ async function loadOptional(name, capability, installHint) {
 
 function stripXmlTags(xml) {
   return String(xml || '').replace(/<[^>]+>/g, '');
+}
+
+/**
+ * Dependency-free, bounded DOCX text extraction for production ToolRuntime.
+ * This is read-only and does not claim to preserve or edit document layout.
+ */
+export async function readDocxSections(input = {}, ctx = {}) {
+  const file = typeof input.path === 'string' ? input.path : input.file;
+  if (typeof file !== 'string' || !file.trim()) {
+    throw Object.assign(new Error('Word 文件路径不能为空。'), { code: ERROR_CODES.E_INVALID_INPUT });
+  }
+  if (typeof ctx.workspaceRoot !== 'string' || !ctx.workspaceRoot) {
+    throw new Error('DOCX reader requires a project workspace root.');
+  }
+  const { absPath, relPath } = resolveWorkspacePath(ctx.workspaceRoot, file);
+  const buffer = await fs.readFile(absPath, { signal: ctx.signal });
+  const parsed = parseDocx(buffer, { maxTableRows: 100, maxTableCols: 50 });
+  const maxChars = Math.min(Math.max(1, Number(input.maxChars) || 12000), 100000);
+  const sourceBlocks = parsed.blocks ?? [];
+  const sections = [];
+  let remaining = maxChars;
+  let truncated = sourceBlocks.length > 1000;
+  for (const block of sourceBlocks.slice(0, 1000)) {
+    if (remaining <= 0) { truncated = true; break; }
+    const text = String(block.text ?? '');
+    if (!text) continue;
+    const excerpt = text.slice(0, remaining);
+    sections.push({
+      id: String(block.anchor ?? `section:${sections.length + 1}`),
+      kind: String(block.block_kind ?? 'paragraph'),
+      text: excerpt,
+    });
+    remaining -= excerpt.length;
+    if (excerpt.length < text.length) { truncated = true; break; }
+  }
+  const charCount = sections.reduce((total, section) => total + section.text.length, 0);
+  return {
+    path: relPath,
+    sections,
+    charCount,
+    warnings: (parsed.warnings ?? []).slice(0, 200),
+    truncated,
+    contentHash: `sha256:${createHash('sha256').update(buffer).digest('hex')}`,
+  };
 }
 
 export function registerWordTools(registry) {

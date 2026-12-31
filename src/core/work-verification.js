@@ -236,12 +236,32 @@ export function verifyTechnicalWork({
   const incomplete = evaluated.filter((item) => item.outcome === 'incomplete');
   const ok = evaluated.filter((item) => item.outcome === 'ok');
 
+  const readOnlyContentTools = new Set([
+    'csv.read',
+    'table.read_range',
+    'doc.read_sections',
+    'ppt.read_slides',
+  ]);
+  const readOnlyTools = new Set([
+    ...readOnlyContentTools,
+    'workspace.list',
+    'project.status',
+  ]);
+  const readOnlyDelivery = evaluated.length === 0
+    && toolCalls.length > 0
+    && toolCalls.some((call) => readOnlyContentTools.has(call.tool))
+    && toolCalls.every((call) => (
+      call.status === 'succeeded' && readOnlyTools.has(call.tool)
+    ));
+
   checks.push(check(
     'edit_transactions',
-    evaluated.length > 0 && ok.length === evaluated.length,
-    evaluated.length === 0
-      ? '没有编辑事务。'
-      : `交付事务：${ok.length}/${evaluated.length} 通过${incomplete.length ? `，${incomplete.length} 未完成` : ''}${failed.length ? `，${failed.length} 失败` : ''}`,
+    readOnlyDelivery || (evaluated.length > 0 && ok.length === evaluated.length),
+    readOnlyDelivery
+      ? '只读任务：无需创建编辑事务。'
+      : evaluated.length === 0
+        ? '没有可验证的编辑事务或受支持的只读交付证据。'
+        : `交付事务：${ok.length}/${evaluated.length} 通过${incomplete.length ? `，${incomplete.length} 未完成` : ''}${failed.length ? `，${failed.length} 失败` : ''}`,
     evaluated.flatMap((item) => item.evidenceRefs),
   ));
 
@@ -249,17 +269,19 @@ export function verifyTechnicalWork({
   if (reviewAcceptance) evidenceRefs.push(`review_acceptance:${reviewAcceptance.id}`);
   checks.push(check(
     'review_acceptance',
-    Boolean(reviewAcceptance),
-    reviewAcceptance
-      ? 'Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。'
-      : '没有 Apply 前的逐项接受记录。',
+    readOnlyDelivery || Boolean(reviewAcceptance),
+    readOnlyDelivery
+      ? '只读任务：不涉及 Apply，无需 Apply 前审阅。'
+      : reviewAcceptance
+        ? 'Apply 前存在逐项接受记录（仅作参考，不等于任务验收）。'
+        : '没有 Apply 前的逐项接受记录。',
     reviewAcceptance ? [`review_acceptance:${reviewAcceptance.id}`] : [],
   ));
 
   if (businessFailures.length || loopBusinessFailure || failed.length) {
     return technicalResult('failed', checks, evidenceRefs, evaluated, now);
   }
-  if (!evaluated.length) {
+  if (!evaluated.length && !readOnlyDelivery) {
     return technicalResult('unverified', checks, evidenceRefs, evaluated, now);
   }
   if (incomplete.length) {

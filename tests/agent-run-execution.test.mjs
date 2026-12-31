@@ -12,6 +12,7 @@ import { createApprovalIssuer } from '../src/core/approval-issuer.js';
 import { closeProject, openProject } from '../src/core/db.js';
 import { createDocumentToolRuntime } from '../src/core/document-tool-runtime.js';
 import { toolArgsHash } from '../src/core/tool-runtime.js';
+import { executeResumedToolCall } from '../src/core/resumed-tool-executor.js';
 
 let root = '';
 let project = null;
@@ -84,7 +85,7 @@ async function proposalWithAcceptance() {
     runId: 'run-doc-exec',
     traceId: 'trace-doc-exec',
   });
-  const opened = await runtime.execute('document.open', { path: 'src/A.java' }, { context });
+  const opened = await runtime.execute('document.open', { path: 'src/A.java', mode: 'edit' }, { context });
   const proposed = await runtime.execute('document.propose_edit', {
     documentId: opened.data.content.documentId,
     sessionId: opened.data.content.sessionId,
@@ -459,4 +460,49 @@ test('B2.2.4-08：Denied Wait 不建立执行记录', async () => {
     ).get(runId).n,
     0,
   );
+});
+
+
+test('confirmed tool failure settles the execution claim instead of marking it unknown', async () => {
+  let settlement = null;
+  const resumed = {
+    status: 'ready_to_execute',
+    execution: { id: 'execution-confirmed-failure' },
+    ticket: { waitId: 'wait-confirmed-failure', grant: { id: 'grant-1' } },
+    originalCall: { modelCallId: 'call-1', tool: 'project.command', argsHash: 'hash-1' },
+    checkpoint: {
+      pendingCall: {
+        callId: 'call-1',
+        name: 'project.command',
+        arguments: { command: 'npm', args: ['test'] },
+      },
+    },
+  };
+  const result = await executeResumedToolCall({
+    resumed,
+    approvalToken: 'one-time-token',
+    context: {},
+    toolRuntime: {
+      async execute() {
+        return {
+          status: 'failed',
+          execution: {
+            state: 'confirmed_failed',
+            outcome: 'confirmed_failure',
+          },
+          error: { code: 'PROJECT_COMMAND_FAILED', message: 'test failed' },
+        };
+      },
+    },
+    executionService: {
+      settle(input) {
+        settlement = input;
+        return { id: input.executionId, status: input.status };
+      },
+    },
+  });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.settleStatus, 'settled');
+  assert.equal(settlement.status, 'settled');
+  assert.equal(settlement.evidence.toolStatus, 'failed');
 });

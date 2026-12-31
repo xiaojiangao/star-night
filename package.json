@@ -124,7 +124,8 @@
     "experience:transfer:deepseek:safe-storage": "electron scripts/launch-experience-transfer-deepseek-safe-storage.cjs",
     "experience:adaptation:deepseek:safe-storage": "electron scripts/launch-experience-adaptation-deepseek-safe-storage.cjs",
     "experience:learning:deepseek:safe-storage": "electron scripts/launch-experience-learning-deepseek-safe-storage.cjs",
-    "experience:acceptance:deepseek:safe-storage": "electron scripts/launch-experience-module-final-acceptance-safe-storage.cjs"
+    "experience:acceptance:deepseek:safe-storage": "electron scripts/launch-experience-module-final-acceptance-safe-storage.cjs",
+    "dev:project": "node --no-warnings src/project-dev-cli.js"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
@@ -184,6 +185,10 @@
   },
   "author": "xiaojiangao",
   "dependencies": {
+    "acorn": "^8.19.2",
+    "acorn-typescript": "^1.4.13",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "word-extractor": "^1.0.4"
   }
 }

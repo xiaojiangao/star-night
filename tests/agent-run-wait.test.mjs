@@ -46,9 +46,9 @@ function counters() {
 }
 
 function approval(kind = 'apply') {
-  return kind === 'apply'
-    ? { kind: 'apply', proposalId: 'prop-1' }
-    : { kind: 'save', transactionId: 'tx-1' };
+  if (kind === 'apply') return { kind: 'apply', proposalId: 'prop-1' };
+  if (kind === 'exec') return { kind: 'exec', commandHash: 'sha256:command', commandSummary: 'npm · 2 args · cwd=.' };
+  return { kind: 'save', transactionId: 'tx-1' };
 }
 
 function createPending(service, runId, overrides = {}) {
@@ -80,6 +80,19 @@ before(() => {
 after(() => {
   if (project) closeProject(project);
   if (root) rmSync(root, { recursive: true, force: true });
+});
+
+test('B2.1-EXEC：命令 Wait 保存参数 Hash 和安全摘要', () => {
+  const service = waitService();
+  const runId = newRun();
+  const wait = createPending(service, runId, {
+    tool: 'project.command',
+    approval: approval('exec'),
+  });
+  assert.equal(wait.approvalKind, 'exec');
+  assert.equal(wait.commandHash, 'sha256:command');
+  assert.equal(wait.commandSummary, 'npm · 2 args · cwd=.');
+  assert.equal(wait.status, 'pending');
 });
 
 test('B2.1-01：Wait 与 Run waiting_approval 原子创建，Checkpoint 可读', () => {

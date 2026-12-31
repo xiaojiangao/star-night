@@ -1,0 +1,90 @@
+name: Dependency Security Audit
+
+on:
+  pull_request:
+    branches:
+      - m0a-runtime
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.event.pull_request.number == 36
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependency tree without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Audit all dependencies
+        shell: bash
+        run: |
+          set +e
+          npm audit --json --registry=https://registry.npmjs.org > npm-audit-full.json
+          full_status=$?
+          echo "$full_status" > npm-audit-full-exit-code.txt
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const report = JSON.parse(fs.readFileSync("npm-audit-full.json", "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            console.log("Full dependency audit:", JSON.stringify(counts));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: (item.via ?? []).map(v => typeof v === "string" ? v : v.title)
+              }));
+            }
+          ' > npm-audit-full-summary.txt
+          cat npm-audit-full-summary.txt
+      - name: Audit production dependencies
+        shell: bash
+        run: |
+          set +e
+          npm audit --omit=dev --json --registry=https://registry.npmjs.org > npm-audit-production.json
+          production_status=$?
+          echo "$production_status" > npm-audit-production-exit-code.txt
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const report = JSON.parse(fs.readFileSync("npm-audit-production.json", "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            console.log("Production dependency audit:", JSON.stringify(counts));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: (item.via ?? []).map(v => typeof v === "string" ? v : v.title)
+              }));
+            }
+          ' > npm-audit-production-summary.txt
+          cat npm-audit-production-summary.txt
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-security-audit
+          path: |
+            npm-audit-full.json
+            npm-audit-full-summary.txt
+            npm-audit-full-exit-code.txt
+            npm-audit-production.json
+            npm-audit-production-summary.txt
+            npm-audit-production-exit-code.txt
+          retention-days: 14

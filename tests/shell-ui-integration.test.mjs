@@ -15,7 +15,9 @@ test('Shell v1 is wired into the existing workbench DOM', () => {
 });
 
 test('assistant composer is docked inside the main column, not the workspace side rail', () => {
-  assert.match(app, /<div className="sn-capsule-dock">/);
+  assert.match(app, /className=\{`sn-capsule-dock/);
+  assert.match(app, /is-chat-stage/);
+  assert.match(app, /is-home/);
   assert.match(app, /chat-panel sn-capsule/);
   assert.match(app, /<div className="sn-action-bar">/);
   assert.match(shellCss, /\.app\.sn-v1 \.center\.sn-main-col > \.sn-capsule-dock/);

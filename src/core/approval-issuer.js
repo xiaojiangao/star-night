@@ -27,5 +27,8 @@ export function createApprovalIssuer({
     issueSaveApproval(input) {
       return service.issueSave(input);
     },
+    issueCommandApproval(input) {
+      return service.issueCommand(input);
+    },
   };
 }

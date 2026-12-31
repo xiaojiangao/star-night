@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import { FileLock } from './file-lock.js';
 import { unifyExperienceSchema } from './experience-schema.js';
+import { migrateProjectCommandWaits } from './migrations/project-command-approval.js';
 
 export { recoverInterruptedState };
 
@@ -1873,7 +1874,15 @@ const MIGRATIONS = [
       `);
     },
   },
-
+  {
+    // Project command Waits use the existing approval/resume authority.
+    // Rebuild the child execution table first so the Wait kind constraint can
+    // be widened without losing durable execution evidence.
+    version: 65,
+    up(db) {
+      migrateProjectCommandWaits(db);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

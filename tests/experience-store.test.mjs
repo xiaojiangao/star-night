@@ -725,6 +725,38 @@ test('experience store canonicalizes acceptance evidence aliases before duplicat
   }
 });
 
+test('experience views expose incoming and outgoing persisted relations', () => {
+  const fixture = makeFixture();
+  try {
+    const source = fixture.store.create(makeCandidate({
+      title: 'Source experience',
+      summary: 'Reusable source method.',
+    }));
+    const related = fixture.store.create(makeCandidate({
+      title: 'Related experience',
+      summary: 'A specialized follow-up method.',
+    }));
+    fixture.store.addRelation(source.id, related.id, 'specializes', {
+      reason: 'The related method narrows the source method.',
+      evidenceRefs: ['tool_call:relation-evidence'],
+      confidence: 0.9,
+    });
+
+    const sourceView = fixture.store.get(source.id);
+    const relatedView = fixture.store.get(related.id);
+    assert.equal(sourceView.relations.length, 1);
+    assert.equal(relatedView.relations.length, 1);
+    assert.deepEqual(sourceView.relations[0], relatedView.relations[0]);
+    assert.equal(sourceView.relations[0].fromId, source.id);
+    assert.equal(sourceView.relations[0].toId, related.id);
+    assert.equal(sourceView.relations[0].relationType, 'specializes');
+    assert.deepEqual(sourceView.relations[0].evidenceRefs, ['tool_call:relation-evidence']);
+    assert.equal(fixture.store.list().find((item) => item.id === source.id).relations.length, 1);
+  } finally {
+    fixture.close();
+  }
+});
+
 test('lifecycle status versions preserve complete Claim evidence provenance', () => {
   const fixture = makeFixture();
   try {
@@ -819,6 +851,66 @@ test('experience creation rejects any source Episode outside the project', () =>
       0,
       'invalid source Episode ownership must prevent Experience persistence',
     );
+  } finally {
+    fixture.close();
+  }
+});
+
+
+test('experience views expose complete version history with version-bound usage references', () => {
+  const fixture = makeFixture();
+  try {
+    seedAgentRun(fixture.project.db, fixture.project.projectId, 'history-run');
+    const created = fixture.store.create(makeCandidate({
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Version one claim remains reviewable.',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:history-v1',
+          sourceHash: 'e'.repeat(64),
+        }],
+      }],
+    }));
+    const v1 = created.version.id;
+    const v2View = fixture.store.addVersion(created.id, {
+      summary: 'Second historical snapshot.',
+      claims: [{
+        claimType: 'strategy',
+        statement: 'Version two refines the procedure.',
+        evidenceRefs: [{
+          sourceType: 'tool_call',
+          sourceRef: 'tool_call:history-v2',
+          sourceHash: 'f'.repeat(64),
+        }],
+      }],
+    }, { reason: 'refine procedure' });
+    const v2 = v2View.version.id;
+    fixture.store.recordUsage({
+      experienceId: created.id,
+      version: 1,
+      agentRunId: 'history-run',
+      stage: 'executed',
+      decision: 'used_historical_snapshot',
+    });
+
+    const fromGet = fixture.store.get(created.id);
+    const fromList = fixture.store.list().find((item) => item.id === created.id);
+    for (const view of [fromGet, fromList]) {
+      assert.deepEqual(view.versions.map((item) => item.number), [1, 2]);
+      assert.deepEqual(view.versions.map((item) => item.id), [v1, v2]);
+      assert.equal(view.versions[0].claims[0].statement, 'Version one claim remains reviewable.');
+      assert.equal(view.versions[0].claims[0].evidence[0].sourceRef, 'tool_call:history-v1');
+      assert.equal(view.versions[1].claims[0].statement, 'Version two refines the procedure.');
+      assert.equal(view.versions[1].changeNote, 'refine procedure');
+      assert.equal(view.version.id, v2, 'the legacy version field remains the current version');
+    }
+    const usage = fixture.project.db.prepare(`
+      SELECT experience_version_id FROM experience_usages
+      WHERE experience_id = ? AND agent_run_id = ?
+    `).get(created.id, 'history-run');
+    assert.equal(usage.experience_version_id, v1);
+    assert.equal(fromGet.versions.find((item) => item.id === usage.experience_version_id).number, 1);
   } finally {
     fixture.close();
   }

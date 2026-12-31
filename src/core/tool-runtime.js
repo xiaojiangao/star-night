@@ -23,10 +23,11 @@ import { validateValue } from './tool-schema.js';
 import { createToolRegistry } from './tool-registry.js';
 import { createReadOnlyHandlers } from './tool-handlers/index.js';
 
-const ROLES = new Set(['query', 'researcher', 'operator', 'reviewer', 'supervisor']);
+const ROLES = new Set(['query', 'researcher', 'operator', 'developer', 'reviewer', 'supervisor']);
 const SCOPE_TYPES = new Set(['project', 'collection', 'file', 'task']);
 const HANDLER_CODES = new Set([
   'FILE_TOO_LARGE',
+  'FILE_EXISTS',
   'UNSUPPORTED_FORMAT',
   'NOT_A_FILE',
   'NOT_A_DIRECTORY',
@@ -142,7 +143,7 @@ export function toolArgsHash(args) {
   return `sha256:${sha256(stableStringify(args ?? {}))}`;
 }
 
-const APPROVAL_KINDS = new Set(['apply', 'save']);
+const APPROVAL_KINDS = new Set(['apply', 'save', 'exec']);
 
 function validateApprovalGrant(value) {
   if (!isPlainObject(value)) return null;
@@ -242,6 +243,7 @@ export class ToolRuntime {
       waitId: null,
       toolHooks: null,
       deniedPaths: [],
+      userInitiated: false,
       ...this.contextDefaults,
       ...overrides,
     };
@@ -273,7 +275,9 @@ export class ToolRuntime {
       });
     }
 
-    if (!this.allowedTools.has(name)) {
+    const hostInitiatedTool = definition.approval === 'user-confirmed'
+      && ctx.value.userInitiated === true;
+    if (!this.allowedTools.has(name) && !hostInitiatedTool) {
       return this._deny({
         name,
         args,
@@ -284,7 +288,7 @@ export class ToolRuntime {
       });
     }
     if (this.allowWrite) {
-      const allowedEffects = new Set(['none', 'read', 'proposal', 'session', 'write']);
+      const allowedEffects = new Set(['none', 'read', 'proposal', 'session', 'write', 'exec']);
       if (!allowedEffects.has(definition.sideEffect)) {
         return this._deny({
           name,
@@ -357,7 +361,7 @@ export class ToolRuntime {
     }
 
     if (typeof args.path === 'string'
-      && ['document.open', 'file.stat', 'file.read', 'workspace.list'].includes(name)
+      && ['document.open', 'file.stat', 'file.read', 'workspace.list', 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'].includes(name)
       && isTaskPathDenied(args.path, ctx.value.deniedPaths)) {
       return this._deny({
         name, args, ctx: ctx.value, definition,
@@ -366,7 +370,7 @@ export class ToolRuntime {
       });
     }
 
-    if (typeof args.path === 'string' && ['workspace.list', 'file.stat', 'file.read'].includes(name)
+    if (typeof args.path === 'string' && ['workspace.list', 'file.stat', 'file.read', 'csv.read', 'table.read_range', 'doc.read_sections', 'ppt.read_slides'].includes(name)
       && (name !== 'workspace.list' || args.path.trim())) {
       try {
         resolveWorkspacePath(this.root, args.path);
@@ -492,6 +496,54 @@ export class ToolRuntime {
         );
       }
 
+      if (definition.proofKind === 'process-exit' && content?.success !== true) {
+        const message = '项目命令执行失败，退出码：' + String(content?.exitCode ?? 'unknown');
+        if (auditOwner === 'runtime') {
+          this.gateway.finishCall(auditCallId, {
+            status: 'failed',
+            error: 'PROJECT_COMMAND_FAILED: ' + message,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+        return this._failure({
+          callId: auditOwner === 'handler' ? (output?.auditCallId ?? callId ?? null) : auditCallId,
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code: 'PROJECT_COMMAND_FAILED',
+          message,
+          verification: {
+            status: 'verification_failed',
+            checks: [{ name: 'process_exit_code', ok: false, detail: message }],
+          },
+          data: { content },
+          executionState: 'confirmed_failed',
+        });
+      }
+      if (definition.proofKind === 'tool-success' && content?.success !== true) {
+        const message = '项目文件操作未成功完成。';
+        if (auditOwner === 'runtime') {
+          this.gateway.finishCall(auditCallId, {
+            status: 'failed',
+            error: 'PROJECT_TOOL_FAILED: ' + message,
+            durationMs: Date.now() - startedAt,
+          });
+        }
+        return this._failure({
+          callId: auditOwner === 'handler' ? (output?.auditCallId ?? callId ?? null) : auditCallId,
+          tool: name,
+          version: definition.version,
+          status: 'failed',
+          code: 'PROJECT_TOOL_FAILED',
+          message,
+          verification: {
+            status: 'verification_failed',
+            checks: [{ name: 'tool_success', ok: false, detail: message }],
+          },
+          data: { content },
+          executionState: 'confirmed_failed',
+        });
+      }
       if (definition.proofKind === 'verification-record'
         && content?.status
         && content.status !== 'verified') {
@@ -522,8 +574,16 @@ export class ToolRuntime {
           executionState: 'confirmed_failed',
         });
       }
-      let businessVerification = null;
-      if (this.resultVerifier && definition.verification === 'business-proof') {
+      let businessVerification = definition.proofKind === 'process-exit'
+        ? {
+          status: 'verified',
+          checks: [{ name: 'process_exit_code', ok: true, detail: '进程以退出码 0 正常结束。' }],
+        }
+        : definition.proofKind === 'tool-success'
+          ? { status: 'verified', checks: [{ name: 'tool_success', ok: true, detail: '项目文件操作已完成。' }] }
+          : null;
+      if (this.resultVerifier && definition.verification === 'business-proof'
+        && !['process-exit', 'tool-success'].includes(definition.proofKind)) {
         try {
           businessVerification = await this.resultVerifier.verify({
             tool: name,
@@ -660,6 +720,9 @@ export class ToolRuntime {
   }
 
   async _approvalFor(definition, name, args, context, callId) {
+    if (definition.sideEffect === 'exec' && context.userInitiated === true) {
+      return { ok: true, granted: true, wait: null };
+    }
     if (definition.approval === 'never') {
       return { ok: true, granted: false, wait: null };
     }
@@ -704,7 +767,7 @@ export class ToolRuntime {
       return {
         ok: false,
         code: 'APPROVAL_GATE_INVALID',
-        message: 'ApprovalGate 必须返回 apply/save 描述。',
+        message: 'ApprovalGate 必须返回 apply/save/exec 描述。',
       };
     }
     if (descriptor.kind === 'apply'
@@ -714,6 +777,10 @@ export class ToolRuntime {
         code: 'APPROVAL_GATE_INVALID',
         message: 'Apply 审批缺少 proposalId。',
       };
+    }
+    if (descriptor.kind === 'exec'
+      && (typeof descriptor.commandHash !== 'string' || descriptor.commandHash !== toolArgsHash(args))) {
+      return { ok: false, code: 'APPROVAL_GATE_INVALID', message: '命令审批缺少或不匹配 commandHash。' };
     }
     if (descriptor.kind === 'save'
       && (typeof descriptor.transactionId !== 'string' || !descriptor.transactionId)) {
@@ -844,6 +911,9 @@ export class ToolRuntime {
     if (typeof context.identity !== 'string' || !context.identity) {
       return { ok: false, message: 'identity 必须是非空字符串。' };
     }
+    if (context.userInitiated != null && typeof context.userInitiated !== 'boolean') {
+      return { ok: false, message: 'userInitiated 必须是 boolean。' };
+    }
     if (context.deviceId != null && typeof context.deviceId !== 'string') {
       return { ok: false, message: 'deviceId 必须是字符串或 null。' };
     }
@@ -894,6 +964,7 @@ export class ToolRuntime {
         )),
         identity: context.identity,
         deviceId: context.deviceId ?? null,
+        userInitiated: context.userInitiated === true,
         signal: context.signal ?? null,
         idempotencyKey: context.idempotencyKey ?? null,
         approvalGrant,

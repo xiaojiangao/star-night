@@ -1221,6 +1221,68 @@ function defaultAskLimit(question) {
   return 8;
 }
 
+
+async function handleChatStream(req, res, context) {
+  const body = await readJson(req);
+  const question = String(body.question ?? '').trim();
+  if (!question) throw new HttpError(400, '问题不能为空。');
+  let route;
+  try { route = routeFor(body, context); }
+  catch (err) {
+    if (err instanceof RouterError) throw new HttpError(400, err.message);
+    throw err;
+  }
+  const { client: provider, model } = context.modelRouter.create(route);
+  const history = Array.isArray(body.history) ? body.history.slice(-10).map((turn) => ({
+    role: turn?.role === 'user' ? 'user' : 'assistant',
+    content: String(turn?.content ?? '').slice(0, 4000),
+  })) : [];
+  const historyText = history.map((turn) => `${turn.role === 'user' ? '用户' : '助手'}：${turn.content}`).join('\n\n');
+  const prompt = {
+    system: [
+      '你是 StarNight 的通用 AI 助手。',
+      '当前是普通对话模式：直接理解并回答用户，不要执行项目资料检索，不要声称读取了本地文件或项目。',
+      '只有用户明确切换到项目/文件检索模式时，才使用项目资料检索能力。',
+      '使用用户当前语言回答；表达自然、清楚、简洁。',
+    ].join('\n'),
+    user: `${historyText ? `以下是最近对话：\n${historyText}\n\n` : ''}用户：${question}`,
+  };
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  const controller = new AbortController();
+  activeControllers.add(controller);
+  let closed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) { closed = true; controller.abort(); }
+  });
+  const send = (event, data) => {
+    if (!closed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  let answer = '';
+  let usage = null;
+  try {
+    if (route.provider === 'mock') {
+      answer = '当前选择的是离线 Mock 模型，它不支持自然语言对话。请切换到已配置的模型后重试。';
+      send('token', { delta: answer });
+    } else {
+      for await (const part of provider.generateStream({ prompt, model, signal: controller.signal })) {
+        if (part.delta) { answer += part.delta; send('token', { delta: part.delta }); }
+        if (part.usage) usage = part.usage;
+      }
+    }
+    if (!closed) send('done', { runId: null, chat: true, answer, citations: [], evidence: [], model, usage });
+  } catch (err) {
+    if (!closed && err?.name !== 'AbortError') send('error', { error: err.message || '聊天生成失败' });
+  } finally {
+    activeControllers.delete(controller);
+    if (!res.writableEnded) res.end();
+  }
+}
+
 async function handleAsk(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -2189,6 +2251,40 @@ function agentToolServiceFor(root, project) {
   return services.agentToolService;
 }
 
+async function handleProjectCommand(url, req, res) {
+  const remote = String(req.socket?.remoteAddress ?? '');
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
+    throw new HttpError(403, '项目命令只能从本机工作台发起。');
+  }
+  const origin = String(req.headers.origin ?? '');
+  let sameOrigin = false;
+  try { sameOrigin = Boolean(origin) && new URL(origin).host === req.headers.host; } catch { sameOrigin = false; }
+  if (!sameOrigin) throw new HttpError(403, '项目命令请求必须来自当前工作台。');
+  const body = await readJson(req);
+  if (body.confirm !== true) throw new HttpError(400, '执行项目命令必须由用户明确确认。');
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const services = executionServicesRegistry.get(root, project);
+    services.executionControl.assertExecutionAllowed({ action: 'project.command' });
+    const context = services.toolRuntime.createContext({
+      agentRole: 'operator',
+      capabilities: ['workspace.read', 'workspace.search', 'project.metadata', 'project.execute',
+        'document.read', 'document.propose', 'document.apply', 'document.verify', 'document.save'],
+      scopes: [{ type: 'project', id: project.projectId }],
+      identity: services.toolRuntime.identity,
+      userInitiated: true,
+    });
+    const result = await services.toolRuntime.execute('project.command', {
+      command: body.command, args: body.args ?? [], cwd: body.cwd ?? '.',
+      timeoutMs: body.timeoutMs, maxOutputBytes: body.maxOutputBytes,
+    }, { context });
+    return sendJson(res, result.data?.content ? 200 : (result.status === 'succeeded' ? 200 : 422), { root, result });
+  } finally {
+    projects.release(project);
+  }
+}
+
 async function handleAgentToolRun(url, req, res, context) {
   const body = await readJson(req);
   const root = resolveRoot(body.root ?? url.searchParams.get('root'));
@@ -2234,6 +2330,81 @@ async function handleAgentToolRun(url, req, res, context) {
       transactionId: body.transactionId ?? null,
     });
     return sendJson(res, 202, { root, ...result });
+  } catch (error) {
+    throw agentToolErrorToHttp(error);
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleProjectGitImport(url, req, res) {
+  const remote = String(req.socket?.remoteAddress ?? '');
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
+    throw new HttpError(403, '项目导入只能从本机工作台发起。');
+  }
+  const origin = String(req.headers.origin ?? '');
+  let sameOrigin = false;
+  try { sameOrigin = Boolean(origin) && new URL(origin).host === req.headers.host; } catch { sameOrigin = false; }
+  if (!sameOrigin) throw new HttpError(403, '项目导入请求必须来自当前工作台。');
+  const body = await readJson(req);
+  if (body.confirm !== true) throw new HttpError(400, '导入 Git 项目必须由用户明确确认。');
+  let repositoryUrl;
+  try { repositoryUrl = new URL(String(body.repositoryUrl ?? '')); } catch {
+    throw new HttpError(400, 'Git 仓库地址无效。');
+  }
+  if (repositoryUrl.protocol !== 'https:' || !repositoryUrl.hostname
+    || repositoryUrl.username || repositoryUrl.password || repositoryUrl.search || repositoryUrl.hash) {
+    throw new HttpError(400, '目前只支持不包含凭据、查询参数或片段的 HTTPS Git 仓库地址。');
+  }
+  const parentRoot = resolveRoot(body.parentRoot ?? url.searchParams.get('parentRoot'));
+  const derivedName = path.basename(repositoryUrl.pathname).replace(/\.git$/i, '');
+  const folderName = String(body.folderName ?? '').trim() || derivedName;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(folderName) || folderName === '.' || folderName === '..') {
+    throw new HttpError(400, '项目目录名只能包含字母、数字、点、下划线和连字符。');
+  }
+  const targetRoot = path.resolve(parentRoot, folderName);
+  if (path.dirname(targetRoot) !== parentRoot) throw new HttpError(400, '目标目录必须是所选目录的直接子目录。');
+  if (existsSync(targetRoot)) throw new HttpError(409, '目标目录已存在，请选择其他项目名称。');
+
+  const project = projects.acquire(parentRoot);
+  try {
+    const services = executionServicesRegistry.get(parentRoot, project);
+    services.executionControl.assertExecutionAllowed({ action: 'project.command' });
+    const context = services.toolRuntime.createContext({
+      agentRole: 'operator',
+      capabilities: ['workspace.read', 'workspace.search', 'project.metadata', 'project.execute',
+        'document.read', 'document.propose', 'document.apply', 'document.verify', 'document.save'],
+      scopes: [{ type: 'project', id: project.projectId }],
+      identity: services.toolRuntime.identity,
+      userInitiated: true,
+    });
+    const result = await services.toolRuntime.execute('project.command', {
+      command: 'git',
+      args: ['clone', '--', repositoryUrl.href, folderName],
+      cwd: '.',
+      timeoutMs: 600000,
+      maxOutputBytes: 512 * 1024,
+    }, { context, callId: randomUUID() });
+    return sendJson(res, result.data?.content ? 200 : (result.status === 'succeeded' ? 200 : 422), {
+      parentRoot, targetRoot, repositoryUrl: repositoryUrl.href, result,
+    });
+  } finally {
+    projects.release(project);
+  }
+}
+
+async function handleAgentToolRunCancel(url, req, res, context) {
+  const body = await readJson(req);
+  const root = resolveRoot(body.root ?? url.searchParams.get('root'));
+  const project = projects.acquire(root);
+  try {
+    const service = agentToolServiceFor(root, project);
+    const result = service.cancelRun({
+      runId: String(body.runId ?? ''),
+      identity: context.hostIdentity.identity,
+      deviceId: context.hostIdentity.deviceId,
+    });
+    return sendJson(res, 200, { root, ...result });
   } catch (error) {
     throw agentToolErrorToHttp(error);
   } finally {
@@ -5415,6 +5586,15 @@ async function route(req, res, context) {
   if (req.method === 'GET' && url.pathname === '/api/audit') {
     return handleAudit(url, res);
   }
+  if (req.method === 'POST' && url.pathname === '/api/project/import/git') {
+    return handleProjectGitImport(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project/command') {
+    return handleProjectCommand(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-tools/run/cancel') {
+    return handleAgentToolRunCancel(url, req, res, context);
+  }
   if (req.method === 'POST' && url.pathname === '/api/agent-tools/run') {
     return handleAgentToolRun(url, req, res, context);
   }
@@ -5651,6 +5831,9 @@ async function route(req, res, context) {
   }
   if (req.method === 'POST' && url.pathname === '/api/index/cancel') {
     return handleIndexCancel(url, req, res);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/chat/stream') {
+    return handleChatStream(req, res, context);
   }
   if (req.method === 'POST' && url.pathname === '/api/ask') {
     return handleAsk(url, req, res, context);

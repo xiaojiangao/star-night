@@ -16,6 +16,8 @@ const el = {
   railTasksBtn: $('#railTasksBtn'),
   settingsBtn: $('#settingsBtn'),
   newProjectBtn: $('#newProjectBtn'),
+  projectCommandBtn: $('#projectCommandBtn'),
+  developerModeBtn: $('#developerModeBtn'),
   fileSearch: $('#fileSearch'),
   indexDot: $('#indexDot'),
   indexLabel: $('#indexLabel'),
@@ -71,6 +73,19 @@ const el = {
   rootInput: $('#rootInput'),
   rootOpenBtn: $('#rootOpenBtn'),
   rootBrowseBtn: $('#rootBrowseBtn'),
+  gitRepoUrl: $('#gitRepoUrl'),
+  gitParentRoot: $('#gitParentRoot'),
+  gitParentBrowseBtn: $('#gitParentBrowseBtn'),
+  gitFolderName: $('#gitFolderName'),
+  gitCloneBtn: $('#gitCloneBtn'),
+  gitImportStatus: $('#gitImportStatus'),
+  commandDialog: $('#commandDialog'),
+  projectCommandExecutable: $('#projectCommandExecutable'),
+  projectCommandArgs: $('#projectCommandArgs'),
+  projectCommandCwd: $('#projectCommandCwd'),
+  projectCommandOutput: $('#projectCommandOutput'),
+  projectCommandRunBtn: $('#projectCommandRunBtn'),
+  projectCommandSendBtn: $('#projectCommandSendBtn'),
   traceDialog: $('#traceDialog'),
   traceBody: $('#traceBody'),
   settingsDialog: $('#settingsDialog'),
@@ -124,6 +139,8 @@ const state = {
   provider: localStorage.getItem('startnight.provider') || 'ollama',
   model: localStorage.getItem('startnight.model') || 'qwen3:30b-a3b',
   mode: 'auto',
+  developerMode: false,
+  activeAgentToolRunId: null,
   pendingQuote: null,
   askBusy: false,
   askAbort: null,
@@ -1056,6 +1073,7 @@ function verifyLabels(status) {
     partial: '部分验证',
     failed: '未通过验证',
     not_found: '证据不足',
+    blocked: '待审批',
   }[status] || status;
 }
 
@@ -1147,6 +1165,8 @@ function renderAssistantMessage(message) {
       }).join('')}
     </details>` : '';
 
+  const agentWaitHtml = renderAgentWaitCard(result);
+
   const reasons = result.verification?.reasons?.length
     ? `<p class="sn-note">${escapeHtml(result.verification.reasons.join('；'))}</p>`
     : '';
@@ -1178,7 +1198,7 @@ function renderAssistantMessage(message) {
           <span>${escapeHtml(message.time || '')}</span>
           <span class="verify-badge ${status}" title="${escapeHtml((result.verification?.reasons || []).join('；'))}">${verifyLabels(status)}</span>
         </div>
-        <div class="msg-body">${answerHtml(result.answer)}${reasons}</div>
+        <div class="msg-body">${answerHtml(result.answer)}${reasons}${agentWaitHtml}</div>
         ${suggestions}
         ${citations}
         ${evidenceHtml}
@@ -1215,6 +1235,7 @@ function renderChat() {
 
 function renderContextChips() {
   const chips = [];
+  if (state.developerMode) chips.push(`<span class="chip project">${icon('code')}<span>开发 Agent</span></span>`);
   if (state.project) {
     chips.push(`<span class="chip project">${icon('layers')}<span>${escapeHtml(state.project.name)}</span></span>`);
   }
@@ -1269,6 +1290,13 @@ function updateSendState() {
 }
 
 function stopGeneration() {
+  const runId = state.activeAgentToolRunId;
+  if (runId && state.root) {
+    api('/api/agent-tools/run/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ root: state.root, runId }),
+    }).catch(() => {});
+  }
   state.askAbort?.abort();
 }
 
@@ -1361,6 +1389,212 @@ async function requestAskStream(payload, onDelta, attempt = 0, signal = null) {
   if (failure) throw new Error(failure);
   if (!result) throw new Error('流式回答未正常结束。');
   return result;
+}
+
+function renderAgentWaitCard(result) {
+  const wait = result.wait;
+  if (!wait || result.agentStatus !== 'waiting_approval') return '';
+  const kind = wait.approvalKind;
+  const title = kind === 'exec' ? '请求执行项目命令'
+    : kind === 'apply' ? '请求应用代码修改'
+      : kind === 'save' ? '请求保存文件' : '请求执行受控操作';
+  let detail = '';
+  if (kind === 'exec') {
+    detail = '<pre class="sn-agent-command">' + escapeHtml(wait.commandSummary || wait.tool) + '</pre>';
+  } else if (kind === 'apply') {
+    const operations = wait.proposal?.operations || [];
+    detail = operations.length
+      ? '<div class="sn-agent-diffs">' + operations.map((operation) =>
+        '<div class="sn-agent-diff"><strong>' + escapeHtml(operation.locator || operation.id) + '</strong>'
+        + '<div class="sn-agent-diff-grid"><div><span>修改前</span><pre>' + escapeHtml(operation.before) + '</pre></div>'
+        + '<div><span>修改后</span><pre>' + escapeHtml(operation.after) + '</pre></div></div></div>'
+      ).join('') + '</div>'
+      : '<p class="sn-note">未能读取修改明细，暂不能批准。</p>';
+  } else if (kind === 'save') {
+    detail = '<div class="sn-agent-command">保存已验证的工作副本 · ' + escapeHtml(wait.transactionId || '') + '</div>';
+  }
+  const canApprove = kind !== 'apply' || Boolean(wait.proposal?.operations?.length);
+  const approveLabel = kind === 'exec' ? '批准执行'
+    : kind === 'apply' ? '批准全部修改'
+      : kind === 'save' ? '批准保存' : '批准';
+  return '<section class="sn-agent-wait">'
+    + '<div class="sn-agent-wait-title"><strong>' + title + '</strong><span>需要你的确认</span></div>'
+    + (wait.proposal?.rationale ? '<p class="sn-note">' + escapeHtml(wait.proposal.rationale) + '</p>' : '')
+    + detail
+    + '<div class="sn-agent-wait-actions">'
+    + '<button class="btn-ghost" type="button" data-agent-wait-action="deny">拒绝</button>'
+    + '<button class="btn-primary" type="button" data-agent-wait-action="approve"' + (canApprove ? '' : ' disabled') + '>' + approveLabel + '</button>'
+    + '</div></section>';
+}
+
+async function runDeveloperTask(message, question, originRunId, signal) {
+  const started = await api('/api/agent-tools/run', {
+    method: 'POST',
+    body: JSON.stringify({
+      root: state.root,
+      idempotencyKey: crypto.randomUUID(),
+      question,
+      role: 'operator',
+      provider: state.provider,
+      model: state.provider === 'mock' ? 'mock' : state.model,
+      toolBudget: { maxSteps: 18, maxToolCalls: 36 },
+      originRunId: originRunId || null,
+      workflowType: 'agent_tool',
+    }),
+    signal,
+  });
+  const runId = started.runId;
+  if (!runId) throw new Error('Agent 工具任务没有返回 runId。');
+  state.activeAgentToolRunId = runId;
+  message.status = 'loading';
+  message.note = '正在分析项目、调用工具并执行开发任务…';
+  renderChat();
+
+  while (!signal?.aborted) {
+    const run = await api('/api/agent-tools/run?root=' + encodeURIComponent(state.root)
+      + '&runId=' + encodeURIComponent(runId), { signal });
+    const result = run.execution?.result || {};
+    if (run.status === 'waiting_approval') {
+      message.status = 'done';
+      message.note = '';
+      message.result = {
+        ...result,
+        answer: result.answer || '任务已暂停，等待你批准下一项操作。',
+        verification: result.verification || { status: 'blocked', checks: [] },
+        runId: run.agentRunId || result.agentRunId || null,
+        agentRunId: run.agentRunId || result.agentRunId || null,
+        agentToolRunId: run.runId || runId,
+        agentStatus: run.status,
+        wait: run.wait,
+        model: message.model,
+      };
+      state.activeAgentToolRunId = null;
+      renderChat();
+      return;
+    }
+    if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
+      message.status = 'done';
+      message.note = '';
+      message.result = {
+        ...result,
+        answer: result.answer || run.execution?.error || (run.status === 'done' ? '开发任务已完成。' : '开发任务结束，状态：' + run.status),
+        verification: result.verification || { status: run.status === 'done' ? 'verified' : 'partial', checks: [] },
+        runId: run.agentRunId || result.agentRunId || null,
+        agentRunId: run.agentRunId || result.agentRunId || null,
+        agentToolRunId: run.runId || runId,
+        agentStatus: run.status,
+        wait: null,
+        model: message.model,
+      };
+      state.activeAgentToolRunId = null;
+      renderChat();
+      return;
+    }
+    message.note = '正在执行开发任务…（' + String(run.status || 'running') + '）';
+    renderChat();
+    await new Promise((resolve, reject) => {
+      const finish = () => {
+        signal?.removeEventListener('abort', abort);
+        resolve();
+      };
+      const abort = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+        reject(new DOMException('已停止', 'AbortError'));
+      };
+      const timer = setTimeout(finish, 900);
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+  }
+  throw new DOMException('已停止', 'AbortError');
+}
+
+async function handleAgentWaitAction(button) {
+  if (state.askBusy) return;
+  const messageElement = button.closest('.msg');
+  const message = state.messages.find((item) => item.id === messageElement?.dataset.msgId);
+  const wait = message?.result?.wait;
+  if (!message || !wait) return;
+  const action = button.dataset.agentWaitAction;
+  const runId = message.result.agentToolRunId || wait.runId;
+  button.disabled = true;
+  state.askBusy = true;
+  const controller = new AbortController();
+  state.askAbort = controller;
+  updateSendState();
+  try {
+    if (action === 'deny') {
+      await api('/api/agent-tools/wait/deny', {
+        method: 'POST',
+        body: JSON.stringify({
+          root: state.root,
+          idempotencyKey: crypto.randomUUID(),
+          runId,
+          waitId: wait.waitId,
+          reason: '用户在工作台拒绝了该操作。',
+        }),
+        signal: controller.signal,
+      });
+      message.result.wait = null;
+      message.result.agentStatus = 'denied';
+      message.result.answer += '\n\n已按你的选择拒绝该操作，Agent 不会继续执行。';
+      message.result.verification = { status: 'blocked', checks: [] };
+      message.status = 'done';
+      renderChat();
+      return;
+    }
+
+    const decisions = wait.approvalKind === 'apply'
+      ? (wait.proposal?.operations || []).map((operation) => ({
+        operationId: operation.id,
+        decision: 'accept',
+      }))
+      : undefined;
+    const approved = await api('/api/agent-tools/wait/approve', {
+      method: 'POST',
+      body: JSON.stringify({
+        root: state.root,
+        idempotencyKey: crypto.randomUUID(),
+        runId,
+        waitId: wait.waitId,
+        ...(decisions ? { decisions } : {}),
+      }),
+      signal: controller.signal,
+    });
+    const toolResult = approved.toolResult ?? approved;
+    message.result.wait = null;
+    message.result.agentStatus = 'running';
+    message.status = 'loading';
+    message.note = '操作已批准，正在根据执行结果继续完成任务…';
+    renderChat();
+    message.devIterations = (message.devIterations || 0) + 1;
+    if (message.devIterations > 6) {
+      message.status = 'done';
+      message.result.agentStatus = 'partial';
+      message.result.answer += '\n\n已达到自动续作轮数上限。你可以继续发送“继续”，让 StarNight 根据当前结果接着处理。';
+      message.result.toolResult = toolResult;
+      return;
+    }
+    const continuation = '继续完成原始开发任务：\n' + (message.originalQuestion || '')
+      + '\n\n上一轮已由用户批准并执行操作（' + wait.approvalKind + '，' + (wait.commandSummary || wait.tool) + '）。'
+      + '\n工具执行结果：\n' + JSON.stringify(toolResult).slice(0, 18000)
+      + '\n\n请基于该结果继续完成任务，不要重复已经成功完成的操作；必要时继续读取、修改、构建和测试。';
+    await runDeveloperTask(message, continuation, runId, controller.signal);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      message.status = 'stopped';
+      message.error = '已停止等待或继续开发任务。';
+    } else {
+      message.status = 'error';
+      message.error = error.message;
+    }
+  } finally {
+    state.askAbort = null;
+    state.askBusy = false;
+    updateSendState();
+    renderChat();
+    refreshStatus({ quiet: true });
+  }
 }
 
 function parseRememberIntent(text) {
@@ -1476,15 +1710,25 @@ async function sendMessage(rawText, { quote = null } = {}) {
   state.askAbort = controller;
   try {
     assistant.streamText = '';
-    const data = await requestAskStream(payload, (delta) => {
-      assistant.streamText += delta;
-      paintStream(assistant);
-    }, 0, controller.signal);
-    assistant.status = 'done';
-    assistant.result = data;
-    assistant.time = timeNow();
-    if (data.indexed) {
-      toast('已自动索引', `${data.indexed.indexed} 个文件 / ${data.indexed.chunks} 个片段。`);
+    if (state.developerMode) {
+      const transcript = history.map((item) => (item.role === 'user' ? '用户：' : 'StarNight：') + item.content).join('\n\n');
+      assistant.originalQuestion = payload.question;
+      assistant.devIterations = 0;
+      const developerQuestion = transcript
+        ? '以下是当前对话上下文：\n' + transcript + '\n\n当前开发任务：\n' + payload.question
+        : payload.question;
+      await runDeveloperTask(assistant, developerQuestion, null, controller.signal);
+    } else {
+      const data = await requestAskStream(payload, (delta) => {
+        assistant.streamText += delta;
+        paintStream(assistant);
+      }, 0, controller.signal);
+      assistant.status = 'done';
+      assistant.result = data;
+      assistant.time = timeNow();
+      if (data.indexed) {
+        toast('已自动索引', `${data.indexed.indexed} 个文件 / ${data.indexed.chunks} 个片段。`);
+      }
     }
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -2182,11 +2426,82 @@ function applySelectionAction(action) {
   sendMessage(prompts[action] || '请解释这段内容。', { quote });
 }
 
+function openProjectCommandDialog() {
+  if (!state.root) {
+    toast('请先打开项目', '运行命令需要一个已授权的项目目录。', 'warn');
+    openRootDialog();
+    return;
+  }
+  el.projectCommandOutput.textContent = '尚未执行命令。';
+  el.projectCommandSendBtn.disabled = true;
+  el.projectCommandExecutable.value = 'npm';
+  el.projectCommandArgs.value = 'run\nbuild';
+  el.projectCommandCwd.value = '.';
+  if (!el.commandDialog.open) el.commandDialog.showModal();
+  el.projectCommandExecutable.focus();
+}
+
+async function runProjectCommandFromWorkbench() {
+  if (!state.root) return toast('请先打开项目', '', 'warn');
+  const command = el.projectCommandExecutable.value.trim();
+  if (!command) return toast('请填写可执行程序', '', 'warn');
+  const args = el.projectCommandArgs.value.split(/\r?\n/).filter((value) => value.length > 0);
+  el.projectCommandRunBtn.disabled = true;
+  el.projectCommandSendBtn.disabled = true;
+  el.projectCommandOutput.textContent = '正在执行……';
+  try {
+    const response = await api('/api/project/command', {
+      method: 'POST',
+      body: JSON.stringify({
+        root: state.root,
+        confirm: true,
+        command,
+        args,
+        cwd: el.projectCommandCwd.value.trim() || '.',
+        timeoutMs: 600000,
+        maxOutputBytes: 512 * 1024,
+      }),
+    });
+    const resultContent = response.result?.data?.content;
+    if (!resultContent) throw new Error(response.result?.error?.message || '命令没有返回执行结果。');
+    const status = resultContent.success ? '成功' : '失败';
+    const output = [
+      '[StarNight] ' + status + ' · exit=' + resultContent.exitCode + ' · ' + resultContent.durationMs + ' ms',
+      '',
+      '--- stdout ---',
+      resultContent.stdout || '(空)',
+      '',
+      '--- stderr ---',
+      resultContent.stderr || '(空)',
+      resultContent.stdoutTruncated || resultContent.stderrTruncated ? '\n[输出已截断]' : '',
+    ].filter(Boolean).join('\n');
+    el.projectCommandOutput.textContent = output;
+    el.projectCommandSendBtn.disabled = false;
+    el.projectCommandSendBtn.dataset.result = output.slice(0, 24000);
+    toast(resultContent.success ? '命令执行完成' : '命令执行失败', '退出码 ' + resultContent.exitCode, resultContent.success ? 'success' : 'warn');
+  } catch (error) {
+    el.projectCommandOutput.textContent = error.message;
+    toast('命令执行失败', error.message, 'warn');
+  } finally {
+    el.projectCommandRunBtn.disabled = false;
+  }
+}
+
 /* ---------- events ---------- */
 
 el.projectSwitchBtn.addEventListener('click', openRootDialog);
 el.projectSwitcher.addEventListener('click', openRootDialog);
 el.newProjectBtn.addEventListener('click', openRootDialog);
+el.projectCommandBtn?.addEventListener('click', openProjectCommandDialog);
+el.projectCommandRunBtn?.addEventListener('click', runProjectCommandFromWorkbench);
+el.projectCommandSendBtn?.addEventListener('click', () => {
+  const result = el.projectCommandSendBtn.dataset.result || '';
+  if (!result) return;
+  el.composerInput.value = '请根据以下项目构建/测试结果分析问题，并提出或实施修复：\n\n' + result;
+  updateSendState();
+  el.commandDialog.close();
+  el.composerInput.focus();
+});
 el.railProjectBtn.addEventListener('click', openRootDialog);
 el.emptyOpenBtn?.addEventListener('click', openRootDialog);
 el.emptyPaletteBtn?.addEventListener('click', () => openPalette());
@@ -2204,6 +2519,54 @@ el.recentProjects.addEventListener('click', (event) => {
   const item = event.target.closest('[data-recent]');
   if (item) openRoot(item.dataset.recent);
 });
+el.gitParentBrowseBtn?.addEventListener('click', async () => {
+  try {
+    const result = await window.startnight?.chooseFolder();
+    if (result?.folderPath) el.gitParentRoot.value = result.folderPath;
+  } catch (error) {
+    toast('选择目录失败', error.message);
+  }
+});
+
+el.gitCloneBtn?.addEventListener('click', async () => {
+  const parentRoot = el.gitParentRoot.value.trim();
+  const repositoryUrl = el.gitRepoUrl.value.trim();
+  const folderName = el.gitFolderName.value.trim();
+  if (!parentRoot) {
+    toast('请选择导入父目录', '需要先指定仓库克隆到哪个本地目录。');
+    return;
+  }
+  if (!repositoryUrl) {
+    toast('请填写 HTTPS 仓库地址');
+    return;
+  }
+  el.gitCloneBtn.disabled = true;
+  el.gitImportStatus.textContent = '正在克隆仓库，请稍候…';
+  try {
+    const response = await api('/api/project/import/git', {
+      method: 'POST',
+      body: JSON.stringify({ parentRoot, repositoryUrl, folderName, confirm: true }),
+    });
+    if (response.result?.status !== 'succeeded' || response.result?.data?.content?.success !== true) {
+      const content = response.result?.data?.content;
+      throw new Error(content?.stderr || response.result?.error?.message || 'Git 克隆未成功。');
+    }
+    el.gitImportStatus.textContent = '克隆完成，正在打开项目…';
+    el.rootInput.value = response.targetRoot;
+    await openRoot(response.targetRoot);
+    toast('项目导入成功', response.targetRoot);
+    el.gitRepoUrl.value = '';
+    el.gitFolderName.value = '';
+    el.gitParentRoot.value = '';
+    el.gitImportStatus.textContent = '';
+  } catch (error) {
+    el.gitImportStatus.textContent = error.message;
+    toast('项目导入失败', error.message);
+  } finally {
+    el.gitCloneBtn.disabled = false;
+  }
+});
+
 el.rootBrowseBtn?.addEventListener('click', async () => {
   try {
     const result = await window.startnight?.chooseFolder();
@@ -2350,6 +2713,11 @@ el.previewViewport.addEventListener('click', (event) => {
 el.previewViewport.addEventListener('scroll', hideSelection);
 
 el.messages.addEventListener('click', (event) => {
+  const agentWaitAction = event.target.closest('[data-agent-wait-action]');
+  if (agentWaitAction) {
+    handleAgentWaitAction(agentWaitAction);
+    return;
+  }
   const cite = event.target.closest('.cite[data-file]');
   if (cite) {
     openFile(cite.dataset.file, cite.dataset.locator || '');
@@ -2417,6 +2785,14 @@ el.composerInput.addEventListener('input', () => {
   el.composerInput.style.height = 'auto';
   el.composerInput.style.height = `${Math.min(170, el.composerInput.scrollHeight)}px`;
   updateSendState();
+});
+
+el.developerModeBtn?.addEventListener('click', () => {
+  state.developerMode = !state.developerMode;
+  el.developerModeBtn.classList.toggle('active', state.developerMode);
+  el.developerModeBtn.setAttribute('aria-pressed', String(state.developerMode));
+  toast(state.developerMode ? '开发 Agent 已启用' : '已切回普通问答', state.developerMode ? '可读取、修改项目并在批准后运行构建和测试。' : '当前只进行普通问答。');
+  renderContextChips();
 });
 
 el.modePill.addEventListener('click', () => {
@@ -2586,6 +2962,7 @@ applyTheme(localStorage.getItem('startnight.theme') || 'dark');
 if (window.startnight?.isDesktop) {
   document.body.classList.add('desktop');
   el.rootBrowseBtn.hidden = false;
+  if (el.gitParentBrowseBtn) el.gitParentBrowseBtn.hidden = false;
   const badge = $('.brand-badge');
   if (badge) badge.textContent = 'DESKTOP · M0-A';
   for (const id of ['winMin', 'winMax', 'winClose']) {

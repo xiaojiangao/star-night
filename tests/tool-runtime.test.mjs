@@ -78,7 +78,7 @@ before(async () => {
   writeFileSync(outside, 'outside secret\\n');
   mkdirSync(path.join(root, 'src'), { recursive: true });
   writeFileSync(path.join(root, 'src', 'A.java'), 'class A { void x(){ LegacyClient.call(); } }\\n');
-  writeFileSync(path.join(root, 'src', 'B.ts'), 'export const legacyClient = LegacyClient;\\n');
+  writeFileSync(path.join(root, 'src', 'B.ts'), 'export const legacyClient = LegacyClient;');
   writeFileSync(path.join(root, 'src', 'Forbidden.ts'), 'LegacyClient must not be exposed.\\n');
   mkdirSync(path.join(root, 'restricted-zone', 'nested'), { recursive: true });
   writeFileSync(path.join(root, 'restricted-zone', 'nested', 'secret.md'), 'RESTRICTED-SUBTREE-CONTENT\\n');
@@ -197,6 +197,17 @@ test('task access deny policy blocks direct reads and filters search/list before
   const search = await runtime.execute('file.search', { query: 'LegacyClient' }, { context: restricted });
   assert.equal(search.status, 'succeeded');
   assert.equal(search.data.content.hits.some((hit) => hit.path.toLowerCase() === 'src/forbidden.ts'), false);
+
+  const symbolSearch = await runtime.execute('file.search', { query: 'legacyClient', kind: 'symbol' }, { context });
+  assert.equal(symbolSearch.status, 'succeeded');
+  assert.deepEqual(symbolSearch.data.content.hits.map((hit) => hit.path), ['src/B.ts']);
+  const deniedSymbolSearch = await runtime.execute(
+    'file.search',
+    { query: 'legacyClient', kind: 'symbol' },
+    { context: ctx({ deniedPaths: ['src/B.ts'] }) },
+  );
+  assert.equal(deniedSymbolSearch.status, 'succeeded');
+  assert.equal(deniedSymbolSearch.data.content.total, 0);
 
   const listing = await runtime.execute('workspace.list', { path: 'src' }, { context: restricted });
   assert.equal(listing.status, 'succeeded');

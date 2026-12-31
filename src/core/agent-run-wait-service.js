@@ -6,7 +6,7 @@ import { assertTransition } from './state-machine.js';
 import { runInTransaction } from './transaction.js';
 
 const WAIT_STATUSES = new Set(['pending', 'approved', 'denied', 'canceled', 'expired']);
-const APPROVAL_KINDS = new Set(['apply', 'save']);
+const APPROVAL_KINDS = new Set(['apply', 'save', 'exec']);
 const RESOLUTIONS = new Set(['approved', 'denied', 'canceled', 'expired']);
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
 const MAX_TTL_MS = 24 * 60 * 60 * 1000;
@@ -121,10 +121,14 @@ export class AgentRunWaitService {
       fail('WAIT_ARGUMENT_INVALID', 'approval 必须是对象。', { field: 'approval' });
     }
     if (!APPROVAL_KINDS.has(approval.kind)) {
-      fail('WAIT_APPROVAL_KIND', 'approval.kind 必须是 apply 或 save。');
+      fail('WAIT_APPROVAL_KIND', 'approval.kind 必须是 apply、save 或 exec。');
     }
     if (approval.kind === 'apply') requiredString(approval.proposalId, 'approval.proposalId');
     if (approval.kind === 'save') requiredString(approval.transactionId, 'approval.transactionId');
+    if (approval.kind === 'exec') requiredString(approval.commandHash, 'approval.commandHash');
+    const commandSummary = approval.kind === 'exec'
+      ? optionalString(approval.commandSummary ?? null, 'approval.commandSummary')
+      : null;
     plainObject(conversation, 'conversation');
     plainObject(counters, 'counters');
     assertNoToken(conversation);
@@ -181,12 +185,12 @@ export class AgentRunWaitService {
       this.db.prepare(`
         INSERT INTO agent_run_waits
           (id, project_id, run_id, status, tool, tool_version, model_call_id,
-           args_hash, approval_kind, proposal_id, transaction_id,
-           review_acceptance_id, approval_id, identity, device_id,
+           args_hash, approval_kind, proposal_id, transaction_id, command_hash,
+           command_summary, review_acceptance_id, approval_id, identity, device_id,
            conversation_json, counters_json, control_generation,
            created_at, expires_at, resolved_at, resolution, resolved_by, error,
            process_instance_id)
-        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)
+        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)
       `).run(
         id,
         this.projectId,
@@ -198,6 +202,8 @@ export class AgentRunWaitService {
         approval.kind,
         approval.proposalId ?? null,
         approval.transactionId ?? null,
+        approval.commandHash ?? null,
+        commandSummary,
         approval.reviewAcceptanceId ?? null,
         identity,
         deviceId,
@@ -734,6 +740,8 @@ export class AgentRunWaitService {
       approvalKind: row.approval_kind,
       proposalId: row.proposal_id ?? null,
       transactionId: row.transaction_id ?? null,
+      commandHash: row.command_hash ?? null,
+      commandSummary: row.command_summary ?? null,
       reviewAcceptanceId: row.review_acceptance_id ?? null,
       approvalId: row.approval_id ?? null,
       identity: row.identity,

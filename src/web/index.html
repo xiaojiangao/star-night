@@ -150,6 +150,9 @@
           <button class="icon-btn" id="newProjectBtn" title="打开项目">
             <svg><use href="#i-plus"/></svg>
           </button>
+          <button class="icon-btn" id="projectCommandBtn" title="运行项目命令">
+            <svg><use href="#i-code"/></svg>
+          </button>
         </div>
 
         <div class="sidebar-search">
@@ -255,6 +258,7 @@
                 <button class="icon-btn sm" id="attachBtn" title="附加文件（M1）">
                   <svg><use href="#i-paperclip"/></svg>
                 </button>
+                <button class="mode-pill dev-mode-pill" id="developerModeBtn" type="button" aria-pressed="false" title="切换开发 Agent 模式">开发 Agent</button>
                 <button class="mode-pill" id="modePill" title="切换检索范围">
                   <span id="modeLabel">自动</span>
                   <svg class="chev"><use href="#i-chevron-down"/></svg>
@@ -359,14 +363,50 @@
         </span>
       </label>
       <p class="help-text">
-        StartNight 只读取该目录下的文本、代码与 PDF，并在 <code>.startnight/</code> 建立本地索引；
-        不写项目文件、不访问外网。默认只读。
+        本地项目默认只读索引；从 Git 导入时，只会在你点击克隆后访问下面填写的 HTTPS 仓库。
       </p>
       <div class="sn-recent-projects" id="recentProjects"></div>
+      <section class="sn-git-import">
+        <strong>从 Git 仓库导入</strong>
+        <p class="help-text">先选择目标父目录，再填写公开或已配置凭据的 HTTPS 仓库地址。StarNight 会克隆到父目录下的新文件夹。</p>
+        <label class="field"><span>HTTPS 仓库地址</span><input class="input" id="gitRepoUrl" type="url" placeholder="https://github.com/owner/repository.git" spellcheck="false" /></label>
+        <label class="field"><span>导入到父目录</span><span class="sn-root-row"><input class="input" id="gitParentRoot" type="text" placeholder="选择克隆目标目录" spellcheck="false" /><button class="btn-ghost" id="gitParentBrowseBtn" type="button" hidden>浏览…</button></span></label>
+        <label class="field"><span>项目文件夹名（可选）</span><input class="input" id="gitFolderName" type="text" placeholder="默认使用仓库名称" spellcheck="false" /></label>
+        <p class="help-text" id="gitImportStatus" aria-live="polite"></p>
+        <button class="btn-ghost" id="gitCloneBtn" type="button">克隆并打开项目</button>
+      </section>
     </div>
     <div class="sn-dialog-foot">
       <button class="btn-ghost" type="button" data-close-dialog="rootDialog">取消</button>
       <button class="btn-primary" id="rootOpenBtn" type="button"><svg><use href="#i-folder-open"/></svg>打开并后台索引</button>
+    </div>
+  </dialog>
+
+  <dialog class="sn-dialog wide" id="commandDialog">
+    <div class="sn-dialog-head">
+      <strong>项目终端 · 运行构建 / 测试命令</strong>
+      <button class="icon-btn" type="button" data-close-dialog="commandDialog"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="sn-dialog-body">
+      <p class="help-text">命令在当前项目目录或指定子目录执行。每个参数单独占一行，不启用交互式 Shell。运行可能修改项目文件；只有点击“运行命令”后才会执行，Agent 不会绕过你的确认。</p>
+      <label class="field">
+        <span>可执行程序</span>
+        <input class="input" id="projectCommandExecutable" type="text" placeholder="npm / mvn / python / cargo / git" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>参数（每行一个参数）</span>
+        <textarea class="input" id="projectCommandArgs" rows="4" placeholder="run&#10;build" spellcheck="false"></textarea>
+      </label>
+      <label class="field">
+        <span>项目内工作目录</span>
+        <input class="input" id="projectCommandCwd" type="text" value="." spellcheck="false" />
+      </label>
+      <div class="sn-command-output" id="projectCommandOutput" aria-live="polite">尚未执行命令。</div>
+    </div>
+    <div class="sn-dialog-foot">
+      <button class="btn-ghost" id="projectCommandSendBtn" type="button" disabled>将结果带入 Agent 对话</button>
+      <button class="btn-ghost" type="button" data-close-dialog="commandDialog">关闭</button>
+      <button class="btn-primary" id="projectCommandRunBtn" type="button">运行命令</button>
     </div>
   </dialog>
 

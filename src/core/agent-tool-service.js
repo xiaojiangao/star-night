@@ -78,7 +78,7 @@ export class AgentToolService {
     this.now = now;
     this.idFactory = idFactory;
     this.audit = new AuditLog({ db, projectId });
-    this.controllers = new Set();
+    this.controllers = new Map();
   }
 
   startRun({
@@ -90,7 +90,7 @@ export class AgentToolService {
     toolBudget = { maxSteps: 12, maxToolCalls: 20 },
     workPlanTaskContext = {},
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     originRunId = null,
     workflowType = 'agent_tool',
     proposalId = null,
@@ -198,8 +198,9 @@ export class AgentToolService {
         'UPDATE agent_tool_runs SET workflow_id = ? WHERE id = ? AND project_id = ?',
       ).run(workflowId, runId, this.projectId);
     }
+    this.controllers ??= new Map();
     const controller = new AbortController();
-    this.controllers.add(controller);
+    this.controllers.set(runId, controller);
     setImmediate(() => {
       this._runBackground({
         runId,
@@ -218,6 +219,19 @@ export class AgentToolService {
     return { runId, status: 'queued', originRunId, proposalId, transactionId };
   }
 
+  cancelRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
+    requiredString(runId, 'runId');
+    const run = this.getRun({ runId, identity, deviceId });
+    if (['done', 'partial', 'failed', 'canceled', 'cancelled', 'recovery_required', 'unknown'].includes(run.status)) {
+      return { runId, status: run.status, canceled: false };
+    }
+    const approvalController = this.approvalControllers?.get(runId);
+    const controller = approvalController ?? (run.status === 'waiting_approval' ? null : this.controllers?.get(runId));
+    if (!controller) return { runId, status: run.status, canceled: false };
+    controller.abort();
+    return { runId, status: 'canceling', canceled: true };
+  }
+
   async approve({
     requestId,
     waitId,
@@ -225,7 +239,7 @@ export class AgentToolService {
     decisions = null,
     acceptanceId = null,
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     provider = null,
     model = null,
   } = {}) {
@@ -284,7 +298,7 @@ export class AgentToolService {
     runId,
     reason = 'denied by host',
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
   } = {}) {
     requiredString(requestId, 'requestId');
     requiredString(waitId, 'waitId');
@@ -339,7 +353,140 @@ export class AgentToolService {
     }
   }
 
-  getRun({ runId, identity = this.identity, deviceId = this.deviceId } = {}) {
+  _workflowHistory(workflowId) {
+    if (typeof workflowId !== 'string' || !workflowId) return [];
+    const rootWorkflow = this.db.prepare(`
+      SELECT root_agent_run_id
+      FROM root_workflows
+      WHERE project_id = ? AND id = ?
+    `).get(this.projectId, workflowId);
+    const recentRuns = this.db.prepare(`
+      SELECT id, question, status, outcome, answer, verification,
+             technical_verification, created_at
+      FROM agent_runs
+      WHERE project_id = ? AND workflow_id = ?
+      ORDER BY created_at DESC, id DESC
+      LIMIT 12
+    `).all(this.projectId, workflowId);
+    const runsById = new Map(recentRuns.map((row) => [row.id, row]));
+    const rootRunId = rootWorkflow?.root_agent_run_id ?? null;
+    if (rootRunId && !runsById.has(rootRunId)) {
+      const rootRun = this.db.prepare(`
+        SELECT id, question, status, outcome, answer, verification,
+               technical_verification, created_at
+        FROM agent_runs
+        WHERE project_id = ? AND id = ? AND workflow_id = ?
+      `).get(this.projectId, rootRunId, workflowId);
+      if (rootRun) runsById.set(rootRun.id, rootRun);
+    }
+
+    // Reserve space for recent execution evidence before serializing a potentially
+    // large root run. The root question is mandatory, but its old tool output must
+    // never consume the entire history budget and erase later edits or verification.
+    const rootRun = rootRunId ? runsById.get(rootRunId) : null;
+    const recentFirst = [...runsById.values()]
+      .filter((row) => row.id !== rootRunId)
+      .sort((a, b) => Number(b.created_at) - Number(a.created_at)
+        || String(b.id).localeCompare(String(a.id)));
+    const orderedRuns = rootRun ? [rootRun, ...recentFirst] : recentFirst;
+    const history = [];
+    let remainingChars = 18000;
+
+    for (let index = 0; index < orderedRuns.length; index += 1) {
+      const row = orderedRuns[index];
+      const runsRemaining = orderedRuns.length - index;
+      const entryBudget = Math.max(900, Math.floor(remainingChars / runsRemaining));
+      if (remainingChars < 900) break;
+
+      const rawObservations = this.db.prepare(`
+        SELECT tool, status, summary, content_json, content_hash, truncated, created_at
+        FROM agent_tool_observations
+        WHERE project_id = ? AND agent_run_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT 8
+      `).all(this.projectId, row.id);
+      const selectedObservations = rawObservations.slice(0, 4).reverse();
+      const observationContentBudget = Math.max(
+        180,
+        Math.min(900, Math.floor((entryBudget - 1500) / Math.max(1, selectedObservations.length))),
+      );
+      const safeObservations = selectedObservations.map((observation) => {
+        let content = parseJson(observation.content_json, null);
+        if (content != null) content = redactStructuredSecrets(content);
+        let serialized = content == null ? null : JSON.stringify(content);
+        if (serialized && serialized.length > observationContentBudget) {
+          serialized = serialized.slice(0, observationContentBudget) + '…[截断]';
+        }
+        return {
+          tool: observation.tool,
+          status: observation.status,
+          summary: observation.summary == null
+            ? null
+            : redactSecrets(String(observation.summary)).slice(0, 350),
+          content: serialized,
+          contentHash: observation.content_hash ?? null,
+          truncated: observation.truncated === 1 || Boolean(observation.truncated),
+          createdAt: observation.created_at,
+        };
+      });
+      const boundedEvidence = (value, maxChars) => {
+        if (value == null) return null;
+        const safe = redactStructuredSecrets(value);
+        const serialized = JSON.stringify(safe);
+        return serialized.length > maxChars
+          ? { truncated: true, preview: serialized.slice(0, maxChars) }
+          : safe;
+      };
+      const entry = {
+        agentRunId: row.id,
+        question: redactSecrets(String(row.question ?? '')).slice(0, Math.min(900, entryBudget * 0.18)),
+        status: row.status,
+        outcome: row.outcome ?? null,
+        answer: row.answer == null
+          ? null
+          : redactSecrets(String(row.answer)).slice(0, Math.min(1200, entryBudget * 0.22)),
+        verification: boundedEvidence(parseJson(row.verification, null), Math.min(900, entryBudget * 0.16)),
+        technicalVerification: boundedEvidence(
+          parseJson(row.technical_verification, null),
+          Math.min(900, entryBudget * 0.16),
+        ),
+        observations: safeObservations,
+        createdAt: row.created_at,
+      };
+
+      let size = JSON.stringify(entry).length;
+      if (size > entryBudget) {
+        entry.question = entry.question?.slice(0, 500) ?? null;
+        entry.answer = entry.answer?.slice(0, 600) ?? null;
+        entry.verification = boundedEvidence(parseJson(row.verification, null), 450);
+        entry.technicalVerification = boundedEvidence(parseJson(row.technical_verification, null), 450);
+        entry.observations = safeObservations.slice(-2).map((observation) => ({
+          ...observation,
+          summary: observation.summary?.slice(0, 220) ?? null,
+          content: observation.content?.slice(0, 420) ?? null,
+        }));
+        size = JSON.stringify(entry).length;
+      }
+      if (size > entryBudget || size > remainingChars) {
+        if (row.id !== rootRunId) continue;
+        // The root intent is retained even for an unusually large legacy record.
+        entry.question = entry.question?.slice(0, 300) ?? null;
+        entry.answer = entry.answer?.slice(0, 300) ?? null;
+        entry.verification = null;
+        entry.technicalVerification = null;
+        entry.observations = [];
+        size = JSON.stringify(entry).length;
+      }
+      if (size > remainingChars) continue;
+      history.push(entry);
+      remainingChars -= size;
+    }
+
+    return history.sort((a, b) =>
+      Number(a.createdAt) - Number(b.createdAt) || String(a.agentRunId).localeCompare(String(b.agentRunId)));
+  }
+
+  getRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(runId, 'runId');
     const run = this._runRow(runId);
     if (!run) fail('AGENT_TOOL_RUN_NOT_FOUND', 'Agent Run 不存在。');
@@ -349,7 +496,15 @@ export class AgentToolService {
     const waits = run.agent_run_id
       ? this.services.waitService.listForRun(run.agent_run_id)
       : [];
-    const wait = waits[0] ?? null;
+    const latestWait = waits.at(-1) ?? null;
+    const wait = waits.find((item) => item.status === 'pending')
+      ?? (run.status === 'waiting_approval' && latestWait?.status === 'approved'
+        ? latestWait
+        : null);
+    const agentRun = run.agent_run_id
+      ? this.db.prepare('SELECT question FROM agent_runs WHERE id = ? AND project_id = ?')
+        .get(run.agent_run_id, this.projectId)
+      : null;
     const cleanup = run.agent_run_id
       ? this.db.prepare(`
         SELECT status, COUNT(*) AS count
@@ -361,8 +516,10 @@ export class AgentToolService {
     return {
       runId: run.id,
       agentRunId: run.agent_run_id ?? null,
+      question: redactStructuredSecrets(agentRun?.question ?? null),
       originRunId: run.origin_run_id ?? null,
       workflowId: run.workflow_id ?? null,
+      workflowHistory: this._workflowHistory(run.workflow_id ?? null),
       proposalId: run.proposal_id ?? null,
       transactionId: run.transaction_id ?? null,
       status: run.status,
@@ -387,7 +544,7 @@ export class AgentToolService {
     trigger = 'host_completed',
     requireAcceptance = false,
     identity = this.identity,
-    deviceId = this.deviceId,
+    deviceId = this.deviceId ?? null,
     metadata = {},
     provider = null,
     model = null,
@@ -438,7 +595,7 @@ export class AgentToolService {
     return { settlement, learningJob };
   }
 
-  getWait({ waitId, identity = this.identity, deviceId = this.deviceId } = {}) {
+  getWait({ waitId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(waitId, 'waitId');
     const wait = this.services.waitService.get(waitId);
     if (wait.identity !== identity || (wait.deviceId ?? null) !== (deviceId ?? null)) {
@@ -463,9 +620,17 @@ export class AgentToolService {
       fail('RESUME_ALREADY_RESOLVED', `Wait 已结算为 ${wait.status}。`);
     }
 
+    const isExec = wait.approvalKind === 'exec';
     const isSave = wait.approvalKind === 'save';
     let issued;
-    if (isSave) {
+    if (isExec) {
+      if (acceptanceId || (Array.isArray(decisions) && decisions.length > 0)) {
+        fail('AGENT_TOOL_COMMAND_ACCEPTANCE_NOT_APPLICABLE', '命令执行审批不接受文档审阅决定。');
+      }
+      issued = this.services.approvalHost.issueCommand({
+        waitId, identity, deviceId, processInstanceId: this.processInstanceId,
+      });
+    } else if (isSave) {
       if (acceptanceId || (Array.isArray(decisions) && decisions.length > 0)) {
         fail(
           'AGENT_TOOL_SAVE_ACCEPTANCE_NOT_APPLICABLE',
@@ -503,53 +668,64 @@ export class AgentToolService {
         processInstanceId: this.processInstanceId,
       });
     }
-    const ticket = this.services.resumeService.resumeApproved({
-      waitId,
-      runId: wait.runId,
-      approvalId: issued.approval.id,
-      token: issued.approval.token,
-      modelCallId: wait.modelCallId,
-      tool: wait.tool,
-      argsHash: wait.argsHash,
-      kind: wait.approvalKind,
-      identity,
-      deviceId,
-      processInstanceId: this.processInstanceId,
-    });
-    const resumed = resumeAgentToolLoop({
-      ticket,
-      executionService: this.services.executionService,
-      processInstanceId: this.processInstanceId,
-    });
-    if (resumed.status !== 'ready_to_execute') {
-      const result = {
-        status: resumed.status,
-        runId,
+    this.approvalControllers ??= new Map();
+    const controller = new AbortController();
+    this.approvalControllers.set(runId, controller);
+    let resumed;
+    let executed;
+    try {
+      const ticket = this.services.resumeService.resumeApproved({
         waitId,
-        action: resumed.action ?? null,
-        execution: resumed.execution ?? null,
-        error: resumed.error ?? null,
-      };
-      this._updateRun(runId, { status: this._mapExecutionStatus(resumed), result });
-      return result;
-    }
+        runId: wait.runId,
+        approvalId: issued.approval.id,
+        token: issued.approval.token,
+        modelCallId: wait.modelCallId,
+        tool: wait.tool,
+        argsHash: wait.argsHash,
+        kind: wait.approvalKind,
+        contentHash: wait.approvalKind === 'exec' ? wait.commandHash : null,
+        identity,
+        deviceId,
+        processInstanceId: this.processInstanceId,
+      });
+      resumed = resumeAgentToolLoop({
+        ticket,
+        executionService: this.services.executionService,
+        processInstanceId: this.processInstanceId,
+      });
+      if (resumed.status !== 'ready_to_execute') {
+        const result = {
+          status: resumed.status,
+          runId,
+          waitId,
+          action: resumed.action ?? null,
+          execution: resumed.execution ?? null,
+          error: resumed.error ?? null,
+        };
+        this._updateRun(runId, { status: this._mapExecutionStatus(resumed), result });
+        return result;
+      }
 
-    const context = this.services.toolRuntime.createContext({
-      runId: wait.runId,
-      traceId: wait.runId,
-      identity,
-      deviceId,
-      toolHooks: this.hooksFactory
-        ? this.hooksFactory({ wait, runId, identity, deviceId })
-        : null,
-    });
-    const executed = await executeResumedToolCall({
-      resumed,
-      toolRuntime: this.services.toolRuntime,
-      executionService: this.services.executionService,
-      context,
-      approvalToken: issued.approval.token,
-    });
+      const context = this.services.toolRuntime.createContext({
+        runId: wait.runId,
+        traceId: wait.runId,
+        identity,
+        deviceId,
+        signal: controller.signal,
+        toolHooks: this.hooksFactory
+          ? this.hooksFactory({ wait, runId, identity, deviceId })
+          : null,
+      });
+      executed = await executeResumedToolCall({
+        resumed,
+        toolRuntime: this.services.toolRuntime,
+        executionService: this.services.executionService,
+        context,
+        approvalToken: issued.approval.token,
+      });
+    } finally {
+      if (this.approvalControllers?.get(runId) === controller) this.approvalControllers.delete(runId);
+    }
     const settled = this._settleResumedRun(wait.runId, executed);
     const settledWork = settled.work;
     try {
@@ -761,7 +937,7 @@ export class AgentToolService {
         });
       }
     } finally {
-      if (controller) this.controllers.delete(controller);
+      if (controller && this.controllers?.get(runId) === controller) this.controllers.delete(runId);
     }
   }
 
@@ -771,12 +947,14 @@ export class AgentToolService {
     let status = 'canceled';
     if (run.agent_run_id) {
       const claim = this.db.prepare(`
-        SELECT status, error FROM agent_run_executions
+        SELECT status, error, evidence_json FROM agent_run_executions
         WHERE project_id = ? AND run_id = ?
         ORDER BY updated_at DESC LIMIT 1
       `).get(this.projectId, run.agent_run_id);
-      if (claim?.status === 'settled') status = 'done';
-      else if (claim?.status === 'recovery_required') status = 'recovery_required';
+      if (claim?.status === 'settled') {
+        const evidence = parseJson(claim.evidence_json, {});
+        status = evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+      } else if (claim?.status === 'recovery_required') status = 'recovery_required';
       else if (claim?.status === 'unknown') status = 'unknown';
       else if (claim?.status === 'claimed' || claim?.status === 'started') status = 'unknown';
       else {
@@ -794,10 +972,14 @@ export class AgentToolService {
   }
 
   close() {
-    for (const controller of this.controllers) {
+    for (const controller of this.controllers.values()) {
+      try { controller.abort(); } catch { /* already aborted */ }
+    }
+    for (const controller of this.approvalControllers?.values() ?? []) {
       try { controller.abort(); } catch { /* already aborted */ }
     }
     this.controllers.clear();
+    this.approvalControllers?.clear();
   }
 
   _assertWaitAccess(wait, toolRunId, identity, deviceId) {
@@ -844,18 +1026,34 @@ export class AgentToolService {
   }
 
   _mapExecutionStatus(value) {
+    if (value?.status === 'cancelled' || value?.status === 'canceled') return 'canceled';
     if (value?.status === 'denied' || value?.action === 'denied') return 'denied';
     if (value?.action === 'recovery_required') return 'recovery_required';
     if (value?.action === 'unknown') return 'unknown';
-    if (value?.action === 'already_settled') return 'done';
+    if (value?.action === 'already_settled') {
+      return value.execution?.evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+    }
     if (value?.action === 'in_progress') return 'unknown';
+    const confirmedToolFailure = value?.result?.execution?.state === 'confirmed_failed'
+      || value?.result?.execution?.outcome === 'confirmed_failure'
+      || value?.execution?.evidence?.toolStatus === 'failed';
+    if (confirmedToolFailure) return 'failed';
     const executionStatus = value?.execution?.status ?? value?.settleStatus ?? null;
     if (executionStatus === 'unknown') return 'unknown';
     if (executionStatus === 'recovery_required') return 'recovery_required';
     if (value?.status === 'ready_to_execute' && value?.result?.status === 'succeeded') {
       return 'done';
     }
-    if (value?.status === 'already_settled' || executionStatus === 'settled') return 'done';
+    if (value?.status === 'already_settled') {
+      return value.execution?.evidence?.toolStatus === 'failed' ? 'failed' : 'done';
+    }
+    if (executionStatus === 'settled') {
+      return value?.status === 'failed'
+        || value?.result?.status === 'failed'
+        || value?.execution?.evidence?.toolStatus === 'failed'
+        ? 'failed'
+        : 'done';
+    }
     if (value?.status === 'succeeded') return 'done';
     if (value?.status === 'partial') return 'partial';
     if (value?.status === 'unknown') return 'unknown';
@@ -912,14 +1110,22 @@ export class AgentToolService {
 
   _finishOperation(requestId, status, result) {
     const at = this.now();
+    const errorValue = result?.message ?? result?.error ?? null;
+    const errorText = errorValue == null
+      ? null
+      : typeof errorValue === 'string'
+        ? redactSecrets(errorValue)
+        : errorValue instanceof Error
+          ? redactSecrets(errorValue.message)
+          : redactSecrets(JSON.stringify(redactStructuredSecrets(errorValue)) ?? String(errorValue));
     this.db.prepare(`
       UPDATE agent_tool_operations
       SET status = ?, result_json = ?, error = ?, updated_at = ?
       WHERE project_id = ? AND request_id = ?
     `).run(
       status,
-      result == null ? null : JSON.stringify(result),
-      result?.message ?? result?.error ?? null,
+      result == null ? null : JSON.stringify(redactStructuredSecrets(result)),
+      errorText,
       at,
       this.projectId,
       requestId,
@@ -963,6 +1169,27 @@ export class AgentToolService {
   }
 
   _waitView(wait) {
+    let proposal = null;
+    if (wait.proposalId && this.services.editService?.getProposal) {
+      try {
+        const value = this.services.editService.getProposal(wait.proposalId);
+        proposal = {
+          proposalId: value.proposalId,
+          status: value.status,
+          rationale: String(value.rationale ?? '').slice(0, 1200),
+          operations: (value.operations ?? []).slice(0, 50).map((operation) => ({
+            id: operation.id,
+            op: operation.op,
+            locator: operation.locator,
+            before: String(operation.before ?? '').slice(0, 1800),
+            after: String(operation.after ?? '').slice(0, 1800),
+            reviewStatus: operation.reviewStatus ?? 'pending',
+          })),
+        };
+      } catch {
+        proposal = null;
+      }
+    }
     return {
       waitId: wait.id,
       runId: wait.runId,
@@ -970,6 +1197,8 @@ export class AgentToolService {
       tool: wait.tool,
       modelCallId: wait.modelCallId,
       approvalKind: wait.approvalKind,
+      commandSummary: wait.commandSummary ?? null,
+      proposal,
       proposalId: wait.proposalId ?? null,
       transactionId: wait.transactionId ?? null,
       expiresAt: wait.expiresAt,
@@ -1007,7 +1236,7 @@ export function reconcileAgentToolState({
       error = blocked ? 'KILL_RECOVERY' : 'PROCESS_EXITED_BEFORE_START';
     } else {
       const claim = db.prepare(`
-        SELECT status, error FROM agent_run_executions
+        SELECT status, error, evidence_json FROM agent_run_executions
         WHERE project_id = ? AND run_id = ?
         ORDER BY updated_at DESC LIMIT 1
       `).get(projectId, run.agent_run_id);
@@ -1021,7 +1250,8 @@ export function reconcileAgentToolState({
       ).get(run.agent_run_id, projectId);
 
       if (claim?.status === 'settled') {
-        status = 'done';
+        const evidence = parseJson(claim.evidence_json, {});
+        status = evidence?.toolStatus === 'failed' ? 'failed' : 'done';
       } else if (claim?.status === 'recovery_required') {
         status = 'recovery_required';
         error = claim.error ?? 'RECOVERY_REQUIRED';

@@ -435,6 +435,10 @@ const OBSERVED_TOOL_CAPABILITIES = Object.freeze({
   'file.stat': 'repository.stat',
   'document.open': 'document.open_for_proposal',
   'document.propose_edit': 'document.propose_edit',
+  'csv.read': 'csv.read',
+  'table.read_range': 'table.read_range',
+  'doc.read_sections': 'doc.read_sections',
+  'ppt.read_slides': 'ppt.read_slides',
 });
 
 function groundStrategyToolChoices(strategy, toolCalls = []) {
@@ -2122,14 +2126,22 @@ export class ExperienceLearning {
       };
     }
     if (checks.every((check) => check.ok)) {
-      if (experience.status === 'candidate') {
+      // A contested Experience may return to Verified only after its current
+      // Claim revision no longer contains contradictions and the complete
+      // validation gate passes again. This is the normal recovery path after
+      // a counterexample has been reviewed and explicitly superseded.
+      if (['candidate', 'contested'].includes(experience.status)) {
         this.store.setStatus(experienceId, 'verified', {
-          reason: 'validateCandidate: evidence complete',
+          reason: experience.status === 'contested'
+            ? 'validateCandidate: contested Claim revision revalidated'
+            : 'validateCandidate: evidence complete',
           evidenceRefs: [...allowedMap.keys()],
         });
       }
       return {
-        status: experience.status === 'candidate' ? 'verified' : experience.status,
+        status: ['candidate', 'contested'].includes(experience.status)
+          ? 'verified'
+          : experience.status,
         checks,
         evidenceAssessment,
         claimSupportDiagnostics,

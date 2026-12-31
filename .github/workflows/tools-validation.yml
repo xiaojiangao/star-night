@@ -35,3 +35,4 @@ jobs:
           tests/core-tools-steering-pipeline.test.mjs
           tests/core-tools-verify-ocr-mcp.test.mjs
           tests/core-tools-video.test.mjs
+          tests/pdf-adapter.test.mjs

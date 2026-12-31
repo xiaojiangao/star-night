@@ -7,6 +7,7 @@ import path from 'node:path';
 import { filterTaskDeniedPaths, isTaskPathDenied } from '../task-access-policy.js';
 
 import { resolveWorkspacePath } from '../tool-gateway.js';
+import { extractSymbolDefinitions, isJsTsSymbolPath } from '../js-ts-symbols.js';
 import {
   documentInfo,
   globToRegExp,
@@ -26,6 +27,7 @@ const EXCLUDED_DIRS = new Set([
   '.idea', '.vscode', 'coverage', 'out', 'bin', 'obj',
 ]);
 const MAX_HASH_BYTES = 64 * 1024 * 1024;
+const MAX_SEARCH_FILE_BYTES = 1024 * 1024;
 
 function checkCursor(cursor) {
   if (cursor == null || cursor === '') return 0;
@@ -205,12 +207,73 @@ async function searchFiles({ root, fileDiscovery, args, context = {} }) {
   const kind = args.kind ?? 'content';
   const maxResults = args.maxResults ?? 30;
   const glob = globToRegExp(args.glob);
-  const files = fileDiscovery.list()
+  // Search only needs candidate paths. Prefer the fresh lightweight scan
+  // to avoid loading registry rows and hashing every project file first.
+  const candidates = typeof fileDiscovery.listPathsAsync === 'function'
+    ? await fileDiscovery.listPathsAsync()
+    : typeof fileDiscovery.listPaths === 'function'
+      ? fileDiscovery.listPaths()
+      : fileDiscovery.list();
+  const files = candidates
     .filter((file) => !isTaskPathDenied(file.path, context.deniedPaths))
     .filter((file) => !isSensitivePath(file.path))
     .filter((file) => !glob || glob.test(file.path));
   const hits = [];
   let total = 0;
+
+  if (kind === 'symbol') {
+    const symbolQuery = query.trim();
+    for (const file of files) {
+      if (hits.length >= maxResults) break;
+      if (!isJsTsSymbolPath(file.path)) continue;
+      let absolute;
+      try {
+        absolute = resolveWorkspacePath(root, file.path);
+      } catch {
+        continue;
+      }
+      let text;
+      let contentHash;
+      try {
+        const read = readTextFile(absolute, MAX_SEARCH_FILE_BYTES);
+        text = read.text;
+        contentHash = read.contentHash;
+      } catch {
+        continue;
+      }
+      let definitions;
+      try {
+        definitions = extractSymbolDefinitions(text, file.path);
+      } catch {
+        // Malformed or unsupported syntax is skipped for this file; other
+        // files in the project remain searchable.
+        continue;
+      }
+      const lines = text.split('\n');
+      for (const definition of definitions) {
+        if (definition.name !== symbolQuery && definition.qualifiedName !== symbolQuery) continue;
+        total += 1;
+        if (hits.length >= maxResults) break;
+        const lineText = String(lines[definition.line - 1] ?? '').trim();
+        hits.push({
+          path: file.path,
+          line: definition.line,
+          preview: lineText.length > 200 ? `${lineText.slice(0, 200)}…` : lineText,
+          locator: `L${definition.line}`,
+          contentHash,
+        });
+      }
+    }
+    return {
+      content: {
+        hits,
+        total,
+        truncated: hits.length >= maxResults,
+      },
+      sourceRef: 'workspace:search',
+      taint: ['untrusted-content'],
+    };
+  }
 
   for (const file of files) {
     if (hits.length >= maxResults) break;
@@ -235,7 +298,7 @@ async function searchFiles({ root, fileDiscovery, args, context = {} }) {
     let text;
     let contentHash;
     try {
-      const read = readTextFile(absolute, 1024 * 1024);
+      const read = readTextFile(absolute, MAX_SEARCH_FILE_BYTES);
       text = read.text;
       contentHash = read.contentHash;
     } catch {
