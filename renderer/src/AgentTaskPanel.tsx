@@ -191,7 +191,7 @@ export default function AgentTaskPanel({
   };
 
   const continueTask = async () => {
-    const originalQuestion = question.trim() || run?.question || '';
+    const originalQuestion = question.trim() || run?.workflowHistory?.[0]?.question || run?.question || '';
     if (!root || !runId || !originalQuestion) return;
     setBusy(true);
     setError('');
