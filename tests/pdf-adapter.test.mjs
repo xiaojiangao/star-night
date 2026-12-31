@@ -149,7 +149,7 @@ test('PDF adapters read text and fill AcroForm fields with real PDF libraries', 
       backupDir: path.join(root, 'backups'),
       backupFn: async () => ({ backupId: 'pdf-integration-backup' }),
     });
-    assert.equal(filled.ok, true, JSON.stringify(filled));
+    assert.ok(filled.ok, `PDF form fill failed: ${JSON.stringify(filled)}`);
     assert.deepEqual(filled.data.filledFields, ['customer.name', 'customer.active']);
 
     const saved = await PDFDocument.load(await import('node:fs/promises').then((fs) => fs.readFile(sourcePath)));
