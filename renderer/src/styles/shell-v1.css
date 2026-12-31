@@ -1048,3 +1048,69 @@
   border-color: color-mix(in srgb, var(--sn-accent) 45%, var(--sn-border));
   background: var(--sn-surface);
 }
+
+
+/* Assistant is a floating capability layer: it must not consume workspace layout. */
+.app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+  position: fixed;
+  right: 24px;
+  bottom: 40px;
+  z-index: 60;
+  width: min(920px, calc(100vw - 48px));
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.app.sn-v1 .sn-capsule-dock > .chat-panel.sn-capsule {
+  pointer-events: auto;
+  width: 100%;
+  max-height: min(48vh, 460px);
+  margin: 0;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed {
+  width: auto;
+  min-height: 0;
+  right: 22px;
+  bottom: 36px;
+  padding: 0;
+  pointer-events: auto;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-collapsed .sn-assistant-launcher {
+  pointer-events: auto;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded {
+  justify-content: center;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage {
+  position: fixed;
+  inset: 54px 24px 40px;
+  width: auto;
+  z-index: 60;
+  align-items: stretch;
+}
+.app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage > .chat-panel.sn-capsule {
+  width: min(860px, 100%);
+  max-height: none;
+}
+.app.sn-v1 .sn-assistant-launcher kbd {
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 900px) {
+  .app.sn-v1 .center.sn-main-col > .sn-capsule-dock {
+    right: 10px;
+    bottom: 34px;
+    width: calc(100vw - 20px);
+  }
+  .app.sn-v1 .sn-capsule-dock.assistant-collapsed {
+    right: 12px;
+    bottom: 32px;
+    width: auto;
+  }
+  .app.sn-v1 .sn-capsule-dock.assistant-expanded.is-chat-stage {
+    inset: 48px 10px 34px;
+  }
+}
