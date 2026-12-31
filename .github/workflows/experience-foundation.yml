@@ -90,6 +90,10 @@ jobs:
             package.json
             package-lock.json
           retention-days: 7
+      - name: Install resolved PDF dependencies
+        run: npm install --ignore-scripts
+      - name: Test PDF adapter contracts
+        run: node --no-warnings --test tests/pdf-adapter.test.mjs
       - name: Architecture lint
         run: npm run arch:lint
       - name: Test experience foundation
