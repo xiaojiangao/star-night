@@ -47,6 +47,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Test PDF adapters with real libraries on Windows
+        run: node --no-warnings --test tests/pdf-adapter.test.mjs
       - name: Test Windows project command cancellation and process-tree termination
         run: node --no-warnings --test tests/project-command-runner.test.mjs
       - name: Build Windows desktop installers
