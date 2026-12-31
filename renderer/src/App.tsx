@@ -311,7 +311,7 @@ export default function App() {
     const input = composerRef.current;
     if (!input) return;
     input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
+    input.style.height = `${Math.min(input.scrollHeight, 132)}px`;
   }, [composer]);
 
   const files = project?.files || [];
