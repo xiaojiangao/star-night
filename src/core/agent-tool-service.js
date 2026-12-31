@@ -379,66 +379,111 @@ export class AgentToolService {
       `).get(this.projectId, rootRunId, workflowId);
       if (rootRun) runsById.set(rootRun.id, rootRun);
     }
-    const runs = [...runsById.values()].sort((a, b) =>
-      Number(a.created_at) - Number(b.created_at) || String(a.id).localeCompare(String(b.id)));
+
+    // Reserve space for recent execution evidence before serializing a potentially
+    // large root run. The root question is mandatory, but its old tool output must
+    // never consume the entire history budget and erase later edits or verification.
+    const rootRun = rootRunId ? runsById.get(rootRunId) : null;
+    const recentFirst = [...runsById.values()]
+      .filter((row) => row.id !== rootRunId)
+      .sort((a, b) => Number(b.created_at) - Number(a.created_at)
+        || String(b.id).localeCompare(String(a.id)));
+    const orderedRuns = rootRun ? [rootRun, ...recentFirst] : recentFirst;
     const history = [];
     let remainingChars = 18000;
-    for (const row of runs) {
-      const observations = this.db.prepare(`
+
+    for (let index = 0; index < orderedRuns.length; index += 1) {
+      const row = orderedRuns[index];
+      const runsRemaining = orderedRuns.length - index;
+      const entryBudget = Math.max(900, Math.floor(remainingChars / runsRemaining));
+      if (remainingChars < 900) break;
+
+      const rawObservations = this.db.prepare(`
         SELECT tool, status, summary, content_json, content_hash, truncated, created_at
         FROM agent_tool_observations
         WHERE project_id = ? AND agent_run_id = ?
-        ORDER BY created_at ASC, id ASC
-        LIMIT 24
+        ORDER BY created_at DESC, id DESC
+        LIMIT 8
       `).all(this.projectId, row.id);
-      const safeObservations = [];
-      for (const observation of observations) {
-        if (remainingChars <= 0) break;
+      const selectedObservations = rawObservations.slice(0, 4).reverse();
+      const observationContentBudget = Math.max(
+        180,
+        Math.min(900, Math.floor((entryBudget - 1500) / Math.max(1, selectedObservations.length))),
+      );
+      const safeObservations = selectedObservations.map((observation) => {
         let content = parseJson(observation.content_json, null);
         if (content != null) content = redactStructuredSecrets(content);
         let serialized = content == null ? null : JSON.stringify(content);
-        const budget = Math.min(2400, remainingChars);
-        if (serialized && serialized.length > budget) {
-          serialized = serialized.slice(0, budget) + '…[截断]';
+        if (serialized && serialized.length > observationContentBudget) {
+          serialized = serialized.slice(0, observationContentBudget) + '…[截断]';
         }
-        const entry = {
+        return {
           tool: observation.tool,
           status: observation.status,
-          summary: observation.summary == null ? null : redactSecrets(String(observation.summary)),
+          summary: observation.summary == null
+            ? null
+            : redactSecrets(String(observation.summary)).slice(0, 350),
           content: serialized,
           contentHash: observation.content_hash ?? null,
           truncated: observation.truncated === 1 || Boolean(observation.truncated),
           createdAt: observation.created_at,
         };
-        remainingChars -= JSON.stringify(entry).length;
-        safeObservations.push(entry);
-      }
-      const boundedEvidence = (value) => {
+      });
+      const boundedEvidence = (value, maxChars) => {
         if (value == null) return null;
         const safe = redactStructuredSecrets(value);
         const serialized = JSON.stringify(safe);
-        return serialized.length > 2400 ? serialized.slice(0, 2400) + '…[截断]' : safe;
+        return serialized.length > maxChars
+          ? { truncated: true, preview: serialized.slice(0, maxChars) }
+          : safe;
       };
-      const verification = boundedEvidence(parseJson(row.verification, null));
-      const technicalVerification = boundedEvidence(parseJson(row.technical_verification, null));
-      const answer = row.answer == null ? null : redactSecrets(String(row.answer)).slice(0, 3000);
       const entry = {
         agentRunId: row.id,
-        question: redactSecrets(String(row.question ?? '')).slice(0, 1200),
+        question: redactSecrets(String(row.question ?? '')).slice(0, Math.min(900, entryBudget * 0.18)),
         status: row.status,
         outcome: row.outcome ?? null,
-        answer,
-        verification,
-        technicalVerification,
+        answer: row.answer == null
+          ? null
+          : redactSecrets(String(row.answer)).slice(0, Math.min(1200, entryBudget * 0.22)),
+        verification: boundedEvidence(parseJson(row.verification, null), Math.min(900, entryBudget * 0.16)),
+        technicalVerification: boundedEvidence(
+          parseJson(row.technical_verification, null),
+          Math.min(900, entryBudget * 0.16),
+        ),
         observations: safeObservations,
         createdAt: row.created_at,
       };
-      const size = JSON.stringify(entry).length;
-      if (size > remainingChars && history.length > 0) break;
+
+      let size = JSON.stringify(entry).length;
+      if (size > entryBudget) {
+        entry.question = entry.question?.slice(0, 500) ?? null;
+        entry.answer = entry.answer?.slice(0, 600) ?? null;
+        entry.verification = boundedEvidence(parseJson(row.verification, null), 450);
+        entry.technicalVerification = boundedEvidence(parseJson(row.technical_verification, null), 450);
+        entry.observations = safeObservations.slice(-2).map((observation) => ({
+          ...observation,
+          summary: observation.summary?.slice(0, 220) ?? null,
+          content: observation.content?.slice(0, 420) ?? null,
+        }));
+        size = JSON.stringify(entry).length;
+      }
+      if (size > entryBudget || size > remainingChars) {
+        if (row.id !== rootRunId) continue;
+        // The root intent is retained even for an unusually large legacy record.
+        entry.question = entry.question?.slice(0, 300) ?? null;
+        entry.answer = entry.answer?.slice(0, 300) ?? null;
+        entry.verification = null;
+        entry.technicalVerification = null;
+        entry.observations = [];
+        size = JSON.stringify(entry).length;
+      }
+      if (size > remainingChars) continue;
       history.push(entry);
-      remainingChars -= Math.min(size, remainingChars);
+      remainingChars -= size;
     }
-    return history;
+
+    return history.sort((a, b) =>
+      Number(a.createdAt) - Number(b.createdAt) || String(a.agentRunId).localeCompare(String(b.agentRunId)));
   }
 
   getRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
