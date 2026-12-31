@@ -474,3 +474,94 @@ test('already-settled confirmed tool failure maps to a failed Agent Tool Run', (
   });
   assert.equal(result, 'failed');
 });
+
+test('getRun exposes ordered, redacted Root Workflow history for continuation reports', () => {
+  const run = {
+    id: 'tool-run-history',
+    project_id: 'project-history',
+    identity: 'local-user',
+    device_id: 'device-1',
+    agent_run_id: 'agent-run-latest',
+    origin_run_id: null,
+    workflow_id: 'workflow-history',
+    proposal_id: null,
+    transaction_id: null,
+    status: 'done',
+    result_json: JSON.stringify({ status: 'done', answer: '只包含最后一轮的回答' }),
+    error: null,
+    created_at: 1,
+    updated_at: 3,
+  };
+  const historyRows = [
+    {
+      id: 'agent-run-diagnosis',
+      question: '定位语法错误',
+      status: 'done',
+      outcome: 'failure',
+      answer: '发现 parser.js 括号失配。',
+      verification: JSON.stringify({ status: 'failed' }),
+      technical_verification: JSON.stringify({ status: 'failed' }),
+      created_at: 1,
+    },
+    {
+      id: 'agent-run-latest',
+      question: '生成最终报告',
+      status: 'done',
+      outcome: 'success',
+      answer: '最新一轮只生成了报告。',
+      verification: JSON.stringify({ status: 'verified' }),
+      technical_verification: JSON.stringify({ status: 'passed' }),
+      created_at: 3,
+    },
+  ];
+  const observations = [{
+    tool: 'project.command',
+    status: 'failed',
+    summary: 'npm run check exited with code 1',
+    content_json: JSON.stringify({
+      tool: 'project.command',
+      status: 'failed',
+      data: { content: { exitCode: 1, stderr: 'SyntaxError: missing )', api_key: 'workflow-secret-123' } },
+    }),
+    content_hash: 'sha256:observation',
+    truncated: 0,
+    created_at: 2,
+  }];
+  const service = Object.create(AgentToolService.prototype);
+  Object.assign(service, {
+    projectId: run.project_id,
+    identity: run.identity,
+    deviceId: run.device_id,
+    db: {
+      prepare(sql) {
+        return {
+          get() {
+            if (sql.includes('FROM agent_tool_runs')) return run;
+            if (sql.includes('SELECT question FROM agent_runs')) return { question: '原始开发任务' };
+            return null;
+          },
+          all(...args) {
+            if (sql.includes('FROM agent_runs') && sql.includes('workflow_id')) {
+              assert.deepEqual(args, [run.project_id, run.workflow_id]);
+              return historyRows;
+            }
+            if (sql.includes('FROM agent_tool_observations')) {
+              assert.equal(args[1], historyRows[0].id);
+              return observations;
+            }
+            return [];
+          },
+        };
+      },
+    },
+    services: { waitService: { listForRun: () => [] } },
+  });
+
+  const result = service.getRun({ runId: run.id });
+  assert.equal(result.workflowHistory.length, 2);
+  assert.equal(result.workflowHistory[0].agentRunId, 'agent-run-diagnosis');
+  assert.match(result.workflowHistory[0].answer, /括号失配/);
+  assert.equal(result.workflowHistory[0].observations[0].tool, 'project.command');
+  assert.match(result.workflowHistory[0].observations[0].content, /SyntaxError/);
+  assert.equal(JSON.stringify(result).includes('workflow-secret-123'), false);
+});
