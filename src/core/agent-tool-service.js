@@ -395,8 +395,14 @@ export class AgentToolService {
         remainingChars -= JSON.stringify(entry).length;
         safeObservations.push(entry);
       }
-      const verification = redactStructuredSecrets(parseJson(row.verification, null));
-      const technicalVerification = redactStructuredSecrets(parseJson(row.technical_verification, null));
+      const boundedEvidence = (value) => {
+        if (value == null) return null;
+        const safe = redactStructuredSecrets(value);
+        const serialized = JSON.stringify(safe);
+        return serialized.length > 2400 ? serialized.slice(0, 2400) + '…[截断]' : safe;
+      };
+      const verification = boundedEvidence(parseJson(row.verification, null));
+      const technicalVerification = boundedEvidence(parseJson(row.technical_verification, null));
       const answer = row.answer == null ? null : redactSecrets(String(row.answer)).slice(0, 3000);
       const entry = {
         agentRunId: row.id,
