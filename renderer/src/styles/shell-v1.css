@@ -1140,3 +1140,31 @@
   max-height: 132px;
   padding: 3px 4px 5px;
 }
+
+/* Hard compact composer sizing: keep the empty prompt visually small and cap
+   both CSS and React's measured textarea height at the same 132px limit. */
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer {
+  padding: 5px 8px 4px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 2px 3px;
+  line-height: 1.45;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer-bar {
+  min-height: 26px;
+  padding-top: 1px;
+}
+.app.sn-v1 .sn-capsule-dock .chat-panel.sn-capsule .composer .send-btn {
+  width: 28px;
+  height: 28px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer {
+  padding: 5px 8px 4px;
+}
+.app.sn-v1 .sn-capsule-dock.is-home .chat-panel.sn-capsule .composer textarea {
+  min-height: 28px;
+  max-height: 132px;
+  padding: 2px 3px;
+}
