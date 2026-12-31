@@ -51,6 +51,15 @@ jobs:
         run: node --no-warnings --test tests/project-command-runner.test.mjs
       - name: Build Windows desktop installers
         run: npm run dist
+      - name: Generate Windows artifact checksum manifest
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem release -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Encoding ascii release/SHA256SUMS.txt
       - name: Upload Windows desktop artifacts
         uses: actions/upload-artifact@v4
         with:
