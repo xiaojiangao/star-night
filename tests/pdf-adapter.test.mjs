@@ -126,8 +126,11 @@ test('PDF adapters read text and fill AcroForm fields with real PDF libraries', 
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   page.drawText('StarNight PDF integration fixture', { x: 30, y: 250, size: 14, font });
   const form = pdf.getForm();
-  form.createTextField('customer.name').setText('Before');
-  form.createCheckBox('customer.active');
+  const nameField = form.createTextField('customer.name');
+  nameField.setText('Before');
+  nameField.addToPage(page, { x: 30, y: 200, width: 180, height: 24, font });
+  const activeField = form.createCheckBox('customer.active');
+  activeField.addToPage(page, { x: 30, y: 160, width: 16, height: 16 });
   writeFileSync(sourcePath, await pdf.save());
 
   const registry = makeRegistry();
