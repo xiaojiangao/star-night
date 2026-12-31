@@ -197,6 +197,22 @@ export default function App() {
   const [treeQuery, setTreeQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [assistantExpanded, setAssistantExpanded] = useState(() => localStorage.getItem('startnight.assistantDisplay') === 'expanded');
+  useEffect(() => {
+    localStorage.setItem('startnight.assistantDisplay', assistantExpanded ? 'expanded' : 'collapsed');
+  }, [assistantExpanded]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+        const target = event.target as HTMLElement | null;
+        if (target?.matches('input, textarea, [contenteditable="true"]')) return;
+        event.preventDefault();
+        setAssistantExpanded((value) => !value);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteIndex, setPaletteIndex] = useState(0);
@@ -3052,7 +3068,15 @@ export default function App() {
               )}
             </div>
             </section>
-            <div className={`sn-capsule-dock${!root && !activeTab ? ' is-chat-stage' : ''}${!root && !activeTab && messages.length === 0 && aiView === 'chat' ? ' is-home' : ''}`}>
+            <div className={`sn-capsule-dock${!root && !activeTab ? ' is-chat-stage' : ''}${!root && !activeTab && messages.length === 0 && aiView === 'chat' ? ' is-home' : ''}${assistantExpanded ? ' assistant-expanded' : ' assistant-collapsed'}`}>
+              {!assistantExpanded && (
+                <div className="sn-assistant-launcher" aria-label="AI 能力入口">
+                  <button className="sn-assistant-launch" type="button" onClick={() => setAssistantExpanded(true)} title="展开 AI 助手（Ctrl+J）">
+                    <Icon name="sparkles" /><span>问星晚</span><kbd>Ctrl J</kbd>
+                  </button>
+                  <button className="sn-assistant-history" type="button" onClick={() => setDrawerOpen(true)} title="历史记录"><Icon name="history" /></button>
+                </div>
+              )}
               <aside className={`chat-panel sn-capsule${busy ? ' is-running' : ''}${(aiView === 'edit' || aiView === 'agent' || aiView === 'agent-task') && activeEditor ? ' edit-view' : ''}${aiView === 'agent-task' ? ' agent-task-view' : ''}`}>
                           <header className="chat-head">
                             <div className="chat-title">
@@ -3099,6 +3123,7 @@ export default function App() {
                               >
                                 Agent 任务
                               </button>
+                              <button className="icon-btn" type="button" title="收起 AI 助手（Ctrl+J）" onClick={() => setAssistantExpanded(false)}><Icon name="chevron-down" /></button>
                               <button className="icon-btn" type="button" title="最近会话" onClick={() => setDrawerOpen(true)}><Icon name="history" /></button>
                               <button className="icon-btn" type="button" title="新会话" onClick={newChat}><Icon name="plus" /></button>
                             </div>
