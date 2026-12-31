@@ -353,6 +353,70 @@ export class AgentToolService {
     }
   }
 
+  _workflowHistory(workflowId) {
+    if (typeof workflowId !== 'string' || !workflowId) return [];
+    const runs = this.db.prepare(`
+      SELECT id, question, status, outcome, answer, verification,
+             technical_verification, created_at
+      FROM agent_runs
+      WHERE project_id = ? AND workflow_id = ?
+      ORDER BY created_at ASC, id ASC
+      LIMIT 12
+    `).all(this.projectId, workflowId);
+    const history = [];
+    let remainingChars = 18000;
+    for (const row of runs) {
+      const observations = this.db.prepare(`
+        SELECT tool, status, summary, content_json, content_hash, truncated, created_at
+        FROM agent_tool_observations
+        WHERE project_id = ? AND agent_run_id = ?
+        ORDER BY created_at ASC, id ASC
+        LIMIT 24
+      `).all(this.projectId, row.id);
+      const safeObservations = [];
+      for (const observation of observations) {
+        if (remainingChars <= 0) break;
+        let content = parseJson(observation.content_json, null);
+        if (content != null) content = redactStructuredSecrets(content);
+        let serialized = content == null ? null : JSON.stringify(content);
+        const budget = Math.min(2400, remainingChars);
+        if (serialized && serialized.length > budget) {
+          serialized = serialized.slice(0, budget) + '…[截断]';
+        }
+        const entry = {
+          tool: observation.tool,
+          status: observation.status,
+          summary: observation.summary == null ? null : redactSecrets(String(observation.summary)),
+          content: serialized,
+          contentHash: observation.content_hash ?? null,
+          truncated: observation.truncated === 1 || Boolean(observation.truncated),
+          createdAt: observation.created_at,
+        };
+        remainingChars -= JSON.stringify(entry).length;
+        safeObservations.push(entry);
+      }
+      const verification = redactStructuredSecrets(parseJson(row.verification, null));
+      const technicalVerification = redactStructuredSecrets(parseJson(row.technical_verification, null));
+      const answer = row.answer == null ? null : redactSecrets(String(row.answer)).slice(0, 3000);
+      const entry = {
+        agentRunId: row.id,
+        question: redactSecrets(String(row.question ?? '')).slice(0, 1200),
+        status: row.status,
+        outcome: row.outcome ?? null,
+        answer,
+        verification,
+        technicalVerification,
+        observations: safeObservations,
+        createdAt: row.created_at,
+      };
+      const size = JSON.stringify(entry).length;
+      if (size > remainingChars && history.length > 0) break;
+      history.push(entry);
+      remainingChars -= Math.min(size, remainingChars);
+    }
+    return history;
+  }
+
   getRun({ runId, identity = this.identity, deviceId = this.deviceId ?? null } = {}) {
     requiredString(runId, 'runId');
     const run = this._runRow(runId);
@@ -386,6 +450,7 @@ export class AgentToolService {
       question: redactStructuredSecrets(agentRun?.question ?? null),
       originRunId: run.origin_run_id ?? null,
       workflowId: run.workflow_id ?? null,
+      workflowHistory: this._workflowHistory(run.workflow_id ?? null),
       proposalId: run.proposal_id ?? null,
       transactionId: run.transaction_id ?? null,
       status: run.status,
