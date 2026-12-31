@@ -54,7 +54,7 @@ test('ordinary chat streams directly through the selected provider without a pro
   }
 });
 
-test('ordinary chat defaults to conversational UI and uses a floating, auto-growing composer', () => {
+test('ordinary chat defaults to conversational UI with a centered, non-overlapping auto-growing composer', () => {
   const app = readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
   const styles = readFileSync(new URL('../renderer/src/styles/shell-v1.css', import.meta.url), 'utf8');
   assert.match(app, /useState<'chat' \| 'auto' \| 'file'>\('chat'\)/);
@@ -64,6 +64,10 @@ test('ordinary chat defaults to conversational UI and uses a floating, auto-grow
   assert.match(app, /<strong>StarNight<\/strong>/);
   assert.doesNotMatch(app, /<strong>StartNight<\/strong>/);
   assert.match(app, /input\.style\.height = 'auto'/);
-  assert.match(styles, /sn-capsule-dock \{\s*position: fixed/);
+  assert.match(styles, /center\.sn-main-col > \.sn-capsule-dock \{\s*position: relative/);
+  assert.match(styles, /width: min\(920px, 100%\)/);
   assert.match(styles, /max-height: 220px/);
+  assert.match(styles, /\.app\.sn-v1 \.drawer \{\s*z-index: 70/);
+  assert.match(styles, /:has\(\.drawer\.open\).*sn-capsule-dock \{\s*visibility: hidden/s);
+  assert.doesNotMatch(styles, /sn-capsule-dock \{\s*position: fixed/);
 });
