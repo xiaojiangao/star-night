@@ -63,10 +63,14 @@ test('ordinary chat defaults to conversational UI with a centered, non-overlappi
   assert.match(app, /if \(root\) localStorage\.setItem\(\x60startnight\.since:/);
   assert.match(app, /<strong>StarNight<\/strong>/);
   assert.doesNotMatch(app, /<strong>StartNight<\/strong>/);
+  assert.match(app, /is-chat-stage/);
+  assert.match(app, /messages\.length === 0 && aiView === 'chat' \? ' is-home'/);
   assert.match(app, /input\.style\.height = 'auto'/);
   assert.match(styles, /center\.sn-main-col > \.sn-capsule-dock \{\s*position: relative/);
   assert.match(styles, /width: min\(920px, 100%\)/);
   assert.match(styles, /max-height: 220px/);
+  assert.match(styles, /\.sn-capsule-dock\.is-home::before/);
+  assert.match(styles, /\.center\.sn-main-col:has\(> \.sn-capsule-dock\.is-chat-stage\) > \.sn-canvas-card \{\s*display: none/s);
   assert.match(styles, /\.app\.sn-v1 \.drawer \{\s*z-index: 70/);
   assert.match(styles, /:has\(\.drawer\.open\).*sn-capsule-dock \{\s*visibility: hidden/s);
   assert.doesNotMatch(styles, /sn-capsule-dock \{\s*position: fixed/);
