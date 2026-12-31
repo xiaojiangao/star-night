@@ -3052,7 +3052,7 @@ export default function App() {
               )}
             </div>
             </section>
-            <div className="sn-capsule-dock">
+            <div className={`sn-capsule-dock${!root && !activeTab ? ' is-chat-stage' : ''}${!root && !activeTab && messages.length === 0 && aiView === 'chat' ? ' is-home' : ''}`}>
               <aside className={`chat-panel sn-capsule${busy ? ' is-running' : ''}${(aiView === 'edit' || aiView === 'agent' || aiView === 'agent-task') && activeEditor ? ' edit-view' : ''}${aiView === 'agent-task' ? ' agent-task-view' : ''}`}>
                           <header className="chat-head">
                             <div className="chat-title">
