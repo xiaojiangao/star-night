@@ -3255,7 +3255,7 @@ export default function App() {
                               <textarea
                                 id="composerInput"
                                 ref={composerRef}
-                                rows={2}
+                                rows={1}
                                 value={composer}
                                 placeholder={mode === 'chat' ? '像平常聊天一样提问…' : mode === 'file' && activeTab
                                   ? `针对 ${basename(activeTab)} 提问…` : '在当前项目资料中检索…'}
