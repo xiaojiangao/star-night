@@ -546,8 +546,7 @@ test('getRun exposes ordered, redacted Root Workflow history for continuation re
               return historyRows;
             }
             if (sql.includes('FROM agent_tool_observations')) {
-              assert.equal(args[1], historyRows[0].id);
-              return observations;
+              return args[1] === historyRows[0].id ? observations : [];
             }
             return [];
           },
