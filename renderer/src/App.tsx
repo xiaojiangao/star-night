@@ -3349,7 +3349,8 @@ export default function App() {
                 size: selection.size,
               });
               setSelection(null);
-              composerRef.current?.focus();
+              setAssistantExpanded(true);
+              window.setTimeout(() => composerRef.current?.focus(), 0);
             }}><Icon name="sparkles" />问 AI</button>
             <button type="button" data-sel="explain" onClick={() => {
               const quote = {
@@ -3361,6 +3362,7 @@ export default function App() {
                 size: selection.size,
               };
               setSelection(null);
+              setAssistantExpanded(true);
               void send('请解释这段内容。', quote);
             }}><Icon name="bulb" />解释</button>
             <button type="button" data-sel="translate" onClick={() => {
@@ -3373,6 +3375,7 @@ export default function App() {
                 size: selection.size,
               };
               setSelection(null);
+              setAssistantExpanded(true);
               void send('请翻译这段内容。', quote);
             }}><Icon name="translate" />翻译</button>
             <button type="button" data-sel="summarize" onClick={() => {
@@ -3385,6 +3388,7 @@ export default function App() {
                 size: selection.size,
               };
               setSelection(null);
+              setAssistantExpanded(true);
               void send('请总结这段内容的要点。', quote);
             }}><Icon name="align" />总结</button>
           </div>
