@@ -187,6 +187,8 @@
   "dependencies": {
     "acorn": "^8.19.2",
     "acorn-typescript": "^1.4.13",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "word-extractor": "^1.0.4"
   }
 }
