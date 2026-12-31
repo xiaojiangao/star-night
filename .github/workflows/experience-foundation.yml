@@ -80,6 +80,16 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Resolve pinned PDF dependencies for integration validation
+        run: npm install --package-lock-only --ignore-scripts --save-exact pdfjs-dist@6.5.438 pdf-lib@1.17.1
+      - name: Upload generated PDF dependency manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-dependency-manifests
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
       - name: Architecture lint
         run: npm run arch:lint
       - name: Test experience foundation
